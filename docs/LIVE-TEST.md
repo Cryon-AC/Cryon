@@ -63,6 +63,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatAirPlace | C08 against an air block | ScaffoldF |
 | CheatScaffold | walks backwards placing under itself, no rotation | ScaffoldA-C/E |
 | CheatPingSpoof | answers transactions 100 ms late (`Bot.transactionDelayNanos`), keep-alives at once | PingSpoofG |
+| CheatSlotClick | every 2 s a window click on slot 60 of its own 45-slot inventory (`Bot.rawWindowClick`); the server log must show no `Error executing task` | CrasherB |
 | LegitRejoin | `Dummy`, disconnects and joins again at 20 s and 40 s | 0 flags, 2+ rejoins |
 | LegitRespawn | `Dummy`, killed at 10 s and 30 s | 0 flags, 2+ respawns |
 

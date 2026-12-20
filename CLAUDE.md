@@ -5,6 +5,7 @@ Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/AntiCheat189-Proxy;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
+Samarbejde mellem agenterne (roller, labels, claims, review, privacy): `AGENTS.md`.
 
 ## Byggeramme
 - `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 som eget plugin (`depend: [packetevents]`).

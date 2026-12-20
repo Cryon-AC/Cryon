@@ -141,6 +141,25 @@ public final class Cheats {
         return w;
     }
 
+    /**
+     * Click crasher: every 2 s a click in the player's own inventory (45 slots) on a slot beyond it. The 1.8.8 server
+     * looks it up in {@code Container.getSlot} and throws on the main thread.
+     */
+    public static Bot.Script slotBeyondWindow() {
+        return new Bot.Script() {
+            private int t;
+
+            @Override
+            public void tick(Bot b) {
+                b.forward = 0;
+                b.strafe = 0;
+                if (++t % 40 == 0) {
+                    b.rawWindowClick(0, 60, 0, 0);
+                }
+            }
+        };
+    }
+
     /** Velocity 0 %: a target that stands and takes no knockback. */
     public static Dummy velocity() {
         return new Dummy() {

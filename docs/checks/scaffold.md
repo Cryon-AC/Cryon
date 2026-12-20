@@ -1,4 +1,4 @@
-# ScaffoldA-ScaffoldF
+# ScaffoldA-ScaffoldH
 
 Code: `core/.../check/scaffold/ScaffoldChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
 only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
@@ -12,6 +12,7 @@ FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing ca
 | ScaffoldD | the look turned 20+ degrees in one tick into a look held 1-3 ticks around the click and as far back the next tick | Scaffold/Tower with silent rotations that face the block only for the click |
 | ScaffoldE | the click hits the same 1/16 cell as the last click although the last look, from the new eye, lands 3/16+ away, for the second time in a row | rotations computed to a fixed point of the block (face centre, corner, edge) |
 | ScaffoldF | the clicked block was air, water, lava or fire on the client's screen | AirPlace, LiquidPlace (bridging over water/lava), place packets built by hand with a wrong block |
+| ScaffoldH | the hit point is not on the face the click names (full cube: cursor byte 0 or 16 along its axis) | Scaffold modules that name a side face while the cursor sits on a face in view, packets built by hand |
 
 ## Model (1.8.9 client)
 
@@ -157,6 +158,34 @@ another entity or riding.
 bridging), 0 failures. Unit tests: `ScaffoldChecksTest` (same turn fails, same yaw with another pitch passes, small
 turns not judged). **Needs** Scaffold cheat traces and legit bridging traces (god bridge, speed bridge with mouse
 movement) to confirm.
+
+## ScaffoldH: the hit point is not on the named face (2026-12-20, #47)
+
+**Rule.** `Block.collisionRayTrace` returns the face the pick's ray entered and a hit point on that face of the block's
+box; the client sends `(int) ((float) (hit - block) * 16.0F)` per axis. On a full cube the face lies at 0 (down,
+north, west) or 1 (up, south, east), and the `(float)` cast removes the double error of `getIntermediateWith*Value`
+(also at 30 million: the error is far below a float step at 1.0), so the byte along the face's axis is exactly 0 or 16
+and the other two are 0-16. Any other value is a packet the pick never builds. The server places at `block + face` and
+uses the cursor only for orientation, so a module can name a side face while its cursor sits on a face in view, and
+ScaffoldA/B (which build the face from the cursor) pass it. Exact, no margin, +2 per failure, `decay` 0.05 per passed
+click, threshold 2.5: the second within about 40 clicks is confirmed. Alerts, ban-vl 0. 1.7 clients send the same
+bytes from the same 1.7.10 pick.
+
+**Which clicks.** Only blocks whose pick box is the whole cell in every state (`ScaffoldChecks.pickFullCube`: the full
+collision cubes of `BlockShapes` without farmland, whose box is 15/16 high); slabs, stairs, chests and other shapes
+are skipped, not guessed. Judged on the main thread when the block the client held is certain:
+- a settled block (the `BlockSync.clickTarget` path of ScaffoldF, `ClickJudge.clicked` with the face and cursor);
+- the client's own fresh placement (`ClickJudge.ownClicked`, the usual bridging target): only the client's placing
+  clicks of one block changed it since it settled, the server placed it (`BlockPlaceEvent`) over plain air, and every
+  state sent since has the placed block's id. The client then holds that block, or air until the echo; a block click on
+  air is not possible either, so the rule holds in both. Placed into tall grass or another state, refused, air or
+  another block sent, or a block event by someone else: not judged.
+
+**Measured.** Unit tests: `ScaffoldFaceSpoofTest` (the bridge with the off-face cursor fails H on all 40 clicks, A/B/C
+pass; the honest cursor passes H and fails A; every face with the other bytes at 0, 8 and 16 passes; slab, farmland,
+chest not judged), `BlockSyncTest` (own placement reported with face and cursor; grass, refused, air echo, other
+block, foreign event not reported). Live only (the replay has no block records for `BlockSync`), so the corpus and
+simulator are unchanged. **Needs** a live run with the legit builder bots and bridging traces.
 
 ## Game mode at join (fixed 2026-12-10)
 

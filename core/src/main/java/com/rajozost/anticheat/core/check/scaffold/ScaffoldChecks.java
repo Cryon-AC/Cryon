@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -41,6 +42,9 @@ import java.util.function.Supplier;
  *   <li><b>ScaffoldG</b>: two click ticks in a row (at most {@value #ANCHOR_GAP} ticks apart) turned the look by the
  *       same yaw and pitch change of {@value #TURN_MIN} degrees or more, to a ten-thousandth of a degree (rotations
  *       computed to the block; supplements D and E, which see a turn and return or the same cell).</li>
+ *   <li><b>ScaffoldH</b>: the hit point is not on the face the click names, for a full cube the client held
+ *       ({@link #clickedBlock}, {@link #ownBlockClicked}, main thread): the pick's hit lies on the entered face, so
+ *       its cursor byte along that face's axis is 0 or 16. A and B build the face from the cursor and cannot see it.</li>
  *   <li><b>ScaffoldE</b>: a click lands on the same 1/16 cell of the same face as the previous click although the
  *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more, for the second
  *       time in a row (aim computed to a fixed point of the block: centre, corner, edge; one repeat is chance).</li>
@@ -60,13 +64,19 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
     private static final double MAX_EXPANSION = 3.0D;
-    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
+    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
-            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G};
+            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G,
+            CheckType.SCAFFOLD_H};
     private static final int D = 3;
     private static final int E = 4;
     private static final int F = 5;
     private static final int G = 6;
+    private static final int H = 7;
+    /** ScaffoldH: a failure weighs this much (exact: the second within the decay is confirmed). */
+    static final double H_WEIGHT = 2.0D;
+    /** Farmland: a full cell for collision, but its pick box is 15/16 high. */
+    private static final int FARMLAND = 60;
     /** ScaffoldG: smallest turn (degrees, yaw or pitch) of a click tick that is compared; {@code margin} adds to it. */
     public static final double TURN_MIN = 2.0D;
     /** ScaffoldG: two turns are the same within this (degrees), plus the float spacing at the yaw's size. */
@@ -160,6 +170,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private float turnPitch;
     private long turnsJudged;
     private volatile long clicksJudged;
+    private volatile long facesJudged;
 
     public ScaffoldChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -633,10 +644,19 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * their own state.
      */
     public void clickedBlock(PlayerContext player, int x, int y, int z, int state) {
+        clickedBlock(player, x, y, z, state, -1);
+    }
+
+    /**
+     * As {@link #clickedBlock(PlayerContext, int, int, int, int)}, with the click's face and cursor ({@code info}:
+     * {@code face << 24 | cx << 16 | cy << 8 | cz}, -1 if not known) for ScaffoldH.
+     */
+    public void clickedBlock(PlayerContext player, int x, int y, int z, int state, int info) {
         CheckSettings s = config.get().get(CheckType.SCAFFOLD_F);
         if (player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
+        judgeHit(player, x, y, z, state, info);
         clicksJudged++;
         if (!s.enabled) {
             return;
@@ -648,6 +668,61 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         }
         fail(player, F, s, 0.0D, F_WEIGHT, "clicked " + (id == 0 ? "air" : id == 51 ? "fire" : id <= 9 ? "water"
                 : "lava") + " at " + x + " " + y + " " + z + " (the look ray cannot stop there)");
+    }
+
+    /**
+     * ScaffoldH, main thread: the client clicked ({@code info} as in {@link #clickedBlock(PlayerContext, int, int,
+     * int, int, int)}) a block it placed itself, which held {@code state} on its screen or air (the platform's
+     * {@code BlockSync} decides that). ScaffoldF does not judge it (the block is not settled); ScaffoldH holds for
+     * both, since a block click on air is not possible.
+     */
+    public void ownBlockClicked(PlayerContext player, int x, int y, int z, int state, int info) {
+        if (!player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+            judgeHit(player, x, y, z, state, info);
+        }
+    }
+
+    /** True if the 1.8.9 pick box ({@code Block} bounds) of the block is the whole cell in every state. */
+    public static boolean pickFullCube(int blockId) {
+        return BlockShapes.fullCube(blockId) && blockId != FARMLAND;
+    }
+
+    /**
+     * ScaffoldH: {@code Block.collisionRayTrace} returns the face the ray entered and a hit point on that face of the
+     * block's box; {@code (int) ((float) (hit - block) * 16)} of a full cube's face is exactly 0 (down, north, west)
+     * or 16 (up, south, east) along its axis, and 0-16 along the other two. Exact, no margin; other shapes are not
+     * judged.
+     */
+    private void judgeHit(PlayerContext player, int x, int y, int z, int state, int info) {
+        if (info < 0 || !pickFullCube(state >>> 4)) {
+            return;
+        }
+        int face = info >>> 24;
+        if (face > 5) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.SCAFFOLD_H);
+        facesJudged++;
+        if (!s.enabled) {
+            return;
+        }
+        int cx = info >>> 16 & 0xFF;
+        int cy = info >>> 8 & 0xFF;
+        int cz = info & 0xFF;
+        int along = face < 2 ? cy : face < 4 ? cz : cx;
+        int want = (face & 1) == 0 ? 0 : 16;
+        if (along == want && cx <= 16 && cy <= 16 && cz <= 16) {
+            checks[H].pass(s);
+            return;
+        }
+        fail(player, H, s, 0.0D, H_WEIGHT, "clicked " + faceName(face) + " face of " + x + " " + y + " " + z
+                + " at cursor " + cx + "," + cy + "," + cz + " sixteenths (a full cube's " + faceName(face)
+                + " face lies at " + want + ")");
+    }
+
+    /** ScaffoldH: block clicks on a full cube the client held, judged for their hit point. */
+    public long facesJudged() {
+        return facesJudged;
     }
 
     /** ScaffoldG: click ticks whose turn was compared with the last click tick's. */
@@ -675,7 +750,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     public static boolean judges(CheckType type) {
         return type == CheckType.SCAFFOLD_A || type == CheckType.SCAFFOLD_B || type == CheckType.SCAFFOLD_C
                 || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E || type == CheckType.SCAFFOLD_F
-                || type == CheckType.SCAFFOLD_G;
+                || type == CheckType.SCAFFOLD_G || type == CheckType.SCAFFOLD_H;
     }
 
     /** Block clicks judged. */

@@ -655,4 +655,87 @@ class BlockSyncTest {
         drainClicks();
         assertEquals(0, judged.size(), () -> java.util.Arrays.deepToString(judged.toArray()));
     }
+
+    // ---- ScaffoldH: clicks on the client's own placed block ------------------------------------------------------
+
+    private static final int EAST = 5;
+    private final java.util.List<int[]> own = new java.util.ArrayList<>();
+
+    private void drainOwn() {
+        sync.drainClickTargets((x, y, z) -> world.getOrDefault(k(x, y, z), 0),
+                (x, y, z) -> eventChanged.contains(k(x, y, z)), new BlockSync.ClickJudge() {
+                    @Override
+                    public void clicked(int x, int y, int z, int state) {
+                        judged.add(new int[] {x, y, z, state});
+                    }
+
+                    @Override
+                    public void ownClicked(int x, int y, int z, int state, int info) {
+                        own.add(new int[] {x, y, z, state, info});
+                    }
+                });
+    }
+
+    /** A bridging click with a block (as ClientBlockChanges marks it) on the east face of {@code x, y, z}. */
+    private void bridgeClick(int x, int y, int z, int state, long seq, long now, long acked) {
+        sync.clickTarget(x, y, z, EAST << 24 | 16 << 16 | 8 << 8 | 8, now, acked);
+        sync.blockClicked(x, y - 1, z, seq, now, acked);
+        sync.blockClicked(x, y + 1, z, seq, now, acked);
+        sync.blockPlaced(x, y, z, state, seq, now, acked);
+        sync.blockPlaced(x + 1, y, z, state, seq, now, acked);
+    }
+
+    @Test
+    void aClickOnTheOwnPlacedBlockIsReportedWithItsFaceAndCursor() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        int wool = 35 << 4;
+        world.put(k(3, 63, 5), wool);
+        world.put(k(4, 63, 5), wool | 14);
+        bridgeClick(3, 63, 5, wool, 9, LATER, 5);
+        sync.placeConfirmed(4, 63, 5, true, 0);
+        sync.blockSent(4, 63, 5, wool | 14, 9, LATER + 1, 5);
+        drainOwn();
+        own.clear();
+        // The next click, 5 ticks later, on the block just placed: not settled, but only the own placement changed it.
+        bridgeClick(4, 63, 5, wool, 10, LATER + S / 4, 6);
+        drainOwn();
+        assertEquals(1, own.size());
+        assertEquals(wool | 14, own.get(0)[3]);
+        assertEquals(EAST << 24 | 16 << 16 | 8 << 8 | 8, own.get(0)[4]);
+    }
+
+    @Test
+    void anOwnBlockOverAnotherStateOrChangedSinceIsNotReported() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        int wool = 35 << 4;
+        // Placed into tall grass: the client may still show the grass.
+        world.put(k(4, 63, 5), wool);
+        bridgeClick(3, 63, 5, wool, 9, LATER, 5);
+        sync.placeConfirmed(4, 63, 5, true, 31 << 4 | 1);
+        // Not confirmed (refused or not handled yet).
+        world.put(k(4, 63, 6), wool);
+        bridgeClick(3, 63, 6, wool, 9, LATER, 5);
+        // Air sent after the placement.
+        world.put(k(4, 63, 7), wool);
+        bridgeClick(3, 63, 7, wool, 9, LATER, 5);
+        sync.placeConfirmed(4, 63, 7, true, 0);
+        sync.blockSent(4, 63, 7, 0, 9, LATER + 1, 5);
+        // Another block sent than the one placed.
+        world.put(k(4, 63, 8), 1 << 4);
+        bridgeClick(3, 63, 8, wool, 9, LATER, 5);
+        sync.placeConfirmed(4, 63, 8, true, 0);
+        sync.blockSent(4, 63, 8, 1 << 4, 9, LATER + 1, 5);
+        // A block event by someone else.
+        world.put(k(4, 63, 9), wool);
+        bridgeClick(3, 63, 9, wool, 9, LATER, 5);
+        sync.placeConfirmed(4, 63, 9, true, 0);
+        eventChanged.add(k(4, 63, 9));
+        drainOwn();
+        own.clear();
+        for (int z = 5; z <= 9; z++) {
+            bridgeClick(4, 63, z, wool, 10, LATER + S / 4, 6);
+        }
+        drainOwn();
+        assertEquals(0, own.size(), () -> java.util.Arrays.deepToString(own.toArray()));
+    }
 }

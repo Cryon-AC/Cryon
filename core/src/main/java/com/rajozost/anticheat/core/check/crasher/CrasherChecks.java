@@ -22,8 +22,9 @@ import java.util.function.Supplier;
  *   <li><b>CrasherB</b> (window click): a mode, button or slot {@code GuiContainer} never sends. Modes 0/1/4 use
  *       buttons 0-1, mode 2 a hotbar index 0-8, mode 5 the drag stages 0-2/4-6/8-10, mode 6 button 0; mode 3 (pick
  *       block) any mouse button 0-15. Slots are 0-89 (a double chest with the inventory) or -999 outside the window
- *       (modes 0, 4 and 5 only). An out-of-range button in mode 2 throws on the 1.8.8 main thread, which is how click
- *       crashers lag it. Not judged in creative (the creative inventory clicks on its own terms). Exact.</li>
+ *       (modes 0, 4 and 5 only), and below the open window's size (45 for the inventory, the {@code S2D}'s slots + 36
+ *       for others). An out-of-range button in mode 2 or a slot beyond the window throws on the 1.8.8 main thread,
+ *       which is how click crashers lag it. Not judged in creative (the creative inventory clicks on its own terms). Exact.</li>
  *   <li><b>CrasherC</b> (books, signs, plugin messages): book edits ({@code MC|BEdit}/{@code MC|BSign}) and sign
  *       updates are sent once per closed editor, which needs a right click (4 ticks apart): more than
  *       {@value #EDIT_BURST} in a burst refilling {@value #EDIT_RATE} a second fail; other plugin messages refill
@@ -61,6 +62,11 @@ public final class CrasherChecks {
     static final double MAX_XZ = 3.0E7D;
     static final double MAX_Y = 1.0E6D;
     static final int MAX_SLOT = 89;
+
+    /** {@link #onWindowClick}: the player's own inventory (window 0) has 45 slots ({@code ContainerPlayer}). */
+    public static final int PLAYER_WINDOW_SLOTS = 45;
+    /** {@link #onWindowClick}: a window whose size is not known (only the 0-89 range is judged). */
+    public static final int ANY_WINDOW = MAX_SLOT + 1;
 
     public static final int PAYLOAD_OTHER = 0;
     public static final int PAYLOAD_BOOK = 1;
@@ -122,24 +128,40 @@ public final class CrasherChecks {
 
     /** CrasherB: a window click; {@code mode} is the 1.8 mode (0-6), anything else is invalid. */
     public boolean onWindowClick(PlayerContext player, int slot, int button, int mode, boolean creative) {
+        return onWindowClick(player, slot, button, mode, creative, ANY_WINDOW);
+    }
+
+    /**
+     * CrasherB: a window click on a window with {@code windowSlots} slots on the server ({@link #windowSlots},
+     * {@link #PLAYER_WINDOW_SLOTS}, or {@link #ANY_WINDOW} when its size is not known). A slot at or beyond the window's
+     * size throws {@code IndexOutOfBoundsException} in {@code Container.getSlot} on the 1.8.8 main thread (every mode
+     * looks the slot up); the client only sends slot numbers of its own container, which the same {@code S2D} built.
+     */
+    public boolean onWindowClick(PlayerContext player, int slot, int button, int mode, boolean creative,
+                                 int windowSlots) {
         CheckSettings s = config.get().get(CheckType.CRASHER_B);
         if (!s.enabled || creative) {
             return false;
         }
         clicksJudged++;
-        if (validClick(slot, button, mode)) {
+        if (validClick(slot, button, mode, windowSlots)) {
             click.pass(s);
             return false;
         }
         droppedOther++;
         click.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, "window click mode " + mode + ", button " + button
-                + ", slot " + slot + " (the 1.8.9 client never sends it)");
+                + ", slot " + slot + (windowSlots < ANY_WINDOW ? " of " + windowSlots : "")
+                + " (the 1.8.9 client never sends it)");
         return true;
     }
 
     static boolean validClick(int slot, int button, int mode) {
+        return validClick(slot, button, mode, ANY_WINDOW);
+    }
+
+    static boolean validClick(int slot, int button, int mode, int windowSlots) {
         boolean outside = slot == -999;
-        if (!outside && (slot < 0 || slot > MAX_SLOT)) {
+        if (!outside && (slot < 0 || slot > MAX_SLOT || slot >= windowSlots)) {
             return false;
         }
         switch (mode) {
@@ -159,6 +181,24 @@ public final class CrasherChecks {
             default:
                 return false;
         }
+    }
+
+    /**
+     * CrasherB: the slots of the server's container for an {@code S2D} of {@code type} that names {@code count} slots
+     * (1.8.8 {@code EntityPlayer}): the window's own slots plus the 36 of the player's inventory. Crafting tables,
+     * enchanting tables and anvils are opened with a count of 0 ({@code openTileEntity}); their containers have 10, 2 and
+     * 3 slots of their own. Never smaller than the client's container for the same packet.
+     */
+    public static int windowSlots(String type, int count) {
+        int own = Math.max(0, count);
+        if ("minecraft:crafting_table".equals(type)) {
+            own = Math.max(own, 10);
+        } else if ("minecraft:enchanting_table".equals(type)) {
+            own = Math.max(own, 2);
+        } else if ("minecraft:anvil".equals(type)) {
+            own = Math.max(own, 3);
+        }
+        return Math.min(ANY_WINDOW, own + 36);
     }
 
     /** CrasherC: a book edit, sign update or other plugin message ({@link #PAYLOAD_BOOK} ...). */
@@ -195,6 +235,22 @@ public final class CrasherChecks {
         droppedOther++;
         payload.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("book with %d pages, longest %d"
                 + " characters, title %d (the book editor allows 50, 256, 16)", pages, longestPage, titleLength));
+        return true;
+    }
+
+    /**
+     * CrasherC: a book edit whose item PacketEvents could not read. The 1.8.9 client writes the book with the same
+     * serializer the server reads it with, so a legit edit is always readable; one that is not was made by hand, and
+     * the server's reader is not stricter everywhere (it accepts one more level of NBT nesting than PacketEvents),
+     * so it may still take a book that was never judged.
+     */
+    public boolean onUnreadableBook(PlayerContext player) {
+        CheckSettings s = config.get().get(CheckType.CRASHER_C);
+        if (!s.enabled) {
+            return false;
+        }
+        droppedOther++;
+        payload.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, "book edit that cannot be read as an item");
         return true;
     }
 

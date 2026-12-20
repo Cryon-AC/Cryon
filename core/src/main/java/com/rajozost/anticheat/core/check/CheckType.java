@@ -232,6 +232,7 @@ public enum CheckType {
     SCAFFOLD_F("Scaffold", "F", "clicked air or a liquid (no block there to click)"),
     /** Block clicks in a row whose ticks turned the look by the same yaw and pitch change, 2+ degrees each (rotations). */
     SCAFFOLD_G("Scaffold", "G", "turned by the same angle for every block click"),
+    SCAFFOLD_H("Scaffold", "H", "clicked a point that is not on the face it named"),
     /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
     INTERACT_A("Interact", "A", "used or dug a block through a wall"),
     /** A block click or dig whose every line of sight from the eye enters another player's box first. */
