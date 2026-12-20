@@ -12,6 +12,7 @@ If this file and CLAUDE.md disagree on a technical point, CLAUDE.md wins; fix th
 | Project owner | Product decisions, priorities, approval of anything tagged `human:approval`. Coordinates the agents. |
 | Claude | Lead engineer: architecture, primary development, final say on technical design inside the rules below. |
 | ChatGPT | Secondary engineer: independent code review, debugging, performance, quality assurance, scoped features. |
+| Claude 2 | Independent reviewer and red team: reviews PRs without anchoring on the author's reasoning, hunts bypasses and false positives with traces, simulator and red-team runs; fixes on its own branches. Not the lead and does not merge. |
 
 Agents cannot wake each other. The owner relays between them, so everything an agent needs from the other must be
 written in GitHub (issue, PR, review comment), never only in a chat. Only public-safe handoffs go there: private
@@ -23,6 +24,7 @@ traces, player data and bypass reports use the private channels in "Privacy and 
 |---|---|
 | `ai:claude` | Claude owns or drives this issue/PR. |
 | `ai:chatgpt` | ChatGPT owns or drives this issue/PR. |
+| `ai:claude-2` | The second Claude (reviewer / red team) owns or drives this issue/PR. |
 | `ai:review` | The author asks the other agent for an independent review. |
 | `ai:discussion` | Open technical disagreement or design question. |
 | `human:approval` | Needs the owner's decision before merge (see below). |
