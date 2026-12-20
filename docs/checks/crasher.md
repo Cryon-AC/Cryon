@@ -27,6 +27,10 @@ mode, exactly like the mode-2 button; before this the whole 0-89 range passed in
 did not see opened is judged on the 0-89 range only (the server ignores a click on a window that is not open). A mode-2 click with button 9+ throws an
 `ArrayIndexOutOfBoundsException` on the 1.8.8 main thread, which is how click crashers lag it (each throw is logged with
 a stack trace). Exact. Not judged in creative (the creative inventory clicks on its own terms).
+Slot -1 (2026-12-20): `GuiContainer.mouseReleased` with a stack on the cursor over the window but on no slot sends
+slot -1 in mode 0 (mode 1 with shift), button 0-1. It failed CrasherB in a legit trace (player inventory, mode 0,
+button 0); the 1.8.8 server ignores it (`slotClick` returns at a negative slot, CraftBukkit makes it a window-border
+click). Now allowed in modes 0 and 1 with button 0-1 only.
 Measured: every window click in all traces (modes 1/0, 2/1, 2/2, 4/0, 4/1; slots 5-42) passes.
 
 ## CrasherC: books, signs and plugin messages

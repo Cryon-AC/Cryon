@@ -21,8 +21,9 @@ import java.util.function.Supplier;
  *       covers up to a ~30 s stall (the server's read timeout). A packet with no token fails.</li>
  *   <li><b>CrasherB</b> (window click): a mode, button or slot {@code GuiContainer} never sends. Modes 0/1/4 use
  *       buttons 0-1, mode 2 a hotbar index 0-8, mode 5 the drag stages 0-2/4-6/8-10, mode 6 button 0; mode 3 (pick
- *       block) any mouse button 0-15. Slots are 0-89 (a double chest with the inventory) or -999 outside the window
- *       (modes 0, 4 and 5 only), and below the open window's size (45 for the inventory, the {@code S2D}'s slots + 36
+ *       block) any mouse button 0-15. Slots are 0-89 (a double chest with the inventory), -999 outside the window
+ *       (modes 0, 4 and 5 only) or -1 inside it on no slot (modes 0 and 1 with button 0-1: a cursor stack released
+ *       there, which the 1.8.8 server ignores), and below the open window's size (45 for the inventory, the {@code S2D}'s slots + 36
  *       for others). An out-of-range button in mode 2 or a slot beyond the window throws on the 1.8.8 main thread,
  *       which is how click crashers lag it. Not judged in creative (the creative inventory clicks on its own terms). Exact.</li>
  *   <li><b>CrasherC</b> (books, signs, plugin messages): book edits ({@code MC|BEdit}/{@code MC|BSign}) and sign
@@ -56,6 +57,8 @@ public final class CrasherChecks {
     static final double CHAT_BURST = 20.0D;
     static final double TAB_RATE = 40.0D;
     static final double TAB_BURST = 60.0D;
+    /** Slot of a click inside the window on no slot ({@code GuiContainer.mouseReleased}). */
+    static final int NO_SLOT = -1;
     static final int MAX_PAGES = 50;
     static final int MAX_PAGE_LENGTH = 256;
     static final int MAX_TITLE_LENGTH = 16;
@@ -161,6 +164,10 @@ public final class CrasherChecks {
 
     static boolean validClick(int slot, int button, int mode, int windowSlots) {
         boolean outside = slot == -999;
+        if (slot == NO_SLOT) {
+            // GuiContainer.mouseReleased with a stack on the cursor over the window but no slot (left/right, shift).
+            return (mode == 0 || mode == 1) && (button == 0 || button == 1);
+        }
         if (!outside && (slot < 0 || slot > MAX_SLOT || slot >= windowSlots)) {
             return false;
         }

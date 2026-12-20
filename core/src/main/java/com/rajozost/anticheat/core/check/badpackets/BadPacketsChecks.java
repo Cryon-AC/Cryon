@@ -136,7 +136,8 @@ import java.util.function.Supplier;
  * instead of clicking) do not keep the counter. Until the client has read a respawn or {@code S2D} (a transaction
  * written after it is answered), the old container's next number is allowed too. Not judged while creative is
  * possible ({@code GuiContainerCreative} clicks window 0 with its own container's counter), and the first click
- * after a join or trace start only learns the counter. Exact.
+ * after a join or trace start, or after a click CrasherB dropped (the client counted it), only learns the counter.
+ * Exact.
  * <p><b>BadPacketsT</b>, a field the 1.8.9 client fills with a constant: a {@code C07} drop or release at
  * {@code BlockPos.ORIGIN} with {@code DOWN}, a {@code C08} item use at -1, -1, -1 with cursor 0, a block click face
  * 0-5 with a cursor of at most 16 sixteenths ({@code (int) (f * 16)} of a hit inside the block), and a {@code C0B}
@@ -764,6 +765,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             inventoryCounter.forget();
             windowCounter.forget();
             return;
+        }
+        if (player.clickDropped()) {
+            // A click dropped by CrasherB moved the counter of a window not known here: this click learns it again.
+            inventoryCounter.forget();
+            windowCounter.forget();
         }
         ClickCounter c;
         if (windowId == 0) {

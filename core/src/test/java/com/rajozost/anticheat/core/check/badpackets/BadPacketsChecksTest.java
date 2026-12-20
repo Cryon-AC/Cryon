@@ -840,6 +840,18 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void clickDroppedByCrasherBIsCountedS() {
+        player.serverJoinGame(-900 * MS, 42);
+        click(-890, 0, 77);
+        click(-889, 0, 78);
+        player.clientClickAction(-880 * MS, 79); // CrasherB dropped this click after its action record
+        click(-870, 0, 80); // the client counted 79
+        click(-869, 0, 81);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
+        assertEquals(2, checks.judgedClicks());
+    }
+
+    @Test
     void creativeIsNotJudgedS() {
         player.serverJoinGame(-900 * MS, 42);
         player.serverGameMode(-899 * MS, 1);
