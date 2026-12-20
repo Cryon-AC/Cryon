@@ -3,7 +3,9 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.movement.BlockShapes;
+import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.util.BoxSet;
 import org.bukkit.Location;
 import org.bukkit.enchantments.Enchantment;
@@ -51,8 +53,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private final int[] stamp = new int[SIDE * SIDE * HEIGHT];
     private int generation;
     private final BorderCells border = new BorderCells();
-    /** Blocks outside the world border are stone to this player's client ({@link BorderCells#walled}). */
+    /** Fallback ({@link ClientBorder#NOT_KNOWN}): blocks outside the server's border are stone ({@link BorderCells#walled}). */
     private boolean walled;
+    /** The client's border at the tick ({@link ClientBorder#at}). */
+    private ClientBorder clientBorder;
+    private int borderInside = ClientBorder.NOT_KNOWN;
+    /** {@link #borderInside} was read for this player's drain. */
+    private boolean borderRead;
+    private final double[] borderBounds = new double[8];
+    private final double[] borderPrevious = new double[8];
     /**
      * When each player was last outside the world border: its client may count it outside for a while after. Shared
      * by every drain lane (a player may be drained on any of them).
@@ -101,7 +110,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.outsideBorder = outsideBorder;
     }
 
-    void use(Player player, BlockSync sync, long now) {
+    void use(Player player, BlockSync sync, ClientBorder clientBorder, long now) {
+        this.clientBorder = clientBorder;
+        borderRead = false;
         this.player = player;
         this.self = player.getUniqueId();
         this.world = player.getWorld();
@@ -140,6 +151,10 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         if (tickNanos != this.tickNanos) {
             sync.clientTick();
         }
+        if ((!borderRead || tickNanos != this.tickNanos) && borderChanged(tickNanos)) {
+            generation++;
+        }
+        borderRead = true;
         if (ackedSequence != acked || (timeDependent && tickNanos != this.tickNanos)) {
             acked = ackedSequence;
             generation++;
@@ -290,20 +305,81 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         return cache[i];
     }
 
+    /**
+     * False where the client certainly has no chunk ({@link BlockSync#column}): an empty one, all air, in which
+     * 1.8.9 lets the player sink at 0.1 a tick. Cached for the last column asked in this generation.
+     */
+    @Override
+    public boolean columnLoaded(int x, int z) {
+        long key = (long) (x >> 4) << 32 | ((z >> 4) & 0xFFFFFFFFL);
+        if (columnGeneration != generation || columnKey != key) {
+            columnGeneration = generation;
+            columnKey = key;
+            columnState = sync.column(x, z, acked);
+        }
+        return columnState != BlockSync.COLUMN_EMPTY;
+    }
+
+    private int columnGeneration = -1;
+    private long columnKey;
+    private int columnState;
+
+    /**
+     * Reads the client's border for the tick at {@code tickNanos}: true if it differs from the last tick's (cached
+     * cells may hold the other).
+     */
+    private boolean borderChanged(long tickNanos) {
+        int before = borderInside;
+        System.arraycopy(borderBounds, 0, borderPrevious, 0, 8);
+        borderInside = clientBorder == null ? ClientBorder.NOT_KNOWN : clientBorder.at(tickNanos, borderBounds);
+        if (borderInside != before) {
+            return true;
+        }
+        if (borderInside == ClientBorder.OUTSIDE || borderInside == ClientBorder.NOT_KNOWN) {
+            return false;
+        }
+        for (int k = 0; k < 8; k++) {
+            if (borderBounds[k] != borderPrevious[k]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@code World.getCollidingBoundingBoxes}: stone outside the border while the client counts the player inside,
+     * even where it has no chunk. 1 stone, 0 the world's block, -1 not known. From the client's own border at the
+     * tick ({@link ClientBorder}); where that is not known, the server's border with its time windows.
+     */
+    private int borderCell(int x, int z) {
+        if (borderInside == ClientBorder.NOT_KNOWN) {
+            return border.inside(world, x, z, now) ? 0 : walled ? 1 : -1;
+        }
+        if (borderInside == ClientBorder.OUTSIDE) {
+            return 0;
+        }
+        int contains = ClientBorder.contains(borderBounds, x, z);
+        if (contains == 1) {
+            return 0;
+        }
+        return contains == 0 && borderInside == ClientBorder.INSIDE ? 1 : -1;
+    }
+
     @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private int read(int x, int y, int z) {
-        if (y < 0) {
-            return UNKNOWN;
+        int wall = borderCell(x, z);
+        if (wall != 0) {
+            return wall > 0 ? 1 << 4 : UNKNOWN;
         }
-        if (y > 255) {
+        if (y < 0 || y > 255) {
+            // World.getBlockState: air outside World.isValid, on the client as on the server.
+            return 0;
+        }
+        if (!columnLoaded(x, z)) {
             return 0;
         }
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             return UNKNOWN;
-        }
-        if (!border.inside(world, x, z, now)) {
-            // World.getCollidingBoundingBoxes: stone for a player inside the border.
-            return walled ? 1 << 4 : UNKNOWN;
         }
         int id = world.getBlockTypeIdAt(x, y, z);
         int state = BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
@@ -316,15 +392,16 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         } else if (recent.changedByOther(world, x, y, z, now, self)) {
             // Another player placed or broke it once: the old state or the new one until the change is answered.
             int prior = recent.prior(world, x, y, z);
-            if (prior < 0 || (prior == 0) == (state == 0)) {
+            if (prior < 0) {
                 return UNKNOWN;
             }
-            int sent = sync.otherChange(x, y, z, state, recent.changedAt(world, x, y, z), acked, now);
-            return sent < 0 ? UNKNOWN : sent > 0 ? state : (state == 0 ? prior : state) | OR_AIR;
+            int sent = sync.otherChange(x, y, z, state, prior, recent.changedAt(world, x, y, z), acked, now);
+            return sent < 0 ? UNKNOWN : sent > 0 ? state : BlockStates.either(state, prior);
         }
-        // The world's state, air or both while only this player's digging changed it (BlockSync.clientState).
+        // The world's state, or what only this player's own digs, placements and clicks left on its client
+        // (BlockSync.clientState: before, during and after each, maybe two states).
         int client = sync.clientState(x, y, z, state, this, acked, now, tickNanos);
-        if (client != state) {
+        if (client != state || sync.lastTimed()) {
             timeDependent = true;
         }
         return client < 0 ? UNKNOWN : client;

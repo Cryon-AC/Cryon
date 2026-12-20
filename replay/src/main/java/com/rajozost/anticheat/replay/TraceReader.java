@@ -225,6 +225,10 @@ public final class TraceReader {
             case TraceFormat.CLIENT_TICK_END:
                 sink.clientTickEnd(nanos);
                 break;
+            case TraceFormat.SERVER_WORLD_BORDER:
+                sink.serverWorldBorder(nanos, in.readUnsignedByte(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readDouble(), in.readLong(), in.readInt());
+                break;
             case TraceFormat.SERVER_ENTITY_FLAGS:
                 sink.serverEntityFlags(nanos, in.readInt(), in.readShort());
                 break;

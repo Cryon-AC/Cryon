@@ -402,6 +402,15 @@ public interface ConnectionEvents {
     default void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
     }
 
+    /**
+     * {@code S44 WorldBorder}, 1.8 actions 0 set size ({@code newDiameter}), 1 lerp size ({@code oldDiameter},
+     * {@code newDiameter}, {@code lerpMillis}), 2 set center ({@code centerX}, {@code centerZ}) and 3 initialize (all,
+     * {@code worldSize} the absolute size); the warning actions are not passed. Fields an action lacks are 0.
+     */
+    default void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
+            double newDiameter, long lerpMillis, int worldSize) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

@@ -64,6 +64,27 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void worldBorderRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "border", uuid, "")) {
+            writer.serverWorldBorder(1L, 3, 0.5D, -12.25D, 200.0D, 100.0D, 60_000L, 29999984);
+            writer.serverWorldBorder(2L, 2, 3.0D, 4.0D, 0.0D, 0.0D, 0L, 0);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
+                    double newDiameter, long lerpMillis, int worldSize) {
+                seen.add(nanos + " " + action + " " + centerX + " " + centerZ + " " + oldDiameter + " " + newDiameter
+                        + " " + lerpMillis + " " + worldSize);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 3 0.5 -12.25 200.0 100.0 60000 29999984", "2 2 3.0 4.0 0.0 0.0 0 0"),
+                seen);
+    }
+
+    @Test
     void newClientRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

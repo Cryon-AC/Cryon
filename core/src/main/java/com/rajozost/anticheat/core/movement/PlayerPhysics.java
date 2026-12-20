@@ -301,15 +301,20 @@ public final class PlayerPhysics {
         if (collidedHorizontally && onLadder(w)) {
             motionY = 0.2D;
         }
-        // The client falls at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded. Truncation, not
-        // floor: for a negative coordinate just below a chunk edge that is the neighbouring chunk, which the moves
-        // read nowhere else.
+        // The client sinks at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded on it
+        // (moveEntityWithHeading, isRemote). Truncation, not floor: for a negative coordinate just below a chunk edge
+        // that is the neighbouring chunk, which the moves read nowhere else.
         int cx = (int) x;
         int cz = (int) z;
-        if ((cx >> 4 != floor(x) >> 4 || cz >> 4 != floor(z) >> 4) && w.state(cx, floor(y), cz) == BlockStates.UNKNOWN) {
-            uncertain = true;
+        if (!w.columnLoaded(cx, cz)) {
+            motionY = y > 0.0D ? -0.1D : 0.0D;
+        } else {
+            if ((cx >> 4 != floor(x) >> 4 || cz >> 4 != floor(z) >> 4)
+                    && w.state(cx, floor(y), cz) == BlockStates.UNKNOWN) {
+                uncertain = true;
+            }
+            motionY -= 0.08D;
         }
-        motionY -= 0.08D;
         motionY *= DRAG;
         motionX *= (double) f4;
         motionZ *= (double) f4;

@@ -1983,8 +1983,8 @@ public final class MovementPredictor {
     }
 
     /**
-     * The world with every {@link BlockStates#OR_AIR} block as the world's state or as air ({@link #air}); counts the
-     * distinct such blocks a search touched (up to 2).
+     * The world with every two-state block ({@link BlockStates#OR_AIR}, {@link BlockStates#OR_STATE}) as its first
+     * state or as its other one ({@link #air}); counts the distinct such blocks a search touched (up to 2).
      */
     private static final class DigView implements BlockStates {
         /** Shared-bounds block kinds: chest, trapped chest, anvil. */
@@ -2031,9 +2031,14 @@ public final class MovementPredictor {
         }
 
         @Override
+        public boolean columnLoaded(int x, int z) {
+            return world.columnLoaded(x, z);
+        }
+
+        @Override
         public int state(int x, int y, int z) {
             int s = world.state(x, y, z);
-            if (s == UNKNOWN || (s & OR_AIR) == 0) {
+            if (!BlockStates.twoStates(s)) {
                 return s;
             }
             if (touched == 0) {
@@ -2044,7 +2049,7 @@ public final class MovementPredictor {
             } else if (touched == 1 && (x != firstX || y != firstY || z != firstZ)) {
                 touched = 2;
             }
-            return air ? 0 : s & ~OR_AIR;
+            return air ? BlockStates.second(s) : BlockStates.first(s);
         }
     }
 }

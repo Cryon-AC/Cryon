@@ -12,14 +12,17 @@ import org.bukkit.inventory.ItemStack;
  * differently: the server may not have handled the packet yet (it runs on the next server tick), or may refuse it
  * (WorldGuard, spawn protection) and send the old block back.
  *
- * <p>{@code PlayerControllerMP.onPlayerRightClick} first calls {@code onBlockActivated} on the clicked block (doors,
- * trapdoors and fence gates toggle, cake is eaten, a door's other half follows), then {@code ItemStack.onItemUse}
- * (ItemBlock places at the clicked block or next to it, a bed also one block further, doors two high). An item used in
- * the air ({@code ItemBucket.onItemRightClick}) fills or empties a bucket at the liquid or block the look ray reaches
- * within 5 blocks. Digging is marked by the caller ({@code onPlayerDestroyBlock} sets the block to air). A click with an
- * item that places nothing in the server's inventory and in the packet ({@link ClickEffects#inert}) only toggles
- * {@link ClickEffects#activatable} blocks: the cells stay known through the server's echo ({@link
- * BlockSync#blockClicked}).
+ * <p>{@code PlayerControllerMP.onPlayerRightClick} first calls {@code onBlockActivated} on the clicked block unless the
+ * player sneaks with an item (doors, trapdoors and fence gates toggle, cake is eaten, a door's lower half follows a
+ * click on its upper half); if that took the click, the item is not used. Otherwise {@code ItemStack.onItemUse}
+ * (ItemBlock places at the clicked block or next to it, a bed also one block further, doors two high). Which block
+ * took the click is decided on the main thread ({@link BlockSync#clientState}, {@link ClickEffects#activation}): here
+ * only whether the click ran {@code onBlockActivated} is marked. An item used in the air
+ * ({@code ItemBucket.onItemRightClick}) fills or empties a bucket at the liquid or block the look ray reaches within
+ * 5 blocks, and a lily pad goes on the water the same way ({@code ItemLilyPad}). Digging is marked by the caller
+ * ({@code onPlayerDestroyBlock} sets the block to air). A click with an item that places nothing in the server's
+ * inventory and in the packet ({@link ClickEffects#inert}) changes only what {@code onBlockActivated} changes: the
+ * cells stay known through the server's echo ({@link BlockSync#blockClicked}).
  */
 final class ClientBlockChanges {
 
@@ -27,6 +30,7 @@ final class ClientBlockChanges {
     private static final int BUCKET = 325;
     private static final int WATER_BUCKET = 326;
     private static final int LAVA_BUCKET = 327;
+    private static final int LILY_PAD = 111;
     /** {@code Item.getMovingObjectPositionFromPlayer}: the reach of a bucket. */
     private static final double BUCKET_REACH = 5.0D;
     /** Sampling step along the look ray; the cells it may skip at a corner are covered by marking both neighbours. */
@@ -51,14 +55,20 @@ final class ClientBlockChanges {
             }
             // ScaffoldF/H: what the client held at the clicked block, before this click marks it.
             sync.clickTarget(x, y, z, face << 24 | (cursor & 0xFFFFFF), now, acked);
+            // PlayerControllerMP.onPlayerRightClick: onBlockActivated on the clicked block unless the player sneaks
+            // with an item (the server's sneak state is the client's at the click: its C0B came in an earlier tick).
+            boolean sneaking = session.context().self().sneaking();
+            int here = !sneaking || held == 0 ? BlockSync.ACTIVATE_HERE
+                    : held < 0 ? BlockSync.ACTIVATE_UNKNOWN : BlockSync.ACTIVATE_NONE;
+            int below = here == BlockSync.ACTIVATE_HERE ? BlockSync.ACTIVATE_BELOW : here;
             if (ClickEffects.inert(held) && ClickEffects.inert(packetItem)) {
                 int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
                 int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);
                 int ez = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
-                for (int dy = -1; dy <= 1; dy++) {
-                    sync.blockClicked(x, y + dy, z, sent, now, acked);
-                }
-                sync.blockClicked(ex, ey, ez, sent, now, acked);
+                sync.blockClicked(x, y - 1, z, below, sent, now, acked);
+                sync.blockClicked(x, y, z, here, sent, now, acked);
+                sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
+                sync.blockClicked(ex, ey, ez, BlockSync.ACTIVATE_NONE, sent, now, acked);
                 return;
             }
             if (held == packetItem && ClickEffects.simplePlace(held)) {
@@ -67,17 +77,18 @@ final class ClientBlockChanges {
                 int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
                 int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);
                 int ez = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
-                sync.blockClicked(x, y - 1, z, sent, now, acked);
-                sync.blockClicked(x, y + 1, z, sent, now, acked);
+                sync.blockClicked(x, y - 1, z, below, sent, now, acked);
+                sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
                 // Data 0: a simple block's box does not depend on its data.
-                sync.blockPlaced(x, y, z, held << 4, sent, now, acked);
+                sync.blockPlaced(x, y, z, held << 4, here, sent, now, acked);
                 sync.blockPlaced(ex, ey, ez, held << 4, sent, now, acked);
                 return;
             }
-            // The clicked block and its upper or lower half (doors).
-            for (int dy = -1; dy <= 1; dy++) {
-                sync.blockChanged(x, y + dy, z, sent, now, acked);
-            }
+            // The clicked block (the item may change it) and its upper or lower half (doors). A door, trapdoor, gate
+            // or cake that takes the click is still followed (BlockSync.clientState): the client skips the item then.
+            sync.blockClicked(x, y - 1, z, below, sent, now, acked);
+            sync.blockChanged(x, y, z, here, sent, now, acked);
+            sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
             int px = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
             int py = y + (face == 0 ? -1 : face == 1 ? 1 : 0);
             int pz = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
@@ -93,7 +104,8 @@ final class ClientBlockChanges {
             }
             return;
         }
-        if (held != BUCKET && held != WATER_BUCKET && held != LAVA_BUCKET) {
+        boolean lilyPad = held == LILY_PAD;
+        if (held != BUCKET && held != WATER_BUCKET && held != LAVA_BUCKET && !lilyPad) {
             return;
         }
         com.rajozost.anticheat.core.self.SelfState self = session.context().self();
@@ -128,6 +140,10 @@ final class ClientBlockChanges {
                     sync.blockChanged(lastX, lastY, cz, sent, now, acked);
                 }
                 sync.blockChanged(cx, cy, cz, sent, now, acked);
+                if (lilyPad) {
+                    // ItemLilyPad.onItemRightClick: on the client too, on the water the ray reaches, one block up.
+                    sync.blockChanged(cx, cy + 1, cz, sent, now, acked);
+                }
                 lastX = cx;
                 lastY = cy;
                 lastZ = cz;

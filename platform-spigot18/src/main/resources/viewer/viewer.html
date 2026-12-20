@@ -147,7 +147,8 @@ const REC = {
   SERVER_HEALTH: 50, CLIENT_RIDING_JUMP: 51, CLIENT_STEER_VEHICLE: 52, CLIENT_INTERACT_ENTITY: 53,
   CLIENT_ABILITIES: 54, STATUS_PING: 55, CLIENT_CLICKED_ITEM: 56, JOIN_PING: 57, CLIENT_CLICK_ACTION: 58,
   CLIENT_RAW_FIELDS: 59, SERVER_FISH_SIGNAL: 60, CLIENT_HIDDEN_ATTACK: 61, SERVER_SPAWN_MOB: 62, CLIENT_VERSION: 63,
-  TRACE_FLAG: 64, TRACE_USED_ITEM: 65, SERVER_SELF_FLAGS: 66, SERVER_ENTITY_FLAGS: 67, CLIENT_TICK_END: 68, CLIENT_USE_ROTATION: 69
+  TRACE_FLAG: 64, TRACE_USED_ITEM: 65, SERVER_SELF_FLAGS: 66, SERVER_ENTITY_FLAGS: 67, CLIENT_TICK_END: 68, CLIENT_USE_ROTATION: 69,
+  SERVER_WORLD_BORDER: 70
 };
 const MAGIC = 0x41435452;
 
@@ -413,6 +414,12 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_ENTITY_FLAGS: r.i32(); r.i16(); break;
         case REC.CLIENT_TICK_END: break;
         case REC.CLIENT_USE_ROTATION: r.f64(); r.f64(); r.f64(); r.f32(); r.f32(); r.bool(); break;
+        case REC.SERVER_WORLD_BORDER: {
+          const a = r.u8(), cx = r.f64(), cz = r.f64(), from = r.f64(), to = r.f64(), ms = Number(r.i64()); r.i32();
+          ev(t, "mode", "border " + (a === 2 ? "center " + cx.toFixed(1) + " " + cz.toFixed(1)
+            : (a === 3 ? "at " + cx.toFixed(1) + " " + cz.toFixed(1) + " " : "") + (ms > 0 ? from.toFixed(1) + " to " + to.toFixed(1) + " in " + (ms / 1000).toFixed(1) + " s" : "size " + to.toFixed(1))));
+          break;
+        }
         case REC.TRACE_FLAG: {
           const check = r.utf(), confirmed = r.bool(), count = r.i32(), magnitude = r.f32(), ping = r.i32(), detail = r.utf();
           m.flags.push({ t, check, confirmed, count, magnitude, ping, detail });

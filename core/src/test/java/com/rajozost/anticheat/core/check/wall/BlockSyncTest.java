@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.movement.BlockStates;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -737,5 +738,241 @@ class BlockSyncTest {
         }
         drainOwn();
         assertEquals(0, own.size(), () -> java.util.Arrays.deepToString(own.toArray()));
+    }
+
+    // ---- Blocks the client changes itself by clicking (onBlockActivated) ------------------------------------------
+
+    private static final int OPEN = DOOR | 4;
+    private static final int UPPER = DOOR | 8;
+    private static final int TRAPDOOR = 96 << 4;
+    private static final int GATE = 107 << 4;
+    private static final int CAKE = 92 << 4;
+
+    private void act(int x, int y, int z, int activation, long seq, long nanos, long acked) {
+        sync.blockClicked(x, y, z, activation, seq, nanos, acked);
+    }
+
+    @Test
+    void aClickedDoorIsTheOldStateBeforeTheClickTheToggledOneAfterAndTheWorldsOnceTheEchoIsHandled() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        // Not handled by the server yet: the world still holds the closed door.
+        assertEquals(DOOR, sync.clientState(3, 64, 5, DOOR, 2, LATER + 1, LATER - 1));
+        assertEquals(OPEN, sync.clientState(3, 64, 5, DOOR, 2, LATER + 1, LATER + 1));
+        // The server opens it (the event sees the closed door) and echoes it.
+        sync.activationSeen(3, 64, 5, DOOR);
+        sync.blockSent(3, 64, 5, OPEN, 8, LATER + S / 20, 2);
+        assertEquals(DOOR, sync.clientState(3, 64, 5, OPEN, 2, LATER + S / 10, LATER - 1));
+        assertEquals(OPEN, sync.clientState(3, 64, 5, OPEN, 2, LATER + S / 10, LATER + 1));
+        assertEquals(OPEN, sync.clientState(3, 64, 5, OPEN, 7, LATER + S / 10, LATER + 1));
+        // The echo may be handled: open either way.
+        assertEquals(OPEN, sync.clientState(3, 64, 5, OPEN, 8, LATER + S / 10, LATER + 1));
+        assertEquals(OPEN, sync.clientState(3, 64, 5, OPEN, 9, LATER + S / 10, LATER + 1));
+        // The world no longer holds either state: something else changed it.
+        assertEquals(-1, sync.clientState(3, 64, 5, STONE, 9, LATER + S / 10, LATER + 1));
+    }
+
+    @Test
+    void aRefusedDoorIsOpenOnTheClientUntilItHandledTheEcho() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // WorldGuard: the server keeps it shut and sends it back.
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        sync.blockSent(3, 64, 5, DOOR, 8, LATER + S / 20, 2);
+        assertEquals(OPEN, sync.clientState(3, 64, 5, DOOR, 7, LATER + S / 10, LATER + 1));
+        assertEquals(OPEN | BlockStates.OR_STATE | DOOR << 16,
+                sync.clientState(3, 64, 5, DOOR, 8, LATER + S / 10, LATER + 1));
+        assertEquals(DOOR, sync.clientState(3, 64, 5, DOOR, 9, LATER + S / 10, LATER + 1));
+        // No echo yet and handled everything sent before it: still open.
+        act(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(OPEN, sync.clientState(4, 64, 5, DOOR, 9, LATER + S / 10, LATER + 1));
+    }
+
+    @Test
+    void theUpperHalfTogglesTheLowerOneButOnlyForADoor() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        act(3, 65, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        act(3, 64, 5, BlockSync.ACTIVATE_BELOW, 7, LATER, 2);
+        assertEquals(OPEN, sync.clientState(3, 64, 5, DOOR, 7, LATER + 1, LATER + 1));
+        assertEquals(UPPER, sync.clientState(3, 65, 5, UPPER, 7, LATER + 1, LATER + 1));
+        // The block under a clicked trapdoor, gate or stone keeps its state, a trapdoor too.
+        act(4, 64, 5, BlockSync.ACTIVATE_BELOW, 7, LATER, 2);
+        assertEquals(TRAPDOOR, sync.clientState(4, 64, 5, TRAPDOOR, 7, LATER + 1, LATER + 1));
+        // An iron door and an iron trapdoor do not open by hand.
+        act(5, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(71 << 4, sync.clientState(5, 64, 5, 71 << 4, 7, LATER + 1, LATER + 1));
+        act(6, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(167 << 4, sync.clientState(6, 64, 5, 167 << 4, 7, LATER + 1, LATER + 1));
+    }
+
+    @Test
+    void aLegacyClientOpensAnIronTrapdoorItSeesAsAWoodenOne() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.legacyClient(true);
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(167 << 4 | 4, sync.clientState(3, 64, 5, 167 << 4, 7, LATER + 1, LATER + 1));
+        sync.blockSent(3, 64, 5, 167 << 4, 8, LATER + S / 20, 2);
+        assertEquals(167 << 4, sync.clientState(3, 64, 5, 167 << 4, 9, LATER + S / 10, LATER + 1));
+        sync.legacyClient(false);
+        act(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(167 << 4, sync.clientState(4, 64, 5, 167 << 4, 7, LATER + 1, LATER + 1));
+    }
+
+    @Test
+    void trapdoorsAndGatesToggleWhereClicked() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(TRAPDOOR | 4, sync.clientState(3, 64, 5, TRAPDOOR, 7, LATER + 1, LATER + 1));
+        act(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(GATE | 4, sync.clientState(4, 64, 5, GATE, 7, LATER + 1, LATER + 1));
+        // Opened towards the player: the server's gate faces the other way along the same axis, no box either way.
+        sync.activationSeen(4, 64, 5, GATE);
+        sync.blockSent(4, 64, 5, GATE | 4 | 2, 8, LATER + S / 20, 2);
+        assertEquals(GATE | 4, sync.clientState(4, 64, 5, GATE | 4 | 2, 7, LATER + S / 10, LATER + 1));
+        assertEquals(GATE | 4 | 2, sync.clientState(4, 64, 5, GATE | 4 | 2, 9, LATER + S / 10, LATER + 1));
+        // Turned across: not the same shape.
+        assertEquals(-1, sync.clientState(4, 64, 5, GATE | 1, 9, LATER + S / 10, LATER + 1));
+    }
+
+    @Test
+    void twoClicksBeforeTheEchoCloseItAgainAndBetweenThemItIsEither() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER + S / 20, 2);
+        assertEquals(DOOR, sync.clientState(3, 64, 5, DOOR, 7, LATER + S / 10, LATER + S / 10));
+        assertEquals(OPEN | BlockStates.OR_STATE | DOOR << 16,
+                sync.clientState(3, 64, 5, DOOR, 7, LATER + S / 10, LATER + 1));
+        // The upper half and the lower half clicked once each: two toggles of the lower half.
+        act(4, 65, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        act(4, 64, 5, BlockSync.ACTIVATE_BELOW, 7, LATER, 2);
+        act(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER + S / 20, 2);
+        assertEquals(DOOR, sync.clientState(4, 64, 5, DOOR, 7, LATER + S / 10, LATER + S / 10));
+    }
+
+    @Test
+    void aClickThatDoesNotActivateLeavesTheDoorAsItWas() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Sneaking with an item: onBlockActivated does not run; the echo carries the shut door.
+        act(3, 64, 5, BlockSync.ACTIVATE_NONE, 7, LATER, 2);
+        assertEquals(DOOR, sync.clientState(3, 64, 5, DOOR, 7, LATER + 1, LATER + 1));
+        sync.blockSent(3, 64, 5, DOOR, 8, LATER + S / 20, 2);
+        assertEquals(DOOR, sync.clientState(3, 64, 5, DOOR, 8, LATER + S / 10, LATER + 1));
+        // A click with an item that may change the block: unknown, as before.
+        sync.blockChanged(4, 64, 5, BlockSync.ACTIVATE_UNKNOWN, 7, LATER, 2);
+        assertEquals(-1, sync.clientState(4, 64, 5, DOOR, 7, LATER + 1, LATER + 1));
+        // The same click when it activates the door: the item is not used.
+        sync.blockChanged(5, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(OPEN, sync.clientState(5, 64, 5, DOOR, 7, LATER + 1, LATER + 1));
+        // A placing click on a door opens it and places nothing.
+        sync.blockPlaced(6, 64, 5, STONE, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(OPEN, sync.clientState(6, 64, 5, DOOR, 7, LATER + 1, LATER + 1));
+    }
+
+    @Test
+    void aCakeIsEitherOneSliceLessOrNotAndTwoBitesAreNotKnown() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(CAKE, sync.clientState(3, 64, 5, CAKE, 7, LATER + 1, LATER - 1));
+        assertEquals((CAKE | 1) | BlockStates.OR_STATE | CAKE << 16,
+                sync.clientState(3, 64, 5, CAKE, 7, LATER + 1, LATER + 1));
+        // The last slice: air or the cake.
+        act(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(CAKE | 6 | BlockStates.OR_AIR, sync.clientState(4, 64, 5, CAKE | 6, 7, LATER + 1, LATER + 1));
+        act(5, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        act(5, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER + 1, 2);
+        assertEquals(-1, sync.clientState(5, 64, 5, CAKE, 7, LATER + 2, LATER + 2));
+    }
+
+    @Test
+    void anActivatingClickOnAnotherPlayersChangeIsOnlyTheOldStateIfItCouldNotChangeIt() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Stone clicked by hand, then broken by someone else.
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER - S, 2);
+        assertEquals(0, sync.otherChange(3, 64, 5, 0, STONE, LATER, 8, LATER + 1));
+        assertEquals(-1, sync.otherChange(3, 64, 5, 0, LATER, 8, LATER + 1));
+        // A door clicked open, then broken.
+        act(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER - S, 2);
+        assertEquals(-1, sync.otherChange(4, 64, 5, 0, DOOR, LATER, 8, LATER + 1));
+    }
+
+    // ---- Chunk columns the client has --------------------------------------------------------------------------
+
+    @Test
+    void aColumnIsLoadedOnceHandledAndEmptyOnceTheUnloadOrTheNewWorldIs() {
+        // Before the first world: not known.
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 100));
+        sync.clear(10);
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 10));
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(3, 5, 11));
+        sync.chunkLoaded(0, 0, 12, 0);
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 12));
+        assertEquals(BlockSync.COLUMN_LOADED, sync.column(3, 5, 13));
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(-1, 5, 13));
+        sync.chunkUnloaded(0, 0, 14, 13);
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 14));
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(3, 5, 15));
+        // Sent again before the unload was handled.
+        sync.chunkUnloaded(1, 0, 16, 15);
+        sync.chunkLoaded(1, 0, 17, 0);
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(16, 0, 17));
+        assertEquals(BlockSync.COLUMN_LOADED, sync.column(16, 0, 18));
+        // A new world without a sequence (wall checks off): not known until the next.
+        sync.clear();
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 1000));
+    }
+
+    @Test
+    void tooManyPendingUnloadsMakeEveryMissingColumnUnknownUntilTheNextWorld() {
+        sync.clear(1);
+        for (int i = 0; i <= BlockSync.MAX_UNLOADS; i++) {
+            sync.chunkUnloaded(i, 0, 5, 2);
+        }
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(-100, 0, 1000));
+        sync.clear(6);
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(-100, 0, 7));
+    }
+
+    @Test
+    void handledUnloadsArePruned() {
+        sync.clear(1);
+        for (int i = 0; i < 4 * BlockSync.MAX_UNLOADS; i++) {
+            sync.chunkUnloaded(i, 0, 5 + i, 5 + i);
+        }
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(-100, 0, 10 + 4 * BlockSync.MAX_UNLOADS));
+    }
+
+    // ---- Resends of the world's state (setback resync) ---------------------------------------------------------
+
+    @Test
+    void aResendOfASettledBlockLeavesItSettled() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.resent(3, 64, 5, STONE, LATER);
+        sync.blockSent(3, 64, 5, STONE, 7, LATER + 1, 2);
+        assertTrue(sync.stable(3, 64, 5, 2, LATER + 2));
+        assertEquals(STONE, sync.clientState(3, 64, 5, STONE, 2, LATER + 2, LATER + 2));
+        assertFalse(sync.lastTimed());
+        // Only once: the next write counts.
+        sync.blockSent(3, 64, 5, STONE, 8, LATER + 3, 2);
+        assertFalse(sync.stable(3, 64, 5, 2, LATER + 4));
+    }
+
+    @Test
+    void aResendOfAnotherStateALateOneOrOfAnUnsettledBlockCounts() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.resent(3, 64, 5, STONE, LATER);
+        sync.blockSent(3, 64, 5, 0, 7, LATER + 1, 2);
+        assertFalse(sync.stable(3, 64, 5, 2, LATER + 2));
+        sync.resent(4, 64, 5, STONE, LATER);
+        sync.blockSent(4, 64, 5, STONE, 7, LATER + 2 * BlockSync.RESEND_NANOS, 2);
+        assertFalse(sync.stable(4, 64, 5, 2, LATER + 2 * BlockSync.RESEND_NANOS));
+        sync.blockDug(5, 64, 5, 7, LATER, 2);
+        sync.resent(5, 64, 5, STONE, LATER);
+        sync.blockSent(5, 64, 5, STONE, 7, LATER + 1, 2);
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(5, 64, 5, STONE, 8, LATER + 2, LATER + 2));
+        // A chunk the client has not handled yet.
+        sync.chunkLoaded(1, 0, 9, LATER);
+        int tracked = sync.trackedBlocks();
+        sync.resent(20, 64, 5, STONE, LATER);
+        sync.blockSent(20, 64, 5, STONE, 9, LATER + 1, 2);
+        assertEquals(tracked + 1, sync.trackedBlocks());
     }
 }

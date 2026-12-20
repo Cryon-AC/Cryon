@@ -31,10 +31,10 @@ of 1.8.9 with the client's float and double arithmetic:
 | E3 | Ground: input = `getAIMoveSpeed` x 0.16277136 / f^3 with f = slipperiness x 0.91 (0.6, ice 0.98, slime 0.8); air: `jumpMovementFactor` 0.02, 0.026 if sprinting **in the previous tick** (`EntityPlayer.onLivingUpdate` sets it after the move); then gravity -0.08, x0.98 | `moveEntityWithHeading`, `EntityPlayer.onLivingUpdate` |
 | E4 | Ladder/vine: x/z clamped to 0.15, y at least -0.15, 0 when sneaking; 0.2 up against a wall | `moveEntityWithHeading` |
 | E5 | `moveEntity`: cobweb (x0.25 / x0.05), sneaking at an edge (0.05 steps), y-x-z clipping against every collision box, step (two lift variants, 0.6), out of water the water test and flow push again on the moved box before the collided axes stop (`EntityLivingBase.updateFallState`), `onLanded` (slime bounce), slime walk (x(0.4 + abs(y) x 0.2)), `doBlockCollisions` (soul sand x0.4, cobweb) | `Entity.moveEntity` |
-| E6 | Collision boxes of every 1.8.9 block, with the neighbour-dependent ones (stairs, fences, panes, walls, gates, doors, chests), cocoa pods by age and piston heads (plate + arm, including 1.8.9's west arm on the wrong axes); cactus, cake and fence gates in the client's float arithmetic on the position; shapes it cannot know (moving pistons, a piston head without a facing, unknown ids) make the tick uncertain | `Block.addCollisionBoxesToList` and subclasses |
+| E6 | Collision boxes of every 1.8.9 block, with the neighbour-dependent ones (stairs, fences, panes, walls, gates, doors, chests), cocoa pods by age and piston heads (plate + arm, including 1.8.9's west arm on the wrong axes); cactus, cake and fence gates in the client's float arithmetic on the position; shapes it cannot know (moving pistons, a piston head without a facing) make the tick uncertain. Every 1.8 id 0-197 has a shape but the moving piston (36, followed by the piston cells); ids 198+, invalid metas and y outside 0-255 are air on the client as on the server (`Block.BLOCK_STATE_IDS`, `World.isValid`; `BlockStatesTest`) | `Block.addCollisionBoxesToList` and subclasses |
 | E6b | What fences and walls join: `Material.isOpaque() && isFullCube()`, not gourd or barrier (so soul sand, slime, packed ice, spawners and end portal frames, but not glass, ice, glowstone or pistons). Panes join `isFullBlock()` (`isOpaqueCube` when the block was constructed: leaves, glowstone, TNT, pumpkins, soul sand, but not ice, slime, spawners or barriers), glass and panes | `BlockFence/BlockWall.canConnectTo`, `BlockPane.canPaneConnectToBlock` |
 | E10 | Pushed out of blocks: at four points 0.21 from the centre, feet + 0.5, a normal cube there or above sets the motion towards the nearest open side to 0.1 (modelled; before 2026-11-19 such ticks were not judged) | `EntityPlayerSP.pushOutOfBlocks` |
-| E11 | In a chunk the client has not loaded at `((int) posX, (int) posZ)` it falls at 0.1: a column the moves read nowhere else that is not known makes the tick uncertain | `moveEntityWithHeading` |
+| E11 | In a chunk column the client has not loaded at `((int) posX, (int) posZ)` (an `EmptyChunk`: all air) `motionY` is set to -0.1 (0 at or below y 0) instead of the gravity; columns are followed per client (`BlockSync.column`: chunk data, unloads and new worlds by transaction, since 2026-12-20; before, a column the moves read nowhere else that was not known made the tick uncertain) | `moveEntityWithHeading`, `ChunkProviderClient` |
 | E7 | Jump 0.42 + 0.1 x (amplifier + 1) of Jump Boost; the `S1D` amplifier is a signed byte, so 128-255 jump lower or not at all (the sprint boost still applies); sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
 | E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint, the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
 | E9 | Sine table: vanilla (65536), OptiFine 1.8 Fast Math (4096, half a step in, right angles exact; Badlion, OptiFine) or the newer OptiFine Fast Math (4096, `sin(i * 2pi / 4096)` rounded to 8 decimals, cosine a quarter table on; Lunar). The two likeliest are tried every tick, the third only when they explain nothing and the tick is settled or within 1E-3 | `MathHelper` |
@@ -191,6 +191,26 @@ the packet arrives until the server's answer has been processed, whatever checks
   then the world's state. Unknown as before: a second change in the window, a change between two non-air states
   (ice to water), a different state sent, a ghost, any own click, dig or placement on the block, explosions, pistons
   and other block events.
+  From 2026-12-20 also the blocks a click changes on the client itself (`BlockSync` activation, issue #89).
+  `PlayerControllerMP.onPlayerRightClick` runs `onBlockActivated` unless the player sneaks with an item; a block that
+  takes the click is changed by the client at once and its item is not used. The bridge marks the clicked block
+  (`ACTIVATE_HERE`), the block below it (`ACTIVATE_BELOW`: an upper door half toggles the lower one) and the rest
+  `ACTIVATE_NONE`; `ClickEffects.activation` says what the 1.8.9 client does with it: a wooden door's lower half,
+  trapdoors (96) and fence gates toggle the open bit (`cycleProperty(OPEN)`; a gate opened towards the player may
+  turn along its axis, the same shape), cake loses a slice if the client can eat (air after the last), the dragon egg
+  is not known, everything else (iron doors, iron trapdoors, stone, beds, ...) keeps its state. The server's
+  `PlayerInteractEvent` notes the state it sees before it runs the same code (`activationSeen`), the state the client
+  toggled. A block only such clicks changed since it settled is the old state before the first click, toggled once
+  per click after the last one until the client may have handled an echo, the world's state once it has handled every
+  block change sent after the last click, and either state between (`BlockStates.OR_STATE`: two states of any kind,
+  tried all-or-nothing like a dig). A refused door (WorldGuard; CraftBukkit sends both halves back) is open on the
+  client until it handles the echo. A 1.7 client (ViaRewind) sees an iron trapdoor as a wooden one and opens it.
+  Before, every clicked door, trapdoor, gate, cake, bed and redstone ore was unknown for 3 s, so a client could walk
+  through a door it never opened (sneaking with an item, a click sent after the walk, an iron door) unjudged.
+  `DoorClickTest`: legit door use (clicked on the way or after pushing against it, refused) at 0-6 ticks downlink
+  delay, 0 failures, 70-78 of 80 ticks judged; walking through a door opened with no click, sneaking with an item, an
+  iron door or a click sent 5 ticks after opening fails at every delay. Another player's change after such a click
+  is only the old state if the click could not change that state (`otherChange` with the prior state).
 - A bucket used in the air: every block along the look ray within 5 blocks (both eye heights).
 - On the server: a right click on a block (`PlayerInteractEvent`, also cancelled) and bucket events mark the blocks
   for every player near them, because the door or water changes in the world at once while the block change packet
@@ -260,10 +280,23 @@ the client may be moving them (3 ticks after it handled the `S24`, see below).
 
 **The world border is a wall** (2026-11-21). `World.getCollidingBoundingBoxes` gives every block outside the border
 a stone box for an entity inside it (`isInsideBorder`, one block of hysteresis), so the client walks into the border
-as into a wall; the model walked through it and PredictionA failed at the edge of the map. Now cells outside the
-border are stone while the player is inside a border that has not been resized for 3 s and was not outside it in the
-last 10 s; otherwise unknown. The open-air tests of Velocity, Fly and Speed (`BukkitMotionView`) count cells outside
-the border as not clear.
+as into a wall; the model walked through it and PredictionA failed at the edge of the map.
+
+From 2026-12-20 the client's own border at each tick (`ClientBorder`, issue #89), from the `S44` packets
+(`ConnectionEvents.serverWorldBorder`, trace record 70) by transaction: set size, lerp, center and initialize as
+`S44PacketWorldBorder.func_179788_a` applies them. A lerp runs on the client's clock from when it handled the packet:
+at most the time since the server wrote it, at least 50 ms per client tick after the eleventh after its answer to the
+next transaction (a frame runs at most ten ticks, packets are handled at its start), so the diameter is a range (exact
+when still, about the ping plus 0.55 s of the lerp's speed while it moves). A packet the client may or may not have
+handled gives the hull of both. `World.isInsideBorder` is followed per tick from where the tick starts (the last sent
+position, within 0.03): the border grown by a block while counted inside, shrunk by one while outside; a respawn's new
+entity counts inside, and its new world may have the default border until the `INITIALIZE` after it. A cell is stone
+when the client counts the player inside and the cell is outside every border in the range, the world's block when it
+counts the player outside (1.7 clients have no border) or the cell is inside every one, else unknown. Not known
+(before the first `INITIALIZE` after a join the session saw, after 16 border packets in one ping, a tick more than 32
+ticks behind): the old rule, stone outside the server's border while it has not been resized for 3 s and the player
+was not outside it in the last 10 s. `ClientBorderTest`. The open-air tests of Velocity, Fly and Speed
+(`BukkitMotionView`) still count cells outside the server's border as not clear.
 
 **Pistons are followed through their `S24`** (2026-12-05). Before, every cell a piston move touched (base, head,
 moved blocks, their neighbours) was unknown for 3 seconds. Now `BlockPistonExtendEvent`/`BlockPistonRetractEvent`
@@ -405,9 +438,11 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   numbers. Water, lava, ladders, soul sand and ice are modelled but measured only in the simulator.
 - A plugin that changes the player's movement without a packet the core sees (custom velocity through NMS) would fail
   every tick it acts. Walk speeds and attribute modifiers arrive with `S20` and are modelled (2026-11-24).
-- Chunks the client has not received yet: the server's blocks are used; the client collides with nothing there. Only
-  a column next to the player's own (which must be loaded for the client to tick at all) can differ, right after a
-  teleport into new terrain.
+- Chunks the client has not received yet (2026-12-20): `BlockSync` follows the client's columns by transaction
+  (chunk data, the unload chunk packet, a new world at join and respawn); a column the client has certainly not got
+  is air and the player in it sinks at 0.1 (`MissingChunkTest`), one whose data or unload is in flight is unknown.
+  Before the first new world a session saw (a reload) and after 2,048 unloads in one ping, missing columns are
+  unknown.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the
@@ -416,9 +451,13 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   level until it processed the `S19`/`S2F` (and the `S06` sent from the next flying packet). A NONE use now counts as
   possible while a server end or an `S06` is in flight. `EatDropRunTest`: simulated client, 40 seeds x 1500 ticks,
   sprint, jumps, drops, downlink 0-2 ticks with spikes: 0 failures (1 per seed or so before the fix).
-- Blocks the client predicts itself by clicking (placing under its feet, doors, buckets) are unknown until settled:
-  not judged, not a false flag. A cheat could keep sending placing clicks at the blocks around it to keep them
-  unsettled; clicks with an item that places nothing no longer do, nor simple block placements (2026-12-05). A cheat that claims a block item in
+- Blocks the client predicts itself by clicking (buckets, slabs, stairs and other shaped placements) are unknown until
+  settled: not judged, not a false flag. A cheat could keep sending placing clicks at the blocks around it to keep them
+  unsettled; clicks with an item that places nothing no longer do, nor simple block placements (2026-12-05), nor
+  clicks that open doors, trapdoors and gates (2026-12-20). Accepted: a protected door clicked again and again is
+  either state while an echo may be in flight (a legit client really holds either); the dragon egg is unknown; a
+  spawn-protected door clicked on its upper half is not sent back by the server (pre-existing, rare); a click on the
+  door whose state another plugin changed in the same server tick, before the anticheat's task, has the wrong prior. A cheat that claims a block item in
   the packet while holding a sword still gets the old behaviour (unknown), a legit client never does.
   Digs no longer hide anything but air, and a `C07` start only counts as a break if the block can break at once
   (`BlockHardness`: hardness from the 1.8.9 client, the best tool there is (golden, Efficiency V, 38) and the
@@ -460,6 +499,10 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   0.00588, the sprint's extra air speed, offline only).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
+- World border (2026-12-20): a client whose game timer runs fast (Timer) counts more ticks than wall time, so the
+  lower end of a lerp's range is too far along; a shrinking border is then a wall where its client has none yet
+  (PredictionA may fail where Timer flags anyway). Water at the border: `isOffsetPositionInLiquid` reads the border
+  with the position after the move, which may flip the flag in the middle of a tick; not followed.
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,
   vines, cobwebs, slime, soul sand, ice, stairs, slabs, fences, doors and trapdoors are exact to the source but not yet
   measured live: setback stays off by default until legit traces of each have been replayed.

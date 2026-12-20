@@ -45,6 +45,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import java.util.List;
@@ -258,7 +259,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {
             // The client builds a new world: none of its chunks survive.
-            session.blockSync().clear();
+            newWorld(session);
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
         } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
@@ -312,7 +313,7 @@ final class OutboundBridge implements PacketListener {
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
-            session.blockSync().clear();
+            newWorld(session);
             WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);
             sink.serverJoinGame(now, join.getEntityId());
             sink.serverGameMode(now, join.getGameMode().getId());
@@ -349,12 +350,33 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
+        } else if (type == PacketType.Play.Server.WORLD_BORDER) {
+            worldBorder(new WrapperPlayServerWorldBorder(event), sink, now);
         }
         shield.onPacketSend(event, session, type);
         GuardCloneService.Clone clone = session.guardClone();
         if (clone != null && !event.isCancelled()) {
             // After the shield: the clone mirrors what this client is shown of the guard.
             clone.onSend(event, type, now);
+        }
+    }
+
+    /**
+     * {@code S44}: the four actions that move the border the client collides with (the field PacketEvents calls a
+     * radius is the diameter; the portal teleport boundary is the absolute size).
+     */
+    private static void worldBorder(WrapperPlayServerWorldBorder border, ConnectionEvents sink, long now) {
+        WrapperPlayServerWorldBorder.WorldBorderAction action = border.getAction();
+        if (action == WrapperPlayServerWorldBorder.WorldBorderAction.SET_SIZE) {
+            sink.serverWorldBorder(now, 0, 0.0D, 0.0D, 0.0D, border.getRadius(), 0L, 0);
+        } else if (action == WrapperPlayServerWorldBorder.WorldBorderAction.LERP_SIZE) {
+            sink.serverWorldBorder(now, 1, 0.0D, 0.0D, border.getOldRadius(), border.getNewRadius(),
+                    border.getSpeed(), 0);
+        } else if (action == WrapperPlayServerWorldBorder.WorldBorderAction.SET_CENTER) {
+            sink.serverWorldBorder(now, 2, border.getCenterX(), border.getCenterZ(), 0.0D, 0.0D, 0L, 0);
+        } else if (action == WrapperPlayServerWorldBorder.WorldBorderAction.INITIALIZE) {
+            sink.serverWorldBorder(now, 3, border.getCenterX(), border.getCenterZ(), border.getOldRadius(),
+                    border.getNewRadius(), border.getSpeed(), border.getPortalTeleportBoundary());
         }
     }
 
@@ -425,6 +447,19 @@ final class OutboundBridge implements PacketListener {
         double dy = p.getY() - at.getY();
         double dz = p.getZ() - at.getZ();
         return dx * dx + dy * dy + dz * dz <= BITE_RANGE_SQ;
+    }
+
+    /**
+     * {@code S01}/{@code S07}: the client builds a new world without chunks. Where this session's chunk data and
+     * unloads are followed (WallChecks registered), a column sent nothing since is empty on the client once it has
+     * handled this ({@link BlockSync#column}).
+     */
+    private static void newWorld(Session session) {
+        if (session.check(WallChecks.class) != null) {
+            session.blockSync().clear(session.context().latency().sentSequence());
+        } else {
+            session.blockSync().clear();
+        }
     }
 
     /** {@code state} is the 1.8 network id, {@code id << 4 | data}: a ghost if the world holds another (BlockSync). */
@@ -501,7 +536,7 @@ final class OutboundBridge implements PacketListener {
             long sequence = session.context().latency().sentSequence();
             if (groundUp && sections == 0) {
                 // How 1.8 unloads a chunk on the client.
-                sync.chunkUnloaded(x, z);
+                sync.chunkUnloaded(x, z, sequence, session.context().latency().ackedSequence());
             } else if (groundUp) {
                 sync.chunkLoaded(x, z, sequence, now);
             } else {
