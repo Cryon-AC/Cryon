@@ -269,11 +269,12 @@ public final class CheckService implements ViolationSink {
             "&cDenne server kr\u00e6ver Minecraft 1.8.9.", "&cThis server requires Minecraft 1.7.10 or 1.8.9."};
 
     /**
-     * Defaults changed after release ({check, key, old default}). config.yml leaves out what the owner did not change
+     * Defaults changed after release ({check, key, old default}). Append only: each entry runs once
+     * ({@link CheckFileValues#RETIRED_MIGRATION} counts them, and the shipped config.yml holds the length). config.yml leaves out what the owner did not change
      * ({@link CheckFileValues}), so a new default reaches those servers by itself; this list removes an old default
      * that a config.yml from before the short file (or the menu, which wrote every key until then) still holds.
      */
-    private static final Object[][] RETIRED_DEFAULTS = {
+    static final Object[][] RETIRED_DEFAULTS = {
             // Reach/Hitbox 2026-12-04: exact model, two failed hits confirm, a failure is remembered ~100 hits.
             {CheckType.REACH_A, "threshold", 2.5D},
             {CheckType.REACH_A, "decay", 0.05D},
@@ -414,9 +415,45 @@ public final class CheckService implements ViolationSink {
         CheckFileValues.set(file, type, "margin", value.margin);
     }
 
-    void load() {
+    /** True while config.yml does not parse: nothing is saved, so the owner's file is never overwritten. */
+    private volatile boolean configBroken;
+    /** True once a config.yml has been read without errors. */
+    private boolean configLoaded;
+
+    /** True while config.yml does not parse (see {@link #load}). */
+    boolean configBroken() {
+        return configBroken;
+    }
+
+    /**
+     * Reads config.yml and applies it; false if the file does not parse. A broken file is copied to
+     * {@code config.yml.broken-<time>} and never saved over: after a good load the last good settings stay in use,
+     * on the first load the built-in defaults run (in memory only) until the file is fixed and reloaded.
+     */
+    boolean load() {
         plugin.saveDefaultConfig();
-        plugin.reloadConfig();
+        File target = new File(plugin.getDataFolder(), "config.yml");
+        String error = parseError(target);
+        if (error != null) {
+            configBroken = true;
+            File copy = new File(plugin.getDataFolder(), "config.yml.broken-" + new java.text.SimpleDateFormat(
+                    "yyyyMMdd-HHmmss").format(new java.util.Date()));
+            try {
+                Files.copy(target.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                copy = null;
+            }
+            plugin.getLogger().severe("config.yml cannot be read (" + error + "). It is NOT changed or saved"
+                    + (copy != null ? "; a copy is in " + copy.getName() : "") + ". "
+                    + (configLoaded ? "The last good settings stay in use." : "Built-in defaults are in use.")
+                    + " Fix the file and run /ac reload.");
+            if (configLoaded) {
+                return false;
+            }
+        } else {
+            configBroken = false;
+            plugin.reloadConfig();
+        }
         FileConfiguration file = plugin.getConfig();
         boolean migrated = false;
         if (!file.getBoolean(DISPLACE_OFF_MIGRATION, false)) {
@@ -603,6 +640,57 @@ public final class CheckService implements ViolationSink {
                 file.getInt("alts.retention-days", AltService.DEFAULT_RETENTION_DAYS),
                 file.getInt("alts.banned-retention-days", AltService.DEFAULT_BANNED_RETENTION_DAYS),
                 file.getBoolean("alts.discord", true));
+        warnUnknownChecks(file);
+        if (!configBroken) {
+            configLoaded = true;
+        }
+        return !configBroken;
+    }
+
+    /** The YAML error in config.yml, or null if it parses. */
+    private static String parseError(File file) {
+        if (!file.isFile()) {
+            return null;
+        }
+        try {
+            new org.bukkit.configuration.file.YamlConfiguration().loadFromString(
+                    new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            return null;
+        } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+            String m = String.valueOf(e.getMessage());
+            int nl = m.indexOf('\n');
+            return nl > 0 ? m.substring(0, nl) + " ..." : m;
+        } catch (IOException e) {
+            return e.toString();
+        }
+    }
+
+    /** Warns about check IDs and per-check keys under {@code checks:} that do nothing (a typo such as reacha:). */
+    private void warnUnknownChecks(FileConfiguration file) {
+        ConfigurationSection checks = file.getConfigurationSection("checks");
+        if (checks == null) {
+            return;
+        }
+        java.util.Set<String> keys = new java.util.HashSet<>(java.util.Arrays.asList(CheckFileValues.KEYS));
+        for (String id : checks.getKeys(false)) {
+            CheckType type = CheckType.byId(id);
+            if (type == null || !type.id().equals(id)) {
+                plugin.getLogger().warning("config.yml: checks." + id + " is not a check ID"
+                        + (type != null ? " (did you mean " + type.id() + "?)" : "") + "; ignored.");
+                continue;
+            }
+            ConfigurationSection s = checks.getConfigurationSection(id);
+            if (s == null) {
+                plugin.getLogger().warning("config.yml: checks." + id + " is not a section; ignored.");
+                continue;
+            }
+            for (String key : s.getKeys(false)) {
+                if (!keys.contains(key)) {
+                    plugin.getLogger().warning("config.yml: checks." + id + "." + key + " is not a check setting ("
+                            + String.join(", ", CheckFileValues.KEYS) + "); ignored.");
+                }
+            }
+        }
     }
 
     /** Alt linking ({@code /ac alts}). */
@@ -1112,6 +1200,11 @@ public final class CheckService implements ViolationSink {
 
     /** Writes {@code config.yml} through a temporary file and a rename, so a crash never leaves it half-written. */
     private void save() {
+        if (configBroken) {
+            plugin.getLogger().severe("config.yml cannot be read, so this change is NOT saved (it applies until the"
+                    + " next restart). Fix the file and run /ac reload.");
+            return;
+        }
         File target = new File(plugin.getDataFolder(), "config.yml");
         File tmp = new File(plugin.getDataFolder(), "config.yml.tmp");
         try {
@@ -1590,7 +1683,7 @@ public final class CheckService implements ViolationSink {
 
     public void setBanWaveEnabled(boolean value, String actor) {
         plugin.getConfig().set("punishment.ban-wave.enabled", value);
-        plugin.saveConfig();
+        save();
         bans.setEnabled(value);
         plugin.getLogger().info(actor + " set ban-wave " + (value ? "on" : "off"));
     }
@@ -1611,7 +1704,7 @@ public final class CheckService implements ViolationSink {
 
     public void setDiscordEnabled(boolean value, String actor) {
         plugin.getConfig().set("discord.enabled", value);
-        plugin.saveConfig();
+        save();
         discord.configure(DiscordWebhook.Settings.read(plugin.getConfig()));
         plugin.getLogger().info(actor + " set discord " + (value ? "on" : "off"));
     }
