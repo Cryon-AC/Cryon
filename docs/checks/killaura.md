@@ -181,8 +181,10 @@ A turn fails if
 - the yaw changes by at least 15 degrees between two flying packets,
 - the yaw after it is within 0.15 degrees (minus `margin`) of the horizontal direction to a player's centre, measured
   from both eye positions of the tick to every candidate position the client may show the player at, 1-6 blocks away,
-- the next tick rotates by at most 1 degree (yaw and pitch together), and
-- the player attacked in the turn tick or the next one.
+- the camera stays on the player: each next tick rotates by at most 1 degree (yaw and pitch together) or lands within
+  0.15 degrees (minus `margin`) of the same player's centre again (an aura that keeps tracking a strafing target), and
+- the player attacked in the turn tick or in one of the next 3 ticks it stays on (before 2026-12-20: the turn tick or
+  the next one, and only a settle of 1 degree).
 
 Not judged: ticks with a server-set rotation (`S08`, respawn), spans that are not judged (spectator, camera elsewhere),
 unknown look or position, riding. Each judged turn is a pass or one failure (weight 2); threshold 3.5 and decay 0.05,
@@ -194,14 +196,23 @@ turns): **0 failures**. The closest human landing among big turns that stopped d
 snaps of 37-110 degrees landing 0.003-0.09 degrees off the centre and settling with sub-step changes: 3 of 21 judged
 turns fail, 2 confirmed. Unit tests: `SnapTest`.
 
+**Review (2026-12-20).** Three ways around the old rule, each with a unit test in `SnapEvasionTest`: a pitch nudge of
+1.2 degrees after the snap (settle over 1), an aura that keeps re-aiming at the centre while the player strafes (6-7
+degrees a tick), and an attack two ticks after the snap. All three fail now. Measured again on corpus, archive and
+project traces: the same 3 failures on `killaura-snap-alfa-01`, 0 elsewhere.
+
 **What it does not catch.** An aura that turns over several ticks (smoothing), aims at a random point of the hitbox,
 or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
 
 ## KillAuraG: silent aim (2026-11-21)
 
 **Rule.** The rotation of one tick jumps 20+ degrees onto the attacked player, an attack comes in that tick (pre aura:
-`C02` before the tick's flying packet) or the next (post aura: after it), and the next tick's rotation is back within
-`margin` (2) degrees of the rotation before the jump. "Onto" means: the jumped yaw lies inside the target's hitbox seen
+`C02` before the tick's flying packet) or the next (post aura: after it), and the rotation comes back within `margin`
+(2) degrees of where the camera was: the next tick, or after up to 2 more ticks held within 1 degree of the jumped
+rotation. Where the camera was is the rotation before the jump, or, if the camera turned at most 10 degrees (each axis)
+in the tick before the jump and the jump left that path by 20+ degrees, the point that turn carried on would reach (the
+return then also 20+ degrees from the jumped rotation). The target is the first player of the tick's attacks that the
+client knows: an attack on an unknown id or a player the client has not spawned (the server ignores it) does not count. "Onto" means: the jumped yaw lies inside the target's hitbox seen
 from the eye (half-width 0.4 incl. the 0.1 border, target 1-6 blocks away horizontally) and is at least 10 degrees
 closer to the target than the yaw before. A silent aura sends the target's rotation only for the attack while the
 camera stays where the player holds it; a hand that flicks onto a player and away again lands somewhere else. A legit
@@ -215,8 +226,16 @@ return in `legit-highping-200ms-25min` was at 0.2 blocks (yaw meaningless), now 
 Simulated: `SilentAimTest` (pre and post aura fail; hit-flicks, flicks that stay and flicks that return 15+ degrees
 pass). No silent-aura cheat trace yet.
 
+**Review (2026-12-20).** Three ways around the old rule, each with a unit test in `SnapEvasionTest`: a silent rotation
+held one extra tick, silent aim while the camera keeps turning (the return lands on the moved camera), and a swing +
+attack on an unknown entity id first in the tick (the target became unknown, nothing was judged). All three fail now.
+The path of a fast turn is not followed: a hand sweeping 48 and then 97 degrees onto a target and staying there lands
+1.7 degrees from the sweep's extrapolation (`killaura-aimassist-lag75`, twice). With the 10-degree limit and the 20-degree
+return the closest legit return on all corpus, archive and project traces is again 11.6 degrees, 0 failures.
+
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
-keeps the rotation on the target (KillAuraF/D) or turns back slowly.
+keeps the rotation on the target (KillAuraF/D), turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
+onto the target is measured in yaw: a camera at the floor with the yaw already within 10 degrees of the target).
 
 ## AimAssist: what the traces show (2026-11-18)
 

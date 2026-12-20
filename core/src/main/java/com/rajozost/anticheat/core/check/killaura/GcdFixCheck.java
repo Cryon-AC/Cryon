@@ -39,6 +39,8 @@ final class GcdFixCheck {
     private static final int CALM_MASK = (1 << CALM_WINDOW) - 1;
 
     private final SubCheck check = new SubCheck(CheckType.AIM_K);
+    /** AimL: the same turns against one frame of the mouse. */
+    private final OneFrameCheck oneFrame = new OneFrameCheck();
     private final int[] fight = new int[FORMULAS];
     private final int[] fightMatches = new int[FORMULAS];
     private final int[] calmBits = new int[FORMULAS];
@@ -54,14 +56,15 @@ final class GcdFixCheck {
     private long calmSpread;
 
     /**
-     * One axis of one tick's turn. {@code calm}: no attack within 20 ticks either side. The caller leaves out ticks
-     * that are not judged (server rotations, spectating) and pitch near the clamp.
+     * One axis of one tick's turn, for AimK ({@code s}) and AimL ({@code frames}). {@code calm}: no attack within 20
+     * ticks either side; {@code between}: an attack within {@value OneFrameCheck#BETWEEN_TICKS} ticks before and
+     * after. The caller leaves out ticks that are not judged (server rotations, spectating) and pitch near the clamp.
      */
-    void turn(PlayerContext player, CheckSettings s, ViolationSink sink, MouseFloat mouse, float from, float to,
-              boolean pitch, boolean calm) {
-        int c = mouse.candidate();
+    void turn(PlayerContext player, CheckSettings s, CheckSettings frames, ViolationSink sink, MouseFloat mouse,
+              float from, float to, boolean pitch, boolean calm, boolean between) {
+        int c = mouse.lastFound();
         if (c != candidate) {
-            // Another sensitivity, or none: what was counted belongs to the old one.
+            // Another sensitivity: what was counted belongs to the old one.
             candidate = c;
             clear();
         }
@@ -73,6 +76,7 @@ final class GcdFixCheck {
             return;
         }
         float frame = MouseFloat.frame(c, from, k, pitch);
+        oneFrame.turn(player, frames, sink, c, from, to, frame, k, calm, between);
         if (calm && Math.abs(k) >= BIG_TURN) {
             calmTurns++;
             if (Math.abs((double) to - (double) frame) >= 2.0D * MouseFloat.ulp(from, to)) {
@@ -164,6 +168,10 @@ final class GcdFixCheck {
         return check;
     }
 
+    OneFrameCheck oneFrame() {
+        return oneFrame;
+    }
+
     /** Windows judged. */
     long judged() {
         return judged;
@@ -174,13 +182,16 @@ final class GcdFixCheck {
      * frame (the mouse turned over several frames), and per formula how often calm telling turns landed on its float.
      */
     String profile(MouseFloat mouse) {
-        int c = mouse.candidate();
+        int c = mouse.lastFound();
         if (c < 0) {
             return mouse.remaining() > 0 && mouse.remaining() < MouseFloat.candidates()
                     ? String.format("sensitivity not found yet (%d candidates left)", mouse.remaining())
                     : "sensitivity not found yet";
         }
         StringBuilder b = new StringBuilder("sensitivity ").append(MouseFloat.describe(c));
+        if (mouse.candidate() != c) {
+            b.append(" (searching again)");
+        }
         if (calmTurns > 0) {
             b.append(String.format(", %d %% of %d calm turns over several frames", Math.round(100.0D * calmSpread
                     / calmTurns), calmTurns));
@@ -201,6 +212,7 @@ final class GcdFixCheck {
                     Math.round(100.0D * matched / telling), MouseFloat.FORMULA_NAMES[worst],
                     Math.round(100.0D * calmMatched[worst] / calmTelling[worst]), calmTelling[worst]));
         }
+        b.append(", ").append(oneFrame.describe());
         return b.toString();
     }
 }

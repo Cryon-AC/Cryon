@@ -82,8 +82,10 @@ class SilentAimTest {
             tick(ON_TARGET);
             tick(-30.0F);
             attack();
-            tick(ON_TARGET);          // flick onto the target that stays
+            tick(ON_TARGET);          // flick onto the target that stays (longer than a held silent rotation)
             tick(ON_TARGET + 1.0F);
+            tick(ON_TARGET + 1.5F);
+            tick(ON_TARGET + 2.0F);
             tick(-30.0F);
             attack();
             tick(ON_TARGET);          // flick onto it and back, but not within 2 degrees

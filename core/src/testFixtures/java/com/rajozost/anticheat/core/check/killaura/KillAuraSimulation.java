@@ -100,6 +100,11 @@ public final class KillAuraSimulation {
         public double smoothNoiseDeg;
         /** SMOOTH: turn by whole mouse counts through {@code Entity.setAngles}, as the hand does (no "GCD fix"). */
         public boolean smoothMouseCounts;
+        /**
+         * SMOOTH with {@link #smoothMouseCounts}: spread each tick's counts evenly over the frames of the next 50 ms, as
+         * an assist that adds to the mouse delta of every frame does, instead of turning them in one frame.
+         */
+        public boolean smoothFrames;
 
         public Profile named(String n) {
             name = n;
@@ -280,6 +285,12 @@ public final class KillAuraSimulation {
     private double aimNoisePitch;
     private float auraYawNoise;
     private float auraPitchNoise;
+    // SMOOTH spread over frames: the last tick's turn in counts, its time, and the counts already rendered.
+    private int auraTurnX;
+    private int auraTurnY;
+    private double auraTurnAt;
+    private int auraDoneX;
+    private int auraDoneY;
 
     private final Aabb box = new Aabb();
     private final Vec3 look = new Vec3();
@@ -613,7 +624,14 @@ public final class KillAuraSimulation {
                 float share = (float) (p.smoothMin + auraRnd.nextDouble() * (p.smoothMax - p.smoothMin));
                 float dYaw = (aim[0] - yaw) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg);
                 float dPitch = (aim[1] - pitch) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg * 0.5D);
-                if (p.smoothMouseCounts) {
+                if (p.smoothMouseCounts && p.smoothFrames) {
+                    float f1 = f * f * f * 8.0F;
+                    auraTurnX = Math.round(dYaw / (f1 * 0.15F));
+                    auraTurnY = Math.round(-dPitch / (f1 * 0.15F));
+                    auraTurnAt = t;
+                    auraDoneX = 0;
+                    auraDoneY = 0;
+                } else if (p.smoothMouseCounts) {
                     float f1 = f * f * f * 8.0F;
                     setAngles(Math.round(dYaw / (f1 * 0.15F)) * f1, Math.round(-dPitch / (f1 * 0.15F)) * f1);
                 } else {
@@ -822,7 +840,17 @@ public final class KillAuraSimulation {
     private int[] hand(double t, double dtMs) {
         boolean fight = fighting(t);
         if (fight && view[0] != null && p.aura == Aura.SMOOTH) {
-            return new int[]{0, 0};
+            if (!p.smoothFrames || !p.smoothMouseCounts) {
+                return new int[]{0, 0};
+            }
+            // The last tick's turn, evenly over the frames of the 50 ms after it.
+            double share = Math.min(1.0D, (t - auraTurnAt) / 50.0D);
+            int wantX = (int) Math.round(auraTurnX * share);
+            int wantY = (int) Math.round(auraTurnY * share);
+            int[] counts = {wantX - auraDoneX, wantY - auraDoneY};
+            auraDoneX = wantX;
+            auraDoneY = wantY;
+            return counts;
         }
         if (fight && view[0] != null) {
             double[] target = view[0];

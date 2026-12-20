@@ -151,12 +151,18 @@ final class RotationCheck {
         }
         boolean combat = false;
         boolean calm = true;
+        boolean before = false;
+        boolean after = false;
         for (long u = Math.max(0L, t - CALM_TICKS); u <= t + CALM_TICKS; u++) {
             if (attack[(int) (u % LINE)]) {
                 calm = false;
-                combat |= Math.abs(u - t) <= CONTEXT_TICKS;
+                long d = u - t;
+                combat |= Math.abs(d) <= CONTEXT_TICKS;
+                before |= d <= 0L && d >= -OneFrameCheck.BETWEEN_TICKS;
+                after |= d >= 0L && d <= OneFrameCheck.BETWEEN_TICKS;
             }
         }
+        boolean between = before && after;
         double dYaw = (double) toYaw[slot] - (double) fromYaw[slot];
         double dPitch = (double) toPitch[slot] - (double) fromPitch[slot];
         if (dYaw == 0.0D && dPitch == 0.0D) {
@@ -169,10 +175,11 @@ final class RotationCheck {
             mouseFloat.calmPitch(fromPitch[slot], toPitch[slot]);
         }
         CheckSettings fix = cfg.get(CheckType.AIM_K);
+        CheckSettings frames = cfg.get(CheckType.AIM_L);
         if (pitchFine) {
-            gcdFix.turn(player, fix, sink, mouseFloat, fromPitch[slot], toPitch[slot], true, calm);
+            gcdFix.turn(player, fix, frames, sink, mouseFloat, fromPitch[slot], toPitch[slot], true, calm, between);
         }
-        gcdFix.turn(player, fix, sink, mouseFloat, fromYaw[slot], toYaw[slot], false, calm);
+        gcdFix.turn(player, fix, frames, sink, mouseFloat, fromYaw[slot], toYaw[slot], false, calm, between);
         if (calm && pitchUsable && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
             mouse.add(Math.abs(dPitch));
             mouse.update();
@@ -459,6 +466,21 @@ final class RotationCheck {
     /** AimK: windows of telling fight turns judged. */
     long judgedGcdFix() {
         return gcdFix.judged();
+    }
+
+    /** AimL. */
+    SubCheck oneFrameCheck() {
+        return gcdFix.oneFrame().check();
+    }
+
+    /** AimL: off-frame fight turns that passed plus runs that failed. */
+    long judgedOneFrame() {
+        return gcdFix.oneFrame().judged();
+    }
+
+    /** AimL: longest run of fight turns on the one-frame float (research). */
+    int longestOneFrameRun() {
+        return gcdFix.oneFrame().longest();
     }
 
     /** F8: the player's exact sensitivity and how the floats of their calm turns were made. */

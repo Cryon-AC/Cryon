@@ -10,17 +10,20 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
  * KillAuraG: silent aim. The rotation of one tick jumps {@value #MIN_JUMP} degrees or more onto the attacked player
- * (from a look {@value #MIN_GAIN}+ degrees further off it), an attack comes in that tick or the next, and the next
- * tick's rotation is back within {@code margin} degrees of where it was before the jump. A silent aura sends the
- * target's rotation only for the attack and leaves the camera where the player keeps it; a hand that flicks onto a
- * player and away again lands somewhere else. Legit hit-flicks turn away from the target, not onto it (that is
- * KnockbackDisplace).
+ * (from a look {@value #MIN_GAIN}+ degrees further off it), an attack comes in that tick or the next, and the rotation
+ * comes back within {@code margin} degrees of where the camera was before the jump: the next tick, or after up to
+ * {@value #MAX_HOLD} more ticks held within {@value #HOLD} degree of the jumped rotation. "Where the camera was" is the
+ * rotation before the jump, or, when the camera turned at most {@value #MAX_PATH_TURN} degrees in the tick before the
+ * jump and the jump left that path by {@value #MIN_JUMP}+ degrees, where that turn carried on would be (the return
+ * then also {@value #MIN_JUMP}+ degrees from the jumped rotation). A silent aura sends the target's rotation only for the attack and
+ * leaves the camera where the player keeps it (or keeps turning it); a hand that flicks onto a player and away again
+ * lands somewhere else. Legit hit-flicks turn away from the target, not onto it (that is KnockbackDisplace).
  *
  * <p>Judged per such jump onto the attacked player, 1-6 blocks away horizontally, with the jumped yaw inside the
  * player's hitbox seen from the eye (half-width 0.4 incl. the 0.1 border). Not judged across a server rotation, while
- * riding, spectating or with the camera on another entity. Measured on all traces (2026-11-19): the closest legit
- * return after such a jump is 11.6 degrees (delta002 hit-flick); default margin 2. O(1) per tick plus one target
- * lookup per judged jump; no allocation unless it reports.
+ * riding, spectating or with the camera on another entity. Not seen: a jump made mostly in pitch (the gain is measured
+ * in yaw). Measured on all traces (2026-12-20): the closest legit return after such a jump is 11.6 degrees (delta002
+ * hit-flick); default margin 2. O(1) per tick plus one target lookup per judged jump; no allocation unless it reports.
  */
 final class SilentAimCheck {
 
@@ -29,11 +32,20 @@ final class SilentAimCheck {
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
     static final double HALF_WIDTH = 0.4D;
+    /** Degrees from the jumped rotation that still hold it. */
+    static final double HOLD = 1.0D;
+    /** Ticks the jumped rotation may be held before it must come back. */
+    static final int MAX_HOLD = 2;
+    /** Largest turn (degrees per tick, each axis) of the camera before the jump whose path is followed. */
+    static final double MAX_PATH_TURN = 10.0D;
 
     private final SubCheck check = new SubCheck(CheckType.KILLAURA_G);
 
-    // The last two usable ticks: rotation, eye position (x/z) and the target attacked in them (-1: none).
+    // The last three usable ticks: rotation (m = the one before 0), eye position (x/z) of tick 1, the target attacked
+    // in tick 1 (-1: none).
     private int have;
+    private float yawM;
+    private float pitchM;
     private float yaw0;
     private float pitch0;
     private float yaw1;
@@ -41,6 +53,22 @@ final class SilentAimCheck {
     private double x1;
     private double z1;
     private int target1 = -1;
+
+    // A judged jump waiting for the return: ticks since the jump (0: none), its rotations and the camera's turn.
+    private int held;
+    private float jumpYaw0;
+    private float jumpPitch0;
+    private float jumpYaw1;
+    private float jumpPitch1;
+    private boolean path;
+    private double turnYaw;
+    private double turnPitch;
+    private int jumpTarget;
+    private double jumpSize;
+    private double jumpBefore;
+    private double jumpBest;
+    private double jumpDistance;
+
     private long judged;
 
     void onTick(PlayerContext player, CheckConfig cfg, int attackTarget, boolean unknown, boolean forced,
@@ -51,14 +79,19 @@ final class SilentAimCheck {
         float pitch = player.self().pitch();
         if (!usable) {
             have = 0;
+            held = 0;
             return;
         }
-        if (have >= 2) {
+        if (held > 0) {
+            back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, sink);
+        } else if (have >= 2) {
             int target = target1 >= 0 ? target1 : attackTarget;
-            if (target >= 0) {
-                judge(player, cfg, target, yaw, pitch, sink);
+            if (target >= 0 && jump(player, cfg, target)) {
+                back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, sink);
             }
         }
+        yawM = yaw0;
+        pitchM = pitch0;
         yaw0 = yaw1;
         pitch0 = pitch1;
         yaw1 = yaw;
@@ -66,24 +99,24 @@ final class SilentAimCheck {
         x1 = player.self().x();
         z1 = player.self().z();
         target1 = attackTarget;
-        if (have < 2) {
+        if (have < 3) {
             have++;
         }
     }
 
-    /** Tick 1 jumped from tick 0; {@code yaw/pitch} is the tick after. */
-    private void judge(PlayerContext player, CheckConfig cfg, int target, float yaw, float pitch, ViolationSink sink) {
+    /** True if tick 1 jumped from tick 0 onto {@code target} (then held = 0 and the jump is remembered). */
+    private boolean jump(PlayerContext player, CheckConfig cfg, int target) {
         double jump = distance(yaw1, pitch1, yaw0, pitch0);
         if (jump < MIN_JUMP) {
-            return;
+            return false;
         }
         CheckSettings s = cfg.get(CheckType.KILLAURA_G);
         if (!s.enabled) {
-            return;
+            return false;
         }
         TrackedPlayer t = player.entities().get(target);
         if (t == null || t.degraded() || t.branchCount() == 0) {
-            return;
+            return false;
         }
         double best = Double.POSITIVE_INFINITY;
         double before = 0.0D;
@@ -104,17 +137,57 @@ final class SilentAimCheck {
             }
         }
         if (best == Double.POSITIVE_INFINITY || before - best < MIN_GAIN) {
-            return;
+            return false;
         }
         judged++;
-        double back = distance(yaw, pitch, yaw0, pitch0);
+        jumpYaw0 = yaw0;
+        jumpPitch0 = pitch0;
+        jumpYaw1 = yaw1;
+        jumpPitch1 = pitch1;
+        turnYaw = Math.IEEEremainder((double) yaw0 - (double) yawM, 360.0D);
+        turnPitch = (double) pitch0 - (double) pitchM;
+        // The camera's own path only counts for a slow turn the jump left: a hand's fast flick through the target
+        // carries on near its own extrapolation.
+        path = have >= 3 && (turnYaw != 0.0D || turnPitch != 0.0D) && Math.abs(turnYaw) <= MAX_PATH_TURN
+                && Math.abs(turnPitch) <= MAX_PATH_TURN && pathDistance(yaw1, pitch1, 1) >= MIN_JUMP;
+        jumpTarget = target;
+        jumpSize = jump;
+        jumpBefore = before;
+        jumpBest = best;
+        jumpDistance = dist;
+        held = 0;
+        return true;
+    }
+
+    /** The tick after the jump (or after a held tick): back where the camera was, still held, or gone elsewhere. */
+    private void back(PlayerContext player, CheckSettings s, float yaw, float pitch, ViolationSink sink) {
+        held++;
+        double still = distance(yaw, pitch, jumpYaw0, jumpPitch0);
+        double away = distance(yaw, pitch, jumpYaw1, jumpPitch1);
+        double moving = path && away >= MIN_JUMP ? pathDistance(yaw, pitch, held + 1) : Double.POSITIVE_INFINITY;
+        double back = Math.min(still, moving);
         if (back <= s.margin) {
+            int ticks = held;
+            held = 0;
             check.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("turned %.1f deg onto #%d (%.1f -> %.1f"
-                    + " deg off at %.1f blocks) for the attack, then back to %.2f deg from where it was", jump, target,
-                    before, best, dist, back));
-        } else {
-            check.pass(s);
+                    + " deg off at %.1f blocks) for the attack, then after %d tick%s back to %.2f deg from where the "
+                    + "camera %s", jumpSize, jumpTarget, jumpBefore, jumpBest, jumpDistance, ticks, ticks == 1 ? "" : "s",
+                    back, still <= moving ? "was" : "was turning to"));
+            return;
         }
+        if (held <= MAX_HOLD && away <= HOLD) {
+            return;
+        }
+        held = 0;
+        check.pass(s);
+    }
+
+    /** Distance of a rotation from the camera's path {@code ticks} ticks after the rotation before the jump. */
+    private double pathDistance(float yaw, float pitch, int ticks) {
+        double pathYaw = (double) jumpYaw0 + ticks * turnYaw;
+        double pathPitch = Math.max(-90.0D, Math.min(90.0D, (double) jumpPitch0 + ticks * turnPitch));
+        double dYaw = Math.abs(Math.IEEEremainder((double) yaw - pathYaw, 360.0D));
+        return Math.max(dYaw, Math.abs((double) pitch - pathPitch));
     }
 
     /** Largest of the pitch change and the yaw change (wrapped), degrees. */

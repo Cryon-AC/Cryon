@@ -41,7 +41,8 @@ clicker-burst	16.000000	CPS i rykkene	cps 16, spread 0.125, onMs 2125, offMs 600
 clicker-ticks	15.558320	CPS i snit	p0 0.056, p2 0.118, pTail 0.073	4/5	15.6: AutoClickerA 1
 clicker-ticks-capped	15.512855	CPS i snit	p0 0.494, p2 0.172, pTail 0.171, tailMean 2.034	1/5	15.5: AutoClickerH 3
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 HitboxA 45 HitboxC 366
-aim-smoothing-mouse	0.825658	andel af vinklen pr. tick	share 0.826, spread 0.8, noiseDeg 1.704	5/5	0.841: KillAuraI 9
+aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 51
+aim-smoothing-frames	1.000000	andel af vinklen pr. tick	share 1, spread 0.717, noiseDeg 2.876	5/5	-
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
