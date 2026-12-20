@@ -90,4 +90,81 @@ public final class ClickEffects {
     public static boolean activatable(int blockId) {
         return blockId < 0 || blockId >= ACTIVATABLE.length || ACTIVATABLE[blockId];
     }
+
+    /** {@link #activation}: the click does not change this block's collision on the client or on the server. */
+    public static final int KEEPS = 0;
+    /** {@link #activation}: {@code onBlockActivated} flips the block open or shut ({@link #toggled}). */
+    public static final int TOGGLES = 1;
+    /** {@link #activation}: cake, eaten by one slice if the player can eat ({@link #eaten}), which only it knows. */
+    public static final int EATS = 2;
+    /** {@link #activation}: anything else (the dragon egg the server teleports away): not known. */
+    public static final int OTHER = 3;
+
+    /**
+     * What a click that runs {@code onBlockActivated} on the clicked block does to the block {@code state}
+     * ({@code id << 4 | data}, not air) on a 1.8.9 client, where {@code here} says the click was on this block and
+     * {@code above} that it was on the block right above it (a door's lower half follows a click on its upper half,
+     * {@code BlockDoor.onBlockActivated}). Wooden doors (lower half), wooden trapdoors and fence gates flip
+     * {@code OPEN} ({@link #TOGGLES}); cake loses a slice ({@link #EATS}); iron doors return false and iron trapdoors
+     * true without a change, a bed returns at once on the client ({@code isRemote}), lit redstone ore keeps its full
+     * cube, a door's upper half keeps its own state ({@link #KEEPS}); the dragon egg is {@link #OTHER}. A block the
+     * click is not on (and no door half under it) {@link #KEEPS}.
+     */
+    public static int activation(int state, boolean here, boolean above) {
+        int id = state >>> 4;
+        int data = state & 15;
+        if (isDoor(id) && id != 71 && (data & 8) == 0) {
+            return here || above ? TOGGLES : KEEPS;
+        }
+        if (!here) {
+            return KEEPS;
+        }
+        if (id == 96 || isGate(id)) {
+            return TOGGLES;
+        }
+        if (id == 92) {
+            return EATS;
+        }
+        return id == 122 ? OTHER : KEEPS;
+    }
+
+    /**
+     * The state the 1.8.9 client sets when {@code onBlockActivated} flips {@code state} ({@link #TOGGLES}):
+     * {@code cycleProperty(OPEN)}, meta bit 4 for a door's lower half, a trapdoor and a fence gate. A gate that opens
+     * may turn to the player's facing, which keeps its axis ({@code BlockFenceGate}: only when it faces the other
+     * way), so {@link #sameShape} counts it the same.
+     */
+    public static int toggled(int state) {
+        return state ^ 4;
+    }
+
+    /**
+     * The cake after one more slice ({@code BlockCake.eatCake}): {@code BITES} + 1, air after the last (6).
+     */
+    public static int eaten(int state) {
+        return (state & 15) >= 6 ? 0 : state + 1;
+    }
+
+    /**
+     * True if the 1.8.9 client collides with {@code a} and {@code b} alike: the same state, or two fence gates of one
+     * kind that are both open (no box) or both shut along the same axis (the facing's other direction, the powered
+     * bit).
+     */
+    public static boolean sameShape(int a, int b) {
+        if (a == b) {
+            return true;
+        }
+        if (a < 0 || b < 0 || a >>> 4 != b >>> 4 || !isGate(a >>> 4) || (a & 4) != (b & 4)) {
+            return false;
+        }
+        return (a & 4) != 0 || (a & 1) == (b & 1);
+    }
+
+    static boolean isDoor(int id) {
+        return id == 64 || id == 71 || id >= 193 && id <= 197;
+    }
+
+    static boolean isGate(int id) {
+        return id == 107 || id >= 183 && id <= 187;
+    }
 }

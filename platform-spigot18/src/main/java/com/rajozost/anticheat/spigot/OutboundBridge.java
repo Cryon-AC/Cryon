@@ -251,7 +251,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {
             // The client builds a new world: none of its chunks survive.
-            session.blockSync().clear();
+            newWorld(session);
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
         } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
@@ -293,7 +293,7 @@ final class OutboundBridge implements PacketListener {
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
-            session.blockSync().clear();
+            newWorld(session);
             WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);
             sink.serverJoinGame(now, join.getEntityId());
             sink.serverGameMode(now, join.getGameMode().getId());
@@ -408,6 +408,19 @@ final class OutboundBridge implements PacketListener {
         return dx * dx + dy * dy + dz * dz <= BITE_RANGE_SQ;
     }
 
+    /**
+     * {@code S01}/{@code S07}: the client builds a new world without chunks. Where this session's chunk data and
+     * unloads are followed (WallChecks registered), a column sent nothing since is empty on the client once it has
+     * handled this ({@link BlockSync#column}).
+     */
+    private static void newWorld(Session session) {
+        if (session.check(WallChecks.class) != null) {
+            session.blockSync().clear(session.context().latency().sentSequence());
+        } else {
+            session.blockSync().clear();
+        }
+    }
+
     /** {@code state} is the 1.8 network id, {@code id << 4 | data}: a ghost if the world holds another (BlockSync). */
     private static void blockSent(Session session, int x, int y, int z, int state, long now) {
         session.blockSync().blockSent(x, y, z, state, session.context().latency().sentSequence(), now,
@@ -430,7 +443,7 @@ final class OutboundBridge implements PacketListener {
             long sequence = session.context().latency().sentSequence();
             if (groundUp && sections == 0) {
                 // How 1.8 unloads a chunk on the client.
-                sync.chunkUnloaded(x, z);
+                sync.chunkUnloaded(x, z, sequence, session.context().latency().ackedSequence());
             } else if (groundUp) {
                 sync.chunkLoaded(x, z, sequence, now);
             } else {

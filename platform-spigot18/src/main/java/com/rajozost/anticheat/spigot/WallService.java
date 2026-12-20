@@ -620,10 +620,15 @@ final class WallService implements Listener {
     }
 
     /**
-     * A right click on a block may toggle a door (both halves), trapdoor or fence gate, or eat cake, without a block
-     * event: the world changes at once, the block change packet only goes out at the end of the server tick. Players
-     * near it must not be judged against the new state before they can have it. A click with an item that places
-     * nothing changes no other block.
+     * A right click on a block may toggle a door, trapdoor or fence gate, or eat cake, without a block event: the world
+     * changes at once, the block change packet only goes out at the end of the server tick. Players near it must not
+     * be judged against the new state before they can have it. A click with an item that places nothing changes no
+     * other block. The clicker's own client is followed by its {@link BlockSync} from the click on, so it is left out.
+     *
+     * <p>The server runs {@code onBlockActivated} right after this event (PlayerInteractManager.interact), unless it is
+     * denied or the player sneaks with an item: the block it flips (a door's lower half also for a click on its upper
+     * half) still holds the state before. That state goes to the clicker's {@link BlockSync#activationSeen} and, for
+     * the other players, stays as the state they may still hold until they handled the change.
      */
     @EventHandler(priority = EventPriority.MONITOR)
     @SuppressWarnings("deprecation") // 1.8 ids
@@ -632,13 +637,37 @@ final class WallService implements Listener {
         if (block == null || event.getAction() != Action.RIGHT_CLICK_BLOCK) {
             return;
         }
+        Player player = event.getPlayer();
+        UUID clicker = player.getUniqueId();
+        long now = System.nanoTime();
+        int id = block.getTypeId();
+        if (ClickEffects.activatable(id) && event.useInteractedBlock() != org.bukkit.event.Event.Result.DENY
+                && (!player.isSneaking() || event.getItem() == null)) {
+            Block target = block;
+            int state = id << 4 | (block.getData() & 0xF);
+            int act = ClickEffects.activation(state, true, false);
+            if (act == ClickEffects.KEEPS && (state & 8) != 0 && (id == 64 || id >= 193 && id <= 197)) {
+                // A wooden door's upper half: the lower half flips.
+                target = block.getRelative(BlockFace.DOWN);
+                state = target.getTypeId() << 4 | (target.getData() & 0xF);
+                act = ClickEffects.activation(state, false, true);
+            }
+            if (act == ClickEffects.TOGGLES || act == ClickEffects.EATS) {
+                Session session = sessions.get(clicker);
+                if (session != null) {
+                    session.blockSync().activationSeen(target.getX(), target.getY(), target.getZ(), state);
+                }
+                recent.markBy(target, clicker, now, state);
+                return;
+            }
+        }
         if (ClickEffects.inert(event.getItem() == null ? 0 : event.getItem().getTypeId())
-                && !ClickEffects.activatable(block.getTypeId())) {
+                && !ClickEffects.activatable(id)) {
             return;
         }
-        mark(block);
-        mark(block.getRelative(BlockFace.UP));
-        mark(block.getRelative(BlockFace.DOWN));
+        recent.markBy(block, clicker, now, -1);
+        recent.markBy(block.getRelative(BlockFace.UP), clicker, now, -1);
+        recent.markBy(block.getRelative(BlockFace.DOWN), clicker, now, -1);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

@@ -12,6 +12,14 @@ public interface BlockStates {
      */
     int OR_AIR = 1 << 30;
 
+    /**
+     * Set on a state the client may hold, or hold {@link #second} instead, both not air (a door it may have toggled
+     * itself, a block another player changed between two shapes): bits 16-27 carry the other state. The movement
+     * engine tries both, as for {@link #OR_AIR}. Never set together with {@link #OR_AIR}, never on {@link #UNKNOWN}.
+     * Build it with {@link #either}.
+     */
+    int OR_STATE = 1 << 29;
+
     /** {@link #sharedBounds}: the block's own shape, from its state and neighbours. */
     int OWN_BOUNDS = -1;
 
@@ -35,5 +43,54 @@ public interface BlockStates {
      */
     default int sharedBounds(int id) {
         return OWN_BOUNDS;
+    }
+
+    /**
+     * False if the client certainly has no chunk at this block column ({@code x, z} block coordinates): its
+     * {@code ChunkProviderClient} gives an empty chunk there, whose blocks are air ({@link #state} returns 0), and
+     * {@code EntityLivingBase.moveEntityWithHeading} lets a player whose {@code ((int) posX, (int) posZ)} lies in such
+     * a column sink at 0.1 instead of falling. True if it has it, or if that is not certain (the column's blocks are
+     * then {@link #UNKNOWN}).
+     */
+    default boolean columnLoaded(int x, int z) {
+        return true;
+    }
+
+    /**
+     * {@code state} or {@code other} ({@code id << 4 | data} each, or {@link #UNKNOWN}): the one state if they are the
+     * same, {@link #OR_AIR} if one is air, else {@link #OR_STATE} ({@link #UNKNOWN} for an id 1.8 does not have).
+     */
+    static int either(int state, int other) {
+        if (state == UNKNOWN || other == UNKNOWN) {
+            return UNKNOWN;
+        }
+        if (state == other) {
+            return state;
+        }
+        if (other == 0) {
+            return state | OR_AIR;
+        }
+        if (state == 0) {
+            return other | OR_AIR;
+        }
+        if (state > 0xFFF || other > 0xFFF) {
+            return UNKNOWN;
+        }
+        return state | OR_STATE | other << 16;
+    }
+
+    /** True if {@code s} is two states ({@link #OR_AIR} or {@link #OR_STATE}). */
+    static boolean twoStates(int s) {
+        return s != UNKNOWN && (s & (OR_AIR | OR_STATE)) != 0;
+    }
+
+    /** The state {@code s} holds first (itself if it is one state); not for {@link #UNKNOWN}. */
+    static int first(int s) {
+        return (s & (OR_AIR | OR_STATE)) == 0 ? s : s & 0xFFFF;
+    }
+
+    /** The other state of a {@link #twoStates} {@code s}: air for {@link #OR_AIR}. */
+    static int second(int s) {
+        return (s & OR_STATE) != 0 ? s >>> 16 & 0xFFF : 0;
     }
 }

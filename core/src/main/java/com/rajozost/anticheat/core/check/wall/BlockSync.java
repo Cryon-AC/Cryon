@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.util.LongIntMap;
 import com.rajozost.anticheat.core.util.LongObjectMap;
 
@@ -50,6 +51,19 @@ public final class BlockSync {
 
     // Chunk key -> {sequence, time} of the last chunk data for it (the full chunk that loaded it, or sections since).
     private final LongObjectMap<long[]> chunks = new LongObjectMap<>();
+    // Chunk key -> sequence of the unload written for it, while the client may not have handled it.
+    private final LongObjectMap<long[]> unloads = new LongObjectMap<>();
+    /** {@link #unloads} beyond this many: the ones the client has handled are dropped (view distance 15: 961). */
+    static final int MAX_UNLOADS = 2048;
+    private final long[][] spareChunks = new long[64][];
+    private int spareChunkCount;
+    private long[] chunkScratch = new long[64];
+    /**
+     * The sequence of the last new client world ({@link #clear(long)}): once the client has answered past it, a
+     * column with no chunk data since and no unload in flight is empty on the client. {@link Long#MAX_VALUE} while
+     * that is not known (the platform does not follow this client's chunks).
+     */
+    private long clearSequence = Long.MAX_VALUE;
     // Block key -> record (see SEQ..SENT_STATE) of the last change sent or dug.
     private final LongObjectMap<long[]> blocks = new LongObjectMap<>();
     /** Pruned records kept for reuse, so a busy area does not allocate one per change. */
@@ -135,7 +149,21 @@ public final class BlockSync {
     private static final int PLACE_STATE = 9;
     /** The sequence of the first block change written after the last placing click (its echo), -1 if none yet. */
     private static final int ECHO_SEQ = 10;
-    private static final int RECORD = 11;
+    /**
+     * The state the server's world held when it handled the first activating click ({@link #activationSeen}, before
+     * it toggled anything), -1 if not seen.
+     */
+    private static final int ACT_PRIOR = 11;
+    /** Activating clicks on this block ({@link #ACTIVATE_HERE}) since the record started. */
+    private static final int ACT_HERE = 12;
+    /** Activating clicks on the block right above ({@link #ACTIVATE_BELOW}) since the record started. */
+    private static final int ACT_ABOVE = 13;
+    /** When the first and the last of those clicks arrived. */
+    private static final int FIRST_ACT = 14;
+    private static final int LAST_ACT = 15;
+    /** The sequence of the first block change written after the first of those clicks, -1 if none yet. */
+    private static final int ACT_ECHO = 16;
+    private static final int RECORD = 17;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -165,13 +193,38 @@ public final class BlockSync {
     private static final long PRIOR_AIR = 512;
     /** A moving piston block (id 36) was sent: without the client's own TileEntityPiston it has no box. */
     private static final long SENT_MOVING = 1024;
+    /**
+     * Every change since the block was last settled is a click (of any kind, with any item) on it or near it, or the
+     * echo: only {@code onBlockActivated} of the clicks counted in {@link #ACT_HERE}/{@link #ACT_ABOVE} may have
+     * changed it on the client, and only if it is a block that changes there ({@link ClickEffects#activation}).
+     */
+    private static final long ACT_ONLY = 2048;
+
+    /**
+     * {@link #blockClicked}'s {@code activation}: not known whether the click ran {@code onBlockActivated} here (a
+     * block it may change is then not known, {@link ClickEffects#activatable}).
+     */
+    public static final int ACTIVATE_UNKNOWN = -1;
+    /** The click does not run {@code onBlockActivated} on this block (nor on the door half above it). */
+    public static final int ACTIVATE_NONE = 0;
+    /** The click on this block runs {@code onBlockActivated} on it (not sneaking, or an empty hand). */
+    public static final int ACTIVATE_HERE = 1;
+    /** The click on the block right above this one runs {@code onBlockActivated} there (a door's upper half). */
+    public static final int ACTIVATE_BELOW = 2;
 
     /** A full chunk (ground-up with sections) was written: the client replaces whatever it had there. */
     public synchronized void chunkLoaded(int chunkX, int chunkZ, long sequence, long nanos) {
         long key = chunkKey(chunkX, chunkZ);
         long[] c = chunks.get(key);
+        long[] u = unloads.isEmpty() ? null : unloads.remove(key);
+        if (u != null) {
+            releaseChunk(u);
+        }
         if (c == null) {
-            chunks.put(key, new long[]{sequence, nanos});
+            c = spareChunkCount > 0 ? spareChunks[--spareChunkCount] : new long[2];
+            c[0] = sequence;
+            c[1] = nanos;
+            chunks.put(key, c);
         } else {
             c[0] = sequence;
             c[1] = nanos;
@@ -196,8 +249,95 @@ public final class BlockSync {
 
     /** The client drops the chunk (1.8: a ground-up chunk packet without sections). */
     public synchronized void chunkUnloaded(int chunkX, int chunkZ) {
-        chunks.remove(chunkKey(chunkX, chunkZ));
-        enqueue(EVENT_CHUNK << 32 | ALL_SECTIONS, chunkKey(chunkX, chunkZ));
+        long key = chunkKey(chunkX, chunkZ);
+        releaseChunk(chunks.remove(key));
+        long[] u = unloads.isEmpty() ? null : unloads.remove(key);
+        releaseChunk(u);
+        enqueue(EVENT_CHUNK << 32 | ALL_SECTIONS, key);
+    }
+
+    /**
+     * As {@link #chunkUnloaded(int, int)}, written after transaction {@code sequence}: once the client has answered
+     * past it, the column is empty there ({@link #column}). {@code ackedNow} drops unloads it has handled.
+     */
+    public synchronized void chunkUnloaded(int chunkX, int chunkZ, long sequence, long ackedNow) {
+        chunkUnloaded(chunkX, chunkZ);
+        if (clearSequence == Long.MAX_VALUE) {
+            return;
+        }
+        if (unloads.size() >= MAX_UNLOADS) {
+            pruneUnloads(ackedNow);
+            if (unloads.size() >= MAX_UNLOADS) {
+                // The client answers nothing: whatever it still has is not known.
+                clearSequence = Long.MAX_VALUE;
+                clearUnloads();
+                return;
+            }
+        }
+        long[] u = spareChunkCount > 0 ? spareChunks[--spareChunkCount] : new long[2];
+        u[0] = sequence;
+        u[1] = 0L;
+        unloads.put(chunkKey(chunkX, chunkZ), u);
+    }
+
+    /** {@link #column}: the client has the column's chunk (its blocks as far as {@link #clientState} tells). */
+    public static final int COLUMN_LOADED = 1;
+    /** {@link #column}: the client certainly has no chunk there: an empty one, all air. */
+    public static final int COLUMN_EMPTY = 0;
+    /** {@link #column}: not known (chunk data or an unload in flight, or chunks not followed). */
+    public static final int COLUMN_UNKNOWN = -1;
+
+    /**
+     * Whether a client tick that had answered {@code ackedSequence} had the chunk column at block {@code x, z}:
+     * {@link #COLUMN_LOADED} once it has handled the chunk data (and no unload since), {@link #COLUMN_EMPTY} once it
+     * has handled the unload or the new world with none sent since, else {@link #COLUMN_UNKNOWN}.
+     */
+    public synchronized int column(int x, int z, long ackedSequence) {
+        long key = chunkKey(x >> 4, z >> 4);
+        long[] c = chunks.get(key);
+        if (c != null) {
+            return c[0] < ackedSequence ? COLUMN_LOADED : COLUMN_UNKNOWN;
+        }
+        if (clearSequence == Long.MAX_VALUE || clearSequence >= ackedSequence) {
+            return COLUMN_UNKNOWN;
+        }
+        long[] u = unloads.isEmpty() ? null : unloads.get(key);
+        return u == null || u[0] < ackedSequence ? COLUMN_EMPTY : COLUMN_UNKNOWN;
+    }
+
+    private void pruneUnloads(long ackedNow) {
+        int n = 0;
+        long[] zero = unloads.zeroValue();
+        if (zero != null && zero[0] < ackedNow) {
+            chunkScratch[n++] = 0L;
+        }
+        for (int i = 0, cap = unloads.capacity(); i < cap; i++) {
+            long[] u = unloads.valueAt(i);
+            if (u != null && u[0] < ackedNow) {
+                if (n == chunkScratch.length) {
+                    chunkScratch = java.util.Arrays.copyOf(chunkScratch, n * 2);
+                }
+                chunkScratch[n++] = unloads.keyAt(i);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            releaseChunk(unloads.remove(chunkScratch[i]));
+        }
+    }
+
+    private void clearUnloads() {
+        long[] zero = unloads.zeroValue();
+        releaseChunk(zero);
+        for (int i = 0, cap = unloads.capacity(); i < cap && spareChunkCount < spareChunks.length; i++) {
+            releaseChunk(unloads.valueAt(i));
+        }
+        unloads.clear();
+    }
+
+    private void releaseChunk(long[] c) {
+        if (c != null && spareChunkCount < spareChunks.length) {
+            spareChunks[spareChunkCount++] = c;
+        }
     }
 
     /**
@@ -205,17 +345,24 @@ public final class BlockSync {
      * and queued for {@link #reconcile}.
      */
     public synchronized void blockSent(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
-        enqueue(EVENT_BLOCK << 32 | (state & 0xFFFFFFFFL), blockKey(x, y, z));
+        long key = blockKey(x, y, z);
+        enqueue(EVENT_BLOCK << 32 | (state & 0xFFFFFFFFL), key);
+        if (resendCount > 0 && takeResend(key, state, sequence, nanos, ackedNow)) {
+            return;
+        }
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
         b[LAST_STATE] = state;
         if (state >>> 4 == 36) {
             b[FLAGS] |= SENT_MOVING;
         }
-        if ((b[FLAGS] & (CLICK_ONLY | PLACE_ONLY)) != 0 && nanos - b[LAST_CLICK] > ECHO_NANOS) {
-            b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY);
+        if ((b[FLAGS] & (CLICK_ONLY | PLACE_ONLY | ACT_ONLY)) != 0 && nanos - b[LAST_CLICK] > ECHO_NANOS) {
+            b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY | ACT_ONLY);
         }
         if (b[ECHO_SEQ] < 0 && nanos - b[LAST_CLICK] >= 0) {
             b[ECHO_SEQ] = sequence;
+        }
+        if (b[ACT_ECHO] < 0 && (b[ACT_HERE] != 0 || b[ACT_ABOVE] != 0)) {
+            b[ACT_ECHO] = sequence;
         }
         if (state == 0) {
             b[FLAGS] |= SENT_AIR;
@@ -225,6 +372,52 @@ public final class BlockSync {
         } else if (b[SENT_STATE] != state) {
             b[FLAGS] |= SENT_MIXED;
         }
+    }
+
+    /** {@link #resent}: cells about to be sent again with the world's state, newest last in a ring. */
+    static final int RESENDS = 64;
+    /** A {@link #resent} cell's write must follow within this. */
+    static final long RESEND_NANOS = 1_000_000_000L;
+    private final long[] resendKeys = new long[RESENDS];
+    private final int[] resendStates = new int[RESENDS];
+    private final long[] resendNanos = new long[RESENDS];
+    private int resendNext;
+    private int resendCount;
+
+    /**
+     * Main thread: the platform is about to send this cell again with {@code state}, the state its world holds there
+     * (a resync of the blocks around a setback target). Where the client already holds it (the block is settled and
+     * not a ghost), that write changes nothing on the client, so it does not unsettle the block as other block
+     * changes do; anywhere else the write counts as usual (it is what fixes the client). At most {@value #RESENDS}
+     * pending; the write must follow within {@link #RESEND_NANOS}.
+     */
+    public synchronized void resent(int x, int y, int z, int state, long nanos) {
+        resendKeys[resendNext] = blockKey(x, y, z);
+        resendStates[resendNext] = state;
+        resendNanos[resendNext] = nanos;
+        resendNext = (resendNext + 1) % RESENDS;
+        if (resendCount < RESENDS) {
+            resendCount++;
+        }
+    }
+
+    /** True if this write is a pending {@link #resent} of a block the client already holds (then consumed). */
+    private boolean takeResend(long key, int state, long sequence, long nanos, long ackedNow) {
+        for (int k = 1; k <= resendCount; k++) {
+            int i = (resendNext - k + RESENDS) % RESENDS;
+            if (resendKeys[i] != key || resendStates[i] != state || resendNanos[i] == Long.MIN_VALUE
+                    || nanos - resendNanos[i] > RESEND_NANOS) {
+                continue;
+            }
+            resendNanos[i] = Long.MIN_VALUE;
+            long[] b = blocks.get(key);
+            if (b != null && !settled(b, ackedNow, nanos)) {
+                return false;
+            }
+            long[] c = chunks.get(chunkKey((int) (key >> 38) >> 4, (int) (key << 38 >> 38) >> 4));
+            return c != null && c[0] < sequence;
+        }
+        return false;
     }
 
     /**
@@ -250,7 +443,7 @@ public final class BlockSync {
             b[FIRST_DIG] = nanos;
         }
         // A click record knows only the world's state: the dig may have broken it.
-        b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY);
+        b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY | ACT_ONLY);
         if (finished) {
             b[FLAGS] |= BROKE;
         }
@@ -261,7 +454,27 @@ public final class BlockSync {
      * predicts the result itself). {@code ackedNow} is the client's current acknowledged sequence, for pruning.
      */
     public synchronized void blockChanged(int x, int y, int z, long sequence, long nanos, long ackedNow) {
-        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY | PLACE_ONLY);
+        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY | PLACE_ONLY | ACT_ONLY);
+    }
+
+    /**
+     * As {@link #blockChanged(int, int, int, long, long, long)} for a block click whose item may change the block in
+     * ways not followed here (a hoe, seeds, a slab), with the click's {@code activation} ({@link #ACTIVATE_HERE},
+     * {@link #ACTIVATE_BELOW} or {@link #ACTIVATE_NONE}): a block {@code onBlockActivated} changes takes the click
+     * itself (the client then skips the item), so {@link #clientState} still follows it ({@link ClickEffects#activation}).
+     */
+    public synchronized void blockChanged(int x, int y, int z, int activation, long sequence, long nanos,
+            long ackedNow) {
+        long[] b = blocks.get(blockKey(x, y, z));
+        boolean fresh = b == null || settled(b, ackedNow, nanos);
+        b = mark(x, y, z, sequence, nanos, ackedNow);
+        b[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY | PLACE_ONLY);
+        if (activation == ACTIVATE_NONE || activation == ACTIVATE_UNKNOWN) {
+            b[FLAGS] &= ~ACT_ONLY;
+            return;
+        }
+        clicked(b, fresh, activation, nanos);
+        b[LAST_CLICK] = nanos;
     }
 
     /**
@@ -280,12 +493,27 @@ public final class BlockSync {
      * held it or the world's state until it handled the echo.
      */
     public synchronized void blockPlaced(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
+        blockPlaced(x, y, z, state, ACTIVATE_NONE, sequence, nanos, ackedNow);
+    }
+
+    /**
+     * As {@link #blockPlaced(int, int, int, int, long, long, long)} on the clicked block ({@code activation}
+     * {@link #ACTIVATE_HERE} if the click runs {@code onBlockActivated} there: a door takes the click and nothing is
+     * placed). The block next to the face ({@link #ACTIVATE_NONE}) may take the block.
+     */
+    public synchronized void blockPlaced(int x, int y, int z, int state, int activation, long sequence, long nanos,
+            long ackedNow) {
         long[] b = blocks.get(blockKey(x, y, z));
         boolean fresh = b == null || settled(b, ackedNow, nanos);
         b = mark(x, y, z, sequence, nanos, ackedNow);
+        if (activation == ACTIVATE_NONE || activation == ACTIVATE_UNKNOWN) {
+            b[FLAGS] &= ~ACT_ONLY;
+        } else {
+            clicked(b, fresh, activation, nanos);
+        }
         if (fresh || (b[FLAGS] & CLICK_ONLY) != 0) {
             // An earlier click that set nothing changed nothing.
-            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & CLICKED);
+            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & (CLICKED | ACT_ONLY));
             b[FIRST_DIG] = nanos;
             b[PLACE_STATE] = state;
         } else {
@@ -347,14 +575,38 @@ public final class BlockSync {
      * state), so the server's echo does not make it unknown.
      */
     public synchronized void blockClicked(int x, int y, int z, long sequence, long nanos, long ackedNow) {
+        blockClicked(x, y, z, ACTIVATE_UNKNOWN, sequence, nanos, ackedNow);
+    }
+
+    /**
+     * As {@link #blockClicked(int, int, int, long, long, long)}, with whether the click runs {@code onBlockActivated}
+     * on this block or the one above ({@code activation}: {@link #ACTIVATE_HERE}, {@link #ACTIVATE_BELOW},
+     * {@link #ACTIVATE_NONE}, {@link #ACTIVATE_UNKNOWN}). {@code PlayerControllerMP.onPlayerRightClick} runs it unless the player sneaks with an
+     * item; a block it changes ({@link ClickEffects#activation}) is followed by {@link #clientState}.
+     */
+    public synchronized void blockClicked(int x, int y, int z, int activation, long sequence, long nanos,
+            long ackedNow) {
         long[] b = blocks.get(blockKey(x, y, z));
         boolean fresh = b == null || settled(b, ackedNow, nanos);
         b = mark(x, y, z, sequence, nanos, ackedNow);
         if (fresh) {
             b[FLAGS] = CLICK_ONLY;
         }
+        clicked(b, fresh, activation, nanos);
         b[FLAGS] |= CLICKED;
         b[LAST_CLICK] = nanos;
+    }
+
+    /**
+     * Main thread: the server handles an activating click on this block now ({@code PlayerInteractEvent}, before it
+     * runs {@code onBlockActivated}): {@code priorState} is the state its world holds, the state the client held
+     * before its first activating click if nothing else changed the block since it settled. Only the first is kept.
+     */
+    public synchronized void activationSeen(int x, int y, int z, int priorState) {
+        long[] b = blocks.get(blockKey(x, y, z));
+        if (b != null && (b[FLAGS] & ACT_ONLY) != 0 && b[ACT_PRIOR] < 0 && priorState >= 0) {
+            b[ACT_PRIOR] = priorState;
+        }
     }
 
     /**
@@ -621,6 +873,7 @@ public final class BlockSync {
             b[START] = nanos;
             b[PLACE_STATE] = -1;
             b[ECHO_SEQ] = -1;
+            resetActivation(b);
             blocks.put(key, b);
         } else if (settled(b, ackedNow, nanos)) {
             b[SEQ] = sequence;
@@ -630,6 +883,7 @@ public final class BlockSync {
             b[START] = nanos;
             b[PLACE_STATE] = -1;
             b[ECHO_SEQ] = -1;
+            resetActivation(b);
         } else {
             b[SEQ] = Math.max(b[SEQ], sequence);
             b[NANOS] = nanos;
@@ -645,6 +899,37 @@ public final class BlockSync {
             }
         }
         return b;
+    }
+
+    private static void resetActivation(long[] b) {
+        b[ACT_PRIOR] = -1;
+        b[ACT_HERE] = 0;
+        b[ACT_ABOVE] = 0;
+        b[FIRST_ACT] = 0;
+        b[LAST_ACT] = 0;
+        b[ACT_ECHO] = -1;
+    }
+
+    /**
+     * A click marked the record {@code b} ({@code fresh}: it had settled before): keeps {@link #ACT_ONLY} and counts an
+     * activating click ({@code activation}).
+     */
+    private static void clicked(long[] b, boolean fresh, int activation, long nanos) {
+        if (activation == ACTIVATE_UNKNOWN) {
+            b[FLAGS] &= ~ACT_ONLY;
+            return;
+        }
+        if (fresh) {
+            b[FLAGS] |= ACT_ONLY;
+        }
+        if (activation == ACTIVATE_NONE || (b[FLAGS] & ACT_ONLY) == 0) {
+            return;
+        }
+        if (b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0) {
+            b[FIRST_ACT] = nanos;
+        }
+        b[activation == ACTIVATE_HERE ? ACT_HERE : ACT_ABOVE]++;
+        b[LAST_ACT] = nanos;
     }
 
     private static boolean settled(long[] b, long acked, long now) {
@@ -720,6 +1005,17 @@ public final class BlockSync {
 
     /** The client created a new world (join, respawn, world change): it has no chunks until they are sent again. */
     public synchronized void clear() {
+        clear(Long.MAX_VALUE);
+    }
+
+    /**
+     * As {@link #clear()}, written after transaction {@code sequence} by a platform that follows this client's chunk
+     * data and unloads: once the client has answered past it, a column sent nothing since is empty ({@link #column}).
+     * {@link Long#MAX_VALUE}: not followed, every column without chunk data stays not known.
+     */
+    public synchronized void clear(long sequence) {
+        clearSequence = sequence;
+        clearUnloads();
         pistonCount = 0;
         chunks.clear();
         clearBlocks();
@@ -912,8 +1208,11 @@ public final class BlockSync {
      */
     public synchronized int clientState(int x, int y, int z, int world, StartBreaks startBreaks, long ackedSequence,
             long now, long tickNanos) {
+        timed = false;
+        // The chunk data is the world's state when it was written; every change after it is a block record. Once the
+        // client has handled it, it holds that: no time window (the wall checks keep theirs, see stable).
         long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
-        if (c == null || c[0] >= ackedSequence || now - c[1] < WINDOW_NANOS) {
+        if (c == null || c[0] >= ackedSequence) {
             return -1;
         }
         if (overflowed && (overflowSequence >= ackedSequence || now - overflowNanos < WINDOW_NANOS)) {
@@ -926,8 +1225,24 @@ public final class BlockSync {
         if (b == null || (b[SEQ] < ackedSequence && now - b[NANOS] >= WINDOW_NANOS)) {
             return world;
         }
+        timed = true;
         long flags = b[FLAGS];
-        if (world < 0 || (flags & CLICKED) != 0 && ClickEffects.activatable(world >>> 4)) {
+        if (world < 0) {
+            return -1;
+        }
+        if ((flags & ACT_ONLY) != 0) {
+            // Only clicks and their echoes: only onBlockActivated may have changed it on the client.
+            int s0 = b[ACT_PRIOR] >= 0 ? (int) b[ACT_PRIOR] : world;
+            int act = b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0 || s0 == 0 ? ClickEffects.KEEPS
+                    : ClickEffects.activation(s0, b[ACT_HERE] > 0, b[ACT_ABOVE] > 0);
+            if (act == ClickEffects.TOGGLES || act == ClickEffects.EATS) {
+                return activatedState(b, flags, s0, world, act, ackedSequence, tickNanos);
+            }
+            if (act == ClickEffects.OTHER) {
+                return -1;
+            }
+            // The clicks left this block as it was on the client: as for clicks that set nothing (below).
+        } else if ((flags & CLICKED) != 0 && ClickEffects.activatable(world >>> 4)) {
             return -1;
         }
         if ((flags & CLICK_ONLY) != 0) {
@@ -961,6 +1276,60 @@ public final class BlockSync {
             return world;
         }
         return world | OR_AIR;
+    }
+
+    /** True if the last {@link #clientState} found the block not settled: its answer may depend on the tick's time. */
+    private boolean timed;
+
+    /** {@link #clientState}'s last answer came from a block not settled (it may differ for another tick time). */
+    public synchronized boolean lastTimed() {
+        return timed;
+    }
+
+    /**
+     * A block only activating clicks and their echoes changed since it settled, one that the 1.8.9 client changes in
+     * {@code onBlockActivated} ({@code act}: {@link ClickEffects#TOGGLES} or {@link ClickEffects#EATS}), which held
+     * {@code s0} before the first click (the server's state when it handled it, or the world's if it has not yet):
+     * <ul>
+     * <li>before the first click: {@code s0};</li>
+     * <li>after the last click, with every block change sent since handled and the last one sent after that click:
+     * the world's state (the server's answer replaced whatever the client set);</li>
+     * <li>after the last click, before it can have handled any echo: {@code s0} flipped once per click
+     * ({@link ClickEffects#toggled}); a cake {@code s0} or one slice less (only the client knows whether it could
+     * eat);</li>
+     * <li>otherwise either of the two.</li>
+     * </ul>
+     * Not known if the world or a state sent is neither of the two, or for two clicks on a cake.
+     */
+    private static int activatedState(long[] b, long flags, int s0, int world, int act, long ackedSequence,
+            long tickNanos) {
+        long clicks = act == ClickEffects.TOGGLES && ClickEffects.activation(s0, false, true) == ClickEffects.TOGGLES
+                ? b[ACT_HERE] + b[ACT_ABOVE] : b[ACT_HERE];
+        if (act == ClickEffects.EATS && clicks > 1) {
+            return -1;
+        }
+        int t0 = act == ClickEffects.TOGGLES ? ClickEffects.toggled(s0) : ClickEffects.eaten(s0);
+        if (!ClickEffects.sameShape(world, s0) && !ClickEffects.sameShape(world, t0)) {
+            return -1;
+        }
+        if ((flags & SENT_MOVING) != 0 || (flags & SENT_AIR) != 0 && t0 != 0
+                || (flags & SENT_SOLID) != 0 && !ClickEffects.sameShape((int) b[SENT_STATE], s0)
+                && !ClickEffects.sameShape((int) b[SENT_STATE], t0)
+                || (flags & SENT_MIXED) != 0 && !ClickEffects.sameShape((int) b[LAST_STATE], s0)
+                && !ClickEffects.sameShape((int) b[LAST_STATE], t0)) {
+            return -1;
+        }
+        if (tickNanos - b[FIRST_ACT] < 0) {
+            return s0;
+        }
+        boolean afterAll = tickNanos - b[LAST_ACT] >= 0;
+        if (afterAll && b[ACT_ECHO] >= 0 && ackedSequence > b[SEQ] && b[NANOS] - b[LAST_CLICK] > 0) {
+            return ClickEffects.sameShape((int) b[LAST_STATE], world) ? world : -1;
+        }
+        if (afterAll && act == ClickEffects.TOGGLES && (b[ACT_ECHO] < 0 || ackedSequence < b[ACT_ECHO])) {
+            return (clicks & 1) == 0 ? s0 : t0;
+        }
+        return BlockStates.either(t0, s0);
     }
 
     /**
@@ -1010,7 +1379,7 @@ public final class BlockSync {
     public synchronized int otherChange(int x, int y, int z, int world, long changeNanos, long ackedSequence,
             long now) {
         long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
-        if (c == null || c[0] >= ackedSequence || now - c[1] < WINDOW_NANOS) {
+        if (c == null || c[0] >= ackedSequence) {
             return -1;
         }
         if (overflowed && (overflowSequence >= ackedSequence || now - overflowNanos < WINDOW_NANOS)) {
@@ -1027,7 +1396,8 @@ public final class BlockSync {
         long flags = b[FLAGS];
         if (b[NANOS] - changeNanos < 0) {
             // Only clicks that set nothing or their echoes before the change: the client held the old state.
-            return (flags & ~(CLICK_ONLY | CLICKED | SENT_AIR | SENT_SOLID)) == 0 ? 0 : -1;
+            return (flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | SENT_AIR | SENT_SOLID)) == 0
+                    && b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0 ? 0 : -1;
         }
         if ((flags & ~(SENT_AIR | SENT_SOLID)) != 0 || (flags & SENT_AIR) != 0 && (flags & SENT_SOLID) != 0
                 || (flags & SENT_AIR) != 0 && world != 0

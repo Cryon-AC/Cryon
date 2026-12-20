@@ -20,10 +20,16 @@ public final class LegacyBlocks implements PredictionWorld {
         return this;
     }
 
-    /** The state ViaRewind sends a 1.7 client for the 1.8 {@code state} (same flags; {@link #UNKNOWN} stays). */
+    /**
+     * The state ViaRewind sends a 1.7 client for the 1.8 {@code state} (same flags, both states of an
+     * {@link #OR_STATE}; {@link #UNKNOWN} stays).
+     */
     public static int map(int state) {
         if (state == UNKNOWN) {
             return state;
+        }
+        if ((state & OR_STATE) != 0) {
+            return BlockStates.either(map(BlockStates.first(state)), map(BlockStates.second(state)));
         }
         int flags = state & OR_AIR;
         int s = state & ~OR_AIR;
@@ -83,6 +89,11 @@ public final class LegacyBlocks implements PredictionWorld {
     @Override
     public boolean flying() {
         return world.flying();
+    }
+
+    @Override
+    public boolean columnLoaded(int x, int z) {
+        return world.columnLoaded(x, z);
     }
 
     @Override
