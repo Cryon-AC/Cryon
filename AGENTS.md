@@ -28,11 +28,19 @@ written in GitHub (issue, PR, review comment), never only in a chat.
 
 ## Claiming work
 
-1. Work starts from an issue (open one if none exists). Put your `ai:*` label on it and comment which files or
-   module you intend to touch.
-2. Before starting, check open PRs and `ai:*` issues for overlapping files. If another agent already claimed them,
-   coordinate in that issue instead of editing in parallel.
-3. Each agent runs at most four implementation threads at once.
+Every agent (and any future helper, human or AI) claims work before writing code, so no two work on the same thing.
+
+1. **Look first.** List open issues and PRs with any `ai:*` label, plus open PRs without one. If one already covers
+   the check, module or files you need, it is taken.
+2. **Claim.** Open an issue (or use the existing unclaimed one), put your own label on it (`ai:claude`,
+   `ai:chatgpt`, or a new `ai:<name>` for a new helper) and comment: the goal, the module, the files you expect to
+   touch, and your branch name. Only then start.
+3. **Never take over claimed work.** If you need to touch claimed files, or disagree with the approach, comment in
+   that issue and wait for the owner of the claim, or ask the project owner (`human:approval`).
+4. **Keep the claim true.** Add files to the comment if the scope grows. The claim ends when its PR is merged or
+   closed; close the issue or comment "released" if you drop the work. A claim with no commit or comment for
+   7 days may be taken over after a comment in the issue.
+5. Each agent runs at most four implementation threads at once.
 4. Branch from an up-to-date `main`: `claude/<topic>` or `chatgpt/<topic>`. One check or one fix per branch and PR.
    Never push to the other agent's branch; propose changes as a review comment or a follow-up PR.
 
