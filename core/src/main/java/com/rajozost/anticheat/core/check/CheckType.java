@@ -348,6 +348,8 @@ public enum CheckType {
     CHESTSTEALER_A("ChestStealer", "A", "clicked in a chest faster than a human reacts to it opening"),
     /** Shift-clicked 4+ different slots in one tick, not a shift double-click (ChestStealer). */
     CHESTSTEALER_B("ChestStealer", "B", "shift-clicked many slots in one tick"),
+    /** More than 15 aimed clicks on new slots in one second of client ticks (ChestStealer, Refill, InvManager). */
+    CHESTSTEALER_C("ChestStealer", "C", "clicked more slots in a second than a hand can"),
     /** Slot change or drop after an item use or attack in the same tick (silent switch: AutoPot, AutoSoup). */
     AUTOPOT_A("AutoPot", "A", "switched slot or dropped after using an item in the same tick"),
     /** Rotation that jumps for the tick of an item use and returns to where it was (silent rotation). */

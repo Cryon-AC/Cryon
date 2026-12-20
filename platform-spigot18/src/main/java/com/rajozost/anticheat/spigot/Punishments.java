@@ -100,6 +100,7 @@ public final class Punishments {
             case NUKER_C:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:
+            case CHESTSTEALER_C:
             case AUTOPOT_A:
             case AUTOPOT_B:
             case AUTOPOT_C:
