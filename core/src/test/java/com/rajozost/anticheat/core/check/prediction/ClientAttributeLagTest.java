@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -187,6 +188,23 @@ class ClientAttributeLagTest {
     /** Speed hack: the attribute the client moves with, times this. */
     private float cheatSpeed = 1.0F;
     private short id = -1;
+    /** Extra delay of up to this many ticks per packet, in order (never before one written earlier). */
+    private int jitter;
+    private final Random jitterRandom = new Random(5L);
+    private int lastArrival;
+    /** Client ticks in which the client does not press jump (to stand on the ground for the next one). */
+    private IntPredicate calm = k -> false;
+    /**
+     * HighJump only while the client has answered the transaction written before an effect change but not handled the
+     * change ({@link #window}): it jumps with 5 more levels of Jump Boost than it holds.
+     */
+    private boolean highJumpCheat;
+    /** The transaction after which the next effect change was written, and whether the client is between the two. */
+    private short windowAfter;
+    private boolean window;
+    private int windowJumps;
+    private int windowFailures;
+    private int windowEnd = -1;
 
     ClientAttributeLagTest() {
         ctx.addTickListener(checks);
@@ -202,7 +220,17 @@ class ClientAttributeLagTest {
     }
 
     private void send(Packet p) {
-        inFlight.addLast(new Object[]{tick + delay, p});
+        int arrival = tick + delay + (jitter > 0 ? jitterRandom.nextInt(jitter + 1) : 0);
+        arrival = Math.max(arrival, lastArrival);
+        lastArrival = arrival;
+        inFlight.addLast(new Object[]{arrival, p});
+    }
+
+    /** The effect changes of this server tick start a window: from the last transaction's answer to their handling. */
+    private void markWindow() {
+        short after = (short) (id + 1);
+        windowAfter = after;
+        send(c -> window = false);
     }
 
     /**
@@ -218,7 +246,12 @@ class ClientAttributeLagTest {
             server.flush();
             ctx.serverTransaction(nanos, 0, id, false);
             short sent = id--;
-            send(c -> ctx.clientTransaction(nanos, 0, sent, true));
+            send(c -> {
+                ctx.clientTransaction(nanos, 0, sent, true);
+                if (sent == windowAfter) {
+                    window = true;
+                }
+            });
             // ---- client: packets that arrived, then its tick
             while (!inFlight.isEmpty() && (int) inFlight.peekFirst()[0] <= tick) {
                 ((Packet) inFlight.removeFirst()[1]).apply(client);
@@ -226,6 +259,8 @@ class ClientAttributeLagTest {
             if (r.nextInt(12) == 0) {
                 jump = !jump;
             }
+            boolean cheatJump = highJumpCheat && window && client.p.onGround;
+            boolean press = cheatJump || !calm.test(tick) && jump;
             boolean forward = r.nextInt(40) != 0;
             // EntityPlayerSP.onLivingUpdate with the sprint key held: start when forward, stop without.
             if (!client.sprint && forward) {
@@ -238,9 +273,13 @@ class ClientAttributeLagTest {
             client.p.sprinting = client.sprint;
             client.p.sneaking = false;
             client.p.moveSpeed = client.attr.value() * cheatSpeed;
-            client.p.jumpBoost = client.jumpBoost;
+            client.p.jumpBoost = client.jumpBoost + (cheatJump ? 5 : 0);
             client.p.jumpTicks = 0;
-            client.p.tick(world, forward ? 1 : 0, 0, jump, false);
+            client.p.tick(world, forward ? 1 : 0, 0, press, false);
+            if (cheatJump) {
+                windowJumps++;
+                windowEnd = tick + 4;
+            }
             if (client.sprint != client.serverSprintState) {
                 client.serverSprintState = client.sprint;
                 ctx.clientEntityAction(nanos, client.sprint ? ConnectionEvents.ACTION_START_SPRINTING
@@ -253,8 +292,12 @@ class ClientAttributeLagTest {
                 }
                 server.dirty = true;
             }
+            int before = failures.size();
             ctx.clientFlying(nanos, true, client.p.x, client.p.y, client.p.z, true, client.p.yaw, 0.0F,
                     client.p.onGround);
+            if (tick <= windowEnd) {
+                windowFailures += failures.size() - before;
+            }
             nanos += 50_000_000L;
             tick++;
         }
@@ -412,5 +455,71 @@ class ClientAttributeLagTest {
         t.cheatSpeed = 1.4F;
         t.run(200, 99, i -> { });
         assertTrue(t.failures.size() > 50, "failures " + t.failures.size());
+    }
+
+    /** Speed and Jump Boost changed in the same server tick: an S20 and an S1D the client may each have handled. */
+    private static final int[] TOGETHER = {50, 150, 250, 350, 450};
+
+    private void together(int i) {
+        if (i == 50) {
+            potion(1, 1);
+            potion(8, 1);
+        } else if (i == 150) {
+            potion(1, 0);
+            potion(8, 3);
+        } else if (i == 250) {
+            removePotion(1);
+            removePotion(8);
+        } else if (i == 350) {
+            potion(2, 1);
+            potion(8, 0);
+        } else if (i == 450) {
+            removePotion(2);
+            removePotion(8);
+        } else {
+            return;
+        }
+        markWindow();
+    }
+
+    /** Before an effect change: 15 client ticks without the jump key, so the client stands on the ground. */
+    private boolean beforeChange(int clientTick) {
+        for (int i : TOGETHER) {
+            int k = i + delay;
+            if (clientTick >= k - 16 && clientTick < k) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    void speedAndJumpBoostTogether() {
+        for (delay = 0; delay <= 5; delay++) {
+            for (int j = 0; j <= 2; j += 2) {
+                ClientAttributeLagTest t = new ClientAttributeLagTest();
+                t.delay = delay;
+                t.jitter = j;
+                t.run(600, 40 + delay * 3 + j, t::together);
+                assertEquals(0, t.failures.size(), "together delay " + delay + " jitter " + j + ": " + t.failures);
+                assertTrue(t.checks.judged() > 520, "delay " + delay + " jitter " + j + " judged " + t.checks.judged());
+            }
+        }
+    }
+
+    @Test
+    void highJumpWhileBothChangeFails() {
+        // At 0 ticks the client handles the transaction before the change in the server tick before it is written:
+        // no window.
+        for (delay = 1; delay <= 5; delay++) {
+            ClientAttributeLagTest t = new ClientAttributeLagTest();
+            t.delay = delay;
+            t.highJumpCheat = true;
+            t.calm = t::beforeChange;
+            t.run(600, 60 + delay, t::together);
+            assertTrue(t.windowJumps >= 3, "delay " + delay + " jumps " + t.windowJumps);
+            assertTrue(t.windowFailures >= t.windowJumps, "delay " + delay + ": " + t.windowFailures
+                    + " failures for " + t.windowJumps + " high jumps " + t.failures);
+        }
     }
 }

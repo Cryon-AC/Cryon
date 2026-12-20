@@ -89,7 +89,7 @@ judged loosely (tolerance 0.01 + the slack) and not at all if its move touched a
 | Position not sent (within 0.03 of the last sent one) | 0.03 + distance of the prediction from the last sent position; motion 0.06 + 0.08 + the move |
 | Correction from a start that was not exact | friction gap 0.364 x the move + 0.08; 0.5 (not judged) if a jump may have been hidden |
 | Sneaking held at an edge | 0.15 (the motion keeps growing behind a position that does not move) |
-| Two inputs that end in the same place but leave different states (keys against a wall in water, a jump onto a step) | their difference; on-ground differs: not judged |
+| Two inputs that end in the same place but leave different states (keys against a wall in water, a jump onto a step) | none from a settled start (2026-12-20): each state is a start of the next tick, judged at 1E-5 ("Skipped windows", below); otherwise their difference, on-ground differs: not judged |
 
 Of two inputs that end in the same place, the one whose on-ground matches the client's report is followed (1E-8
 tie-break, or the slack while not settled). The report is never trusted otherwise.
@@ -274,7 +274,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 Creative, spectator, riding, dead, a pending teleport (the answer restarts the
 prediction at the teleport position with zero motion), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
-two velocities in one tick, an attribute snapshot and a Jump Boost change both maybe handled in the same tick (one alone is tried both ways from 2026-12-05: `Tick.effectAlt`; `ClientAttributeLagTest` judges 20-30 more ticks per scenario, 0 failures), a block that is not loaded or not
+more than 4 distinct velocity prefixes in one tick (before 2026-12-20 any two velocities at once, see "Skipped windows"), several attribute snapshots that may each be the last one handled (an attribute snapshot and a Jump Boost change both maybe handled: the 4 combinations are tried from 2026-12-20; one alone both ways from 2026-12-05, `Tick.effectAlt`), a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
 
@@ -335,8 +335,15 @@ adds `S27`'s motion exactly and only removes the blocks (`doExplosionB`), which 
 
 ## Velocity
 
-Two velocities in a row (with ping): the older one is certain, the newer maybe. The client then applied the older one,
-or both (the newer set the motion after it); the predictor tries both (`Tick.velAlt`) and drops only what it used.
+Several velocities pending (with ping): the client handles them in write order before its move, an `S12` setting the
+motion and an `S27` adding to it, so in one tick it applied some first ones of them: a prefix. From 2026-12-20 (#86,
+#88) every prefix from the newest it certainly had to the newest it may have had is a candidate (`Tick.vel*` the
+longest, `Tick.alt*` the shorter ones, the motion each leaves; prefixes that leave the same motion are one), plus none
+while nothing is owed, and the tick is judged against all of them. The chosen prefix is dropped; what only some of the
+choices that ended alike applied stays, not owed (`velOptional`), until the client certainly had it and did not take it
+again. Before, two velocities at once were followed but not judged, so a client that ignored both was rarely failed
+(two hits within a round trip), and a pair split over two client ticks by jitter failed a legit client (the newest was
+followed although the client had only the first).
 Before 2026-11-23 it tried the newer one or none and followed the wrong motion (found by `VanillaMovementTest` (core), knockback
 at 50 ms ping: PredictionA `off 0.73617`).
 
@@ -355,6 +362,44 @@ slipperiness: not ice, packed ice or slime) with only air or plants without a bo
 (`MovementPredictor.openFloor`). Every start within the slack then lands on the same floor, which only clips.
 `MovementPredictorTest`: 90,144 → 94,439 judged legit ticks, 0 failed. `autoclicker-held-alfa-01` 129 → 307 judged,
 `legit-alfa-after-autoclicker-off` 195 → 244, 0 failed.
+
+## Skipped windows judged (2026-12-20, #88)
+
+Four places where PredictionA followed the client without judging it, each now judged against a bounded set of
+alternatives:
+
+| Window | Before | Now | Alternatives per tick |
+|---|---|---|---|
+| Two or more velocities pending (#86) | followed, not judged while more than one was eligible | each prefix in write order (above); once the transaction after the newest is answered only the full prefix | at most 4 velocity candidates + none (`MAX_VELOCITY_ALTS` 3); more: followed, not judged |
+| An `S20` and an `S1D` both maybe handled | not judged | the 4 combinations of attribute and Jump Boost (`Tick.effectMix`); combinations that differ only in Jump Boost are run only with the jump key | 4 (2 with one of them unsure) |
+| Two inputs ending alike with different states (a jump and a step onto a slab, keys against a wall in water, a knockback a wall took) | 3 ticks of learning: tolerance 0.01 + their difference, not judged when the on-ground differed | from a settled start, every such state is kept (`MovementPredictor.altStarts`) and the next tick searched from each and judged at 1E-5; strict again after it if it landed | at most 3 starts (`MAX_TIE_STARTS` 2 + the followed one); more, or the search stopped early: as before |
+| Piston pushes | not judged | not judged (below) | - |
+
+Measured (simulated 1.8.9 client, setbacks off):
+
+- `VelocityWindowTest`: pairs of knockbacks 0-3 server ticks apart (also two identical ones in one tick) and a burst of
+  three knockbacks with an explosion in two ticks, downlink delay 0-6 ticks, jitter 0 or 2 ticks (in order), 1,200
+  ticks per run. Legit: before 1-13 false failures per run with jitter or the burst (a pair split over two client
+  ticks), now 0 on every run, every tick after the start judged (1,195; before 1,148-1,195). A client ignoring every
+  `S12`: failures in the window before 3-45 per 20 pairs (7-20 for pairs in one server tick), now at least one per pair
+  at every delay and jitter (20-45; bursts 21-43 per 15, before 3-14).
+- `ClientAttributeLagTest.speedAndJumpBoostTogether`: Speed and Jump Boost changed in the same server tick five times,
+  0-5 ticks of delay, jitter 0 or 2: 0 failures, 595 of 595 ticks judged (before 586-590). `highJumpWhileBothChange
+  Fails`: a client that jumps with 5 more levels of Jump Boost exactly in that window, 1-5 ticks of delay: every such
+  jump fails (before 0 of 4).
+- `MovementPredictorTest.ticksAfterATieAreJudged` (40 seeds x 3,000 ticks): 44 ticks after a tie, all judged at 1E-5;
+  a lift of 0.006 in exactly those ticks fails in 39 (before: 27 judged loosely, 0 failed).
+- `CorpusTest`, `SimulatorTest` (baseline unchanged), `PredictionTraceTest`, `MovementSimulationTest`, all core
+  prediction and movement tests: no new failure.
+
+**Piston pushes stay unjudged.** Judging them needs, per candidate tick that handled the `S24` (at most 3: the one
+that answered the transaction before it, and the two after while it is not certain), the moving blocks' collision boxes
+at `TileEntityPiston.lastProgress` 0, 0.5 and 1 (the middle one straddles two cells, so the grid of block states cannot
+hold it) and the push after the move (0.5625, 0.5625, 0.25 along the facing, `moveEntity`: clipped axes zero the
+motion, a horizontal push clears on-ground). The boxes are block shapes (`BlockShapes`/`PlayerPhysics`, #87) and the
+piston, its facing, cells and `S24` sequence come from the world view (`PistonCells`/`BlockSync`/`PredictionWorld`,
+#89); the predictor side (enumerating the handled tick and keeping one start per candidate, as for ties) is ready to
+use them. Until then the motion after a pushed tick is learned again over three ticks.
 
 ## Measured
 
@@ -466,7 +511,9 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
 
 Network thread: one ring write per tick. Main thread: 8-15 one-tick simulations per tick on clean movement (up to a few
 hundred for a cheater or around unknown blocks), a block cache per player and tick (no allocation per lookup), one
-entity scan per player per server tick.
+entity scan per player per server tick. The skipped windows judged from 2026-12-20 multiply the inputs only in their
+ticks: velocity candidates (at most 4 + none), attribute and Jump Boost combinations (at most 4) and starts after a tie
+(at most 3); all arrays are preallocated (no allocation per tick).
 
 ## SafeWalk and Eagle
 
