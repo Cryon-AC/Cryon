@@ -1069,8 +1069,8 @@ combat between them, is the cheat switching on and off.
 **Rule.** Answers are bucketed by the second their transaction was sent: fighting (sent within 1 s after an own hit)
 or calm (more than 3 s after, or before the first hit); a client tick gap over 150 ms drops the answers it may have
 delayed (those to transactions sent before the gap ended and answered after it began, 2026-12-20 review: before, one
-gap dropped its whole second, so a client that froze one tick a second hid the Backtrack), and nothing is counted while
-the 30 s floor is above 80 ms. `aFreezeEverySecondDoesNotHideTheBacktrack`, `legitFreezesNeverFail`. A fight starts at a hit after 3 s without one and ends 5 s after
+gap dropped its whole second, so a client that froze one tick a second hid the Backtrack); a second with more dropped
+than kept answers is not filed (below). `aFreezeEverySecondDoesNotHideTheBacktrack`, `legitFreezesNeverFail`. A fight starts at a hit after 3 s without one and ends 5 s after
 the last hit. Its step is the median of its seconds' minima (at least 3) minus the median of the last 20 calm seconds
 (at least 10, none older than 180 s). A fight with a step of 10 ms (+ `margin`) or more counts; the check fails when 3
 such fights fall within 5 min and they are at least half of the fights judged there. Buffer threshold 2.5, weighted
@@ -1104,6 +1104,27 @@ seconds' fastest answers (`highFloorBand`); on a clean slow line that spread is 
 | Backtrack 30 ms on a 300 ms line | 1 of 3 seeds (too few judged fights) |
 | Legit 100 / 150 / 300 ms lines: clean, jitter 40, jitter 150, 3 % loss, Wi-Fi bursts, 15 fps | 0 |
 | Corpus (legit-highping-200ms-25min, legit-player-lag150-330ms, legit-lag75-delta002-02 now judge 2 fights each) | 0 stepped |
+
+**Stalled lines and jitter at any floor (2026-12-20).** The per-answer gap drop (review fix above) and judging floors
+over 80 ms (#27) each passed alone; together they failed two legit cases, so `main` went red:
+
+- Simulator jitter 0-150 ms each way: the floor drifts between 57 and 108 ms, so some fights started under 80 ms got no
+  band and stepped 12-19 ms on a calm spread of 14-25 ms (seed 4: 3 of 3 fights). Fix: the band
+  (`highFloorBand` × calm spread) now holds at every floor; on a clean line the spread is a few ms, so the 10 ms step
+  still decides.
+- Corpus `legit-player-lag75-drop3` after the 40 s calm warm-up (Clumsy 75 ms + 3 % drop, floor 163 ms): most answers
+  wait behind tick gaps, and the few kept ones right after each stall are still 25-67 ms above the floor while TCP
+  recovers; the old whole-second drop had hidden them, so 5 of 5 fights stepped (calm spread 8-9 ms). Fix: a second
+  with more dropped than kept answers is not filed. A freeze cheat would have to freeze half of every second, which the
+  freeze checks (FakeLagA, TickBaseA) flag on their own.
+
+| Test | Before | After |
+|---|---|---|
+| Simulator jitter 0-150 ms, 6 seeds | 1 confirmed | 0 |
+| `legit-player-lag75-drop3` after warm-up | 3 failures (5 of 5 fights stepped) | 0 (1 judged) |
+| `aFreezeEverySecondDoesNotHideTheBacktrack`, `highFloorBacktrackFails`, `smallConstantBacktrackFailsEverySeed` | pass | pass |
+| Red team, all 17 Backtrack attacks | holes as in `holes.tsv` | unchanged (`backtrack-20ms` 8 ms, `backtrack-80ms` 4 ms) |
+| Corpus, simulator baseline | | unchanged |
 
 **Review of 2026-12-20 (F and G, file-only).** Verified against the code and `CheckConfig`; red-team attacks in
 `docs/REDTEAM.md`:
