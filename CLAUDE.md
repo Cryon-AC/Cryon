@@ -148,6 +148,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   Timer (`VanillaClientTest`: 0 fejl, 0 flag; en 3 % hurtigere klient skal fanges). Nyt fysik-fund: scenarie i
   `live-test/src/oracle/.../Scenario.java`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
+- JMH (`replay/src/jmh/`, `./gradlew :replay:jmh --args="ReplayBench -p family=Wall"`): ns og B pr. client-tick pr.
+  checkfamilie; `:replay:jmhBudget` (CI-job JMH-budget) fejler ved +10 % tid/allokering mod `jmh-budget.properties`
+  (`-Pbudget=update` efter bevidst ændring). Ny check-klasse: også i `BenchSession`.
 - Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`).

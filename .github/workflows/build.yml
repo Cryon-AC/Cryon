@@ -173,6 +173,26 @@ jobs:
           cat replay/build/server-load.txt || true
           { echo '### Belastningstest (ServerLoadTest)'; echo '```'; cat replay/build/server-load.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
+  # JMH budget (docs/PERFORMANCE.md, "JMH"): the hot paths (packet path, PredictionA, reach/hitbox, backtrack and lag
+  # history, WallA/C, KillAura, entity tracking) may not get more than 10 % slower relative to the bare context, or
+  # allocate more than 10 % more, than replay/src/jmh/resources/jmh-budget.properties.
+  jmh:
+    name: JMH-budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :replay:jmhBudget --no-daemon
+      - name: JMH-rapport
+        if: always()
+        run: |
+          cat replay/build/jmh-budget.txt || true
+          { echo '### JMH-budget'; echo '```'; cat replay/build/jmh-budget.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+
   # Automatic red team (docs/REDTEAM.md): the strongest undetected setting per cheat; fails when a hole grows.
   redteam:
     name: Red team (hulkort)
