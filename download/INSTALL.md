@@ -2,13 +2,18 @@
 
 Test build for servers that want to try Cryon next to their current anticheat. Built from commit e2440d8 (open source, GPL-3.0: https://github.com/Cryon-AC/Cryon).
 
-**Download:** [AntiCheat189-0.1.0-build162-e2440d8.jar](https://github.com/Cryon-AC/Cryon/raw/claude/project-thread-4r78se/download/AntiCheat189-0.1.0-build162-e2440d8.jar) (no GitHub account needed). Nothing else from Cryon is needed.
+## Downloads (both are required, no GitHub account needed)
+
+1. **Cryon:** [AntiCheat189-0.1.0-build162-e2440d8.jar](https://github.com/Cryon-AC/Cryon/raw/claude/project-thread-4r78se/download/AntiCheat189-0.1.0-build162-e2440d8.jar)
+2. **PacketEvents 2.14.0 or newer**, the Spigot jar (`packetevents-spigot-2.14.0.jar`): official download at https://modrinth.com/plugin/packetevents (or https://github.com/retrooper/packetevents/releases). Cryon does not start without it. If PacketEvents is already installed as its own plugin, keep it.
+
+Both jars go into `plugins/`.
 
 ## Install (alert-only, next to another anticheat)
 
 1. Server: Spigot or Paper **1.8.8**, Java 8 or newer.
-2. Install **PacketEvents 2.14.0 or newer** (the Spigot jar, e.g. `packetevents-spigot-2.14.0.jar`) from https://modrinth.com/plugin/packetevents into `plugins/`. Skip this if it is already installed as a plugin.
-3. Put `AntiCheat189-0.1.0-build162-e2440d8.jar` into `plugins/`.
+2. Put `packetevents-spigot-2.14.0.jar` (or newer) into `plugins/`, unless PacketEvents is already there as its own plugin.
+3. Put `AntiCheat189-0.1.0-build162-e2440d8.jar` into `plugins/` too.
 4. Start the server once, so it writes `plugins/AntiCheat189/config.yml`, then stop it.
 5. In `plugins/AntiCheat189/config.yml`, change these existing keys to `false` (edit the lines that are already there; do not paste a second copy of a section):
    ```yaml
