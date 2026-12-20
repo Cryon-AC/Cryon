@@ -5,7 +5,7 @@ check would have done. You do not need to know Java or GitHub.
 
 ## 1. Get the newest plugin file
 
-1. Go to <https://github.com/RajoZOst/anticheat-189/actions>.
+1. Go to <https://github.com/Cryon-AC/Cryon/actions>.
 2. Click the top build with a **green tick**. If Claude has given you a specific branch, pick it in the "Branch" list
    on the left first.
 3. Scroll down to **Artifacts**. Each build has its own number, e.g. **AntiCheat189-build42-1a2b3c4** (42 = the build

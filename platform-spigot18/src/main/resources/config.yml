@@ -405,7 +405,7 @@ telemetry:
 # state (and scans at once). Changes apply within a minute of /ac reload.
 upload:
   enabled: false
-  repository: "rajozost/anticheat-189-data"
+  repository: "Cryon-AC/Cryon-data"
   token: ""
   # Branch to commit to; empty = the repository's default branch.
   branch: ""

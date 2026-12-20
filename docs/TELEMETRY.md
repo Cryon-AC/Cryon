@@ -50,7 +50,7 @@ Off until it has a token. In `config.yml`:
 ```yaml
 upload:
   enabled: true
-  repository: "rajozost/anticheat-189-data"
+  repository: "Cryon-AC/Cryon-data"
   token: "github_pat_..."   # or the environment variable ANTICHEAT189_GITHUB_TOKEN
   server-name: "main"
 ```
