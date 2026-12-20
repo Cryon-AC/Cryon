@@ -120,3 +120,4 @@ velocity-vape-kite-charli.actrace	cheat	VelocityA,VelocityB	Charli, velocity tes
 velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC	Charli, velocity test 5 of 2026-10-22 (requested Vape Velocity H 0, V 100, Ticks 3; not confirmed), 22 knockbacks; no blocks recorded
 legit-sneak-ceiling-01.actrace	legit	-	Bravo1 2026-11-23: sneaking under a one-block ceiling, parkour-like moves; flagged Speed before the fix
 legit-sneak-ceiling-02.actrace	legit	-	Bravo1 2026-11-23: same as -01, second recording
+legit-ladder-jump-corner-echo-01.actrace	legit	-	echo 2026-12-20: climbing a ladder, jumping onto it in a corner (the ladder starts a block above the floor) and climbing by pushing into the corner (blocks recorded); flagged PredictionA LowHop live on a build before #91 (fails tick 571 before it)
