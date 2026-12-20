@@ -36,6 +36,16 @@ public interface PredictionWorld extends BlockStates {
     default void clientHaste(int amplifier) {
     }
 
+    /**
+     * True if an item on the player's hotbar has Knockback (or it is not known). EntityPlayer.attackTargetEntityWithCurrentItem
+     * slows the player (x0.6) for an attack whose knockback {@code i > 0}: the item's Knockback level, +1 while
+     * sprinting, and the first such attack stops the sprint. Without Knockback only the first attack of a tick slows.
+     * Read once per tick with an attack.
+     */
+    default boolean knockbackItem() {
+        return true;
+    }
+
     /** Depth Strider level of the player's boots (0-3), or -1 if not known (every level is tried in water). */
     default int depthStrider() {
         return -1;

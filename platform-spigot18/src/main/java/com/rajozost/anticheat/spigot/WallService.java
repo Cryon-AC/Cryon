@@ -89,6 +89,7 @@ final class WallService implements Listener {
     private final Lane[] lanes;
     private final ParallelDrain pool;
     // One tick's sessions and their online players (null if offline), for the parallel drains; cleared after.
+    private final FailureLog failures;
     private Session[] tickSessions = new Session[64];
     private Player[] tickPlayers = new Player[64];
     private long tickNow;
@@ -109,8 +110,9 @@ final class WallService implements Listener {
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
-                ParallelDrain pool) {
+                ParallelDrain pool, FailureLog failures) {
         this.plugin = plugin;
+        this.failures = failures;
         this.sessions = sessions;
         this.obstacles = obstacles;
         this.validateHits = validateHits;
@@ -197,28 +199,13 @@ final class WallService implements Listener {
         obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
         int n = 0;
         for (Session session : sessions.all()) {
-            UUID who = session.user().getUUID();
-            Player online = who == null ? null : plugin.getServer().getPlayer(who);
-            if (online != null) {
-                // Before anything reads the blocks: blocks sent that the world does not hold become ghosts.
-                worldStates.world = online.getWorld();
-                session.blockSync().reconcile(worldStates);
-                ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
-                NukerChecks nuker = session.check(NukerChecks.class);
-                if ((scaffold != null || nuker != null) && session.blockSync().hasClickTargets()) {
-                    clickDrain.use(session, online, scaffold, nuker, now);
-                    session.blockSync().drainClickTargets(worldStates, clickDrain, clickDrain);
-                }
-            }
-            if (online != null && (online.getAllowFlight() || online.isFlying())) {
-                // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
-                session.markFlight(now);
-            }
-            if (session.check(EntityWallChecks.class) != null && online != null) {
-                obstacles.scanAround(session, online, now);
-            }
-            if (online != null && online.isSleeping() && session.check(PhaseChecks.class) != null) {
-                session.markBed(now);
+            Player online;
+            try {
+                online = prepare(session, now);
+            } catch (Throwable t) {
+                // One session's broken state must not stop every other session's drains.
+                failures.failed("Drain setup", t);
+                continue;
             }
             if (n == tickSessions.length) {
                 tickSessions = java.util.Arrays.copyOf(tickSessions, n * 2);
@@ -231,17 +218,53 @@ final class WallService implements Listener {
         // The drains read the world and their own session only: in parallel while this thread waits (and helps).
         tickNow = now;
         tickPerf = perf;
-        pool.run(drainJob, n);
-        for (int i = 0; i < n; i++) {
-            Session session = tickSessions[i];
-            Player online = tickPlayers[i];
-            if (online != null && session.check(SpeedChecks.class) != null) {
-                // After the drains: this tick's movement failures are known before the safe position may move on.
-                guard(session, online, now);
+        try {
+            pool.run(drainJob, n);
+        } finally {
+            for (int i = 0; i < n; i++) {
+                Session session = tickSessions[i];
+                Player online = tickPlayers[i];
+                tickSessions[i] = null;
+                tickPlayers[i] = null;
+                if (online != null && session.check(SpeedChecks.class) != null) {
+                    try {
+                        // After the drains: this tick's movement failures are known before the safe position may
+                        // move on.
+                        guard(session, online, now);
+                    } catch (Throwable t) {
+                        failures.failed("Safe position", t);
+                    }
+                }
             }
-            tickSessions[i] = null;
-            tickPlayers[i] = null;
         }
+    }
+
+    /** Main thread, before the drains: what one session needs from the world this tick; its online player or null. */
+    private Player prepare(Session session, long now) {
+        UUID who = session.user().getUUID();
+        Player online = who == null ? null : plugin.getServer().getPlayer(who);
+        if (online != null) {
+            // Before anything reads the blocks: blocks sent that the world does not hold become ghosts.
+            worldStates.world = online.getWorld();
+            session.blockSync().reconcile(worldStates);
+            ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
+            NukerChecks nuker = session.check(NukerChecks.class);
+            if ((scaffold != null || nuker != null) && session.blockSync().hasClickTargets()) {
+                clickDrain.use(session, online, scaffold, nuker, now);
+                session.blockSync().drainClickTargets(worldStates, clickDrain, clickDrain);
+            }
+        }
+        if (online != null && (online.getAllowFlight() || online.isFlying())) {
+            // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
+            session.markFlight(now);
+        }
+        if (session.check(EntityWallChecks.class) != null && online != null) {
+            obstacles.scanAround(session, online, now);
+        }
+        if (online != null && online.isSleeping() && session.check(PhaseChecks.class) != null) {
+            session.markBed(now);
+        }
+        return online;
     }
 
     private void drainItem(int lane, int i) {

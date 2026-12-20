@@ -714,7 +714,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 predictor.forget();
                 continue;
             }
+            long sims = predictor.simulations();
             predictor.tick(world, tick);
+            sims = predictor.simulations() - sims;
+            if (sims > maxSimulations) {
+                maxSimulations = sims;
+            }
             if (predictor.usedVelocity() || tieDue) {
                 // Taken now, or (owed now, not taken) unseen in the tick that ended alike with it and without it.
                 consumeVelocity();
@@ -1217,6 +1222,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // The next tick is always queued here (drain keeps LOOKAHEAD ticks back).
         t.nextStop = stopOn && (qFlags[(int) ((read + 1) % MAX_QUEUED)] & STOP_FREE) != 0;
         t.attacks = qAttacks[i];
+        if (t.attacks > 0) {
+            // Every attack of the tick slows only with a Knockback item; else the first (which stops the sprint).
+            // Seen on the hotbar at any attack, it counts for KNOCKBACK_SETTLE ticks (the client may have dropped or
+            // moved it after the attack, before the server read its hotbar).
+            if (world.knockbackItem()) {
+                knockbackSeen = read;
+            }
+            if (t.attacks > 1 && read - knockbackSeen >= KNOCKBACK_SETTLE) {
+                t.attacks = 1;
+            }
+        }
         t.walkSpeed = qWalk[i];
         t.sprintSpeed = qSprint[i];
         t.speedEither = (flags & SPEED_EITHER) != 0;
@@ -1353,6 +1369,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     /** Ticks after a Depth Strider change on the server in which the client may still have the other armor. */
     static final int STRIDER_SETTLE = 40;
+    /** Ticks a Knockback item seen on the hotbar still allows every attack of a tick to slow the player. */
+    static final int KNOCKBACK_SETTLE = 200;
+    /** The tick a Knockback item was last seen (from the start: as if just seen). */
+    private long knockbackSeen;
+    /** Most one-tick simulations one predicted tick took. */
+    private long maxSimulations;
     private int lastStrider = -1;
     private long striderChanged = Long.MIN_VALUE / 2;
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
@@ -1674,6 +1696,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** One-tick simulations run so far (cost; deterministic for a given trace). */
     public long simulations() {
         return predictor.simulations();
+    }
+
+    /** Most one-tick simulations a single predicted tick took (worst case). */
+    public long maxSimulations() {
+        return maxSimulations;
     }
 
     public double simulationsPerTick() {
