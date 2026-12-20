@@ -8,6 +8,10 @@ commands:
     description: Anti-cheat control and diagnostics.
     usage: /ac [menu|checks|toggle|alerts|reload|version|info|debug|trace|lookup|profile|alts|replays|test|probe|preset|banwave|discord|perf|margins|net|telemetry|upload] [check|player]
     permission: anticheat.admin
+  cryon:
+    description: Send the last minutes of your own trace to the server's staff (testers).
+    usage: /cryon report [reason]
+    permission: cryon.report
 permissions:
   anticheat.admin:
     description: Use anti-cheat commands.
@@ -21,3 +25,6 @@ permissions:
   anticheat.bypass:
     description: Never auto-banned or set back by the anti-cheat (hits are still cancelled).
     default: false
+  cryon.report:
+    description: Records the player's own trace in a small buffer and allows /cryon report (testers).
+    default: op

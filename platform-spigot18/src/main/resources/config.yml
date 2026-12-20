@@ -204,6 +204,28 @@ replay:
   test-cooldown-seconds: 5
   test-max-files: 1000
 
+# /cryon report [reason]: players with the permission cryon.report (testers) keep the last minutes of their own
+# packets in a rolling buffer; the command saves it as a trace with the player's name and UUID replaced by a fixed
+# pseudonym (tester-xxxxxxxx; names of online players are removed from the reason), gzipped, in
+# plugins/AntiCheat189/reports/, and sends it to upload-url. Writing and uploading run on their own thread.
+report:
+  enabled: true
+  # At least this many minutes before the report are kept (up to 1.5 times as much), 1-10.
+  minutes: 2
+  # Memory bound of one tester's buffer; when full, the window gets shorter instead.
+  max-kb-per-player: 2048
+  # No new report from the same player this long after one.
+  cooldown-seconds: 300
+  # A Discord webhook (the trace is attached to a message) or any other https endpoint (POST, application/gzip).
+  # Empty: reports are only saved on the server. The URL is a secret: it is never logged.
+  upload-url: ""
+  # Reports larger than this (gzipped) stay on the server only. Discord allows 10 MB per file without boosts.
+  max-upload-kb: 8000
+  # Oldest reports beyond this many are deleted.
+  max-files: 100
+  # Blocks around testers are written into the buffer, so movement reports replay with their world.
+  blocks: true
+
 anti-esp:
   # Rewrites what each client is told about OTHER players (never mobs, never the player itself), so ESP, Nametags
   # and ArmorHUD cheats learn nothing useful. Checks still see the real values. Positions are not hidden. See

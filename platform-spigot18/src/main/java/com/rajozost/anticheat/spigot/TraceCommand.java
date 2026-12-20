@@ -52,7 +52,13 @@ final class TraceCommand {
     void startArmedTrace(Session session) {
         String name = session.user().getName();
         CommandSender sender = name == null ? null : armedTraces.remove(name.toLowerCase(Locale.ROOT));
-        if (sender != null && !traces.containsKey(session.context().uuid())) {
+        UUID id = session.context().uuid();
+        if (sender != null && id == null) {
+            // No UUID at login (traces are keyed by it): stay armed for the next join instead of failing the login.
+            armedTraces.put(name.toLowerCase(Locale.ROOT), sender);
+            return;
+        }
+        if (sender != null && !traces.containsKey(id)) {
             startTrace(sender, session);
         }
     }

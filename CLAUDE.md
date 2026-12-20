@@ -119,6 +119,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Fil: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tid>.actrace`. Ejeren omdøber (`legit`/`cheat`, klient,
   settings), zipper og uploader; Claude sorterer i `/mnt/project-files/traces/` → corpus
   (`replay/src/test/resources/corpus/` + `corpus.tsv`) eller arkiv (`.../archive/` + `archive.tsv`). `docs/TRACING.md`.
+- Testere (`cryon.report`): `/cryon report [grund]` gemmer de sidste `report.minutes` af egen trace pseudonymiseret
+  (`TraceAnonymizer`) i `reports/` og sender den til `report.upload-url` (`P/ReportService`, `docs/REPORT.md`).
 - Automatisk upload (`upload.*`, `docs/TELEMETRY.md`): færdige traces, replays og telemetri-dage gzippet til det
   private repo `rajozost/anticheat-189-data` (`<server>/traces/...`); ejeren skriver i chatten, hvad en trace var.
 - Telemetri: `plugins/AntiCheat189/telemetry/<dag>.tsv` (pr. check: fejl, flag, flag/1.000 spillerminutter, andel
