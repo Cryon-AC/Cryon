@@ -316,6 +316,23 @@ public final class CheckService implements ViolationSink {
             {CheckType.AUTOCLICKER_H, "margin", 5.0D},
             // ScaffoldE 2026-12-19: the first repeat of a cell is chance and no longer fails; same confirming click.
             {CheckType.SCAFFOLD_E, "threshold", 4.5D},
+            // 2026-12-20: alert/log-only checks (STATUS) no longer cancel hits on a confirmed flag.
+            {CheckType.AIM_A, "mitigate", true},
+            {CheckType.AIM_B, "mitigate", true},
+            {CheckType.AIM_C, "mitigate", true},
+            {CheckType.AIM_D, "mitigate", true},
+            {CheckType.AIM_E, "mitigate", true},
+            {CheckType.AIM_F, "mitigate", true},
+            {CheckType.AIM_G, "mitigate", true},
+            {CheckType.AIM_H, "mitigate", true},
+            {CheckType.AIM_I, "mitigate", true},
+            {CheckType.AIM_J, "mitigate", true},
+            {CheckType.KILLAURA_F, "mitigate", true},
+            {CheckType.AUTOCLICKER_D, "mitigate", true},
+            {CheckType.BACKTRACK_E, "mitigate", true},
+            {CheckType.REACH_C, "mitigate", true},
+            {CheckType.KILLAURA_K, "mitigate", true},
+            {CheckType.KILLAURA_L, "mitigate", true},
     };
 
     /**
@@ -394,7 +411,12 @@ public final class CheckService implements ViolationSink {
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M,
-            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D);
+            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D,
+            // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
+            CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D, CheckType.AIM_E, CheckType.AIM_F,
+            CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.KILLAURA_F,
+            CheckType.AUTOCLICKER_D, CheckType.BACKTRACK_E, CheckType.REACH_C, CheckType.KILLAURA_K,
+            CheckType.KILLAURA_L);
 
     /** Mitigation unless the check is log only or in {@link #NO_MITIGATE}. */
     static boolean defaultMitigate(CheckType type) {
@@ -1283,6 +1305,9 @@ public final class CheckService implements ViolationSink {
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
         session.register(new ClientChecks(cfg, this::clientRules, sink, session.protocol(),
                 session.versionName()));
+        // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
+        // Every client: Via translates 1.9+ packets to 1.8 ones before they reach the bridge, and floods are floods.
+        session.register(new CrasherChecks(cfg, sink));
         if (!session.fullChecks()) {
             // 1.9+ clients (ViaVersion) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
             // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
@@ -1389,8 +1414,6 @@ public final class CheckService implements ViolationSink {
         session.register(new AutoBlockChecks(cfg, sink));
         // First click after a container opened, shift-click bursts; O(1) per packet.
         session.register(new ChestStealerChecks(cfg, sink));
-        // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
-        session.register(new CrasherChecks(cfg, sink));
         session.registerAutoPot(new AutoPotChecks(cfg, sink));
         session.register(new RefillChecks(cfg, sink));
         // FastEat/FastBow/Regen: TimerA's proven extra ticks during eating, drawing or healing (the 1.8 server counts

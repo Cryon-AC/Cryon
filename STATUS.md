@@ -249,3 +249,30 @@ Not checks, but in `main`:
 | Kernel TCP on all setups (`kernel-tcp: auto\|off`, `/ac net`): BlinkG and PingSpoofC/D only read the player's own connection; a proxy/host in front is recognised automatically (IP forwarding, private addresses, one IP with two accounts remembered as hashes, under 1 ms away on the proxy; no judging before two players have been online from separate IPs) | #170 | PR | Unit tests (`PeerGuardTest`, `ProbeServiceTest`). Needs a live test behind a host |
 
 AutoArmor is judged by RefillA/B and named in their alert from the clicked item (2026-11-23). Jesus, Spider, NoWeb, Bhop, LowHop and HighJump are judged by PredictionA (FastLadder by FastLadderA from 2026-12-16) and named in its alert (2026-11-22).
+
+## Before release: punishment (set up last)
+
+Found in the release audit of 2026-12-20 and left until detections are done; auto-ban is off by default
+(`punishment.auto-ban: false`), so none of these act on a default install.
+- Ban waves execute queued bans even after auto-ban, the trigger check or its `ban-vl`/`ban-weight` is turned off:
+  re-check every automatic entry at the wave. Clear `banTrackers` when ban rules change on reload.
+- `/ac unban <player>`: a `/pardon` does not clear the history's ban count (escalation) or the alt "banned" mark.
+- `/ac preset ClaudeConfig`: keeps each check's `enabled` (today it turns on KillAuraK/L and AutoFishB), uses
+  `CheckFileValues.defaultValue(type, "ban-weight")` so no-ban checks stay at 0, asks for confirmation with auto-ban on,
+  and `docs/checks/claudeconfig.md` lists every change.
+- Every check that is not *Tested* in the table above goes into `NO_BAN` (today ~45 checks get `ban-vl` 20 once
+  auto-ban is on, SpeedB, FlyB, WallA/B among them), with a `RegistrationConsistencyTest` rule tying the Test column
+  to `defaultNoBan`.
+- Ban waves: a repeat verdict while queued keeps the first entry's `priorBans` (today escalation jumps steps).
+- Rate limits: an alert cooldown per player and check (default ~1000 ms) gathered into one task per tick, and an
+  auto-ban circuit breaker (more than N bans in M minutes pauses auto-ban and alerts staff).
+- Temp bans: `punishment.tempban-command` with `{minutes}` for network ban plugins (today Bukkit's per-server name
+  list), and no check name in the player-facing reason.
+- The cheat rating / adaptive strictness tightens banning and mitigating checks (AutoClickerA to 19 CPS = the
+  measured legit max): keep tightened limits a measured step above the legit max, or keep the rating out of bans,
+  and fix the "never used for punishment" text in config.yml and `docs/checks/rating.md`.
+- `/ac alerts` with only `anticheat.alerts` (permissions per subcommand); mutes kept across restarts.
+- `upload.repository` defaults to empty (no upload without a repository); TRACING.md and TELEMETRY.md written for
+  outside server owners.
+- `docs/checks/punishment.md`: the setback list, the ban-weight list and "ban-vl default 20".
+- Blink setback: clear the pre-stall and safe positions on a server teleport or respawn (`WallService.teleported()`).

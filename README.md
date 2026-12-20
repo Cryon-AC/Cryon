@@ -27,7 +27,8 @@ AntiCheat189 is not yet proven on a live server with real players. Read this bef
 
 - **Alerts only by default.** Every check alerts and writes `violations.log`; automatic bans are off
   (`punishment.auto-ban: false`, and new checks have `ban-vl: 0`). A confirmed violation (several failures in a row,
-  never a single flag) cancels the player's hits or sets them back.
+  usually a few failures, but setback checks such as PredictionA and the Blink checks can act on one) cancels the
+  player's hits or sets them back; checks STATUS lists as alert/log only never mitigate.
 - **What is tested.** 44 rows of [`STATUS.md`](STATUS.md) catch real cheat traces with 0 failures on every legit
   trace (about 180 traces from a handful of players, replayed by `SimulatorTest` on every build). 95 are tested on unit tests and the
   replay simulator only and wait for cheat traces; 22 need a live test (they depend on the live server's world or
@@ -47,6 +48,7 @@ If a legit player flags, record a trace (`/ac trace <player>`) and open an issue
 | Clients | 1.8.9 (protocol 47). 1.7.10 through ViaRewind gets every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9+ through ViaVersion is kicked by default (`client-version.kick`); let in, it only gets Reach and Hitbox |
 | Dependency | [PacketEvents](https://modrinth.com/plugin/packetevents) 2.14.0 or newer, installed as its own plugin |
 | Proxy (optional) | BungeeCord/Waterfall (Java 8) or Velocity (Java 11+), only for BlinkG |
+| ViaVersion/ViaRewind | On the 1.8.8 server itself, never only on the proxy: with Via on BungeeCord/Velocity every client arrives as 1.8.9, so 1.9+ and 1.7 clients get every 1.8.9 check and `client-version.kick` cannot see them (the plugin warns at startup) |
 
 ## Download
 
