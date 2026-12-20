@@ -31,6 +31,13 @@ import java.util.UUID;
  *                                  [client rtt µs: 4][backend rtt µs: 4][mac: 16 bytes]                 = 35 bytes
  * </pre>
  * Status {@link #ACKED} means both round trips were read; {@link #UNKNOWN} (no epoll socket, HAProxy) carries zeros.
+ *
+ * <p>The client's own protocol version as the proxy sees it (with ViaVersion on the proxy the backend only sees the
+ * proxy's 1.8 connection), asked once per session:
+ * <pre>
+ * version request (backend -&gt; proxy): [version 1][type 5][nonce: 8 bytes]                          = 10 bytes
+ * version reply   (proxy -&gt; backend): [version 1][type 6][nonce: 8 bytes][protocol: 4][mac: 16]   = 30 bytes
+ * </pre>
  * Big-endian. Fixed lengths, no allocation beyond the returned array.
  */
 public final class ProbeProtocol {
@@ -42,6 +49,8 @@ public final class ProbeProtocol {
     public static final byte REPLY = 2;
     public static final byte RTT_REQUEST = 3;
     public static final byte RTT_REPLY = 4;
+    public static final byte VERSION_REQUEST = 5;
+    public static final byte VERSION_REPLY = 6;
     /** The proxy's send queue to the client was empty: every byte forwarded to it was acknowledged. */
     public static final byte ACKED = 0;
     /** Bytes were still unacknowledged in the proxy's send queue (the network holds them). */
@@ -54,6 +63,8 @@ public final class ProbeProtocol {
     public static final int REPLY_LENGTH = 11 + MAC_LENGTH;
     private static final int RTT_HEAD = 19;
     public static final int RTT_REPLY_LENGTH = RTT_HEAD + MAC_LENGTH;
+    private static final int VERSION_HEAD = 14;
+    public static final int VERSION_REPLY_LENGTH = VERSION_HEAD + MAC_LENGTH;
     /** Shortest accepted secret (characters). */
     public static final int MIN_SECRET_LENGTH = 24;
     /** Returned by {@link #verifyReply} for anything that is not a correctly signed reply to this nonce. */
@@ -117,6 +128,53 @@ public final class ProbeProtocol {
             diff |= full[i] ^ data[RTT_HEAD + i];
         }
         return diff == 0 ? data[10] : INVALID;
+    }
+
+    public static byte[] versionRequest(long nonce) {
+        byte[] b = request(nonce);
+        b[1] = VERSION_REQUEST;
+        return b;
+    }
+
+    public static boolean isVersionRequest(byte[] data) {
+        return data != null && data.length == REQUEST_LENGTH && data[0] == VERSION && data[1] == VERSION_REQUEST;
+    }
+
+    /** A signed version reply: {@code protocol} is the client's protocol number at the proxy. */
+    public static byte[] versionReply(Mac mac, UUID player, long nonce, int protocol) {
+        byte[] b = new byte[VERSION_REPLY_LENGTH];
+        b[0] = VERSION;
+        b[1] = VERSION_REPLY;
+        putLong(b, 2, nonce);
+        putInt(b, 10, protocol);
+        byte[] full = sign(mac, player, b, VERSION_HEAD);
+        System.arraycopy(full, 0, b, VERSION_HEAD, MAC_LENGTH);
+        return b;
+    }
+
+    /** True if {@code data} has the shape of a version reply (signed or not). */
+    public static boolean isVersionReply(byte[] data) {
+        return data != null && data.length == VERSION_REPLY_LENGTH && data[0] == VERSION && data[1] == VERSION_REPLY;
+    }
+
+    /**
+     * The client protocol in a correctly signed version reply for {@code player} to {@code nonce}, or {@link #INVALID}
+     * (a protocol number is never negative).
+     */
+    public static int verifyVersionReply(Mac mac, UUID player, long nonce, byte[] data) {
+        if (!isVersionReply(data) || getLong(data, 2) != nonce) {
+            return INVALID;
+        }
+        int protocol = getInt(data, 10);
+        if (protocol < 0) {
+            return INVALID;
+        }
+        byte[] full = sign(mac, player, data, VERSION_HEAD);
+        int diff = 0;
+        for (int i = 0; i < MAC_LENGTH; i++) {
+            diff |= full[i] ^ data[VERSION_HEAD + i];
+        }
+        return diff == 0 ? protocol : INVALID;
     }
 
     public static long clientRttMicros(byte[] reply) {

@@ -1,0 +1,71 @@
+package com.rajozost.anticheat.spigot;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class VersionHoldTest {
+
+    private static Violation v(CheckType type) {
+        return new Violation(type, UUID.randomUUID(), "p", 1, false, 1.0D, 0.1D, "x", -1L);
+    }
+
+    @Test
+    void settledJudgesEverythingAtOnce() {
+        VersionHold hold = new VersionHold();
+        assertTrue(hold.admit(v(CheckType.REACH_A)));
+        assertTrue(hold.settle(true).isEmpty());
+    }
+
+    @Test
+    void pendingHoldsInOrderAndHandsBackWhenJudged() {
+        VersionHold hold = new VersionHold();
+        hold.hold();
+        Violation a = v(CheckType.TIMER_A);
+        Violation b = v(CheckType.CLIENT_G);
+        assertFalse(hold.admit(a));
+        assertFalse(hold.admit(b), "the settings of a client the proxy has not named yet may be Via's");
+        assertTrue(hold.pending());
+        List<Violation> back = hold.settle(true);
+        assertEquals(2, back.size());
+        assertEquals(a, back.get(0));
+        assertEquals(b, back.get(1));
+        assertFalse(hold.pending());
+        assertTrue(hold.admit(v(CheckType.REACH_A)));
+    }
+
+    @Test
+    void heldViolationsAreBounded() {
+        VersionHold hold = new VersionHold();
+        hold.hold();
+        for (int i = 0; i < 1000; i++) {
+            hold.admit(v(CheckType.PREDICTION_A));
+        }
+        assertEquals(VersionHold.MAX_HELD, hold.settle(true).size());
+    }
+
+    @Test
+    void aClientTheServerCannotJudgeKeepsOnlyVersionFreeFacts() {
+        VersionHold hold = new VersionHold();
+        hold.hold();
+        hold.admit(v(CheckType.TIMER_A));
+        hold.admit(v(CheckType.CLIENT_B));
+        hold.admit(v(CheckType.CLIENT_G));
+        hold.admit(v(CheckType.CLIENT_A));
+        List<Violation> back = hold.settle(false);
+        assertEquals(2, back.size());
+        assertEquals(CheckType.CLIENT_B, back.get(0).check);
+        assertEquals(CheckType.CLIENT_A, back.get(1).check);
+        assertTrue(hold.misjudged());
+        // Its 1.8 checks keep running but do not count; the Client checks (ClientE names the version) do.
+        assertFalse(hold.admit(v(CheckType.REACH_A)));
+        assertFalse(hold.admit(v(CheckType.PREDICTION_A)));
+        assertTrue(hold.admit(v(CheckType.CLIENT_E)));
+    }
+}

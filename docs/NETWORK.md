@@ -60,3 +60,12 @@ Backtrack/FakeLag/Blink suite abstains above an 80 ms floor, so a long detour mo
 - The console logs once per start when a player's socket is a TCP proxy with IP forwarding (`TcpQueueProbe.FORWARD_WARNING`).
 - `/ac net` lists every player's path: "the kernel is measured" (direct or Sentry Tunnel), "IP forwarding (TCPShield/HAProxy
   in front): not measured" (classic TCPShield), and a red line with the number of such players.
+
+## ViaVersion on the server or on the proxy (2026-12-20)
+
+Both work. With ViaVersion on this server, PacketEvents knows each client's version at login. With ViaVersion on the
+proxy, this server only sees 1.8; the version then comes from ViaVersion's player details (Velocity,
+`send-player-details: true`, the default) or from AntiCheat189-Proxy's signed answer (`blinkg-proxy.secret`), and a
+client's flags wait up to 2 s after it joins for it. The startup log line `Client versions: ...` names the setup, and
+`Client versions: ViaVersion runs on the proxy (first: ...)` appears when the first 1.9+ client is named by the proxy.
+Details in [`checks/client.md`](checks/client.md).

@@ -331,12 +331,35 @@ class ClientChecksTest {
     }
 
     @Test
-    void unknownVersionIsNotJudged() {
+    void unknownVersionIsReportedButNotJudgedByForge() {
+        // Not judged like a 1.8 client, so staff see it (client-version.kick-unknown keeps it out by default).
         join(-1, null);
         checks.onClientTick(ctx, 0L);
+        checks.onClientTick(ctx, 0L);
         checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.19", "FML", "8.0.99.99", "Forge", "11.15.1.1722"));
-        assertEquals(0, count(CheckType.CLIENT_E));
+        assertEquals(1, count(CheckType.CLIENT_E));
+        assertTrue(raised.get(0).detail.contains("unknown version"), raised.get(0).detail);
         assertEquals(0, count(CheckType.CLIENT_F));
+    }
+
+    @Test
+    void versionNamedLaterByTheProxyIsReported() {
+        // Behind a proxy with ViaVersion: the server sees 1.8 at the join, the proxy names 1.21.4 a moment later.
+        join(47, "1.8.x");
+        ticks(3);
+        assertEquals(0, count(CheckType.CLIENT_E));
+        checks.onVersion(ctx, 769, null, "through ViaVersion on the proxy: kicked");
+        ticks(ClientChecks.SETTLE_TICKS + 2);
+        assertEquals(1, count(CheckType.CLIENT_E));
+        assertTrue(raised.get(0).detail.contains("1.21.4 (protocol 769) through ViaVersion on the proxy"),
+                raised.get(0).detail);
+        // A Via client's brand and settings are Via's: not judged once its version is known.
+        assertEquals(0, count(CheckType.CLIENT_D));
+        assertEquals(0, count(CheckType.CLIENT_G));
+        // Also after the brand checks settled.
+        checks.onVersion(ctx, 340, "1.12.2", null);
+        ticks(1);
+        assertEquals(2, count(CheckType.CLIENT_E));
     }
 
     @Test

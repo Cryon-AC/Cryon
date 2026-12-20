@@ -95,7 +95,8 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 2. Play normally and watch `/ac margins`: it shows how close legit players came to each limit. A check that flags a
    player you trust: record `/ac trace <player>` and report it before you raise its `margin`.
 3. 1.9+ clients are kicked by default, because they slip past most checks. Set `client-version.kick: false` only if
-   you need them.
+   you need them. ViaVersion may run on the server or on the proxy: the startup log line `Client versions: ...` says
+   which setup was found (with ViaVersion on the proxy, see [`docs/checks/client.md`](docs/checks/client.md)).
 4. Only then consider `punishment.auto-ban` and per-check `ban-vl`, starting with the exact checks (the ones whose
    document says "Exact"). `/ac preset ClaudeConfig` writes the strictest margins the corpus allows.
 

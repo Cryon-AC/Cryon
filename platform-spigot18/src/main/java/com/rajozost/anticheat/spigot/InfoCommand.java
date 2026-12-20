@@ -81,10 +81,14 @@ final class InfoCommand {
         // Read-only snapshot from the main thread; values are primitives written by the network thread.
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
+        String version = session.versionName() == null ? "protocol " + session.protocol() : session.versionName();
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
-                + (session.nativeClient() ? "1.8.x" : session.fullChecks() ? "1.7 via ViaRewind, all checks"
-                : (session.versionName() == null ? "protocol " + session.protocol()
-                : session.versionName()) + ", via-translated, only Reach/Hitbox") + ")");
+                + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
+                : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
+                ? version + " via ViaVersion on the proxy, only the Client checks"
+                : session.fullChecks() ? version + " via ViaRewind, all checks"
+                : version + ", via-translated, only Reach/Hitbox")
+                + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             // The client's own word (brand, Forge mods, channels): evidence, not proof.

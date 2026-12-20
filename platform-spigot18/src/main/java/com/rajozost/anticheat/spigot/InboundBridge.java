@@ -61,6 +61,12 @@ final class InboundBridge implements PacketListener {
     /** BlinkG behind a proxy: the proxy's answers arrive as plugin messages on this connection; null otherwise. */
     private volatile ProxyQueueProbe proxyProbe;
 
+    private volatile ClientVersions versions;
+
+    void setVersions(ClientVersions versions) {
+        this.versions = versions;
+    }
+
     void setProxyProbe(ProxyQueueProbe probe) {
         this.proxyProbe = probe;
     }
@@ -194,6 +200,11 @@ final class InboundBridge implements PacketListener {
                     for (Object[] m : early) {
                         if (m.length == 4) {
                             settings(session, (String) m[0], (Integer) m[1], (Integer) m[2], (Integer) m[3]);
+                        } else if (ClientVersions.VIA_DETAILS.equals(m[0])) {
+                            ClientVersions v = versions;
+                            if (v != null) {
+                                v.onViaDetails(session, (byte[]) m[1]);
+                            }
                         } else {
                             session.check(ClientChecks.class).onPluginMessage(session.context(), (String) m[0],
                                     (byte[]) m[1]);
@@ -335,7 +346,11 @@ final class InboundBridge implements PacketListener {
                 }
             }
             ClientChecks client = session.check(ClientChecks.class);
-            if (probe != null && ProbeProtocol.CHANNEL.equals(channel)) {
+            ClientVersions v = versions;
+            if (v != null && ClientVersions.VIA_DETAILS.equals(channel)) {
+                // The proxy's ViaVersion names the client's own version (not the client's word behind a proxy).
+                v.onViaDetails(session, msg.getData());
+            } else if (probe != null && ProbeProtocol.CHANNEL.equals(channel)) {
                 // The proxy's answer to BlinkG's question; the server has no use for it. Not the client's word.
                 event.setCancelled(true);
                 probe.onMessage(session, msg.getData());

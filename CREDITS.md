@@ -16,7 +16,7 @@ Code taken from another project and kept (possibly modified) in this repository.
 No other source file contains code copied from another project.
 
 Licenses verified on 2026-12-11 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus
-(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
+(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
 two source files carry no copyright header of their own, so ours names the GrimAC contributors.
 
 ## Ideas (no code copied)
@@ -100,6 +100,14 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 - ClientG-I (settings, borrowed brand, score): Lunar Client's Apollo documentation (the `lunar:apollo` channel) and the
   1.8.9 client (`NetHandlerPlayClient.handleJoinGame`, `GameSettings`, `EnumPlayerModelParts`). Model only, own
   implementation.
+
+### ViaVersion ([ViaVersion/ViaVersion](https://github.com/ViaVersion/ViaVersion), GPL-3.0)
+
+- Client versions behind a proxy (`ClientVersions`, `ViaDetails`): the format of ViaVersion's player details
+  (`vv:proxy_details`, `ConnectionDetails.sendPlayerDetails`, sent by ViaVersion on Velocity after each server join)
+  and which fields carry the client's version. Read from the source (2026-12-20), own parser; no code taken.
+- The protocol numbers and release names in `core/.../version/Protocols.java` are facts of the protocol, listed as
+  ViaVersion's `ProtocolVersion` names them.
 
 ### Not used
 

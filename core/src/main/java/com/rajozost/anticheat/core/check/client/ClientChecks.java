@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -87,7 +88,7 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private final Supplier<CheckConfig> config;
     private final Supplier<ClientRules> rules;
     private final ViolationSink sink;
-    private final boolean expectBrand;
+    private boolean expectBrand;
     private final SubCheck brandCheck = new SubCheck(CheckType.CLIENT_A);
     private final SubCheck modCheck = new SubCheck(CheckType.CLIENT_B);
     private final SubCheck channelCheck = new SubCheck(CheckType.CLIENT_C);
@@ -98,8 +99,10 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private final SubCheck borrowedCheck = new SubCheck(CheckType.CLIENT_H);
     private final SubCheck scoreCheck = new SubCheck(CheckType.CLIENT_I);
     /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
-    private final int protocol;
-    private final String versionName;
+    private int protocol;
+    private String versionName;
+    /** How ClientE describes the version and what judges it. */
+    private String versionHow = VIA_HOW;
     private boolean versionReported;
 
     private String brand;
@@ -143,7 +146,23 @@ public final class ClientChecks implements PlayerContext.TickListener {
         this.sink = sink;
         this.expectBrand = protocol == PROTOCOL_1_8;
         this.protocol = protocol;
-        this.versionName = versionName == null ? "protocol " + protocol : versionName;
+        this.versionName = versionName == null ? Protocols.name(protocol) : versionName;
+    }
+
+    private static final String VIA_HOW = "through ViaVersion: only ReachA/B and HitboxA/B judge this client";
+
+    /**
+     * The client's real version became known after the join: behind a proxy the server first sees the proxy's 1.8
+     * connection, and the proxy names the client's own version a moment later. ClientE/F and the brand rules use it
+     * from now on; ClientE reports it at the next tick. {@code how} ends ClientE's text ("through ViaVersion on the
+     * proxy: ...").
+     */
+    public void onVersion(PlayerContext player, int protocol, String versionName, String how) {
+        this.protocol = protocol;
+        this.versionName = versionName == null ? Protocols.name(protocol) : versionName;
+        this.versionHow = how == null ? VIA_HOW : how;
+        this.expectBrand = protocol == PROTOCOL_1_8;
+        this.versionReported = false;
     }
 
     /** The 1.8 - 1.8.9 protocol. */
@@ -385,15 +404,18 @@ public final class ClientChecks implements PlayerContext.TickListener {
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (settled) {
-            return;
-        }
         if (!versionReported) {
             versionReported = true;
-            if (protocol >= 0 && protocol != PROTOCOL_1_8 && protocolFamily(protocol) != FAMILY_1_7) {
-                report(player, versionCheck, "joined as " + versionName + " (protocol " + protocol
-                        + ") through ViaVersion: only ReachA/B and HitboxA/B judge this client");
+            if (protocol == Protocols.UNKNOWN) {
+                // PacketEvents does not know it (a snapshot, or a release newer than it): not judged like 1.8.
+                report(player, versionCheck, "joined with an unknown version " + versionHow);
+            } else if (protocol != PROTOCOL_1_8 && protocolFamily(protocol) != FAMILY_1_7) {
+                report(player, versionCheck, "joined as " + versionName + " (protocol " + protocol + ") "
+                        + versionHow);
             }
+        }
+        if (settled) {
+            return;
         }
         ticks++;
         if (brand == null) {

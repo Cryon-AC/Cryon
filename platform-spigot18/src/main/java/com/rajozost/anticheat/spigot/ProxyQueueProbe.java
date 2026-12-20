@@ -65,6 +65,33 @@ final class ProxyQueueProbe {
         this.macs = ThreadLocal.withInitial(() -> ProbeProtocol.mac(secret));
     }
 
+    private volatile ClientVersions versions;
+
+    /** Where the proxy's signed answers about client versions go. */
+    void setVersions(ClientVersions versions) {
+        this.versions = versions;
+    }
+
+    /** Network thread: ask the proxy once which version this client joined it with (ClientVersions). */
+    void askVersion(Session session) {
+        long nonce = ThreadLocalRandom.current().nextLong();
+        session.versionNonce = nonce;
+        session.user().sendPacketSilently(new WrapperPlayServerPluginMessage(ProbeProtocol.CHANNEL,
+                ProbeProtocol.versionRequest(nonce)));
+    }
+
+    /** Network thread: a version reply. */
+    private void onVersionReply(Session session, byte[] data) {
+        ClientVersions v = versions;
+        if (v == null || !session.versionAsked || session.versionSigned) {
+            return;
+        }
+        int protocol = ProbeProtocol.verifyVersionReply(macs.get(), session.context().uuid(), session.versionNonce, data);
+        if (protocol != ProbeProtocol.INVALID) {
+            v.onSignedVersion(session, protocol);
+        }
+    }
+
     void start() {
         plugin.getLogger().info("BlinkG: behind a proxy, asking AntiCheat189-Proxy for the client's TCP send queue");
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
@@ -180,6 +207,10 @@ final class ProxyQueueProbe {
     void onMessage(Session session, byte[] data) {
         if (ProbeProtocol.isRttReply(data)) {
             onRttReply(session, data);
+            return;
+        }
+        if (ProbeProtocol.isVersionReply(data)) {
+            onVersionReply(session, data);
             return;
         }
         if (!session.proxyOutstanding) {
