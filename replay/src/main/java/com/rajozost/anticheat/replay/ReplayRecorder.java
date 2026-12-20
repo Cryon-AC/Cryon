@@ -105,6 +105,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     private long[] speedUuidLeast;
     private double[] speedAmounts;
     private int[] speedOperations;
+    /** The client's world border since the last INITIALIZE after a join (written again as one at a keyframe). */
+    private boolean borderSeen;
+    private double borderCenterX;
+    private double borderCenterZ;
+    private double borderFrom;
+    private double borderTo;
+    private long borderMillis;
+    private long borderNanos;
+    private int borderSize;
 
     /**
      * @param segmentNanos   length of one segment (the window before a trigger is 2-3 of them)
@@ -296,6 +305,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             if (ctx.riding().riding(self)) {
                 w.serverAttachEntity(now, self, 0);
             }
+        }
+        if (borderSeen) {
+            // The border as it stands now: what is left of a lerp from the size it has reached.
+            long elapsed = (now - borderNanos) / 1_000_000L;
+            boolean lerping = borderMillis > 0L && elapsed < borderMillis;
+            double size = lerping
+                    ? borderFrom + (borderTo - borderFrom) * ((double) elapsed / (double) borderMillis) : borderTo;
+            w.serverWorldBorder(now, 3, borderCenterX, borderCenterZ, size, borderTo,
+                    lerping ? borderMillis - elapsed : 0L, borderSize);
         }
         if (hasAbilities) {
             w.serverAbilities(now, abilityFlags, abilityFlySpeed, abilityWalkSpeed);
@@ -632,7 +650,32 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         java.util.Arrays.fill(effects, 0);
+        borderSeen = false;
         writer.serverJoinGame(nanos, selfEntityId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
+            double newDiameter, long lerpMillis, int worldSize) {
+        if (!begin(nanos)) {
+            return;
+        }
+        if (action == 2 || action == 3) {
+            borderCenterX = centerX;
+            borderCenterZ = centerZ;
+        }
+        if (action == 3) {
+            borderSeen = true;
+            borderSize = worldSize;
+        }
+        if (action != 2) {
+            borderFrom = action == 0 ? newDiameter : oldDiameter;
+            borderTo = newDiameter;
+            borderMillis = action == 0 ? 0L : lerpMillis;
+            borderNanos = nanos;
+        }
+        writer.serverWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
         end(nanos);
     }
 

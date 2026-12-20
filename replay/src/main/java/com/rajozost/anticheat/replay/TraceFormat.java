@@ -135,6 +135,12 @@ public final class TraceFormat {
      */
     public static final byte CLIENT_USE_ROTATION = 69;
 
+    /**
+     * {@code byte action, double centerX, centerZ, oldDiameter, newDiameter, long lerpMillis, int worldSize}: an
+     * {@code S44} world border packet, actions 0-3 (from 2026-12-20). See {@code ConnectionEvents.serverWorldBorder}.
+     */
+    public static final byte SERVER_WORLD_BORDER = 70;
+
     private TraceFormat() {
     }
 }

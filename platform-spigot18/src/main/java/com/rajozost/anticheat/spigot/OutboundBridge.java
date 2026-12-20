@@ -45,6 +45,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import java.util.List;
@@ -349,12 +350,33 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
+        } else if (type == PacketType.Play.Server.WORLD_BORDER) {
+            worldBorder(new WrapperPlayServerWorldBorder(event), sink, now);
         }
         shield.onPacketSend(event, session, type);
         GuardCloneService.Clone clone = session.guardClone();
         if (clone != null && !event.isCancelled()) {
             // After the shield: the clone mirrors what this client is shown of the guard.
             clone.onSend(event, type, now);
+        }
+    }
+
+    /**
+     * {@code S44}: the four actions that move the border the client collides with (the field PacketEvents calls a
+     * radius is the diameter; the portal teleport boundary is the absolute size).
+     */
+    private static void worldBorder(WrapperPlayServerWorldBorder border, ConnectionEvents sink, long now) {
+        WrapperPlayServerWorldBorder.WorldBorderAction action = border.getAction();
+        if (action == WrapperPlayServerWorldBorder.WorldBorderAction.SET_SIZE) {
+            sink.serverWorldBorder(now, 0, 0.0D, 0.0D, 0.0D, border.getRadius(), 0L, 0);
+        } else if (action == WrapperPlayServerWorldBorder.WorldBorderAction.LERP_SIZE) {
+            sink.serverWorldBorder(now, 1, 0.0D, 0.0D, border.getOldRadius(), border.getNewRadius(),
+                    border.getSpeed(), 0);
+        } else if (action == WrapperPlayServerWorldBorder.WorldBorderAction.SET_CENTER) {
+            sink.serverWorldBorder(now, 2, border.getCenterX(), border.getCenterZ(), 0.0D, 0.0D, 0L, 0);
+        } else if (action == WrapperPlayServerWorldBorder.WorldBorderAction.INITIALIZE) {
+            sink.serverWorldBorder(now, 3, border.getCenterX(), border.getCenterZ(), border.getOldRadius(),
+                    border.getNewRadius(), border.getSpeed(), border.getPortalTeleportBoundary());
         }
     }
 

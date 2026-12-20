@@ -368,6 +368,23 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
+            double newDiameter, long lerpMillis, int worldSize) {
+        try {
+            head(TraceFormat.SERVER_WORLD_BORDER, nanos);
+            out.writeByte(action);
+            out.writeDouble(centerX);
+            out.writeDouble(centerZ);
+            out.writeDouble(oldDiameter);
+            out.writeDouble(newDiameter);
+            out.writeLong(lerpMillis);
+            out.writeInt(worldSize);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverEntityFlags(long nanos, int entityId, int flags) {
         try {
             head(TraceFormat.SERVER_ENTITY_FLAGS, nanos);

@@ -190,6 +190,13 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
+            double newDiameter, long lerpMillis, int worldSize) {
+        first.serverWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
+        second.serverWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
+    }
+
+    @Override
     public void serverEntityFlags(long nanos, int entityId, int flags) {
         first.serverEntityFlags(nanos, entityId, flags);
         second.serverEntityFlags(nanos, entityId, flags);

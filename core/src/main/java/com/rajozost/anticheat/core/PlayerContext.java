@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
@@ -72,6 +73,8 @@ public final class PlayerContext implements ConnectionEvents {
     static final int MAX_MOBS = 96;
     private boolean trackMobs = true;
     private final GameModeTracker gameMode = new GameModeTracker();
+    /** The world border as the client has it at each tick (S44), for the prediction world. */
+    private final ClientBorder border = new ClientBorder();
     private final RidingTracker riding = new RidingTracker();
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
@@ -715,6 +718,10 @@ public final class PlayerContext implements ConnectionEvents {
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
             mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
+        }
+        if (!teleportAnswer) {
+            // Where the tick starts: World.isInsideBorder reads the position before the move.
+            border.tick(nanos, latency.ackedSequence(), self.hasPosition(), self.x(), self.z(), legacyClient());
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
@@ -1361,6 +1368,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverRespawn(long nanos) {
         life.respawn(latency.sentSequence());
+        border.respawn(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
         window.serverClose(latency.sentSequence());
         serverMotionSeq = latency.sentSequence();
@@ -1395,6 +1403,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         life.join(latency.sentSequence());
+        border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
         selfEntityId = entityId;
         // handleJoinGame makes a new PlayerControllerMP (currentPlayerItem 0), but traces and late registrations see a
@@ -1808,6 +1817,18 @@ public final class PlayerContext implements ConnectionEvents {
 
     public GameModeTracker gameMode() {
         return gameMode;
+    }
+
+    /** The client's world border per tick ({@link ClientBorder#at} on the main thread). */
+    public ClientBorder border() {
+        return border;
+    }
+
+    @Override
+    public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
+            double newDiameter, long lerpMillis, int worldSize) {
+        border.border(action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize,
+                latency.sentSequence(), nanos);
     }
 
     /** Window the client claims to have open (0 = its own inventory), or -1 when none is. */
