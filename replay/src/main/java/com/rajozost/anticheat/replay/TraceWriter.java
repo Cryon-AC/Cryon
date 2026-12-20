@@ -16,6 +16,8 @@ import java.util.UUID;
 public final class TraceWriter implements ConnectionEvents, Closeable {
 
     private final DataOutputStream out;
+    /** Words replaced by {@link #SCRUBBED} in flag details (see {@link #scrub}); empty by default. */
+    private String[] scrub = new String[0];
 
     public TraceWriter(OutputStream stream, String playerName, UUID uuid, String comment) throws IOException {
         this.out = new DataOutputStream(stream);
@@ -29,6 +31,32 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     /** Records only, no header and no end marker on {@link #close()}: a piece of a trace ({@link ReplayRecorder}). */
     public static TraceWriter body(OutputStream stream) {
         return new TraceWriter(stream);
+    }
+
+    /** Replacement for scrubbed words. */
+    public static final String SCRUBBED = "player";
+
+    /**
+     * Flag details written from now on have every case-insensitive occurrence of these words (names, at least
+     * 3 characters) replaced by {@link #SCRUBBED}: a pseudonymized copy carries no real name.
+     */
+    public TraceWriter scrub(String... words) {
+        java.util.List<String> keep = new java.util.ArrayList<>();
+        for (String w : words) {
+            if (w != null && w.length() >= 3) {
+                keep.add(w);
+            }
+        }
+        this.scrub = keep.toArray(new String[0]);
+        return this;
+    }
+
+    static String scrub(String text, String[] words) {
+        String out = text;
+        for (String w : words) {
+            out = out.replaceAll("(?i)" + java.util.regex.Pattern.quote(w), SCRUBBED);
+        }
+        return out;
     }
 
     /** The {@link TraceFormat} header. */
@@ -734,7 +762,7 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
             out.writeInt(count);
             out.writeFloat(magnitude);
             out.writeInt(pingMillis);
-            String d = detail == null ? "" : detail;
+            String d = detail == null ? "" : scrub.length == 0 ? detail : scrub(detail, scrub);
             out.writeUTF(d.length() > MAX_FLAG_DETAIL ? d.substring(0, MAX_FLAG_DETAIL) : d);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

@@ -77,6 +77,8 @@ public final class ReplayRecorder implements ConnectionEvents {
 
     private final PlayerContext context;
     private final Output output;
+    /** First word of the header comment ({@code auto-replay}, {@code report}). */
+    private final String kind;
     private final long segmentNanos;
     private final long afterNanos;
     private volatile long cooldownNanos;
@@ -114,7 +116,14 @@ public final class ReplayRecorder implements ConnectionEvents {
      */
     public ReplayRecorder(PlayerContext context, Output output, long segmentNanos, long afterNanos,
                           long cooldownNanos, int maxSegmentBytes) {
+        this(context, output, "auto-replay", segmentNanos, afterNanos, cooldownNanos, maxSegmentBytes);
+    }
+
+    /** As above, with {@code kind} as the first word of the trace's header comment. */
+    public ReplayRecorder(PlayerContext context, Output output, String kind, long segmentNanos, long afterNanos,
+                          long cooldownNanos, int maxSegmentBytes) {
         this.context = context;
+        this.kind = kind;
         this.output = output;
         this.segmentNanos = Math.max(1L, segmentNanos);
         this.afterNanos = Math.max(0L, afterNanos);
@@ -184,6 +193,25 @@ public final class ReplayRecorder implements ConnectionEvents {
         captureUntil = nanos + afterNanos;
         label.setLength(0);
         addLabel(what);
+        return true;
+    }
+
+    /**
+     * Network thread: hands out what the buffer holds now as a finished capture (no time after), then starts over.
+     * For {@code /cryon report}: the window is the last 2-3 segments. False if closed, nothing recorded yet, or a
+     * capture is running.
+     */
+    public boolean snapshot(long nanos, String what) {
+        if (closed || writer == null || capturing) {
+            return false;
+        }
+        lastTrigger = what;
+        capturing = true;
+        captureStart = nanos;
+        captureUntil = nanos;
+        label.setLength(0);
+        addLabel(what);
+        finish(nanos);
         return true;
     }
 
@@ -375,7 +403,7 @@ public final class ReplayRecorder implements ConnectionEvents {
         try {
             ByteArrayOutputStream b = new ByteArrayOutputStream(128);
             DataOutputStream out = new DataOutputStream(b);
-            TraceWriter.writeHeader(out, context.name(), context.uuid(), "auto-replay " + label);
+            TraceWriter.writeHeader(out, context.name(), context.uuid(), kind + " " + label);
             out.flush();
             return b.toByteArray();
         } catch (IOException e) {
