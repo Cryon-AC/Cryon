@@ -8,6 +8,7 @@ Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `v
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
 Samarbejde mellem agenterne (roller, labels, claims, review, privacy): `AGENTS.md`.
+Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå traces, uploads, åbne huller).
 
 ## Byggeramme
 - `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 som eget plugin (`depend: [packetevents]`).
@@ -122,7 +123,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Testere (`cryon.report`): `/cryon report [grund]` gemmer de sidste `report.minutes` af egen trace pseudonymiseret
   (`TraceAnonymizer`) i `reports/` og sender den til `report.upload-url` (`P/ReportService`, `docs/REPORT.md`).
 - Automatisk upload (`upload.*`, `docs/TELEMETRY.md`): færdige traces, replays og telemetri-dage gzippet til det
-  private repo `rajozost/anticheat-189-data` (`<server>/traces/...`); ejeren skriver i chatten, hvad en trace var.
+  private repo `Cryon-AC/Cryon-data` (`<server>/traces/...`); ejeren skriver i chatten, hvad en trace var.
 - Telemetri: `plugins/AntiCheat189/telemetry/<dag>.tsv` (pr. check: fejl, flag, flag/1.000 spillerminutter, andel
   flaggede sessioner, hale af legit-maksima); `./gradlew :replay:thresholds -Dtelemetry=<mappe>` foreslår grænser.
 - Læsning i fix-threads: først `./gradlew :replay:traceSummary -Dsummary=<fil|mappe> [-Dsummary.check=ReachA]`
