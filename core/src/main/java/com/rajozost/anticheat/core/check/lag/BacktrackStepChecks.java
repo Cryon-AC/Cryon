@@ -30,7 +30,10 @@ import java.util.function.Supplier;
  * {@value #FIGHT_GAP_MS} ms after its last attack. A fight with at least {@value #MIN_FIGHT_SECONDS} fighting seconds
  * is stepped when the median of their fastest answers is {@value #STEP_MS} ms (+ {@code margin}) above the calm level.
  * Fails when a stepped fight is the {@value #FIGHTS}th of the last {@value #WINDOW_SECONDS} s and at least half of
- * that window's judged fights are stepped; confirmed at once. Only on floors up to {@value #MAX_FLOOR_MS} ms.
+ * that window's judged fights are stepped; confirmed at once. On a fight that starts on a floor above
+ * {@value #MAX_FLOOR_MS} ms the step must also be {@link #highFloorBand} times the spread of the calm seconds' fastest
+ * answers: a jittery slow line spreads them (until 2026-12-20 such floors were not judged at all, so a constant delay
+ * that lifted the floor over 80 ms hid every Backtrack from G, review).
  *
  * <p>O(1) per answer and tick, O(64 log 64) per fight, no allocation.
  */

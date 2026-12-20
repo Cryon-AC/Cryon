@@ -89,6 +89,8 @@ pattern of their own yet):
 - `VanillaCombatSimulation.Config.ackHoldMs` (from `ackHoldFromTick`) with `smartReach`: the client holds only its
   transaction answers, sees everything at once and attacks up to `reach` only where a client lagging by the hold would
   still hit (the ack-only Backtrack/Reach design).
+- `NetworkSimulation.Config.twinTarget`: a second player stands and moves exactly where the target does, and every
+  other attack names it (two opponents hit in turn, for BacktrackF's per-target move chain).
 - `respawnEveryTicks` / `teleportEveryTicks` with `eventHoldMs` and `holdReach`: the target is respawned (destroy +
   spawn) or the attacker teleported, and the client holds the answers (transactions or `C06`) after it for
   `eventHoldMs`, attacking up to `holdReach` meanwhile.

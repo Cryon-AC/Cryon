@@ -25,7 +25,8 @@ import java.util.function.Supplier;
  * <p>Every transaction written in combat (within 1 s of a hit on the target) is paired with the first move of the
  * last attacked player written after it: farther or closer than the move before (horizontal distance to the player).
  * The move chain is kept for each of the last {@value #TARGETS} attacked players, so hitting two opponents in turn
- * does not restart it (review 2026-12-20: it did on every switch); a move beyond 6 blocks restarts it.
+ * does not restart it (review 2026-12-20: it did on every switch). A move beyond 6 blocks is not paired but keeps
+ * the chain's direction: restarting there cost pairs on real traces and cannot make a legit difference anyway.
  * Its answer's delay over the floor (capped at 500 ms) is compared between "next move farther" and "next move closer",
  * separately for the direction of the move before (the target's motion carries on, so the strata keep the current
  * direction out of the comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window
@@ -150,11 +151,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         double distanceSq = dx * dx + dz * dz;
         double before = chainDistanceSq[c];
         chainDistanceSq[c] = distanceSq;
-        if (distanceSq > MAX_DISTANCE_SQ) {
-            chainDir[c] = NONE; // out of range (or a teleport, a respawn): the next move starts the chain again
-            return;
-        }
-        if (before < 0.0D || distanceSq == before) {
+        if (before < 0.0D || distanceSq == before || distanceSq > MAX_DISTANCE_SQ) {
             return;
         }
         byte dir = distanceSq < before ? (byte) 1 : (byte) 0;
