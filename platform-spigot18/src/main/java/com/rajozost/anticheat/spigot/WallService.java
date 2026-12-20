@@ -368,7 +368,7 @@ final class WallService implements Listener {
         }
     }
 
-    /** ScaffoldF's and NukerB's view of one session's clicks and digs, main thread; reused for every session. */
+    /** ScaffoldF's, ScaffoldH's and NukerB's view of one session's clicks and digs, main thread; reused for every session. */
     private final ClickDrain clickDrain = new ClickDrain();
 
     private final class ClickDrain implements BlockSync.MainThreadChanges, BlockSync.ClickJudge {
@@ -393,8 +393,20 @@ final class WallService implements Listener {
 
         @Override
         public void clicked(int x, int y, int z, int state) {
+            clicked(x, y, z, state, -1);
+        }
+
+        @Override
+        public void clicked(int x, int y, int z, int state, int info) {
             if (scaffold != null) {
-                scaffold.clickedBlock(session.context(), x, y, z, state);
+                scaffold.clickedBlock(session.context(), x, y, z, state, info);
+            }
+        }
+
+        @Override
+        public void ownClicked(int x, int y, int z, int state, int info) {
+            if (scaffold != null) {
+                scaffold.ownBlockClicked(session.context(), x, y, z, state, info);
             }
         }
 
