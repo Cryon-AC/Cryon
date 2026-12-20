@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 41 attacks, about 3 min
+./gradlew :replay:redTeam                                  # all 45 attacks, about 5 min
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -76,6 +76,10 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
+| Phase after a stop against a wall (first position after the left-out ones) | **0.66 blocks** (≥ 1.5 before 2026-12-20; caught on 5 new seeds) | burst 0.656 | PredictionA |
+| Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
+| Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
+| Burst after standing still | **closed** (0.009 caught) | | PredictionA |
 
 What it means:
 
@@ -98,6 +102,9 @@ What it means:
   (fixed/uniform). As `SIMULATOR.md` says, telling a random clicker from a hand needs per-player statistics.
 - **PingSpoof** under 60 ms, **Backtrack** at 8-51 ms: about one tick of advantage.
 - **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim** are closed to rounding.
+- **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
+  position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
+  judged); now the ground ceiling catches anything that goes through a whole block.
 
 ## False flags under server lag
 

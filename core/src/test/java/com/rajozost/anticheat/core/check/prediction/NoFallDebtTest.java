@@ -56,7 +56,7 @@ class NoFallDebtTest {
         }
     }
 
-    enum Mode { LEGIT, SPOOF_ALL, SPOOF_ONCE }
+    enum Mode { LEGIT, SPOOF_ALL, SPOOF_ONCE, SPOOF_OMITTED }
 
     static final class Result {
         final List<Violation> violations = new ArrayList<>();
@@ -87,6 +87,9 @@ class NoFallDebtTest {
         client.moveSpeed = 0.1F;
         long nanos = 1_000_000_000L;
         boolean spoofed = false;
+        double sentX = 0.5;
+        double sentY = height;
+        double sentZ = 0.5;
         for (int i = 0; i < 200; i++) {
             // Stand still for a few ticks, walk off the pillar towards +z, stand still after landing.
             int forward = i >= 5 && client.z < 3.0 ? 1 : 0;
@@ -97,13 +100,23 @@ class NoFallDebtTest {
             client.jumpTicks = 0;
             client.tick(w, forward, 0, false, false);
             boolean reported = client.onGround;
+            boolean hasPos = true;
             if (!client.onGround && client.motionY < -0.5) {
                 if (mode == Mode.SPOOF_ALL || (mode == Mode.SPOOF_ONCE && !spoofed)) {
                     reported = true;
                     spoofed = true;
+                } else if (mode == Mode.SPOOF_OMITTED && i % 4 == 0) {
+                    // A packet NoFall that hides the claim from GroundSpoof: on-ground in a look-only packet.
+                    reported = true;
+                    hasPos = false;
                 }
             }
-            ctx.clientFlying(nanos, true, client.x, client.y, client.z, true, 0.0F, 0.0F, reported);
+            if (hasPos) {
+                sentX = client.x;
+                sentY = client.y;
+                sentZ = client.z;
+            }
+            ctx.clientFlying(nanos, hasPos, sentX, sentY, sentZ, true, 0.0F, 0.0F, reported);
             nanos += 50_000_000L;
         }
         r.owed = checks.owedDamage();
@@ -141,6 +154,15 @@ class NoFallDebtTest {
         int owed = r.debts.get(0)[0];
         // The landing dealt ceil(rest - 3) already; together with the debt the player takes the 17 of the real fall.
         assertTrue(owed > 0 && owed < 17, "owed " + owed);
+    }
+
+    @Test
+    void omittedClaimsAreCaughtAndOwed() {
+        Result r = run(20, 1, Mode.SPOOF_OMITTED);
+        // The left-out positions claim a move under 0.03 in a fall of 0.5+ per tick: PredictionA; the fall is owed.
+        assertTrue(count(r, CheckType.PREDICTION_A) > 0, r.violations.toString());
+        assertEquals(1, r.debts.size(), r.violations.toString());
+        assertTrue(r.debts.get(0)[0] > 0);
     }
 
     @Test

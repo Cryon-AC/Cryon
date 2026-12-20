@@ -191,16 +191,53 @@ class BlockSyncTest {
     }
 
     @Test
-    void aFloodOfChangesMakesEveryBlockUnknown() {
+    void aFloodOfChangesLosesOnlyItsSections() {
         sync.chunkLoaded(0, 0, 1, 0);
-        for (int i = 0; i <= BlockSync.MAX_QUEUE; i++) {
+        sync.chunkLoaded(1, 0, 1, 0);
+        sync.reconcile(AIR);
+        for (int i = 0; i < BlockSync.MAX_QUEUE; i++) {
             sync.blockSent(i % 16, 64, 0, 0, 2, 0, 1);
+        }
+        sync.blockSent(20, 64, 0, 0, 2, 0, 1);
+        sync.reconcile(AIR);
+        // The section the dropped events were in may hold anything; the rest of the world is known.
+        assertTrue(sync.ghost(20, 70, 5));
+        assertFalse(sync.ghost(8, 100, 8));
+        assertFalse(sync.ghost(3, 64, 0));
+        // A later reconcile does not forget it; chunk data for the section does.
+        sync.reconcile(AIR);
+        assertTrue(sync.ghost(20, 70, 5));
+        sync.chunkUpdated(1, 0, 1 << 4, 3, S);
+        sync.reconcile(AIR);
+        assertFalse(sync.ghost(20, 70, 5));
+    }
+
+    @Test
+    void aFloodInEverySectionMakesEveryBlockUnknownUntilANewWorld() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        for (int i = 0; i < BlockSync.MAX_QUEUE; i++) {
+            sync.blockSent(0, 64, 0, 0, 2, 0, 1);
+        }
+        for (int i = 0; i <= BlockSync.MAX_LOST_SECTIONS; i++) {
+            sync.blockSent(16 * i, 64, 0, 0, 2, 0, 1);
         }
         sync.reconcile(AIR);
         assertTrue(sync.ghost(8, 100, 8));
         sync.clear();
         sync.reconcile(AIR);
         assertFalse(sync.ghost(8, 100, 8));
+    }
+
+    @Test
+    void tooManyGhostsLoseOnlyTheirSection() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        for (int i = 0; i < BlockSync.MAX_GHOSTS; i++) {
+            sync.blockSent(i % 256, 64 + i / 256 % 64, i / 16384, GLASS, 2, 0, 1);
+        }
+        sync.blockSent(1000, 64, 1000, GLASS, 2, 0, 1);
+        sync.reconcile(AIR);
+        assertTrue(sync.ghost(1001, 70, 1001));
+        assertFalse(sync.ghost(2000, 70, 2000));
     }
 
     private static final int WEB = 30 << 4;

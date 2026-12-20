@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -210,6 +211,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final MovementPredictor predictor = new MovementPredictor();
     /** A 1.7 client (ViaRewind): ticks are predicted in {@link #legacyWorld}, the blocks and moves 1.7.10 has. */
     private volatile boolean legacy;
+    /** The connection's latency tracker, for {@link LatencyTracker#sentSequence} on the main thread. */
+    private volatile LatencyTracker latency;
     private final LegacyBlocks legacyWorld = new LegacyBlocks();
     private final MovementPredictor.Tick tick = new MovementPredictor.Tick();
     private final long[] pSeq = new long[MAX_VELOCITIES];
@@ -500,6 +503,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         legacy = player.legacyClient();
+        latency = player.latency();
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         if (uuid == null) {
@@ -853,6 +857,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private void groundTick(PredictionWorld world, CheckSettings a, CheckSettings b) {
         MovementPredictor.Tick t = tick;
         fallTick(world, t);
+        if (!t.exact && t.onGround && predictor.judged() && predictor.offset() > predictor.tolerance()
+                && !predictor.predictedOnGround()) {
+            // On-ground with the position left out, in a fall that moved beyond the 0.03 (PredictionA's miss): the
+            // server cleared its fall distance there, so the fall is owed at the landing as after a GroundSpoofA.
+            spoofedFall = true;
+        }
         if (!predictor.judged() || !predictor.strict() || !t.exact || predictor.offset() > predictor.tolerance()) {
             return;
         }
@@ -1220,12 +1230,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         mayFly = ClientFlight.mayFly(t.fly);
         // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):
         // every level is tried for a while after a change.
+        // A change the client made itself (an equip) it had before the server read it; one the server made reaches it
+        // with the packets written before the next transaction: so not known until the client answered past the one
+        // written after the change was seen (+1: the tick's transaction may still be on its way to the network
+        // thread), and at most STRIDER_SETTLE ticks.
         int strider = world.depthStrider();
         if (strider != lastStrider) {
             striderChanged = lastStrider >= 0 ? read : Long.MIN_VALUE / 2;
+            LatencyTracker l = latency;
+            striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
             lastStrider = strider;
         }
-        t.depthStrider = read - striderChanged < STRIDER_SETTLE ? -1 : strider;
+        t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq ? -1 : strider;
         // The answer to this check's own setback is judged: the client stands at the target with the motion the S12
         // after it set (a velocity the client must take). Its on-ground flag is its own (a teleport keeps it): on a
         // target on the ground both are tried; in the air the start is in the air, so a setback never lends a jump.
@@ -1237,13 +1253,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0 || t.reset && !answer;
         if (!t.unknown && t.exact) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one
-            // (the platform grows each entity's box by how far the client's copy of it may be).
-            double h = PlayerPhysics.HALF_WIDTH + 0.5D;
+            // (the platform grows each entity's box by how far the client's copy of it may be). Its box only matters
+            // where the player's box meets it, and its push (EntityLivingBase.collideWithNearbyEntities) within 0.2
+            // sideways of it; plus the 0.03 a left-out position may have strayed.
+            double h = PlayerPhysics.HALF_WIDTH + VEHICLE_REACH;
+            double v = VEHICLE_CONTACT;
             double px = Double.isNaN(aloneX) ? t.x : aloneX;
             double py = Double.isNaN(aloneX) ? t.y : aloneY;
             double pz = Double.isNaN(aloneX) ? t.z : aloneZ;
-            if (!world.alone(Math.min(px, t.x) - h, Math.min(py, t.y) - 0.5D, Math.min(pz, t.z) - h,
-                    Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + 0.5D, Math.max(pz, t.z) + h)) {
+            if (!world.alone(Math.min(px, t.x) - h, Math.min(py, t.y) - v, Math.min(pz, t.z) - h,
+                    Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + v, Math.max(pz, t.z) + h)) {
                 t.noJudge = true;
             }
         }
@@ -1327,10 +1346,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         velocityEligible = eligible;
     }
 
+    /** Sideways reach of a boat or minecart: its push (0.2) plus a left-out position's 0.03 and rounding. */
+    static final double VEHICLE_REACH = 0.25D;
+    /** Above and below: standing on one or hitting it from below (a left-out position's 0.03 and rounding). */
+    static final double VEHICLE_CONTACT = 0.05D;
+
     /** Ticks after a Depth Strider change on the server in which the client may still have the other armor. */
     static final int STRIDER_SETTLE = 40;
     private int lastStrider = -1;
     private long striderChanged = Long.MIN_VALUE / 2;
+    /** The transaction the client must have answered past to hold the server's Depth Strider level. */
+    private long striderSeq;
     private int velocityEligible = -1;
     /** The velocity the last tick may have taken unseen ({@link MovementPredictor#velocityTie}). */
     private long tieSeq = Long.MIN_VALUE;
