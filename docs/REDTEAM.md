@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 53 attacks, about 5 min
+./gradlew :replay:redTeam                                  # all 64 attacks, about 6 min
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -48,7 +48,7 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-20 (after FakeLagD, the simulator's Blink fix, AimL, the AutoClicker red team and the Reach/Backtrack review)
+## Hole map, 2026-12-20 (after FakeLagD, AimL, the AutoClicker red team and the Reach/Backtrack review)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
