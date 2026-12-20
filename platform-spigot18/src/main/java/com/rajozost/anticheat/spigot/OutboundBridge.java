@@ -47,6 +47,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import java.util.List;
 
 /**
  * Server-to-client packets into the core. Registered at monitor priority so it sees the final packet after every
@@ -96,6 +97,8 @@ final class OutboundBridge implements PacketListener {
         if (session == null) {
             return;
         }
+        // A held flying packet came first on the wire (Session.holdUse).
+        session.flushUse();
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
         PacketTypeCommon type = event.getPacketType();
@@ -134,6 +137,10 @@ final class OutboundBridge implements PacketListener {
             WrapperPlayServerSpawnPlayer spawn = new WrapperPlayServerSpawnPlayer(event);
             Vector3d pos = spawn.getPosition();
             sink.serverSpawnPlayer(now, spawn.getEntityId(), fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
+            int flags = spawnFlags(spawn);
+            if (flags > 0) {
+                sink.serverEntityFlags(now, spawn.getEntityId(), flags);
+            }
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.SPAWN_LIVING_ENTITY) {
             // Mobs: Reach/Hitbox judge hits on them with their 1.8.9 box (MobSizes); the rest are ignored in the core.
@@ -284,6 +291,18 @@ final class OutboundBridge implements PacketListener {
                     // A sprint-off echo may stop a sprinting client (WTapC): bound to the tick it is processed in.
                     schedulePostTransaction(event, session);
                 }
+            } else {
+                // Another tracked player's flag byte (a 1.14+ client shows it crouched while sneaking).
+                Object used = event.getLastUsedWrapper();
+                int id = used instanceof WrapperPlayServerEntityMetadata
+                        ? ((WrapperPlayServerEntityMetadata) used).getEntityId() : EspShield.peekEntityId(event);
+                if (id != -1 && id != self && session.context().entities().get(id) != null) {
+                    int flags = used instanceof WrapperPlayServerEntityMetadata
+                            ? flags(((WrapperPlayServerEntityMetadata) used).getEntityMetadata()) : peekFlags(event);
+                    if (flags >= 0) {
+                        sink.serverEntityFlags(now, id, flags);
+                    }
+                }
             }
         } else if (type == PacketType.Play.Server.UPDATE_HEALTH) {
             WrapperPlayServerUpdateHealth health = new WrapperPlayServerUpdateHealth(event);
@@ -412,6 +431,58 @@ final class OutboundBridge implements PacketListener {
     private static void blockSent(Session session, int x, int y, int z, int state, long now) {
         session.blockSync().blockSent(x, y, z, state, session.context().latency().sentSequence(), now,
                 session.context().latency().ackedSequence());
+    }
+
+    /** Watcher index 0 (the flag byte) of a spawn's data watcher, or -1 without one. */
+    @SuppressWarnings("deprecation")
+    private static int spawnFlags(WrapperPlayServerSpawnPlayer spawn) {
+        List<EntityData<?>> data = spawn.getEntityMetadata();
+        return data == null ? -1 : flags(data);
+    }
+
+    private static int flags(List<EntityData<?>> data) {
+        for (int i = 0; i < data.size(); i++) {
+            EntityData<?> d = data.get(i);
+            if (d.getIndex() == 0 && d.getValue() instanceof Byte) {
+                return (Byte) d.getValue() & 0xFF;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Watcher index 0 of a 1.8 {@code S1C} read from the buffer without decoding it (no allocation): var-int entity id,
+     * then entries of a header byte (type << 5 | index) and a value, ended by 0x7F. -1 if it has none; an entry that
+     * cannot be skipped by its size (an item stack, never on a player) decodes the packet instead. The reader index is
+     * restored.
+     */
+    static int peekFlags(PacketSendEvent event) {
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        boolean decode = false;
+        try {
+            ByteBufHelper.readVarInt(buf);
+            while (ByteBufHelper.readableBytes(buf) > 0) {
+                int header = ByteBufHelper.readUnsignedByte(buf);
+                if (header == 0x7F) {
+                    return -1;
+                }
+                int type = header >> 5;
+                if (header == 0) {
+                    return ByteBufHelper.readUnsignedByte(buf);
+                }
+                int size = type == 0 ? 1 : type == 1 ? 2 : type == 2 || type == 3 ? 4 : type == 6 || type == 7 ? 12
+                        : type == 4 ? ByteBufHelper.readVarInt(buf) : -1;
+                if (size < 0) {
+                    decode = true;
+                    break;
+                }
+                ByteBufHelper.readerIndex(buf, ByteBufHelper.readerIndex(buf) + size);
+            }
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
+        return decode ? flags(new WrapperPlayServerEntityMetadata(event).getEntityMetadata()) : -1;
     }
 
     /**

@@ -19,7 +19,7 @@ final class VersionHold {
     static final int SETTLED = 0;
     /** Held until the version is known. */
     static final int PENDING = 1;
-    /** A 1.9+ client whose checks were set up for 1.8: only the Client checks count. */
+    /** A 1.9+ client whose checks were set up for 1.8: only the Client checks count (Reach/Hitbox: LateViaCombat). */
     static final int MISJUDGED = 2;
     static final int MAX_HELD = 64;
 

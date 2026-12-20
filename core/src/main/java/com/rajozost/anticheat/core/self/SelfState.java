@@ -44,6 +44,7 @@ public final class SelfState {
     private boolean sprinting;
     /** True once a sprint action since the last reset showed the client's sprint state. */
     private boolean sprintKnown;
+    private long sprintChangedTick = Long.MIN_VALUE;
 
     /** Applies a flying packet and advances the tick counter. */
     public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
@@ -118,11 +119,12 @@ public final class SelfState {
                 sneaking = now;
                 sneakChangedTick = tick;
             }
-        } else if (action == startSprinting) {
-            sprinting = true;
-            sprintKnown = true;
-        } else if (action == stopSprinting) {
-            sprinting = false;
+        } else if (action == startSprinting || action == stopSprinting) {
+            boolean now = action == startSprinting;
+            if (now != sprinting) {
+                sprinting = now;
+                sprintChangedTick = tick;
+            }
             sprintKnown = true;
         }
     }
@@ -135,6 +137,7 @@ public final class SelfState {
         sprinting = false;
         sprintKnown = false;
         sneakChangedTick = Long.MIN_VALUE;
+        sprintChangedTick = Long.MIN_VALUE;
     }
 
     public long tick() {
@@ -238,6 +241,11 @@ public final class SelfState {
 
     public boolean sprinting() {
         return sprinting;
+    }
+
+    /** True if a sprint action changed the sprint state in the last {@code ticks} ticks. */
+    public boolean sprintChangedWithin(int ticks) {
+        return sprintChangedTick != Long.MIN_VALUE && tick - sprintChangedTick <= ticks;
     }
 
     public long lastFlyingNanos() {

@@ -344,6 +344,41 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        try {
+            head(TraceFormat.CLIENT_USE_ROTATION, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientTickEnd(long nanos) {
+        try {
+            head(TraceFormat.CLIENT_TICK_END, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityFlags(long nanos, int entityId, int flags) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_FLAGS, nanos);
+            out.writeInt(entityId);
+            out.writeShort(flags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
         try {
             head(TraceFormat.SERVER_FISH_SIGNAL, nanos);

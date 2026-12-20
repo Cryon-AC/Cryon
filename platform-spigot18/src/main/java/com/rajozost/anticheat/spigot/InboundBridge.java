@@ -36,6 +36,8 @@ import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
@@ -193,6 +195,9 @@ final class InboundBridge implements PacketListener {
             }
             return;
         }
+        if (type != PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
+            session.flushUse();
+        }
         if (!pending.isEmpty()) {
             List<Object[]> early = pending.remove(event.getUser());
             if (early != null && session.check(ClientChecks.class) != null) {
@@ -247,6 +252,14 @@ final class InboundBridge implements PacketListener {
                 }
                 return;
             }
+            SelfState self = session.context().self();
+            if (hasPos && hasLook && Protocols.useCarriesRotation(session.protocol()) && self.hasPosition()
+                    && loc.getX() == self.x() && loc.getY() == self.y() && loc.getZ() == self.z()) {
+                // Maybe ViaVersion's rotation for a 1.21+ use-item packet (the last position): the next packet tells.
+                session.holdUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
+                        flying.isOnGround());
+                return;
+            }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
             ClientChecks client = session.check(ClientChecks.class);
@@ -254,9 +267,10 @@ final class InboundBridge implements PacketListener {
                 ForgeProbe.send(event.getUser());
             }
             TimerChecks timer = session.check(TimerChecks.class);
-            if (timer != null && timer.takeExcessTick() && checks.timerDrop()) {
+            if (timer != null && timer.takeExcessTick() && checks.timerDrop() && session.fullChecks()) {
                 // A tick beyond real time (TimerA): the server never runs it, so timer gives no extra movement, eating,
-                // regeneration or bow ticks. Judged and recorded above like any other.
+                // regeneration or bow ticks. Judged and recorded above like any other. Not for Via clients (only
+                // flagged there).
                 event.setCancelled(true);
                 session.countDroppedTick();
             }
@@ -427,6 +441,11 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement place = new WrapperPlayClientPlayerBlockPlacement(event);
             int face = place.getFaceId();
+            if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
+                session.takeUse();
+            } else {
+                session.flushUse();
+            }
             Vector3i rawPos = place.getBlockPosition();
             Vector3f rawCursor = place.getCursorPosition();
             int cursorBytes = (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16

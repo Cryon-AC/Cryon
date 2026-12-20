@@ -97,6 +97,9 @@ final class ClientVersions {
         if (behindProxy && session.protocol() == ClientChecks.PROTOCOL_1_8) {
             session.holdForVersion();
             session.context().addTickListener((p, nanos) -> onTick(session, nanos));
+            if (checks != null) {
+                checks.attachLateVia(session);
+            }
         }
     }
 
@@ -175,7 +178,7 @@ final class ClientVersions {
                 client.onVersion(session.context(), protocol, name, judged
                         ? "through ViaRewind on the proxy (" + source + "): every check judges it"
                         : "through ViaVersion on the proxy (" + source + "): the server set it up as 1.8, so only"
-                        + " the Client checks judge it");
+                        + " the Client checks and ReachA/B, HitboxA/B judge it");
             }
             if (!judged) {
                 gate.onLateVersion(session);

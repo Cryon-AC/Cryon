@@ -64,6 +64,38 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void newClientRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "flags", uuid, "")) {
+            writer.serverEntityFlags(1L, 42, 2);
+            writer.serverEntityFlags(2L, 42, 0xAA);
+            writer.clientTickEnd(3L);
+            writer.clientUseRotation(4L, 1.5D, 64.0D, -2.25D, 90.5F, -12.0F, true);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityFlags(long nanos, int entityId, int flags) {
+                seen.add(nanos + " " + entityId + " " + flags);
+            }
+
+            @Override
+            public void clientTickEnd(long nanos) {
+                seen.add(nanos + " tick end");
+            }
+
+            @Override
+            public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch,
+                                          boolean onGround) {
+                seen.add(nanos + " " + x + " " + y + " " + z + " " + yaw + " " + pitch + " " + onGround);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true"),
+                seen);
+    }
+
+    @Test
     void fishSignalRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

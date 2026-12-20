@@ -117,6 +117,24 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SELF_FLAGS = 66;
 
+    /**
+     * {@code int entityId, short flags}: watcher index 0 of another tracked player, from its spawn (when not 0) and
+     * each {@code S1C} carrying it (from 2026-12-20; 1.14+ viewers show a sneaking player crouched).
+     */
+    public static final byte SERVER_ENTITY_FLAGS = 67;
+
+    /**
+     * No payload: the translator ends each tick of this 1.21.2+ client with a flying packet (ViaVersion 5.13+ on the
+     * server); right after {@link #CLIENT_VERSION} (from 2026-12-20). See {@code ConnectionEvents.clientTickEnd}.
+     */
+    public static final byte CLIENT_TICK_END = 68;
+
+    /**
+     * {@code double x, y, z, float yaw, pitch, boolean onGround}: a {@code C06} ViaVersion wrote before a 1.21+ client's
+     * use-item packet (from 2026-12-20). See {@code ConnectionEvents.clientUseRotation}.
+     */
+    public static final byte CLIENT_USE_ROTATION = 69;
+
     private TraceFormat() {
     }
 }

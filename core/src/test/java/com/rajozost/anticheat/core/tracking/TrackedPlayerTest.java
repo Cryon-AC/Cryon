@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.tracking;
 
+import com.rajozost.anticheat.geometry.Aabb;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -256,5 +257,59 @@ class TrackedPlayerTest {
         // At rest the client has reached the last target either way: both views are the same point.
         assertArrayEquals(xs(exact), xs(coarse), 0);
         assertEquals(0.0D, coarse.maxRadius(), 0);
+    }
+
+    /** 1.14+ viewer: the sneak flag gives the crouching box once a later transaction is acknowledged, never before. */
+    @Test
+    void sneakFlagGivesTheCrouchingBoxOnceProcessed() {
+        TrackedPlayer p = new TrackedPlayer(1, 0, 0, 0, 0);
+        p.setPoses(true);
+        p.onFlags(2, 1);
+        p.tick(1);
+        assertEquals(Aabb.PLAYER_HEIGHT, p.height(), 0.0D);
+        p.tick(2);
+        assertEquals(1.5D, p.height(), 0.0D);
+        p.onFlags(2 | 8, 2); // sprint bit only
+        assertEquals(1.5D, p.height(), 0.0D);
+        p.onFlags(8, 2); // standing again: the larger box at once
+        assertEquals(Aabb.PLAYER_HEIGHT, p.height(), 0.0D);
+        p.onFlags(2, 3);
+        p.tick(4);
+        assertEquals(1.5D, p.height(), 0.0D);
+        p.setPoses(false);
+        assertEquals(Aabb.PLAYER_HEIGHT, p.height(), 0.0D);
+        p.setPoses(true);
+        assertEquals(1.5D, p.height(), 0.0D);
+    }
+
+    @Test
+    void mobsAndOldViewersKeepTheirBox() {
+        TrackedPlayer old = new TrackedPlayer(1, 0, 0, 0, 0);
+        old.onFlags(2, 0);
+        old.tick(5);
+        assertEquals(Aabb.PLAYER_HEIGHT, old.height(), 0.0D);
+        TrackedPlayer zombie = new TrackedPlayer(2, 54, 0, 0, 0, 0);
+        zombie.setPoses(true);
+        zombie.onFlags(2, 0);
+        zombie.tick(5);
+        assertEquals(MobSizes.height(54), zombie.height(), 0.0D);
+    }
+
+    @Test
+    void optionalTickKeepsTheEntityWhereItWasAndOneStepOn() {
+        EntityTracker tracker = new EntityTracker();
+        tracker.onSpawn(5, 0, 0, 0, 0);
+        tracker.get(5).onRelativeMove(96, 0, 0, 0); // 3 blocks
+        tracker.tick(1);
+        assertArrayEquals(new double[]{1.0}, xs(tracker.get(5)), 1e-12);
+        tracker.optionalTick(1, Double.NaN, Double.NaN);
+        assertArrayEquals(new double[]{1.0, 2.0}, xs(tracker.get(5)), 1e-12);
+        tracker.tick(1);
+        assertArrayEquals(new double[]{2.0, 3.0}, xs(tracker.get(5)), 1e-12);
+        tracker.tick(1);
+        // At rest both have reached the target and merge.
+        assertArrayEquals(new double[]{3.0}, xs(tracker.get(5)), 0);
+        tracker.optionalTick(1, Double.NaN, Double.NaN);
+        assertEquals(1, tracker.get(5).branchCount());
     }
 }

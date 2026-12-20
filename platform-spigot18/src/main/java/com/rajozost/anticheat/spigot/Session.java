@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
@@ -202,7 +203,11 @@ public final class Session {
     private double safeY;
     private double safeZ;
 
-    Session(User user) {
+    /**
+     * @param viaTickEnd ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
+     *                   {@code AntiCheatPlugin.viaTickEnd})
+     */
+    Session(User user, boolean viaTickEnd) {
         this.user = user;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
@@ -214,10 +219,53 @@ public final class Session {
         if (protocol != ClientVersion.V_1_8.getProtocolVersion()) {
             // Before any packet: the checks read it (1.7 movement, eye, INTERACT); a trace writes it first.
             context.clientVersion(System.nanoTime(), protocol);
+            if (viaTickEnd && Protocols.sendsTickEnd(protocol)) {
+                context.clientTickEnd(System.nanoTime());
+            }
         }
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.
         context.serverSelfFlags(System.nanoTime(), -1);
         this.fullChecks = nativeClient || context.legacyClient();
+    }
+
+    // A 1.21+ C06 at the last position that may be ViaVersion's use-item rotation (Protocols.useCarriesRotation):
+    // held until the next packet tells (InboundBridge, OutboundBridge). Network thread only.
+    private boolean useHeld;
+    private long useNanos;
+    private double useX;
+    private double useY;
+    private double useZ;
+    private float useYaw;
+    private float usePitch;
+    private boolean useGround;
+
+    /** Network thread: holds a flying packet until the next packet shows whether a use-item packet follows it. */
+    void holdUse(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        flushUse();
+        useHeld = true;
+        useNanos = nanos;
+        useX = x;
+        useY = y;
+        useZ = z;
+        useYaw = yaw;
+        usePitch = pitch;
+        useGround = onGround;
+    }
+
+    /** Network thread: the held packet was followed by something else: it was the client's own flying packet. */
+    void flushUse() {
+        if (useHeld) {
+            useHeld = false;
+            sink.clientFlying(useNanos, true, useX, useY, useZ, true, useYaw, usePitch, useGround);
+        }
+    }
+
+    /** Network thread: a use-item packet follows the held one at once: ViaVersion wrote it. */
+    void takeUse() {
+        if (useHeld) {
+            useHeld = false;
+            sink.clientUseRotation(useNanos, useX, useY, useZ, useYaw, usePitch, useGround);
+        }
     }
 
     private volatile int protocol;

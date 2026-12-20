@@ -43,4 +43,36 @@ class ProtocolsTest {
         assertTrue(Protocols.newerThan18(100_000));
         assertFalse(Protocols.newerThan18(Protocols.UNKNOWN));
     }
+
+    /** Boundaries read from the decompiled vanilla clients (docs/CLIENT-1.9.md); 1.8 and 1.7 keep their facts. */
+    @Test
+    void clientFactsChangeAtTheReleasesThatChangedThem() {
+        assertEquals((double) 0.1F, Protocols.pickBorder(47));
+        assertEquals((double) 0.1F, Protocols.pickBorder(5));
+        assertEquals(0.0D, Protocols.pickBorder(107));
+        assertEquals((double) (1.62F - 0.08F), Protocols.sneakEyeHeight(47));
+        assertEquals((double) (1.62F - 0.08F), Protocols.sneakEyeHeight(404));
+        assertEquals((double) 1.27F, Protocols.sneakEyeHeight(477));
+        assertFalse(Protocols.swims(340));
+        assertTrue(Protocols.swims(393));
+        assertFalse(Protocols.flyingShiftStands(404));
+        assertTrue(Protocols.flyingShiftStands(477));
+        assertTrue(Protocols.picksWithHeadYaw(47));
+        assertTrue(Protocols.picksWithHeadYaw(210));
+        assertFalse(Protocols.picksWithHeadYaw(315));
+        assertEquals(0, Protocols.lookFormula(340));
+        assertEquals(1, Protocols.lookFormula(393));
+        assertEquals(1, Protocols.lookFormula(773));
+        assertEquals(2, Protocols.lookFormula(774));
+        assertEquals(0.03D, Protocols.movementThreshold(47));
+        assertEquals(0.03D, Protocols.movementThreshold(757));
+        assertEquals(2.0E-4D, Protocols.movementThreshold(758));
+        assertFalse(Protocols.skipsTicks(47, false));
+        assertFalse(Protocols.skipsTicks(5, false));
+        assertTrue(Protocols.skipsTicks(107, true));
+        assertTrue(Protocols.skipsTicks(767, true));
+        assertFalse(Protocols.skipsTicks(768, true));
+        assertTrue(Protocols.skipsTicks(768, false));
+        assertFalse(Protocols.skipsTicks(Protocols.UNKNOWN, false));
+    }
 }
