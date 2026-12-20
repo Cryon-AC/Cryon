@@ -56,7 +56,7 @@ lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerA=5 AutoClickerD=55 AutoCli
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA=101
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA=68
 keepsprint-slinky-trace3.actrace	cheat	CombatScoreA=1 KeepSprintA=20
-keepsprint-slinky-trace4.actrace	pending	-
+keepsprint-slinky-trace4.actrace	pending	KeepSprintB=1
 keepsprint-slinky-trace5.actrace	cheat	CombatScoreA=2 KeepSprintB=5
 keepsprint-slinky-trace6.actrace	legit	-
 knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA=22 KnockbackDelayB=21 KnockbackDelayC=22
