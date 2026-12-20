@@ -1034,8 +1034,13 @@ public class Bot {
     private final Map<UUID, String> tabNames = new HashMap<>();
     private static final java.util.regex.Pattern TEXT = java.util.regex.Pattern.compile("\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"");
 
-    /** The plain text of a chat component: every "text" value in order, without formatting codes. */
+    /** The plain text of a chat component: every "text" value in order (or the JSON string), without formatting codes. */
     static String displayText(String json) {
+        String t = json.trim();
+        if (t.length() >= 2 && t.charAt(0) == '"' && t.charAt(t.length() - 1) == '"') {
+            // A plain text component written compactly as a JSON string (Adventure's default).
+            return t.substring(1, t.length() - 1).replaceAll("\u00a7.", "");
+        }
         StringBuilder b = new StringBuilder();
         java.util.regex.Matcher m = TEXT.matcher(json);
         while (m.find()) {
