@@ -79,6 +79,19 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
+Knobs added for the Reach/Backtrack review (2026-12-20, used by the red team and `BacktrackWindowSimulationTest`, no
+pattern of their own yet):
+
+- `NetworkSimulation.Config.mobType`: the target is a mob of that `S0F` type instead of a player.
+- `NetworkSimulation.Config.fillerAttackMs`: a `C02` on an id the server never spawned whenever the client has sent no
+  attack for that long (keeps every second "fighting").
+- `VanillaCombatSimulation.Config.ackHoldMs` (from `ackHoldFromTick`) with `smartReach`: the client holds only its
+  transaction answers, sees everything at once and attacks up to `reach` only where a client lagging by the hold would
+  still hit (the ack-only Backtrack/Reach design).
+- `respawnEveryTicks` / `teleportEveryTicks` with `eventHoldMs` and `holdReach`: the target is respawned (destroy +
+  spawn) or the attacker teleported, and the client holds the answers (transactions or `C06`) after it for
+  `eventHoldMs`, attacking up to `holdReach` meanwhile.
+
 Findings from the first run (2026-12-08):
 
 - `sim-legit-net-300ms-loss`: BacktrackE refuses 5 legit hits (300 ms line, jitter 40, 1 % loss). Documented in

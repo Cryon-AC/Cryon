@@ -268,6 +268,11 @@ final class TeleportQueue {
         return count;
     }
 
+    /** The own transaction written before the oldest pending teleport, -1 when none is pending. */
+    long oldestSeq() {
+        return count > 0 ? seqs[0] : -1L;
+    }
+
     long unanswered() {
         return unanswered;
     }

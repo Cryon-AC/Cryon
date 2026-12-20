@@ -221,10 +221,20 @@ public final class NetworkSimulation {
         public boolean serverCatchUp;
         /** movingTarget: the client attacks while the shown box is nearer than this (vanilla needs below 3.0). */
         public double attackReach = 2.9D;
+        /** The target is a mob of this {@code MobSizes} type (spawned with {@code S0F}); -1: a player. */
+        public int mobType = -1;
+        /**
+         * Above 0: whenever the client has sent no attack for this long, it attacks an entity id the server never
+         * spawned (the server ignores it). A cheat's trick to look like it is always fighting, so the lag checks never
+         * learn a calm baseline.
+         */
+        public long fillerAttackMs;
     }
 
     private static final int SELF = 1;
     private static final int TARGET = 7;
+    /** An entity id the server never spawned ({@link Config#fillerAttackMs}). */
+    private static final int FILLER = 4321;
     private static final long MS = 1_000_000L;
 
     /**
@@ -275,6 +285,7 @@ public final class NetworkSimulation {
     private static final int OTHER = 6;
     private static final int MOVE = 7;
     private static final int SWING = 8;
+    private static final int FILLER_ATTACK = 9;
     private final ArrayDeque<long[]> downQueue = new ArrayDeque<>();
     private final ArrayDeque<long[]> upQueue = new ArrayDeque<>();
     /** Arrived at the client, not yet handled by a frame. */
@@ -296,6 +307,8 @@ public final class NetworkSimulation {
     private long lastFlyingAtServer = -1;
     private long lastProbe = -1;
     private long lastAttack = -1_000_000;
+    /** The last attack sent, on the target or a filler ({@link Config#fillerAttackMs}). */
+    private long lastSent = -1_000_000;
     private long holdUntil = -1;
 
     // movingTarget: the server's position of the target (fixed point x), and the client's interpolation of it.
@@ -647,8 +660,12 @@ public final class NetworkSimulation {
     public void run() {
         if (!cfg.noSetup) {
             sink.serverJoinGame(cfg.offsetNanos, SELF);
-            sink.serverSpawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32,
-                    cfg.movingTarget ? (int) Math.round(cfg.targetDistance * 32.0D) : 64);
+            int targetZ = cfg.movingTarget ? (int) Math.round(cfg.targetDistance * 32.0D) : 64;
+            if (cfg.mobType >= 0) {
+                sink.serverSpawnMob(cfg.offsetNanos, TARGET, cfg.mobType, 0, 64 * 32, targetZ);
+            } else {
+                sink.serverSpawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32, targetZ);
+            }
         }
         short txId = -1;
         long keepAliveId = 1;
@@ -703,6 +720,10 @@ public final class NetworkSimulation {
                         break;
                     case SWING:
                         sink.clientSwing(nanos);
+                        break;
+                    case FILLER_ATTACK:
+                        sink.clientSwing(nanos);
+                        sink.clientAttack(nanos, FILLER);
                         break;
                     case TX_ANSWER:
                         sink.clientTransaction(nanos, 0, (short) p[2], true);
@@ -824,9 +845,14 @@ public final class NetworkSimulation {
         for (int i = 0; i < misses; i++) {
             send(t, SWING, 0);
         }
+        if (cfg.fillerAttackMs > 0 && attacks == 0 && t - lastSent >= cfg.fillerAttackMs) {
+            send(t, FILLER_ATTACK, 0);
+            lastSent = t;
+        }
         for (int i = 0; i < attacks; i++) {
             send(t, ATTACK, 0);
             lastAttack = t;
+            lastSent = t;
             if (cfg.cheat == Cheat.BACKTRACK_ON_HIT) {
                 holdUntil = t + cfg.cheatMs;
             }

@@ -82,8 +82,20 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         java.util.Arrays.fill(slotSeq, -1L);
     }
 
+    /**
+     * Mobs are fighting too; an attack on an id the client was never sent (the server ignores it) is not: it would keep
+     * every second "fighting", so the calm baselines were never learnt (review 2026-12-20).
+     */
+    @Override
+    public boolean acceptsMobs() {
+        return true;
+    }
+
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
+        if (attack.status == AttackResult.Status.UNKNOWN_TARGET) {
+            return;
+        }
         if (attack.targetId != target) {
             target = attack.targetId;
             lastMoveSeq = -1;

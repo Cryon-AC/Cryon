@@ -99,8 +99,20 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         Arrays.fill(judgedAt, Long.MIN_VALUE);
     }
 
+    /**
+     * Mobs are fighting too; an attack on an id the client was never sent (the server ignores it) is not: it would keep
+     * every second "fighting", so the calm baselines were never learnt (review 2026-12-20).
+     */
+    @Override
+    public boolean acceptsMobs() {
+        return true;
+    }
+
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
+        if (attack.status == AttackResult.Status.UNKNOWN_TARGET) {
+            return;
+        }
         long nanos = attack.arrivalNanos;
         if (lastAttack == Long.MIN_VALUE || nanos - lastAttack > FIGHT_GAP_MS * MS) {
             if (fight) {

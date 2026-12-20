@@ -15,8 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class TrackedPlayerGoldenTest {
 
-    /** Fingerprint of the model as of 2026-12-19 (before and after the compact branch store). */
-    private static final long EXPECTED = 0xa039b03fe0192da0L;
+    /**
+     * Fingerprint of the model as of 2026-12-20: 2026-12-19's (before and after the compact branch store) with fresh
+     * views that no longer give up when they need more points than allowed but coarsen (review). With a point budget
+     * that is never reached, the fingerprint is the same before and after that change.
+     */
+    private static final long EXPECTED = 0xf75bb1de51b39028L;
 
     private static final double[] FRESH = new double[4 * 64];
 

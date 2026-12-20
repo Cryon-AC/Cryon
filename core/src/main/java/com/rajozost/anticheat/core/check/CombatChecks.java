@@ -94,6 +94,21 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
 
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
+        if (a.status == AttackResult.Status.HELD && !a.spectatorPossible) {
+            // Acknowledgements held back beyond the window (a spawn or a teleport): only the fresh view says what the
+            // client can have shown, so only BacktrackE judges.
+            double held = HitValidator.backtrackExcess(a);
+            if (held == held) {
+                judge(player, config.get(), CheckType.BACKTRACK_E, held, a, held > 0 ? String.format(
+                        "hit with its answers held %.0fms over the %.0fms floor (window +%.0fms, %s not answered): "
+                                + "%s on the target's positions within the window",
+                        a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
+                        a.mob ? "a mob's spawn or a teleport" : "a spawn or a teleport",
+                        a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
+                                : String.format("ray %.3f", a.freshRayDistance)) : null);
+            }
+            return;
+        }
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
             return;
         }

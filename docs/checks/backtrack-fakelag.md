@@ -206,13 +206,18 @@ segments. `window` is the player's own:
   client that holds the server's packets while calm on purpose must do it in a tenth of its calm seconds instead of
   twice a minute;
 - 200 ms while fewer than 10 calm seconds are known (fighting right after joining): benefit of the doubt for a lossy
-  line (legit Clumsy Drop 4 %, delta002: one 185 ms retransmission hold in a fight).
+  line (legit Clumsy Drop 4 %, delta002: one 185 ms retransmission hold in a fight). Only attacks on something the
+  client was sent (a spawned player or mob) make a second a fighting one (2026-12-20): a C02 on an id the server never
+  spawned is ignored by the server and no longer keeps the baseline unknown.
 
 **Fails when** the hit connects on the client's view (ray within reach) but on every position of the fresh view the
 look misses or enters beyond reach (+ `margin`, blocks). On a floor above 80 ms (slow line, see below) only with the
 stricter window. The check itself is log only (`alerts: false`, no
 ban) while new; the hit is refused either way. A hit that is not held back beyond the window is never judged.
-O(1) per answer, O(60) + the fresh view (at most 24 points) per attack, no allocation.
+O(1) per answer, O(60) + the fresh view (at most 24 points) per attack, no allocation. A view that needs more points
+(many queued updates behind a long hold) is coarsened instead of skipped (2026-12-20): first the branches become one
+ball, then each segment one sample, at last everything one ball. Coarser only means more positions, so no hit is
+refused for it; until then such a view returned -1 and the hit was not judged at all.
 
 **Measured.**
 
@@ -244,7 +249,7 @@ case the target was not where they hit any more. Raise `margin` (blocks; 0.28 is
 BacktrackE to give them the hit.
 
 Not caught: Backtrack of about 100 ms or less (inside 30 ms + calm jitter + the interpolation hull), a constant delay
-from login (that is ping), on a slow line less than about half its floor or before 10 calm seconds, and a client that holds packets while calm on purpose to widen its
+from login (that is ping), on a slow line less than about half its floor (before 10 calm seconds: the window above), and a client that holds packets while calm on purpose to widen its
 own window (capped at 1 s, and only if it holds in a tenth of its calm seconds; BacktrackB judges such holds).
 
 **Slow lines (floor above 80 ms, 2026-12-06, review B4).** Until now BacktrackE did not judge them: Clumsy lag on a
@@ -252,7 +257,13 @@ own window (capped at 1 s, and only if it holds in a tenth of its calm seconds; 
 (legit-player-lag75-drop3 55, legit-player-lag-340ms 29, legit-player-02 3, legit-lag75-delta002-02 1), all but one
 with the 200 ms benefit-of-the-doubt window (no calm baseline). On a slow line the window now needs:
 
-- the player's **calm jitter known** (10 calm seconds): no fresh view, no verdict before that;
+- while the player's calm jitter is unknown (fewer than 10 calm seconds), **200 ms + 8.5 × (floor - 80 ms)**, at most
+  1 s (`PlayerContext.highFloorUnknownWindowPerFloor`): continuous with the 200 ms of a normal line, so a constant
+  delay just over 80 ms gains nothing. Until 2026-12-20 there was no fresh view and no verdict at all before that, so
+  a cheat on a line above 80 ms (or one that held its answers 81 ms+ to fake one, while fighting from the start) was
+  never judged (review). 2 × and 5 × the floor refused legit hits on Clumsy traces (legit-player-lag-340ms 2,
+  legit-player-lag75-drop3 19 / 1: a retransmission held 871 ms against a 809 ms window, floor 163 ms); 8.5 per ms
+  (905 ms there) refuses none;
 - at least **half the floor** (`PlayerContext.highFloorWindowPerFloor`): TCP resends a lost segment after a round
   trip plus its variance, so legit holds grow with the floor. 0.25 refuses one delta002 hit (Clumsy lag 75, floor
   160 ms, calm jitter 48 ms, held 98 ms); 0.5 refuses none.
@@ -286,6 +297,24 @@ or no BacktrackE window (no floor left). A judged attack keeps its own verdict, 
 more than before except during teleports. The same hit loss as a legit
 downlink frozen over a second (already listed below). `CorpusTest` asserts 0 such hits on legit traces; 0 on all
 project traces too.
+
+**Held answers, mobs, filler attacks (2026-12-20, external review).** An attacker-side review listed ways around the
+window; each was built as a red-team attack (`docs/REDTEAM.md`) and tried against main first:
+
+| Finding | On main | Now |
+|---|---|---|
+| Holding the transaction after a target's spawn (`NOT_ON_CLIENT`) or the `C06` after a teleport (`NO_ATTACKER_STATE`): every hit meanwhile unjudged | real (status counts: 86 / 63 unjudged attacks per run) | `HELD` when even a client answering within the window had answered it: judged on the fresh view (or the branches, with none), refused by hit validation; a teleport that waits less is judged from the reported position (the client answers it before any later attack) |
+| A fresh view over 24 points returned -1: not judged | real (long holds with many queued moves) | coarsened to fit (branches as one ball, one sample per segment, at last one ball) |
+| Mobs had no fresh view | real (Backtrack on a zombie ≥ 500 ms) | same model with the mob's box: 294 ms (20 ms line) |
+| Attacks on a never-spawned id keep every second "fighting", so the calm jitter stays unknown (200 ms window) | real (294 ms at 80 ms) | only attacks on spawned targets count: 60 ms |
+| A floor just over 80 ms with unknown calm jitter had no fresh view | real (≥ 500 ms) | 200 ms + 8.5 × (floor - 80 ms): 302 ms at 80 ms |
+| Ack-only hold (Design 1: only the answers held, view fresh) | real, ping spoofing | unchanged: 0.69 blocks on the longest hit at hold 173 ms; above it BacktrackE. PingSpoofC/D (kernel round trip) and PingSpoofG are the defence |
+| Fighting without any calm second | real | inherent: the 200 ms benefit of the doubt (294 ms with interpolation); a hold kept up 30 s becomes the floor (ping) |
+| `VEHICLE`: withheld unmount answer | real, niche | unchanged (no vehicle model), `STALLED` after 1 s over the floor |
+
+`BacktrackA-D`, `F` and `G` (timing only) now also see attacks on mobs, and none of the lag checks counts an attack on
+an id the server never spawned. Corpus: 0 legit hits refused (238 traces); `SimulatorTest` baseline unchanged;
+`BacktrackWindowSimulationTest`: Backtrack 400 ms on a zombie and with filler attacks refused on most hits, legit 0.
 
 ## FakeLagB
 

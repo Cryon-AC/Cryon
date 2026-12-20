@@ -515,8 +515,20 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         Arrays.fill(heldSecond, Long.MIN_VALUE);
     }
 
+    /**
+     * Mobs are fighting too; an attack on an id the client was never sent (the server ignores it) is not: it would keep
+     * every second "fighting", so the calm baselines were never learnt (review 2026-12-20).
+     */
+    @Override
+    public boolean acceptsMobs() {
+        return true;
+    }
+
     @Override
     public void onAttack(PlayerContext player, AttackResult result) {
+        if (result.status == AttackResult.Status.UNKNOWN_TARGET) {
+            return;
+        }
         if (lastAttack == Long.MIN_VALUE || result.arrivalNanos - lastAttack > FIGHT_GAP_NANOS) {
             fightStart = result.arrivalNanos;
             fightStepped = false;
