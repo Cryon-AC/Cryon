@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.knockbackdelay;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.MovementSimulation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -177,6 +179,50 @@ class KnockbackDelayChecksTest {
             assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_C), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+        }
+    }
+
+    /** A {@link MovementSimulation} duel (a hit every 14-25 ticks, a transaction right before and after each S12). */
+    private static KnockbackDelayChecks duel(long seed, int ticks, Consumer<MovementSimulation> tweak) {
+        PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
+        KnockbackDelayChecks checks = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
+        ctx.addListeners(checks);
+        MovementSimulation sim = new MovementSimulation(seed, ticks, MovementSimulation.Cheat.NONE, ctx);
+        sim.hitMin = 14;
+        sim.hitRange = 12;
+        sim.bracketKnockback = true;
+        tweak.accept(sim);
+        sim.run();
+        return checks;
+    }
+
+    @Test
+    void ticksSlowedAfterTheKnockbackFailKnockbackDelayD() {
+        // {speed, slow ticks, catch-up}: 92 ms stretched (TimerA's headroom, the old red-team hole), 25 ms, 11 ms.
+        double[][] settings = {{0.73D, 5, 1.45D}, {0.8D, 2, 1.3D}, {0.9D, 2, 1.2D}};
+        for (double[] x : settings) {
+            for (long seed = 1; seed <= 5; seed++) {
+                KnockbackDelayChecks checks = duel(seed, 6_000, sim -> {
+                    sim.kbTimerSpeed = x[0];
+                    sim.kbTimerTicks = (int) x[1];
+                    sim.kbTimerCatchUp = x[2];
+                });
+                assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0, "speed " + x[0] + " x " + x[1]
+                        + " seed " + seed + ": " + checks.lateHeld() + " late of " + checks.lateJudged() + ", 10^"
+                        + checks.lowestLateLog() + ", reference " + checks.lateBaseline());
+            }
+        }
+    }
+
+    @Test
+    void legitDuelsDoNotFailKnockbackDelayD() {
+        for (long seed = 1; seed <= 20; seed++) {
+            KnockbackDelayChecks checks = duel(seed, 6_000, sim -> { });
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + checks.lateHeld()
+                    + " late of " + checks.lateJudged() + ", reference " + checks.lateBaseline());
+            assertTrue(checks.lateJudged() > 50, "seed " + seed + ": " + checks.lateJudged() + " judged");
+            assertTrue(checks.lowestLateLog() > -4.0D, "seed " + seed + ": 10^" + checks.lowestLateLog());
         }
     }
 

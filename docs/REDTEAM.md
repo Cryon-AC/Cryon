@@ -51,7 +51,7 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-20 (after FakeLagD, AimL, the AutoClicker red team and the Reach/Backtrack review)
+## Hole map, 2026-12-20 (after FakeLagD, AimL, KnockbackDelayD, the AutoClicker red team and the Reach/Backtrack review)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
@@ -88,7 +88,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
-| Timer around knockback (slow after the hit, caught up after) | **93 ms** of knockback stretched (caught on 5 new seeds) | speed 0.73 for 5 ticks, catch-up 1.45 | TimerA |
+| Timer around knockback (slow after the hit, caught up after) | **7.8 ms** of knockback stretched (caught on 5 new seeds; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.928 for 2 ticks, catch-up 1.29 | KnockbackDelayD |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
@@ -112,8 +112,10 @@ What it means:
   Without PredictionA a sneak tap in the knockback tick hid a ground cut from VelocityA/B/F (sneaking ground ticks were
   never judged); now judged on a proven full floor. A jump-reset module that also jumps at random passed VelocityE at
   any rate: VelocityI catches it from 20 % reset knockbacks. Knockback Delay that holds a second on a few knockbacks
-  passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. What is left is a timer that
-  slows 5 ticks after the hit (93 ms), inside TimerA's balance.
+  passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. A timer that slowed 5 ticks
+  after the hit (93 ms stretched) stayed inside TimerA's balance until KnockbackDelayD (2026-12-20), which compares
+  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 7.8 ms is
+  left (one or two ticks slowed by about 7 %).
 - **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
   share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
   check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
@@ -133,7 +135,10 @@ What it means:
   packets (a Slinky blink by another name); with them ahead, BlinkB proves the blink from 174 ms. A blink that holds
   them too (`blink-slinky`) passes under BlinkD's 500 ms spaced minimum: at that length a full-burst stall is one
   retransmission timeout plus the floor (legit up to 345 ms on normal servers, 517-607 ms on a small test server).
-  Caught when it repeats its length (BlinkD) or is released by the hit (FakeLagD).
+  Caught when it repeats its length (BlinkD) or is released by the hit (FakeLagD). Checked again 2026-12-20: a
+  spaced minimum of 420 ms (gain: 456 → about 420) is within reach of one Windows retransmission (300 ms minimum
+  timeout + the round trip + the server's delayed ACK + up to a tick), and the traces have no legit loss at a low
+  floor to show otherwise, so it stays at 500 until a real packet-loss trace at low ping exists.
 - **Clickers** (2026-12-20, `docs/checks/autoclicker.md` "Red team"): eight clickers built to look human. The best
   (in-client tick draws, humanized delays, combos) pass at 15-16 CPS; AutoClickerA under adaptive strictness, B and H
   stop the next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4

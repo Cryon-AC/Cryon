@@ -229,6 +229,13 @@ public final class CheckConfig {
     public static final CheckSettings KNOCKBACK_DELAY_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
+     * KnockbackDelayD fails a knockback whose ticks came late while that many late ones among the last 100 are less
+     * likely than 10^-margin under the connection's own rate after its other answers; a late one that is not takes
+     * decay off.
+     */
+    public static final CheckSettings KNOCKBACK_DELAY_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
+
+    /**
      * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
      * fails. See {@code docs/checks/knockback-displace.md}.
      */
@@ -580,6 +587,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DELAY_C:
                 return KNOCKBACK_DELAY_C_SETTINGS;
+            case KNOCKBACK_DELAY_D:
+                return KNOCKBACK_DELAY_D_SETTINGS;
             case KNOCKBACK_DISPLACE_A:
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
             case KNOCKBACK_DISPLACE_B:
