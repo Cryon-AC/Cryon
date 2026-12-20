@@ -206,8 +206,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] vY = new double[MAX_VELOCITIES];
     private final double[] vZ = new double[MAX_VELOCITIES];
     private final boolean[] vAdds = new boolean[MAX_VELOCITIES];
+    /** Push order of each velocity ({@link #velocitiesPushed} at its push), to void those a setback replaced. */
+    private final long[] vSerial = new long[MAX_VELOCITIES];
     private int vHead;
     private int vSize;
+    private long velocitiesPushed;
 
     // ---- main thread ------------------------------------------------------------------------------------------------
     private final MovementPredictor predictor = new MovementPredictor();
@@ -222,7 +225,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] pY = new double[MAX_VELOCITIES];
     private final double[] pZ = new double[MAX_VELOCITIES];
     private final boolean[] pAdds = new boolean[MAX_VELOCITIES];
+    private final long[] pSerial = new long[MAX_VELOCITIES];
     private int pSize;
+    /**
+     * Velocities pushed before this serial were folded into the S12 sent after the setback in flight
+     * ({@link #takeSetbackTarget}): void once the client answered that setback (its S08 zeroed them). -1 none.
+     */
+    private long sbVoidBefore = -1;
     private volatile UUID uuid;
     private volatile String name;
     private volatile long pingNanos;
@@ -305,6 +314,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             vY[i] = y;
             vZ[i] = z;
             vAdds[i] = adds;
+            vSerial[i] = velocitiesPushed++;
             vSize++;
         }
     }
@@ -1298,6 +1308,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 System.arraycopy(pY, 1, pY, 0, pSize - 1);
                 System.arraycopy(pZ, 1, pZ, 0, pSize - 1);
                 System.arraycopy(pAdds, 1, pAdds, 0, pSize - 1);
+                System.arraycopy(pSerial, 1, pSerial, 0, pSize - 1);
                 pSize--;
                 velOptional = Math.max(0, velOptional - 1);
             }
@@ -1306,9 +1317,29 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             pY[pSize] = vY[vHead];
             pZ[pSize] = vZ[vHead];
             pAdds[pSize] = vAdds[vHead];
+            pSerial[pSize] = vSerial[vHead];
             pSize++;
             vHead = (vHead + 1) % MAX_VELOCITIES;
             vSize--;
+        }
+        if (answer && sbVoidBefore >= 0) {
+            // The S08 of the answered setback zeroed every velocity written before it; the S12 after it carries them.
+            int keep = 0;
+            for (int k = 0; k < pSize; k++) {
+                if (pSerial[k] >= sbVoidBefore) {
+                    pSeq[keep] = pSeq[k];
+                    pX[keep] = pX[k];
+                    pY[keep] = pY[k];
+                    pZ[keep] = pZ[k];
+                    pAdds[keep] = pAdds[k];
+                    pSerial[keep] = pSerial[k];
+                    keep++;
+                }
+            }
+            // Written in order, so the voided ones were the oldest: the optional prefix shrinks by as many.
+            velOptional = Math.max(0, velOptional - (pSize - keep));
+            pSize = keep;
+            sbVoidBefore = -1;
         }
         offerVelocities(t, acked);
     }
@@ -1609,6 +1640,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         System.arraycopy(pY, n, pY, 0, pSize - n);
         System.arraycopy(pZ, n, pZ, 0, pSize - n);
         System.arraycopy(pAdds, n, pAdds, 0, pSize - n);
+        System.arraycopy(pSerial, n, pSerial, 0, pSize - n);
         pSize -= n;
     }
 
@@ -1753,9 +1785,43 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         out[0] = sbX;
         out[1] = sbY;
         out[2] = sbZ;
-        out[3] = Math.abs(sbMX) < MOTION_FLOOR ? 0.0D : sbMX;
-        out[4] = Math.abs(sbMY) < MOTION_FLOOR ? 0.0D : sbMY;
-        out[5] = Math.abs(sbMZ) < MOTION_FLOOR ? 0.0D : sbMZ;
+        double mx = sbMX;
+        double my = sbMY;
+        double mz = sbMZ;
+        // Velocities the prediction has not seen the client take (still pending, or written after the last drained
+        // tick) reach the client before the S08, which then zeroes them: sent again after it, in order (S12 sets the
+        // motion, S27 adds to it), so a setback never cancels knockback. Otherwise a chain of setbacks (each the next
+        // one's cause, as an anti-knockback client ignores the S12 after each) wiped every knockback written while one
+        // was in flight (#78). Legit clients are never set back, so they never get a velocity twice.
+        for (int k = 0; k < pSize; k++) {
+            if (pAdds[k]) {
+                mx += pX[k];
+                my += pY[k];
+                mz += pZ[k];
+            } else {
+                mx = pX[k];
+                my = pY[k];
+                mz = pZ[k];
+            }
+        }
+        synchronized (lock) {
+            sbVoidBefore = velocitiesPushed;
+            for (int k = 0; k < vSize; k++) {
+                int i = (vHead + k) % MAX_VELOCITIES;
+                if (vAdds[i]) {
+                    mx += vX[i];
+                    my += vY[i];
+                    mz += vZ[i];
+                } else {
+                    mx = vX[i];
+                    my = vY[i];
+                    mz = vZ[i];
+                }
+            }
+        }
+        out[3] = Math.abs(mx) < MOTION_FLOOR ? 0.0D : mx;
+        out[4] = Math.abs(my) < MOTION_FLOOR ? 0.0D : my;
+        out[5] = Math.abs(mz) < MOTION_FLOOR ? 0.0D : mz;
         return true;
     }
 

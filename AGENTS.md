@@ -110,12 +110,14 @@ This repository is public.
 - Each contributor commits with its own GitHub account's noreply address (`<id>+<login>@users.noreply.github.com`).
   Work done through the owner's account uses `Rajo <345382724+RajoZOst@users.noreply.github.com>`. Noreply addresses
   are the only e-mail addresses allowed anywhere in the repository or on GitHub; never a personal e-mail.
+  GitHub's squash merge writes the PR author's account e-mail, not the noreply address of the commits, so a PR
+  from another account is merged with rebase (or squashed locally with the noreply author).
 - Never commit or post: real names, e-mail addresses, player or tester names, IPs, tokens, webhooks, keys, server
   addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers. If your tooling adds a
   "Requested by ... project thread" line or another chat link to PR bodies by default, remove it in this repository.
 - Traces in the repository use pseudonymized player names. Raw traces live only in the private data repository.
 - Open holes (a cheat/setting that is still undetected, and how): details go only to the private data repository
-  (`rajozost/anticheat-189-data`) or a private GitHub security advisory ([SECURITY.md](SECURITY.md)); its private
+  (`Cryon-AC/Cryon-data`) or a private GitHub security advisory ([SECURITY.md](SECURITY.md)); its private
   fork is the place to build the fix. Public issues name only the check and the needed fix ("ScaffoldA/B: hit point
   not checked against the face; needs ScaffoldH"), never a recipe.
 - Branches and PRs in this repository are public as soon as they are pushed. So the bypass test is pushed only

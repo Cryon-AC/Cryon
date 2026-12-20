@@ -3,9 +3,12 @@
 A **trace** is a recording of everything one player sends and receives. Claude can replay it and see exactly what the
 check would have done. You do not need to know Java or GitHub.
 
+Testers with the permission `cryon.report` can also send the last minutes of their own trace themselves with
+`/cryon report [reason]` ([REPORT.md](REPORT.md)).
+
 ## 1. Get the newest plugin file
 
-1. Go to <https://github.com/RajoZOst/anticheat-189/actions>.
+1. Go to <https://github.com/Cryon-AC/Cryon/actions>.
 2. Click the top build with a **green tick**. If Claude has given you a specific branch, pick it in the "Branch" list
    on the left first.
 3. Scroll down to **Artifacts**. Each build has its own number, e.g. **AntiCheat189-build42-1a2b3c4** (42 = the build
