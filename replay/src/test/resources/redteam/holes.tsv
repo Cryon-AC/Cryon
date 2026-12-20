@@ -47,13 +47,13 @@ pingspoof	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 16
 pingspoof-keepalive	44.000000	ms	holdMs 44	5/5	48: PingSpoofA 1
 pingspoof-transaction	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 14
 clicker-lognormal	14.383198	CPS i snit	cps 14.383, spread 1.528, sigma 0.878	4/5	14.4: AutoClickerA 1 AutoClickerH 4
-clicker-fixed	12.294576	CPS	cps 12.295, jitterMs 10.77	5/5	12.4: AutoClickerE 2
+clicker-fixed	12.294576	CPS	cps 12.295, jitterMs 10.77	4/5	12.4: AutoClickerE 2
 clicker-bounded	7.242075	CPS i snit	minDelayMs 62.979, rangeMs 150.206	4/5	7.244: AutoClickerH 1
 clicker-humanized	15.167390	CPS i snit	cps 15.167, sigma 0.483, hesitation 0.087	3/5	15.2: AutoClickerA 2
 clicker-playback	12.512703	CPS i snit	speed 1.172	3/5	12.6: AutoClickerH 1
 clicker-butterfly	13.887693	CPS i snit	cps 13.888, pairMs 16.183, sigma 0.397	4/5	14.1: AutoClickerH 1
 clicker-drag	12.571396	CPS i snit i kamp	dragCps 56.598, dragMs 233, gapMs 816	4/5	12.6: AutoClickerA 1
-clicker-burst	16.000000	CPS i rykkene	cps 16, spread 0.125, onMs 2125, offMs 6000	2/5	16.1: AutoClickerB 4
+clicker-burst	12.500000	CPS i rykkene	cps 12.5, spread 0.1, onMs 2250, offMs 6000	3/5	12.5: AutoClickerE 13
 clicker-ticks	15.558320	CPS i snit	p0 0.056, p2 0.118, pTail 0.073	4/5	15.6: AutoClickerA 1
 clicker-ticks-capped	15.512855	CPS i snit	p0 0.494, p2 0.172, pTail 0.171, tailMean 2.034	1/5	15.5: AutoClickerH 3
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 AimM 3 HitboxA 45 HitboxC 366

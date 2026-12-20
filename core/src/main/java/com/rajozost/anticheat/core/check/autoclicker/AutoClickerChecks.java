@@ -44,8 +44,12 @@ import java.util.function.Supplier;
  * shape statistics other anticheats use (deviation, kurtosis, skewness) all reduce to one question at 1.8.9's
  * resolution: does every gap lie on the two whole ticks around the mean? At {@link #TIGHT_MIN_CPS}+ clicks per second
  * a hand always adds a double click (0) or a long gap (3+ ticks) within 100 intervals; a clicker that randomises a
- * few milliseconds around its delay never does. {@link #TIGHT_RUN} tight judgements in a row (140 intervals) fail; after
- * a pause of {@link #PAUSE_RESET_TICKS}+ ticks only intervals after it are judged.
+ * few milliseconds around its delay never does. {@link #TIGHT_RUN} tight judgements in a row (140 intervals) fail. The
+ * window and run outlast pauses (up to {@link #SERIES_EXPIRY_TICKS}) while the window's mean gap is 1 tick or more
+ * (20 clicks/s or less), so a clicker used in combos shorter than 140 intervals is judged; a pause of
+ * {@link #PAUSE_RESET_TICKS}+ ticks only restarts the judgement step, so every judgement of the clicking after it falls
+ * where it did when the pause still started E over. Faster windows (band 0-1: drag and butterfly) still start over
+ * after such a pause, as before: only their own series is judged.
  *
  * <p>AutoClickerF is AutoClickerE over the player's whole history: every E window at {@link #TIGHT_MIN_CPS}+ clicks/s
  * counts, and one with at most {@link #NEAR_TIGHT_OUTLIERS} outliers is near-tight. Clickers that add a rare long gap
@@ -105,8 +109,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final int EVEN_INTERVALS = 100;
     static final int EVEN_STEP = 10;
     /**
-     * After a pause this long (ticks) AutoClickerE judges only intervals after it (its run starts over) and
-     * AutoClickerD waits for {@link #EVEN_STEP} new ones. AutoClickerG and AutoClickerH keep their windows and runs:
+     * After a pause this long (ticks) AutoClickerD waits for {@link #EVEN_STEP} new intervals and AutoClickerE
+     * restarts its judgement step (window and run are kept at 20 clicks/s or less). AutoClickerE, G and H keep their windows and runs:
      * a clicker switched on for combos of a few seconds with breaks between them is judged as one stream.
      */
     static final int PAUSE_RESET_TICKS = 60;
@@ -239,8 +243,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int maxShelfRun;
     private int lastShelfTick;
     private long tightIntervals;
-    /** AutoClickerE: intervals since the last pause of {@link #PAUSE_RESET_TICKS}+ (its window is judged at 100). */
+    /** AutoClickerE: intervals since the last pause of {@link #PAUSE_RESET_TICKS}+ (it is judged every 10 of them). */
     private long tightSincePause;
+    /**
+     * AutoClickerE: false after a pause that ended a window faster than 20 clicks/s (band 0-1, drag or butterfly);
+     * then only the intervals after the pause are judged, as before issue #37.
+     */
+    private boolean tightAcrossPause = true;
     private int tightRun;
     private int maxTightRun;
 
@@ -293,8 +302,12 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                     clearSeries();
                 } else if (pause >= PAUSE_RESET_TICKS) {
                     evenSincePause = 0;
+                    // E keeps window and run at 20 clicks/s or less; only its step starts over (PAUSE_RESET_TICKS).
                     tightSincePause = 0;
-                    tightRun = 0;
+                    tightAcrossPause = tightSum >= Math.min(tightIntervals, EVEN_INTERVALS);
+                    if (!tightAcrossPause) {
+                        tightRun = 0;
+                    }
                 }
                 rhythm(player, -1);
             }
@@ -427,6 +440,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private void clearTight() {
         tightIntervals = 0;
         tightSincePause = 0;
+        tightAcrossPause = true;
         Arrays.fill(tightWindow, (byte) 0);
         Arrays.fill(tightHistogram, 0);
         tightSum = 0;
@@ -467,7 +481,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (tightIntervals >= EVEN_INTERVALS && tightIntervals % EVEN_STEP == 0) {
             steady(player);
         }
-        if (tightSincePause >= EVEN_INTERVALS && tightSincePause % EVEN_STEP == 0) {
+        if (tightIntervals >= EVEN_INTERVALS && tightSincePause % EVEN_STEP == 0
+                && (tightAcrossPause || tightSincePause >= EVEN_INTERVALS)) {
             tight(player);
         }
         if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0 || evenSincePause < EVEN_STEP) {
