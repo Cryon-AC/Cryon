@@ -33,12 +33,24 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private VelocityProbe velocityProbe;
     private MarginService margins;
     private TelemetryService telemetry;
+    /** True when onEnable refused this server version: nothing was started. */
+    private boolean refused;
     private UploadService upload;
     private GuardCloneService guardClones;
 
     @Override
     public void onEnable() {
         getLogger().info("Build: " + getDescription().getVersion());
+        String server = getServer().getBukkitVersion();
+        if (server == null || !server.startsWith("1.8")) {
+            // The checks model 1.8.9 physics and protocol 47: on another server version they would judge everyone wrong.
+            getLogger().severe("This plugin runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is " + server
+                    + ". Disabled.");
+            refused = true;
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        warnUnknownVersions();
         checks.load();
         checks.history().start();
         checks.startServices();
@@ -118,11 +130,35 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setTabCompleter(diagnostics);
         }
         mainTick.start();
-        getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraI, KillAuraJ, KillAuraM, KillAuraN, KillAuraK (" + (checks.config().get(CheckType.KILLAURA_K).enabled ? "on" : "off") + "), KillAuraL (" + (checks.config().get(CheckType.KILLAURA_L).enabled ? "on" : "off") + "), AimA, AimB, AimC, AimD, AimE, AimF, AimG, AimH, AimI, AimJ, AimK, AimL, AimM, WallA, WallB, WallC, TimerA, "
-                + "TimerB, TimerC, BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, LagScoreA, CombatScoreA, ShiftA, PingSpoofC, PingSpoofE, PingSpoofF, VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityG, VelocityH, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsQ, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, HorseJumpA, AutoRespawnA, CrasherA, CrasherB, CrasherC, CrasherD, WTapA, WTapB, BlockHitA, HitSelectA, HitSelectB, AutoFishA, AutoFishB (" + (checks.config().get(CheckType.AUTOFISH_B).enabled ? "on" : "off") + "), ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, NukerA, ChestStealerA, ChestStealerB, AutoPotA, AutoPotB, RefillA, RefillB, FastEatA, FastBowA, FastBowB, RegenA, TowerA, PacketOrderA, PacketOrderB, AutoBlockA, AutoBlockB, AutoToolA, FastLadderA. "
+        StringBuilder active = new StringBuilder();
+        StringBuilder off = new StringBuilder();
+        for (CheckType type : CheckType.values()) {
+            StringBuilder to = checks.config().get(type).enabled ? active : off;
+            to.append(to.length() == 0 ? "" : ", ").append(type.id());
+        }
+        getLogger().info("Checks active: " + active + ". Off: " + (off.length() == 0 ? "none" : off.toString()) + ". "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+    }
+
+    /**
+     * Behind BungeeCord or Velocity with ViaVersion on the proxy, every client reaches this server as protocol 47:
+     * 1.9+ and 1.7 clients then get the full 1.8.9 rules. Via must run on this server so versions can be told apart.
+     */
+    private void warnUnknownVersions() {
+        boolean proxied;
+        try {
+            proxied = getServer().spigot().getConfig().getBoolean("settings.bungeecord", false);
+        } catch (RuntimeException | LinkageError e) {
+            proxied = false;
+        }
+        if (proxied && getServer().getPluginManager().getPlugin("ViaVersion") == null) {
+            getLogger().warning("bungeecord: true in spigot.yml and no ViaVersion on this server. If ViaVersion or"
+                    + " ViaRewind runs on the proxy, 1.9+ and 1.7 clients look like 1.8.9 here and get every 1.8.9"
+                    + " check (setbacks, Timer, BadPackets). Install ViaVersion (and ViaRewind) on this server instead"
+                    + " (docs/NETWORK.md).");
+        }
     }
 
     /** {@code drain-threads} in config.yml: {@code auto}, or a number of workers (0: main thread only), at most 16. */
@@ -141,6 +177,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (refused) {
+            return;
+        }
         if (guardClones != null) {
             guardClones.stop();
         }

@@ -78,6 +78,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
 | Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
 | Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
+| Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails; with every other position left out 3-32 %, none holding on new seeds, `docs/checks/prediction.md`) | | PredictionA |
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **302 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
 | Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **60 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackD / BacktrackG |
 | Backtrack, 100 ms line | **60 ms** | | BacktrackD |

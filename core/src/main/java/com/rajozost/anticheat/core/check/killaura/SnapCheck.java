@@ -14,7 +14,7 @@ import java.util.function.Consumer;
  * KillAuraF: a snap onto a player. In one tick the yaw turns by at least {@value #MIN_TURN} degrees and ends within
  * {@value #LANDING} degrees of the horizontal direction to a player's centre, the camera stays on it (each next tick
  * turns by at most {@value #SETTLE} degree, or lands within {@value #LANDING} degrees of the same player's centre
- * again), and the player attacks in the snap tick or one of the next {@value #MAX_WAIT} it stays on. An aura that
+ * again), and the player attacks that player in the snap tick or one of the next {@value #MAX_WAIT} it stays on. An aura that
  * rotates computes its yaw with {@code atan2} towards the target's position and sends it in one tick, and keeps doing
  * so while it tracks; a mouse flick of 15+ degrees is spread over several ticks (it speeds up and slows down) and ends
  * degrees off the centre.
@@ -68,7 +68,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
 
     private long judged;
 
-    void onTick(PlayerContext player, CheckConfig cfg, boolean attacked, boolean unknown, boolean forced,
+    /** {@code targets[0..attacks)}: the entity ids attacked in this tick. */
+    void onTick(PlayerContext player, CheckConfig cfg, int[] targets, int attacks, boolean unknown, boolean forced,
                 ViolationSink sink) {
         boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown && !forced
                 && !player.selfPossiblyRiding();
@@ -89,7 +90,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             double settle = Math.sqrt(dYaw * dYaw + dPitch * dPitch);
             boolean landed = s.enabled && pendingError <= LANDING - s.margin;
             boolean onIt = landed && (settle <= SETTLE || lands(player, yaw, x, z, LANDING - s.margin));
-            pendingAttack |= attacked;
+            pendingAttack |= attacked(targets, attacks, pendingTarget);
             if (onIt && !pendingAttack && pendingTicks < MAX_WAIT) {
                 // Still on the player, no attack yet: wait for it.
                 remember(true, yaw, pitch, x, z);
@@ -121,7 +122,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             if (bestTarget >= 0) {
                 pending = true;
                 pendingTicks = 0;
-                pendingAttack = attacked;
+                pendingAttack = attacked(targets, attacks, bestTarget);
                 pendingTurn = dYaw;
                 pendingError = bestError;
                 pendingTarget = bestTarget;
@@ -129,6 +130,15 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             }
         }
         remember(true, yaw, pitch, x, z);
+    }
+
+    private static boolean attacked(int[] targets, int attacks, int id) {
+        for (int i = 0; i < attacks; i++) {
+            if (targets[i] == id) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True if {@code yaw} lands within {@code window} degrees of the pending target's centre again. */
