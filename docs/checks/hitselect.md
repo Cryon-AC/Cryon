@@ -12,6 +12,14 @@ the player is 10+ client ticks old. It only counts while the target is certainly
 the eye in ticks 1-9, so a clicker would have had something to hit. The first click or hit decides it: *early* before
 tick 10, *on time* in tick 10-12, otherwise late.
 
+**Fake early clicks (2026-12-20, review).** A module could keep its samples clean with an early click the server never
+counts: a `C02` on an id the client was never sent, or a swing without `C02` while looking at the target. Now only
+attacks on known entities (a tracked player or mob) count, and a swing without `C02` in ticks 1-9 counts as early only
+if the tick's mouse-over may have missed the target: the swing is skipped when every look the tick may have used
+(previous, current, the tick's own rotation), from every eye height and lag branch, hits the target's box shrunk by its
+branch radius within 3 blocks. `HitSelectChecksTest` `fakeClicksIntoTheSpanDoNotHideTheModule`,
+`aSwingThatMayMissIsAnEarlyClick`.
+
 **Verdict.** When the latest 20 samples have not one early and at least `margin` (18) on time, every 5th sample fails
 (weight 1, threshold 2.5, decay 0.5 per sample that does not hold): confirmed after about 30 landed hits in a row (~15 s
 of combat). Ticks are counted from flying packets, so ping and jitter do not move them.

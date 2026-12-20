@@ -316,6 +316,10 @@ window; each was built as a red-team attack (`docs/REDTEAM.md`) and tried agains
 an id the server never spawned. Corpus: 0 legit hits refused (238 traces); `SimulatorTest` baseline unchanged;
 `BacktrackWindowSimulationTest`: Backtrack 400 ms on a zombie and with filler attacks refused on most hits, legit 0.
 
+**Eye (2026-12-20, review).** The fresh ray and point distances measured from the last flying packet's position
+(`self.x/y/z`) while the rest of the hit uses the client's `lastReportedPos` (`SelfState.baseX/Y/Z`: a teleport answer
+does not move it). After a small setback the two differ; both now use the base.
+
 ## FakeLagB
 
 Drip LagRange holds the client's own packets for its Delay and flushes them, again and again, whenever a player is
@@ -1056,8 +1060,10 @@ fighting. One fight proves nothing (a route can change), but the same step in fi
 combat between them, is the cheat switching on and off.
 
 **Rule.** Answers are bucketed by the second their transaction was sent: fighting (sent within 1 s after an own hit)
-or calm (more than 3 s after, or before the first hit); a second with a client tick gap over 150 ms is dropped, and
-nothing is counted while the 30 s floor is above 80 ms. A fight starts at a hit after 3 s without one and ends 5 s after
+or calm (more than 3 s after, or before the first hit); a client tick gap over 150 ms drops the answers it may have
+delayed (those to transactions sent before the gap ended and answered after it began, 2026-12-20 review: before, one
+gap dropped its whole second, so a client that froze one tick a second hid the Backtrack), and nothing is counted while
+the 30 s floor is above 80 ms. `aFreezeEverySecondDoesNotHideTheBacktrack`, `legitFreezesNeverFail`. A fight starts at a hit after 3 s without one and ends 5 s after
 the last hit. Its step is the median of its seconds' minima (at least 3) minus the median of the last 20 calm seconds
 (at least 10, none older than 180 s). A fight with a step of 10 ms (+ `margin`) or more counts; the check fails when 3
 such fights fall within 5 min and they are at least half of the fights judged there. Buffer threshold 2.5, weighted

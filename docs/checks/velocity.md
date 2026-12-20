@@ -389,6 +389,14 @@ too), and what passes now:
 | Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
 | Timer slow after the hit | 97 ms stretched | 93 ms | TimerA |
 
+## Own attacks in the knockback tick (2026-12-20, review)
+
+An own attack slows the client by 0.6 (sprinting) only when `attackEntityFrom` on its side returns true: for an
+`EntityOtherPlayerMP`, not for a mob (false on the client) and not for an id it never spawned. Every `C02` used to
+count (up to 4), so a swing and `C02` on an unknown id four times in the tick excused keeping 13 % of the horizontal
+knockback (0.6^4). Now only attacks on tracked players count (boats and minecarts would count on the client but are
+not tracked: no cut is allowed for them). `attacksOnUnknownIdsExcuseNoCut`.
+
 ## Many attackers (FFA, teams, 2026-11-30)
 
 Several `S12` in one tick (attackers, rods, arrows) are kept in order; the client applies all of them in one frame and

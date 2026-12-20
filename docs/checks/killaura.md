@@ -61,8 +61,13 @@ at either end are skipped too (`KillAuraPacketTest`).
 client attacks at most one entity per tick, however fast it clicks and however low its frame rate. Two different
 players attacked between the same two flying packets fail if
 
-- both attacks could be evaluated (target known, attacker state known), and
+- both targets are known to the client (a player it has spawned, or a tracked mob it has spawned), and
 - they arrived in the same frame (same acknowledged transaction and teleport-answer counts).
+
+Until 2026-12-20 (review) both attacks also had to be evaluated (attacker state known, view not degraded): a target
+the reconstruction lost updates of, or one attacked from a vehicle, made the tick unjudged. The client still picks one
+entity per tick there, so only the target's existence on the client counts now. A mob and a player in one tick fail
+too; an id the client was never sent (the server ignores it) is not a second target.
 
 A tick in which the client may have applied a server teleport or respawn is not judged (it may hold two ticks'
 attacks). The design's extra condition (§5.C, "only if both targets cannot be on one ray") was dropped in review: a ray
@@ -122,7 +127,10 @@ among 2-4-step ones (0.95 of 32 leaves one out) locked the estimate onto twice t
 rotation ambiguous for KillAuraD. A stray fraction that is not itself a sample (a zoom) still leaves the larger step.
 
 **Calm and combat.** Each tick's rotation is classified once the attacks of the following 20 ticks are known: combat if
-an attack lies within 2 ticks, calm if none lies within 20. A rotation is on (whole steps on every usable axis), off,
+an attack lies within 2 ticks, calm if none lies within 20. Only attacks on an entity the client knows (a tracked
+player or mob) count (2026-12-20, review): a swing and a `C02` on an unknown id every 20 ticks made every tick combat,
+so the sensitivity was never learnt and KillAuraD, AimG, AimK and AimL never judged (`OneFrameTest`
+`attacksOnUnknownIdsDoNotHideTheSensitivity`). The server ignores such attacks. A rotation is on (whole steps on every usable axis), off,
 or ambiguous (a whole number of half or third steps, which a wrong estimate would also produce; never off). An off calm
 rotation means the camera is not driven by the mouse alone right now (cinematic camera, OptiFine zoom, a sensitivity
 change, or an aura aiming before it attacks): the check disarms until 10 on-rotations were seen again.
@@ -208,7 +216,7 @@ or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
 
 **Rule.** The rotation of one tick jumps 20+ degrees onto the attacked player, an attack comes in that tick (pre aura:
 `C02` before the tick's flying packet) or the next (post aura: after it), and the rotation comes back within `margin`
-(2) degrees of where the camera was: the next tick, or after up to 2 more ticks held within 1 degree of the jumped
+(5) degrees of where the camera was: the next tick, or after up to 2 more ticks held within 1 degree of the jumped
 rotation. Where the camera was is the rotation before the jump, or, if the camera turned at most 10 degrees (each axis)
 in the tick before the jump and the jump left that path by 20+ degrees, the point that turn carried on would reach (the
 return then also 20+ degrees from the jumped rotation). The target is the first player of the tick's attacks that the
@@ -233,8 +241,12 @@ The path of a fast turn is not followed: a hand sweeping 48 and then 97 degrees 
 1.7 degrees from the sweep's extrapolation (`killaura-aimassist-lag75`, twice). With the 10-degree limit and the 20-degree
 return the closest legit return on all corpus, archive and project traces is again 11.6 degrees, 0 failures.
 
+**Margin 5 (2026-12-20, review).** At 2 an aura that returned 3 degrees off the camera passed; the closest legit
+return is 11.6 degrees, so 5 keeps more than half of that gap (`SilentAimTest` `returnWithinFiveDegreesFails`). The old
+standard 2 is in `RETIRED_DEFAULTS`.
+
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
-keeps the rotation on the target (KillAuraF/D), turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
+keeps the rotation on the target (KillAuraF/D), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
 onto the target is measured in yaw: a camera at the floor with the yaw already within 10 degrees of the target).
 
 ## AimAssist: what the traces show (2026-11-18)
