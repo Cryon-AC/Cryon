@@ -175,9 +175,24 @@ final class AttackQueue {
                 slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
     }
 
+    /** The client's release ({@link AttackGeometry#setVersion}). */
+    void setVersion(int protocol) {
+        geometry.setVersion(protocol);
+    }
+
+    /**
+     * The attacker's pose facts for the geometry: it may sprint (so swim) when sprinting, unknown, or stopped since
+     * the last tick began (the pose follows a tick later), and it may fly with the abilities.
+     */
+    private void pose() {
+        geometry.setPose(self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1),
+                owner.possiblyMayFly());
+    }
+
     /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
     void resolve(float curYaw, float curPitch) {
         boolean legacy = owner.legacyClient();
+        pose();
         // The last target evaluated in this tick and its status: the attacker, the rotations and the target's branches
         // do not change within the loop, and listeners change no field but the status, so a repeat keeps r's geometry.
         TrackedPlayer evaluated = null;
@@ -350,9 +365,10 @@ final class AttackQueue {
             } else if (owner.cameraAwayThisTick()) {
                 r.status = AttackResult.Status.CAMERA;
             } else {
-                r.attackerPositionApproximate = !self.positionExact();
+                pose();
+                r.attackerPositionApproximate = !geometry.exact(self.positionExact());
                 r.targetCandidates = target.branchCount();
-                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z);
+                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, geometry.border());
                 r.rayResidual = geometry.hitPointRayResidual(self.baseX(), self.baseY(), self.baseZ(),
                         self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(),
                         curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, x, y, z);
@@ -386,6 +402,7 @@ final class AttackQueue {
         }
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        pose();
         if (target.degraded()) {
             return geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
                     - limit;
@@ -404,11 +421,13 @@ final class AttackQueue {
         TrackedPlayer target = entities.get(entityId);
         boolean legacy = owner.legacyClient();
         if (target == null || target.degraded() || !target.spawnedOnClient(latency.ackedSequence())
-                || !self.hasPosition() || !self.hasLook() || !self.positionExact() || owner.pendingTeleports() > 0
+                || !self.hasPosition() || !self.hasLook() || !geometry.exact(self.positionExact())
+                || owner.pendingTeleports() > 0
                 || owner.teleportedAfterPick(owner.teleportAnswers()) || owner.anyRiding(entityId)
                 || owner.cameraAwayThisTick() || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return false;
         }
+        pose();
         return geometry.certainlyPicked(self.baseX(), self.baseY(), self.baseZ(), self.sneaking(),
                 self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
                 self.tickPitch(), target, AttackResult.SURVIVAL_REACH);
@@ -433,6 +452,7 @@ final class AttackQueue {
         }
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        pose();
         double distance = at
                 ? geometry.minHitPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target,
                 x, y, z)

@@ -117,4 +117,57 @@ class LookVectorTest {
         double dot = Math.min(1.0, (a.x * b.x + a.y * b.y + a.z * b.z) / (a.length() * b.length()));
         return Math.acos(dot);
     }
+
+    /**
+     * 1.13+ build the look without the half turn and with the pitch not negated, so the table is read at other indices:
+     * the same direction to within the table's step, but not the same doubles. 1.21.11+ index it in double.
+     */
+    @Test
+    void modernFormulasAgreeInDirectionButNotInBits() {
+        Random random = new Random(11);
+        Vec3 legacy = new Vec3();
+        Vec3 modern = new Vec3();
+        Vec3 doubled = new Vec3();
+        Vec3 exact = new Vec3();
+        int formulaDiffers = 0;
+        int indexDiffers = 0;
+        for (int i = 0; i < 20_000; i++) {
+            float yaw = random.nextFloat() * 720F - 360F;
+            float pitch = random.nextFloat() * 180F - 90F;
+            LookVector.variant(LookVector.FORMULA_LEGACY, 0, yaw, pitch, legacy);
+            LookVector.variant(LookVector.FORMULA_MODERN, 0, yaw, pitch, modern);
+            LookVector.variant(LookVector.FORMULA_DOUBLE_INDEX, 0, yaw, pitch, doubled);
+            LookVector.exact(yaw, pitch, exact);
+            assertTrue(angle(modern, exact) < 3.0e-4, yaw + " " + pitch);
+            assertTrue(angle(doubled, exact) < 3.0e-4, yaw + " " + pitch);
+            if (legacy.x != modern.x || legacy.y != modern.y || legacy.z != modern.z) {
+                formulaDiffers++;
+            }
+            if (doubled.x != modern.x || doubled.y != modern.y || doubled.z != modern.z) {
+                indexDiffers++;
+            }
+        }
+        assertTrue(formulaDiffers > 1000, "legacy and modern formula differ: " + formulaDiffers);
+        assertTrue(indexDiffers > 0, "float and double table index differ: " + indexDiffers);
+    }
+
+    /** The 1.13+ formula by hand: x = sin(-yaw) cos(pitch), y = -sin(pitch), z = cos(-yaw) cos(pitch). */
+    @Test
+    void modernFormulaIsCalculateViewVector() {
+        Vec3 v = new Vec3();
+        float yaw = 37.25F;
+        float pitch = -12.5F;
+        float x = pitch * 0.017453292F;
+        float y = -yaw * 0.017453292F;
+        LookVector.variant(LookVector.FORMULA_MODERN, 0, yaw, pitch, v);
+        assertEquals((double) (VanillaMath.sin(y) * VanillaMath.cos(x)), v.x);
+        assertEquals((double) -VanillaMath.sin(x), v.y);
+        assertEquals((double) (VanillaMath.cos(y) * VanillaMath.cos(x)), v.z);
+        LookVector.variant(LookVector.FORMULA_MODERN, 0, 0F, 0F, v);
+        assertEquals(1.0, v.z, 1e-4);
+        LookVector.variant(LookVector.FORMULA_MODERN, 0, 90F, 0F, v);
+        assertEquals(-1.0, v.x, 1e-4);
+        LookVector.variant(LookVector.FORMULA_MODERN, 0, 0F, 90F, v);
+        assertEquals(-1.0, v.y, 1e-4);
+    }
 }

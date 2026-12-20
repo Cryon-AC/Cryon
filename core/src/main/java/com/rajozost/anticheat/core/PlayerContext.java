@@ -1110,6 +1110,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
+        attacks.setVersion(protocol);
     }
 
     /** The protocol the client joined with (47 = 1.8.x, 4/5 = 1.7 through ViaRewind). */

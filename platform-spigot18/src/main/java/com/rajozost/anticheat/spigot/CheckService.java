@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.SteadyTickGate;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
@@ -1311,15 +1312,20 @@ public final class CheckService implements ViolationSink {
         // Every client: Via translates 1.9+ packets to 1.8 ones before they reach the bridge, and floods are floods.
         session.register(new CrasherChecks(cfg, sink));
         if (!session.fullChecks()) {
-            // 1.9+ clients (ViaVersion) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
-            // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
-            // the model (swing order, tick cadence, clicks, HitboxC's aim interpretations) is 1.8-specific.
+            // 1.9+ clients (ViaVersion) get Reach/Hitbox with their release's geometry (AttackGeometry.setVersion:
+            // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks, so the gate drops attacks after a
+            // tick without flying; 1.21.2+ end every tick with one (Via turns CLIENT_TICK_END into one), as 1.8 does.
+            // The rest of the model (swing order, clicks, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
-            SteadyTickGate gate = new SteadyTickGate(checks);
-            session.context().addAttackListener(gate);
-            session.context().addTickListener(gate);
+            if (Protocols.skipsTicks(session.protocol())) {
+                SteadyTickGate gate = new SteadyTickGate(checks);
+                session.context().addAttackListener(gate);
+                session.context().addTickListener(gate);
+            } else {
+                session.context().addAttackListener(checks);
+            }
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
