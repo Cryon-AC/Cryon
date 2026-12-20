@@ -35,8 +35,12 @@ final class ClientBlockChanges {
     private ClientBlockChanges() {
     }
 
-    /** A {@code C08}: {@code face} 0-5 for a block click, {@link ConnectionEvents#PLACE_FACE_USE_ITEM} in the air. */
-    static void placed(Session session, Object bukkitPlayer, int x, int y, int z, int face, int packetItem, long now) {
+    /**
+     * A {@code C08}: {@code face} 0-5 for a block click, {@link ConnectionEvents#PLACE_FACE_USE_ITEM} in the air;
+     * {@code cursor} the cursor bytes {@code cx << 16 | cy << 8 | cz}.
+     */
+    static void placed(Session session, Object bukkitPlayer, int x, int y, int z, int face, int cursor,
+            int packetItem, long now) {
         BlockSync sync = session.blockSync();
         long sent = session.context().latency().sentSequence();
         long acked = session.context().latency().ackedSequence();
@@ -45,8 +49,8 @@ final class ClientBlockChanges {
             if (face < 0 || face > 5) {
                 return;
             }
-            // ScaffoldF: what the client held at the clicked block, before this click marks it.
-            sync.clickTarget(x, y, z, now, acked);
+            // ScaffoldF/H: what the client held at the clicked block, before this click marks it.
+            sync.clickTarget(x, y, z, face << 24 | (cursor & 0xFFFFFF), now, acked);
             if (ClickEffects.inert(held) && ClickEffects.inert(packetItem)) {
                 int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
                 int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);

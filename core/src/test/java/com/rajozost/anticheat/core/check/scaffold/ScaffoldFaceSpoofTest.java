@@ -28,14 +28,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A click on the visible top of the block one stands on, sent with a side face, therefore passes both, and the block
  * appears beside it: bridging forward with the look held straight down, before reaching the edge, no sneak.
  *
- * <p>{@link #spoofedFaceBridgePassesEverything} documents the hole as it stands (flip it to expect failures when a
- * shape-aware check lands); {@link #honestCursorForTheSameFaceFailsScaffoldA} shows that only the cursor hides it.
+ * <p>ScaffoldH closes it: on the main thread, for a full cube the client held, the cursor byte along the face's axis
+ * must be the face's. The test feeds it as the platform's drain does: the first block is settled
+ * ({@code clickedBlock}), every later one is the client's own placement ({@code ownBlockClicked}).
+ * {@link #honestCursorForTheSameFaceFailsScaffoldA} shows that only the cursor hid it from ScaffoldA.
  */
 class ScaffoldFaceSpoofTest {
 
     private static final long MS = 1_000_000L;
     private static final int FACE_EAST = 5;
     private static final double EYE = (double) 1.62F;
+    private static final int WOOL = 35 << 4;
 
     private final List<Violation> violations = new ArrayList<>();
     private final PlayerContext player = new PlayerContext(UUID.randomUUID(), "test");
@@ -86,7 +89,15 @@ class ScaffoldFaceSpoofTest {
                 int cx = honestCursor ? 16 : (int) ((float) (hx - next) * 16.0F);
                 int cy = honestCursor ? 8 : 16;
                 int cz = (int) ((float) (hz - Math.floor(hz)) * 16.0F);
-                player.placeTarget(t, next, 63, (int) Math.floor(hz), cx, cy, cz);
+                int bz = (int) Math.floor(hz);
+                player.placeTarget(t, next, 63, bz, cx, cy, cz);
+                // The main thread's drain, next server tick: the block the client held, with face and cursor.
+                int info = FACE_EAST << 24 | cx << 16 | cy << 8 | cz;
+                if (next == 0) {
+                    scaffold.clickedBlock(player, next, 63, bz, WOOL, info);
+                } else {
+                    scaffold.ownBlockClicked(player, next, 63, bz, WOOL | 14, info);
+                }
                 next++;
                 clicks++;
                 yaw = 90.0F + (random.nextFloat() - 0.5F) * 20.0F;
@@ -99,17 +110,19 @@ class ScaffoldFaceSpoofTest {
     }
 
     @Test
-    void spoofedFaceBridgePassesEverything() {
+    void spoofedFaceBridgeFailsScaffoldH() {
         // Looking almost straight down at the block under the feet; the cursor is on its top face.
         int clicks = bridge(false);
         assertEquals(40, clicks);
         assertEquals(clicks, scaffold.judged());
-        // The hole: no geometric check fails although every block went beside the clicked one, and nothing confirms
-        // (ScaffoldE may fail once by chance on a repeated cell, as for a human).
+        assertEquals(clicks, scaffold.facesJudged());
+        // A, B and C still pass (they build the face from the cursor); H fails every click and confirms at the second.
         assertEquals(0, scaffold.failures(CheckType.SCAFFOLD_A));
         assertEquals(0, scaffold.failures(CheckType.SCAFFOLD_B));
         assertEquals(0, scaffold.failures(CheckType.SCAFFOLD_C));
-        violations.removeIf(v -> !v.confirmed);
+        assertEquals(clicks, scaffold.failures(CheckType.SCAFFOLD_H));
+        assertTrue(scaffold.violations(CheckType.SCAFFOLD_H) > 0);
+        violations.removeIf(v -> !v.confirmed || v.check == CheckType.SCAFFOLD_H);
         assertTrue(violations.isEmpty(), violations.toString());
     }
 
@@ -119,5 +132,46 @@ class ScaffoldFaceSpoofTest {
         int clicks = bridge(true);
         assertEquals(clicks, scaffold.failures(CheckType.SCAFFOLD_A));
         assertTrue(scaffold.violations(CheckType.SCAFFOLD_A) > 0);
+        // The hit point is on the east face: ScaffoldH passes it.
+        assertEquals(clicks, scaffold.facesJudged());
+        assertEquals(0, scaffold.failures(CheckType.SCAFFOLD_H));
+    }
+
+    @Test
+    void hitPointsOnEveryFaceOfAFullCubePassScaffoldH() {
+        // Every face, with the other two bytes at 0, 8 and 16 (edges, corners, centre): what the 1.8.9 pick sends.
+        int[] edge = {0, 8, 16};
+        int n = 0;
+        for (int face = 0; face < 6; face++) {
+            int want = (face & 1) == 0 ? 0 : 16;
+            for (int a : edge) {
+                for (int b : edge) {
+                    int cx = face >= 4 ? want : a;
+                    int cy = face < 2 ? want : face >= 4 ? a : b;
+                    int cz = face < 2 ? b : face < 4 ? want : b;
+                    scaffold.clickedBlock(player, 0, 63, 0, 1 << 4, face << 24 | cx << 16 | cy << 8 | cz);
+                    scaffold.ownBlockClicked(player, 1, 63, 0, WOOL | 3, face << 24 | cx << 16 | cy << 8 | cz);
+                    n += 2;
+                }
+            }
+        }
+        assertEquals(n, scaffold.facesJudged());
+        assertEquals(0, scaffold.failures(CheckType.SCAFFOLD_H));
+        assertTrue(violations.isEmpty(), violations.toString());
+    }
+
+    @Test
+    void offFaceHitPointsFailScaffoldHOnlyOnFullCubes() {
+        // Up face of stone with the hit 1/16 inside the block, and a cursor past the block.
+        scaffold.clickedBlock(player, 0, 63, 0, 1 << 4, 1 << 24 | 8 << 16 | 15 << 8 | 8);
+        scaffold.clickedBlock(player, 0, 63, 0, 1 << 4, 2 << 24 | 17 << 16 | 8 << 8 | 0);
+        assertEquals(2, scaffold.failures(CheckType.SCAFFOLD_H));
+        // Not judged: a bottom slab (its top is at 8), farmland (15/16 high), a chest, and a click without a cursor.
+        scaffold.clickedBlock(player, 0, 63, 0, 44 << 4, 1 << 24 | 8 << 16 | 8 << 8 | 8);
+        scaffold.clickedBlock(player, 0, 63, 0, 60 << 4, 1 << 24 | 8 << 16 | 15 << 8 | 8);
+        scaffold.ownBlockClicked(player, 0, 63, 0, 54 << 4, 1 << 24 | 8 << 16 | 14 << 8 | 8);
+        scaffold.clickedBlock(player, 0, 63, 0, 1 << 4, -1);
+        assertEquals(2, scaffold.facesJudged());
+        assertEquals(2, scaffold.failures(CheckType.SCAFFOLD_H));
     }
 }

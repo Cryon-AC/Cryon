@@ -429,9 +429,10 @@ final class InboundBridge implements PacketListener {
             int face = place.getFaceId();
             Vector3i rawPos = place.getBlockPosition();
             Vector3f rawCursor = place.getCursorPosition();
+            int cursorBytes = (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16
+                    | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8 | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF);
             sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
-                    (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16 | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8
-                            | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF));
+                    cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // Before the server handles it: the held item (AutoPotC) and what it does when used (NoSlowA).
                 int used = ItemUseKinds.held(event.getPlayer(), session.heldSlot());
@@ -442,7 +443,7 @@ final class InboundBridge implements PacketListener {
             Vector3i clicked = place.getBlockPosition();
             ItemStack placeItem = place.getItemStack().orElse(null);
             ClientBlockChanges.placed(session, event.getPlayer(), clicked.getX(), clicked.getY(), clicked.getZ(), face,
-                    placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
+                    cursorBytes, placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
             if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // The 1.8 cursor is three unsigned bytes (1/16 block) that PacketEvents divides by 16 (FastPlaceB).
                 Vector3i pos = place.getBlockPosition();

@@ -438,6 +438,7 @@ final class InfoCommand {
             StringBuilder clicks = new StringBuilder(" " + scaffold.judged() + " block clicks checked ("
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
                     + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client, "
+                    + scaffold.facesJudged() + " on a full cube judged for their hit point, "
                     + scaffold.turnsJudged() + " turns compared):");
             for (CheckType type : CheckType.values()) {
                 if (ScaffoldChecks.judges(type)) {
