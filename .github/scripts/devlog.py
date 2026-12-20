@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Posts the Cryon dev log to Discord. Style: docs/DEVLOG-STYLE.md.
+
+Modes:
+  daily    PRs merged into main in the 24 h before the latest 22:00 UTC (or DEVLOG_DATE's day).
+  release  PRs merged between the previous tag and DEVLOG_TAG.
+
+The webhook comes only from DISCORD_DEVLOG_WEBHOOK and is never printed. With DRY_RUN=1 (or no
+webhook) the payload is printed instead of sent.
+"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+
+try:
+    from zoneinfo import ZoneInfo
+    LOCAL = ZoneInfo("Europe/Copenhagen")
+except Exception:  # pragma: no cover
+    LOCAL = dt.timezone.utc
+
+REPO = os.environ.get("GITHUB_REPOSITORY", "Cryon-AC/Cryon")
+API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+TOKEN = os.environ.get("GITHUB_TOKEN", "")
+COLOR = 0x8FE0FF
+LOGO = "https://raw.githubusercontent.com/%s/main/docs/assets/logo/cryon-avatar-512.png" % REPO
+CHECK_TYPE = "core/src/main/java/com/rajozost/anticheat/core/check/CheckType.java"
+CHECK_MENU = "platform-spigot18/src/main/java/com/rajozost/anticheat/spigot/menu/CheckMenu.java"
+
+SECTIONS = [
+    ("project", "🏢 Project"),
+    ("combat", "⚔ Combat"),
+    ("movement", "🏃 Movement"),
+    ("other", "🧱 Other"),
+    ("modern", "🌐 1.9–1.21 clients"),
+]
+MAINT_TITLE = re.compile(r"^\s*(ci|docs?|chore|tests?|build|deps|refactor|style)\b", re.I)
+MAINT_LABELS = {"documentation", "chore", "ci", "dependencies", "tests"}
+MAINT_PATH = re.compile(r"^(docs/|\.github/|[^/]+\.md$|.*/src/test/|gradle/)")
+SECURITY_LABELS = {"security", "vulnerability", "hole"}
+OPEN_HOLE = re.compile(
+    r"not (yet )?(fixed|closed|patched)|still (open|bypass)|unfixed|unpatched|open hole|"
+    r"ikke (lukket|fixet|rettet)|stadig (åben|åbent)|hul(let)? er (åbent|ikke)", re.I)
+MODERN = re.compile(r"viaversion|1\.(9|1[0-9]|2[0-1])\b|1\.9\+|newer clients?|nyere klient|modern client", re.I)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+MENTION = re.compile(r"(?<![\w`])@[\w-]+")
+PR_REF = re.compile(r"\s*\(#\d+\)\s*$")
+
+
+def gh(path):
+    req = urllib.request.Request(API + path, headers={
+        "Accept": "application/vnd.github+json", "User-Agent": "cryon-devlog",
+        **({"Authorization": "Bearer " + TOKEN} if TOKEN else {})})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def families():
+    """Family name -> section, from CheckType (all families) and CheckMenu (category of each)."""
+    fams = {}
+    try:
+        with open(CHECK_TYPE, encoding="utf-8") as f:
+            for m in re.finditer(r'^\s*[A-Z0-9_]+\("([A-Za-z0-9]+)",\s*"[A-Z0-9]+"', f.read(), re.M):
+                fams[m.group(1)] = "other"
+        with open(CHECK_MENU, encoding="utf-8") as f:
+            cat = None
+            for line in f:
+                c = re.search(r'new Category\("(\w+)"', line)
+                if c:
+                    cat = c.group(1).lower()
+                t = re.search(r'new Tile\("([A-Za-z0-9]+)"', line)
+                if t and cat:
+                    fams[t.group(1)] = cat if cat in ("combat", "movement") else "other"
+    except OSError:
+        pass
+    return fams
+
+
+def clean(text):
+    text = EMAIL.sub("", text)
+    text = MENTION.sub("", text)
+    text = PR_REF.sub("", text)
+    text = text.replace("`", "").replace("*", "").replace("_", " ").replace("|", "/")
+    text = re.sub(r"\s+", " ", text).strip(" -:;,")
+    return text if len(text) <= 100 else text[:97].rsplit(" ", 1)[0] + "…"
+
+
+def is_maintenance(pr, files):
+    labels = {l["name"].lower() for l in pr.get("labels", [])}
+    if labels & MAINT_LABELS or MAINT_TITLE.match(pr["title"]):
+        return True
+    return bool(files) and all(MAINT_PATH.match(f) for f in files)
+
+
+def pr_files(number):
+    try:
+        return [f["filename"] for f in gh("/repos/%s/pulls/%d/files?per_page=100" % (REPO, number))]
+    except urllib.error.HTTPError:
+        return []
+
+
+def classify(pr, fams):
+    """Returns (section, line) or (None, None) for maintenance."""
+    labels = {l["name"].lower() for l in pr.get("labels", [])}
+    title, body = pr["title"], pr.get("body") or ""
+    files = pr_files(pr["number"])
+    link = " ([#%d](%s))" % (pr["number"], pr["html_url"])
+    if labels & SECURITY_LABELS or OPEN_HOLE.search(body) or OPEN_HOLE.search(title):
+        return "other", "Security hardening (details withheld for now)"
+    if is_maintenance(pr, files):
+        return None, None
+    line = clean(title) + link
+    if MODERN.search(title):
+        return "modern", line
+    head = title.split(":", 1)[0]
+    for text in (head, title):
+        sections = set()
+        for word in re.findall(r"[A-Za-z][A-Za-z0-9]*", text):
+            if word.lower() in ("combat", "movement"):
+                sections.add(word.lower())
+            fam = word if word in fams else re.sub(r"(Checks|[A-Z])$", "", word)
+            if fam in fams:
+                sections.add(fams[fam])
+        for s in ("combat", "movement", "other"):
+            if s in sections:
+                return s, line
+    return "project", line
+
+
+def merged_between(start, end):
+    out, page = [], 1
+    while page <= 10:
+        batch = gh("/repos/%s/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100&page=%d"
+                   % (REPO, page))
+        for pr in batch:
+            if pr.get("merged_at"):
+                at = dt.datetime.strptime(pr["merged_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+                if start <= at < end:
+                    out.append(pr)
+        if len(batch) < 100 or min(
+                dt.datetime.strptime(p["updated_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+                for p in batch) < start:
+            break
+        page += 1
+    return sorted(out, key=lambda p: p["merged_at"])
+
+
+def merged_in_release(tag):
+    tags = [t["name"] for t in gh("/repos/%s/tags?per_page=100" % REPO)]
+    prev = tags[tags.index(tag) + 1] if tag in tags and tags.index(tag) + 1 < len(tags) else None
+    if prev:
+        commits = gh("/repos/%s/compare/%s...%s" % (REPO, prev, tag)).get("commits", [])
+    else:
+        commits = gh("/repos/%s/commits?sha=%s&per_page=100" % (REPO, tag))
+    seen, out = set(), []
+    for c in commits:
+        for pr in gh("/repos/%s/commits/%s/pulls" % (REPO, c["sha"])):
+            if pr.get("merged_at") and pr["number"] not in seen:
+                seen.add(pr["number"])
+                out.append(pr)
+    return sorted(out, key=lambda p: p["merged_at"]), prev
+
+
+def render(prs, day, release=None):
+    fams = families()
+    groups = {k: [] for k, _ in SECTIONS}
+    maint = 0
+    for pr in prs:
+        section, line = classify(pr, fams)
+        if section is None:
+            maint += 1
+        else:
+            groups[section].append(line)
+    if maint:
+        groups["project"].append("%d maintenance update%s (CI, docs, tests)" % (maint, "" if maint == 1 else "s"))
+    if not any(groups.values()):
+        return None
+    header = "**📋 Cryon Dev Log — %s %d**" % (day.strftime("%b"), day.day)
+    if release:
+        header += "\n**🚀 Release %s**" % clean(release)
+    parts = [header]
+    for key, title in SECTIONS:
+        if groups[key]:
+            parts.append("**%s**\n%s" % (title, "\n".join("• " + l for l in groups[key])))
+    return "\n\n".join(parts)
+
+
+def chunks(text, limit=4000):
+    out, cur = [], ""
+    for block in text.split("\n"):
+        if len(cur) + len(block) + 1 > limit:
+            out.append(cur.rstrip("\n"))
+            cur = ""
+        cur += block + "\n"
+    if cur.strip():
+        out.append(cur.rstrip("\n"))
+    return out
+
+
+def send(text):
+    embeds = [{"description": part, "color": COLOR} for part in chunks(text)]
+    embeds[-1]["footer"] = {"text": "Cryon", "icon_url": LOGO}
+    payloads = [{"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []},
+                 "embeds": embeds[i:i + 10]} for i in range(0, len(embeds), 10)]
+    hook = os.environ.get("DISCORD_DEVLOG_WEBHOOK", "")
+    if os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes") or not hook:
+        print("[dry run] payload not sent:")
+        for p in payloads:
+            print(json.dumps(p, ensure_ascii=False, indent=2))
+        return
+    for p in payloads:
+        req = urllib.request.Request(hook, data=json.dumps(p).encode("utf-8"), method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "cryon-devlog"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                print("posted to Discord: HTTP %d" % r.status)
+        except urllib.error.HTTPError as e:
+            print("Discord rejected the post: HTTP %d" % e.code)
+            sys.exit(1)
+
+
+def main():
+    mode = os.environ.get("DEVLOG_MODE", "daily")
+    if mode == "release":
+        tag = os.environ["DEVLOG_TAG"]
+        prs, prev = merged_in_release(tag)
+        print("release %s: %d merged PRs since %s" % (tag, len(prs), prev or "the start"))
+        text = render(prs, dt.datetime.now(LOCAL), release=tag)
+    else:
+        date = os.environ.get("DEVLOG_DATE", "").strip()
+        if date:
+            end = dt.datetime.strptime(date, "%Y-%m-%d").replace(hour=22, tzinfo=dt.timezone.utc)
+        else:
+            now = dt.datetime.now(dt.timezone.utc)
+            end = now.replace(hour=22, minute=0, second=0, microsecond=0)
+            if end > now:
+                end -= dt.timedelta(days=1)
+        start = end - dt.timedelta(days=1)
+        prs = merged_between(start, end)
+        print("daily %s..%s: %d merged PRs" % (start.isoformat(), end.isoformat(), len(prs)))
+        text = render(prs, (end - dt.timedelta(seconds=1)).astimezone(LOCAL))
+    if text is None:
+        print("nothing to post")
+        return
+    send(text)
+
+
+if __name__ == "__main__":
+    main()
