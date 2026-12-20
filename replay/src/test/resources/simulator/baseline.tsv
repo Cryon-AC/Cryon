@@ -251,7 +251,7 @@ sim-bypass-reach-3.1	cheat	HitboxB=25 MisplaceB=35 ReachA=10 ReachB=2
 sim-legit-blockhit-40ms	legit	-
 sim-legit-blockhit-300ms	legit	-
 sim-legit-blockhit-mob-spider-150ms	legit	-
-sim-autoblock-range-6	cheat	ReachC=158
+sim-autoblock-range-6	cheat	ReachC=160
 sim-bypass-autoblock-range-3.3	cheat	ReachC=71
 sim-legit-combat-long	legit	-
 sim-shift-closet-aura	cheat	HitboxB=50 MisplaceB=57 ReachA=7 ReachB=6 ShiftA=2

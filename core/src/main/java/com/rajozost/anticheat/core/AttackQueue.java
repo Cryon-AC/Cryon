@@ -213,7 +213,7 @@ final class AttackQueue {
                 r.status = AttackResult.Status.DEGRADED;
                 r.minPointDistance = owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() ? Double.NaN
                         : geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                        target);
+                        self.sneaking(), self.eyeHeightUncertain(), target);
             } else if (owner.pendingTeleports() > 0 && freshSeq >= 0 && owner.oldestTeleportSeq() < freshSeq) {
                 // A client answers an S08 the moment it handles it, before any later attack (TCP order): an attack
                 // while one waits was aimed from where the client reported itself. One that waits longer than a client
@@ -277,7 +277,8 @@ final class AttackQueue {
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
                         pendingFresh, offset, fresh, target.halfWidth(), target.height());
                 r.freshPointDistance = geometry.pointDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(),
-                        self.positionExact(), pendingFresh, offset, fresh, target.halfWidth(), target.height());
+                        self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), pendingFresh, offset, fresh,
+                        target.halfWidth(), target.height());
             }
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();
@@ -370,8 +371,9 @@ final class AttackQueue {
 
     /**
      * How far the target is beyond reach from the attacker's eye in any direction, judged when the attack arrives,
-     * or NaN when that cannot be judged. Uses only state that is final at arrival (the eye of the previous tick, the
-     * client's view of the target before this tick), both eye heights and the most lenient game mode, so a positive
+     * or NaN when that cannot be judged. Uses only state that is final at arrival (the eye of the previous tick and its
+     * sneak state, whose C0B came before that tick's flying packet; both heights while it may have changed; the
+     * client's view of the target before this tick) and the most lenient game mode, so a positive
      * value is impossible for a legitimate client. This is what lets an impossible hit be cancelled before the
      * server processes it.
      */
@@ -387,11 +389,11 @@ final class AttackQueue {
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         if (target.degraded()) {
-            return geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
-                    - limit;
+            return geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                    self.sneaking(), self.eyeHeightUncertain(), target) - limit;
         }
-        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
-                - limit;
+        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                self.sneaking(), self.eyeHeightUncertain(), target) - limit;
     }
 
     /**
@@ -434,9 +436,10 @@ final class AttackQueue {
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         double distance = at
-                ? geometry.minHitPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target,
-                x, y, z)
-                : geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target);
+                ? geometry.minHitPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                self.sneaking(), self.eyeHeightUncertain(), target, x, y, z)
+                : geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                self.sneaking(), self.eyeHeightUncertain(), target);
         return distance - limit;
     }
 

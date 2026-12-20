@@ -63,31 +63,52 @@ public final class AttackGeometry {
     private final Aabb rounded = new Aabb();
     private final Vec3 look = new Vec3();
     private final float[] yaws = new float[3];
-    private final double[] lookX = new double[16];
-    private final double[] lookY = new double[16];
-    private final double[] lookZ = new double[16];
+    /** Every look {@link #looks} can add: three yaw candidates and the previous tick-ending rotation, each per trig. */
+    private static final int MAX_LOOKS = 4 * LookVector.TRIG_VARIANTS;
+    private final double[] lookX = new double[MAX_LOOKS];
+    private final double[] lookY = new double[MAX_LOOKS];
+    private final double[] lookZ = new double[MAX_LOOKS];
     /** Per entry of {@link #lookX}: the interpretations ({@link #interpretation}) that produce that look vector. */
-    private final int[] lookMask = new int[16];
-        private final double[] eyeHeights = new double[2];
+    private final int[] lookMask = new int[MAX_LOOKS];
+    private final double[] eyeHeights = new double[2];
+    /** The rotations (float bits) and trig modes the look vectors were last computed for; -1 count: none. */
+    private final int[] lookKey = new int[6];
+    private int lookModes;
+    private int cachedLooks = -1;
 
     /**
-     * Rotation-free lower bound on the distance from the attacker's eye to {@code target}'s hitbox, over both eye
-     * heights and every target candidate, including the omission slack and {@link #REACH_SLACK}. Usable when the
-     * attack arrives, before the rotation of its tick is known: no legitimate hit can be farther than the reach limit
-     * plus this.
+     * Fills {@link #eyeHeights} with the eye heights the client may have picked with: the one of its sneak state, both
+     * while that state is uncertain. Returns how many.
+     */
+    private int eyes(boolean sneaking, boolean sneakUncertain) {
+        if (sneakUncertain) {
+            eyeHeights[0] = SelfState.EYE_HEIGHT;
+            eyeHeights[1] = SelfState.EYE_HEIGHT_SNEAKING;
+            return 2;
+        }
+        eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
+        return 1;
+    }
+
+    /**
+     * Rotation-free lower bound on the distance from the attacker's eye to {@code target}'s hitbox, over the eye
+     * heights of its sneak state ({@link #evaluate}'s) and every target candidate, including the omission slack and
+     * {@link #REACH_SLACK}. Usable when the attack arrives, before the rotation of its tick is known: no legitimate hit
+     * can be farther than the reach limit plus this.
      */
     public double minPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
-                                   TrackedPlayer target) {
+                                   boolean sneaking, boolean sneakUncertain, TrackedPlayer target) {
         double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack;
+        int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
             // The border grows the box, not the distance: near an edge or corner the grown box is closer than
             // (distance to the tight box - border).
             target.branchBox(c, tight).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER);
-            double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ,
-                    tight);
-            double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);
-            best = Math.min(best, Math.min(low, high) - slack);
+            for (int e = 0; e < eyeCount; e++) {
+                best = Math.min(best,
+                        Intersections.pointDistance(eyeBaseX, eyeBaseY + eyeHeights[e], eyeBaseZ, tight) - slack);
+            }
         }
         return Math.max(0.0D, best);
     }
@@ -98,36 +119,46 @@ public final class AttackGeometry {
      * NaN if the target is not degraded.
      */
     public double hullPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
-                                    TrackedPlayer target) {
+                                    boolean sneaking, boolean sneakUncertain, TrackedPlayer target) {
         if (!target.hullBox(tight)) {
             return Double.NaN;
         }
         tight.expand(Aabb.COLLISION_BORDER);
         double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack;
-        double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ, tight);
-        double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);
-        return Math.max(0.0D, Math.min(low, high) - slack);
+        int eyeCount = eyes(sneaking, sneakUncertain);
+        double best = Double.POSITIVE_INFINITY;
+        for (int e = 0; e < eyeCount; e++) {
+            best = Math.min(best,
+                    Intersections.pointDistance(eyeBaseX, eyeBaseY + eyeHeights[e], eyeBaseZ, tight) - slack);
+        }
+        return Math.max(0.0D, best);
     }
 
     /**
-     * Smallest distance from either eye height to a right click's hit point ({@code C02 INTERACT_AT}, relative to the
-     * target's position on the client) over every target candidate, less each candidate's radius, the omission slack,
-     * {@link #reachSlack} and {@link #HIT_POINT_SLACK}. The client's mouse-over puts the hit point on its look ray at
-     * most the entity reach from the eye, so a legitimate value never exceeds it.
+     * Smallest distance from the eye heights of the sneak state ({@link #evaluate}'s) to a right click's hit point
+     * ({@code C02 INTERACT_AT}, relative to the target's position on the client) over every target candidate, less each
+     * candidate's radius, the omission slack, {@link #reachSlack} and {@link #HIT_POINT_SLACK}. The client's mouse-over
+     * puts the hit point on its look ray at most the entity reach from the eye, so a legitimate value never exceeds it.
+     * A hit point that is not a finite number (no client computes one) is infinitely far.
      */
     public double minHitPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                      boolean sneaking, boolean sneakUncertain,
                                       TrackedPlayer target, float hitX, float hitY, float hitZ) {
+        if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
+            return Double.POSITIVE_INFINITY;
+        }
         double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack + HIT_POINT_SLACK;
+        int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
             double dx = target.branchX(c) + hitX - eyeBaseX;
             double dz = target.branchZ(c) + hitZ - eyeBaseZ;
             double py = target.branchY(c) + hitY - eyeBaseY;
-            double dLow = py - SelfState.EYE_HEIGHT_SNEAKING;
-            double dHigh = py - SelfState.EYE_HEIGHT;
             double flat = dx * dx + dz * dz;
-            double d = Math.sqrt(flat + Math.min(dLow * dLow, dHigh * dHigh)) - target.branchRadius(c);
-            best = Math.min(best, d - slack);
+            for (int e = 0; e < eyeCount; e++) {
+                double dy = py - eyeHeights[e];
+                best = Math.min(best, Math.sqrt(flat + dy * dy) - target.branchRadius(c) - slack);
+            }
         }
         return Math.max(0.0D, best);
     }
@@ -147,15 +178,7 @@ public final class AttackGeometry {
                                       float tickYaw, float tickPitch, TrackedPlayer target,
                                       float hitX, float hitY, float hitZ) {
         double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack + HIT_POINT_SLACK;
-        int eyeCount;
-        if (sneakUncertain) {
-            eyeHeights[0] = SelfState.EYE_HEIGHT;
-            eyeHeights[1] = SelfState.EYE_HEIGHT_SNEAKING;
-            eyeCount = 2;
-        } else {
-            eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-            eyeCount = 1;
-        }
+        int eyeCount = eyes(sneaking, sneakUncertain);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
@@ -193,9 +216,13 @@ public final class AttackGeometry {
      * HitboxD: how far a right click's hit point (relative to the target's position on the client) lies outside a
      * player's vanilla box grown by the collision border, the box {@code getMouseOver} intersects. The hit point is on
      * that box's surface (the exit face when the eye is inside it), or inside it when the client shows a smaller box
-     * (a dead or sleeping player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0.
+     * (a dead or sleeping player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0;
+     * infinite for a hit point that is not a finite number.
      */
     public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ) {
+        if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
+            return Double.POSITIVE_INFINITY;
+        }
         double half = Aabb.PLAYER_HALF_WIDTH + Aabb.COLLISION_BORDER;
         double out = Math.max(Math.abs(hitX) - half, Math.abs(hitZ) - half);
         out = Math.max(out, Math.max(hitY - (Aabb.PLAYER_HEIGHT + Aabb.COLLISION_BORDER),
@@ -240,15 +267,7 @@ public final class AttackGeometry {
         double positionSlack = positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
         double expansion = Aabb.COLLISION_BORDER + reachSlack;
 
-        int eyeCount;
-        if (sneakUncertain) {
-            eyeHeights[0] = SelfState.EYE_HEIGHT;
-            eyeHeights[1] = SelfState.EYE_HEIGHT_SNEAKING;
-            eyeCount = 2;
-        } else {
-            eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-            eyeCount = 1;
-        }
+        int eyeCount = eyes(sneaking, sneakUncertain);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
 
         int candidates = target.branchCount();
@@ -340,15 +359,7 @@ public final class AttackGeometry {
         if (candidates == 0) {
             return false;
         }
-        int eyeCount;
-        if (sneakUncertain) {
-            eyeHeights[0] = SelfState.EYE_HEIGHT;
-            eyeHeights[1] = SelfState.EYE_HEIGHT_SNEAKING;
-            eyeCount = 2;
-        } else {
-            eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-            eyeCount = 1;
-        }
+        int eyeCount = eyes(sneaking, sneakUncertain);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
         double reach = reachLimit - NUMERIC_SLACK;
         for (int c = 0; c < candidates; c++) {
@@ -391,6 +402,28 @@ public final class AttackGeometry {
      * (previous yaw, current pitch, vanilla table). Returns how many.
      */
     private int looks(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch) {
+        // One attack asks for the same rotations up to four times (evaluate, the fresh view, the hit point, HitSelectA's
+        // pick probe): the vectors of the last call are kept. Keyed by the bits, so -0.0 and 0.0 stay apart.
+        int modes = trigModes;
+        if (cachedLooks >= 0 && modes == lookModes
+                && Float.floatToRawIntBits(prevYaw) == lookKey[0] && Float.floatToRawIntBits(prevPitch) == lookKey[1]
+                && Float.floatToRawIntBits(curYaw) == lookKey[2] && Float.floatToRawIntBits(curPitch) == lookKey[3]
+                && Float.floatToRawIntBits(tickYaw) == lookKey[4] && Float.floatToRawIntBits(tickPitch) == lookKey[5]) {
+            return cachedLooks;
+        }
+        lookKey[0] = Float.floatToRawIntBits(prevYaw);
+        lookKey[1] = Float.floatToRawIntBits(prevPitch);
+        lookKey[2] = Float.floatToRawIntBits(curYaw);
+        lookKey[3] = Float.floatToRawIntBits(curPitch);
+        lookKey[4] = Float.floatToRawIntBits(tickYaw);
+        lookKey[5] = Float.floatToRawIntBits(tickPitch);
+        lookModes = modes;
+        cachedLooks = computeLooks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch, modes);
+        return cachedLooks;
+    }
+
+    private int computeLooks(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw,
+                             float tickPitch, int modes) {
         int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
         int n = 0;
         for (int y = 0; y < yawCount; y++) {
@@ -401,10 +434,10 @@ public final class AttackGeometry {
             if (yaw == tickYaw && tickYaw != prevYaw) {
                 sources = (1 << YAW_SOURCES) - 1;
             }
-            n = addLooks(yaws[y], curPitch, y == 0, sources, n);
+            n = addLooks(yaws[y], curPitch, y == 0, sources, n, modes);
         }
         if (tickPitch != curPitch && (tickYaw != prevYaw || tickPitch != prevPitch)) {
-            n = addLooks(tickYaw, tickPitch, false, (1 << YAW_SOURCES) - 1, n);
+            n = addLooks(tickYaw, tickPitch, false, (1 << YAW_SOURCES) - 1, n, modes);
         }
         return n;
     }
@@ -421,8 +454,7 @@ public final class AttackGeometry {
         return yawSource * LookVector.TRIG_VARIANTS + trig;
     }
 
-    private int addLooks(float yaw, float pitch, boolean strict, int sources, int n) {
-        int modes = trigModes;
+    private int addLooks(float yaw, float pitch, boolean strict, int sources, int n, int modes) {
         for (int m = 0; m < LookVector.TRIG_VARIANTS; m++) {
             if ((modes & (1 << m)) == 0 && !(strict && m == TRIG_VANILLA)) {
                 continue;
@@ -497,26 +529,28 @@ public final class AttackGeometry {
         return best;
     }
 
-    /** Nearest point of the boxes of the given points from either eye height (as {@link #minPointDistance}). */
+    /** Nearest point of the boxes of the given points from the sneak state's eye heights (as {@link #minPointDistance}). */
     public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
-                                        double[] points, int offset, int count) {
-        return pointDistanceToPoints(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, points, offset, count,
-                Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT);
+                                        boolean sneaking, boolean sneakUncertain, double[] points, int offset, int count) {
+        return pointDistanceToPoints(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, points,
+                offset, count, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT);
     }
 
     /** As above, for a target whose box has this half width and height. */
     public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
-                                        double[] points, int offset, int count, double halfWidth, double height) {
+                                        boolean sneaking, boolean sneakUncertain, double[] points, int offset, int count,
+                                        double halfWidth, double height) {
         double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack;
+        int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Double.POSITIVE_INFINITY;
         for (int i = 0; i < count; i++) {
             int o = offset + 4 * i;
             tight.set(points[o] - halfWidth, points[o + 1], points[o + 2] - halfWidth, points[o] + halfWidth,
                     points[o + 1] + height, points[o + 2] + halfWidth).expand(points[o + 3] + Aabb.COLLISION_BORDER);
-            double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ,
-                    tight);
-            double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);
-            best = Math.min(best, Math.min(low, high) - slack);
+            for (int e = 0; e < eyeCount; e++) {
+                best = Math.min(best,
+                        Intersections.pointDistance(eyeBaseX, eyeBaseY + eyeHeights[e], eyeBaseZ, tight) - slack);
+            }
         }
         return Math.max(0.0D, best);
     }
