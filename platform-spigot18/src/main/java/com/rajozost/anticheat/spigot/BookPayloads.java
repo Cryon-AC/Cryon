@@ -27,7 +27,7 @@ final class BookPayloads {
         return EDIT.equals(channel) || SIGN.equals(channel);
     }
 
-    /** True if the book failed CrasherC. A payload that is not a readable item is left to the server. */
+    /** True if the book failed CrasherC. A payload that is not a readable item fails too (a legit client's always reads). */
     static boolean judge(CrasherChecks crasher, PlayerContext player, byte[] data) {
         if (data == null || data.length == 0) {
             return false;
@@ -52,7 +52,10 @@ final class BookPayloads {
             String t = tag.getStringTagValueOrNull("title");
             title = t == null ? 0 : t.length();
         } catch (RuntimeException e) {
-            return false;
+            // The client writes books with the server's own serializer, so a legit edit always reads. The server's
+            // reader is not stricter everywhere (one more level of NBT nesting than PacketEvents), so an edit that does
+            // not read here could still reach it unjudged: it fails.
+            return crasher.onUnreadableBook(player);
         }
         return crasher.onBook(player, pages, longest, title);
     }

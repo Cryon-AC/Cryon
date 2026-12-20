@@ -75,6 +75,50 @@ class CrasherChecksTest {
     }
 
     @Test
+    void slotBeyondTheOpenWindowFails() {
+        // The 1.8.8 server looks every clicked slot up in Container.getSlot (ArrayList.get): a slot at or beyond the
+        // container's size throws on the main thread. The player inventory has 45 slots, so 45-89 were let through.
+        assertTrue(CrasherChecks.validClick(44, 0, 0, CrasherChecks.PLAYER_WINDOW_SLOTS)); // hotbar slot 8
+        assertTrue(CrasherChecks.validClick(-999, 0, 0, CrasherChecks.PLAYER_WINDOW_SLOTS));
+        for (int mode = 0; mode <= 6; mode++) {
+            assertFalse(CrasherChecks.validClick(45, 0, mode, CrasherChecks.PLAYER_WINDOW_SLOTS), "mode " + mode);
+            assertFalse(CrasherChecks.validClick(60, 0, mode, CrasherChecks.PLAYER_WINDOW_SLOTS), "mode " + mode);
+        }
+        assertTrue(checks.onWindowClick(player, 60, 0, 0, false, CrasherChecks.PLAYER_WINDOW_SLOTS));
+        assertFalse(checks.onWindowClick(player, 60, 0, 0, false, CrasherChecks.ANY_WINDOW)); // size unknown: as before
+        assertFalse(checks.onWindowClick(player, 60, 0, 0, true, CrasherChecks.PLAYER_WINDOW_SLOTS)); // creative
+        assertEquals(1, checks.failures(CheckType.CRASHER_B));
+        // A single chest (27) has 63 slots with the inventory: the last one passes, the next fails.
+        int chest = CrasherChecks.windowSlots("minecraft:chest", 27);
+        assertEquals(63, chest);
+        assertTrue(CrasherChecks.validClick(62, 1, 1, chest));
+        assertFalse(CrasherChecks.validClick(63, 1, 1, chest));
+    }
+
+    @Test
+    void windowSlotsMatchThe188Containers() {
+        assertEquals(90, CrasherChecks.windowSlots("minecraft:chest", 54));
+        assertEquals(90, CrasherChecks.windowSlots("minecraft:container", 200)); // never above the old 0-89 range
+        assertEquals(46, CrasherChecks.windowSlots("minecraft:crafting_table", 0));
+        assertEquals(38, CrasherChecks.windowSlots("minecraft:enchanting_table", 0));
+        assertEquals(39, CrasherChecks.windowSlots("minecraft:anvil", 0));
+        assertEquals(39, CrasherChecks.windowSlots("minecraft:furnace", 3));
+        assertEquals(40, CrasherChecks.windowSlots("minecraft:brewing_stand", 4));
+        assertEquals(41, CrasherChecks.windowSlots("minecraft:hopper", 5));
+        assertEquals(45, CrasherChecks.windowSlots("minecraft:dispenser", 9));
+        assertEquals(37, CrasherChecks.windowSlots("minecraft:beacon", 1));
+        assertEquals(39, CrasherChecks.windowSlots("minecraft:villager", 3));
+        assertEquals(38, CrasherChecks.windowSlots("EntityHorse", 2));
+        assertEquals(53, CrasherChecks.windowSlots("EntityHorse", 17));
+    }
+
+    @Test
+    void unreadableBookFails() {
+        assertTrue(checks.onUnreadableBook(player));
+        assertEquals(1, checks.failures(CheckType.CRASHER_C));
+    }
+
+    @Test
     void bookSpamAndOversizedBooksFail() {
         assertFalse(checks.onBook(player, 50, 256, 16));
         assertTrue(checks.onBook(player, 51, 10, 0));

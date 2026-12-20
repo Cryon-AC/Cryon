@@ -819,6 +819,13 @@ public class Bot {
         }
     }
 
+    /** A window click with an empty hand on any window and slot (crasher scripts: GuiContainer never sends it). */
+    public void rawWindowClick(int window, int slot, int button, int mode) {
+        nextAction++;
+        send(C_CLICK_WINDOW, new Buf().writeByte(window).writeShort(slot).writeByte(button).writeShort(nextAction)
+                .writeByte(mode).writeShort(-1));
+    }
+
     /** A hotbar key: the slot is synced by the next click or at the start of the next tick. */
     public void selectSlot(int slot) {
         heldSlot = slot;
