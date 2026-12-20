@@ -45,7 +45,8 @@ clicker-lognormal	13.726948	CPS i snit	cps 13.727, spread 2.278, sigma 0.851	4/5
 clicker-fixed	12.294576	CPS	cps 12.295, jitterMs 10.77	5/5	12.4: AutoClickerE 10
 clicker-bounded	12.208973	CPS i snit	minDelayMs 64.183, rangeMs 35.449	4/5	12.2: AutoClickerH 2
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 HitboxA 45 HitboxC 366
-aim-smoothing-mouse	0.825658	andel af vinklen pr. tick	share 0.826, spread 0.8, noiseDeg 1.704	5/5	0.841: KillAuraI 9
+aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 51
+aim-smoothing-frames	1.000000	andel af vinklen pr. tick	share 1, spread 0.717, noiseDeg 2.876	5/5	-
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
@@ -53,3 +54,7 @@ serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 31 VelocityF 33
 velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 30 VelocityF 34
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71
+phase-after-stop	0.656250	blokke frem	burst 0.656	0/5	0.662: PredictionA 1
+burst-after-stop	0.004688	blokke frem	burst 0.005	0/5	0.009: PredictionA 1
+speed-omit	2.109375	% hurtigere	speed 1.021	0/5	2.227: VelocityB 75 VelocityF 57
+sneak-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1405 VelocityH 26

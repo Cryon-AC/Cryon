@@ -433,6 +433,11 @@ public enum CheckType {
      * mouse steps, not on the one a mouse makes frame by frame.
      */
     AIM_K("Aim", "K", "aim turned by whole mouse steps once per tick, not frame by frame like a mouse (GCD fix)"),
+    /**
+     * One frame per tick: in fights, 96 telling turns in a row land on the float one frame of their whole mouse counts
+     * makes, while the player's calm turns are spread over several frames (smoothing in whole mouse steps, no GCD fix).
+     */
+    AIM_L("Aim", "L", "aim turned by whole mouse steps in one frame per tick in fights, not frame by frame (smoothing)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
     /** A C09 neither at the tick start nor directly before its action: slot switched and back (NoSlow/AutoBlock). */

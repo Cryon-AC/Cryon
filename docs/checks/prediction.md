@@ -252,7 +252,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 ## Not judged (followed, not compared)
 
 Creative, spectator, riding, dead, a pending teleport (the answer restarts the
-prediction at the teleport position with zero motion), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged),
+prediction at the teleport position with zero motion), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
 two velocities in one tick, an attribute snapshot and a Jump Boost change both maybe handled in the same tick (one alone is tried both ways from 2026-12-05: `Tick.effectAlt`; `ClientAttributeLagTest` judges 20-30 more ticks per scenario, 0 failures), a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
@@ -536,3 +536,30 @@ dropped if not taken then.
 Not a check problem: the simulator once reset the jump cooldown every tick, so under a head-hitter it jumped again 3
 ticks after landing, which JumpA rightly failed (1.8.9 holds the key 10 ticks between jumps). Fixed in the simulator;
 a sweep of 300 legit walks (1.8 million ticks) raised no movement flag.
+
+## External review of the predictor, 2026-12-20
+
+An external review listed 12 bypasses in `MovementPredictor`, `BlockSync` and `PredictionChecks`. Each was tried
+against main in `MovementSimulation` (new knobs: `groundSpeed`, `omitEvery`, `pauseEvery`/`burst`/`burstWall`,
+`sneakSpeed`/`sneakShare`, `noFallOmit`) or in a unit test. The red team now runs PredictionA on its movement attacks
+(`Attack.prediction`: the replay has no world for it, so the generator runs once more into a `PlayerContext` with the
+trace's blocks).
+
+| # | Claim | Verdict | Change |
+|---|---|---|---|
+| 1 | Left-out positions keep the predictor loose for free | Mostly wrong: a left-out tick that moved more than 0.03 is judged (`speed-omit`: 2 % before VelocityB/F, every omission pattern 300+ PredictionA failures). Right about one thing: a non-strict tick a block clipped was not judged at all, so the first position after a stop against a wall could go through it (`phase-after-stop`: ≥ 1.5 blocks unflagged on main) | Such ticks get a ground ceiling: blocks, steps and edges only shorten a move along the ground (`Entity.moveEntity`), so the client may not end farther from the start than the longest move any input wanted (`PlayerPhysics.freeH`, before cobweb, edge or blocks) plus the start's slack. Hole 0.66 blocks (a corner, caught on 5 new seeds) |
+| 2 | A boat or minecart near the path skips every tick | Right: boxes grown by 1 block plus 0.5 + half the width around the swept box, so anything within about 1.8 blocks of a boat | The swept box grows only by the push reach (0.25 sideways, 0.05 up and down); a vehicle whose position has not changed for 3 s is grown by 5/32 (tracker step) instead of 1 block (`BukkitPredictionWorld.parked`, per lane, 64 slots) |
+| 3 | One `BlockSync` overflow makes every block unknown until a new world | Right | Only the 16-block sections of the events that did not fit (or of the ghost beyond `MAX_GHOSTS`) count as ghosts, until chunk data replaces them; everything only past 4,096 such sections |
+| 4 | Own placements under the player stay unknown for a round trip | Wrong: a confirmed placement over air is `OR_AIR` (both tried), not unknown; unknown only where the client could not have placed (replaceable blocks) or before the server's echo | None |
+| 5 | A piston or unknown block gives 0.5 slack for 10+ ticks | Partly: the touched tick and the next are unjudged, then one exact position relearns the motion (slack about 0.17), strict after three | None (a short window per piston move) |
+| 6 | NoFall through a look-only packet | Partly: the left-out claim is a PredictionA failure (a fall moves more than 0.03), but no fall was owed | A left-out on-ground claim PredictionA failed in a fall books the fall as after GroundSpoofA (`NoFallDebtTest.omittedClaimsAreCaughtAndOwed`) |
+| 7 | Depth Strider unknown forever by swapping boots | Right (40 ticks per change) | Unknown only until the client answered the transaction after the change was seen (+1), and at most 40 ticks |
+| 8 | Climb-out slack (0.44) beside any water | Right | Only when the start's box (grown by its slack) overlaps a liquid: `moveEntityWithHeading` tests `isInWater` before the move |
+| 9 | Spoofed sneak at edges buys 0.15 each tick | Wrong in practice: `sneak-speed` is caught from the first step (1.0001: 13-17 failures per walk) | None |
+| 10 | Piston ring eviction false flags | Wrong: `pistonCell` treats `PISTON_NONE` as unknown, not as the old blocks | None |
+| 11 | Other teleports are skipped | True but harmless: the answer is the teleport position, the motion is learned again in 1-3 ticks | None |
+| 12 | Another account's block spam keeps the path uncertain | As 5, per touched cell only | None |
+
+Legit: corpus, `SimulatorTest`, `PredictionTraceTest`, `MovementSimulationTest` (16 legit seeds, hub) and the core
+movement tests unchanged, 0 new failures.
+

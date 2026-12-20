@@ -70,6 +70,21 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
      */
     private static final double OBSTACLE_MARGIN = 1.0D;
     private static final double OBSTACLE_SPEED_TICKS = 10.0D;
+    /**
+     * A boat or minecart at rest ({@link #parked}): the client's copy is where the last position packet put it, which
+     * the tracker sends only after 4/32 of a move (EntityTrackerEntry), in 1/32 steps, and has long stopped
+     * interpolating towards it.
+     */
+    private static final double PARKED_MARGIN = 5.0D / 32.0D;
+    /** At rest: the server's position has not changed for this long (any ping, the 3-5 ticks of interpolation). */
+    private static final long PARKED_NANOS = 3_000_000_000L;
+    /** Vehicles whose rest this lane follows; beyond it the oldest seen is forgotten (and counts as moving). */
+    private static final int PARKED_SLOTS = 64;
+    private final int[] parkedId = new int[PARKED_SLOTS];
+    private final double[] parkedPos = new double[PARKED_SLOTS * 3];
+    private final long[] parkedSince = new long[PARKED_SLOTS];
+    private final long[] parkedSeen = new long[PARKED_SLOTS];
+    private int parkedUsed;
     /** Boxes of the boats and minecarts near the player, grown by their margin. Read once per drain. */
     private final BoxSet obstacles = new BoxSet();
 
@@ -170,13 +185,55 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
                 }
                 Location l = e.getLocation();
                 org.bukkit.util.Vector v = e.getVelocity();
-                double m = OBSTACLE_MARGIN + OBSTACLE_SPEED_TICKS * Math.sqrt(v.getX() * v.getX()
-                        + v.getY() * v.getY() + v.getZ() * v.getZ());
+                double speed = Math.sqrt(v.getX() * v.getX() + v.getY() * v.getY() + v.getZ() * v.getZ());
+                double m = (parked(e.getEntityId(), l) ? PARKED_MARGIN : OBSTACLE_MARGIN)
+                        + OBSTACLE_SPEED_TICKS * speed;
                 obstacles.add(l.getX() - half - m, l.getY() - m, l.getZ() - half - m,
                         l.getX() + half + m, l.getY() + height + m, l.getZ() + half + m);
             }
         }
         return !obstacles.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /**
+     * True if this vehicle's position has stayed the same for {@link #PARKED_NANOS} as far as this lane has seen it
+     * (seen first, or moved since: not yet). Per lane: any lane's view of a vehicle only starts the rest later.
+     */
+    private boolean parked(int id, Location l) {
+        double x = l.getX();
+        double y = l.getY();
+        double z = l.getZ();
+        int slot = -1;
+        for (int k = 0; k < parkedUsed; k++) {
+            if (parkedId[k] == id) {
+                slot = k;
+                break;
+            }
+        }
+        if (slot < 0) {
+            if (parkedUsed < PARKED_SLOTS) {
+                slot = parkedUsed++;
+            } else {
+                slot = 0;
+                for (int k = 1; k < PARKED_SLOTS; k++) {
+                    if (parkedSeen[k] < parkedSeen[slot]) {
+                        slot = k;
+                    }
+                }
+            }
+            parkedId[slot] = id;
+            parkedPos[slot * 3] = Double.NaN;
+        }
+        parkedSeen[slot] = now;
+        int i = slot * 3;
+        if (parkedPos[i] != x || parkedPos[i + 1] != y || parkedPos[i + 2] != z) {
+            parkedPos[i] = x;
+            parkedPos[i + 1] = y;
+            parkedPos[i + 2] = z;
+            parkedSince[slot] = now;
+            return false;
+        }
+        return now - parkedSince[slot] >= PARKED_NANOS;
     }
 
     @Override
