@@ -14,8 +14,18 @@ confirmed. One single fast click can be a click pressed right before the window 
 furnace, hopper ...) is judged. Plugin menus from NPCs (`C02` interact), commands or items in the air have no block
 click and open at once, so a fast first click there is no proof (false flag on an NPC menu, the owner 2026-11-22).
 
-**Not judged:** clicks before the client provably handled the window (the answer came a frame later), own inventory
-(window 0), windows without a block click right before.
+**First click before the answer (2026-12-20, red team).** Until then a first click that arrived before the client
+answered the transaction after the `S2D` was skipped, and the window was then done: a stealer that clicks as soon as
+it handles the window and answers the transaction after its clicks (or whose answer simply came in a later frame) was
+never judged by A. Such a click is now judged from the `S2D`'s send time: the client cannot have handled the window
+before that plus the trip down, and the click took the trip up, so `click - S2D sent - fastest round trip of the last
+30 s` (`LatencyTracker.floorNanos`) is an upper bound of the reaction. At most 50 ms (one tick) fails like a fast
+first click (same buffer); a longer bound proves nothing and is not judged. Holding transaction answers raises the
+floor and so only lowers the bound. `ChestStealerChecksTest.firstClickBeforeTheAnswerIsJudgedFromTheOpen`,
+`slowFirstClickBeforeTheAnswerPasses`.
+
+**Not judged:** own inventory (window 0), windows without a block click right before, a first click before the answer
+whose bound is over 50 ms, no transaction answered in the last 30 s.
 
 **Known remainder:** a plugin menu opened by right-clicking a block (e.g. a sign) is still judged.
 
@@ -25,7 +35,14 @@ click and open at once, so a fast first click there is no proof (false flag on a
 slots; butterfly clicking gives at most two presses in a tick (legit trace: max 2 different slots). The only vanilla
 burst is shift + double click (`GuiContainer.mouseReleased`: all slots with the same item in the same inventory, in one
 frame, when the second press is released). Two shift clicks on the same slot within 6 ticks therefore excuse the next
-burst (once). `margin` adds slots to the 4.
+burst (once), but only when every click in that burst that carries a stack carries the same item (the release moves
+only slots that can merge with the stack the first press took, `Container.canAddItemToSlot`; an empty result, a full
+inventory, is ignored). Until 2026-12-20 any burst was excused: a second shift-click on a slot the first one emptied
+costs nothing, so a stealer could arm the excuse before every burst
+(`ChestStealerChecksTest.doubleClickExcuseNeedsOneItem`, `doubleClickBurstOfOneItemIsExcused`). Clicks without the
+item record (old traces) keep the excuse. Remainder: the item is the client's claim; a client that lies about it gets
+every such click refused by the server (`S32` not accepted) but the click still moves the stack. `margin` adds slots
+to the 4.
 
 **Buffer.** A failure weighs 2, threshold 3.5: the second burst is confirmed.
 
