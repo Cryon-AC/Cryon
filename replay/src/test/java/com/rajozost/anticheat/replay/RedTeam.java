@@ -1002,6 +1002,25 @@ final class RedTeam {
                     sim.kbTimerTicks = (int) x[1];
                     sim.kbTimerCatchUp = x[2];
                 }));
+        // A sprint jump's 0.2 along the yaw without the jump, on the knockbacks that lift the client to the jump height
+        // themselves: sprint hits in a duel from the front (0.46 up on the ground), as kit and HCF knockback.
+        Attack phantom = velocity("velocity-phantomjump", "Velocity: sprint-hop-boost uden hop på høje knockbacks",
+                "% vandret knockback fjernet i snit", new Param[]{new Param("boost", 0.0, 0.2, false)},
+                new double[]{0.0}, new double[]{0.002}, x -> x[0] * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.kbFromFront = true;
+                    sim.kbSprintShare = 1.0D;
+                    sim.velocityPhantomJump = x[0];
+                }, sim -> 100.0D * sim.phantomRemoved / Math.max(1, sim.knockbacksTaken));
+        phantom.effectUnit = "%";
+        list.add(measured(phantom));
+        // Velocity on an HCF/kit server: its own knockback (0.35 away, 0.435 up on the ground, half sprint hits) while
+        // burning (an S12 with the server's own motion every second) and punching itself with a Punch II bow.
+        list.add(velocity("velocity-hcf", "Velocity på HCF/kit-knockback, brændende og med punch-bue på sig selv",
+                "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
+                new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, VELOCITY_DELAY_SCOPE, (sim, x) -> {
+                    hcf(sim);
+                    sim.velocityHorizontal = x[0];
+                }));
         // PredictionA after a left-out position (an external review's findings, 2026-12-20).
         list.add(movementCheat("phase-after-stop", "Phase: gennem væggen fra første position efter et stop mod den",
                 "blokke frem", new Param("burst", 0.0, 1.5, false), 0.01, sim -> sim.burstWall = true,
@@ -1229,6 +1248,22 @@ final class RedTeam {
         a.floorSlack = 0;
         a.prediction = true;
         return a;
+    }
+
+    /**
+     * An HCF/kit fight as {@link MovementSimulation} plays it: a knockback plugin's values (0.35 away, 0.435 up on the
+     * ground), attackers in front with half the hits sprint hits, burning all the time (fire's S12 every 20 ticks) and
+     * a Punch II arrow shot at itself every 6 s.
+     */
+    static void hcf(MovementSimulation sim) {
+        sim.kbHorizontal = 0.35D;
+        sim.kbVertical = 0.475D;
+        sim.kbVerticalLimit = 0.435D;
+        sim.kbFromFront = true;
+        sim.kbSprintShare = 0.5D;
+        sim.fireEvery = 20;
+        sim.selfPunchEvery = 120;
+        sim.selfPunchLevel = 2;
     }
 
     /** {@code cut}: how much of the cut applies to the horizontal and the vertical knockback. */
