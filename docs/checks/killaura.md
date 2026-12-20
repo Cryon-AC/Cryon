@@ -357,6 +357,17 @@ buffer, at most every 10 clicks. Measured on all corpus + project traces with on
 `TriggerTest`: a bot that clicks only on target and swings into the air every 7th click fails; the same with one late
 off-target click every 40 ticks passes.
 
+**Expected clicks off target (2026-12-20).** Live-test false positive on the scripted legit `VeloHitter` (about 8
+clicks a second, 10 misses on target per 100 clicks): "100 clicks next to a player in 12.5 s, none while the crosshair
+was off it, though it left 4 times (9 ticks off)". At its own rate (100 clicks in 250 ticks) the 9 ticks off hold 3.6
+clicks on average, so none there happens by chance in about 1 window of 40 (Poisson); a run of many sliding windows
+reaches that now and then (it passed on the rerun). The second rule now also needs the window's click rate times its
+ticks off to be at least **8** (below 1 in 3,000 by chance). In the simulator only synthetic network patterns
+(outside KillAura's scope, expected 0.9-2.4) reached rule 2, and they no longer do; no real trace reached it at margin 3
+before or after, so the corpus and simulator baseline are unchanged. The first rule (all 50 clicks hit) keeps its evidence in the misses: a
+human misses 15-55 % of clicks. `TriggerTest.handWhoseClicksMissAFewShortSlipsPasses` replays the bot's pattern (4 slips,
+8 ticks off, 3.2 expected) and failed before.
+
 No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
 where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
 

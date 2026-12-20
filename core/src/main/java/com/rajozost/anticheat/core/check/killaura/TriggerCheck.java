@@ -35,9 +35,11 @@ import java.util.function.Consumer;
  *
  * <p>Second rule, for a triggerbot that injects misses: the last {@link #LONG_WINDOW} clicks next to a player (within
  * {@link #LONG_MAX_SPAN_TICKS} ticks) had not one click while the crosshair was off every player, although it left
- * at least {@code margin} times while clicking ({@link #MIN_OFF_TICKS}+ ticks off). A hand whose target slips out
- * clicks into the air off it now and then; a bot's fake misses are swings while still on target. Measured on all
- * traces (2026-12-06): no legit window of 100 clicks had even one such exit without an off-target click.
+ * at least {@code margin} times while clicking ({@link #MIN_OFF_TICKS}+ ticks off), and the window's click rate puts
+ * at least {@value #MIN_EXPECTED_OFF_CLICKS} clicks into those ticks. A hand whose target slips out clicks into the
+ * air off it now and then; a bot's fake misses are swings while still on target. Measured on all traces (2026-12-06):
+ * no legit window of 100 clicks had even one such exit without an off-target click. A scripted hand in the live test
+ * (2026-12-20) had one: 4 short slips, 9 ticks off at 0.4 clicks a tick (3.6 expected).
  *
  * <p>Measured on all traces (2026-11-22): humans with 50 hits in a row did so on still targets (the crosshair left the
  * target at most 2 times, at most 3 ticks off); every other human window of 50 has a miss. Auras and Vape AimAssist
@@ -56,6 +58,11 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     static final int LONG_WINDOW = 100;
     /** Longest span of a long window in ticks (40 s). */
     static final int LONG_MAX_SPAN_TICKS = 800;
+    /**
+     * Fewest clicks the long window's own click rate puts into its ticks off for the second rule: with none of them
+     * there, a hand clicking at that rate (Poisson) does so less than once in 3,000 windows.
+     */
+    static final double MIN_EXPECTED_OFF_CLICKS = 8.0D;
     /** Clicks between two failures. */
     static final int FAIL_EVERY = 10;
     static final double NEAR = 3.0D;
@@ -251,11 +258,15 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             int first = (int) (clicks % LONG_WINDOW);
             long longExits = exits - clickExits[first];
             long longOff = offTicks - clickOff[first];
-            if (tick - clickTick[first] <= LONG_MAX_SPAN_TICKS && offClicks == clickOffClicks[first]
-                    && longExits >= s.margin && longOff >= MIN_OFF_TICKS) {
+            long span = Math.max(1L, tick - clickTick[first]);
+            // Clicks the window's own rate would have put into the ticks off: none of them is evidence only if
+            // that is several (a hand clicking 8 times a second misses 3-4 short slips by chance now and then).
+            double expected = (double) longOff * LONG_WINDOW / span;
+            if (span <= LONG_MAX_SPAN_TICKS && offClicks == clickOffClicks[first] && longExits >= s.margin
+                    && longOff >= MIN_OFF_TICKS && expected >= MIN_EXPECTED_OFF_CLICKS) {
                 detail = String.format("%d clicks next to a player in %.1f s, none while the crosshair was off it,"
-                        + " though it left %d times (%d ticks off; %d misses on target)", LONG_WINDOW,
-                        (tick - clickTick[first]) / 20.0D, longExits, longOff, missTotal - clickMisses[first]);
+                        + " though it left %d times (%d ticks off, %.1f clicks expected there; %d misses on target)",
+                        LONG_WINDOW, span / 20.0D, longExits, longOff, expected, missTotal - clickMisses[first]);
             }
         }
         if (detail == null) {
