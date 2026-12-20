@@ -61,7 +61,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
 | Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
-| Autoclicker in combos (on 2-10 s, off 0.5-6 s) | **16.0 CPS** (2 of 5 new seeds; 17.4 before 2026-12-20) | 62.5 ms ± 12 %, on 2.1 s, off 6 s | AutoClickerB |
+| Autoclicker in combos (on 2-10 s, off 0.5-6 s) | **12.5 CPS** (3 of 5 new seeds; 16.0 before issue #37, 17.4 before 2026-12-20) | 80 ms ± 10 %, on 2.25 s, off 6 s | AutoClickerE |
 | Autoclicker drawing whole tick gaps like a hand (in the client) | **15.6 CPS** | 6 % double, 12 % 2-tick, 7 % 3+ | AutoClickerA |
 | Same, CPS limiter under AutoClickerA, longer tail | **15.5 CPS** (1 of 5 new seeds) | 49 % double, 17 % 2-tick, 17 % 3+ | AutoClickerH |
 | Autoclicker, humanized (log-normal, drift, hesitations, I's runs broken) | **15.2 CPS** (3 of 5 new seeds) | sigma 0.48, 9 % hesitations | AutoClickerA |
@@ -147,9 +147,10 @@ What it means:
   timeout + the round trip + the server's delayed ACK + up to a tick), and the traces have no legit loss at a low
   floor to show otherwise, so it stays at 500 until a real packet-loss trace at low ping exists.
 - **Clickers** (2026-12-20, `docs/checks/autoclicker.md` "Red team"): eight clickers built to look human. The best
-  (in-client tick draws, humanized delays, combos) pass at 15-16 CPS; AutoClickerA under adaptive strictness, B and H
-  stop the next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4
-  and bounded clickers above 7 CPS; E still does (one legit trace of unknown clicking). At tick resolution a program
+  (in-client tick draws, humanized delays) pass at 15-16 CPS; AutoClickerA under adaptive strictness and H stop the
+  next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4 and bounded
+  clickers above 7 CPS; since issue #37 E keeps its window too (at 20 CPS or less), which takes the combo clicker to
+  12.5 CPS. At tick resolution a program
   that draws a hand's gaps is a hand: as `SIMULATOR.md` says, going further needs per-player statistics and hand
   references at 15-20 CPS.
 - **PingSpoof** (2026-12-20): the 94 ms hole (the 60 ms before it was AutoClickerH on the simulator's hand clicks,

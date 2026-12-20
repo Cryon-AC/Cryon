@@ -330,9 +330,45 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void pauseResetsTightRun() {
-        // 4 tight judgements (130 intervals), a 3 s pause, 4 more: never 5 in a row.
+    void tightClickingInCombosIsJudgedAcrossPauses() {
+        // Red team "clicker-burst" (issue #37): a randomised clicker only in combos shorter than E's 140 intervals,
+        // with breaks over 3 s between them. Until the fix every break started E over, so it was never judged.
+        Random r = new Random(37);
+        for (int combo = 0; combo < 8; combo++) {
+            randomDelayClicker(r, 55, 70, 34);
+            click(new int[]{0}, 120);
+        }
+        assertTrue(checks.maxTightRun() >= AutoClickerChecks.TIGHT_RUN, "run " + checks.maxTightRun());
+        assertTrue(checks.failures(CheckType.AUTOCLICKER_E) > 0);
+    }
+
+    @Test
+    void tightRunBeforePauseDoesNotFailHandAfterIt() {
+        // 4 tight judgements (130 intervals), a 3 s pause, then a hand at ~14 CPS with double clicks and long gaps:
+        // the kept run breaks at the first judgement that holds the hand's outliers.
         randomDelayClicker(new Random(3), 65, 80, 130);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+        click(new int[]{0}, 70);
+        click(new int[]{1, 2, 0, 1, 0, 0, 1, 1, 0, 1, 2, 0, 0, 0, 1, 0, 1, 1, 0, 1}, 400);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+    }
+
+    @Test
+    void dragCombosStillStartOverAfterAPause() {
+        // Drag clicking (two or three clicks a tick, gaps of 0 and 1 only) in drags of 80 intervals with 4 s breaks:
+        // windows faster than 20 clicks/s are judged only within one series, as before issue #37.
+        for (int drag = 0; drag < 8; drag++) {
+            click(new int[]{2, 3, 2, 3, 3}, 30);
+            click(new int[]{0}, 80);
+        }
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+    }
+
+    @Test
+    void pauseKeepsTheJudgementsAfterIt() {
+        // A pause only adds judgements whose window still holds intervals from before it: clicking after the pause
+        // is judged at the same steps as when the pause started E over (4 tight after it, as before: no failure).
+        click(new int[]{2, 1, 0, 1, 0, 0, 1, 2, 0, 1}, 400);
         click(new int[]{0}, 70);
         randomDelayClicker(new Random(4), 65, 80, 130);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
@@ -373,15 +409,15 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void tightClickerInShortCombosStillStartsEOverAfterAPause() {
-        // E's run stays a run of continuous clicking: combos of 130 tight intervals with 4 s breaks never reach 5
-        // tight judgements in a row (one legit trace of unknown clicking has 5 across a pause).
+    void tightClickerInCombosOfFourJudgementsFailsAcrossPauses() {
+        // Combos of 130 tight intervals (4 tight judgements each) with 4 s breaks: E's run outlasts the breaks
+        // (issue #37; until then each break started it over and this clicker was never judged).
         Random r = new Random(53);
         for (int combo = 0; combo < 6; combo++) {
             randomDelayClicker(r, 65, 80, 130);
             click(new int[]{0}, 80);
         }
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+        assertTrue(checks.failures(CheckType.AUTOCLICKER_E) > 0);
     }
 
     @Test

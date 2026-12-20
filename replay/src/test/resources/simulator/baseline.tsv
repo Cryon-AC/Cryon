@@ -8,7 +8,7 @@ reach-vape-3.25.actrace	cheat	AimI=1 CombatScoreA=10 HitboxB=2 HitboxC=1 Misplac
 reach-drip-3.36.actrace	cheat	HitboxA=2 HitboxB=1 HitboxC=1 MisplaceB=24 ReachA=21 ReachB=15
 reach-vape-4.0.actrace	cheat	CombatScoreA=6 HitboxC=2 MisplaceB=109 ReachA=107 ReachB=96
 reach-drip-4.09.actrace	cheat	HitboxA=3 MisplaceB=26 ReachA=24 ReachB=21
-killaura-vape-360.actrace	cheat	AutoClickerA=21 AutoClickerD=56 AutoClickerE=21 AutoClickerI=31 CombatScoreA=9 HitboxA=525 HitboxB=8 HitboxC=6 KillAuraI=8 MisplaceB=273 ReachA=101 ReachB=245
+killaura-vape-360.actrace	cheat	AutoClickerA=21 AutoClickerD=56 AutoClickerE=24 AutoClickerI=31 CombatScoreA=9 HitboxA=525 HitboxB=8 HitboxC=6 KillAuraI=8 MisplaceB=273 ReachA=101 ReachB=245
 hitbox-vape-2x.actrace	cheat	CombatScoreA=7 HitboxA=248 HitboxB=1 MisplaceB=160 ReachA=74 ReachB=159
 legit-highping-200ms-25min.actrace	legit	-
 timer-vape-2.0-to-slow.actrace	cheat	TimerA=452 TimerB=63
@@ -209,7 +209,7 @@ sim-blink-vape-300	cheat	BlinkB=28
 sim-timer-1.03	cheat	TimerA=71
 sim-timer-1.1	cheat	TimerA=238
 sim-timer-0.8	cheat	TimerB=435
-sim-autoclicker-20cps	cheat	AutoClickerA=105 AutoClickerD=108 AutoClickerE=78 AutoClickerI=58
+sim-autoclicker-20cps	cheat	AutoClickerA=105 AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=5 BacktrackF=5 LagScoreA=12
 sim-bypass-smart-backtrack-always	cheat	BacktrackA=202 BacktrackE=9 BacktrackF=5 FakeLagB=6 LagScoreA=11
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5

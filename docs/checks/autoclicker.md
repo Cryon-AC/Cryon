@@ -159,7 +159,9 @@ Every 10 intervals the last 100 (within series, as for B and D) are judged. With
 outlier when it is neither `floor(m)` nor `floor(m) + 1` ticks (at 13 clicks/s: a double click in one tick, or a gap of
 3+ ticks). A judgement is **tight** at 12.5+ clicks/s with at most `margin` (0) outliers. 5 tight judgements in a row
 (140 intervals) fail, every further one too: weight 1, threshold 2.5 (confirmed at 7 in a row), a passed judgement
-removes 0.5. A 3 s pause clears the window (B and D keep theirs up to 30 s). O(1) per interval (a histogram of the window). Log and alert only.
+removes 0.5. Window and run outlast pauses up to 30 s while the window's mean gap is 1+ tick (20 clicks/s or less);
+a 3 s pause only restarts the judgement step, so the clicking after it is judged at the same steps as before
+(2026-12-20, issue #37). A faster window (band 0-1, drag and butterfly) still starts over after a 3 s pause. O(1) per interval (a histogram of the window). Log and alert only.
 
 Why: a hand at 12.5+ clicks/s puts a double click or a longer pause in every ~100 clicks; a clicker that randomises a
 few milliseconds around its delay never does.
@@ -444,10 +446,23 @@ never judged by them: the burst attack reached 17.4 CPS (delays 16-100 ms, H's c
 stream. Bounded clickers are now caught at every rate above 7 CPS (12.2 before), and the burst attack is left with
 tight 16 CPS clicking that only E judges.
 
-**E still starts over after 3 s.** With E kept too, the burst hole falls to 12.4 CPS, but `legit-highping-200ms-25min`
-(alfa, recorded as a Drip timer test, clicking unknown) gets one E failure: 5 tight judgements in a row across a pause
-(4 without). If the owner confirms the Drip clicker was on, the trace becomes `~AutoClicker` and E can keep its window
-too.
+**E keeps its window too (2026-12-20, issue #37).** Keeping window *and* step across pauses gave
+`legit-highping-200ms-25min` one E failure. That failure is not across a pause: its run of 5 lies after the pause, and
+only the step moved (phase-free, the trace has 47 consecutive tight windows = 146 intervals at 14.5 CPS; 5 step-aligned
+judgements need 41-50 of them). So a 3 s pause now restarts only the judgement step: every judgement main made is made
+the same way, the run is kept, and the only new judgements are those whose window still holds intervals from before the
+pause. E's failures are a superset of main's; new ones need tight clicking on both sides of a pause. Windows faster
+than 20 clicks/s (gaps 0 and 1: drag, butterfly) still start over, so a hand that drags in bursts with 3 s+ breaks is
+judged exactly as before. `clicker-burst` 16.0 → **12.5 CPS** (E's rate floor), every other clicker hole unchanged
+(`clicker-drag` stays 12.6; keeping drags across pauses too would have flagged every drag setting, 12.6 → 0).
+Corpus and simulator: 0 new legit failures; `killaura-vape-360` E 21 → 24, `sim-autoclicker-20cps` E 78 → 104. Tests
+`tightClickingInCombosIsJudgedAcrossPauses`, `tightClickerInCombosOfFourJudgementsFailsAcrossPauses` (both fail on the
+old code), `tightRunBeforePauseDoesNotFailHandAfterIt`, `pauseKeepsTheJudgementsAfterIt`,
+`dragCombosStillStartOverAfterAPause`.
+
+**Known edge, not new:** `legit-highping-200ms-25min` passes E by step phase (4 of 5 in a row). A hand that clicks
+14-15 CPS with only 1- and 2-tick gaps for ~150 intervals is at E's limit with or without this change; the trace is a
+Drip test with clicking unknown. If the owner confirms it was a hand, E needs `TIGHT_RUN` 6 or `margin` 1.
 
 **H: a long gap reached once is a hesitation.** With H judging more blocks, the simulator's own hand models (geometric
 clicking, Gaussian hands without hesitations) started to fail it: a block's longest gap at 7-12 ticks is the tail of a
@@ -477,7 +492,8 @@ not on the spoof; it is 94 ms (next step HitboxB/MisplaceB), see `docs/REDTEAM.m
 - *Butterfly and drag emulation* (13.9 and 12.6 CPS over a fight): the same as a butterfly or drag clicker by hand. E
   catches repeated drags without a 2-tick gap (a hand drag that even is a known E risk; no legit drag trace exists,
   `TRACE-LISTE` A5).
-- *Tight clicking in combos* (`clicker-burst`): 16 CPS until E may keep its window (above).
+- *Tight clicking in combos* (`clicker-burst`): 12.5 CPS since E keeps its window (issue #37); below that E does not
+  judge and G only from 10.5 CPS down.
 
 ## External review (2026-12-20)
 
@@ -487,7 +503,7 @@ code, the packet bridge, the corpus and the red team:
 | Finding | Verdict |
 |---|---|
 | F long-term share over the whole history (dilution) | **Fixed**: bounded memory above |
-| E starts over after a 3 s pause (combo clickers) | Known: closes the combo hole at 12.4 CPS, but fails `legit-highping-200ms-25min` (a Drip test, clicking unknown, 21.3 CPS over 3 s). Waits for the owner's answer on that trace |
+| E starts over after a 3 s pause (combo clickers) | **Fixed** (issue #37): window and run kept at 20 CPS or less, only the step restarts; `clicker-burst` 16 → 12.5 CPS, 0 legit failures |
 | Packet loss merges two client ticks; clients that skip idle C03 | No: TCP loses nothing, clicks are counted per flying packet (not per arrival), and a 1.8.9 client sends a C03 every tick (`onUpdateWalkingPlayer`); 1.9+ gets no AutoClicker checks |
 | Two swings per click (1.7 animations, swing re-send) | Not seen: such a client would put a gap of 0 on every click, which no legit trace has |
 | 1.7 holding the button swings every tick | No: 1.7.10 swings on a held button only on a block, which is a dig swing (`docs/CLIENT-1.7.md`) |
