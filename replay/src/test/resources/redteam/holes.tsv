@@ -43,3 +43,7 @@ serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 31 VelocityF 33
 velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 30 VelocityF 34
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71
+phase-after-stop	0.656250	blokke frem	burst 0.656	0/5	0.662: PredictionA 1
+burst-after-stop	0.004688	blokke frem	burst 0.005	0/5	0.009: PredictionA 1
+speed-omit	2.109375	% hurtigere	speed 1.021	0/5	2.227: VelocityB 75 VelocityF 57
+sneak-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1405 VelocityH 26

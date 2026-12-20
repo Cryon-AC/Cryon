@@ -67,6 +67,24 @@ class MovementSimulationTest {
     }
 
     /**
+     * Phase after a stop against a wall: pressed into it the client leaves its positions out (under 0.03), and the
+     * first position after them went through the wall. Before 2026-12-20 a tick a block clipped while the start was
+     * only known to within the slack was not judged at all, so the clip passed; now no start within the slack goes
+     * farther along the ground than the longest move any input wanted.
+     */
+    @Test
+    void phaseAfterAStopIsFlagged() {
+        int seen = 0;
+        for (long seed = 11; seed <= 13; seed++) {
+            seen += run(seed, Cheat.NONE, false, sim -> {
+                sim.burstWall = true;
+                sim.burst = 1.2;
+            }).getOrDefault(CheckType.PREDICTION_A, 0);
+        }
+        assertTrue(seen > 0, "phase after a stop not flagged");
+    }
+
+    /**
      * A lobby with a double-jump plugin (flight allowed on the ground, every double jump cancelled and launched): the
      * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 VelocityD, SprintA/B and
      * GroundSpoofA/B skipped every tick the server allowed flight and 5 s after).
@@ -112,6 +130,11 @@ class MovementSimulationTest {
     }
 
     static Map<CheckType, Integer> run(long seed, Cheat cheat, boolean hub) {
+        return run(seed, cheat, hub, sim -> { });
+    }
+
+    static Map<CheckType, Integer> run(long seed, Cheat cheat, boolean hub,
+                                       java.util.function.Consumer<MovementSimulation> tweak) {
         CheckConfig cfg = CheckConfig.defaults();
         Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         List<String> details = new ArrayList<>();
@@ -139,6 +162,7 @@ class MovementSimulationTest {
                 world.block(x, y, z, state);
             }
         }));
+        tweak.accept(sim);
         sim.run();
         System.out.println(String.format((hub ? "HUB " + sim.doubleJumps + " jumps " + sim.flyingTicks + " flying "
                 + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d kb %4d/%3d noslow %4d ladder judged %4d max %.6f flags %s %s", cheat, seed,

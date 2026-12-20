@@ -99,6 +99,32 @@ public final class MovementSimulation {
     /** Velocity cheat: share of the knockback's horizontal and vertical motion the client takes (1: vanilla). */
     public double velocityHorizontal = 1.0D;
     public double velocityVertical = 1.0D;
+    /** Sneak cheat: the ground move while sneaking scaled by this (1: vanilla). */
+    public double sneakSpeed = 1.0D;
+    /** Sneak cheat: sneaks for this share of the time (0: the random walk's own). */
+    public double sneakShare;
+    /** Speed cheat: the ground move scaled by this every tick (1: vanilla). */
+    public double groundSpeed = 1.0D;
+    /** Omission cheat: every this many ticks a moved position is sent look-only (0: never). */
+    public int omitEvery;
+    /** Burst cheat: stops the keys for 4 ticks every this many (0: never), so that the client leaves positions out. */
+    public int pauseEvery;
+    /** Burst cheat: blocks added along the look to the first position sent after one left out (0: none). */
+    public double burst;
+    /** Burst cheat: only within a block of water. */
+    public boolean burstNearWater;
+    /** Burst cheat: only after a tick a wall stopped (pressed into it), and only through the wall (Phase). */
+    public boolean burstWall;
+    private boolean wallLast;
+    /** Bursts sent. */
+    public int bursts;
+    private boolean omittedLast;
+    /** NoFall cheat: once per fall of over 3 blocks one tick is sent look-only with on-ground (a packet NoFall). */
+    public boolean noFallOmit;
+    /** Spoofed falls (noFallOmit). */
+    public int noFallSpoofs;
+    private double fallFrom = Double.NaN;
+    private boolean fallSpoofed;
     private final int[] cells = new int[(2 * SIZE) * (2 * SIZE) * (MAX_Y - MIN_Y + 1)];
 
     public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
@@ -345,6 +371,9 @@ public final class MovementSimulation {
             if (r.nextInt(40) == 0) {
                 sneak = !sneak;
             }
+            if (sneakShare > 0.0D) {
+                sneak = (i / 100) % 100 < sneakShare * 100;
+            }
             // The inventory: opened every few seconds for 1-2 s.
             boolean opened = false;
             if (screenLeft > 0) {
@@ -362,6 +391,11 @@ public final class MovementSimulation {
             int keyStrafe = strafe;
             boolean keyJump = jump;
             boolean keySneak = sneak;
+            if (pauseEvery > 0 && i % pauseEvery < 4) {
+                keyForward = 0;
+                keyStrafe = 0;
+                keyJump = false;
+            }
             if (screen && cheat != Cheat.INVMOVE) {
                 // displayGuiScreen releases every key.
                 keyForward = 0;
@@ -543,6 +577,29 @@ public final class MovementSimulation {
                 default:
                     break;
             }
+            if (burst > 0.0D && omittedLast && (!burstNearWater || nearWater(p)) && (!burstWall || wallLast)) {
+                double a = Math.toRadians(yaw);
+                double nx = p.x - Math.sin(a) * burst;
+                double nz = p.z + Math.cos(a) * burst;
+                double mx = p.x - Math.sin(a) * burst * 0.5D;
+                double mz = p.z + Math.cos(a) * burst * 0.5D;
+                boolean through = world.state(fl(mx), fl(p.y), fl(mz)) == STONE
+                        || world.state(fl(mx), fl(p.y) + 1, fl(mz)) == STONE;
+                if (world.state(fl(nx), fl(p.y), fl(nz)) == 0 && world.state(fl(nx), fl(p.y) + 1, fl(nz)) == 0
+                        && (!burstWall || through)) {
+                    p.x = nx;
+                    p.z = nz;
+                    bursts++;
+                }
+            }
+            if (sneakSpeed != 1.0D && p.onGround && keySneak) {
+                p.x = bx + (p.x - bx) * sneakSpeed;
+                p.z = bz + (p.z - bz) * sneakSpeed;
+            }
+            if (groundSpeed != 1.0D && p.onGround) {
+                p.x = bx + (p.x - bx) * groundSpeed;
+                p.z = bz + (p.z - bz) * groundSpeed;
+            }
             if (sprint != sentSprint) {
                 sink.clientEntityAction(at, sprint ? ConnectionEvents.ACTION_START_SPRINTING
                         : ConnectionEvents.ACTION_STOP_SPRINTING);
@@ -561,12 +618,21 @@ public final class MovementSimulation {
             double dy = p.y - sentY;
             double dz = p.z - sentZ;
             boolean hasPos = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || sinceSent >= 20;
+            if (hasPos && omitEvery > 0 && i % omitEvery == 0 && !Double.isNaN(sentX) && sinceSent < 19) {
+                hasPos = false;
+            }
+            double prevX = sentX;
+            double prevY = sentY;
+            double prevZ = sentZ;
+            int prevSince = sinceSent;
             if (hasPos) {
                 sentX = p.x;
                 sentY = p.y;
                 sentZ = p.z;
                 sinceSent = 0;
             }
+            omittedLast = !hasPos;
+            wallLast = p.collidedHorizontally;
             if (p.inWater) {
                 waterTicks++;
             }
@@ -574,6 +640,26 @@ public final class MovementSimulation {
                 ladderTicks++;
             }
             boolean ground = p.onGround;
+            if (noFallOmit) {
+                if (p.onGround) {
+                    fallFrom = Double.NaN;
+                    fallSpoofed = false;
+                } else if (Double.isNaN(fallFrom) || p.y > fallFrom) {
+                    fallFrom = p.y;
+                } else if (!fallSpoofed && fallFrom - p.y > 3.0D && p.motionY < 0.0D) {
+                    fallSpoofed = true;
+                    noFallSpoofs++;
+                    if (hasPos) {
+                        // The position held back: the claim stays the last one sent.
+                        sentX = prevX;
+                        sentY = prevY;
+                        sentZ = prevZ;
+                        sinceSent = prevSince;
+                        hasPos = false;
+                    }
+                    ground = true;
+                }
+            }
             if (cheat == Cheat.NOFALL && !p.onGround && p.motionY < 0) {
                 ground = true;
             }
@@ -776,6 +862,19 @@ public final class MovementSimulation {
         qC[k] = c;
         qSize++;
         return tick;
+    }
+
+    private boolean nearWater(PlayerPhysics p) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    if (world.state(fl(p.x) + dx, fl(p.y) + dy, fl(p.z) + dz) == WATER) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static int fl(double v) {

@@ -88,6 +88,11 @@ final class RedTeam {
          * may get before a check raises a false flag, and a hole that shrinks is the regression.
          */
         boolean falsePositive;
+        /**
+         * PredictionA and the checks on its prediction judge this attack too: the replay has no world for them, so the
+         * generator runs once more into a {@link com.rajozost.anticheat.core.PlayerContext} with the trace's blocks.
+         */
+        boolean prediction;
 
         Attack(String id, String cheat, String unit, Param[] params, double[] vanilla, double[] resolution,
                ToDoubleFunction<double[]> advantage, String[] scope, long[] seeds, Generator generator) {
@@ -432,6 +437,9 @@ final class RedTeam {
             e.measure(held[0]);
             SimulatorTest.Result r = SimulatorTest.replay(a.id, "cheat", "-", "-", a.scope, cfg,
                     () -> new ByteArrayInputStream(trace));
+            if (a.prediction) {
+                predictionFlags(a, x, seed, r.counts);
+            }
             if (r.counts.isEmpty()) {
                 e.seedsPassed++;
             } else {
@@ -449,6 +457,35 @@ final class RedTeam {
             e.seedsPassed = e.flags.isEmpty() ? seeds.length : 0;
         }
         return e;
+    }
+
+    /** PredictionA's family and the families of the checks on its prediction, wired as {@code MovementSimulationTest}. */
+    private void predictionFlags(Attack a, double[] x, long seed, Map<String, Integer> counts) {
+        com.rajozost.anticheat.core.check.prediction.PredictionChecks prediction =
+                new com.rajozost.anticheat.core.check.prediction.PredictionChecks(() -> cfg, v -> {
+                    for (String family : a.scope) {
+                        if (v.check.family().equals(family)) {
+                            counts.merge(v.check.id(), 1, Integer::sum);
+                            return;
+                        }
+                    }
+                });
+        TraceWorld world = new TraceWorld();
+        world.depthStrider = seed % 2 == 1 ? 0 : -1;
+        com.rajozost.anticheat.core.PlayerContext ctx =
+                new com.rajozost.anticheat.core.PlayerContext(new java.util.UUID(0, seed), "sim");
+        ctx.addTickListener(prediction);
+        ctx.addMotionListener(prediction);
+        ctx.addItemUseListener(prediction);
+        ctx.addFlagListener(prediction);
+        ctx.addHealthListener(prediction);
+        ctx.addTickListener((p, nanos) -> prediction.drain(world));
+        a.generator.write(x, seed, new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+            @Override
+            public void traceBlock(long nanos, int bx, int by, int bz, int state) {
+                world.block(bx, by, bz, state);
+            }
+        }));
     }
 
     static byte[] trace(String name, java.util.function.Consumer<ConnectionEvents> gen) {
@@ -709,6 +746,19 @@ final class RedTeam {
         list.add(movement("velocity-horizontal", "Velocity, kun vandret knockback skåret", new double[]{1, 0}));
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
         list.add(movement("velocity-vertical", "Velocity, kun lodret knockback skåret", new double[]{0, 1}));
+        // PredictionA after a left-out position (an external review's findings, 2026-12-20).
+        list.add(movementCheat("phase-after-stop", "Phase: gennem væggen fra første position efter et stop mod den",
+                "blokke frem", new Param("burst", 0.0, 1.5, false), 0.01, sim -> sim.burstWall = true,
+                (sim, x) -> sim.burst = x[0]));
+        list.add(movementCheat("burst-after-stop", "Ryk frem fra første position efter stilstand (hvert 12. tick)",
+                "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> sim.pauseEvery = 12,
+                (sim, x) -> sim.burst = x[0]));
+        list.add(movementCheat("speed-omit", "Speed med hver anden position udeladt (look-only)", "% hurtigere",
+                new Param("speed", 1.0, 1.6, false), 0.002, sim -> sim.omitEvery = 2,
+                (sim, x) -> sim.groundSpeed = x[0]));
+        list.add(movementCheat("sneak-speed", "Sneak i fuld fart (sneak meldt 70 % af tiden)", "% hurtigere",
+                new Param("speed", 1.0, 3.0, false), 0.002, sim -> sim.sneakShare = 0.7,
+                (sim, x) -> sim.sneakSpeed = x[0]));
         return list;
     }
 
@@ -784,6 +834,29 @@ final class RedTeam {
             return c.cheat == NetworkSimulation.Cheat.NONE || h.packets == 0 ? null
                     : new double[]{h.maxMs, h.meanHeldMs(), (double) h.held / h.packets};
         });
+    }
+
+    /**
+     * A {@link MovementSimulation} cheat with one setting from 0 (or 1 for a factor) upwards; the advantage is the
+     * setting, as a percentage for a factor.
+     */
+    private static Attack movementCheat(String id, String cheat, String unit, Param p, double resolution,
+                                        java.util.function.Consumer<MovementSimulation> setup,
+                                        BiConsumer<MovementSimulation, double[]> tweak) {
+        boolean factor = p.min == 1.0;
+        Attack a = new Attack(id, cheat, unit, new Param[]{p}, new double[]{p.min}, new double[]{resolution},
+                x -> factor ? (x[0] - 1.0) * 100.0 : x[0], MOVEMENT_SCOPE, SEEDS, (x, seed, sink) -> {
+            MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
+            setup.accept(sim);
+            tweak.accept(sim, x);
+            sim.run();
+            return null;
+        });
+        // As velocity: the vanilla walk raises VelocityC now and then.
+        a.floor = true;
+        a.floorSlack = 0;
+        a.prediction = true;
+        return a;
     }
 
     /** {@code cut}: how much of the cut applies to the horizontal and the vertical knockback. */

@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.util.LongIntMap;
+
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -28,10 +30,15 @@ public final class BlockSync {
     public static final long WINDOW_NANOS = 3_000_000_000L;
     static final int PRUNE_AT = 4096;
     static final int MAX_BLOCKS = 16384;
-    /** Queued events (two longs each) between two reconciles; beyond it the ghosts are unknown until a new world. */
+    /**
+     * Queued events (two longs each) between two reconciles; beyond it the 16-block sections of the events that did not
+     * fit count as ghosts until chunk data replaces them.
+     */
     static final int MAX_QUEUE = 1 << 14;
-    /** Ghosts kept; beyond it the ghosts are unknown until a new world. */
+    /** Ghosts kept; beyond it the new ghost's section counts as a ghost until chunk data replaces it. */
     static final int MAX_GHOSTS = 16384;
+    /** Sections lost that way; beyond it every block is a ghost until a new world. */
+    static final int MAX_LOST_SECTIONS = 4096;
 
     /** The state the server's world holds at a block, {@code id << 4 | data} as 1.8 sends it; main thread. */
     public interface WorldStates {
@@ -71,6 +78,11 @@ public final class BlockSync {
     private long[] draining = new long[64];
     private int queued;
     private boolean queueOverflowed;
+    // Network thread: sections of block events the full queue could not hold, for the next reconcile.
+    private long[] lostPending = new long[16];
+    private long[] lostDraining = new long[16];
+    private int lostQueued;
+    private final LongIntMap lostPendingSet = new LongIntMap();
     // Pistons this client was told to move (S24), newest last in a ring: position key, sequence sent before it, the
     // client tick from which it certainly had it (Long.MIN_VALUE until a tick answered past the sequence).
     private static final int PISTONS = 32;
@@ -627,6 +639,8 @@ public final class BlockSync {
         changesSincePrune = 0;
         queued = 0;
         queueOverflowed = false;
+        lostQueued = 0;
+        lostPendingSet.clear();
         enqueue(EVENT_CLEAR << 32, 0L);
     }
 
@@ -638,8 +652,10 @@ public final class BlockSync {
         long[] events;
         int n;
         boolean lost;
+        long[] lostSections;
+        int nLost;
         synchronized (this) {
-            if (queued == 0 && !queueOverflowed) {
+            if (queued == 0 && !queueOverflowed && lostQueued == 0) {
                 return;
             }
             events = queue;
@@ -649,9 +665,19 @@ public final class BlockSync {
             queued = 0;
             lost = queueOverflowed;
             queueOverflowed = false;
+            lostSections = lostPending;
+            lostPending = lostDraining;
+            lostDraining = lostSections;
+            nLost = lostQueued;
+            lostQueued = 0;
+            if (nLost > 0) {
+                lostPendingSet.clear();
+            }
         }
         if (lost) {
             ghosts.clear();
+            lostGhosts.clear();
+            lostCount = 0;
             ghostsLost = true;
         }
         for (int i = 0; i < n; i += 2) {
@@ -660,10 +686,15 @@ public final class BlockSync {
             long kind = head >>> 32;
             if (kind == EVENT_CLEAR) {
                 ghosts.clear();
+                lostGhosts.clear();
+                lostCount = 0;
                 ghostsLost = false;
             } else if (kind == EVENT_CHUNK) {
                 if (!ghosts.isEmpty()) {
                     dropGhosts(key, (int) head & ALL_SECTIONS);
+                }
+                if (lostCount > 0) {
+                    dropLost(key, (int) head & ALL_SECTIONS);
                 }
             } else {
                 int x = (int) (key >> 38);
@@ -675,16 +706,65 @@ public final class BlockSync {
                 } else if (ghosts.size() < MAX_GHOSTS) {
                     ghosts.put(key, sent);
                 } else {
-                    ghosts.clear();
-                    ghostsLost = true;
+                    loseSection(sectionOf(key));
                 }
             }
         }
+        // After the events that fit: their sections may hold anything until chunk data replaces them.
+        for (int i = 0; i < nLost; i++) {
+            loseSection(lostSections[i]);
+        }
+    }
+
+    // Main thread only: 16-block sections whose ghosts are not known (value 1; 0 once chunk data replaced them).
+    private final LongIntMap lostGhosts = new LongIntMap();
+    private int lostCount;
+
+    private void loseSection(long section) {
+        if (ghostsLost || lostGhosts.get(section, 0) != 0) {
+            return;
+        }
+        if (lostCount >= MAX_LOST_SECTIONS) {
+            ghosts.clear();
+            lostGhosts.clear();
+            lostCount = 0;
+            ghostsLost = true;
+            return;
+        }
+        lostGhosts.put(section, 1, 0);
+        lostCount++;
+    }
+
+    /** Chunk data replaced these sections on the client: what was lost there is known again. */
+    private void dropLost(long chunkKey, int sections) {
+        int chunkX = (int) (chunkKey >> 32);
+        int chunkZ = (int) chunkKey;
+        for (int sy = 0; sy < 16; sy++) {
+            if ((sections & (1 << sy)) == 0) {
+                continue;
+            }
+            long section = blockKey(chunkX, sy, chunkZ);
+            if (lostGhosts.get(section, 0) != 0) {
+                lostGhosts.put(section, 0, 0);
+                lostCount--;
+            }
+        }
+        if (lostCount == 0) {
+            lostGhosts.clear();
+        }
+    }
+
+    private static long sectionOf(long blockKey) {
+        int x = (int) (blockKey >> 38);
+        int y = (int) (blockKey << 26 >> 52);
+        int z = (int) (blockKey << 38 >> 38);
+        return blockKey(x >> 4, y >> 4, z >> 4);
     }
 
     /** Main thread: the client was sent a state for this block that the world did not hold. */
     public boolean ghost(int x, int y, int z) {
-        return ghostsLost || (!ghosts.isEmpty() && ghosts.containsKey(blockKey(x, y, z)));
+        return ghostsLost || (!ghosts.isEmpty() && ghosts.containsKey(blockKey(x, y, z)))
+                || lostCount > 0 && lostGhosts.get(blockKey(x >> 4, y >> 4, z >> 4), 0) != 0;
     }
 
     int ghostCount() {
@@ -878,8 +958,23 @@ public final class BlockSync {
         }
         if (queued + 2 > queue.length) {
             if (queue.length >= 2 * MAX_QUEUE) {
-                queueOverflowed = true;
-                queued = 0;
+                // Only the sections of what does not fit are lost (a dropped chunk event only keeps ghosts longer).
+                if (head >>> 32 == EVENT_BLOCK) {
+                    if (lostQueued == lostPending.length) {
+                        if (lostQueued >= MAX_LOST_SECTIONS) {
+                            queueOverflowed = true;
+                            queued = 0;
+                            lostQueued = 0;
+                            lostPendingSet.clear();
+                            return;
+                        }
+                        lostPending = java.util.Arrays.copyOf(lostPending, lostQueued * 2);
+                    }
+                    long section = sectionOf(key);
+                    if (lostPendingSet.put(section, 1, 0) == 0) {
+                        lostPending[lostQueued++] = section;
+                    }
+                }
                 return;
             }
             queue = java.util.Arrays.copyOf(queue, queue.length * 2);
