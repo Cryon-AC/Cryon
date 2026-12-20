@@ -54,6 +54,12 @@ final class TeleportQueue {
     private double answerY;
     private double answerZ;
     private long answers;
+    /** Entries ever added and ever removed: the head's serial is {@code removedEntries}. */
+    private long addedEntries;
+    private long removedEntries;
+    /** Serial of the first entry written after the last unprocessed respawn (S07), -1 none; it never merges back. */
+    private long respawnEntry = -1;
+    private boolean respawnAnswered;
 
     TeleportQueue(PlayerContext owner, LatencyTracker latency, SelfState self, ContextListeners listeners) {
         this.owner = owner;
@@ -101,6 +107,10 @@ final class TeleportQueue {
             }
             if (teleportAnswer) {
                 answerDeferred = false;
+                if (respawnEntry >= 0 && removedEntries >= respawnEntry) {
+                    // Written after the respawn: the client handled the S07 first and answers with its new entity.
+                    respawnAnswered = true;
+                }
                 answerRotation(nanos, yaw, pitch);
                 if (repeats[0] > 0) {
                     repeats[0]--;
@@ -147,7 +157,7 @@ final class TeleportQueue {
     /** An {@code S08} with an absolute position, written after transaction {@code seq}. */
     void add(long seq, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
         int last = count - 1;
-        if (last >= 0 && seqs[last] == seq
+        if (last >= 0 && seqs[last] == seq && respawnEntry != addedEntries
                 && xs[last] == x && ys[last] == y && zs[last] == z) {
             // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
             // the client answers every one, and none of those answers may count as a tick.
@@ -167,10 +177,31 @@ final class TeleportQueue {
         ys[count] = y;
         zs[count] = z;
         count++;
+        addedEntries++;
+    }
+
+    /** A respawn ({@code S07}) was written: the next S08 is the first the client answers with its new player entity. */
+    void markRespawn() {
+        respawnEntry = addedEntries;
+        respawnAnswered = false;
+    }
+
+    /** True once since the last call: an S08 written after the marked respawn was answered (see {@link #onFlying}). */
+    boolean takeRespawnAnswer() {
+        boolean answered = respawnAnswered;
+        respawnAnswered = false;
+        return answered;
+    }
+
+    /** The client certainly processed the marked respawn. */
+    void respawnProcessed() {
+        respawnEntry = -1;
+        respawnAnswered = false;
     }
 
     private void removeFirst() {
         answerDeferred = false;
+        removedEntries++;
         System.arraycopy(seqs, 1, seqs, 0, count - 1);
         System.arraycopy(xs, 1, xs, 0, count - 1);
         System.arraycopy(ys, 1, ys, 0, count - 1);

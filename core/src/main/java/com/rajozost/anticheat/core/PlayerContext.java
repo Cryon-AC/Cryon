@@ -84,6 +84,9 @@ public final class PlayerContext implements ConnectionEvents {
     private final TransactionAnswers answers = new TransactionAnswers();
     /** Own transaction written before the last respawn: until a later one is answered, the client may still ride. */
     private long ridingResetSeq = -1;
+    /** An S07 the client has not certainly processed yet, written after transaction {@code respawnSeq}. */
+    private boolean respawnPending;
+    private long respawnSeq = -1;
 
     /**
      * Downlink jitter a fresh view allows on top of the floor at least: only updates written longer ago than floor +
@@ -652,6 +655,10 @@ public final class PlayerContext implements ConnectionEvents {
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
         clientPackets++;
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        if (teleportAnswer && respawnPending && teleports.takeRespawnAnswer()) {
+            // The answer to an S08 written after the S07 comes from the new player entity.
+            respawnProcessed();
+        }
         if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
@@ -942,6 +949,9 @@ public final class PlayerContext implements ConnectionEvents {
             }
             gameMode.onAcked(latency.ackedSequence());
             teleports.onAcked(latency.ackedSequence());
+            if (respawnPending && latency.ackedSequence() > respawnSeq) {
+                respawnProcessed();
+            }
         } else {
             answers.foreignAnswer();
             if (!answers.takeAsked(windowId, actionId, latency.ackedSequence()) && accepted && !answers.askedOverflowed()
@@ -1178,17 +1188,27 @@ public final class PlayerContext implements ConnectionEvents {
         return life.newEntitySeq();
     }
 
+    /** The client processed the last S07: what follows comes from its new player entity. */
+    private void respawnProcessed() {
+        respawnPending = false;
+        teleports.respawnProcessed();
+        self.reset();
+    }
+
     @Override
     public void serverRespawn(long nanos) {
         life.respawn(latency.sentSequence());
         window.serverClose(latency.sentSequence());
         serverMotionSeq = latency.sentSequence();
-        entities.clear();
-        mobs.clear();
+        // The client keeps its old world and player entity until it processes the S07: attacks in flight resolve
+        // against the entities as it saw them, and its own state stays until a later answer proves the new entity.
+        entities.destroyAll(latency.sentSequence());
+        mobs.destroyAll(latency.sentSequence());
         riding.clear();
         ridingResetSeq = latency.sentSequence();
-        self.reset();
-        attacks.discard();
+        respawnPending = true;
+        respawnSeq = latency.sentSequence();
+        teleports.markRespawn();
         recordServerRotation();
         // Respawning gives the client a new player entity, which becomes the camera.
         cameraEntityId = -1;

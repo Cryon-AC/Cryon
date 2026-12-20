@@ -130,13 +130,6 @@ final class AttackQueue {
         hitCount++;
     }
 
-    /** Drops the pending attacks unresolved (a respawn). */
-    void discard() {
-        hitCount = 0;
-        pendingCount = 0;
-        attacksSettledThrough = attackSerial;
-    }
-
     /**
      * Records how far the client's view was held back when attack {@code slot} arrived, and where a client with the
      * connection's floor round trip would have shown the target (see {@link AttackResult#freshRayDistance}).
