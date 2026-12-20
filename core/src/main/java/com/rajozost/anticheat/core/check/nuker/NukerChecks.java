@@ -44,7 +44,9 @@ import java.util.function.Supplier;
  * {@code isHittingPosition}) name {@code currentBlock}. An instant START leaves it as it was. So each ABORT or FINISH
  * must name the block of the last ABORT/FINISH (which revealed {@code currentBlock}) or of a START since; which STARTs
  * broke at once is not needed. {@code onPlayerDestroyBlock} (an instant START or a FINISH) sets {@code currentBlock}'s
- * y to -1 and keeps x and z, so an ABORT at y -1 (255 from a 1.7.10 client) with a known block's x and z is vanilla. Until the first ABORT/FINISH and after more than {@value #CANDIDATES} different STARTs
+ * y to -1 and keeps x and z, so an ABORT at y -1 (255 from a 1.7.10 client) with a known block's x and z is vanilla. For
+ * native 1.8.x, START and FINISH compare exact coordinates; only ABORT accepts this destroyed-position alias. Until
+ * the first ABORT/FINISH and after more than {@value #CANDIDATES} different STARTs
  * the block is not known and nothing is judged. Positions come from the raw {@code C07} fields (traces from
  * 2026-11-23 on). Exact, the 1.7.10 client the same. O(1) per packet, no allocation unless it reports.
  */
@@ -145,8 +147,11 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
             return;
         }
         long pos = pack(b, c, d);
+        // Only native 1.8.x uses the exact signed position and the native ABORT sentinel rule here.
+        // Keep the existing behaviour for translated protocols.
+        boolean native18 = player.protocol() == 47;
         if (a == ConnectionEvents.DIG_START) {
-            if (!currentKnown || contains(pos)) {
+            if (!currentKnown || contains(pos, a, native18)) {
                 return;
             }
             if (candidateCount == CANDIDATES) {
@@ -161,7 +166,7 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
             return;
         }
         boolean judge = currentKnown;
-        boolean match = judge && contains(pos);
+        boolean match = judge && contains(pos, a, native18);
         // The ABORT/FINISH names currentBlock (legit), so it is known from here on.
         candidates[0] = pos;
         candidateCount = 1;
@@ -187,11 +192,12 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
     public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
     }
 
-    private boolean contains(long pos) {
+    private boolean contains(long pos, int action, boolean native18) {
         // onPlayerDestroyBlock sets currentBlock's y to -1 (1.7.10: currentBlockY = -1, 255 as the packet's byte),
         // keeping its x and z: an ABORT after a break may name that.
         long y = pos >>> 26 & 0xFFFL;
-        boolean destroyedY = y == 0xFFFL || y == 255L;
+        boolean destroyedY = (!native18 || action == ConnectionEvents.DIG_ABORT)
+                && (y == 0xFFFL || !native18 && y == 255L);
         for (int i = 0; i < candidateCount; i++) {
             if (candidates[i] == pos || destroyedY && (candidates[i] & XZ_MASK) == (pos & XZ_MASK)) {
                 return true;
