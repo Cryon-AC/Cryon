@@ -836,6 +836,8 @@ final class InfoCommand {
                     walls.judged(), walls.failures(), walls.violations(), walls.buffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WallC %d judged, %d failed / %d flags (buffer %.2f)",
                     walls.beamJudged(), walls.beamFailures(), walls.beamViolations(), walls.beamBuffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WallD %d judged, %d failed / %d flags (buffer %.2f)",
+                    walls.shapeJudged(), walls.shapeFailures(), walls.shapeViolations(), walls.shapeBuffer()));
         }
         EntityWallChecks entityWalls = session.check(EntityWallChecks.class);
         if (entityWalls != null) {

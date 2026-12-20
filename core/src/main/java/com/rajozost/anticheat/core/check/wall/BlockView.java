@@ -11,4 +11,18 @@ public interface BlockView {
      * only costs a detection, a wrong wall would flag a legitimate hit.
      */
     boolean solid(int x, int y, int z, long ackedSequence);
+
+    /**
+     * The 1.8.9 ray shape ({@link RayShapes}) of a block that is not {@link #solid}, under the same rules: the client
+     * certainly had this state at the attack (for a door, both halves), else {@link RayShapes#NONE}. Asked only by
+     * proofs through a view whose {@link #shapes} is true (WallD).
+     */
+    default int rayShape(int x, int y, int z, long ackedSequence) {
+        return RayShapes.NONE;
+    }
+
+    /** True if proofs through this view may count {@link #rayShape}s as well as full cubes (WallD). */
+    default boolean shapes() {
+        return false;
+    }
 }

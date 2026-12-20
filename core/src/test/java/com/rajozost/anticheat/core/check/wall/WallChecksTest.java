@@ -482,7 +482,8 @@ class WallChecksTest {
     @Test
     void gateLetsTheHitLandIfARecentAttackCouldNotBeJudged() {
         config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D))
-                .with(CheckType.WALL_C, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+                .with(CheckType.WALL_C, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D))
+                .with(CheckType.WALL_D, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
         attack();
         config = CheckConfig.defaults();
         attack();

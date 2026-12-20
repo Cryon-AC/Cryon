@@ -36,6 +36,13 @@ final class WallGeometry {
     static final double DEEP_GAP = 1.0e-3D;
     /** No blocking plane. */
     static final long NONE = Long.MIN_VALUE;
+    /**
+     * Plane kinds ({@link #encode}): a layer's near face, deep inside it, or at the near face of a shaped block's box
+     * ({@link RayShapes#depth}).
+     */
+    static final int FACE = 0;
+    static final int DEEP = 1;
+    static final int SHAPED = 2;
 
     /** Finds what stops every line from the eye box to one part of the target, as a code, or {@link #NONE}. */
     interface Blocker {
@@ -120,53 +127,163 @@ final class WallGeometry {
      * it, {@link #DEEP_IN} short of the far face): a line inside a solid block at that plane has entered a solid block
      * before it. The deep plane covers lines that pass a wall's outer corner just outside the near face and enter
      * through the side, and targets whose grown box reaches into the wall's layer.
+     *
+     * <p>With a view that counts shaped blocks ({@link BlockView#shapes}, WallD), a cell may also be covered by its
+     * block's 1.8.9 ray shape ({@link RayShapes#covers}: entered through the box's near face on the plane's axis),
+     * each layer is also tried at the near faces of the shapes in it, and every plane keeps {@link #DEEP_GAP} before
+     * the target: vanilla may stop a ray a few 1E-5 after it entered a shape's box ({@code RayShapeOracleTest}).
      */
     static long blockingPlane(double[] eye, double[] target, BlockView blocks, long ackedSequence) {
+        boolean shapes = blocks.shapes();
+        double gap = shapes ? DEEP_GAP : 0.0D;
         for (int axis = 0; axis < 3; axis++) {
             // Eye before the layer, target after its near face (positive direction).
             int first = (int) Math.ceil(eye[axis + 3]);
             int last = (int) Math.floor(target[axis]);
             for (int layer = first; layer <= last; layer++) {
-                if (layer <= target[axis] && layerSolid(eye, target, axis, layer, layer, blocks, ackedSequence)) {
-                    return encode(axis, true, false, layer);
+                if (layer <= target[axis] - gap
+                        && layerSolid(eye, target, axis, true, layer, layer, blocks, ackedSequence)) {
+                    return encode(axis, true, FACE, 0, layer);
                 }
                 double deep = Math.min(layer + 1.0D - DEEP_IN, target[axis] - DEEP_GAP);
-                if (deep > layer + DEEP_IN && layerSolid(eye, target, axis, deep, layer, blocks, ackedSequence)) {
-                    return encode(axis, true, true, layer);
+                if (deep > layer + DEEP_IN
+                        && layerSolid(eye, target, axis, true, deep, layer, blocks, ackedSequence)) {
+                    return encode(axis, true, DEEP, 0, layer);
+                }
+                if (shapes) {
+                    long code = shapedPlane(eye, target, axis, true, layer, blocks, ackedSequence);
+                    if (code != NONE) {
+                        return code;
+                    }
                 }
             }
             // Eye after the layer, target before its near face (negative direction).
             first = (int) Math.floor(eye[axis]) - 1;
             last = (int) Math.ceil(target[axis + 3]) - 1;
             for (int layer = first; layer >= last; layer--) {
-                if (layer + 1 >= target[axis + 3]
-                        && layerSolid(eye, target, axis, layer + 1, layer, blocks, ackedSequence)) {
-                    return encode(axis, false, false, layer);
+                if (layer + 1 >= target[axis + 3] + gap
+                        && layerSolid(eye, target, axis, false, layer + 1, layer, blocks, ackedSequence)) {
+                    return encode(axis, false, FACE, 0, layer);
                 }
                 double deep = Math.max(layer + DEEP_IN, target[axis + 3] + DEEP_GAP);
                 if (deep < layer + 1.0D - DEEP_IN
-                        && layerSolid(eye, target, axis, deep, layer, blocks, ackedSequence)) {
-                    return encode(axis, false, true, layer);
+                        && layerSolid(eye, target, axis, false, deep, layer, blocks, ackedSequence)) {
+                    return encode(axis, false, DEEP, 0, layer);
+                }
+                if (shapes) {
+                    long code = shapedPlane(eye, target, axis, false, layer, blocks, ackedSequence);
+                    if (code != NONE) {
+                        return code;
+                    }
                 }
             }
         }
         return NONE;
     }
 
+    /**
+     * The first plane at a shape's near face in {@code layer} ({@link #shapeDepths}) where the layer stops every line,
+     * at least {@link #DEEP_GAP} before the target, or {@link #NONE}.
+     */
+    private static long shapedPlane(double[] eye, double[] target, int axis, boolean positive, int layer,
+                                    BlockView blocks, long ackedSequence) {
+        double near = positive ? layer : layer + 1.0D;
+        double far = positive ? Math.min(layer + 1.0D, target[axis] - DEEP_GAP)
+                : Math.max(layer, target[axis + 3] + DEEP_GAP);
+        if (positive ? far <= near : far >= near) {
+            return NONE;
+        }
+        int b = (axis + 1) % 3;
+        int c = (axis + 2) % 3;
+        double t0 = crossing(eye, target, axis, near, false);
+        double t1 = crossing(eye, target, axis, far, true);
+        long mask = shapeDepths(axis, positive, layer, crossMin(eye, target, b, t0, t1),
+                crossMax(eye, target, b, t0, t1), crossMin(eye, target, c, t0, t1), crossMax(eye, target, c, t0, t1),
+                blocks, ackedSequence);
+        for (; mask != 0L; mask &= mask - 1L) {
+            int index = Long.numberOfTrailingZeros(mask);
+            double k = layer + RayShapes.depth(axis, positive, index);
+            if (k == near || (positive ? k > far : k < far)) {
+                continue;
+            }
+            if (layerSolid(eye, target, axis, positive, k, layer, blocks, ackedSequence)) {
+                return encode(axis, positive, SHAPED, index, layer);
+            }
+        }
+        return NONE;
+    }
+
+    /**
+     * The near-face depths ({@link RayShapes#depthMask}) of the shapes in {@code layer} where lines cross it within
+     * {@code [bMin, bMax] x [cMin, cMax]}; 0 if none or above {@link #MAX_LAYER_BLOCKS} blocks. Only picks the planes
+     * worth trying: each is checked in full by {@link #cellsSolid}.
+     */
+    static long shapeDepths(int axis, boolean positive, int layer, double bMin, double bMax, double cMin, double cMax,
+                            BlockView blocks, long ackedSequence) {
+        int b0 = (int) Math.floor(bMin - EPSILON);
+        int b1 = (int) Math.floor(bMax + EPSILON);
+        int c0 = (int) Math.floor(cMin - EPSILON);
+        int c1 = (int) Math.floor(cMax + EPSILON);
+        if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
+            return 0L;
+        }
+        long mask = 0L;
+        for (int u = b0; u <= b1; u++) {
+            for (int v = c0; v <= c1; v++) {
+                int x = axis == 0 ? layer : axis == 1 ? v : u;
+                int y = axis == 0 ? u : axis == 1 ? layer : v;
+                int z = axis == 0 ? v : axis == 1 ? u : layer;
+                if (!blocks.solid(x, y, z, ackedSequence)) {
+                    mask |= RayShapes.depthMask(blocks.rayShape(x, y, z, ackedSequence), axis, positive);
+                }
+            }
+        }
+        return mask;
+    }
+
     /** True if {@code plane}, as returned by {@link #blockingPlane} for these boxes, is still a solid layer. */
     static boolean holds(double[] eye, double[] target, long plane, BlockView blocks, long ackedSequence) {
-        int axis = (int) (plane & 0x3);
-        boolean positive = (plane & 0x4) != 0;
-        boolean deep = (plane & 0x8) != 0;
-        int layer = (int) (plane >> 4);
-        double k;
-        if (!deep) {
-            k = positive ? layer : layer + 1;
-        } else {
-            k = positive ? Math.min(layer + 1.0D - DEEP_IN, target[axis] - DEEP_GAP)
-                    : Math.max(layer + DEEP_IN, target[axis + 3] + DEEP_GAP);
+        return layerSolid(eye, target, axis(plane), positive(plane), planeAt(target, plane), layer(plane), blocks,
+                ackedSequence);
+    }
+
+    /**
+     * The coordinate of {@code code}'s plane for this target: the layer's near face, deep as far in as the target
+     * allows, or a shape's near face in the layer.
+     */
+    static double planeAt(double[] target, long code) {
+        int axis = axis(code);
+        boolean positive = positive(code);
+        int layer = layer(code);
+        switch (kind(code)) {
+            case DEEP:
+                return positive ? Math.min(layer + 1.0D - DEEP_IN, target[axis] - DEEP_GAP)
+                        : Math.max(layer + DEEP_IN, target[axis + 3] + DEEP_GAP);
+            case SHAPED:
+                return layer + RayShapes.depth(axis, positive, depthIndex(code));
+            default:
+                return positive ? layer : layer + 1;
         }
-        return layerSolid(eye, target, axis, k, layer, blocks, ackedSequence);
+    }
+
+    static int axis(long code) {
+        return (int) (code & 0x3);
+    }
+
+    static boolean positive(long code) {
+        return (code & 0x4) != 0;
+    }
+
+    static int kind(long code) {
+        return (int) ((code >> 3) & 0x3);
+    }
+
+    static int depthIndex(long code) {
+        return (int) ((code >> 5) & 0x3F);
+    }
+
+    static int layer(long code) {
+        return (int) (code >> 11);
     }
 
     /** True if every part of a block proof still has its solid layer. */
@@ -179,9 +296,12 @@ final class WallGeometry {
         return true;
     }
 
-    /** Axis in bits 0-1, direction in bit 2, deep plane in bit 3, the layer's block coordinate above. */
-    static long encode(int axis, boolean positive, boolean deep, int layer) {
-        return ((long) layer << 4) | (deep ? 0x8 : 0) | (positive ? 0x4 : 0) | axis;
+    /**
+     * Axis in bits 0-1, direction in bit 2, kind ({@link #FACE}, {@link #DEEP}, {@link #SHAPED}) in bits 3-4, the
+     * {@link RayShapes#depth} index of a shaped plane in bits 5-10, the layer's block coordinate above.
+     */
+    static long encode(int axis, boolean positive, int kind, int depthIndex, int layer) {
+        return ((long) layer << 11) | ((long) depthIndex << 5) | ((long) kind << 3) | (positive ? 0x4 : 0) | axis;
     }
 
     /** Largest distance between a point of box {@code a} and a point of box {@code b}. */
@@ -195,12 +315,19 @@ final class WallGeometry {
     }
 
     static String describe(long plane) {
-        int axis = (int) (plane & 0x3);
-        boolean positive = (plane & 0x4) != 0;
-        int layer = (int) (plane >> 4);
+        int axis = axis(plane);
+        boolean positive = positive(plane);
+        int layer = layer(plane);
         // The near face of the layer, as before deep planes existed.
-        return "xyz".charAt(axis) + "=" + (positive ? layer : layer + 1) + (positive ? " (+)" : " (-)")
-                + ((plane & 0x8) != 0 ? " deep" : "");
+        String at = "xyz".charAt(axis) + "=" + (positive ? layer : layer + 1) + (positive ? " (+)" : " (-)");
+        switch (kind(plane)) {
+            case DEEP:
+                return at + " deep";
+            case SHAPED:
+                return at + " at " + Math.round(RayShapes.depth(axis, positive, depthIndex(plane)) * 1.0e4D) / 1.0e4D;
+            default:
+                return at;
+        }
     }
 
     /**
@@ -219,52 +346,66 @@ final class WallGeometry {
     }
 
     /** True if every block of layer {@code layer} along {@code axis} is solid where lines cross plane {@code k}. */
-    private static boolean layerSolid(double[] eye, double[] target, int axis, double k, int layer, BlockView blocks,
-                                      long ackedSequence) {
+    private static boolean layerSolid(double[] eye, double[] target, int axis, boolean positive, double k, int layer,
+                                      BlockView blocks, long ackedSequence) {
         double tMin = crossing(eye, target, axis, k, false);
         double tMax = crossing(eye, target, axis, k, true);
         int b = (axis + 1) % 3;
         int c = (axis + 2) % 3;
-        int b0 = (int) Math.floor(crossMin(eye, target, b, tMin, tMax) - EPSILON);
-        int b1 = (int) Math.floor(crossMax(eye, target, b, tMin, tMax) + EPSILON);
-        int c0 = (int) Math.floor(crossMin(eye, target, c, tMin, tMax) - EPSILON);
-        int c1 = (int) Math.floor(crossMax(eye, target, c, tMin, tMax) + EPSILON);
-        return cellsSolid(axis, layer, b0, b1, c0, c1, blocks, ackedSequence);
+        boolean shapes = blocks.shapes();
+        return cellsSolid(axis, positive, layer, k, crossMin(eye, target, b, tMin, tMax),
+                crossMax(eye, target, b, tMin, tMax), crossMin(eye, target, c, tMin, tMax),
+                crossMax(eye, target, c, tMin, tMax), shapes ? slope(eye, target, axis, b, positive) : 0.0D,
+                shapes ? slope(eye, target, axis, c, positive) : 0.0D, blocks, ackedSequence);
     }
 
     /**
-     * True if every block of layer {@code layer} along {@code axis} from {@code b0} to {@code b1} on the next axis and
-     * {@code c0} to {@code c1} on the one after is solid; false above {@link #MAX_LAYER_BLOCKS} blocks.
+     * Largest {@code |d other / d axis|} of a line from the eye box to the target box, the eye before the target in
+     * the {@code positive} direction or against it: the largest spread on {@code other} over the smallest gap on
+     * {@code axis}, which are independent. Infinite if the boxes overlap on {@code axis}.
      */
-    static boolean cellsSolid(int axis, int layer, int b0, int b1, int c0, int c1, BlockView blocks,
-                              long ackedSequence) {
+    static double slope(double[] eye, double[] target, int axis, int other, boolean positive) {
+        double gap = positive ? target[axis] - eye[axis + 3] : eye[axis] - target[axis + 3];
+        if (gap <= 0.0D) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return Math.max(Math.abs(target[other + 3] - eye[other]), Math.abs(eye[other + 3] - target[other])) / gap;
+    }
+
+    /**
+     * True if lines crossing plane {@code k} (inside layer {@code layer} along {@code axis}) within
+     * {@code [bMin, bMax]} on the next axis and {@code [cMin, cMax]} on the one after, grown by {@link #EPSILON}, cross
+     * it in solid blocks or, with a view that counts shapes, entered a box of their block's ray shape through its near
+     * face ({@link RayShapes#covers}, the lines' slopes bounded by {@code slopeB} and {@code slopeC}); false above
+     * {@link #MAX_LAYER_BLOCKS} blocks.
+     */
+    static boolean cellsSolid(int axis, boolean positive, int layer, double k, double bMin, double bMax, double cMin,
+                              double cMax, double slopeB, double slopeC, BlockView blocks, long ackedSequence) {
+        bMin -= EPSILON;
+        bMax += EPSILON;
+        cMin -= EPSILON;
+        cMax += EPSILON;
+        int b0 = (int) Math.floor(bMin);
+        int b1 = (int) Math.floor(bMax);
+        int c0 = (int) Math.floor(cMin);
+        int c1 = (int) Math.floor(cMax);
         if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
             return false;
         }
-        int x = 0;
-        int y = 0;
-        int z = 0;
+        boolean shapes = blocks.shapes();
+        double depth = k - layer;
         for (int u = b0; u <= b1; u++) {
             for (int v = c0; v <= c1; v++) {
                 // Coordinates by axis: layer on the plane's axis, u on b, v on c.
-                switch (axis) {
-                    case 0:
-                        x = layer;
-                        y = u;
-                        z = v;
-                        break;
-                    case 1:
-                        x = v;
-                        y = layer;
-                        z = u;
-                        break;
-                    default:
-                        x = u;
-                        y = v;
-                        z = layer;
-                        break;
+                int x = axis == 0 ? layer : axis == 1 ? v : u;
+                int y = axis == 0 ? u : axis == 1 ? layer : v;
+                int z = axis == 0 ? v : axis == 1 ? u : layer;
+                if (blocks.solid(x, y, z, ackedSequence)) {
+                    continue;
                 }
-                if (!blocks.solid(x, y, z, ackedSequence)) {
+                if (!shapes || !RayShapes.covers(blocks.rayShape(x, y, z, ackedSequence), axis, positive, depth,
+                        Math.max(bMin, u) - u, Math.min(bMax, u + 1.0D) - u,
+                        Math.max(cMin, v) - v, Math.min(cMax, v + 1.0D) - v, slopeB, slopeC)) {
                     return false;
                 }
             }
