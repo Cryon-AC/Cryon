@@ -361,7 +361,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     private void flagPacket(FlagCause cause, int target) {
         for (FlagListener listener : listeners.flag) {
-            listener.onFlagPacket(this, cause, target);
+            try {
+                listener.onFlagPacket(this, cause, target);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -390,7 +394,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     private void itemUseEnd(boolean fromServer) {
         for (ItemUseListener listener : listeners.itemUse) {
-            listener.onItemUseEnd(this, fromServer);
+            try {
+                listener.onItemUseEnd(this, fromServer);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -538,7 +546,11 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
         for (PacketFieldListener listener : listeners.packetField) {
-            listener.onRawFields(this, kind, a, b, c, d, e, nanos);
+            try {
+                listener.onRawFields(this, kind, a, b, c, d, e, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -552,7 +564,11 @@ public final class PlayerContext implements ConnectionEvents {
     private void removedTarget(int id, boolean attack, long nanos) {
         if (!removed.isEmpty() && removed.certainlyRemoved(id, pickAcked())) {
             for (PacketFieldListener listener : listeners.packetField) {
-                listener.onRemovedTarget(this, id, attack, nanos);
+                try {
+                    listener.onRemovedTarget(this, id, attack, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
     }
@@ -569,7 +585,11 @@ public final class PlayerContext implements ConnectionEvents {
             attacks.enqueueHitPoint(nanos, entityId, x, y, z);
         }
         for (InteractListener listener : listeners.interact) {
-            listener.onInteract(this, nanos, entityId, at, x, y, z);
+            try {
+                listener.onInteract(this, nanos, entityId, at, x, y, z);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
         removedTarget(entityId, false, nanos);
     }
@@ -603,7 +623,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientRidingJump(long nanos, int boost) {
         clientPackets++;
         for (VehicleListener listener : listeners.vehicle) {
-            listener.onRidingJump(this, nanos, boost);
+            try {
+                listener.onRidingJump(this, nanos, boost);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -611,14 +635,22 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         clientPackets++;
         for (VehicleListener listener : listeners.vehicle) {
-            listener.onSteerVehicle(this, nanos, strafe, forward, jump, unmount);
+            try {
+                listener.onSteerVehicle(this, nanos, strafe, forward, jump, unmount);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
     @Override
     public void serverHealth(long nanos, float health, int food) {
         for (HealthListener listener : listeners.health) {
-            listener.onHealth(this, health, food, nanos);
+            try {
+                listener.onHealth(this, health, food, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -683,14 +715,22 @@ public final class PlayerContext implements ConnectionEvents {
                     Perf.detail();
             if (perf == null) {
                 for (TickListener listener : listeners.tick) {
-                    listener.onClientTick(this, nanos);
+                    try {
+                        listener.onClientTick(this, nanos);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
                 }
             } else {
                 // /ac perf detail: each check's share of the tick (only while the breakdown runs).
                 for (TickListener listener : listeners.tick) {
-                    long t0 = System.nanoTime();
-                    listener.onClientTick(this, nanos);
-                    Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
+                    try {
+                        long t0 = System.nanoTime();
+                        listener.onClientTick(this, nanos);
+                        Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
                 }
             }
             clicksThisTick = 0;
@@ -834,7 +874,11 @@ public final class PlayerContext implements ConnectionEvents {
         // when the server's S2F replaces the stack in hand (EntityPlayer.onUpdate: itemInUse != current item), which
         // serverSetSlot reports as a server end. Eat + jump + drop is legit full speed only from that tick on.
         for (DigListener listener : listeners.dig) {
-            listener.onDig(this, action, nanos);
+            try {
+                listener.onDig(this, action, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -849,14 +893,22 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
         for (DigListener listener : listeners.dig) {
-            listener.onDigTarget(this, x, y, z, blockId, itemId, efficiency);
+            try {
+                listener.onDigTarget(this, x, y, z, blockId, itemId, efficiency);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
     @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
         for (PlaceListener listener : listeners.place) {
-            listener.onPlaceTarget(this, x, y, z, cursorX, cursorY, cursorZ);
+            try {
+                listener.onPlaceTarget(this, x, y, z, cursorX, cursorY, cursorZ);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -869,7 +921,11 @@ public final class PlayerContext implements ConnectionEvents {
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
             for (PlaceListener listener : listeners.place) {
-                listener.onBlockPlace(this, face, nanos);
+                try {
+                    listener.onBlockPlace(this, face, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         } else {
             int kind = nextUseKind;
@@ -879,7 +935,11 @@ public final class PlayerContext implements ConnectionEvents {
             nextUsedItem = -1;
             flagPacket(FlagCause.USE_ITEM, -1);
             for (ItemUseListener listener : listeners.itemUse) {
-                listener.onItemUse(this, kind);
+                try {
+                    listener.onItemUse(this, kind);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
     }
@@ -898,7 +958,11 @@ public final class PlayerContext implements ConnectionEvents {
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
         if (action == ACTION_OPEN_HORSE_INVENTORY) {
             for (VehicleListener listener : listeners.vehicle) {
-                listener.onHorseInventory(this, nanos);
+                try {
+                    listener.onHorseInventory(this, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
         if (action == ACTION_START_SPRINTING) {
@@ -925,13 +989,21 @@ public final class PlayerContext implements ConnectionEvents {
             int anomaly = latency.onTransactionAck(actionId, nanos);
             if (anomaly != 0) {
                 for (TransactionListener listener : listeners.transaction) {
-                    listener.onTransactionAnomaly(this, anomaly, actionId, nanos);
+                    try {
+                        listener.onTransactionAnomaly(this, anomaly, actionId, nanos);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
                 }
             }
             if (latency.ackedSequence() != ackedBefore) {
                 attacks.onAnswer(latency.lastRttNanos(), nanos);
                 for (TransactionListener listener : listeners.transaction) {
-                    listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
+                    try {
+                        listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
@@ -948,7 +1020,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     private void impossibleAnswer(int kind, int windowId, short actionId, long nanos) {
         for (TransactionListener listener : listeners.transaction) {
-            listener.onImpossibleAnswer(this, kind, windowId, actionId, nanos);
+            try {
+                listener.onImpossibleAnswer(this, kind, windowId, actionId, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -957,11 +1033,19 @@ public final class PlayerContext implements ConnectionEvents {
         long rtt = latency.onKeepAliveAck(id, nanos);
         if (rtt >= 0) {
             for (KeepAliveListener listener : listeners.keepAlive) {
-                listener.onKeepAliveAck(this, rtt, nanos);
+                try {
+                    listener.onKeepAliveAck(this, rtt, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         } else {
             for (KeepAliveListener listener : listeners.keepAlive) {
-                listener.onUnknownKeepAlive(this, id, nanos);
+                try {
+                    listener.onUnknownKeepAlive(this, id, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
     }
@@ -1072,7 +1156,12 @@ public final class PlayerContext implements ConnectionEvents {
         long seq = latency.sentSequence();
         java.util.List<EntityMoveListener> list = listeners.entityMove;
         for (int i = 0, n = list.size(); i < n; i++) {
-            list.get(i).onEntityMove(this, entityId, seq, nanos);
+            EntityMoveListener listener = list.get(i);
+            try {
+                listener.onEntityMove(this, entityId, seq, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1118,7 +1207,11 @@ public final class PlayerContext implements ConnectionEvents {
         serverMotionSeq = latency.sentSequence();
         life.death(latency.sentSequence());
         for (DeathListener listener : listeners.death) {
-            listener.onSelfDeath(this, nanos);
+            try {
+                listener.onSelfDeath(this, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1129,7 +1222,11 @@ public final class PlayerContext implements ConnectionEvents {
             return;
         }
         for (MotionListener listener : listeners.motion) {
-            listener.onServerSelfFlags(this, flags);
+            try {
+                listener.onServerSelfFlags(this, flags);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1145,7 +1242,11 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverFishBite(long nanos) {
         for (FishListener listener : listeners.fish) {
-            listener.onFishBite(this, nanos);
+            try {
+                listener.onFishBite(this, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1237,7 +1338,11 @@ public final class PlayerContext implements ConnectionEvents {
         serverMotionSeq = latency.sentSequence();
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
         for (MotionListener listener : listeners.motion) {
-            listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+            try {
+                listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1245,7 +1350,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
         serverMotionSeq = latency.sentSequence();
         for (MotionListener listener : listeners.motion) {
-            listener.onServerExplosion(this, motionX, motionY, motionZ);
+            try {
+                listener.onServerExplosion(this, motionX, motionY, motionZ);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1253,7 +1362,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
         if (selfEntityId != -1 && entityId == selfEntityId) {
             for (MotionListener listener : listeners.motion) {
-                listener.onServerEffect(this, effectId, amplifier);
+                try {
+                    listener.onServerEffect(this, effectId, amplifier);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
     }
@@ -1262,7 +1375,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
         for (MotionListener listener : listeners.motion) {
-            listener.onServerMovementSpeed(this, base, uuidMost, uuidLeast, amounts, operations);
+            try {
+                listener.onServerMovementSpeed(this, base, uuidMost, uuidLeast, amounts, operations);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1270,7 +1387,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
         if (selfEntityId != -1 && entityId == selfEntityId) {
             for (MotionListener listener : listeners.motion) {
-                listener.onServerEffect(this, effectId, -1);
+                try {
+                    listener.onServerEffect(this, effectId, -1);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
     }
@@ -1377,7 +1498,11 @@ public final class PlayerContext implements ConnectionEvents {
         orderAction(ORDER_WINDOW_CLICK);
         window.click(windowId, latency.ackedSequence());
         for (WindowListener listener : listeners.window) {
-            listener.onWindowClick(this, windowId, slot, button, mode, nanos);
+            try {
+                listener.onWindowClick(this, windowId, slot, button, mode, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
         window.clickDispatched();
     }
@@ -1387,7 +1512,11 @@ public final class PlayerContext implements ConnectionEvents {
         clientPackets++;
         window.clientClose();
         for (WindowListener listener : listeners.window) {
-            listener.onWindowClose(this, false);
+            try {
+                listener.onWindowClose(this, false);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1398,11 +1527,19 @@ public final class PlayerContext implements ConnectionEvents {
             // Minecraft.runTick sends C16 right before displayGuiScreen(new GuiInventory).
             window.openInventory(latency.ackedSequence());
             for (WindowListener listener : listeners.window) {
-                listener.onOpenInventory(this, nanos);
+                try {
+                    listener.onOpenInventory(this, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
         for (StatusListener listener : listeners.status) {
-            listener.onClientStatus(this, nanos, action);
+            try {
+                listener.onClientStatus(this, nanos, action);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1411,7 +1548,11 @@ public final class PlayerContext implements ConnectionEvents {
         // Open on the client only once it processed the packet: proven by the first click.
         window.serverOpen(windowId);
         for (WindowListener listener : listeners.window) {
-            listener.onServerOpenWindow(this, windowId, nanos);
+            try {
+                listener.onServerOpenWindow(this, windowId, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1419,7 +1560,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverCloseWindow(long nanos, int windowId) {
         window.serverClose(latency.sentSequence());
         for (WindowListener listener : listeners.window) {
-            listener.onWindowClose(this, true);
+            try {
+                listener.onWindowClose(this, true);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1777,7 +1922,11 @@ public final class PlayerContext implements ConnectionEvents {
             illegalAbilitiesThisTick = flags;
         }
         for (MotionListener listener : listeners.motion) {
-            listener.onClientAbilities(this, flags);
+            try {
+                listener.onClientAbilities(this, flags);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
@@ -1795,7 +1944,11 @@ public final class PlayerContext implements ConnectionEvents {
         abilityFlags = flags;
         abilitySeq = latency.sentSequence();
         for (MotionListener listener : listeners.motion) {
-            listener.onServerAbilities(this, flags, flySpeed);
+            try {
+                listener.onServerAbilities(this, flags, flySpeed);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 
