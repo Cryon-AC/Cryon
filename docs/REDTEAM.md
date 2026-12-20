@@ -48,7 +48,7 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-20 (after FakeLagD, the simulator's Blink fix, AimL and the AutoClicker red team)
+## Hole map, 2026-12-20 (after FakeLagD, the simulator's Blink fix, AimL, the AutoClicker red team and the Reach/Backtrack review)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
@@ -77,6 +77,13 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | PingSpoof, transactions only | **36 ms** | | PingSpoofG |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
 | Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
+| Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
+| Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **302 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
+| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **60 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackD / BacktrackG |
+| Backtrack, 100 ms line | **60 ms** | | BacktrackD |
+| Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
+| Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |
+| Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |
 | Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
@@ -121,6 +128,14 @@ What it means:
   references at 15-20 CPS.
 - **PingSpoof** under 94 ms (the 60 ms until 2026-12-20 was AutoClickerH failing the simulator's hand clicks, not a
   PingSpoof check; the hole needs its own look), **Backtrack** at 8-51 ms: about one tick of advantage.
+- **Reach/Backtrack review (2026-12-20).** A client that fights without a calm second keeps its calm jitter unknown,
+  so BacktrackE allows its benefit-of-the-doubt window (200 ms, on a floor over 80 ms growing 8.5 ms per ms up to
+  1 s) plus the 100 ms interpolation path: 294-302 ms, 485 ms at 100 ms. Held without a break it becomes the floor
+  after 30 s (ping, not Backtrack). The ack-only hold (Design 1: answers held, everything else fresh) is ping spoofing
+  as far as the transactions can tell: the server must allow the reach a client that late would have. What limits it
+  is the window (0.70 is caught by BacktrackE), PingSpoofC/D (kernel round trip, platform only: not in the simulator)
+  and PingSpoofG. Holding the answer to a spawn or a teleport no longer hides hits: they are `HELD` and judged on the
+  fresh view.
 - **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
   mouse counts** are closed to rounding.
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first

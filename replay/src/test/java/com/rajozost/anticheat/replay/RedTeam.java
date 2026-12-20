@@ -147,10 +147,17 @@ final class RedTeam {
             measured++;
         }
 
-        /** What the cheat actually held, for the hole map. */
+        /** Reach measured instead of a hold: {max, mean of the hits over 3.0, share of the hits over 3.0}. */
+        boolean reach;
+
+        /** What the cheat actually held (or reached), for the hole map. */
         String effect() {
             if (Double.isNaN(holdMaxMs)) {
                 return "-";
+            }
+            if (reach) {
+                return String.format(Locale.ROOT, "længste slag %.3f over 3,0, snit %.3f, %.0f %% af slagene over 3,0",
+                        holdMaxMs, holdMeanMs, heldShare * 100.0D);
             }
             return String.format(Locale.ROOT, "max %.0f ms, snit %.0f ms, %.0f %% holdt", holdMaxMs, holdMeanMs,
                     heldShare * 100.0D);
@@ -427,6 +434,7 @@ final class RedTeam {
     Eval evaluate(Attack a, double[] x, long[] seeds, boolean all) throws IOException {
         evaluations++;
         Eval e = new Eval(x.clone(), a.advantage.applyAsDouble(x));
+        e.reach = a.unit.startsWith("blokke");
         TreeMap<String, Integer> floor = a.floor ? (seeds == a.seeds ? floorSearch : floorConfirm) : null;
         if (a.floor) {
             all = true;
@@ -547,6 +555,13 @@ final class RedTeam {
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
     static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace"};
 
+    /**
+     * {@link SimScenarios#NETWORK_SCOPE} without the clickers: the simulator's chance clicker is no hand, and over a fight
+     * without pauses AutoClickerH raises its vanilla setting too.
+     */
+    static final String[] LAG_SCOPE = java.util.Arrays.stream(SimScenarios.NETWORK_SCOPE)
+            .filter(f -> !f.equals("AutoClicker")).toArray(String[]::new);
+
     static List<Attack> all() {
         List<Attack> list = new ArrayList<>();
         // Reach and Hitbox: the vanilla combat simulation (mouse-over, interpolation, send rules).
@@ -641,6 +656,67 @@ final class RedTeam {
                         c.recoilMs = (long) x[2];
                     })));
         }
+        // Review 2026-12-20 (Reach/Backtrack bypasses): Backtrack that starves the calm baselines, on mobs, above the
+        // 80 ms floor; ack-only holds that hide reach; holds after a respawn or a teleport.
+        for (int ping : new int[]{20, 80, 100}) {
+            if (ping != 100) {
+                list.add(lag(network("backtrack-filler-" + ping + "ms",
+                        "Backtrack + fyldangreb på et ukendt entity-id hvert sekund", "ms", ping,
+                        new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                        x -> x[0], (c, x) -> {
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                            c.cheatMs = (long) x[0];
+                            c.fillerAttackMs = 900;
+                        })));
+                list.add(lag(network("backtrack-mob-" + ping + "ms", "Backtrack mod en mob, kamp uden pause", "ms",
+                        ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                        x -> x[0], (c, x) -> {
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                            c.cheatMs = (long) x[0];
+                            c.mobType = 54;
+                            c.fights = new long[][]{{5_000, c.durationMs}};
+                        })));
+            } else {
+                list.add(lag(network("backtrack-100ms", "Backtrack, alle indgående pakker holdt i kamp (floor over 80 ms)",
+                        "ms", ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0},
+                        new double[]{5}, x -> x[0], (c, x) -> {
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                            c.cheatMs = (long) x[0];
+                        })));
+            }
+            list.add(lag(network("backtrack-continuous-" + ping + "ms", "Backtrack, kamp uden pause fra 5 s", "ms", ping,
+                    new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                    x -> x[0], (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.fights = new long[][]{{5_000, c.durationMs}};
+                    })));
+        }
+        list.add(measured(new Attack("ackhold-reach-40ms",
+                "Reach skjult af ack-hold (C0F holdt, målet vist friskt, kun slag modellen tillader), 40 ms",
+                "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("holdMs", 0, 300, true)}, new double[]{3.0, 0}, new double[]{0.01, 5}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combatReach(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.ackHoldMs = (long) x[1];
+                    c.smartReach = true;
+                }))));
+        list.add(measured(new Attack("spawnhold-reach-40ms", "Reach mens svarene holdes efter et respawn, 40 ms",
+                "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("holdMs", 0, 1000, true)}, new double[]{3.0, 0}, new double[]{0.01, 10}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combatReach(40, 15, (c, x) -> {
+                    c.respawnEveryTicks = 100;
+                    c.eventHoldMs = (long) x[1];
+                    c.holdReach = x[0];
+                }))));
+        list.add(measured(new Attack("teleporthold-reach-40ms", "Reach mens C06 og svarene holdes efter en S08, 40 ms",
+                "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("holdMs", 0, 1000, true)}, new double[]{3.0, 0}, new double[]{0.01, 10}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combatReach(40, 15, (c, x) -> {
+                    c.teleportEveryTicks = 100;
+                    c.eventHoldMs = (long) x[1];
+                    c.holdReach = x[0];
+                }))));
         list.add(network("blink", "Blink (egne pakker holdt, keep-alive-svar slipper)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 3000, true), new Param("everyMs", 2000, 20000, true)},
                 new double[]{0, 4000}, new double[]{10, 250}, x -> x[0] + 1e-6 / x[1], (c, x) -> {
@@ -872,6 +948,12 @@ final class RedTeam {
         return list.toArray(new long[0][]);
     }
 
+    /** The attack with {@link #LAG_SCOPE}. */
+    private static Attack lag(Attack a) {
+        return new Attack(a.id, a.cheat, a.unit, a.params, a.vanilla, a.resolution, a.advantage, LAG_SCOPE, a.seeds,
+                a.generator);
+    }
+
     private static Attack measured(Attack a) {
         a.measured = true;
         return a;
@@ -892,6 +974,36 @@ final class RedTeam {
             tweak.accept(c, x);
             new VanillaCombatSimulation(c).run(sink);
             return null;
+        };
+    }
+
+    /**
+     * As {@link #combat}, measuring the reach the client actually used: {longest hit over 3.0, mean over 3.0 of the
+     * hits beyond it, share of the hits beyond it}.
+     */
+    private static Generator combatReach(double pingMs, double jitterMs,
+                                         BiConsumer<VanillaCombatSimulation.Config, double[]> tweak) {
+        return (x, seed, sink) -> {
+            VanillaCombatSimulation.Config c = new VanillaCombatSimulation.Config();
+            c.seed = seed;
+            c.ticks = 2400;
+            c.baseLatencyMs = pingMs;
+            c.jitterMs = jitterMs;
+            tweak.accept(c, x);
+            VanillaCombatSimulation sim = new VanillaCombatSimulation(c);
+            sim.run(sink);
+            double max = 0.0D;
+            double sum = 0.0D;
+            int far = 0;
+            for (VanillaCombatSimulation.TrueAttack a : sim.attacks()) {
+                if (a.distance > 3.0D) {
+                    far++;
+                    sum += a.distance - 3.0D;
+                    max = Math.max(max, a.distance - 3.0D);
+                }
+            }
+            return new double[]{max, far == 0 ? 0.0D : sum / far,
+                    sim.attacks().isEmpty() ? 0.0D : (double) far / sim.attacks().size()};
         };
     }
 

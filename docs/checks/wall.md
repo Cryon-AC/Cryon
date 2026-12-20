@@ -96,7 +96,9 @@ Not judged:
   world the player is in now). Since 2026-12-20 a teleport within the world (ender pearl, plugin teleport, setback) and
   a server-set rotation get no grace: before, each gave 3 s without WallA, WallC and the hit gate, which a cheat could
   renew with pearls or provoked setbacks. `BlockSync` already counts every chunk the client has not processed, or got
-  less than 3 s ago, as no wall; an attack while a teleport is unanswered has no attacker state; WallA holds for every
+  less than 3 s ago, as no wall; an attack while a teleport is unanswered was aimed from where the client reported
+  itself (it answers the teleport before any later attack; judged from there since the same day), or is left to
+  BacktrackE when the answer is held back beyond its window; WallA holds for every
   rotation, and WallC tries the rotation before a teleport answer as HitboxA does,
 - attacks the shared attack geometry could not evaluate: a target that is not a player the client knows, an attacker
   whose position is not known yet, a client far behind, or riding,

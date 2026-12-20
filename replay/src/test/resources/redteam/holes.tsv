@@ -25,6 +25,17 @@ backtrack-80ms	28.000000	ms	holdMs 28	5/5	32: BacktrackA 3
 smart-backtrack-80ms	51.187500	ms i snit pr. slag	maxMs 63, minShare 0.625, chance 1	5/5	52: BacktrackA 41
 selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1 MisplaceB 1
 fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, recoilMs 485	5/5	304: FakeLagD 3
+backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
+backtrack-mob-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 1
+backtrack-continuous-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 1
+backtrack-filler-80ms	60.000000	ms	holdMs 60	5/5	63: BacktrackD 1
+backtrack-mob-80ms	302.000000	ms	holdMs 302	5/5	306: BacktrackE 2
+backtrack-continuous-80ms	302.000000	ms	holdMs 302	3/5	306: BacktrackE 2
+backtrack-100ms	60.000000	ms	holdMs 60	5/5	63: BacktrackD 1
+backtrack-continuous-100ms	485.000000	ms	holdMs 485	5/5	489: BacktrackE 1
+ackhold-reach-40ms	0.691459	blokke over 3,0 (længste slag)	reach 3.957, holdMs 173	4/5	0.704: BacktrackE 1
+spawnhold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.019: HitboxB 2 MisplaceB 2
+teleporthold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.051: BacktrackE 1 HitboxB 3 MisplaceB 6 ReachA 3 ReachB 2
 blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
 blink-slinky	456.000000	ms	holdMs 456, everyMs 4264	5/5	457: BlinkD 1
 pingspoof	94.000000	ms	holdMs 94	5/5	98: HitboxB 1 MisplaceB 1
