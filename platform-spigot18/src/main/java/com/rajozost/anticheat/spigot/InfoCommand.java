@@ -47,6 +47,7 @@ import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
+import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
@@ -157,7 +158,7 @@ final class InfoCommand {
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
-                    || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
+                    || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
                     || LagScoreChecks.judges(type) || CombatScoreChecks.judges(type) || ShiftChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
@@ -577,6 +578,13 @@ final class InfoCommand {
                     pingSpoof.lastSkips(), pingSpoof.lastOvertakes(),
                     pingSpoof.gapJudged(), pingSpoof.failures(CheckType.PINGSPOOF_G),
                     pingSpoof.violations(CheckType.PINGSPOOF_G), pingSpoof.buffer(CheckType.PINGSPOOF_G)));
+        }
+        KnockbackOrderChecks knockbackOrder = session.check(KnockbackOrderChecks.class);
+        if (knockbackOrder != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofH %d knockbacks read, %d after their answer, %d"
+                            + " ahead of it, %d failed / %d flags (buffer %.2f)", knockbackOrder.judged(),
+                    knockbackOrder.inOrder(), knockbackOrder.ahead(), knockbackOrder.failures(),
+                    knockbackOrder.violations(), knockbackOrder.buffer()));
         }
         BadPacketsChecks badPackets = session.check(BadPacketsChecks.class);
         if (badPackets != null) {

@@ -255,6 +255,10 @@ sim-autoblock-range-6	cheat	ReachC=158
 sim-bypass-autoblock-range-3.3	cheat	ReachC=71
 sim-legit-combat-long	legit	-
 sim-shift-closet-aura	cheat	HitboxB=50 MisplaceB=57 ReachA=7 ReachB=6 ShiftA=2
+sim-legit-net-knockback	legit	-
+sim-legit-net-knockback-bad	legit	-
+sim-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 HitboxC=1 MisplaceB=7 PingSpoofH=91
+sim-transaction-delay-30-knockback	cheat	PingSpoofH=23
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-
 sim17-reach-3.4	cheat	MisplaceB=168 ReachA=168 ReachB=143
@@ -266,3 +270,5 @@ sim17-legit-wide-strafe-edge	legit	-
 sim17-legit-blockhit-40ms	legit	-
 sim17-legit-blockhit-300ms	legit	-
 sim17-autoblock-range-6	cheat	ReachC=132
+sim17-legit-net-knockback	legit	-
+sim17-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 HitboxC=1 MisplaceB=7 PingSpoofH=91

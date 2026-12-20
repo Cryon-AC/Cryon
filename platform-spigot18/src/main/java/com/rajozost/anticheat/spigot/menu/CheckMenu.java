@@ -1612,6 +1612,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.LAGSCORE_A, "At least two lag checks (Backtrack, FakeLag, Blink, PingSpoof) have failed close to "
                 + "their limit within the same minute. One check alone never counts. Alert only, no ban.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_G, "Transaction answers held back while keep-alives get through: the ping that lag checks and the hit window use is inflated (FakeLag/Backtrack that only delays C0F).");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_H, "Moved by a knockback in a tick sent before the answer to the transaction written ahead of it: ping spoof that holds keep-alive and transaction answers while the ticks go out (impossible for vanilla at any ping).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_F, "The in-game ping is far above the ping measured at login, before the client had a world (constant FakeLag/Backtrack, also on Direct Connect and behind TCPShield).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_D, "Transaction answers held back long after the client's machine had"
                 + " received them, again and again (FakeLag only in fights). Low ping only.");

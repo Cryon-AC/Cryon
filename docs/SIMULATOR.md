@@ -70,7 +70,8 @@ To read a synthetic pattern like a real trace, write it out and summarise it:
 
 Generated with fixed seeds by the core's ground-truth simulations (`core/src/testFixtures/.../sim/`), written as
 `.actrace` in memory and replayed like the corpus. Each counts only the check families its generator models
-faithfully (`scope`); the rest of its packets are not human (aim by atan2, standing still, ignoring knockback).
+faithfully (`scope`); the rest of its packets are not human (aim by atan2, standing still, ignoring knockback unless
+`NetworkSimulation.knockbackMoves`).
 
 | Generator | Families counted | Patterns |
 |---|---|---|
@@ -125,6 +126,8 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `transaction-delay-100`, `-60-tick` (2026-12-19) | Only `C0F` held 100 ms (timer) / 60 ms (released in the cheat's tick), keep-alives pass | PingSpoofG 22 each |
 | `legit-tabbed-out-20fps`, `-10fps-wifi` (2026-12-19) | Tabbed out with an unfocused FPS cap: frames on a fixed schedule (`steadyFrames`), locked to the server's ticks | 0 (PingSpoofG flagged this live before) |
 | `legit-tabbed-out-4fps-lan` (2026-12-19) | The same at 4 fps on a LAN: most answers wait over 60 ms for their frame | 0 (FakeLagB flagged it before) |
+| `legit-net-knockback`, `-bad` (2026-12-20) | `knockbackMoves`: every `S12` (0.375 up) moves the client the next tick and it falls back to y 64, as 1.8.9 does; `-bad` on a 150 ms line, jitter 40, 3 % loss, Wi-Fi bursts, 15 fps; also as 1.7 | 0 |
+| `pingspoof-94-knockback`, `transaction-delay-30-knockback` (2026-12-20) | PingSpoof (both answers) held 94 ms / only `C0F` held 30 ms, with knockback moves | PingSpoofH 91 / 23 |
 | `timer-pulse`, `-balanced`, `-mild` | Timer Pulse 0.5x/2x (also balanced 20/40 ticks), closet 0.9x/1.1x | TimerA + TimerB on all three |
 | `tickbase-charge` | TickBase "Timer": 0.9x out of reach up to 3 ticks, spent at 5x | TimerA 12/10 |
 | `tickbase-past` | TickBase Past, 4 ticks | TickBaseA 51/50 |

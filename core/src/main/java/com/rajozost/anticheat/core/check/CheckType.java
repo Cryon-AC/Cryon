@@ -447,6 +447,8 @@ public enum CheckType {
     /** A C07 release and a C08 block/use click in one tick, either order; runTick does only one of the two. */
     AUTOBLOCK_B("AutoBlock", "B", "unblocked and blocked in the same tick"),
     PINGSPOOF_G("PingSpoof", "G", "transaction answers held back while keep-alives pass (only C0F delayed)"),
+    /** A tick that moved by a knockback arrived before the answer to the transaction written ahead of the S12. */
+    PINGSPOOF_H("PingSpoof", "H", "moved by a knockback before answering the transaction sent ahead of it"),
     /** Backtrack, FakeLag, Blink and PingSpoof failures of 2+ checks that add up to more than one confirmed check. */
     LAGSCORE_A("LagScore", "A", "several lag checks failed just below their limits together"),
     /**
