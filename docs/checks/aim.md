@@ -478,6 +478,16 @@ error alone can tell the two apart. What is left to tell them apart is the react
 the spread of the hit spots (AimI); neither fires on it in the simulator. Wanted: a real assist with a wandering aim
 point ("random aim point", "aim noise") recorded against a strafing player.
 
+**Fix attempt (2026-12-20, not built).** The reaction to the target's moves was the remaining lead. In
+`AimReactionTest`'s generator (target strafing with random speed changes) AimJ passes an assist that turns at once but
+closes only 20-50 % of the angle per tick, with or without the wander (`slowAssistReactingAtOnceIsNotCaught`): its
+correlation decays over lags 0-5 like an exponential filter, so the lead stays under the limit. A least-squares fit of
+the turn on lags 0-6 of the target's own motion plus the last turn reads the assist's instant gain exactly (lags 0+1 =
+0.18-0.87 for gains 0.2-0.8, any wander) and hands delayed 3-5 ticks at -0.08 to 0.07. On the corpus it does not
+separate: legit windows reach 0.66 (`legit-pvp-a-01`), 0.54 and 0.49 (lag traces), Vape AimAssist 0.45 (angle 25)
+and 1.67 (adaptive). Real hands carry weight at lags 0-1 (prediction, own strafe), so a limit above legit would sit
+above the assist's gain. Needs per-player baselines or more aim-cheat traces.
+
 **AimD at high sensitivity (false flag, fixed).** At 150-200 % sensitivity one mouse step is 0.33-0.61 degree, so
 AimD's "turns of half a degree" are one or two counts, and a hand tracking a target turns by the same few counts tick
 after tick: `AimSensitivityTest` (legit hand, 10 sensitivities x 5 frame rates, 3-minute long fights) confirmed AimD
