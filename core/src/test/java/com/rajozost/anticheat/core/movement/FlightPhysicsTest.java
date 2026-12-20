@@ -146,4 +146,31 @@ class FlightPhysicsTest {
             assertEquals(0.0, p.motionY, 0.0, "liquid " + liquid);
         }
     }
+    /**
+     * Found by the physics oracle (vanilla 1.8.8 against this model): {@code Entity.moveEntity} calls the walking
+     * {@code onEntityCollidedWithBlock} only when {@code canTriggerWalking}, which {@code EntityPlayer} answers with
+     * {@code !capabilities.isFlying}; so a flying player that lands on slime keeps its motion (the model slowed it to
+     * 0.4x). Numbers from the oracle's run (flying, sprinting, forward and strafe, on slime over stone).
+     */
+    @Test
+    void flyingOverSlimeIsNotSlowedByIt() {
+        BlockStates w = (x, y, z) -> y <= 63 ? 1 << 4 : x == 5 && y == 64 && (z == -1 || z == 0) ? 165 << 4 : 0;
+        PlayerPhysics p = flyer(65.0);
+        p.x = 6.040004870536778;
+        p.z = 0.18990544513353907;
+        p.motionX = -0.06906430174789178;
+        p.motionY = -0.00924282012608636;
+        p.motionZ = 0.11811858739123544;
+        p.onGround = true;
+        p.yaw = 77.154816F;
+        p.sprinting = true;
+        p.airSprinting = true;
+        p.moveSpeed = (float) (0.10000000149011612D * (1.0D + 0.30000001192092896D));
+        p.tick(w, 1, 1, false, false);
+        assertEquals(5.901759834333301, p.x, 1.0E-12);
+        assertEquals(0.41808772694225116, p.z, 1.0E-12);
+        assertEquals(-0.07548179853450783, p.motionX, 1.0E-12);
+        assertEquals(-0.005545692075651816, p.motionY, 1.0E-12);
+        assertEquals(0.12458754033872697, p.motionZ, 1.0E-12);
+    }
 }

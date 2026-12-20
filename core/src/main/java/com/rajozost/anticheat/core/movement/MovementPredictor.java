@@ -691,10 +691,13 @@ public final class MovementPredictor {
             boolean webFlight = best.flying && start.inWeb;
             double fh = webFlight ? 1.0D / 0.25D : 1.0D;
             double fv = webFlight ? 1.0D / 0.05000000074505806D : 1.0D;
+            // An axis that landed to within LANDED needs no correction: the rest is rounding (the client derives its
+            // position from its bounding box, an ulp from ours), and an ulp of motion into a wall the box touches
+            // would hit it (isCollidedHorizontally: a ladder climb, a sprint stop) where the client's did not.
             trial.copyFrom(start);
-            trial.corrX = dx * fh;
-            trial.corrY = dy * fv;
-            trial.corrZ = dz * fh;
+            trial.corrX = Math.abs(dx) <= LANDED ? 0.0D : dx * fh;
+            trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : dy * fv;
+            trial.corrZ = Math.abs(dz) <= LANDED ? 0.0D : dz * fh;
             runChosen(w, t, trial);
             double ex = t.x - trial.x;
             double ey = t.y - trial.y;
@@ -1072,10 +1075,12 @@ public final class MovementPredictor {
                                         bestStrider = start.depthStrider;
                                         bestAir = dig.air;
                                         bestShared = dig.pack();
-                                        // In a liquid or on a ladder, keys against a wall lift the player only
+                                        // In a liquid or on a ladder (at the start, or where the move ends: the
+                                        // lift tests it after the move), keys against a wall lift the player only
                                         // after the move: the rest of the inputs are tried for a tie.
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
-                                                && !trial.inLava && !trial.onLadder : score == 0.0D) {
+                                                && !trial.inLava && !trial.onLadder && !trial.endsOnLadder(w)
+                                                : score == 0.0D) {
                                             // The rest is not tried: ties kept so far may not be all of them.
                                             tieOverflow |= tieEndCount > 0;
                                             velCand = 0;

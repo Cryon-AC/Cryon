@@ -8,6 +8,9 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java       
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 ```
 
+The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
+`oracle`) and the same CI job, but needs no server: it runs vanilla 1.8.8's movement code in the test JVM.
+
 | Property | Default | Meaning |
 |---|---|---|
 | `live.java` / env `LIVE_JAVA` | the test JVM | Java that runs the server (1.8.8 needs Java 8) |

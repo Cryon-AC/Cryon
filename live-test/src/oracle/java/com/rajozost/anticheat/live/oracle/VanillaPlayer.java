@@ -1,0 +1,164 @@
+package com.rajozost.anticheat.live.oracle;
+
+import com.mojang.authlib.GameProfile;
+import net.minecraft.server.EntityHuman;
+import net.minecraft.server.EntityLiving;
+import net.minecraft.server.World;
+
+import java.lang.reflect.Field;
+import java.util.UUID;
+
+/**
+ * Vanilla's player ({@code EntityHuman}, the client's {@code EntityPlayer}) with the few lines of the 1.8.9
+ * {@code EntityPlayerSP} that touch movement and are not in the server jar: the keys become the move inputs
+ * ({@code MovementInputFromOptions}: sneak x0.3), an item in use x0.2, the sprint (started by the sprint key, kept when
+ * it is let go, stopped below 0.8 forward, by a wall or after 600 ticks; food is always full), flying up and down by
+ * the keys, and {@code isServerWorld} true so the client player runs its own movement. {@code pushOutOfBlocks} is left
+ * out: the scenarios never put the player inside a full cube (the model marks those ticks uncertain).
+ */
+final class VanillaPlayer extends EntityHuman {
+
+    private static final Field JUMP_TICKS;
+
+    static {
+        try {
+            JUMP_TICKS = EntityLiving.class.getDeclaredField("bn");
+            JUMP_TICKS.setAccessible(true);
+        } catch (NoSuchFieldException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    int forwardKey;
+    int strafeKey;
+    boolean jumpKey;
+    boolean sneakKey;
+    boolean usingItem;
+    boolean sprintKey;
+    /**
+     * The client's own flight changes ({@code EntityPlayerSP.onLivingUpdate}): with {@code allowFlying} a double tap
+     * of the jump key within 7 ticks toggles it, and landing ends it, each sending {@code C13}. Off in the physics
+     * oracle, which compares a flight held by force.
+     */
+    boolean clientFlight;
+    /**
+     * The {@code C13}s of the last tick, sent before its flying packet: {@code toggled} a double tap (to
+     * {@code toggledTo}), then {@code landedFlying} a landing that ended the flight.
+     */
+    boolean toggled;
+    boolean toggledTo;
+    boolean landedFlying;
+    private boolean lastJumpKey;
+    private int flyToggleTimer;
+    private int sprintTicksLeft;
+    private float moveStrafe;
+    private float moveForward;
+
+    VanillaPlayer(World world) {
+        super(world, new GameProfile(new UUID(0L, 1L), "oracle"));
+    }
+
+    /** One client tick ({@code EntityPlayerSP.onUpdate} without the packets). */
+    void tick() {
+        setSneaking(sneakKey);
+        t_();
+    }
+
+    @Override
+    public boolean isSpectator() {
+        return false;
+    }
+
+    /** {@code EntityPlayerSP.isServerWorld}: the client player moves itself. */
+    @Override
+    public boolean bM() {
+        return true;
+    }
+
+    /** {@code EntityPlayerSP.onLivingUpdate} (Spigot's mapping names {@code onLivingUpdate} this way). */
+    @Override
+    public void recalcPosition() {
+        if (sprintTicksLeft > 0 && --sprintTicksLeft == 0) {
+            setSprinting(false);
+        }
+        moveStrafe = strafeKey;
+        moveForward = forwardKey;
+        if (sneakKey) {
+            moveStrafe = (float) ((double) moveStrafe * 0.3D);
+            moveForward = (float) ((double) moveForward * 0.3D);
+        }
+        if (usingItem) {
+            moveStrafe *= 0.2F;
+            moveForward *= 0.2F;
+        }
+        // The sprint key (no double tap); the food is full, so only the forward input, an item and a wall decide.
+        if (!isSprinting() && moveForward >= 0.8F && !usingItem && sprintKey) {
+            setSprinting(true);
+        }
+        if (isSprinting() && (moveForward < 0.8F || positionChanged)) {
+            setSprinting(false);
+        }
+        toggled = false;
+        landedFlying = false;
+        if (clientFlight && abilities.canFly && !lastJumpKey && jumpKey) {
+            if (flyToggleTimer == 0) {
+                flyToggleTimer = 7;
+            } else {
+                abilities.isFlying = !abilities.isFlying;
+                toggled = true;
+                toggledTo = abilities.isFlying;
+                flyToggleTimer = 0;
+            }
+        }
+        lastJumpKey = jumpKey;
+        if (abilities.isFlying) {
+            if (sneakKey) {
+                motY -= (double) (abilities.a() * 3.0F);
+            }
+            if (jumpKey) {
+                motY += (double) (abilities.a() * 3.0F);
+            }
+        }
+        // EntityPlayer.onLivingUpdate counts the double-tap window down first.
+        if (flyToggleTimer > 0) {
+            flyToggleTimer--;
+        }
+        super.recalcPosition();
+        if (clientFlight && onGround && abilities.isFlying) {
+            abilities.isFlying = false;
+            landedFlying = true;
+        }
+    }
+
+    /** {@code EntityPlayerSP.updateEntityActionState}: the inputs of this tick. */
+    @Override
+    protected void doTick() {
+        super.doTick();
+        aZ = moveStrafe;
+        ba = moveForward;
+        aY = jumpKey;
+    }
+
+    /** {@code EntityPlayerSP.setSprinting}: a sprint lasts 600 ticks unless restarted. */
+    @Override
+    public void setSprinting(boolean sprinting) {
+        super.setSprinting(sprinting);
+        sprintTicksLeft = sprinting ? 600 : 0;
+    }
+
+    boolean inWater() {
+        return inWater;
+    }
+
+    boolean inWeb() {
+        return H;
+    }
+
+    int jumpTicks() {
+        try {
+            return JUMP_TICKS.getInt(this);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

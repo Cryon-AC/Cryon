@@ -59,7 +59,23 @@ class ClimbAndVoidTest {
      * {@code pit}.
      */
     static Result run(double startX, double startZ, boolean pit, int ticks, Cheat cheat) {
-        Course w = new Course();
+        return run(startX, startZ, pit, ticks, cheat, false, 0, (i, c) -> 1);
+    }
+
+    /** The forward key (1, 0 or -1) the scripted client holds in tick {@code i}, after the client's last tick. */
+    interface Script {
+        int forward(int i, PlayerPhysics client);
+    }
+
+    /**
+     * With {@code ulp}, a position flush with the wall is sent an ulp into it, as the client sends it: it keeps its
+     * bounding box (clipped to the block edge) and derives the position from it, an ulp from the box rebuilt from it.
+     * The course is moved {@code west} blocks west: how the rebuilt box rounds depends on the magnitude.
+     */
+    static Result run(double startX, double startZ, boolean pit, int ticks, Cheat cheat, boolean ulp, int west,
+                      Script keys) {
+        Course course = new Course();
+        BlockStates w = west == 0 ? course : (x, y, z) -> course.state(x + west, y, z);
         PlayerPhysics c = new PlayerPhysics();
         c.x = startX;
         c.y = 0.0;
@@ -79,7 +95,7 @@ class ClimbAndVoidTest {
             c.moveSpeed = 0.1F;
             c.jumpTicks = 0;
             double by = c.y;
-            c.tick(w, 1, 0, false, false);
+            c.tick(w, keys.forward(i, c), 0, false, false);
             switch (cheat) {
                 case FAST_LADDER:
                     if (c.onLadder && c.y > by) {
@@ -108,7 +124,7 @@ class ClimbAndVoidTest {
             t.noJudge = c.uncertain;
             t.velocity = 0;
             t.exact = true;
-            t.x = c.x;
+            t.x = ulp && Math.abs(c.x - PlayerPhysics.HALF_WIDTH - (1 - west)) < 1.0E-12D ? Math.nextDown(c.x) : c.x;
             t.y = c.y;
             t.z = c.z;
             t.yaw = yaw;
@@ -156,6 +172,34 @@ class ClimbAndVoidTest {
         assertEquals(0, vine.failed);
         assertEquals(0, wall.failed);
         assertEquals(0, fall.failed);
+    }
+
+    @Test
+    void ladderSentAnUlpIntoTheWallIsExplained() {
+        // Found by the vanilla client (live-test VanillaClientTest, ladder-shaft). Up the vine to its top: the ulp
+        // makes no key the closest input, and a tick that falls back onto the vine climbs only with the keys against
+        // the wall (the lift tests the ladder after the move, where the tick ends).
+        Result top = run(1.6, 8.5, false, 200, Cheat.NONE, true, 0, (i, c) -> 1);
+        assertTrue(top.maxY > 9.0, "reached the top: " + top.maxY);
+        // Half way up: back off, drift back into the wall without a key, and slide down against it. The followed
+        // tick's correction of the ulp must not hit the wall (a climb the client did not make).
+        int[] phase = {0};
+        Result slide = run(0.6, 8.5, false, 160, Cheat.NONE, true, 1, (i, c) -> {
+            if (phase[0] == 0 && c.y > 5.0D) {
+                phase[0] = 1;
+            } else if (phase[0] == 1 && c.x - PlayerPhysics.HALF_WIDTH > 0.1D) {
+                phase[0] = 2;
+            } else if (phase[0] == 2 && c.motionX < -0.02D) {
+                phase[0] = 3;
+            }
+            return phase[0] == 0 || phase[0] == 2 ? 1 : phase[0] == 1 ? -1 : 0;
+        });
+        assertEquals(3, phase[0], "drifted back");
+        for (Result r : new Result[] {top, slide}) {
+            assertTrue(r.judged > 20, "judged " + r.judged);
+            assertEquals(0, r.failed, "PredictionA");
+            assertEquals(0, r.ladderFailed, "FastLadderA");
+        }
     }
 
     @Test

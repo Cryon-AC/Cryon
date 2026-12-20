@@ -141,4 +141,7 @@ for reading only (Vineflower); no Minecraft code is in this project.
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
 | BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
 | JUnit 5 | EPL-2.0 | Tests only. |
+| [SpecialSource](https://github.com/md-5/SpecialSource) 1.11.4 | BSD-3-Clause | Physics oracle only (`docs/PHYSICS-ORACLE.md`): renames the downloaded vanilla 1.8.8 server for the test JVM. |
+| Spigot BuildData mappings (1.8.8) | Spigot | Physics oracle only: the names SpecialSource applies; cloned at test time, not committed. |
+| Minecraft 1.8.8 server (Mojang) | Mojang EULA | Physics oracle only: downloaded at test time (SHA-256 checked), run in the test JVM as the reference for `PlayerPhysics`; never committed or shipped. |
 | Gradle wrapper | Apache-2.0 | Build only. |

@@ -695,8 +695,8 @@ public final class PlayerPhysics {
                 motionY = 0.0D;
             }
         }
-        if (!(onGround && sneaking) && onGround && underId == 165) {
-            // BlockSlime.onEntityCollidedWithBlock (walking on slime).
+        if (!flying && !(onGround && sneaking) && onGround && underId == 165) {
+            // BlockSlime.onEntityCollidedWithBlock (walking on slime), behind canTriggerWalking: not while flying.
             if (Math.abs(motionY) < 0.1D && !sneaking) {
                 double d0 = 0.4D + Math.abs(motionY) * 0.2D;
                 motionX *= d0;
@@ -900,6 +900,15 @@ public final class PlayerPhysics {
             return false;
         }
         int id = s >>> 4;
+        return id == 65 || id == 106;
+    }
+
+    /**
+     * {@code isOnLadder} where the move ended: with {@code isCollidedHorizontally} it lifts the player (0.2) after the
+     * move, also when the move started off the ladder. A block not known is none (as at the start).
+     */
+    boolean endsOnLadder(BlockStates w) {
+        int id = w.state(floor(x), floor(y), floor(z)) >> 4;
         return id == 65 || id == 106;
     }
 
