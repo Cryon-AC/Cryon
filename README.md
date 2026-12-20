@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/cryon-logo-moerk.svg">
+    <img src="docs/assets/logo/cryon-logo-lys.svg" alt="Cryon" width="360">
+  </picture>
+</p>
+
 # AntiCheat189
 
 Server-authoritative anticheat for **Minecraft 1.8.9 clients** (protocol 47) on **PaperSpigot 1.8.8**, with 1.7.10
