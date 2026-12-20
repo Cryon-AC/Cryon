@@ -194,6 +194,12 @@ public enum CheckType {
      */
     KNOCKBACK_DELAY_C("KnockbackDelay", "C", "held its own knockback back far more often than its connection lags"),
     /**
+     * The client's ticks after its own knockback come later against its tick schedule than after its other
+     * transaction answers, on more of the last 100 knockbacks than the connection's own rate explains (a timer slowed
+     * on the hit and caught up after).
+     */
+    KNOCKBACK_DELAY_D("KnockbackDelay", "D", "slowed its own ticks right after its knockback"),
+    /**
      * Inbound packets held from the own knockback on while the client also stopped ticking, on more of the last 100
      * knockbacks than the connection's own rate of such frozen holds on its other answer pairs explains.
      */

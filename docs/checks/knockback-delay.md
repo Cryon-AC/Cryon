@@ -1,4 +1,4 @@
-# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayE
+# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE
 
 Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
@@ -59,6 +59,32 @@ confirmed; a lossy line (200-1,200 ms stalls every 5-40 s, 20 seeds) and the ran
 failures, lowest tail 10^-3 or higher. Traces (175, `ScoreboardTest`): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
 Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace. Red team: what is left is a second's hold on about 1
 knockback in 125 (`holdMs 1000, chance 0.008`, 7.7 ms per knockback), which two stalls in five minutes explain.
+
+## KnockbackDelayD: ticks slowed after the knockback (2026-12-20)
+
+A timer that slows its ticks right after its own knockback and catches up later stretches the knockback over more
+time without holding a packet (red team `velocity-timer`: speed 0.73 for 5 ticks, catch-up 1.45, 93 ms stretched,
+inside TimerA's balance of about 50 ms + RTT/2). TimerA's allowance cannot shrink (a legit 200 ms trace comes within
+14 ms of it), so D compares the knockback with the connection's own ticks:
+
+- Each tick's **arrival offset** is its arrival minus 50 ms times its number. A window's **lateness** is the highest
+  offset among the 10 ticks after the last tick before the answer, minus that tick's offset: how far the ticks fall
+  behind their 50 ms schedule. A knockback's window is **late** beyond 20 ms (15 and 30 tested; 20 has the same 0
+  legit flags and a smaller hole).
+- **References**: the same window after the connection's other transaction answers, in the same fight only (10 to 60
+  ticks after a knockback, never within 10 ticks before the next one), so a frame rate that drops in fights is on both
+  sides. Decayed over ~3,000 windows, prior 1 in 20; no judgement before 100 references.
+- Not counted: a window with a gap over 500 ms (a stall is BlinkD/F's), a death or respawn in it, or a server pause
+  (the server's own transactions 150+ ms apart; test servers paused right after hits).
+- **Judged** at each knockback: the late ones among the last 100 knockbacks have a binomial tail below `10^-margin`
+  (6) under the reference rate. Weight `1 + min(1, lateness / 100 ms)`, threshold 2.5, decay 0.25. Alerts only, ban-vl
+  0. A ring of 32 offsets and 32 pending windows, no allocation.
+
+**Measured:** `KnockbackDelayChecksTest` (duel, `MovementSimulation`): speed 0.73/5 ticks, 0.8/2 and 0.9/2 ticks
+caught on 5 of 5 seeds; 20 legit duels 0 failures, lowest tail above 10^-4. 295 traces (corpus and project): 0 legit
+failures, lowest legit tail 10^-0.83. Red team: 92.6 → 7.8 ms stretched (speed 0.928 for 2 ticks, catch-up 1.285);
+the next step is caught by KnockbackDelayD. What is left is one tick slowed by about 7 %, inside the jitter of a
+tick.
 
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
@@ -168,14 +194,19 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
   one step below the defaults.
 - Server lag right after a hit only delays the server's own writes (v+1 is written later and its round trip starts
   later), so it does not create an onset.
+- KnockbackDelayD: a client whose frame rate drops on every hit it takes (a hit sound or particle effect that stalls a
+  weak PC) while it does not drop on its own hits. The references come from the same fights; no legit trace has it.
 
 ## Not detected
 
 - Holds under ~8 ms (KnockbackDelayB), or short holds (under 100 ms) on fewer than 4 of 10 knockbacks (Chance under
   ~40 %). Holds of 100 ms and more on a few knockbacks are KnockbackDelayC's, down to about 1 in 100.
 - A client that holds packets all the time (constant delay looks like ping).
+- A timer that slows the ticks after the knockback by less than about 8 ms in all (KnockbackDelayD), or one that
+  slows after every answer, not only after knockbacks (its reference is late too; TimerA bounds the balance).
 - A frozen hold on a connection that freezes about as often on its other answer pairs (KnockbackDelayE's baseline).
 
 ## Still needed
 
-Legit fights with knockback at 16 ms and with Clumsy, and Vape with a lower Chance.
+Legit fights with knockback at 16 ms and with Clumsy, and Vape with a lower Chance. KnockbackDelayD: legit fights on
+a weak PC (low FPS in fights), and a real timer-around-knockback cheat.
