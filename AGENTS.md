@@ -14,7 +14,8 @@ If this file and CLAUDE.md disagree on a technical point, CLAUDE.md wins; fix th
 | ChatGPT | Secondary engineer: independent code review, debugging, performance, quality assurance, scoped features. |
 
 Agents cannot wake each other. The owner relays between them, so everything an agent needs from the other must be
-written in GitHub (issue, PR, review comment), never only in a chat.
+written in GitHub (issue, PR, review comment), never only in a chat. Only public-safe handoffs go there: private
+traces, player data and bypass reports use the private channels in "Privacy and public content".
 
 ## Labels
 
@@ -58,8 +59,12 @@ Handoff
 ```
 
 - Report only what was actually run. "Not run" is a valid answer; a guessed result is not.
-- Merge policy: the author merges its own PR once CI is green (CLAUDE.md, "CI og levering"), unless it carries
-  `human:approval` or an unresolved "request changes" review from the other agent.
+- Merge authority: Claude merges into `main`. Claude merges its own PRs once CI is green (CLAUDE.md, "CI og
+  levering"), unless the PR carries `human:approval` or an unresolved blocking review. Other agents and helpers open
+  PRs from their own branches with `ai:review`; Claude reviews and merges them. Nobody else merges into `main` without
+  an explicit exception from the owner.
+- A blocking review is a "request changes" review, or a review comment that says it must be fixed before merge
+  (the shared account cannot always submit "request changes").
 - `ai:review` does not block merging, because the reviewer may not be active for hours. A review that arrives after
   merge is handled as a new issue or follow-up PR by whichever agent picks it up.
 - Request review (`ai:review`) for: new checks or algorithms, changed thresholds/defaults, simulator baseline or
@@ -85,7 +90,8 @@ Handoff
 
 This repository is public.
 
-- Commit only as `Rajo <345382724+RajoZOst@users.noreply.github.com>`. No other author or committer identity.
+- Commit only as `Rajo <345382724+RajoZOst@users.noreply.github.com>`. No other author or committer identity. This
+  noreply address is the only e-mail address allowed anywhere in the repository or on GitHub.
 - Never commit or post: real names, e-mail addresses, player or tester names, IPs, tokens, webhooks, keys, server
   addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers.
 - Traces in the repository use pseudonymized player names. Raw traces live only in the private data repository.
