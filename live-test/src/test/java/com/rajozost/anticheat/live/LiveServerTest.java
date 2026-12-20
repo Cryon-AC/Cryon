@@ -122,10 +122,12 @@ class LiveServerTest {
     /**
      * Why a flag on a legit bot does not fail the run, or null. Statistical checks on human input (Aim, AutoClicker:
      * aim curves, click rhythm; ScaffoldE: the same 1/16 cell twice, about 1 in 64 per click for the Builder's random
-     * aim point) are measured on real traces: a scripted bot is not a human.
+     * aim point) are measured on real traces: a scripted bot is not a human. CombatScoreA adds such measurements (aim
+     * spread, clicks, accuracy, hit timing) and other checks' near misses together; those checks fail the run under
+     * their own ID.
      */
     static String known(String check) {
-        if (check.matches("(Aim|AutoClicker)[A-Z]|ScaffoldE")) {
+        if (check.matches("(Aim|AutoClicker)[A-Z]|ScaffoldE|CombatScoreA")) {
             return "menneske-heuristik: måles på rigtige traces, ikke på scriptede bots";
         }
         return KNOWN.get(check);
