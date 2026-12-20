@@ -342,7 +342,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         useThisTick = false;
         tickIndex++;
         rotation.onTick(player, cfg, sink, knownAttack, unknown, forced);
-        snap.onTick(player, cfg, knownAttack, unknown, forced, sink);
+        // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
+        snap.onTick(player, cfg, targets, count, unknown, forced, sink);
         trigger.onTick(player, cfg, unknown || spectator, forced, sink);
         multiTick.onTick(player, cfg, unknown, forced, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, rotation.step(), sink);

@@ -48,5 +48,5 @@ without it.
 ## Known limitations
 
 - A strong legit player wrongly flagged by two families at once is judged stricter while the flags last (5 min
-  half-life). Everything is alert-only by default; with bans on, a faster confirmation also reaches `ban-vl` sooner.
+  half-life). Bans are off by default, but a tightened check that mitigates (cancels hits, sets back) does so sooner; with bans on, a faster confirmation also reaches `ban-vl` sooner.
 - The history prior uses the highest earlier rating, so one bad session counts for about a week.

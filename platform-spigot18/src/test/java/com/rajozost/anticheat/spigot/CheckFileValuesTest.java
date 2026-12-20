@@ -74,6 +74,32 @@ class CheckFileValuesTest {
         assertTrue(log.get(0).startsWith("config.yml: checks.ReachB.threshold was the old default 2.5"), log.get(0));
     }
 
+    /** A retired default is removed once; an owner who sets the old value again afterwards keeps it. */
+    @Test
+    void retiredDefaultRunsOnce() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
+        file.set("checks.KnockbackDisplaceC.enabled", false);
+        assertTrue(CheckFileValues.migrate(file, retired(), s -> { }));
+        assertFalse(file.isSet("checks.KnockbackDisplaceC.enabled"));
+        assertEquals(retired().length, file.getInt(CheckFileValues.RETIRED_MIGRATION));
+        file.set("checks.KnockbackDisplaceC.enabled", false);
+        assertFalse(CheckFileValues.migrate(file, retired(), s -> { }));
+        assertFalse(file.getBoolean("checks.KnockbackDisplaceC.enabled", true));
+    }
+
+    /** The shipped config.yml has every migration applied, so a fresh install never rewrites (and strips) it. */
+    @Test
+    void shippedConfigNeedsNoMigration() throws Exception {
+        YamlConfiguration file = read("/config.yml");
+        assertFalse(CheckFileValues.migrate(file, retired(), s -> { }));
+        for (String key : new String[]{CheckService.DISPLACE_OFF_MIGRATION, CheckService.PREDICTION_SETBACK_MIGRATION,
+                CheckService.CLONE_CAP_MIGRATION, CheckService.CANCEL_HITS_MIGRATION,
+                CheckService.VERSION_KICK_MIGRATION}) {
+            assertTrue(file.getBoolean(key), key);
+        }
+    }
+
     @Test
     void writingTheDefaultRemovesTheKeyAndEmptySection() {
         YamlConfiguration file = new YamlConfiguration();
