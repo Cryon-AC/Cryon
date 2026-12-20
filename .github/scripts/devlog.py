@@ -2,7 +2,7 @@
 """Posts the Cryon dev log to Discord. Style: docs/DEVLOG-STYLE.md.
 
 Modes:
-  daily    PRs merged into main in the 24 h before the latest 22:00 UTC (or DEVLOG_DATE's day).
+  daily    PRs merged into main since the last real daily post (max 48 h), or DEVLOG_DATE's 22:00 UTC day.
   release  PRs merged between the previous tag and DEVLOG_TAG.
 
 The webhook comes only from DISCORD_DEVLOG_WEBHOOK and is never printed. With DRY_RUN=1 (or no
@@ -164,6 +164,20 @@ def merged_in_release(tag):
     return sorted(out, key=lambda p: p["merged_at"]), prev
 
 
+def last_post():
+    """Start time of the latest successful run that really posted (not a dry run), so no PR is posted twice."""
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    try:
+        runs = gh("/repos/%s/actions/workflows/devlog.yml/runs?status=success&per_page=50" % REPO)["workflow_runs"]
+    except (urllib.error.HTTPError, KeyError):
+        return None
+    for run in runs:
+        if str(run["id"]) == run_id or "dry run" in (run.get("display_title") or "") or run["event"] == "push":
+            continue
+        return dt.datetime.strptime(run["run_started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    return None
+
+
 def render(prs, day, release=None):
     fams = families()
     groups = {k: [] for k, _ in SECTIONS}
@@ -233,12 +247,11 @@ def main():
         date = os.environ.get("DEVLOG_DATE", "").strip()
         if date:
             end = dt.datetime.strptime(date, "%Y-%m-%d").replace(hour=22, tzinfo=dt.timezone.utc)
+            start = end - dt.timedelta(days=1)
         else:
-            now = dt.datetime.now(dt.timezone.utc)
-            end = now.replace(hour=22, minute=0, second=0, microsecond=0)
-            if end > now:
-                end -= dt.timedelta(days=1)
-        start = end - dt.timedelta(days=1)
+            end = dt.datetime.now(dt.timezone.utc)
+            start = last_post() or end - dt.timedelta(days=1)
+            start = max(start, end - dt.timedelta(days=2))
         prs = merged_between(start, end)
         print("daily %s..%s: %d merged PRs" % (start.isoformat(), end.isoformat(), len(prs)))
         text = render(prs, (end - dt.timedelta(seconds=1)).astimezone(LOCAL))

@@ -2,7 +2,8 @@
 
 `.github/workflows/devlog.yml` runs `.github/scripts/devlog.py`:
 
-- **Daily** at 22:00 UTC: one post with every PR merged into `main` in the 24 hours before. No merges, no post.
+- **Daily** at 22:00 UTC (23:00 Danish winter time): one post with every PR merged into `main` since the last real
+  post (a manual run counts, dry runs do not; at most 48 hours back). No merges, no post.
 - **Release**: on every pushed tag, one post with every PR merged since the previous tag.
 - **Manual**: *Actions → Dev log → Run workflow*. `dry_run` (on by default) prints the post in the job log instead of
   sending it.

@@ -1,4 +1,5 @@
 name: Dev log
+run-name: Dev log${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && ' (dry run)' || '' }}
 
 # Daily grouped dev log of merged PRs, and a changelog on each tag. Style: docs/DEVLOG-STYLE.md.
 on:
@@ -14,7 +15,7 @@ on:
         type: choice
         options: [daily, release]
       date:
-        description: "daily: UTC day whose 22:00 ends the window (YYYY-MM-DD, empty = latest)"
+        description: "daily: UTC day whose 22:00 ends the window (YYYY-MM-DD, empty = since the last post)"
         required: false
       tag:
         description: "release: tag name"
@@ -27,6 +28,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 concurrency:
   group: devlog
