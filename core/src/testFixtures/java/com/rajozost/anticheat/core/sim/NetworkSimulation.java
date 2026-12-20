@@ -202,6 +202,12 @@ public final class NetworkSimulation {
         public double attackChance = 0.35;
         /** Knockback taken while fighting, per second. */
         public double knockbackPerSecond = 2;
+        /**
+         * The client moves by the knockback's vertical part ({@code S12} y 3000, 0.375 blocks per tick) from the first
+         * tick after its frame handled it: it rises and falls back to the floor at y 64 with vanilla gravity and drag
+         * (x and z stay). Off, it stands still at y 64.
+         */
+        public boolean knockbackMoves;
         public Cheat cheat = Cheat.NONE;
         public long cheatMs = 100;
         /** BLINK: a blink starts this often (ms). */
@@ -353,6 +359,11 @@ public final class NetworkSimulation {
     private final ArrayDeque<long[]> upQueue = new ArrayDeque<>();
     /** Arrived at the client, not yet handled by a frame. */
     private final ArrayDeque<long[]> received = new ArrayDeque<>();
+    /** The y of each flying packet written and not yet read by the server, in order (TCP keeps it). */
+    private final ArrayDeque<Double> flyingY = new ArrayDeque<>();
+    /** knockbackMoves: the client's y (feet) and vertical motion. */
+    private double clientY = 64.0D;
+    private double clientMotionY;
 
     /** Draws of the cheats and clickers added for the bypass scenarios (keeps the older scenarios' draws as they were). */
     private final Random cheatRandom;
@@ -774,8 +785,9 @@ public final class NetworkSimulation {
                 switch ((int) p[1]) {
                     case FLYING:
                         lastFlyingAtServer = t;
-                        sink.clientFlying(nanos, true, 0, 64, 0, true, Float.intBitsToFloat((int) (p[2] >> 32)),
-                                Float.intBitsToFloat((int) p[2]), true);
+                        double y = flyingY.poll();
+                        sink.clientFlying(nanos, true, 0, y, 0, true, Float.intBitsToFloat((int) (p[2] >> 32)),
+                                Float.intBitsToFloat((int) p[2]), y <= 64.0D);
                         break;
                     case ATTACK:
                         sink.clientSwing(nanos);
@@ -849,6 +861,9 @@ public final class NetworkSimulation {
                     } else if (p[1] == MOVE) {
                         clientTargetX = p[2] / 32.0D;
                         increments = 3;
+                    } else if (p[1] == OTHER && cfg.knockbackMoves) {
+                        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+                        clientMotionY = 3000 / 8000.0D;
                     }
                 }
                 if (shiftsTicks()) {
@@ -876,13 +891,25 @@ public final class NetworkSimulation {
             // Aim at the centre of the target as shown (mouse-over sees the previous tick's update).
             double dx = shownX;
             double dz = cfg.targetDistance;
-            double dy = 0.9D - 1.62D;
-            yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-            pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-            // Nearest point of the shown box (0.6 wide, 1.8 high) within reach of the eye.
-            double ex = Math.max(0, Math.abs(dx) - 0.3D);
-            double ez = dz - 0.3D;
-            inReach = Math.sqrt(ex * ex + ez * ez) < cfg.attackReach;
+            double rise = clientY - 64.0D;
+            if (rise <= 0.0D) {
+                double dy = 0.9D - 1.62D;
+                yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+                // Nearest point of the shown box (0.6 wide, 1.8 high) within reach of the eye.
+                double ex = Math.max(0, Math.abs(dx) - 0.3D);
+                double ez = dz - 0.3D;
+                inReach = Math.sqrt(ex * ex + ez * ez) < cfg.attackReach;
+            } else {
+                // Knocked up (knockbackMoves): aim at the front face just inside the box, at eye height or its top, so
+                // the ray enters where it aims.
+                double ax = Math.max(dx - 0.25D, Math.min(dx + 0.25D, 0.0D));
+                double ay = Math.min(1.75D, 1.62D + rise) - 1.62D - rise;
+                double az = dz - 0.3D;
+                yaw = (float) Math.toDegrees(Math.atan2(-ax, az));
+                pitch = (float) -Math.toDegrees(Math.atan2(ay, Math.sqrt(ax * ax + az * az)));
+                inReach = Math.sqrt(ax * ax + ay * ay + az * az) < cfg.attackReach;
+            }
         }
         inReachNow = inReach;
         int attacks = 0;
@@ -923,6 +950,18 @@ public final class NetworkSimulation {
                 chancePassed = cheatRandom.nextDouble() < cfg.cheatChance;
             }
         }
+        if (cfg.knockbackMoves) {
+            // EntityLivingBase: small motion zeroed, the move (clipped by the floor), then gravity and drag.
+            double m = Math.abs(clientMotionY) < 0.005D ? 0.0D : clientMotionY;
+            double y = clientY + m;
+            if (y <= 64.0D) {
+                y = 64.0D;
+                m = 0.0D;
+            }
+            clientY = y;
+            clientMotionY = (m - 0.08D) * 0.9800000190734863D;
+        }
+        flyingY.add(clientY);
         send(t, FLYING, ((long) Float.floatToIntBits(yaw) << 32)
                 | (Float.floatToIntBits(pitch) & 0xFFFFFFFFL));
         if (increments > 0) {

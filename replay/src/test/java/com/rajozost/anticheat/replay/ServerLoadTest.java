@@ -44,6 +44,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
@@ -555,6 +556,7 @@ class ServerLoadTest {
         p.prediction = new PredictionChecks(CFG, sink);
         ctx.addListeners(p.prediction);
         ctx.addListeners(new PingSpoofChecks(CFG, sink));
+        ctx.addListeners(new KnockbackOrderChecks(CFG, sink));
         ctx.addListeners(new BadPacketsChecks(CFG, sink));
         ctx.addListeners(new AutoFishChecks(CFG, sink));
         ctx.addListeners(new NukerChecks(CFG, sink));

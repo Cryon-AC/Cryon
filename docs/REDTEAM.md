@@ -59,7 +59,6 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
 | Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
-| PingSpoof (keep-alives + transactions) | **94 ms** (60 before 2026-12-20: AutoClickerH on the hand's clicks) | | HitboxB, MisplaceB |
 | Autoclicker in combos (on 2-10 s, off 0.5-6 s) | **16.0 CPS** (2 of 5 new seeds; 17.4 before 2026-12-20) | 62.5 ms ± 12 %, on 2.1 s, off 6 s | AutoClickerB |
 | Autoclicker drawing whole tick gaps like a hand (in the client) | **15.6 CPS** | 6 % double, 12 % 2-tick, 7 % 3+ | AutoClickerA |
 | Same, CPS limiter under AutoClickerA, longer tail | **15.5 CPS** (1 of 5 new seeds) | 49 % double, 17 % 2-tick, 17 % 3+ | AutoClickerH |
@@ -74,7 +73,6 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
 | TickBase Past | **1 tick (50 ms)** | | TickBaseB |
 | PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
-| PingSpoof, transactions only | **36 ms** | | PingSpoofG |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
 | Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
 | Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
@@ -93,6 +91,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
+| PingSpoof (keep-alives + transactions) | **closed** (4 ms caught; 94 ms before PingSpoofH, 2026-12-20) | | PingSpoofH |
+| PingSpoof, transactions only | **closed** (4 ms caught; 36 ms before PingSpoofH) | | PingSpoofH |
 | Phase after a stop against a wall (first position after the left-out ones) | **0.66 blocks** (≥ 1.5 before 2026-12-20; caught on 5 new seeds) | burst 0.656 | PredictionA |
 | Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
@@ -126,8 +126,11 @@ What it means:
   and bounded clickers above 7 CPS; E still does (one legit trace of unknown clicking). At tick resolution a program
   that draws a hand's gaps is a hand: as `SIMULATOR.md` says, going further needs per-player statistics and hand
   references at 15-20 CPS.
-- **PingSpoof** under 94 ms (the 60 ms until 2026-12-20 was AutoClickerH failing the simulator's hand clicks, not a
-  PingSpoof check; the hole needs its own look), **Backtrack** at 8-51 ms: about one tick of advantage.
+- **PingSpoof** (2026-12-20): the 94 ms hole (the 60 ms before it was AutoClickerH on the simulator's hand clicks,
+  not a PingSpoof check) is closed by PingSpoofH: a tick that moved by a knockback before the answer to the
+  transaction written ahead of the `S12` (`docs/checks/pingspoof.md`). The attacks now move by their knockback
+  (`knockbackMoves`). Holding only keep-alives passes at 44 ms (PingSpoofA at 48); it does not move the transaction
+  floor the hit validation and the lag checks use. **Backtrack** at 8-51 ms: about one tick of advantage.
 - **Reach/Backtrack review (2026-12-20).** A client that fights without a calm second keeps its calm jitter unknown,
   so BacktrackE allows its benefit-of-the-doubt window (200 ms, on a floor over 80 ms growing 8.5 ms per ms up to
   1 s) plus the 100 ms interpolation path: 294-302 ms, 485 ms at 100 ms. Held without a break it becomes the floor

@@ -737,6 +737,7 @@ final class RedTeam {
                 (c, x) -> {
                     c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.PINGSPOOF;
                     c.cheatMs = (long) x[0];
+                    c.knockbackMoves = true;
                 }));
         list.add(network("pingspoof-keepalive", "PingSpoof PingOnly (kun keep-alives holdt)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
@@ -749,6 +750,7 @@ final class RedTeam {
                 (c, x) -> {
                     c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.TRANSACTION_DELAY;
                     c.cheatMs = (long) x[0];
+                    c.knockbackMoves = true;
                 }));
         // Clickers.
         list.add(network("clicker-lognormal", "Autoclicker, log-normal (\"Human\")", "CPS i snit", 20,

@@ -1,4 +1,4 @@
-# PingSpoofA, PingSpoofB, PingSpoofC
+# PingSpoof (A-H)
 
 Code: `core/.../check/pingspoof/PingSpoofChecks` (`PlayerContext.KeepAliveListener`). Native 1.8.x clients only. New
 checks: alerts and `violations.log` only, nothing is punished.
@@ -347,3 +347,54 @@ caught for many players; at most 50 ms (+ `margin`) can pass. PingSpoofC/D see i
 positive risk: a frame-locked client (tabbed out) on a line whose uplink delays one tick by more than 15 ms behind the
 packet before it in 10 % of overtakes, at a phase where keep-alives arrive while the frame runs its tick (the gap is
 then close to a whole frame); not seen.
+
+## PingSpoofH: a knockback moved the player before the transaction written ahead of it was answered (2026-12-20)
+
+Code: `core/.../check/pingspoof/KnockbackOrderChecks` (Motion, Tick and Transaction listener).
+
+**Gap it closes.** The red team's PingSpoof (keep-alive and transaction answers both held, the rest of the stream
+fresh) passed at 94 ms. Holding both keeps PingSpoofA's order and PingSpoofG's gap, and the 60 ms "catch" before
+2026-12-20 was AutoClickerH on the simulator's hand clicks. With both held the floor is inflated, and the hit
+validation and the lag checks judge against a world that is that much older.
+
+**The proof.** The server writes its own transaction right before the player's own `S12` in the same flush (T1). TCP
+delivers them in that order. The 1.8.9 client runs scheduled tasks at the start of `runGameLoop` in the order they came
+(`S32` answers, `S12` sets the motion), and only then runs the ticks; 1.7.10 does the same at the start of `runTick`.
+So the first tick that moves by the knockback is always sent after the answer to T1, at any ping, loss, FPS, tab-out or
+proxy. A client that holds its `C0F` answers while its flying packets go out sends that tick first.
+
+**Rule.** Only `S12` with at least 0.1 up (`MIN_UP`; a move of 0.03 or more always sends a position). The tick is
+recognised exactly: the client sends its box's minY, and the first tick after the knockback moves y by exactly
+`velY / 8000` (to 1e-9). A tick that moves by that before T1 is answered is a candidate; it becomes "ahead" only when
+the next tick moves by exactly `(up - 0.08) * 0.9800000190734863` too (the second tick of the same knockback), so a
+jump or a step that happens to match one value cannot fail it. Exact ticks need two positions in a row with no
+teleport in between. A knockback the tick of which is not exact (teleport, missing position) is dropped, never
+judged. Once T1 is answered (or later), the knockback is judged: ahead fails with weight 1.5, in order passes.
+Threshold 2.5, decay 0.05: the second knockback ahead confirms. 8 pending knockbacks at most (ring, oldest dropped).
+O(1) per tick, no allocation.
+
+**Where it does not judge.** Knockback under 0.1 up, a knockback the client cancels (AntiKB: VelocityA/B), a jump in
+the tick that takes the knockback (the jump sets 0.42), knockback while riding or in a teleport. A hold under one
+client tick is caught only when a tick falls inside it.
+
+**Measured.** 85 project traces with the player's own `S12` (corpus, archive and new uploads, including Backtrack,
+FakeLag, KnockbackDelay and Clumsy lag): 4,022 knockbacks read, all after their answer, 0 ahead, 0 failures. `CorpusTest`
+requires 0 failures on every trace.
+
+| Unit test (`KnockbackOrderChecksTest`, 2 min, 4 seeds) | Knockbacks ahead / read | Confirmed |
+|---|---|---|
+| Legit at 10 / 80 / 300 ms: clean, 5 % loss, Wi-Fi bursts, downlink holds, freezes, steady 4 fps (tabbed out), 15 fps, 300 fps | 0 | 0 |
+| Backtrack, FakeLag, constant delay, keep-alive-only PingSpoof (200 ms) | 0 | 0 |
+| PingSpoof 10 ms, 20 / 150 ms line | 111/431, 5/428 | 4/4, 0/4 |
+| PingSpoof 20 ms | 92/388, 93/406 | 4/4 |
+| PingSpoof 30 ms | 115/416, 252/394 | 4/4 |
+| PingSpoof 60 / 94 / 200 / 500 ms | 295/337 - 304/333 - 263/285 - 289/312 | 4/4 |
+| Only `C0F` held 60 ms | | 4/4 |
+
+Red team: PingSpoof 94 ms → 0 ms (4 ms already caught by PingSpoofH); PingSpoof with only transactions held 36 ms → 0
+ms. Simulator: `sim-legit-net-knockback`, `-bad` (150 ms, jitter 40, 3 % loss, bursts, 15 fps) and the 1.7 copy 0;
+`sim-pingspoof-94-knockback` PingSpoofH 91, `sim-transaction-delay-30-knockback` PingSpoofH 23.
+
+**Known false positive risks.** A client mod that applies `S12` off the game thread (it would fail VelocityA/B too).
+Works the same behind TCPShield, BungeeCord and Velocity: only the order inside the player's own stream counts. Alerts
+only, ban-vl 0.
