@@ -38,6 +38,8 @@ accurate sine, each exactly (since 2026-11-19; before, Fast Math could fail Scaf
 - Nothing is judged while riding, in a possible spectator mode, or while the camera may be on another entity (S43).
 - A Scaffold that turns to a real rotation in time and places at most one block per tick on visible faces in reach
   passes everything here (it looks like a very good bridger). Speed while bridging is the Speed checks' job.
+- Known hole (#47): A and B take the face plane from the cursor bytes, not from the clicked block's box, so a click
+  whose hit point does not lie on the face it names passes both (`ScaffoldFaceSpoofTest`). Fix proposed there.
 
 ## Measured
 
