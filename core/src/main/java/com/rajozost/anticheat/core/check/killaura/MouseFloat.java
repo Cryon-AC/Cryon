@@ -16,7 +16,10 @@ import java.util.Arrays;
  * after {@value #LOCK_SAMPLES} changes is the player's ({@link #candidate()}). A wrong neighbour misses by about a
  * hundredth of a step, thousands of ulps, so a few changes settle it. A candidate that misses
  * {@value #UNLOCK_MISSES} of the last 8 changes (a sensitivity change, a zoom, a smoothed camera) starts the search
- * over; while nothing is found, {@link #candidate()} is -1.
+ * over; while nothing is found, {@link #candidate()} is -1 and {@link #lastFound()} keeps the one found before.
+ *
+ * <p>A change no candidate makes at all (no whole count of any sensitivity) is skipped: it neither misses nor rules
+ * anything out. Otherwise a cheat could keep the sensitivity unknown with tiny pitch nudges between whole-count turns.
  */
 final class MouseFloat {
 
@@ -118,9 +121,12 @@ final class MouseFloat {
     private static final int WORDS = (COUNT + 63) >>> 6;
 
     private final long[] alive = new long[WORDS];
+    /** {@link #alive} before the current change, to undo a change no candidate makes. */
+    private final long[] before = new long[WORDS];
     private int aliveCount;
     private int samples;
     private int locked = -1;
+    private int lastFound = -1;
     /** The last 8 calm changes against the locked candidate, bit set = missed. */
     private int history;
     private int locks;
@@ -233,6 +239,14 @@ final class MouseFloat {
         return locked;
     }
 
+    /**
+     * The candidate found last, kept while a new search runs, or -1 if none was ever found. A wrong one is safe to
+     * judge by: turns of another sensitivity are no whole counts of it.
+     */
+    int lastFound() {
+        return lastFound;
+    }
+
     /** Times a sensitivity was found (a new one after a change counts again). */
     int locks() {
         return locks;
@@ -253,13 +267,19 @@ final class MouseFloat {
      */
     boolean calmPitch(float from, float to) {
         if (locked >= 0) {
-            history = ((history << 1) | (fits(locked, from, to) ? 0 : 1)) & 0xFF;
+            boolean miss = !fits(locked, from, to);
+            if (miss && !fitsAny(from, to)) {
+                return false;
+            }
+            history = ((history << 1) | (miss ? 1 : 0)) & 0xFF;
             if (Integer.bitCount(history) >= UNLOCK_MISSES) {
                 reset();
                 return true;
             }
             return false;
         }
+        System.arraycopy(alive, 0, before, 0, WORDS);
+        int aliveBefore = aliveCount;
         for (int w = 0; w < WORDS; w++) {
             long bits = alive[w];
             while (bits != 0L) {
@@ -272,9 +292,15 @@ final class MouseFloat {
                 }
             }
         }
+        if (aliveCount == 0 && !fitsAny(from, to)) {
+            // No sensitivity makes this change: not a mouse turn, it tells nothing.
+            System.arraycopy(before, 0, alive, 0, WORDS);
+            aliveCount = aliveBefore;
+            return false;
+        }
         samples++;
         if (aliveCount == 0) {
-            // Nothing makes this change (a zoom, a smoothed camera, an edited value): start over.
+            // Another sensitivity makes this change (a zoom, a smoothed camera, a new sensitivity): start over.
             restarts++;
             reset();
             return false;
@@ -283,6 +309,7 @@ final class MouseFloat {
             int found = largestIfScaled();
             if (found >= 0) {
                 locked = found;
+                lastFound = found;
                 history = 0;
                 locks++;
                 return true;
@@ -333,6 +360,16 @@ final class MouseFloat {
             alive[c >>> 6] |= 1L << c;
         }
         aliveCount = COUNT;
+    }
+
+    /** True if one frame of whole counts of any candidate makes the change. */
+    private static boolean fitsAny(float from, float to) {
+        for (int c = 0; c < COUNT; c++) {
+            if (fits(c, from, to)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean fits(int candidate, float from, float to) {

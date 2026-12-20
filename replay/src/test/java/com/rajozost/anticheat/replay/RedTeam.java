@@ -698,10 +698,14 @@ final class RedTeam {
                     c.cpsMax = 1000.0 / x[0];
                     c.cpsMin = 1000.0 / (x[0] + x[1]);
                 }));
-        for (boolean counts : new boolean[]{false, true}) {
-            // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front).
-            Attack aim = new Attack(counts ? "aim-smoothing-mouse" : "aim-smoothing", counts
-                    ? "Aim-smoothing gennem hele musetællinger (som hånden)"
+        for (int mode = 0; mode < 3; mode++) {
+            // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front):
+            // rounded by a "GCD fix", whole counts in one frame per tick, or whole counts spread over the frames.
+            boolean counts = mode > 0;
+            boolean frames = mode == 2;
+            Attack aim = new Attack(frames ? "aim-smoothing-frames" : counts ? "aim-smoothing-mouse" : "aim-smoothing",
+                    frames ? "Aim-smoothing gennem hele musetællinger spredt over alle frames (som en AimAssist)"
+                    : counts ? "Aim-smoothing gennem hele musetællinger, én gang pr. tick"
                     : "Aim-smoothing med \"GCD-fix\" (drejet rundet til musetrin)",
                     "andel af vinklen pr. tick", new Param[]{new Param("share", 0.0, 1.0, false),
                     new Param("spread", 0.0, 0.8, false), new Param("noiseDeg", 0.0, 3.0, false)},
@@ -714,6 +718,7 @@ final class RedTeam {
                             p.smoothMax = Math.min(1.0, x[0] + x[1] / 2.0);
                             p.smoothNoiseDeg = x[2];
                             p.smoothMouseCounts = counts;
+                            p.smoothFrames = frames;
                         }
                         new KillAuraSimulation(p, seed).run(sink);
                         return null;

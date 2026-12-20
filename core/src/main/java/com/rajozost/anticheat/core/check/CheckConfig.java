@@ -327,6 +327,12 @@ public final class CheckConfig {
      * mouse lands on it at most 42 % of the time in the corpus).
      */
     public static final CheckSettings AIM_K_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 0.875D);
+    /**
+     * AimL: margin is the run of fight turns on the one-frame float that fails (96; legit at most 19, 45 in a fight
+     * at about 20 FPS). A failure weighs 2, a turn off the one-frame float takes 0.01: a second failed run within 50
+     * such turns is confirmed.
+     */
+    public static final CheckSettings AIM_L_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 300.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** NukerA: exact, a failure weighs 2 so the second Nuker tick within a few judged ticks is confirmed. */
@@ -608,6 +614,8 @@ public final class CheckConfig {
                 return AIM_SETTINGS;
             case AIM_K:
                 return AIM_K_SETTINGS;
+            case AIM_L:
+                return AIM_L_SETTINGS;
             case NUKER_A:
                 return NUKER_A_SETTINGS;
             case PACKETORDER_A:

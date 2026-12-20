@@ -20,17 +20,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Opt-in research tool (AimK): replays the looks and attacks of every trace under -Dgcdfix=<dir>[,<dir>] through
+ * Opt-in research tool (AimK, AimL): replays the looks and attacks of every trace under -Dgcdfix=<dir>[,<dir>] through
  * KillAuraChecks as they are, and once per GCD fix with every turn away from calm (an attack within 20 ticks) made by
- * that fix instead: the same whole steps, applied once per tick from the last sent angle. Writes one line per trace and
- * run to -Dgcdfix.out (default gcdfix.tsv): AimK windows judged, failures, violations, the tick of the first violation
- * and the float profile.
+ * that fix instead: the same whole steps, applied once per tick from the last sent angle. The last run ("one frame")
+ * applies them as one frame of the client's own arithmetic ({@code Entity.setAngles} once per tick, no fix). Writes one
+ * line per trace and run to -Dgcdfix.out (default gcdfix.tsv): AimK and AimL judged, failures, violations, the tick of
+ * the first violation, AimL's longest run on one frame and the float profile.
  */
 class GcdFixReplayStatsTest {
 
     private static final int TARGET = 1_000_000;
     private static final String[] NAMES = {"f^3*1.2F", "pow*1.2F", "f1*0.15D,float add", "f1*0.15D double",
-            "double f^3*1.2,float add", "double f^3*1.2 double"};
+            "double f^3*1.2,float add", "double f^3*1.2 double", "one frame"};
     private static final Pattern SLIDER = Pattern.compile("sensitivity slider (\\d+)/142");
     private static final Pattern EDITED = Pattern.compile("sensitivity (\\S+) in options");
 
@@ -42,7 +43,8 @@ class GcdFixReplayStatsTest {
             collect(new File(d), files);
         }
         try (PrintWriter w = new PrintWriter(System.getProperty("gcdfix.out", "gcdfix.tsv"), "UTF-8")) {
-            w.println("file\trun\tticks\tfightTicks\tjudged\tfailures\tviolations\tfirstViolationTick\tprofile");
+            w.println("file\trun\tticks\tfightTicks\tjudged\tfailures\tviolations\tfirstViolationTick\tjudgedL"
+                    + "\tfailuresL\tviolationsL\tfirstViolationTickL\tlongestL\tprofile");
             for (File f : files) {
                 Looks looks;
                 try {
@@ -152,6 +154,7 @@ class GcdFixReplayStatsTest {
         float yaw = 0.0F;
         float pitch = 0.0F;
         int firstViolation = -1;
+        int firstViolationL = -1;
         for (int i = 0; i < t.n; i++) {
             boolean aimed = formula >= 0 && fight[i] && i > 0 && t.look[i] && t.look[i - 1];
             if (aimed) {
@@ -169,11 +172,16 @@ class GcdFixReplayStatsTest {
             if (firstViolation < 0 && checks.violations(CheckType.AIM_K) > 0) {
                 firstViolation = i;
             }
+            if (firstViolationL < 0 && checks.violations(CheckType.AIM_L) > 0) {
+                firstViolationL = i;
+            }
         }
         String profile = checks.floatProfile();
-        w.printf("%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s%n", name, formula < 0 ? "as-is" : NAMES[formula], t.n,
-                fightTicks, checks.judged(CheckType.AIM_K), checks.failures(CheckType.AIM_K),
-                checks.violations(CheckType.AIM_K), firstViolation, profile);
+        w.printf("%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s%n", name,
+                formula < 0 ? "as-is" : NAMES[formula], t.n, fightTicks, checks.judged(CheckType.AIM_K),
+                checks.failures(CheckType.AIM_K), checks.violations(CheckType.AIM_K), firstViolation,
+                checks.judged(CheckType.AIM_L), checks.failures(CheckType.AIM_L), checks.violations(CheckType.AIM_L),
+                firstViolationL, checks.longestOneFrameRun(), profile);
         return profile;
     }
 
@@ -205,8 +213,12 @@ class GcdFixReplayStatsTest {
             case 4:
                 delta = (float) (k * pure);
                 break;
-            default:
+            case 5:
                 return (float) (pitch ? sent - k * pure : sent + k * pure);
+            default:
+                // One frame of the whole counts, as Entity.setAngles turns (no GCD fix).
+                float p = (float) ((double) sent - (double) ((float) k * f1) * 0.15D);
+                return pitch ? Math.max(-90.0F, Math.min(90.0F, p)) : (float) ((double) sent + (double) ((float) k * f1) * 0.15D);
         }
         return pitch ? sent - delta : sent + delta;
     }
