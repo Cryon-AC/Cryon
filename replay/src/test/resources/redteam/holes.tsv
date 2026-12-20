@@ -59,6 +59,10 @@ clicker-ticks-capped	15.512855	CPS i snit	p0 0.494, p2 0.172, pTail 0.171, tailM
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 AimM 3 HitboxA 45 HitboxC 366
 aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 51
 aim-smoothing-frames	0.116518	andel af vinklen pr. tick	share 0.117, spread 0.031, noiseDeg 2.102	0/5	0.125: AimM 10
+aim-smoothing-linear	5.472634	grader pr. tick	speedDeg 5.473, noiseDeg 2.606, noiseCorr 0.802	5/5	5.59: AimM 4
+aim-smoothing-eased	0.282865	andel af vinklen pr. tick	share 0.283, noiseDeg 2.375, noiseCorr 0.913	5/5	0.285: AimM 16
+aim-smoothing-momentum	1.000000	andel af vinklen pr. tick	share 1, momentum 0.236, noiseDeg 2.761, noiseCorr 0.912	0/5	-
+aim-smoothing-jitter	0.876909	andel af vinklen pr. tick	share 0.877, noiseDeg 2.653, noiseCorr 0.754, noiseCounts 4	0/5	0.886: AimM 8
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-

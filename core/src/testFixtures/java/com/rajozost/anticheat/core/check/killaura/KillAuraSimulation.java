@@ -63,6 +63,24 @@ public final class KillAuraSimulation {
         SMOOTH
     }
 
+    /** How a {@link Aura#SMOOTH} assist plans each tick's turn from the angle left to the target. */
+    public enum SmoothShape {
+        /** A share of the angle left, drawn from [{@code smoothMin}, {@code smoothMax}] (exponential easing). */
+        SHARE,
+        /**
+         * A capped constant speed: the angle left, at most [{@code smoothMin}, {@code smoothMax}] degrees per tick along
+         * the direction to the target (both axes scaled together), linear easing.
+         */
+        LINEAR,
+        /**
+         * An eased path: from the view at the plan's start to the (moving) target along a cubic ease-in-out (the
+         * Bezier {@code 3s^2 - 2s^3}), over {@code round(1 / share)} ticks, then planned again.
+         */
+        EASED,
+        /** A share of the angle left plus {@code smoothMomentum} of the last planned turn (a second-order controller). */
+        MOMENTUM
+    }
+
     public static final class Profile {
         public String name = "default";
         public double durationMs = 120_000;
@@ -105,6 +123,17 @@ public final class KillAuraSimulation {
          * an assist that adds to the mouse delta of every frame does, instead of turning them in one frame.
          */
         public boolean smoothFrames;
+        /** SMOOTH: the shape of each tick's planned turn. */
+        public SmoothShape smoothShape = SmoothShape.SHARE;
+        /** SMOOTH {@link SmoothShape#MOMENTUM}: the share of the last planned turn carried into the next one. */
+        public double smoothMomentum;
+        /**
+         * SMOOTH: correlation of the turn noise from tick to tick (0 = independent, 0.9 = a smooth wander of the same
+         * spread), "jitter injection" that drifts instead of shaking.
+         */
+        public double smoothNoiseCorr;
+        /** SMOOTH: whole mouse counts drawn uniformly from [-n, n] added to each tick's turn ("randomised GCD"). */
+        public int smoothNoiseCounts;
 
         public Profile named(String n) {
             name = n;
@@ -291,6 +320,14 @@ public final class KillAuraSimulation {
     private double auraTurnAt;
     private int auraDoneX;
     private int auraDoneY;
+    // SMOOTH shapes: correlated noise, the last planned turn, the eased path's start and progress.
+    private double auraNoiseYaw;
+    private double auraNoisePitch;
+    private float auraLastYaw;
+    private float auraLastPitch;
+    private float easeStartYaw;
+    private float easePitchStart;
+    private int easeTick = Integer.MAX_VALUE;
 
     private final Aabb box = new Aabb();
     private final Vec3 look = new Vec3();
@@ -612,6 +649,11 @@ public final class KillAuraSimulation {
         float sendPitch = pitch;
         boolean rotating = fight && view[0] != null && (p.aura == Aura.ROTATE_VISIBLE || p.aura == Aura.ROTATE_SILENT
                 || p.aura == Aura.ROTATE_GCD || p.aura == Aura.SMOOTH);
+        if (!rotating) {
+            auraLastYaw = 0.0F;
+            auraLastPitch = 0.0F;
+            easeTick = Integer.MAX_VALUE;
+        }
         if (rotating) {
             stats.rotatedTicks++;
             float[] aim = aim();
@@ -622,21 +664,46 @@ public final class KillAuraSimulation {
                 float f = sensitivity * 0.6F + 0.2F;
                 float gcd = f * f * f * 1.2F;
                 float share = (float) (p.smoothMin + auraRnd.nextDouble() * (p.smoothMax - p.smoothMin));
-                float dYaw = (aim[0] - yaw) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg);
-                float dPitch = (aim[1] - pitch) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg * 0.5D);
+                float dYaw;
+                float dPitch;
+                if (p.smoothShape == SmoothShape.SHARE && p.smoothNoiseCorr == 0.0D) {
+                    dYaw = (aim[0] - yaw) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg);
+                    dPitch = (aim[1] - pitch) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg * 0.5D);
+                } else {
+                    float[] turn = smoothTurn(aim, share);
+                    double gYaw = auraRnd.nextGaussian();
+                    double gPitch = auraRnd.nextGaussian();
+                    if (p.smoothNoiseCorr > 0.0D) {
+                        double rho = p.smoothNoiseCorr;
+                        double k = Math.sqrt(1.0D - rho * rho);
+                        auraNoiseYaw = rho * auraNoiseYaw + k * gYaw;
+                        auraNoisePitch = rho * auraNoisePitch + k * gPitch;
+                        gYaw = auraNoiseYaw;
+                        gPitch = auraNoisePitch;
+                    }
+                    dYaw = turn[0] + (float) (gYaw * p.smoothNoiseDeg);
+                    dPitch = turn[1] + (float) (gPitch * p.smoothNoiseDeg * 0.5D);
+                }
+                int extraX = 0;
+                int extraY = 0;
+                if (p.smoothNoiseCounts > 0) {
+                    extraX = auraRnd.nextInt(2 * p.smoothNoiseCounts + 1) - p.smoothNoiseCounts;
+                    extraY = auraRnd.nextInt(2 * p.smoothNoiseCounts + 1) - p.smoothNoiseCounts;
+                }
                 if (p.smoothMouseCounts && p.smoothFrames) {
                     float f1 = f * f * f * 8.0F;
-                    auraTurnX = Math.round(dYaw / (f1 * 0.15F));
-                    auraTurnY = Math.round(-dPitch / (f1 * 0.15F));
+                    auraTurnX = Math.round(dYaw / (f1 * 0.15F)) + extraX;
+                    auraTurnY = Math.round(-dPitch / (f1 * 0.15F)) + extraY;
                     auraTurnAt = t;
                     auraDoneX = 0;
                     auraDoneY = 0;
                 } else if (p.smoothMouseCounts) {
                     float f1 = f * f * f * 8.0F;
-                    setAngles(Math.round(dYaw / (f1 * 0.15F)) * f1, Math.round(-dPitch / (f1 * 0.15F)) * f1);
+                    setAngles((Math.round(dYaw / (f1 * 0.15F)) + extraX) * f1,
+                            (Math.round(-dPitch / (f1 * 0.15F)) + extraY) * f1);
                 } else {
-                    yaw = yaw + (dYaw - dYaw % gcd);
-                    pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (dPitch - dPitch % gcd)));
+                    yaw = yaw + (dYaw - dYaw % gcd) + extraX * gcd;
+                    pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (dPitch - dPitch % gcd) - extraY * gcd));
                 }
                 sendYaw = yaw;
                 sendPitch = pitch;
@@ -781,6 +848,47 @@ public final class KillAuraSimulation {
     }
 
     /** The rotation that looks at the front player's body, as an aura computes it (with a little randomisation). */
+    /** SMOOTH: this tick's planned turn (yaw, pitch) towards {@code aim} by {@link Profile#smoothShape}. */
+    private float[] smoothTurn(float[] aim, float share) {
+        float errYaw = aim[0] - yaw;
+        float errPitch = aim[1] - pitch;
+        float tYaw;
+        float tPitch;
+        switch (p.smoothShape) {
+            case LINEAR: {
+                float dist = (float) Math.sqrt(errYaw * errYaw + errPitch * errPitch);
+                float scale = dist > share ? share / dist : 1.0F;
+                tYaw = errYaw * scale;
+                tPitch = errPitch * scale;
+                break;
+            }
+            case EASED: {
+                int ticks = Math.max(1, Math.round(1.0F / share));
+                if (easeTick >= ticks) {
+                    easeTick = 0;
+                    easeStartYaw = yaw;
+                    easePitchStart = pitch;
+                }
+                easeTick++;
+                float s = (float) easeTick / ticks;
+                float e = s * s * (3.0F - 2.0F * s);
+                tYaw = easeStartYaw + (aim[0] - easeStartYaw) * e - yaw;
+                tPitch = easePitchStart + (aim[1] - easePitchStart) * e - pitch;
+                break;
+            }
+            case MOMENTUM:
+                tYaw = (float) (p.smoothMomentum * auraLastYaw) + errYaw * share;
+                tPitch = (float) (p.smoothMomentum * auraLastPitch) + errPitch * share;
+                break;
+            default:
+                tYaw = errYaw * share;
+                tPitch = errPitch * share;
+        }
+        auraLastYaw = tYaw;
+        auraLastPitch = tPitch;
+        return new float[]{tYaw, tPitch};
+    }
+
     private float[] aim() {
         double[] target = view[0];
         double dx = target[0] - x;
