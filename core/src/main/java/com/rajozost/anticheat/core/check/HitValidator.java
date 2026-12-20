@@ -81,7 +81,11 @@ public final class HitValidator implements AttackListener {
         }
     }
 
-    /** The verdict on attack {@code serial} ({@link AttackResult#serial}), or {@link #UNKNOWN}. */
+    /**
+     * The verdict on attack {@code serial} ({@link AttackResult#serial}), or {@link #UNKNOWN}. Read on the connection's
+     * network thread (the platform's hit hold releases a tick's attacks right after its flying packet resolved them),
+     * the thread that writes it: no publication needed. A hold carries at most 16 attacks, the table holds 64.
+     */
     public int verdictFor(long serial) {
         int slot = (int) (serial & (CAPACITY - 1));
         return serials[slot] == serial ? verdicts[slot] : UNKNOWN;
@@ -91,13 +95,14 @@ public final class HitValidator implements AttackListener {
     public static int verdict(CheckConfig cfg, AttackResult a) {
         // Only attacks nothing else can judge: no attacker state (a teleport the stalled client never acknowledged), or
         // no BacktrackE window (no floor left). A judged attack keeps the verdict below, as for a legit frozen downlink.
+        double backtrack = backtrackExcess(a);
         if (a.answersStalled && cfg.get(CheckType.BACKTRACK_E).enabled
-                && (a.status != AttackResult.Status.OK || a.spectatorPossible || backtrackExcess(a) != backtrackExcess(a))) {
+                && (a.status != AttackResult.Status.OK || a.spectatorPossible || backtrack != backtrack)) {
             return STALLED;
         }
         if (a.status == AttackResult.Status.HELD && !a.spectatorPossible) {
             // Acknowledgements held back beyond the window: judged on the fresh view only (BacktrackE).
-            return fails(cfg, CheckType.BACKTRACK_E, backtrackExcess(a)) ? BACKTRACK : ALLOW;
+            return fails(cfg, CheckType.BACKTRACK_E, backtrack) ? BACKTRACK : ALLOW;
         }
         if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
             // Every box the client can show is beyond reach (review 2026-12-20: degraded targets were always allowed).
@@ -117,7 +122,7 @@ public final class HitValidator implements AttackListener {
                 || fails(cfg, CheckType.HITBOX_B, a.reachExpansion)) {
             return a.reachExpansion > 0 && a.minPointDistance <= a.reachLimit ? HITBOX : REACH;
         }
-        if (fails(cfg, CheckType.BACKTRACK_E, backtrackExcess(a))) {
+        if (fails(cfg, CheckType.BACKTRACK_E, backtrack)) {
             return BACKTRACK;
         }
         return ALLOW;
