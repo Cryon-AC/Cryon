@@ -87,6 +87,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |
 | Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
+| Timer, slow (from join) | 1.16 % slower | speed 0.988 | TimerB |
+| Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
 | Timer around knockback (slow after the hit, caught up after) | **7.8 ms** of knockback stretched (caught on 5 new seeds; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.928 for 2 ticks, catch-up 1.29 | KnockbackDelayD |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |

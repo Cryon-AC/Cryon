@@ -606,6 +606,19 @@ final class RedTeam {
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
                 x -> (x[0] - 1.0) * 100.0, (c, x) -> c.timerSpeed = x[0]));
+        list.add(network("timer-slow", "Timer, langsom (konstant)", "% langsommere", 20,
+                new Param[]{new Param("speed", 0.3, 1.0, false)}, new double[]{1.0}, new double[]{0.001},
+                x -> (1.0 - x[0]) * 100.0, (c, x) -> c.timerSpeed = x[0]));
+        // A slow timer behind short holds: every hold over 800 ms is a possible freeze that TimerB forgives.
+        list.add(network("timer-slow-blink", "Timer, langsom bag korte Blink-hold", "% langsommere", 20,
+                new Param[]{new Param("speed", 0.3, 1.0, false), new Param("holdMs", 0, 1500, true),
+                        new Param("everyMs", 1000, 5000, true)}, new double[]{1.0, 0, 4000},
+                new double[]{0.001, 10, 250}, x -> (1.0 - x[0]) * 100.0, (c, x) -> {
+                    c.timerSpeed = x[0];
+                    c.cheat = x[1] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = (long) x[1];
+                    c.blinkEveryMs = Math.max((long) x[2], (long) x[1] + 50);
+                }));
         list.add(network("timer-pulse", "Timer Pulse (langsom/hurtig på skift)", "ms forspring pr. puls", 20,
                 new Param[]{new Param("fast", 1.0, 3.0, false), new Param("fastTicks", 1, 40, true),
                         new Param("slow", 0.3, 1.0, false), new Param("slowTicks", 1, 80, true)},
