@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagB, FakeLagC, FakeLagD, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
+# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagB, FakeLagC, FakeLagD, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -7,8 +7,7 @@ attack. Only native 1.8.x clients are checked.
 | Check | Cheats it targets | Fails when |
 |---|---|---|
 | BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 4x the player's calm hold rate |
-| BacktrackD | Backtrack with a constant delay that is only on while fighting | the fastest round trip of each fighting second stays 60 ms+ above the calm level for 3 s, in 2 separate fights within 5 min |
-| BacktrackG | Small constant Backtrack (20-60 ms) that BacktrackD's 60 ms step does not reach | the median of each fight's per-second fastest round trip is 10 ms+ above the calm median before it, in 3 fights (and half of all judged fights) within 5 min |
+| BacktrackG | Backtrack with a constant delay that is only on while fighting, from 10 ms up | the median of each fight's per-second fastest round trip is 10 ms+ above the calm median before it, in 3 fights (and half of all judged fights) within 5 min; or 60 ms+ in 2 fights within 5 min (BacktrackD's rule, retired into G 2026-12-20) |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
 | FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink) | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (Poisson tail ≤ 1e-5 over the last 16 stalls) |
 
@@ -936,8 +935,10 @@ Run one scenario with `./gradlew :core:test --tests '*LagNetworkSimulationTest*'
 - **BacktrackB on symmetric bad wifi:** B now has a calm baseline. It needs 20 s of calm (no hit or knockback within
   10 s) and fails only when held time in combat is 3x the calm share (prior: 200 ms per 10 s).
 
-### BacktrackD
-Backtrack with a constant delay adds that delay to every transaction answer while it is on. BacktrackD keeps the
+### BacktrackD (retired 2026-12-20)
+Retired: BacktrackG does its job (see "BacktrackG: two fights at 60 ms+" below). The ID is never reused; an old
+`checks.BacktrackD` section in config.yml is removed at startup with a log line (`CheckFileValues.REMOVED_CHECKS`).
+What it did: Backtrack with a constant delay adds that delay to every transaction answer while it is on. BacktrackD kept the
 fastest round trip of every second, split into fighting and calm seconds. A fight is *stepped* when the fastest round
 trip of its last 5 complete seconds is 60 ms+ above the median of the calm seconds' minima (last 60 s, at least 10 s)
 for 3 s in a row. The 2nd stepped fight within 5 minutes fails and is confirmed at once. A rise in fastest round trip
@@ -954,7 +955,7 @@ within reach on the view the client had but out of reach on the fresh view. Meas
 gate**: Backtrack cheat traces rarely win a measurable hit this way (Vape Latency 100: 12 of 684 hits, Drip 250: 3/393,
 Drip 100: 0), while legit lag traces win more (lag-340: 43, drop3: 95). It is shown in alerts instead:
 
-- BacktrackA-D alerts end with "N of the last 32 held hits only legal on the held view".
+- BacktrackA-C alerts end with "N of the last 32 held hits only legal on the held view".
 - A Reach/Hitbox alert on a hit made while the view was held 50 ms+ beyond the fastest round trip gets
   " + Backtrack: view held X ms, ray Y on the target's fresh position" (or "misses"). This is the "Backtrack + Reach"
   case: reach over the limit *and* a held view.
@@ -1091,6 +1092,23 @@ Known false positives: a line that gets slower only while fighting (e.g. a route
 uploads during fights) in three fights within 5 min; none of the legit traces shows it. Not judged: fights with fewer
 than 3 fighting seconds, play without calm seconds between fights (FFA), and Backtrack only on own hits or only
 while the target moves away (BacktrackA and F).
+
+**Two fights at 60 ms+ (2026-12-20, BacktrackD folded in).** BacktrackD caught a constant Backtrack of 60 ms+ in two
+fights; G needed three. G now also fails when a fight's step is 60 ms (+ `margin`, and at least G's own limit) or
+more and it is the 2nd such fight within 5 min, then BacktrackD was retired. This step is taken over every answer
+sent within 1 s after an own hit, filed by the hit at or before its send time: a hold longer than the time between
+hits keeps the answer waiting past the next hit, and the narrow filing (answers sent after the newest hit, which
+the 10 ms rule keeps because it follows the cheat's holds best) filed no fighting second at all for holds over
+~250 ms. Ring of the last 32 hits, O(32) per answer at most, no allocation.
+
+| Measured | main (BacktrackD + G) | now (G) |
+|---|---|---|
+| Lag simulator (`LagNetworkSimulationTest`, 6 seeds): Backtrack 100 / 150 / 250 / 400 ms, 200 ms on bad wifi | D 6/6 each, G alone 4/6, 5/6, 0/6, 0/6, 1/6 | G 6/6 each |
+| Lag simulator legit lines (clean, jitter, loss, Wi-Fi, low fps, freezes, 20-300 ms) | 0 | 0 |
+| Replay simulator `sim-backtrack-150` (also `sim17-`) | D 2, E 151, G 1 | E 151, G 2 |
+| Corpus and archive after the 40 s warm-up | D only on pending `fakelag-drip-static200` | G on pending `fakelag-drip-static200` (step 201 ms) and `fakelag-vape-latency300` (301 ms) |
+| Legit corpus and archive after the warm-up, 29 fights | 0 | 0; largest step 26 ms (limit 60) |
+| Red team (all backtrack, fakelag, blink, ackhold attacks) and Grim benchmark | holes as `holes.tsv` | unchanged |
 
 **Above 80 ms (2026-12-20, external review).** G did not judge floors above 80 ms, so a constant delay that lifted the
 floor over it (or a slow line) hid every Backtrack from it. Dropping the gate alone failed a legit simulator line

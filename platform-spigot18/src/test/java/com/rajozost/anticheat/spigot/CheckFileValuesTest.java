@@ -71,7 +71,11 @@ class CheckFileValuesTest {
         expected.add("ReachA.alerts = false");
         expected.add("TimerA.ban-vl = 7");
         assertEquals(expected, left(file));
-        assertTrue(log.get(0).startsWith("config.yml: checks.ReachB.threshold was the old default 2.5"), log.get(0));
+        // The long config still lists BacktrackD (retired): its removal is logged too.
+        assertTrue(log.contains("config.yml: checks.BacktrackD removed, that check no longer exists (STATUS.md)"),
+                log.toString());
+        assertTrue(log.stream().anyMatch(l -> l.startsWith("config.yml: checks.ReachB.threshold was the old default 2.5")),
+                log.toString());
     }
 
     /** A retired default is removed once; an owner who sets the old value again afterwards keeps it. */
@@ -86,6 +90,21 @@ class CheckFileValuesTest {
         file.set("checks.KnockbackDisplaceC.enabled", false);
         assertFalse(CheckFileValues.migrate(file, retired(), s -> { }));
         assertFalse(file.getBoolean("checks.KnockbackDisplaceC.enabled", true));
+    }
+
+    /** A retired check's values are removed, owner changes too: the check no longer runs. */
+    @Test
+    void removedCheckValuesGo() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
+        file.set(CheckFileValues.RETIRED_MIGRATION, retired().length);
+        file.set("checks.BacktrackD.enabled", false);
+        file.set("checks.BacktrackD.ban-weight", 15.0D);
+        List<String> log = new ArrayList<>();
+        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertFalse(file.isSet("checks.BacktrackD"));
+        assertTrue(log.get(0).startsWith("config.yml: checks.BacktrackD removed"), log.get(0));
+        assertFalse(CheckFileValues.migrate(file, retired(), log::add));
     }
 
     /** The shipped config.yml has every migration applied, so a fresh install never rewrites (and strips) it. */

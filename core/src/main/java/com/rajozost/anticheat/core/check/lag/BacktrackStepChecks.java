@@ -19,8 +19,8 @@ import java.util.function.Supplier;
  * <p>A Backtrack that delays every incoming packet by a fixed amount while fighting adds that amount to every answer
  * to an own transaction, so it lifts the fastest answer of every second. A network does not: jitter, loss and Wi-Fi
  * stalls delay some answers, but between them the answers still come back at the floor, and the client's frame rate
- * cannot hold back the fastest of the ~20 answers a second either. BacktrackD sees a lift of 60 ms in two fights;
- * below that, one fight is not enough to tell a cheat from noise, several are.
+ * cannot hold back the fastest of the ~20 answers a second either. A lift of {@value #BIG_STEP_MS} ms or more is told
+ * from noise in {@value #BIG_FIGHTS} fights; below that, one fight is not enough, several are.
  *
  * <p>Per second of send time: the fastest answer to a transaction written within {@value #COMBAT_MS} ms after an own
  * attack (fighting) or more than {@value #CALM_AFTER_ATTACK_MS} ms after one (calm), with at least
@@ -34,7 +34,9 @@ import java.util.function.Supplier;
  * {@value #FIGHT_GAP_MS} ms after its last attack. A fight with at least {@value #MIN_FIGHT_SECONDS} fighting seconds
  * is stepped when the median of their fastest answers is {@value #STEP_MS} ms (+ {@code margin}) above the calm level.
  * Fails when a stepped fight is the {@value #FIGHTS}th of the last {@value #WINDOW_SECONDS} s and at least half of
- * that window's judged fights are stepped; confirmed at once. The step must also be {@link #highFloorBand} times the
+ * that window's judged fights are stepped, or when it is the {@value #BIG_FIGHTS}nd fight of that window stepped by
+ * {@value #BIG_STEP_MS} ms (+ {@code margin}) or more (BacktrackD's rule, folded in here when D was retired on
+ * 2026-12-20); confirmed at once. The step must also be {@link #highFloorBand} times the
  * spread of the calm seconds' fastest answers: a jittery line spreads them, a clean one does not (until 2026-12-20
  * floors above 80 ms were not judged at all, so a constant delay that lifted the floor over 80 ms hid every Backtrack
  * from G; the band held only above 80 ms until jitter of 0-150 ms on an 80 ms floor failed a fight).
@@ -46,6 +48,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
 
     static final int STEP_MS = 10;
     static final int FIGHTS = 3;
+    static final int BIG_STEP_MS = 60;
+    static final int BIG_FIGHTS = 2;
     static final int WINDOW_SECONDS = 300;
     /**
      * A fight's step must also be this many times the spread of the calm seconds' fastest answers (75th minus 25th
@@ -79,6 +83,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private long second = Long.MIN_VALUE;
     private long combatMin;
     private int combatAnswers;
+    /** Fastest answer sent within {@link #COMBAT_MS} of an attack, counting attacks that arrived while it was held. */
+    private long heldMin;
+    private int heldAnswers;
     private long calmMin;
     private int calmAnswers;
     /** The last client tick gap over {@link #SMOOTH_GAP_MS}: the tick before it and the one that ended it. */
@@ -104,6 +111,12 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private long calmSpread;
     private final long[] fightFastest = new long[FIGHT_SECONDS_CAP];
     private int fightSeconds;
+    private final long[] fightHeld = new long[FIGHT_SECONDS_CAP];
+    private int fightHeldSeconds;
+    // Fights judged on every answer sent while fighting (the big step): when they ended and their step.
+    private final long[] bigAt = new long[FIGHT_RING];
+    private final long[] bigStep = new long[FIGHT_RING];
+    private int bigNext;
 
     // Judged fights: when they ended and how far their fastest answers stood above the calm level.
     private final long[] judgedAt = new long[FIGHT_RING];
@@ -112,12 +125,18 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private int judged;
     private int stepped;
     private long lastStep = Long.MIN_VALUE;
+    /** Recent own attacks (arrival), so an answer is filed by the attack at or before its send time. */
+    private static final int ATTACK_RING = 32;
+    private final long[] attacks = new long[ATTACK_RING];
+    private int attackNext;
+    private int attackStored;
 
     public BacktrackStepChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
         Arrays.fill(calmSecond, Long.MIN_VALUE);
         Arrays.fill(judgedAt, Long.MIN_VALUE);
+        Arrays.fill(bigAt, Long.MIN_VALUE);
     }
 
     /**
@@ -141,10 +160,30 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             }
             fight = true;
             fightSeconds = 0;
+            fightHeldSeconds = 0;
             fightCalm = calmLevel(nanos);
             fightBand = calmSpread;
         }
         lastAttack = Math.max(lastAttack, nanos);
+        attacks[attackNext] = nanos;
+        attackNext = (attackNext + 1) % ATTACK_RING;
+        attackStored = Math.min(attackStored + 1, ATTACK_RING);
+    }
+
+    /**
+     * The latest attack at or before {@code nanos}, or {@code Long.MIN_VALUE}. A Backtrack that holds the answers longer
+     * than the time between hits has newer attacks than the answer's send time by the time it arrives (until
+     * 2026-12-20 only answers sent after the newest attack counted, so a hold over ~250 ms filed no fighting second at
+ * all). Used for the big step only: the narrower filing above keeps the answers a short hold delays. O(32).
+     */
+    private long attackAtOrBefore(long nanos) {
+        for (int k = 1; k <= attackStored; k++) {
+            long t = attacks[Math.floorMod(attackNext - k, ATTACK_RING)];
+            if (t - nanos <= 0) {
+                return t;
+            }
+        }
+        return Long.MIN_VALUE;
     }
 
     @Override
@@ -170,6 +209,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             closeSecond();
             second = s;
             combatAnswers = 0;
+            heldAnswers = 0;
             calmAnswers = 0;
             secondDropped = 0;
             secondKept = 0;
@@ -193,6 +233,11 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             calmMin = calmAnswers == 0 ? rttNanos : Math.min(calmMin, rttNanos);
             calmAnswers++;
         }
+        long attack = attackAtOrBefore(sent);
+        if (attack != Long.MIN_VALUE && sent - attack <= COMBAT_MS * MS) {
+            heldMin = heldAnswers == 0 ? rttNanos : Math.min(heldMin, rttNanos);
+            heldAnswers++;
+        }
     }
 
     /** Files the second being collected as fighting and/or calm, if it had enough answers. */
@@ -207,6 +252,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         }
         if (combatAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightSeconds < FIGHT_SECONDS_CAP) {
             fightFastest[fightSeconds++] = combatMin;
+        }
+        if (heldAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightHeldSeconds < FIGHT_SECONDS_CAP) {
+            fightHeld[fightHeldSeconds++] = heldMin;
         }
     }
 
@@ -230,47 +278,80 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
 
     private void endFight(PlayerContext player, long nanos) {
         fight = false;
-        if (fightCalm < 0 || fightSeconds < MIN_FIGHT_SECONDS) {
+        if (fightCalm < 0) {
             return;
         }
-        System.arraycopy(fightFastest, 0, scratch, 0, fightSeconds);
-        Arrays.sort(scratch, 0, fightSeconds);
-        long step = scratch[fightSeconds / 2] - fightCalm;
-        lastStep = step;
-        judgedAt[judgedNext] = nanos;
-        judgedStep[judgedNext] = step;
-        judgedNext = (judgedNext + 1) % FIGHT_RING;
-        judged++;
         CheckSettings s = config.get().get(CheckType.BACKTRACK_G);
         long limit = STEP_MS * MS + Math.round(s.margin * MS);
         limit = Math.max(limit, Math.round(highFloorBand * fightBand));
-        if (step < limit) {
-            check.pass(s);
-            return;
-        }
-        stepped++;
+        long bigLimit = Math.max(limit, BIG_STEP_MS * MS + Math.round(s.margin * MS));
+        boolean several = false;
+        long step = Long.MIN_VALUE;
         int recent = 0;
         int recentStepped = 0;
         long min = Long.MAX_VALUE;
         long max = Long.MIN_VALUE;
-        for (int i = 0; i < FIGHT_RING; i++) {
-            if (judgedAt[i] == Long.MIN_VALUE || nanos - judgedAt[i] > WINDOW_SECONDS * SECOND) {
-                continue;
-            }
-            recent++;
-            if (judgedStep[i] >= limit) {
-                recentStepped++;
-                min = Math.min(min, judgedStep[i]);
-                max = Math.max(max, judgedStep[i]);
+        if (fightSeconds >= MIN_FIGHT_SECONDS) {
+            System.arraycopy(fightFastest, 0, scratch, 0, fightSeconds);
+            Arrays.sort(scratch, 0, fightSeconds);
+            step = scratch[fightSeconds / 2] - fightCalm;
+            lastStep = step;
+            judgedAt[judgedNext] = nanos;
+            judgedStep[judgedNext] = step;
+            judgedNext = (judgedNext + 1) % FIGHT_RING;
+            judged++;
+            if (step < limit) {
+                check.pass(s);
+            } else {
+                stepped++;
+                for (int i = 0; i < FIGHT_RING; i++) {
+                    if (judgedAt[i] == Long.MIN_VALUE || nanos - judgedAt[i] > WINDOW_SECONDS * SECOND) {
+                        continue;
+                    }
+                    recent++;
+                    if (judgedStep[i] >= limit) {
+                        recentStepped++;
+                        min = Math.min(min, judgedStep[i]);
+                        max = Math.max(max, judgedStep[i]);
+                    }
+                }
+                several = recentStepped >= FIGHTS && 2 * recentStepped >= recent;
             }
         }
-        if (recentStepped < FIGHTS || 2 * recentStepped < recent || !s.enabled) {
+        // The big step, on every answer sent while fighting: a hold longer than the time between hits keeps the
+        // answers waiting past the next attack, which the fighting seconds above leave out.
+        long held = Long.MIN_VALUE;
+        int recentBig = 0;
+        if (fightHeldSeconds >= MIN_FIGHT_SECONDS) {
+            System.arraycopy(fightHeld, 0, scratch, 0, fightHeldSeconds);
+            Arrays.sort(scratch, 0, fightHeldSeconds);
+            held = scratch[fightHeldSeconds / 2] - fightCalm;
+            bigAt[bigNext] = nanos;
+            bigStep[bigNext] = held;
+            bigNext = (bigNext + 1) % FIGHT_RING;
+            if (held >= bigLimit) {
+                for (int i = 0; i < FIGHT_RING; i++) {
+                    if (bigAt[i] != Long.MIN_VALUE && nanos - bigAt[i] <= WINDOW_SECONDS * SECOND
+                            && bigStep[i] >= bigLimit) {
+                        recentBig++;
+                    }
+                }
+            }
+        }
+        boolean big = recentBig >= BIG_FIGHTS;
+        if (!several && !big || !s.enabled) {
             return;
         }
         // Several separate fights already: the failure is confirmed at once.
-        check.failWeighted(player, s, sink, s.threshold, step / 1e6, String.format(
-                "fastest answer while fighting %.0fms above the calm %.0fms in %d of the last %d fights (%.0f-%.0fms)",
-                step / 1e6, fightCalm / 1e6, recentStepped, recent, min / 1e6, max / 1e6));
+        if (several) {
+            check.failWeighted(player, s, sink, s.threshold, step / 1e6, String.format(
+                    "fastest answer while fighting %.0fms above the calm %.0fms in %d of the last %d fights (%.0f-%.0fms)",
+                    step / 1e6, fightCalm / 1e6, recentStepped, recent, min / 1e6, max / 1e6));
+        } else {
+            check.failWeighted(player, s, sink, s.threshold, held / 1e6, String.format(
+                    "fastest answer while fighting %.0fms above the calm %.0fms, %d fights in %ds over %.0fms",
+                    held / 1e6, fightCalm / 1e6, recentBig, WINDOW_SECONDS, bigLimit / 1e6));
+        }
     }
 
     /** Fights with a calm level and enough fighting seconds. */

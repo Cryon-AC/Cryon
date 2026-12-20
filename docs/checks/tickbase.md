@@ -43,9 +43,9 @@ hitch; it has to happen twice within ~4 minutes (decay 0.002 per tick) to confir
 
 ## Related ideas checked (2026-11-19), not built because they are covered
 
-- **Latency that rises in combat** (FakeLag/Backtrack only near an opponent): BacktrackD (fastest round trip per second
+- **Latency that rises in combat** (FakeLag/Backtrack only near an opponent): BacktrackG (fastest round trip per second
   while fighting vs. the calm median), BacktrackA/B (holds tied to combat). Network simulator, Backtrack 100/200 at
-  80-300 ms RTT with 10/40 ms jitter: BacktrackD confirmed in every seed, 0 on the legit lines. Holds tied to distance
+  80-300 ms RTT with 10/40 ms jitter: BacktrackD (since 2026-12-20 part of G) confirmed in every seed, 0 on the legit lines. Holds tied to distance
   were measured and rejected on 2026-11-16 (`backtrack-fakelag.md`).
 - **Knockback acknowledged but the movement delayed**: KnockbackDelayA/B (all 6 KB-delay traces confirmed).
 - **FakeLag released in fixed bundles**: BlinkC/BlinkD (same-length holds), FakeLagB (pulsing).

@@ -61,8 +61,8 @@ public enum CheckType {
     BACKTRACK_B("Backtrack", "B", "incoming packets held back much of the time"),
     /** Short inbound holds that begin right after an attack and are released right after the next attack tick. */
     BACKTRACK_C("Backtrack", "C", "incoming packets held from one hit to the next"),
-    /** The fastest round trip while fighting stays well above the one out of combat, in two separate fights. */
-    BACKTRACK_D("Backtrack", "D", "ping rises while fighting"),
+    // BacktrackD ("ping rises while fighting") was retired 2026-12-20: BacktrackE and BacktrackG caught every trace
+    // and red team attack it caught. The ID is never reused.
     /**
      * The hit connects only on positions the target had already left longer ago than the attacker's own connection
      * explains (floor round trip, its calm jitter, interpolation).
@@ -70,8 +70,8 @@ public enum CheckType {
     BACKTRACK_E("Backtrack", "E", "hit on a position the target left beyond the ping window"),
     /** Answers to own transactions wait for the target's next move: held while it moves away (smart Backtrack). */
     BACKTRACK_F("Backtrack", "F", "answers waited for the target's next move (smart Backtrack)"),
-    /** The fastest answer rises by the same few milliseconds in fight after fight (a small constant Backtrack). */
-    BACKTRACK_G("Backtrack", "G", "fastest answer a little slower in fight after fight"),
+    /** The fastest answer rises by the same amount in fight after fight (a constant Backtrack while fighting). */
+    BACKTRACK_G("Backtrack", "G", "fastest answer slower in fight after fight"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */

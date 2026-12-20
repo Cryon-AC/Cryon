@@ -1468,11 +1468,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Incoming packets held back during combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Incoming packets held back a large part of the time, also out of combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Incoming packets held back briefly from one hit to the next.");
-        CHECK_TEXT.put(CheckType.BACKTRACK_D, "Ping only rises while fighting, in two different fights.");
         CHECK_TEXT.put(CheckType.BACKTRACK_F, "Answers were late when the opponent moved away next and early when it"
                 + " came closer: the client held packets until the next move (smart Backtrack), at any ping.");
-        CHECK_TEXT.put(CheckType.BACKTRACK_G, "The fastest answer is a few milliseconds slower in fight after fight than"
-                + " out of combat: a small fixed Backtrack (below 60 ms) on a ping up to 80 ms.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_G, "The fastest answer is slower in fight after fight than out of combat: a"
+                + " fixed Backtrack, from a few milliseconds in 3 fights to 60 ms+ in 2, at any ping.");
         CHECK_TEXT.put(CheckType.BACKTRACK_E, "Hits only land where the opponent stood longer ago than the player's "
                 + "ping explains. The hit is rejected (no damage, no knockback). Log only.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Own packets held back during combat.");

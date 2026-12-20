@@ -312,8 +312,9 @@ public final class CheckService implements ViolationSink {
             {CheckType.BADPACKETS_M, "decay", 0.25D},
             {CheckType.BADPACKETS_N, "decay", 0.25D},
             {CheckType.BADPACKETS_O, "decay", 0.25D},
-            // config.yml shipped ban-weight 15 next to ban-vl 0 ("no ban yet"); BacktrackD is now in NO_BAN.
-            {CheckType.BACKTRACK_D, "ban-weight", 15.0D},
+            // config.yml shipped ban-weight 15 next to ban-vl 0 ("no ban yet"). BacktrackD was retired 2026-12-20: the
+            // entry stays (the list is counted), its section goes with CheckFileValues.REMOVED_CHECKS.
+            {"BacktrackD", "ban-weight", 15.0D},
             // AutoClickerH 2026-12-19: 5 blocks let alfa's light clicker pass in legit traces; now marked, 3 blocks.
             {CheckType.AUTOCLICKER_H, "margin", 5.0D},
             // ScaffoldE 2026-12-19: the first repeat of a cell is chance and no longer fails; same confirming click.
@@ -392,7 +393,7 @@ public final class CheckService implements ViolationSink {
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
             CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
-            CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_D, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
+            CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D);
 
     /**

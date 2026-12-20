@@ -53,7 +53,14 @@ class RegistrationConsistencyTest {
     void retiredDefaultsDifferFromCurrentDefaults() throws Exception {
         Object[][] retired = staticField(CheckService.class, "RETIRED_DEFAULTS");
         List<String> problems = new ArrayList<>();
+        List<String> removed = java.util.Arrays.asList(CheckFileValues.REMOVED_CHECKS);
         for (Object[] r : retired) {
+            if (!(r[0] instanceof CheckType)) {
+                if (!removed.contains(r[0])) {
+                    problems.add(r[0] + ": neither a check nor in CheckFileValues.REMOVED_CHECKS");
+                }
+                continue;
+            }
             CheckType t = (CheckType) r[0];
             String key = (String) r[1];
             if (r.length != 3) {
