@@ -301,6 +301,30 @@ class ScaffoldChecksTest {
         assertEquals(0, checks.failures(CheckType.SCAFFOLD_E));
     }
 
+    @Test
+    void sameCellOfASmallerShapeIsNotJudged() {
+        // Live trace 2026-12-20: standing still and clicking the west face of a ladder (x 14/16 of its block) over and
+        // over. Measured on the cube's plane at x = 1 the old look missed the cell by 0.48.
+        px = 0.37;
+        pz = 1.05;
+        for (int i = 0; i < 6; i++) {
+            double hx = 1.875;
+            double hy = 66.45;
+            double hz = 0.71;
+            double dx = hx - px;
+            double dy = hy - (py + EYE);
+            double dz = hz - pz;
+            float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz)) - 0.15F * i;
+            float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+            flying(yaw, pitch);
+            click(1, 66, 0, 4, hx, hy, hz);
+            flying(yaw, pitch);
+            flying(yaw, pitch);
+        }
+        assertEquals(0, checks.anchorsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_E));
+    }
+
     /** ScaffoldF: a click on air, a liquid or fire fails (twice: confirmed); a click on a real block passes. */
     @Test
     void clickOnAirOrLiquidFailsScaffoldF() {
