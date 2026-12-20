@@ -173,6 +173,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private final ArrayDeque<Judgement> freeJudgements = new ArrayDeque<>();
     private final ArrayDeque<Pending> freePending = new ArrayDeque<>();
     /** Network thread scratch: a candidate tick's x and z sweeps, and the box of the ticks after a knockback. */
+    /** This tick's key directions ({@link #directions}) and the misses of one velocity (network thread). */
+    private final double[] dirX = new double[8];
+    private final double[] dirZ = new double[8];
+    private final int[] dirClass = new int[8];
+    private final double[] boundMisses = new double[3];
+    private final double[] exactMisses = new double[3];
     private final double[] sweepBoxX = new double[6];
     private final double[] sweepBoxZ = new double[6];
     private final double[] afterBox = new double[6];
@@ -210,6 +216,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private final byte[] outcomes = new byte[RESET_HISTORY];
     private int outcomeCount;
     private int outcomeNext;
+    /** Exact jump resets and early jumps among {@link #outcomes}, kept as they enter and leave. */
+    private int windowResets;
+    private int windowEarly;
     private long tickNo;
     private long lastJumpTick = Long.MIN_VALUE / 2;
     private long jumpResets;
@@ -293,7 +302,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         pending[(pendingHead + pendingSize) % MAX_PENDING] = p;
         pendingSize++;
         // VelocityE: knockbacks only, and none a jump could be mistaken for.
-        if (x * x + z * z >= MIN_HORIZONTAL * MIN_HORIZONTAL && !jumpReplaced(y, 0.01D, JUMP_BOOST_LEVELS)) {
+        if (x * x + z * z >= MIN_HORIZONTAL * MIN_HORIZONTAL
+                && !jumpReplaced(y, 0.01D, Math.max(JUMP_BOOST_LEVELS, jump.max()))) {
             if (resetPending == MAX_PENDING) {
                 removeReset(0);
             }
@@ -498,7 +508,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * ({@code Entity.moveFlying}).
      */
     static double inputMiss(double rx, double rz, float sin, float cos, double[][] mags, int[] magCount) {
-        double best = Math.sqrt(rx * rx + rz * rz);
+        // Squared distances, one root at the end.
+        double best = rx * rx + rz * rz;
         for (int strafe = -1; strafe <= 1; strafe++) {
             for (int forward = -1; forward <= 1; forward++) {
                 if (strafe == 0 && forward == 0) {
@@ -514,11 +525,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 for (int q = 0; q < magCount[cls]; q++) {
                     double ex = rx - m[q] * ux;
                     double ez = rz - m[q] * uz;
-                    best = Math.min(best, Math.sqrt(ex * ex + ez * ez));
+                    best = Math.min(best, ex * ex + ez * ez);
                 }
             }
         }
-        return best;
+        return Math.sqrt(best);
     }
 
     /**
@@ -573,35 +584,43 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
     private void settleReset(PlayerContext player, byte outcome) {
         if (outcomeCount == RESET_HISTORY) {
+            // Full: the oldest outcome (at outcomeNext) leaves the window.
+            countOutcome(outcomes[outcomeNext], -1);
             outcomeCount--;
         }
         outcomes[outcomeNext] = outcome;
         outcomeNext = (outcomeNext + 1) % RESET_HISTORY;
         outcomeCount++;
+        countOutcome(outcome, 1);
         if (outcome == OUTCOME_RESET) {
             jumpResets++;
         } else if (outcome == OUTCOME_EARLY) {
             earlyJumps++;
         }
-        int resets = 0;
-        int early = 0;
-        for (int k = 0; k < outcomeCount; k++) {
-            byte o = outcomes[(outcomeNext - 1 - k + RESET_HISTORY) % RESET_HISTORY];
-            if (o == OUTCOME_RESET) {
-                resets++;
-            } else if (o == OUTCOME_EARLY) {
-                early++;
-            }
-        }
+        int resets = windowResets;
+        int early = windowEarly;
         double allowed = config.get().get(CheckType.VELOCITY_E).margin * resets;
-        boolean failed = outcome == OUTCOME_RESET && resets >= MIN_RESETS && early <= allowed;
+        boolean significant = resets >= MIN_RESETS && early <= allowed;
+        if (significant && outcome != OUTCOME_RESET) {
+            // No pass while the window fails: a module that resets a share of the knockbacks only cannot pay its
+            // failures back with the others.
+            return;
+        }
         Judgement j = judgement(player, CheckType.VELOCITY_E, 0.0D, 0L);
-        j.passed = !failed;
+        j.passed = !significant;
         j.magnitude = (double) resets / outcomeCount;
         j.i0 = resets;
         j.i1 = outcomeCount;
         j.i2 = early;
         offer(j);
+    }
+
+    private void countOutcome(byte outcome, int delta) {
+        if (outcome == OUTCOME_RESET) {
+            windowResets += delta;
+        } else if (outcome == OUTCOME_EARLY) {
+            windowEarly += delta;
+        }
     }
 
     /**
@@ -635,9 +654,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         double log = VelocityHitChecks.log10Tail(iTicks, iTickJumps, jumpAllowance(iBeforeJumps, iBefores));
         iLowestLog = Math.min(iLowestLog, log);
-        boolean failed = now == 1 && log < -config.get().get(CheckType.VELOCITY_I).margin;
-        if (now == 1 && !failed) {
-            // A jump the tick before explains: neither pass nor fail.
+        boolean significant = log < -config.get().get(CheckType.VELOCITY_I).margin;
+        boolean failed = now == 1 && significant;
+        if (now == 1 ? !failed : significant) {
+            // A jump explained by the tick before: neither pass nor fail. A knockback without a jump while the
+            // window is still significant: no pass either, so a module that resets a share of the knockbacks only
+            // cannot pay its failures back with the others.
             return;
         }
         Judgement j = judgement(player, CheckType.VELOCITY_I, 0.0D, 0L);
@@ -690,11 +712,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double dy = self.y() - prevY;
         double dz = self.z() - prevZ;
         boolean jumped = prevOnGround && dy >= JUMP_MOTION - slack;
+        boolean jumpExact = prevOnGround && jumpReplaced(dy, slack, jump.max());
         double accel = prevOnGround ? GROUND_ACCEL * ((double) clientSpeed.maxSprint() / SPRINT_ATTRIBUTE) : AIR_ACCEL;
         double jumpTop = JUMP_MOTION + 0.1D * jump.max();
+        boolean jumpTooHigh = dy > jumpTop + slack;
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
+        directions(sin, cos);
         // Sneaking on the ground stops at edges (Entity.moveEntity): judged only where the floor proves there is none.
         boolean edgeSneak = prevOnGround && (prevSneaking || self.sneaking());
         // ... and only between two sent positions: a left-out one may hide where the edge stopped it.
@@ -726,24 +751,27 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 }
             }
             if (p.horizontal()) {
-                double miss = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, true, true,
-                        null, null);
-                double missX = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, true, false,
-                        null, null);
-                double missZ = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, false, true,
-                        null, null);
+                // With both axes clear nothing stepped up, so the height is the plain move: a jump only when it is
+                // the jump motion (or under it: a ceiling), never the knockback's own height above it (a sprint hit
+                // or a custom knockback sends 0.43-0.5 up). One axis alone may have stepped and hide the jump.
+                boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack);
+                double[] bound = boundMisses;
+                horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, null, null, bound);
+                double miss = bound[0];
+                double missX = bound[1];
+                double missZ = bound[2];
                 // VelocityF: the same with only the input lengths the keys, sneak, item and sprint allow (NaN
                 // when the attribute is not known).
                 double exact = Double.NaN;
                 double exactX = Double.NaN;
                 double exactZ = Double.NaN;
                 if (exactInput) {
-                    exact = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, true, true,
-                            magnitudes, magnitudeCount);
-                    exactX = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, true, false,
-                            magnitudes, magnitudeCount);
-                    exactZ = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, false, true,
-                            magnitudes, magnitudeCount);
+                    double[] keys = exactMisses;
+                    horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, magnitudes,
+                            magnitudeCount, keys);
+                    exact = keys[0];
+                    exactX = keys[1];
+                    exactZ = keys[2];
                 }
                 // Every tick in the window is kept: in the tick the client applied it a wall may have blocked one
                 // axis, so the closest tick on both axes need not be the one to judge.
@@ -822,59 +850,105 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
 
+    /** The eight key directions of this tick's yaw ({@code Entity.moveFlying}), unit length, and their key class. */
+    private void directions(float sin, float cos) {
+        int d = 0;
+        for (int strafe = -1; strafe <= 1; strafe++) {
+            for (int forward = -1; forward <= 1; forward++) {
+                if (strafe == 0 && forward == 0) {
+                    continue;
+                }
+                // Entity.moveFlying: the direction of (strafe, forward) turned by the yaw.
+                double ux = strafe * cos - forward * sin;
+                double uz = forward * cos + strafe * sin;
+                double len = Math.sqrt(ux * ux + uz * uz);
+                dirX[d] = ux / len;
+                dirZ[d] = uz / len;
+                dirClass[d] = (strafe != 0 && forward != 0 ? 1 : 0) | (forward == 1 ? 2 : 0);
+                d++;
+            }
+        }
+    }
+
     /**
      * Distance from the displacement to the nearest one a vanilla client could have made with this velocity, minus
-     * the slack: positive means no input explains it.
+     * the slack, on both axes ({@code out[0]}) and on x or z alone ({@code out[1]}, {@code out[2]}: the other axis may
+     * have hit a block): positive means no input explains it. A sprint jump counts on both axes only with
+     * {@code jumpBoth} and on one axis with {@code jumpAxis}. {@code mags}: only these input lengths (VelocityF),
+     * otherwise any up to {@code accel}. Uses this tick's {@link #directions}; squared distances, one root per result.
      */
-    static double horizontalMiss(Pending p, double dx, double dz, double slack, boolean jumped, double accel,
-                                 float sin, float cos, int attacks, boolean useX, boolean useZ, double[][] mags,
-                                 int[] magCount) {
-        double wx = useX ? 1.0D : 0.0D;
-        double wz = useZ ? 1.0D : 0.0D;
-        double best = Double.MAX_VALUE;
+    private void horizontalMisses(Pending p, double dx, double dz, double slack, boolean jumpBoth, boolean jumpAxis,
+                                  double accel, float sin, float cos, int attacks, double[][] mags, int[] magCount,
+                                  double[] out) {
+        double both = Double.MAX_VALUE;
+        double onX = Double.MAX_VALUE;
+        double onZ = Double.MAX_VALUE;
         double scale = 1.0D;
-        for (int k = 0; k <= Math.min(attacks, MAX_ATTACK_SLOWDOWNS); k++, scale *= 0.6D) {
-            for (int j = 0; j < (jumped ? 2 : 1); j++) {
+        int slowdowns = Math.min(attacks, MAX_ATTACK_SLOWDOWNS);
+        for (int k = 0; k <= slowdowns; k++, scale *= 0.6D) {
+            // Attacks slow x/z before onLivingUpdate zeroes small components (V3, V5).
+            double kx = dx - zeroSmall(p.vx * scale);
+            double kz = dz - zeroSmall(p.vz * scale);
+            for (int j = 0; j < (jumpAxis ? 2 : 1); j++) {
+                boolean onBoth = j == 0 || jumpBoth;
                 // EntityLivingBase.jump while sprinting: motionX -= sin * 0.2, motionZ += cos * 0.2.
-                // Attacks slow x/z before onLivingUpdate zeroes small components (V3, V5).
-                double rx = dx - zeroSmall(p.vx * scale) + (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
-                double rz = dz - zeroSmall(p.vz * scale) - (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
-                best = Math.min(best, Math.sqrt(wx * rx * rx + wz * rz * rz));
-                for (int strafe = -1; strafe <= 1; strafe++) {
-                    for (int forward = -1; forward <= 1; forward++) {
-                        if (strafe == 0 && forward == 0) {
-                            continue;
-                        }
-                        // Entity.moveFlying: the direction of (strafe, forward) turned by the yaw.
-                        double ux = strafe * cos - forward * sin;
-                        double uz = forward * cos + strafe * sin;
-                        double len = Math.sqrt(ux * ux + uz * uz);
-                        ux /= len;
-                        uz /= len;
-                        // The input length that best explains the judged axes (both: the projection).
-                        double norm = wx * ux * ux + wz * uz * uz;
-                        if (norm < 1.0e-9D) {
-                            continue;
-                        }
-                        if (mags != null) {
-                            int cls = (strafe != 0 && forward != 0 ? 1 : 0) | (forward == 1 ? 2 : 0);
-                            double[] m = mags[cls];
-                            for (int q = 0; q < magCount[cls]; q++) {
-                                double ex = rx - m[q] * ux;
-                                double ez = rz - m[q] * uz;
-                                best = Math.min(best, Math.sqrt(wx * ex * ex + wz * ez * ez));
+                double rx = kx + (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
+                double rz = kz - (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
+                double rxx = rx * rx;
+                double rzz = rz * rz;
+                if (onBoth) {
+                    both = Math.min(both, rxx + rzz);
+                }
+                onX = Math.min(onX, rxx);
+                onZ = Math.min(onZ, rzz);
+                for (int d = 0; d < 8; d++) {
+                    double ux = dirX[d];
+                    double uz = dirZ[d];
+                    double nx = ux * ux;
+                    double nz = uz * uz;
+                    boolean alongX = nx >= 1.0e-9D;
+                    boolean alongZ = nz >= 1.0e-9D;
+                    if (mags != null) {
+                        int cls = dirClass[d];
+                        double[] m = mags[cls];
+                        for (int q = 0; q < magCount[cls]; q++) {
+                            double ex = rx - m[q] * ux;
+                            double ez = rz - m[q] * uz;
+                            double exx = ex * ex;
+                            double ezz = ez * ez;
+                            if (onBoth) {
+                                both = Math.min(both, exx + ezz);
                             }
-                            continue;
+                            if (alongX) {
+                                onX = Math.min(onX, exx);
+                            }
+                            if (alongZ) {
+                                onZ = Math.min(onZ, ezz);
+                            }
                         }
-                        double t = Math.max(0.0D, Math.min(accel, (wx * rx * ux + wz * rz * uz) / norm));
+                        continue;
+                    }
+                    // The input length that best explains the judged axes (both: the projection).
+                    if (onBoth) {
+                        double t = Math.max(0.0D, Math.min(accel, (rx * ux + rz * uz) / (nx + nz)));
                         double ex = rx - t * ux;
                         double ez = rz - t * uz;
-                        best = Math.min(best, Math.sqrt(wx * ex * ex + wz * ez * ez));
+                        both = Math.min(both, ex * ex + ez * ez);
+                    }
+                    if (alongX) {
+                        double ex = rx - Math.max(0.0D, Math.min(accel, rx * ux / nx)) * ux;
+                        onX = Math.min(onX, ex * ex);
+                    }
+                    if (alongZ) {
+                        double ez = rz - Math.max(0.0D, Math.min(accel, rz * uz / nz)) * uz;
+                        onZ = Math.min(onZ, ez * ez);
                     }
                 }
             }
         }
-        return best - slack;
+        out[0] = Math.sqrt(both) - slack;
+        out[1] = Math.sqrt(onX) - slack;
+        out[2] = Math.sqrt(onZ) - slack;
     }
 
     /**
@@ -976,14 +1050,6 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         out[3] = prevX + HALF_WIDTH + Math.max(0.0D, p.vx) + reach;
         out[4] = prevY + PLAYER_HEIGHT + up;
         out[5] = prevZ + HALF_WIDTH + Math.max(0.0D, p.vz) + reach;
-    }
-
-    /**
-     * Lowest and highest motion the client may have intended on one axis: the knockback after 0 to {@code attacks}
-     * attack slowdowns, plus up to {@code r} of input and sprint jump in either direction.
-     */
-    static double[] sweep(double v, int attacks, double r) {
-        return new double[]{sweepLow(v, attacks) - r, sweepHigh(v, attacks) + r};
     }
 
     /** Lowest motion on one axis after 0 to {@code attacks} attack slowdowns (before input). */
@@ -1093,7 +1159,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         Judgement j;
         while ((j = queue.poll()) != null) {
             judgeQueued(view, cfg, j);
-            // Back to the network thread for reuse (with its velocity); the ring holds every verdict there is.
+            // Back to the network thread for reuse (with its velocity). Never refused: the network thread empties
+            // this ring before every verdict it makes, so it holds at most the queue's capacity (half its own); a
+            // refused one would only be left to the garbage collector, never reused while queued.
             returned.offer(j);
         }
     }
@@ -1435,19 +1503,27 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         final boolean[] clearX = new boolean[MAX_CANDIDATES];
         final boolean[] clearZ = new boolean[MAX_CANDIDATES];
 
+        private double lowestMiss(int i) {
+            return Math.min(candMiss[i * CAND_VALUES + 1], candMiss[i * CAND_VALUES + 2]);
+        }
+
         void candidate(double both, double x, double z, double exactBoth, double exactX, double exactZ,
                        double[] boxX, double[] boxZ, boolean ground, double fx, double fy, double fz,
                        boolean sneak, boolean sneakJudgeable) {
             int i = candidates;
             if (i == MAX_CANDIDATES) {
-                // Keep the closest ones on both axes.
+                // Keep the ones that may come closest: a blocked axis leaves the other one alone, so a tick counts
+                // by the lower of its single-axis misses (each at most the miss on both axes).
                 int worst = 0;
+                double worstLow = lowestMiss(0);
                 for (int k = 1; k < MAX_CANDIDATES; k++) {
-                    if (candMiss[k * CAND_VALUES] > candMiss[worst * CAND_VALUES]) {
+                    double low = lowestMiss(k);
+                    if (low > worstLow) {
                         worst = k;
+                        worstLow = low;
                     }
                 }
-                if (candMiss[worst * CAND_VALUES] <= both) {
+                if (worstLow <= Math.min(x, z)) {
                     return;
                 }
                 i = worst;
