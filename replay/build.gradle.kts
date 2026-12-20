@@ -54,3 +54,19 @@ tasks.register<Test>("redTeam") {
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }
+
+// Cryon against GrimAC (docs/GRIM-BENCHMARK.md): the same traces and red-team attacks through our checks and a port of
+// Grim's. ./gradlew :replay:grimBenchmark [-Dgrim.redteam=false] [-Dgrim.match=<regex on the attack id>] [-Dgrim.update=true]
+tasks.register<Test>("grimBenchmark") {
+    description = "Writes build/grim-benchmark/report.md: detection, time to detect and false flags against Grim."
+    val test = project.the<SourceSetContainer>()["test"]
+    testClassesDirs = test.output.classesDirs
+    classpath = test.runtimeClasspath
+    filter { includeTestsMatching("*GrimBenchmarkTest") }
+    systemProperty("grimbench", "true")
+    listOf("grim.redteam", "grim.match", "grim.update", "redteam.budget").forEach { k ->
+        System.getProperty(k)?.let { systemProperty(k, it) }
+    }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
