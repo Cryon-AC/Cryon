@@ -74,20 +74,20 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
 | Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
-| Smart Backtrack, 80 ms line | **39 ms** per hit (51 before G judged floors over 80 ms) | hold 16-63 ms, 99 % of hits | BacktrackG |
-| Smart Backtrack, 150 ms line | **42 ms** per hit | hold 26-69 ms, 89 % of hits | BacktrackF |
-| Smart Backtrack, 150 ms line, two opponents hit in turn | **45 ms** per hit (138 before F kept a chain per target) | | BacktrackF |
+| Smart Backtrack, 80 ms line | **51 ms** per hit | hold 39-63 ms, every hit | BacktrackA |
+| Smart Backtrack, 150 ms line | **52 ms** per hit | | BacktrackF |
+| Smart Backtrack, 150 ms line, two opponents hit in turn | **52 ms** per hit (138 before F kept a chain per target) | | BacktrackF |
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
 | TickBase Past | **1 tick (50 ms)** | | TickBaseB |
 | PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
-| Backtrack (all incoming held in fights), 80 ms / 20 ms | **4 ms / 8 ms** (28 at 80 ms before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
 | Backtrack in short fights (2 s every 10 s), 20 ms | **8 ms** | | BacktrackG |
 | Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
 | Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails; with every other position left out 3-32 %, none holding on new seeds, `docs/checks/prediction.md`) | | PredictionA |
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **302 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
-| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **4 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
-| Backtrack, 100 ms line | **4 ms** (60 before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **60 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackD / BacktrackG |
+| Backtrack, 100 ms line | **60 ms** | | BacktrackD |
 | Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
 | Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |
 | Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |
@@ -163,7 +163,7 @@ What it means:
   not a PingSpoof check) is closed by PingSpoofH: a tick that moved by a knockback before the answer to the
   transaction written ahead of the `S12` (`docs/checks/pingspoof.md`). The attacks now move by their knockback
   (`knockbackMoves`). Holding only keep-alives passes at 44 ms (PingSpoofA at 48); it does not move the transaction
-  floor the hit validation and the lag checks use. **Backtrack** at 4-45 ms: about one tick of advantage (BacktrackG judges floors over 80 ms and BacktrackF keeps a move chain per opponent since the F/G review, 2026-12-20).
+  floor the hit validation and the lag checks use. **Backtrack** at 8-60 ms: about one tick of advantage (BacktrackF keeps a move chain per opponent since the F/G review, 2026-12-20; G over 80 ms floors was reverted after a legit false flag on a lossy slow line).
 - **Reach/Backtrack review (2026-12-20).** A client that fights without a calm second keeps its calm jitter unknown,
   so BacktrackE allows its benefit-of-the-doubt window (200 ms, on a floor over 80 ms growing 8.5 ms per ms up to
   1 s) plus the 100 ms interpolation path: 294-302 ms, 485 ms at 100 ms. Held without a break it becomes the floor
