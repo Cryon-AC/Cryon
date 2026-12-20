@@ -360,7 +360,12 @@ public final class MovementPredictor {
             sentZ = t.resetZ;
             posSlack = 0.0D;
             motionSlack = t.resetMotionZero ? 0.0D : MAX_SLACK;
-            settle = 0;
+            // The answer to the check's own setback starts from a state the server set itself: the position (S08),
+            // the motion (0, then the S12 sent after it, tried both ways until the transaction after it is answered)
+            // and an on-ground that is tried both ways (SETBACK_GROUND) or in the air (SETBACK_AIR). Nothing is left
+            // to learn, so it is strict from its first tick: learning it loosely let a cheat keep up to LOOSE + slack
+            // a tick for the first SETTLED ticks after every setback, and the next setback started from there (#78).
+            settle = t.setbackGround != 0 && t.resetMotionZero ? SETTLED : 0;
             known = true;
         }
         if (!known) {
