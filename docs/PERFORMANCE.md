@@ -226,6 +226,10 @@ What was changed:
   the main thread and back through two lock-free single-producer rings (`SpscRing`) instead of a `synchronized`
   queue: about 3.8 KB allocated per knockback on the network thread before, 0.5 B after (`VelocityAllocationTest`,
   5,000 knockbacks with and without the checks). `PerfGuardTest` `alloc.checks` 249 → 239 B/tick (JDK 21).
+  From a second review the same day: VelocityB/F find the miss on both axes and on each axis alone in one pass (was six
+  calls a tick per velocity in flight), the eight key directions once per tick, and squared distances with one root
+  per result instead of one per direction and input length (bit-identical results); VelocityE counts its window as
+  outcomes enter and leave instead of rescanning 50.
 
 ## Review 2026-12-20 (external review, 100-player target)
 

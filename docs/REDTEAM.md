@@ -27,7 +27,10 @@ and appends the table to the job summary.
   / `velocityVertical`, and for the velocity duel (2026-12-20) `velocityChance` / `velocityGroundOnly` /
   `velocitySneakTap`, `kbHoldMs` / `kbHoldChance`, `jumpResetChance` / `jumpNoise`, `kbTimerSpeed` / `kbTimerTicks` /
   `kbTimerCatchUp`, `hitMin` / `hitRange` and `bracketKnockback` (a transaction right before and after each `S12`, as
-  `OutboundBridge` writes them; without it VelocityE/I could place almost no knockback).
+  `OutboundBridge` writes them; without it VelocityE/I could place almost no knockback); the server's knockback
+  (`kbHorizontal` / `kbVertical` / `kbVerticalLimit`, `kbFromFront`, `kbSprintShare`), burning (`fireEvery`: fire's
+  `S12` with the server's own motion), a Punch bow shot at itself (`selfPunchEvery` / `selfPunchLevel`) and
+  `velocityPhantomJump` (2026-12-20). The simulated world records its stone border too.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
   positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
@@ -94,6 +97,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
 | Timer around knockback (slow after the hit, caught up after) | **7.8 ms** of knockback stretched (caught on 5 new seeds; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.928 for 2 ticks, catch-up 1.29 | KnockbackDelayD |
+| Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D/F |
+| Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D/F |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
@@ -122,6 +127,8 @@ What it means:
   after the hit (93 ms stretched) stayed inside TimerA's balance until KnockbackDelayD (2026-12-20), which compares
   the ticks after each knockback with the ticks after the connection's other answers in the same fight: 7.8 ms is
   left (one or two ticks slowed by about 7 %).
+  A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
+  KB plugins) passed VelocityB; now only the jump motion counts as a jump.
 - **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
   share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
   check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
