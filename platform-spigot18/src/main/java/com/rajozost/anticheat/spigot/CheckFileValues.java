@@ -18,6 +18,9 @@ final class CheckFileValues {
     static final String[] KEYS = {"enabled", "alerts", "threshold", "decay", "margin", "mitigate", "ban-vl",
             "ban-weight"};
 
+    /** Checks taken out of the plugin (the IDs are never reused): {@link #migrate} removes their old values. */
+    static final String[] REMOVED_CHECKS = {"BacktrackD"};
+
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";
 
@@ -79,9 +82,19 @@ final class CheckFileValues {
      */
     static boolean migrate(ConfigurationSection file, Object[][] retired, Consumer<String> log) {
         boolean changed = false;
+        for (String id : REMOVED_CHECKS) {
+            if (file.isSet("checks." + id)) {
+                file.set("checks." + id, null);
+                log.accept("config.yml: checks." + id + " removed, that check no longer exists (STATUS.md)");
+                changed = true;
+            }
+        }
         int applied = Math.max(0, file.getInt(RETIRED_MIGRATION, 0));
         for (int i = applied; i < retired.length; i++) {
             Object[] r = retired[i];
+            if (!(r[0] instanceof CheckType)) {
+                continue; // a removed check, handled above
+            }
             CheckType type = (CheckType) r[0];
             String path = "checks." + type.id() + "." + r[1];
             if (file.isSet(path) && same(file.get(path), r[2])) {

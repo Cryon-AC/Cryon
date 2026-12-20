@@ -19,8 +19,8 @@ import java.util.function.Supplier;
  * <p>A Backtrack that delays every incoming packet by a fixed amount while fighting adds that amount to every answer
  * to an own transaction, so it lifts the fastest answer of every second. A network does not: jitter, loss and Wi-Fi
  * stalls delay some answers, but between them the answers still come back at the floor, and the client's frame rate
- * cannot hold back the fastest of the ~20 answers a second either. BacktrackD sees a lift of 60 ms in two fights;
- * below that, one fight is not enough to tell a cheat from noise, several are.
+ * cannot hold back the fastest of the ~20 answers a second either. A lift of {@value #BIG_STEP_MS} ms or more is told
+ * from noise in {@value #BIG_FIGHTS} fights; below that, one fight is not enough, several are.
  *
  * <p>Per second of send time: the fastest answer to a transaction written within {@value #COMBAT_MS} ms after an own
  * attack (fighting) or more than {@value #CALM_AFTER_ATTACK_MS} ms after one (calm), with at least
@@ -34,7 +34,9 @@ import java.util.function.Supplier;
  * {@value #FIGHT_GAP_MS} ms after its last attack. A fight with at least {@value #MIN_FIGHT_SECONDS} fighting seconds
  * is stepped when the median of their fastest answers is {@value #STEP_MS} ms (+ {@code margin}) above the calm level.
  * Fails when a stepped fight is the {@value #FIGHTS}th of the last {@value #WINDOW_SECONDS} s and at least half of
- * that window's judged fights are stepped; confirmed at once. The step must also be {@link #highFloorBand} times the
+ * that window's judged fights are stepped, or when it is the {@value #BIG_FIGHTS}nd fight of that window stepped by
+ * {@value #BIG_STEP_MS} ms (+ {@code margin}) or more (BacktrackD's rule, folded in here when D was retired on
+ * 2026-12-20); confirmed at once. The step must also be {@link #highFloorBand} times the
  * spread of the calm seconds' fastest answers: a jittery line spreads them, a clean one does not (until 2026-12-20
  * floors above 80 ms were not judged at all, so a constant delay that lifted the floor over 80 ms hid every Backtrack
  * from G; the band held only above 80 ms until jitter of 0-150 ms on an 80 ms floor failed a fight).
@@ -46,6 +48,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
 
     static final int STEP_MS = 10;
     static final int FIGHTS = 3;
+    static final int BIG_STEP_MS = 60;
+    static final int BIG_FIGHTS = 2;
     static final int WINDOW_SECONDS = 300;
     /**
      * A fight's step must also be this many times the spread of the calm seconds' fastest answers (75th minus 25th
@@ -112,6 +116,11 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private int judged;
     private int stepped;
     private long lastStep = Long.MIN_VALUE;
+    /** Recent own attacks (arrival), so an answer is filed by the attack at or before its send time. */
+    private static final int ATTACK_RING = 32;
+    private final long[] attacks = new long[ATTACK_RING];
+    private int attackNext;
+    private int attackStored;
 
     public BacktrackStepChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -145,6 +154,24 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             fightBand = calmSpread;
         }
         lastAttack = Math.max(lastAttack, nanos);
+        attacks[attackNext] = nanos;
+        attackNext = (attackNext + 1) % ATTACK_RING;
+        attackStored = Math.min(attackStored + 1, ATTACK_RING);
+    }
+
+    /**
+     * The latest attack at or before {@code nanos}, or {@code Long.MIN_VALUE}. A Backtrack that holds the answers longer
+     * than the time between hits has newer attacks than the answer's send time by the time it arrives (until
+     * 2026-12-20 the newest attack was used, so a hold over ~250 ms filed no fighting second at all). O(32).
+     */
+    private long attackAtOrBefore(long nanos) {
+        for (int k = 1; k <= attackStored; k++) {
+            long t = attacks[Math.floorMod(attackNext - k, ATTACK_RING)];
+            if (t - nanos <= 0) {
+                return t;
+            }
+        }
+        return Long.MIN_VALUE;
     }
 
     @Override
@@ -186,7 +213,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             return;
         }
         secondKept++;
-        if (lastAttack != Long.MIN_VALUE && sent >= lastAttack && sent - lastAttack <= COMBAT_MS * MS) {
+        long attack = attackAtOrBefore(sent);
+        if (attack != Long.MIN_VALUE && sent - attack <= COMBAT_MS * MS) {
             combatMin = combatAnswers == 0 ? rttNanos : Math.min(combatMin, rttNanos);
             combatAnswers++;
         } else if (lastAttack == Long.MIN_VALUE || sent - lastAttack > CALM_AFTER_ATTACK_MS * MS) {
@@ -249,8 +277,10 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             return;
         }
         stepped++;
+        long bigLimit = Math.max(limit, BIG_STEP_MS * MS + Math.round(s.margin * MS));
         int recent = 0;
         int recentStepped = 0;
+        int recentBig = 0;
         long min = Long.MAX_VALUE;
         long max = Long.MIN_VALUE;
         for (int i = 0; i < FIGHT_RING; i++) {
@@ -260,11 +290,16 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             recent++;
             if (judgedStep[i] >= limit) {
                 recentStepped++;
+                if (judgedStep[i] >= bigLimit) {
+                    recentBig++;
+                }
                 min = Math.min(min, judgedStep[i]);
                 max = Math.max(max, judgedStep[i]);
             }
         }
-        if (recentStepped < FIGHTS || 2 * recentStepped < recent || !s.enabled) {
+        boolean several = recentStepped >= FIGHTS && 2 * recentStepped >= recent;
+        boolean big = step >= bigLimit && recentBig >= BIG_FIGHTS;
+        if (!several && !big || !s.enabled) {
             return;
         }
         // Several separate fights already: the failure is confirmed at once.

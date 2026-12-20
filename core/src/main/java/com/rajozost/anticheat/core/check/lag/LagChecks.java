@@ -451,9 +451,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** The checks in {@link #index} order. */
     private final SubCheck[] checks = SubCheck.of(CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_A,
             CheckType.FAKELAG_B, CheckType.BLINK_B, CheckType.BACKTRACK_B, CheckType.BLINK_C, CheckType.BACKTRACK_C,
-            CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BACKTRACK_D, CheckType.BLINK_E, CheckType.BLINK_F,
-            CheckType.BLINK_G);
-    private final long[] combatHolds = new long[14];
+            CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G);
+    private final long[] combatHolds = new long[13];
 
     // Hits made on a held-back view of the target (AttackResult.heldAdvantage), shown in the Backtrack alerts.
     private static final int ADVANTAGE_HITS = 32;
@@ -471,43 +470,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 advantageHits, advantageCount);
     }
 
-    // BacktrackD: the floor while fighting against the floor out of combat, one minimum per second of send time.
-    /**
-     * BacktrackD fails when the fastest round trip of the last {@value #STEP_WINDOW_SECONDS} s of fighting stays
-     * {@value #STEP_MS} ms (+ {@code margin}) above the typical fastest one (median of the per-second minima) out of
-     * combat in the last
-     * {@value #STEP_CALM_SECONDS} s for {@value #STEP_SECONDS} s in a row, in the second fight within
-     * {@value #STEP_FIGHTS_SECONDS} s that does so. Bad wifi holds some answers, but between its holds the answers
-     * still come back at the floor; a cheat that holds everything while fighting (a Backtrack or FakeLag with a fixed
-     * delay that switches on near a target) lifts the floor itself. Two separate fights, with the floor back down in
-     * between, keep a connection that got worse once from failing.
-     */
-    static final int STEP_MS = 60;
-    static final int STEP_WINDOW_SECONDS = 5;
-    static final int STEP_SECONDS = 3;
-    static final int STEP_CALM_SECONDS = 60;
-    static final int STEP_MIN_CALM_SECONDS = 10;
-    static final int STEP_FIGHTS_SECONDS = 300;
-    /** A fight ends after this long without an own attack; the next attack starts a new one. */
-    static final long FIGHT_GAP_NANOS = 3_000_000_000L;
-    private final long[] stepCalmMin = new long[STEP_CALM_SECONDS];
-    private final long[] stepCalmSecond = new long[STEP_CALM_SECONDS];
-    private final long[] stepScratch = new long[STEP_CALM_SECONDS];
-    private final long[] stepCombatMin = new long[STEP_WINDOW_SECONDS + 1];
-    private final long[] stepCombatSecond = new long[STEP_WINDOW_SECONDS + 1];
-
-    {
-        java.util.Arrays.fill(stepCalmSecond, Long.MIN_VALUE / 2);
-        java.util.Arrays.fill(stepCombatSecond, Long.MIN_VALUE / 2);
-    }
-    private long stepEvaluated = Long.MIN_VALUE;
-    private int stepRun;
-    private long fightStart = Long.MIN_VALUE;
-    private boolean fightStepped;
-    private final long[] steppedFights = new long[4];
-    private int steppedFightCount;
-    private long stepWorst;
-    private long stepCalmFloor;
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -528,11 +490,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     public void onAttack(PlayerContext player, AttackResult result) {
         if (result.status == AttackResult.Status.UNKNOWN_TARGET) {
             return;
-        }
-        if (lastAttack == Long.MIN_VALUE || result.arrivalNanos - lastAttack > FIGHT_GAP_NANOS) {
-            fightStart = result.arrivalNanos;
-            fightStepped = false;
-            stepRun = 0;
         }
         lastAttack = Math.max(lastAttack, result.arrivalNanos);
         if (result.freshRayDistance == result.freshRayDistance) {
@@ -575,7 +532,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         long floor = floor(nanos);
         addFloorSample(nanos, rttNanos);
         long sent = nanos - rttNanos;
-        stepSample(sent, rttNanos);
         if (proves(sent)) {
             // Proves the connection, not the game: some clients (not vanilla) answer transactions off the game thread,
             // so answers that keep coming while ticks do not can be a client that hitches while it loads chunks.
@@ -697,7 +653,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         inFlagged = sent;
-        blinkFailure(player, CheckType.BLINK_G, 13, age, String.format(
+        blinkFailure(player, CheckType.BLINK_G, 12, age, String.format(
                 "a transaction unanswered for %.0fms (floor %.0fms) although the client's machine had acknowledged it"
                         + " %.0fms earlier, while its ticks kept coming", age / 1e6, floor / 1e6,
                 (nanos - inFirstProof) / 1e6));
@@ -763,98 +719,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return s.enabled && checks[i].buffer() >= s.threshold;
     }
 
-    /** BacktrackD: files an answer under the second it was sent in, as fighting or calm (own attack within 1 s). */
-    private void stepSample(long sent, long rtt) {
-        long second = Math.floorDiv(sent, 1_000_000_000L);
-        long attack = attackAtOrBefore(sent);
-        if (attack != Long.MIN_VALUE && sent - attack <= COMBAT_LEAD_NANOS) {
-            int slot = (int) Math.floorMod(second, (long) stepCombatMin.length);
-            if (stepCombatSecond[slot] != second) {
-                stepCombatSecond[slot] = second;
-                stepCombatMin[slot] = rtt;
-            } else {
-                stepCombatMin[slot] = Math.min(stepCombatMin[slot], rtt);
-            }
-        } else if (attack == Long.MIN_VALUE || sent - attack > FIGHT_GAP_NANOS) {
-            int slot = (int) Math.floorMod(second, (long) STEP_CALM_SECONDS);
-            if (stepCalmSecond[slot] != second) {
-                stepCalmSecond[slot] = second;
-                stepCalmMin[slot] = rtt;
-            } else {
-                stepCalmMin[slot] = Math.min(stepCalmMin[slot], rtt);
-            }
-        }
-    }
-
-    /** BacktrackD, once a second: is the floor while fighting lifted above the calm floor? O(60), no allocation. */
-    private void stepEvaluate(PlayerContext player, long nanos) {
-        long second = Math.floorDiv(nanos, 1_000_000_000L);
-        if (second == stepEvaluated) {
-            return;
-        }
-        stepEvaluated = second;
-        // The last complete seconds: answers to what was sent in the current one may still be on their way.
-        long last = second - 2;
-        long combatFloor = Long.MAX_VALUE;
-        for (long k = last - STEP_WINDOW_SECONDS + 1; k <= last; k++) {
-            int slot = (int) Math.floorMod(k, (long) stepCombatMin.length);
-            if (stepCombatSecond[slot] != k) {
-                stepRun = 0;
-                return; // not fighting all of the window
-            }
-            combatFloor = Math.min(combatFloor, stepCombatMin[slot]);
-        }
-        // The calm reference is the median of the per-second minima, not their minimum: the minimum of 60 seconds is
-        // lower than that of 5 by chance alone on a jittery line (simulated jitter 0-150 ms failed).
-        int calmSeconds = 0;
-        for (int i = 0; i < STEP_CALM_SECONDS; i++) {
-            if (second - stepCalmSecond[i] <= STEP_CALM_SECONDS && stepCalmSecond[i] <= second) {
-                stepScratch[calmSeconds++] = stepCalmMin[i];
-            }
-        }
-        if (calmSeconds < STEP_MIN_CALM_SECONDS) {
-            stepRun = 0;
-            return;
-        }
-        java.util.Arrays.sort(stepScratch, 0, calmSeconds);
-        long calmFloor = stepScratch[calmSeconds / 2];
-        CheckSettings s = config.get().get(CheckType.BACKTRACK_D);
-        if (combatFloor - calmFloor < STEP_MS * MS + Math.round(s.margin * MS)) {
-            stepRun = 0;
-            return;
-        }
-        stepRun++;
-        if (stepRun < STEP_SECONDS || fightStepped) {
-            return;
-        }
-        fightStepped = true;
-        stepWorst = combatFloor - calmFloor;
-        stepCalmFloor = calmFloor;
-        steppedFights[steppedFightCount % steppedFights.length] = nanos;
-        steppedFightCount++;
-        int recent = 0;
-        for (int k = 0; k < Math.min(steppedFightCount, steppedFights.length); k++) {
-            if (nanos - steppedFights[k] <= STEP_FIGHTS_SECONDS * 1_000_000_000L) {
-                recent++;
-            }
-        }
-        if (recent < 2) {
-            return;
-        }
-        combatHolds[10]++;
-        if (!s.enabled) {
-            return;
-        }
-        // Two separate fights already: the failure is confirmed at once.
-        checks[10].failWeighted(player, s, sink, s.threshold, stepWorst / 1e6, String.format(
-                "fastest answer while fighting %.0fms above the %.0fms floor out of combat for %ds, in %d fights",
-                stepWorst / 1e6, stepCalmFloor / 1e6, STEP_SECONDS + STEP_WINDOW_SECONDS - 1, recent)
-                + advantageNote());
-    }
-
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        stepEvaluate(player, nanos);
         if (stall && nanos - stallEnd > BURST_NANOS) {
             finishStall(player);
         }
@@ -923,10 +789,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BACKTRACK_C), 7);
         decay(cfg.get(CheckType.BLINK_D), 8);
         decay(cfg.get(CheckType.FAKELAG_C), 9);
-        decay(cfg.get(CheckType.BACKTRACK_D), 10);
-        decay(cfg.get(CheckType.BLINK_E), 11);
-        decay(cfg.get(CheckType.BLINK_F), 12);
-        decay(cfg.get(CheckType.BLINK_G), 13);
+        decay(cfg.get(CheckType.BLINK_E), 10);
+        decay(cfg.get(CheckType.BLINK_F), 11);
+        decay(cfg.get(CheckType.BLINK_G), 12);
     }
 
     private void finishStall(PlayerContext player) {
@@ -1009,13 +874,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         if (own >= BLINKE_MIN_STALL_MS * MS && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)
                 && blinkAnswers >= BLINK_MIN_ANSWERS && onTimeB) {
-            blinkFailure(player, CheckType.BLINK_E, 11, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_E, 10, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once; %d of %d transactions sent meanwhile were handled on"
                             + " time", stalled / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers));
             return;
         }
         if (repeatedLong) {
-            blinkFailure(player, CheckType.BLINK_F, 12, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_F, 11, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once, %.1fs after another such stall (%d of %d"
                             + " transactions on time)%s", stalled / 1e6, blinkTicks,
                     (blinkStart - prevLongStall) / 1e9, blinkOnTimeB, blinkAnswers, pausedNote(paused)));
@@ -1499,17 +1364,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.FAKELAG_C) {
             return 9;
         }
-        if (type == CheckType.BACKTRACK_D) {
+        if (type == CheckType.BLINK_E) {
             return 10;
         }
-        if (type == CheckType.BLINK_E) {
+        if (type == CheckType.BLINK_F) {
             return 11;
         }
-        if (type == CheckType.BLINK_F) {
-            return 12;
-        }
         if (type == CheckType.BLINK_G) {
-            return 13;
+            return 12;
         }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
@@ -1519,7 +1381,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
                 || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B
                 || type == CheckType.BLINK_C || type == CheckType.BACKTRACK_C || type == CheckType.BLINK_D
-                || type == CheckType.FAKELAG_C || type == CheckType.BACKTRACK_D || type == CheckType.BLINK_E
+                || type == CheckType.FAKELAG_C || type == CheckType.BLINK_E
                 || type == CheckType.BLINK_F || type == CheckType.BLINK_G;
     }
 

@@ -88,6 +88,21 @@ class CheckFileValuesTest {
         assertFalse(file.getBoolean("checks.KnockbackDisplaceC.enabled", true));
     }
 
+    /** A retired check's values are removed, owner changes too: the check no longer runs. */
+    @Test
+    void removedCheckValuesGo() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
+        file.set(CheckFileValues.RETIRED_MIGRATION, retired().length);
+        file.set("checks.BacktrackD.enabled", false);
+        file.set("checks.BacktrackD.ban-weight", 15.0D);
+        List<String> log = new ArrayList<>();
+        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertFalse(file.isSet("checks.BacktrackD"));
+        assertTrue(log.get(0).startsWith("config.yml: checks.BacktrackD removed"), log.get(0));
+        assertFalse(CheckFileValues.migrate(file, retired(), log::add));
+    }
+
     /** The shipped config.yml has every migration applied, so a fresh install never rewrites (and strips) it. */
     @Test
     void shippedConfigNeedsNoMigration() throws Exception {
