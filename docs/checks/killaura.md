@@ -315,7 +315,7 @@ gradually.
   keys out of their sector.
 - A player who changes keys with a still yaw stands exactly on the edge and therefore does not fit. Neither does a
   strafe change (A↔D), and the same goes for keys held while the yaw turns more than 45°.
-- 9 fitting out of the last 16 key changes give a failure (12 until 2026-12-04). Each failure adds 1, and each change that does not
+- 11 fitting out of the last 16 key changes give a failure (12 until 2026-12-04, 9 until 2026-12-20). Each failure adds 1, and each change that does not
   fit subtracts 0.1. It is confirmed at 2.5, i.e. after three failures. Alerts only (ban-vl 0).
 
 **Measured:**
@@ -324,6 +324,10 @@ gradually.
 - Legit client in the simulator (40 seeds, yaw random walk 15°/tick, random keys): at most 5 of 16 and 0 failures.
 - Traces: only ticks with blocks give certain keys, so the numbers are small. 56 legit traces gave 55 key changes, of which 5
   fit, and at most 2 of 16. All 255 traces give 0 failures, and no trace is above 6 of 16.
+
+- Live test 2026-12-20: a legit player strafing in a fight reached 9 of 16 (the replay of the 30 s trace, which
+  starts later than the live session, shows 7 of 20 changes fitting). NEED raised to 11; the simulator's MoveFix aura
+  still gives 199 failures over 10 seeds (up to 14 of 16).
 
 **Known limitations and false positive risks:**
 - No MoveFix trace yet. Wanted: Vape/LiquidBounce/Raven KillAura with "Movement fix"/"Move fix" enabled and

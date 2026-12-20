@@ -417,7 +417,7 @@ final class RotationCheck {
 
     /**
      * AimG: the step learnt near fights against the calm one. Equal, or a whole multiple, within the pitch rounding
-     * (or the calm estimate's error) passes; anything else fails. The estimate picks the largest step that 95 % of the last 32 samples are
+     * (or the calm estimate's error) passes; a whole fraction (calm / 2, / 3, ...) is not judged; anything else fails. The estimate picks the largest step that 95 % of the last 32 samples are
      * whole multiples of, so a mouse that kept its sensitivity gives the same step in both.
      */
     private void judgeShift(PlayerContext player, CheckSettings s, ViolationSink sink) {
@@ -433,6 +433,12 @@ final class RotationCheck {
         double tolerance = k * (MouseStep.PITCH_TOLERANCE + s.margin * calmStep);
         if (Math.abs(fightStep - k * calmStep) <= tolerance) {
             shift.pass(s);
+            return;
+        }
+        // The calm step a whole multiple (2+) of the fight's: the estimate fell to a fraction of the same mouse's step
+        // because odd changes (a zoom or cinematic camera's glide) were in the fight's window. No evidence either way.
+        double n = Math.rint(calmStep / fightStep);
+        if (n >= 2.0D && Math.abs(calmStep - n * fightStep) <= n * MouseStep.PITCH_TOLERANCE + s.margin * calmStep) {
             return;
         }
         shift.fail(player, s, sink, Math.abs(fightStep - calmStep) / calmStep, String.format(

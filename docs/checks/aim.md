@@ -104,8 +104,13 @@ times the step) passes, anything else fails. A mouse keeps its sensitivity in a 
 turns to a mouse step of another sensitivity ("GCD fix" with a fixed or wrong sensitivity) moves the fight's step and
 only there. A change of the calm step (the player changed sensitivity) restarts the fight's estimate. From 2026-12-06 a
 fight step that is a whole multiple of the calm one passes too (the fight's window held no one-step change: the same
-mouse, and its turns are whole calm steps anyway); a smaller step or one between multiples still fails. Known risk,
-not seen in any trace: a zoom that scales the mouse used only while meleeing gives a smaller fight step.
+mouse, and its turns are whole calm steps anyway); a step between multiples still fails.
+
+**Fixed 2026-12-20 (live test, two legit players).** A few glides of a zoom or cinematic camera between the fight's
+mouse turns (pitch changes of 0.007-0.04 degrees) left too few samples on the real step, so the estimator fell to a
+whole fraction of it: 0.15000 / 9 and 0.11831 / 12. Both failed. A fight step that is the calm step / n (n >= 2,
+within n times the rounding) is no longer judged: it is the same mouse plus odd samples. An assist rounding to another
+sensitivity lands on such a fraction only by chance; its turns that are not whole calm steps stay KillAuraD's.
 
 **Measured.** 7,096 comparisons in 199 traces: **0 failures**. Every trace's fight step equals its calm step.
 Vape AimAssist cannot be judged here: its traces hold no calm rotations, and its turns are whole steps of the
