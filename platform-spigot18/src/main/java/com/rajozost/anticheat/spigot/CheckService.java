@@ -346,6 +346,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.HITSELECT_A, "margin", 18.0D},
             // 2026-12-20: AutoFishB (the silent bait) on by default (the owner).
             {CheckType.AUTOFISH_B, "enabled", false},
+            // 2026-12-20: CombatScoreA off by default (the owner); no closet-cheat trace measures it yet.
+            {CheckType.COMBATSCORE_A, "enabled", true},
     };
 
     /**

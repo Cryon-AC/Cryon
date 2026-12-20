@@ -108,10 +108,10 @@ class CorpusTest {
         return corpus("", () -> defaults);
     }
 
-    /** KnockbackDisplaceA/B are off by default (until they work live) but still measured on the corpus. */
+    /** KnockbackDisplaceA/B and CombatScoreA are off by default but still measured on the corpus. */
     static CheckConfig withDisplace(CheckConfig c) {
         for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
-                CheckType.KNOCKBACK_DISPLACE_C}) {
+                CheckType.KNOCKBACK_DISPLACE_C, CheckType.COMBATSCORE_A}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
         return c;

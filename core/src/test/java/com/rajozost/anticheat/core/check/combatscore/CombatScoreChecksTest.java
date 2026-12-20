@@ -20,7 +20,9 @@ class CombatScoreChecksTest {
     private static final long S = 1_000_000_000L;
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "p");
     private final List<Violation> out = new ArrayList<>();
-    private final CombatScoreChecks score = new CombatScoreChecks(CheckConfig::defaults, out::add);
+    private final CombatScoreChecks score = new CombatScoreChecks(
+            () -> CheckConfig.defaults().with(CheckType.COMBATSCORE_A, CheckConfig.COMBATSCORE_A_SETTINGS.withEnabled(true)),
+            out::add);
 
     private void offer(long seconds, Signal s, double v) {
         ctx.evidence().offer(s, v);

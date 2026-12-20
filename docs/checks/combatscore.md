@@ -7,6 +7,10 @@ fill). Native 1.8.x clients only. New (2026-12-08): alert and `violations.log` o
 |---|---|---|
 | CombatScoreA | 2+ independent combat measurements (aim, clicks, accuracy, knockback timing) near the edge of legit within about a minute, while each stays below its own check's limit | Closet cheats tuned to stay just under every single combat check (AimAssist, a randomized aura/clicker) |
 
+Off by default (since 2026-12-20): turn it on with `/ac menu` or `checks.CombatScoreA.enabled: true` in
+`config.yml`. A config.yml that still holds the old `enabled: true` default loses it once at startup
+(`CheckService.RETIRED_DEFAULTS`). The corpus, simulator and red team still measure it.
+
 ## Model
 
 LagScoreA adds up *failures*. A closet cheat does not fail at all, so CombatScoreA reads the *measurements* the checks
