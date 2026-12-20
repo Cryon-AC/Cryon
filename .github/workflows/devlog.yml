@@ -1,0 +1,54 @@
+name: Dev log
+run-name: Dev log${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && ' (dry run)' || '' }}
+
+# Daily grouped dev log of merged PRs, and a changelog on each tag. Style: docs/DEVLOG-STYLE.md.
+on:
+  schedule:
+    - cron: "0 22 * * *"
+  push:
+    tags: ["*"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "daily or release"
+        default: daily
+        type: choice
+        options: [daily, release]
+      date:
+        description: "daily: UTC day whose 22:00 ends the window (YYYY-MM-DD, empty = since the last post)"
+        required: false
+      tag:
+        description: "release: tag name"
+        required: false
+      dry_run:
+        description: "Print the post instead of sending it"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: devlog
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Post dev log
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_DEVLOG_WEBHOOK: ${{ secrets.DISCORD_DEVLOG_WEBHOOK }}
+          DEVLOG_MODE: ${{ github.event_name == 'push' && 'release' || inputs.mode || 'daily' }}
+          DEVLOG_DATE: ${{ inputs.date }}
+          DEVLOG_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+        run: python3 .github/scripts/devlog.py

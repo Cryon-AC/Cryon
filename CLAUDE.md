@@ -160,6 +160,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
   den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.
+- Discord #dev-log: `.github/workflows/devlog.yml` (dagligt + ved tags), stil og regler i `docs/DEVLOG-STYLE.md`.
 
 ## Regler
 - 1.8.9-protokol og -fysik som udgangspunkt. 1.7-klienter følger 1.7.10-koden; 1.9+-klienter (Via) følger deres
