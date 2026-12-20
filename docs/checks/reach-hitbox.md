@@ -345,7 +345,8 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
   exact, the previous tick's whole rotation is a further look, and an attack is judged only behind `SteadyTickGate`
   (a flying packet for each of the last 20 ticks; the entity model advances one tick per flying packet). 1.21.2+ end
   every tick with a flying packet (ViaVersion turns `CLIENT_TICK_END` into one) and are judged without the gate.
-  No impossible-hit cancelling for them. Measured: the
+  With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
+  then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
   Foxtrotplayer trace (1.9+ client, 2026-10-26) passes 503 of 529 attacks through the gate, ReachA 214 failed /
   213 flags (max ray 4.76), ReachB 210/209. No legit 1.7 or 1.9+ trace yet; the legit 1.8 corpus through the gate
   fails nothing.

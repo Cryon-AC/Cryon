@@ -51,6 +51,10 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
 - Other players' sneaking: ViaVersion sets their pose to crouching for 1.14+ clients, which then show a 1.5-high box.
   Not modelled yet (the full 1.8-high box is used: lenient).
 
+ViaVersion on the proxy: the server sees protocol 47 and learns the version from the proxy (`docs/checks/client.md`).
+From then on the same Reach/Hitbox rules apply (`LateViaCombat`); the proxy's idle task fills skipped ticks less
+evenly than the server's tick, so 1.9-1.21.1 stay behind the gate there too.
+
 ## Known gaps
 
 - A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server

@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
+import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
@@ -1468,6 +1469,21 @@ public final class CheckService implements ViolationSink {
             return;
         }
         judge(session, v);
+    }
+
+    /**
+     * ViaVersion on the proxy: this session was attached as 1.8 and waits for the proxy to name its version
+     * ({@link ClientVersions}). If it is 1.9+, the full set stays registered but admits only the Client family
+     * ({@link VersionHold}); this instance then judges ReachA/B and HitboxA/B with the release's geometry, as for a
+     * client the server's own ViaVersion translates. Network thread, before the first packet.
+     */
+    void attachLateVia(Session session) {
+        AdaptiveStrictness adaptive = session.strictness();
+        Supplier<CheckConfig> cfg = adaptive != null ? adaptive::config : this::config;
+        CombatChecks via = new CombatChecks(cfg, v -> judgeHeld(session, v), false);
+        LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
+        session.context().addAttackListener(route);
+        session.context().addTickListener(route);
     }
 
     /** A violation held while the version was unknown, now judged (network thread). */

@@ -153,8 +153,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
     }
 
     /**
-     * Behind BungeeCord or Velocity with ViaVersion on the proxy, every client reaches this server as protocol 47:
-     * 1.9+ and 1.7 clients then get the full 1.8.9 rules. Via must run on this server so versions can be told apart.
+     * Behind BungeeCord or Velocity with ViaVersion on the proxy, every client reaches this server as protocol 47 and
+     * its version is known only when the proxy names it ({@link ClientVersions}); Via on this server knows it at login.
      */
     private void warnUnknownVersions() {
         boolean proxied;
@@ -165,8 +165,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (proxied && getServer().getPluginManager().getPlugin("ViaVersion") == null) {
             getLogger().warning("bungeecord: true in spigot.yml and no ViaVersion on this server. If ViaVersion or"
-                    + " ViaRewind runs on the proxy, 1.9+ and 1.7 clients look like 1.8.9 here and get every 1.8.9"
-                    + " check (setbacks, Timer, BadPackets). Install ViaVersion (and ViaRewind) on this server instead"
+                    + " ViaRewind runs on the proxy, every client looks like 1.8.9 here until the proxy names its version"
+                    + " (see the Client versions line). ViaVersion (and ViaRewind) on this server knows it at login"
                     + " (docs/NETWORK.md).");
         }
     }

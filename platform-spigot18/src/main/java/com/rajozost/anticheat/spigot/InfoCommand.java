@@ -85,7 +85,7 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only the Client checks"
+                ? version + " via ViaVersion on the proxy, only Client and Reach/Hitbox"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, only Reach/Hitbox")
                 + "; version from " + session.versionSource() + ")");
