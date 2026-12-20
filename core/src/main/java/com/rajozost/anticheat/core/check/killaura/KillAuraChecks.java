@@ -473,6 +473,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return rotation.shiftCheck();
             case AIM_K:
                 return rotation.gcdFixCheck();
+            case AIM_L:
+                return rotation.oneFrameCheck();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -548,6 +550,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return rotation.judgedShifts();
             case AIM_K:
                 return rotation.judgedGcdFix();
+            case AIM_L:
+                return rotation.judgedOneFrame();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -556,6 +560,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** AimJ: the largest lead of lags 0-1 over 3-5 in any judged window (research), or -Infinity. */
     public double reactionLead() {
         return reaction.maxLead();
+    }
+
+    /** AimL: the longest run of fight turns on the float of one frame (research). */
+    public int longestOneFrameRun() {
+        return rotation.longestOneFrameRun();
     }
 
     /** The estimated mouse step in degrees, or 0 while unknown. */

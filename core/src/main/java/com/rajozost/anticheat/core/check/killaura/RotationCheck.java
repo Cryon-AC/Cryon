@@ -169,10 +169,11 @@ final class RotationCheck {
             mouseFloat.calmPitch(fromPitch[slot], toPitch[slot]);
         }
         CheckSettings fix = cfg.get(CheckType.AIM_K);
+        CheckSettings frames = cfg.get(CheckType.AIM_L);
         if (pitchFine) {
-            gcdFix.turn(player, fix, sink, mouseFloat, fromPitch[slot], toPitch[slot], true, calm);
+            gcdFix.turn(player, fix, frames, sink, mouseFloat, fromPitch[slot], toPitch[slot], true, calm);
         }
-        gcdFix.turn(player, fix, sink, mouseFloat, fromYaw[slot], toYaw[slot], false, calm);
+        gcdFix.turn(player, fix, frames, sink, mouseFloat, fromYaw[slot], toYaw[slot], false, calm);
         if (calm && pitchUsable && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
             mouse.add(Math.abs(dPitch));
             mouse.update();
@@ -459,6 +460,21 @@ final class RotationCheck {
     /** AimK: windows of telling fight turns judged. */
     long judgedGcdFix() {
         return gcdFix.judged();
+    }
+
+    /** AimL. */
+    SubCheck oneFrameCheck() {
+        return gcdFix.oneFrame().check();
+    }
+
+    /** AimL: off-frame fight turns that passed plus runs that failed. */
+    long judgedOneFrame() {
+        return gcdFix.oneFrame().judged();
+    }
+
+    /** AimL: longest run of fight turns on the one-frame float (research). */
+    int longestOneFrameRun() {
+        return gcdFix.oneFrame().longest();
     }
 
     /** F8: the player's exact sensitivity and how the floats of their calm turns were made. */

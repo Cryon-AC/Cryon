@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 41 attacks, about 3 min
+./gradlew :replay:redTeam                                  # all 42 attacks, about 4 min
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -21,7 +21,7 @@ and appends the table to the job summary.
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
   `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
-  `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
+  `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
   / `velocityVertical`.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
@@ -46,13 +46,13 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-19 (after FakeLagD and the simulator's Blink fix)
+## Hole map, 2026-12-20 (after AimL)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
 | Cheat | Max advantage without a flag | Setting | Next step caught by |
 |---|---|---|---|
-| Aim smoothing through whole mouse counts | **83 % of the angle per tick** | share 0.43-1.0 per tick, 1.7° noise | KillAuraI |
+| Aim smoothing through whole mouse counts spread over every frame (AimAssist style, new 2026-12-20) | **any share (100 % of the angle per tick)** | share 0.64-1.0 per tick, 2.9° noise | - |
 | Blink that holds the keep-alive answers too (Slinky) | **449 ms** every 3.7 s | | BacktrackE |
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
@@ -72,6 +72,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
+| Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
@@ -79,12 +80,16 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 
 What it means:
 
-- **Aim smoothing through mouse counts is the biggest hole.** An aura that turns a drawn share of the angle per tick
-  and sends it as whole mouse counts through `setAngles` (what the hand does) passes every Aim check; only a
-  near-instant lock (share 0.83+) raises KillAuraI. The same aura with the usual "GCD fix" (`d - d % gcd`) is caught
-  at once by AimK. Next: a check on the *distribution* of turn shares near a target (a hand's share depends on the
-  angle left and the reaction time; a drawn share does not), and the KillAura simulation's hand made human enough
-  that the floor can go.
+- **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
+  share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
+  check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
+  20 FPS lands an ulp or more off it on most turns; AimL now catches it from a share of 0.031, like AimK catches the
+  same aura with a "GCD fix". The red team now also tries the assist that spreads the same counts evenly over the
+  frames of the tick (`aim-smoothing-frames`, what Vape AimAssist does): bit-exact vanilla, and in this simulation
+  nothing catches it at any share. Its target stands still (AimJ needs a target that moves) and a run lasts 2 minutes
+  (AimF judges after 150 slow approaches, 3-5 minutes of fighting), so the checks that judge such an assist on real
+  traces (AimF, AimI, AimJ, KillAuraI) have nothing to work with here. Next: a moving target and longer runs in
+  `KillAuraSimulation`, and the hand made human enough that the floor can go.
 - **FakeLag** that flushes on the player's hit is FakeLagD's (2026-12-19, any floor): the burst after the stall has
   its only attack in its last tick far more often than the player's clicking explains. What passes holds only 1-2 %
   of the time, so a 2-minute session has too few stalls to count: the same settings are caught in 10 of 10 runs
@@ -97,7 +102,8 @@ What it means:
 - **Clickers**: anything that draws its delays at random passes below about 15 CPS (log-normal) or 12 CPS
   (fixed/uniform). As `SIMULATOR.md` says, telling a random clicker from a hand needs per-player statistics.
 - **PingSpoof** under 60 ms, **Backtrack** at 8-51 ms: about one tick of advantage.
-- **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim** are closed to rounding.
+- **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
+  mouse counts** are closed to rounding.
 
 ## False flags under server lag
 

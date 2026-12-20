@@ -1,4 +1,4 @@
-# AimA-AimK (aim heuristics, AimAssist and GCD fix)
+# AimA-AimL (aim heuristics, AimAssist, GCD fix and one-frame turns)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -298,10 +298,59 @@ formula every time in calm turns per tick in that arithmetic (a modified client,
 outside fights). Shown for staff, not judged on its own.
 
 **Not caught:** fixes that emulate the mouse frame by frame (several angle updates per tick) and aim assists that move
-the real mouse (Vape AimAssist): bit-exact vanilla. `(float) (a ± k * f1 * 0.15D)` at exactly 100 % sensitivity
+the real mouse (Vape AimAssist): bit-exact vanilla. Whole counts in one frame per tick (no fix at all) are AimL. `(float) (a ± k * f1 * 0.15D)` at exactly 100 % sensitivity
 (`f1 = 1`: vanilla's float). An aura that also turns the same way in calm closes its own gate. A first fight right
 after joining is judged only after enough calm turns.
 
 **Known risks:** a client mod that turns once per tick in a fix's arithmetic only in fights (none known). FPS drops in
 fights lower a mouse's matches (one frame lands on vanilla's float), they never raise them. Needs a real GCD-fix aura
 trace (LiquidBounce or Rise KillAura with "GCD fix"/"sensitivity fix").
+
+## AimL: whole mouse steps in one frame per tick (2026-12-20)
+
+Code: `OneFrameCheck`, fed by `GcdFixCheck` (same turns, same sensitivity from `MouseFloat`); unit tests
+`OneFrameTest`; research tool `GcdFixReplayStatsTest` (`-Dgcdfix=<dirs>`, run "one frame").
+
+**Idea.** The red team's biggest hole (2026-12-19) was an aura that turns a drawn share of the angle each tick and
+sends it as whole mouse counts through `Entity.setAngles`, once per tick: whole steps of the player's own sensitivity on
+vanilla's own float, so KillAuraD, AimG and AimK pass it (83 % of the angle per tick went unflagged). A mouse adds its
+counts frame by frame and the float is rounded after every frame, so above 20 FPS a turn of 2+ counts usually lands an
+ulp or more off the float one frame of the same counts makes (`MouseFloat.yawFrame`/`pitchFrame`). The aura lands on
+the one-frame float every time.
+
+**Rule.** A telling turn is one axis of a tick that turned 2+ whole counts of the found sensitivity and lies within 40
+ulps of one frame of them (a mouse turn); yaw only while 160 of its ulps are under one step. In fights (an attack within
+20 ticks) `margin` (96) telling turns in a row on the one-frame float fail; one off it passes (decay 0.01) and starts the
+run over. Ticks without a turn neither break nor lengthen a run. Judged only while at least 25 % of the last 32 telling
+calm turns (16 seen at least) were off the one-frame float: a client at 20 FPS or less turns in one frame anyway and is
+never judged. A failure weighs 2, threshold 3.5: a second failed run within 50 off-frame turns confirms. Alerts only,
+ban-vl 0, no mitigation. Cost: one float compare per axis on top of AimK's arithmetic, no allocation.
+
+**Measured (2026-12-20, corpus + project traces; per-turn dump of 214 distinct traces, then `KillAuraChecks` on 294
+trace runs):**
+
+| Traces | Telling turns off the one-frame float | Longest run on it in fights |
+|---|---|---|
+| Every `legit-*` trace, calm | 43-95 % | |
+| Every `legit-*` trace, fights | 48-86 % | 11 (delta002), 19 (alfa's Drip velocity test, aim untouched) |
+| Cheat traces without a once-per-tick aim (Vape/Drip/Slinky reach, backtrack, FakeLag, velocity, KillAura, AimAssist) | 58-90 % in fights | 12 |
+| `fakelag-vape-dynamic300` (a fight at about 20 FPS: one frame per tick, 1-2 off per 32) | 59 % in fights | 47 |
+| `KillAuraSimulation` SMOOTH through mouse counts | 0 % in its fights | 190-220 (one fight) |
+
+AimL as recorded: 106 traces judged, **0 failures**. With every fight turn of the same traces replaced by its whole
+counts in one frame (`GcdFixReplayStatsTest`, "one frame"): 35 of the 40 traces with a minute of fighting or more
+confirmed (median 14 s after the trace starts); the other 5 have under 16 telling calm turns (never armed) or a single
+long run. Simulated (`OneFrameTest`): a mouse at 20-1000 FPS at sensitivity 0-200 % and every legit
+`KillAuraSimulation` profile (stutters, cinematic camera, zoom, teleports, yaw 4,000 and 3,000,000) 0 failures; a client
+at 20 FPS everywhere is never judged; once-per-tick counts at every sensitivity and SMOOTH at shares 0.05-1.0 confirm.
+Red team: `aim-smoothing-mouse` 0.826 -> 0.016 of the angle per tick (caught above by AimD and AimL), the same floor
+as the GCD-fix variant.
+
+**Not caught:** an assist that spreads its counts over the frames of the tick (Vape AimAssist; the red team's
+`aim-smoothing-frames`): bit-exact vanilla, so it is left to AimF, AimI, AimJ and KillAuraI. An aura that also turns
+once per tick in calm closes its own gate (as for AimK). Skipping turns on some ticks does not help: each tick it turns
+is still one frame.
+
+**Known risk:** a fight at 20 FPS or less while calm play runs clearly above 20 FPS (every fight turn is one frame).
+Closest real case: `fakelag-vape-dynamic300`, a run of 47 of the 96 needed. A player at 20 FPS everywhere is not
+judged.
