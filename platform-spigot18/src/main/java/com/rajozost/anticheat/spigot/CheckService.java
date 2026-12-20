@@ -163,6 +163,7 @@ public final class CheckService implements ViolationSink {
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
     /** Auto-replay, set by the plugin; null until then (and in tests). */
     private volatile ReplayService replays;
+    private volatile ReportService reports;
     private volatile TelemetryService telemetry;
     private volatile boolean blinkSetback = true;
     private volatile Punishments punishments = Punishments.defaults();
@@ -635,6 +636,10 @@ public final class CheckService implements ViolationSink {
         if (r != null) {
             r.settingsChanged();
         }
+        ReportService reportService = reports;
+        if (reportService != null) {
+            reportService.configure(ReportSettings.read(file));
+        }
         blinkSetback = file.getBoolean("mitigation.blink-setback", true);
         cpsCap = file.getBoolean("mitigation.cps-cap", false);
         cpsCapLimit = clampCps(file.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
@@ -1025,6 +1030,19 @@ public final class CheckService implements ViolationSink {
         if (r != null) {
             r.settingsChanged();
         }
+    }
+
+    /** {@code /cryon report}: gets {@code report.*} now and on every reload. */
+    void setReports(ReportService reports) {
+        this.reports = reports;
+        if (reports != null) {
+            reports.configure(ReportSettings.read(plugin.getConfig()));
+        }
+    }
+
+    /** The server's pseudonym secret (Anti-ESP names, report pseudonyms). */
+    byte[] pseudonymKey() {
+        return pseudonymKey;
     }
 
     void setReplays(ReplayService replays) {
