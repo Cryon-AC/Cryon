@@ -48,8 +48,11 @@ import java.util.function.Supplier;
  * judged only if the whole target box is that close. Not judged: attacks while the client may be in spectator mode
  * (also at the previous flying packet), attacks since the previous flying packet while the client's camera may have
  * been on another entity ({@link CameraWatch}; it aims from that entity's eyes then), and attacks within
- * {@link #GRACE_NANOS} of a server teleport, respawn or world change (chunks around the new position may not have
- * reached the client yet).
+ * {@link #GRACE_NANOS} of a respawn, join or world change (the client builds a new world, and the platform reads the
+ * player's current one). A teleport within the world needs no grace: {@link BlockSync} counts a chunk the client has
+ * not processed, or got less than its window ago, as no wall, and an attack while a teleport is unanswered has no
+ * attacker state. A server-set rotation needs none either: WallA holds for every rotation, and WallC tries the rotation
+ * before a teleport answer as HitboxA does.
  *
  * <p>WallC judges the attacks WallA passes (or all, with WallA off) with the look directions the client may have aimed
  * along ({@link AttackGeometry}'s rotation candidates): for every direction and target candidate whose rays from the
@@ -62,11 +65,14 @@ import java.util.function.Supplier;
  */
 public final class WallChecks implements AttackListener, PlayerContext.TickListener {
 
-    /** Attacks this close to a server teleport, respawn or world change are not judged. */
+    /**
+     * Attacks this close to a respawn, join or world change are not judged; captured attacks older than this are
+     * dropped.
+     */
     public static final long GRACE_NANOS = 3_000_000_000L;
     /** Captured attacks are judged no earlier than this after they arrived. */
     public static final long SETTLE_NANOS = 100_000_000L;
-    /** "No such event yet" for {@link #drain}'s {@code serverTeleportNanos}. */
+    /** "No such event yet" for {@link #drain}'s {@code newWorldNanos}. */
     public static final long NEVER = Long.MIN_VALUE;
     /**
      * How far 1.8.9 traces blocks for the mouse-over in creative ({@code PlayerControllerMP.getBlockReachDistance}).
@@ -144,8 +150,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         }
     }
 
-    /** Attacks the hit gate remembers (a ring); more than the server receives in {@link #GATE_WINDOW_NANOS}. */
-    private static final int GATE_SIZE = 32;
+    /**
+     * Attacks the hit gate remembers (a ring); more than the server receives in {@link #GATE_WINDOW_NANOS} (16 attacks
+     * per client tick at most, 128 a second for 64). One overwritten within the window opens the gate (see
+     * {@link #refuseHit}).
+     */
+    static final int GATE_SIZE = 64;
     /**
      * The hit gate judges a hit with every attack on its target that arrived this recently: the server processes an
      * attack on its main thread a tick or so after the network thread released it, and cannot tell which one it is.
@@ -172,8 +182,6 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private final Aabb beamBox = new Aabb();
     private final Vec3 look = new Vec3();
     private final BlockCache cache = new BlockCache();
-    /** Arrival time of the last tick in which a server-set rotation (teleport, respawn) may have been applied. */
-    private volatile long lastForcedNanos = NEVER;
     // The previous tick-ending flying packet (network thread).
     private long ackedAtLastTick;
     private boolean spectatorAtLastTick;
@@ -186,6 +194,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private final long[] gateNanos = new long[GATE_SIZE];
     private final Query[] gateQueries = new Query[GATE_SIZE];
     private int gateNext;
+    /** Arrival time of the latest attack overwritten in the ring ({@link #NEVER} if none). */
+    private long gateLostNanos = NEVER;
     /** Main thread scratch for {@link #refuseHit}. */
     private final Query[] gateScratch = new Query[GATE_SIZE];
     private final ArrayList<double[]> beamDirs = new ArrayList<>();
@@ -206,9 +216,6 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (player.rotationForcedThisTick()) {
-            lastForcedNanos = nanos;
-        }
         ackedAtLastTick = player.latency().ackedSequence();
         spectatorAtLastTick = player.gameMode().possibly(GameModeTracker.SPECTATOR);
     }
@@ -228,7 +235,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     /** The attack's query, or null if WallA and WallC would not judge it. */
     private Query capture(PlayerContext player, AttackResult a) {
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
-                || camera.awaySince(ackedAtLastTick) || near(a.arrivalNanos, lastForcedNanos)
+                || camera.awaySince(ackedAtLastTick)
                 || !(config.get().get(CheckType.WALL_A).enabled || config.get().get(CheckType.WALL_C).enabled)) {
             return null;
         }
@@ -248,6 +255,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         synchronized (gateLock) {
             int i = gateNext;
             gateNext = (i + 1) & (GATE_SIZE - 1);
+            if (gateUsed[i] && (gateLostNanos == NEVER || gateNanos[i] - gateLostNanos > 0)) {
+                gateLostNanos = gateNanos[i];
+            }
             gateUsed[i] = true;
             gateTargets[i] = targetId;
             gateNanos[i] = nanos;
@@ -359,11 +369,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * Judges every captured attack that is at least {@link #SETTLE_NANOS} old at {@code now}. Call from the thread
      * that may read {@code blocks}, once per server tick, right after queueing {@code mark} on the player's network
      * thread behind everything written to the player so far; marks count up from 1, and {@code markDone} is the last
-     * one that has run there. {@code serverTeleportNanos} is the platform's own time of the player's last teleport,
-     * respawn or world change ({@link #NEVER} if none); attacks within {@link #GRACE_NANOS} of it, before or after,
-     * are dropped.
+     * one that has run there. {@code newWorldNanos} is the platform's own time of the player's last respawn, join or
+     * world change ({@link #NEVER} if none); attacks within {@link #GRACE_NANOS} of it, before or after, are dropped.
      */
-    public void drain(BlockView blocks, long now, long serverTeleportNanos, long mark, long markDone) {
+    public void drain(BlockView blocks, long now, long newWorldNanos, long mark, long markDone) {
         CheckSettings s = config.get().get(CheckType.WALL_A);
         CheckSettings sc = config.get().get(CheckType.WALL_C);
         for (Iterator<Pending> it = proven.iterator(); it.hasNext(); ) {
@@ -374,9 +383,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 // tick, so before this mark.
                 p.mark = mark;
             }
-            if (!ps.enabled || near(p.query.nanos, serverTeleportNanos) || near(p.query.nanos, lastForcedNanos)
-                    || now - p.query.nanos >= GRACE_NANOS) {
-                // Disabled, teleported since, or the network thread is too far behind to tell: not judged.
+            if (!ps.enabled || near(p.query.nanos, newWorldNanos) || now - p.query.nanos >= GRACE_NANOS) {
+                // Disabled, a new world since, or the network thread is too far behind to tell: not judged.
                 it.remove();
                 continue;
             }
@@ -389,7 +397,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         while ((q = queue.peek()) != null && now - q.nanos >= SETTLE_NANOS) {
             queue.poll();
             queued.decrementAndGet();
-            if (near(q.nanos, serverTeleportNanos) || near(q.nanos, lastForcedNanos)) {
+            if (near(q.nanos, newWorldNanos)) {
                 continue;
             }
             judge(s, sc, q, blocks);
@@ -424,13 +432,18 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * holds is not known, so every attack on that target in the last {@link #GATE_WINDOW_NANOS} is judged, and the
      * hit is refused only if each of them is: proven hidden by WallA's walls (with WallA enabled) or, along every look
      * that reaches the target, by WallC's (with WallC enabled). Any attack that cannot be judged, or no attack at all,
-     * lets the hit land. Unlike {@link #drain}, the wall is not confirmed on a later tick: the hit is decided now.
+     * lets the hit land, and so does an attack the ring overwrote within the window (it may have been that one).
+     * Unlike {@link #drain}, the wall is not confirmed on a later tick: the hit is decided now. {@code newWorldNanos}
+     * as for {@link #drain}.
      *
      * @return {@link #GATE_ALLOW}, {@link #GATE_WALL} or {@link #GATE_AIM}
      */
-    public int refuseHit(int targetId, BlockView blocks, long now, long serverTeleportNanos) {
+    public int refuseHit(int targetId, BlockView blocks, long now, long newWorldNanos) {
         int n = 0;
         synchronized (gateLock) {
+            if (gateLostNanos != NEVER && now - gateLostNanos <= GATE_WINDOW_NANOS) {
+                return GATE_ALLOW;
+            }
             for (int i = 0; i < GATE_SIZE; i++) {
                 if (!gateUsed[i] || gateTargets[i] != targetId || now - gateNanos[i] > GATE_WINDOW_NANOS) {
                     continue;
@@ -451,7 +464,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         try {
             for (int i = 0; i < n; i++) {
                 Query q = gateScratch[i];
-                if (near(q.nanos, serverTeleportNanos) || near(q.nanos, lastForcedNanos)) {
+                if (near(q.nanos, newWorldNanos)) {
                     return GATE_ALLOW;
                 }
                 BlockView cached = cache.reset(blocks);

@@ -93,9 +93,9 @@ class WallChecksTest {
         drain(at, WallChecks.NEVER);
     }
 
-    private void drain(long at, long serverTeleportNanos) {
-        checks.drain(blocks, at, serverTeleportNanos, ++mark, mark);
-        checks.drain(blocks, at + 50 * MS, serverTeleportNanos, ++mark, mark);
+    private void drain(long at, long newWorldNanos) {
+        checks.drain(blocks, at, newWorldNanos, ++mark, mark);
+        checks.drain(blocks, at + 50 * MS, newWorldNanos, ++mark, mark);
     }
 
     private void creative() {
@@ -179,7 +179,7 @@ class WallChecksTest {
     }
 
     @Test
-    void attacksNearAPlatformTeleportAreDropped() {
+    void attacksNearANewWorldAreDropped() {
         attack();
         drain(now + WallChecks.SETTLE_NANOS, now - WallChecks.GRACE_NANOS / 2);
         attack();
@@ -189,7 +189,7 @@ class WallChecksTest {
     }
 
     @Test
-    void aTeleportBeforeTheConfirmationDropsTheProof() {
+    void aNewWorldBeforeTheConfirmationDropsTheProof() {
         attack();
         long at = now + WallChecks.SETTLE_NANOS;
         checks.drain(blocks, at, WallChecks.NEVER, 1, 1);
@@ -199,23 +199,28 @@ class WallChecksTest {
     }
 
     @Test
-    void attacksAfterAServerRotationWaitForTheGracePeriod() {
+    void attacksRightAfterAnAnsweredTeleportAreJudged() {
+        // A pearl or a setback within the world: no grace once the client answered it (before, 3 s without WallA).
         ctx.serverPlayerPosLook(now, 0.5, 64, 0.5, -90F, 0F, 0x18);
         short id = nextTransaction--;
         ctx.serverTransaction(now, 0, id, false);
-        ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);
-        ctx.clientTransaction(now += MS, 0, id, true);
-        tick();
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.judged());
-        while (now < WallChecks.GRACE_NANOS * 3) {
+        assertEquals(0, checks.judged(), "teleport not answered yet: no attacker state");
+        ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);
+        ctx.clientTransaction(now += MS, 0, id, true);
+        attack();
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(2, checks.judged());
+        assertEquals(2, checks.failures());
+        // The unanswered one keeps the gate open for its window, then the gate judges again.
+        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        for (int i = 0; i < 11; i++) {
             tick();
         }
         attack();
-        drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(1, checks.judged());
-        assertEquals(1, checks.failures());
+        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
     }
 
     @Test
@@ -434,9 +439,49 @@ class WallChecksTest {
     }
 
     @Test
-    void gateLetsHitsNearATeleportLand() {
+    void gateLetsHitsNearANewWorldLand() {
         attack();
         assertEquals(WallChecks.GATE_ALLOW, checks.refuseHit(TARGET, blocks, now, now - WallChecks.GRACE_NANOS / 2));
+    }
+
+    /** {@code count} attacks on {@code target} in one client tick (16 at most: the most one tick keeps). */
+    private void burst(int target, int count) {
+        for (int i = 0; i < count; i++) {
+            ctx.clientSwing(now += MS);
+            ctx.clientAttack(now, target);
+        }
+        tick();
+    }
+
+    @Test
+    void gateOpensWhenTheRingOverwroteARecentAttack() {
+        // An attack that could not be judged, then one proven hidden, both on the target; the ring then overwrites the
+        // first. The server may be applying that one now: the hit lands (before, the proven one alone refused it).
+        config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D))
+                .with(CheckType.WALL_C, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        attack();
+        config = CheckConfig.defaults();
+        attack();
+        int others = WallChecks.GATE_SIZE - 1;
+        for (; others >= 16; others -= 16) {
+            burst(PEEKING_TARGET, 16);
+        }
+        burst(PEEKING_TARGET, others);
+        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+        while (now < WallChecks.GRACE_NANOS * 2) {
+            tick();
+        }
+        attack();
+        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
+    }
+
+    @Test
+    void gateStaysShutWhenTheRingOnlyOverwroteOldAttacks() {
+        for (int i = 0; i < WallChecks.GATE_SIZE + 8; i++) {
+            attack(PEEKING_TARGET);
+        }
+        attack();
+        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
     }
 
     @Test

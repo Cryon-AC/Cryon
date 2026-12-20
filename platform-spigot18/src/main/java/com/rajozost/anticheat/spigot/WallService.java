@@ -164,7 +164,7 @@ final class WallService implements Listener {
         view.use(attacker.getWorld(), session.blockSync(), now);
         int verdict;
         try {
-            verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverTeleportNanos());
+            verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
         } finally {
             long spent = System.nanoTime() - now;
             Perf.recordMain(Perf.Part.HITS, spent);
@@ -310,7 +310,7 @@ final class WallService implements Listener {
         lane.view.use(online.getWorld(), session.blockSync(), now);
         long p0 = perf == null ? 0L : System.nanoTime();
         if (walls) {
-            checks.drain(lane.view, now, session.serverTeleportNanos(), mark, markDone);
+            checks.drain(lane.view, now, session.serverNewWorldNanos(), mark, markDone);
         }
         if (uses) {
             interact.drain(lane.view, now, session.serverTeleportNanos(), mark, markDone);
@@ -478,31 +478,38 @@ final class WallService implements Listener {
 
     // ---- teleports -------------------------------------------------------------------------------------------------
 
-    private void teleported(Player player) {
+    private void teleported(Player player, boolean newWorld) {
         Session session = sessions.get(player.getUniqueId());
-        if (session != null) {
-            session.markServerTeleport(System.nanoTime());
+        if (session == null) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (newWorld) {
+            session.markServerNewWorld(now);
+        } else {
+            session.markServerTeleport(now);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        teleported(event.getPlayer());
+        Location to = event.getTo();
+        teleported(event.getPlayer(), to != null && to.getWorld() != event.getFrom().getWorld());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
-        teleported(event.getPlayer());
+        teleported(event.getPlayer(), true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        teleported(event.getPlayer());
+        teleported(event.getPlayer(), true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        teleported(event.getPlayer());
+        teleported(event.getPlayer(), true);
     }
 
     // ---- players WallB may not count as cover (marked before the client hears of the change) -----------------------

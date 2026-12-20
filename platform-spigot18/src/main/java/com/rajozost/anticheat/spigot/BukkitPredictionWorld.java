@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.util.BoxSet;
 import org.bukkit.Location;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
@@ -63,18 +64,14 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private boolean aloneKnown;
     /** Boats and minecarts this far from the player (the moves drained plus their size) may block its move. */
     private static final double ALONE_REACH = 8.0D;
-    private static final int MAX_OBSTACLES = 16;
     /**
      * How far the client's copy of a boat or minecart may be from the server's: it interpolates towards each position
      * over 3 ticks (boats 5 more with a rider) and moves it itself meanwhile; plus the entity's speed for the ping.
      */
     private static final double OBSTACLE_MARGIN = 1.0D;
     private static final double OBSTACLE_SPEED_TICKS = 10.0D;
-    // Boxes (min x/y/z, max x/y/z) of the boats and minecarts near the player, grown by their margin. Once per drain.
-    private final double[] obstacles = new double[MAX_OBSTACLES * 6];
-    private int obstacleCount;
-    /** More than {@link #MAX_OBSTACLES} near: every box counts as crowded. */
-    private boolean obstacleOverflow;
+    /** Boxes of the boats and minecarts near the player, grown by their margin. Read once per drain. */
+    private final BoxSet obstacles = new BoxSet();
 
     private final PistonCells pistons;
 
@@ -158,8 +155,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         if (!aloneKnown) {
             aloneKnown = true;
-            obstacleCount = 0;
-            obstacleOverflow = false;
+            obstacles.clear();
             for (Entity e : player.getNearbyEntities(ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
                 double half;
                 double height;
@@ -172,35 +168,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
                 } else {
                     continue;
                 }
-                if (obstacleCount == MAX_OBSTACLES) {
-                    obstacleOverflow = true;
-                    break;
-                }
                 Location l = e.getLocation();
                 org.bukkit.util.Vector v = e.getVelocity();
                 double m = OBSTACLE_MARGIN + OBSTACLE_SPEED_TICKS * Math.sqrt(v.getX() * v.getX()
                         + v.getY() * v.getY() + v.getZ() * v.getZ());
-                int i = obstacleCount * 6;
-                obstacles[i] = l.getX() - half - m;
-                obstacles[i + 1] = l.getY() - m;
-                obstacles[i + 2] = l.getZ() - half - m;
-                obstacles[i + 3] = l.getX() + half + m;
-                obstacles[i + 4] = l.getY() + height + m;
-                obstacles[i + 5] = l.getZ() + half + m;
-                obstacleCount++;
+                obstacles.add(l.getX() - half - m, l.getY() - m, l.getZ() - half - m,
+                        l.getX() + half + m, l.getY() + height + m, l.getZ() + half + m);
             }
         }
-        if (obstacleOverflow) {
-            return false;
-        }
-        for (int k = 0; k < obstacleCount; k++) {
-            int i = k * 6;
-            if (maxX > obstacles[i] && minX < obstacles[i + 3] && maxY > obstacles[i + 1] && minY < obstacles[i + 4]
-                    && maxZ > obstacles[i + 2] && minZ < obstacles[i + 5]) {
-                return false;
-            }
-        }
-        return true;
+        return !obstacles.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     @Override
