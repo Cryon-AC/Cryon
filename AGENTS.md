@@ -10,7 +10,7 @@ If this file and CLAUDE.md disagree on a technical point, CLAUDE.md wins; fix th
 | Who | Role |
 |---|---|
 | Project owner | Product decisions, priorities, approval of anything tagged `human:approval`. Coordinates the agents. |
-| Claude | Lead engineer: architecture, primary development, final say on technical design inside the rules below. |
+| Claude (lead) | Lead engineer: architecture, primary development, final say on technical design inside the rules below. |
 | ChatGPT | Secondary engineer: independent code review, debugging, performance, quality assurance, scoped features. |
 | Claude 2 | Independent reviewer and red team: reviews PRs without anchoring on the author's reasoning, hunts bypasses and false positives with traces, simulator and red-team runs; fixes on its own branches. Not the lead and does not merge. |
 
