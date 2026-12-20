@@ -229,7 +229,8 @@ ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each rel
 heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);
 1.9-1.21.1 behind `SteadyTickGate`, 1.21.2+ without it when ViaVersion 5.13+ on the server ends their ticks with a
 flying packet, which also gives them TimerA/B/C (only flags, no tick dropping). Sneaking targets are 1.5 high for
-1.14+. Version branches for the other checks follow in phases (packet order and clicks, movement, live test per
+1.14+. ViaVersion's rotation packet before a 1.21+ use-item packet is not a tick (attacks before it take its rotation,
+entities may be a tick on). Version branches for the other checks follow in phases (packet order and clicks, movement, live test per
 version); 1.21.x first.
 
 Not checks, but in `main`:

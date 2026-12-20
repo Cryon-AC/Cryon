@@ -138,4 +138,40 @@ class ClientVersionGeometryTest {
         tick();
         assertEquals(1.6D, attack().minRayDistance, 1.0e-5D);
     }
+
+    /**
+     * ViaVersion's rotation packet before a 1.21+ use-item packet: the tick's attacks came before it and were aimed
+     * with its rotation, whether a flying packet of the tick follows or not.
+     */
+    @Test
+    void attackBeforeAUseIsJudgedWithTheUseRotation() {
+        start(769, 107, 0);
+        ctx.clientSwing(now++);
+        ctx.clientAttack(now++, TARGET);
+        ctx.clientUseRotation(now++, 0, 64, 0, -90F, 0F, true);
+        assertEquals(1, results.size());
+        assertEquals(3.04375D, results.get(0).minRayDistance, 1.0e-5D);
+    }
+
+    /**
+     * A use with the rotation last sent may have been the tick's only flying packet (an idle tick): the target, walking
+     * 1 block towards the attacker, may have taken its next interpolation step there or only with the next tick.
+     */
+    @Test
+    void targetMayHaveMovedATickAfterAnIdleUse() {
+        assertEquals(3.04375D + 2.0D / 3.0D, approach(false), 1.0e-5D);
+        assertEquals(3.04375D + 1.0D / 3.0D, approach(true), 1.0e-5D);
+    }
+
+    private double approach(boolean use) {
+        start(769, 139, 0);
+        ctx.serverEntityRelativeMove(now++, TARGET, -32, 0, 0, true);
+        sync();
+        tick();
+        if (use) {
+            ctx.clientUseRotation(now++, 0, 64, 0, -90F, 0F, true);
+            ctx.clientBlockPlace(now++, 255);
+        }
+        return attack().minRayDistance;
+    }
 }

@@ -129,6 +129,12 @@ public final class TraceFormat {
      */
     public static final byte CLIENT_TICK_END = 68;
 
+    /**
+     * {@code double x, y, z, float yaw, pitch, boolean onGround}: a {@code C06} ViaVersion wrote before a 1.21+ client's
+     * use-item packet (from 2026-12-20). See {@code ConnectionEvents.clientUseRotation}.
+     */
+    public static final byte CLIENT_USE_ROTATION = 69;
+
     private TraceFormat() {
     }
 }

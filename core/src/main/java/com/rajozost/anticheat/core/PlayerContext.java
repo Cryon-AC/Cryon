@@ -160,6 +160,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
+    /** {@link #clientUseRotation} packets that may have been the only flying packet of their tick. */
+    private long useTicks;
     private boolean tickEnd;
     private boolean selfFlagsReported;
     /**
@@ -1120,6 +1122,31 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientTickEnd(long nanos) {
         tickEnd = true;
         attacks.setVersion(protocol, true);
+    }
+
+    @Override
+    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
+        // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
+        cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
+        attacks.resolve(yaw, pitch);
+        if (yaw == self.yaw() && pitch == self.pitch()) {
+            // The rotation last sent: the tick may move nothing, and then ViaVersion sends no other flying packet
+            // for it (a turn would have sent one). Entities may have advanced a tick here.
+            useTicks++;
+            double viewerX = self.hasPosition() ? self.x() : Double.NaN;
+            double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
+            entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+            mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+        }
+    }
+
+    /**
+     * How many {@link #clientUseRotation} packets so far may have been the only flying packet of their tick (sent
+     * with the rotation last sent), so a check that counts ticks gives one back for each.
+     */
+    public long useTicks() {
+        return useTicks;
     }
 
     /** {@link #clientTickEnd} was reported: the translator ends each tick with a flying packet. */

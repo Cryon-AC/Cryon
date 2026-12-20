@@ -225,6 +225,46 @@ public final class Session {
         this.fullChecks = nativeClient || context.legacyClient();
     }
 
+    // A 1.21+ C06 at the last position that may be ViaVersion's use-item rotation (Protocols.useCarriesRotation):
+    // held until the next packet tells (InboundBridge, OutboundBridge). Network thread only.
+    private boolean useHeld;
+    private long useNanos;
+    private double useX;
+    private double useY;
+    private double useZ;
+    private float useYaw;
+    private float usePitch;
+    private boolean useGround;
+
+    /** Network thread: holds a flying packet until the next packet shows whether a use-item packet follows it. */
+    void holdUse(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        flushUse();
+        useHeld = true;
+        useNanos = nanos;
+        useX = x;
+        useY = y;
+        useZ = z;
+        useYaw = yaw;
+        usePitch = pitch;
+        useGround = onGround;
+    }
+
+    /** Network thread: the held packet was followed by something else: it was the client's own flying packet. */
+    void flushUse() {
+        if (useHeld) {
+            useHeld = false;
+            sink.clientFlying(useNanos, true, useX, useY, useZ, true, useYaw, usePitch, useGround);
+        }
+    }
+
+    /** Network thread: a use-item packet follows the held one at once: ViaVersion wrote it. */
+    void takeUse() {
+        if (useHeld) {
+            useHeld = false;
+            sink.clientUseRotation(useNanos, useX, useY, useZ, useYaw, usePitch, useGround);
+        }
+    }
+
     private volatile int protocol;
     private volatile String versionName;
     /** Where the version came from, for {@code /ac info}. */

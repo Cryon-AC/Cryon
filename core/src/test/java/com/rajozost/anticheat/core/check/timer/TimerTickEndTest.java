@@ -67,4 +67,47 @@ class TimerTickEndTest {
     void oneEightClientsSendTheirOwnTick() {
         assertEquals(0L, run(false, 10));
     }
+
+    /**
+     * ViaVersion's rotation packet before each 1.21+ use-item packet: the only movement of an idle tick (right click
+     * held while standing still, every 4th tick, so with the rotation last sent), or one more beside the tick's own
+     * flying packet (a turn). Neither fails.
+     */
+    @Test
+    void useRotationsAreNotTicksButMayStandForOne() {
+        assertEquals(0L, useEvery4th(false, false)[0]);
+        assertEquals(0L, useEvery4th(true, true)[0]);
+        // A turn sends a flying packet of its own, so a turned use rotation is never the tick's only one.
+        assertTrue(useEvery4th(false, true)[1] > 0L);
+    }
+
+    /** TimerA+B+C failures, then TimerB's; {@code turn}: each use has a new rotation. */
+    private static long[] useEvery4th(boolean ownFlying, boolean turn) {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        ctx.clientVersion(0, 769);
+        ctx.clientTickEnd(0);
+        TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
+        ctx.addTickListener(timer);
+        ctx.serverJoinGame(1, 1);
+        ctx.clientFlying(TICK / 2, true, 0.5D, 64.0D, 0.5D, true, 0F, 0F, true);
+        short tx = -1;
+        for (int t = 1; t <= 1200; t++) {
+            long now = t * TICK;
+            ctx.serverTransaction(now - TICK / 2, 0, tx, false);
+            ctx.clientTransaction(now - TICK / 2 + 1_000_000L, 0, tx, true);
+            tx--;
+            if (t % 4 == 0) {
+                float yaw = turn ? t : 0F;
+                ctx.clientUseRotation(now - 1_000_000L, 0.5D, 64.0D, 0.5D, yaw, 0F, true);
+                ctx.clientBlockPlace(now - 900_000L, 255);
+                if (ownFlying) {
+                    ctx.clientFlying(now, false, 0, 0, 0, true, yaw, 0F, true);
+                }
+            } else {
+                ctx.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, true);
+            }
+        }
+        long b = timer.failedTicks(CheckType.TIMER_B);
+        return new long[]{timer.failedTicks(CheckType.TIMER_A) + b + timer.failedTicks(CheckType.TIMER_C), b};
+    }
 }

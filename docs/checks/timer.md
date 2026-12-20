@@ -396,8 +396,11 @@ status-only flying packet when the tick sent no movement, so a flying packet end
 (TimerB would read every idle tick as a slow client). Difference: ViaVersion counts a teleport answer as its tick's
 movement, so after a teleport to the last sent position (a freeze plugin teleporting every tick) that tick has no
 flying packet of its own; each teleport answer of such a client gives TimerB one tick back
-(`TimerTickEndTest`: an answer every 2nd tick, 0 failures with it, over 100 without). Only flags: their ticks are not
-dropped (`timer-drop`), until a live test with 1.21 clients.
+(`TimerTickEndTest`: an answer every 2nd tick, 0 failures with it, over 100 without). ViaVersion's rotation packet
+before a 1.21+ use-item packet is not a tick (`clientUseRotation`, `docs/CLIENT-1.9.md`); when it has the rotation last
+sent it may be the only flying packet of an idle tick, and TimerB gets that tick back (`useTicks`; a use every 4th
+tick while standing still: 0 failures). Only flags: their ticks are not dropped (`timer-drop`), until a live test with
+1.21 clients.
 
 ## Limitations
 

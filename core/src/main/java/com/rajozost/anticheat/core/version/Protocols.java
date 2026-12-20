@@ -21,6 +21,7 @@ public final class Protocols {
     public static final int V1_14 = 477;
     public static final int V1_17 = 755;
     public static final int V1_18_2 = 758;
+    public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
     public static final int V1_21_11 = 774;
 
@@ -118,6 +119,14 @@ public final class Protocols {
     /** The client's own test, on the squared move: {@code > 9.0E-4}, from 1.18.2 {@code > Mth.square(2.0E-4)}. */
     public static double movementThresholdSquared(int protocol) {
         return protocol >= V1_18_2 ? 2.0E-4D * 2.0E-4D : 9.0E-4D;
+    }
+
+    /**
+     * 1.21+: the use-item packet carries the rotation, and ViaVersion ({@code fix-1_21-placement-rotation}, on by
+     * default) writes a flying packet with the last position and that rotation right before it on older servers.
+     */
+    public static boolean useCarriesRotation(int protocol) {
+        return protocol >= V1_21;
     }
 
     /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */

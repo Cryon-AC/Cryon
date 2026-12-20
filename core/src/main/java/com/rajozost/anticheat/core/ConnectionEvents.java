@@ -392,6 +392,16 @@ public interface ConnectionEvents {
     default void clientTickEnd(long nanos) {
     }
 
+    /**
+     * A {@code C06} a 1.21+ client did not send: ViaVersion writes the last position with the rotation of the use-item
+     * packet right before that {@code C08} ({@code BlockItemPacketRewriter1_21}, {@code fix-1_21-placement-rotation}).
+     * Told apart by the C08 that follows it at once (from 2026-12-20). Not a tick: the client's own flying packet
+     * of that tick follows, unless the tick sent none, in which case ViaVersion counts this one as its movement and
+     * ends the tick without another.
+     */
+    default void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

@@ -752,6 +752,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
+        end(nanos);
+    }
+
+    @Override
     public void clientTickEnd(long nanos) {
         if (!begin(nanos)) {
             return;

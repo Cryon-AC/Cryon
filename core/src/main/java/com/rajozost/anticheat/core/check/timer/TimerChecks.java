@@ -63,7 +63,8 @@ import java.util.function.Supplier;
  * Judged only when each tick ends with a flying packet ({@code PlayerContext.clientTickEnd}). ViaVersion sends it for
  * a tick that sent no movement, and a teleport answer counts as that tick's movement: the tick after an answer may
  * have no flying packet of its own (a teleport to the last sent position). Each answer therefore gives TimerB back one
- * tick. See {@code docs/checks/timer.md}.
+ * tick. The same for each flying packet ViaVersion writes before a 1.21+ use-item packet
+ * ({@code PlayerContext.clientUseRotation}), which is not counted as a tick. See {@code docs/checks/timer.md}.
  */
 public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener {
 
@@ -199,6 +200,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private long grantClock;
     private long minRttNanos;
     private long lastClock;
+    /** {@code PlayerContext.useTicks} already given back to TimerB. */
+    private long seenUseTicks;
     private long slowBalance;
     /** Sliding minimum of {@code slowBalance} over {@link #SLOW_WINDOW_NANOS} (monotonic queue, ring buffer). */
     private final long[] windowNanos = new long[WINDOW_SIZE];
@@ -275,6 +278,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        long uses = player.useTicks();
+        if (uses != seenUseTicks) {
+            slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - (uses - seenUseTicks) * TICK_NANOS);
+            seenUseTicks = uses;
+        }
         excessTick = false;
         long gap = nanos - lastTickNanos;
         lastTickNanos = nanos;

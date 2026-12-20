@@ -294,4 +294,22 @@ class TrackedPlayerTest {
         zombie.tick(5);
         assertEquals(MobSizes.height(54), zombie.height(), 0.0D);
     }
+
+    @Test
+    void optionalTickKeepsTheEntityWhereItWasAndOneStepOn() {
+        EntityTracker tracker = new EntityTracker();
+        tracker.onSpawn(5, 0, 0, 0, 0);
+        tracker.get(5).onRelativeMove(96, 0, 0, 0); // 3 blocks
+        tracker.tick(1);
+        assertArrayEquals(new double[]{1.0}, xs(tracker.get(5)), 1e-12);
+        tracker.optionalTick(1, Double.NaN, Double.NaN);
+        assertArrayEquals(new double[]{1.0, 2.0}, xs(tracker.get(5)), 1e-12);
+        tracker.tick(1);
+        assertArrayEquals(new double[]{2.0, 3.0}, xs(tracker.get(5)), 1e-12);
+        tracker.tick(1);
+        // At rest both have reached the target and merge.
+        assertArrayEquals(new double[]{3.0}, xs(tracker.get(5)), 0);
+        tracker.optionalTick(1, Double.NaN, Double.NaN);
+        assertEquals(1, tracker.get(5).branchCount());
+    }
 }

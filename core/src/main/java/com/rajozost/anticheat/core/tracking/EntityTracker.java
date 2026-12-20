@@ -116,6 +116,18 @@ public final class EntityTracker {
      * entities more than {@link #COARSE_DISTANCE} away horizontally are tracked coarsely.
      */
     public void tick(long ackedSeq, double viewerX, double viewerZ) {
+        tick(ackedSeq, viewerX, viewerZ, false);
+    }
+
+    /**
+     * As {@link #tick(long, double, double)} for a client that may or may not have ended a tick here: every branch is
+     * kept both as it is and advanced ({@link TrackedPlayer}).
+     */
+    public void optionalTick(long ackedSeq, double viewerX, double viewerZ) {
+        tick(ackedSeq, viewerX, viewerZ, true);
+    }
+
+    private void tick(long ackedSeq, double viewerX, double viewerZ, boolean optional) {
         double coarseSquared = COARSE_DISTANCE * COARSE_DISTANCE;
         int removals = 0;
         for (int slot = 0; slot < players.capacity(); slot++) {
@@ -131,7 +143,7 @@ public final class EntityTracker {
             }
             double dx = p.serverX() - viewerX;
             double dz = p.serverZ() - viewerZ;
-            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared, generation);
+            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared, generation, optional);
         }
         for (int i = 0; i < removals; i++) {
             players.remove(removalScratch[i]);

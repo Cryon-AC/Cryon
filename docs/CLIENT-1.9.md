@@ -50,6 +50,17 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
   answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
   tick has no flying packet of its own. From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+- **1.21+ use-item rotation**: 1.21's `USE_ITEM` carries the rotation and 1.20.5 has none, so with
+  `fix-1_21-placement-rotation` (default on, `BlockItemPacketRewriter1_21`) ViaVersion writes a position-and-look packet
+  before every one: its stored last position and onGround, the use's rotation. It marks the tick's movement, so it is
+  one flying packet more in a tick that moves, and the only one in a tick that does not. The bridge holds a 1.21+ C06
+  at the last position until the next packet; followed by a C08 with face 255 it is reported as
+  `clientUseRotation` (trace record 69), not as a tick. The use comes from the tick's key handling, after its attacks
+  and before its own movement packet, with the tick's rotation: pending attacks are judged with it there. Equal to the
+  rotation last sent, the tick may have moved nothing (a turn sends a packet of its own): the entities may then have
+  taken a tick there, and both are kept (`EntityTracker.optionalTick`), and TimerB gets a tick back. After a respawn
+  ViaVersion's stored position is 0, 0, 0 until the client's next position; a use in that window passes as a normal
+  flying packet; a respawn opens the loading screen (`startWaitingForNewLevel`), which blocks item use until then.
 - Attack speed is set to 20 for the own player (no cooldown), swing packets lose their hand and a 1.9+ client swings
   after the attack, `ACCEPT_TELEPORTATION` is dropped (the C06 answer passes), 1.17+ ping/pong become transactions.
   These matter for the checks of the next phases (clicks, packet order, teleports).

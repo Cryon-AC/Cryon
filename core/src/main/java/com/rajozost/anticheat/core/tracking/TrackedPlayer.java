@@ -286,6 +286,14 @@ public final class TrackedPlayer {
 
     /** As {@link #tick(long, boolean)}, building the next generation in {@code next} (not used by anyone else now). */
     void tick(long ackedSeq, boolean coarse, Generation next) {
+        tick(ackedSeq, coarse, next, false);
+    }
+
+    /**
+     * As {@link #tick(long, boolean, Generation)}; {@code optional}: the client may or may not have ended a tick here,
+     * so every branch is kept both as it is and as its successor.
+     */
+    void tick(long ackedSeq, boolean coarse, Generation next, boolean optional) {
         if (!flagsAcked && flagsSeq < ackedSeq) {
             flagsAcked = true;
             height = pose();
@@ -302,6 +310,13 @@ public final class TrackedPlayer {
 
         next.count = 0;
         next.groups = 0;
+        if (optional) {
+            for (int b = 0; b < branchCount; b++) {
+                int o = b * STRIDE;
+                insert(next, coarse, state[o + X], state[o + Y], state[o + Z], state[o + TX], state[o + TY],
+                        state[o + TZ], state[o + R], key[b]);
+            }
+        }
         for (int b = 0; b < branchCount; b++) {
             long applied = key[b] >> 2;
             long lo = Math.max(applied, must);
@@ -329,6 +344,10 @@ public final class TrackedPlayer {
         // Drop updates every branch has applied.
         if (minApplied != Long.MAX_VALUE && minApplied > queueHead) {
             queueHead = minApplied;
+        }
+        if (optional) {
+            // Not certainly a tick: not counted among the clean ticks the resync waits for.
+            return;
         }
         if (degraded && hullActive && branchCount == 1 && key[0] >> 2 == queueTail) {
             if (++cleanTicks >= RESYNC_TICKS) {
@@ -450,8 +469,12 @@ public final class TrackedPlayer {
             r = r * 0.0D;
             inc = 0;
         }
-        long k = count << 2 | inc;
+        insert(next, coarse, px, py, pz, tx, ty, tz, r, count << 2 | inc);
+    }
 
+    /** Adds a successor with key {@code k} to {@code next}, merging it into a compatible one where possible. */
+    private void insert(Generation next, boolean coarse, double px, double py, double pz, double tx, double ty,
+                        double tz, double r, long k) {
         // Only successors with the same update count, steps left and target can merge: they are chained per such
         // group in the order they were made, so the scan visits exactly the compatible ones, in index order.
         double[] ns = next.state;

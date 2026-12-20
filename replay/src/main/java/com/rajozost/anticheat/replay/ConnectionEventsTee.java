@@ -178,6 +178,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        first.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
+        second.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
+    }
+
+    @Override
     public void clientTickEnd(long nanos) {
         first.clientTickEnd(nanos);
         second.clientTickEnd(nanos);
