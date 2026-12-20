@@ -146,7 +146,12 @@ class MovementPredictorTest {
         /** Legit, with the inventory opened now and then (no keys, no jump while it is open). */
         INV_LEGIT,
         /** InvMove: keeps walking and jumping with the inventory open. */
-        INV_MOVE
+        INV_MOVE,
+        /**
+         * Lifts itself 0.006 in each tick after one that ended alike with inputs leaving different states (a jump and
+         * a step onto a slab, keys against a wall in water), where the predictor learned the motion again.
+         */
+        TIE_LIFT
     }
 
     static final class Outcome {
@@ -388,8 +393,12 @@ class MovementPredictorTest {
                     return s0 >>> 4 == 30 ? 0 : s0;
                 };
             }
+            boolean afterTie = predictor.keptStarts() > 0;
             client.tick(cw, keyForward, keyStrafe, jump, item);
             client.sneaking = clientSneak;
+            if (cheat == Cheat.TIE_LIFT && afterTie) {
+                client.y += 0.006;
+            }
             if (client.uncertain) {
                 t.noJudge = true;
             }
@@ -570,7 +579,7 @@ class MovementPredictorTest {
             }
             // The ticks a cheat that acts only now and then changes: in a web, the knockback's first ticks.
             boolean exposedNow = cheat == Cheat.NOWEB ? client.webAt(w) == 1
-                    : cheat == Cheat.KB_BOOST && applyNow;
+                    : cheat == Cheat.TIE_LIFT ? afterTie : cheat == Cheat.KB_BOOST && applyNow;
             if (applyNow) {
                 kbAge = 0;
             } else if (kbAge >= 0) {
@@ -951,6 +960,29 @@ class MovementPredictorTest {
             ok &= found > knockbacks / 3 && max < 0.9;
         }
         assertTrue(ok, results.toString());
+    }
+
+    /**
+     * Two inputs that end in the same place and leave different states (a jump and a step onto a slab, keys against a
+     * wall in water): the next tick starts from each of them and is judged as strictly as any (before 2026-12-20 the
+     * motion was learned again over three ticks, at 0.01 + the difference, or not judged when the on-ground differed).
+     * A cheat that lifts itself 0.006 in exactly those ticks fails in each.
+     */
+    @Test
+    void ticksAfterATieAreJudged() {
+        long exposed = 0;
+        long judged = 0;
+        long failed = 0;
+        for (long seed = 1; seed <= 40; seed++) {
+            Outcome o = run(seed, 3000, Cheat.TIE_LIFT);
+            exposed += o.exposed;
+            judged += o.exposedJudged;
+            failed += o.exposedFailed;
+        }
+        System.out.println("after a tie: " + exposed + " ticks, judged " + judged + ", lift failed " + failed);
+        assertTrue(exposed >= 30, "ticks after a tie " + exposed);
+        assertEquals(exposed, judged, "judged");
+        assertTrue(failed >= exposed * 3 / 4, "failed " + failed + " of " + exposed);
     }
 
     /**

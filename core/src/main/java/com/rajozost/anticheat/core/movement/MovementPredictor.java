@@ -1708,6 +1708,11 @@ public final class MovementPredictor {
         return usedVelocity;
     }
 
+    /** States kept for the next tick besides the followed one (a tie that left different states), for tests. */
+    int keptStarts() {
+        return altStartCount;
+    }
+
     /** With {@link #usedVelocity}: which one, 0 the newest ({@code Tick.vel*}), from 1 {@code Tick.alt*[k - 1]}. */
     public int usedCandidate() {
         return usedCand;
