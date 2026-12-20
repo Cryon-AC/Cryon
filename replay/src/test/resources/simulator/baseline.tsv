@@ -16,7 +16,7 @@ timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=47
 timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=36
 timer-vape-slow-to-10.actrace	cheat	AutoClickerI=1 TimerA=1037 TimerB=154 TimerC=2
 killaura-vape-wall.actrace	cheat	CombatScoreA=2 HitboxA=33 HitboxC=3 KillAuraI=5
-killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=31 CombatScoreA=5 HitboxA=250 HitboxC=1 KillAuraB=230 KillAuraI=3
+killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=31 AutoClickerH=3 CombatScoreA=5 HitboxA=250 HitboxC=1 KillAuraB=230 KillAuraI=3
 killaura-vape-2targets.actrace	cheat	AutoClickerA=31 CombatScoreA=4 HitboxA=94 HitboxC=1 KillAuraB=24
 killaura-vape-lowangle-180ms.actrace	cheat	AutoClickerH=2 CombatScoreA=8 HitboxA=268 HitboxB=2 HitboxC=58 KillAuraI=4 MisplaceB=3
 killaura-vape-lowangle-16ms.actrace	cheat	CombatScoreA=8 HitboxA=132 HitboxB=17 HitboxC=1 KillAuraI=2 MisplaceB=17
@@ -169,9 +169,9 @@ archive/suspects-echoplayer-20261028-clean.actrace	pending	-
 archive/velocity-LEGITCPS029_delta002-20261022-161227.actrace	legit	-
 archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	-
 archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=68 VelocityF=64
-archive/velocity-test1_Charli-20261022-154108.actrace	pending	AutoClickerH=1 KeepSprintA=1
+archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1
 archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	-
-archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	CombatScoreA=10 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
+archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=2 CombatScoreA=11 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
 archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
 archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	CombatScoreA=11 SpeedC=2 VelocityB=102 VelocityF=103
 archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
@@ -230,10 +230,11 @@ sim-bypass-tickbase-future-1	cheat	TimerA=37
 sim-bypass-tickbase-past-2	cheat	TickBaseB=25
 sim-bypass-tickbase-future-2	cheat	TimerA=90
 sim-bypass-timerrange	cheat	TimerA=8 TimerB=14
-sim-bypass-autoclicker-lognormal	cheat	AutoClickerH=1
-sim-autoclicker-fixed-10cps	cheat	AutoClickerG=8 AutoClickerH=2
-sim-autoclicker-fixed-7cps	cheat	AutoClickerG=2 AutoClickerH=1
-sim-autoclicker-bounded-60-150ms	cheat	AutoClickerH=7
+sim-bypass-autoclicker-lognormal	cheat	-
+sim-autoclicker-fixed-10cps	cheat	AutoClickerG=29 AutoClickerH=6
+sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
+sim-autoclicker-bounded-60-150ms	cheat	AutoClickerH=9
+sim-autoclicker-bounded-combos	cheat	AutoClickerH=4
 sim-autoclicker-drop-15-20cps	cheat	AutoClickerH=3 AutoClickerJ=29
 sim-legit-wide-strafe	legit	-
 sim-legit-wide-strafe-edge	legit	-

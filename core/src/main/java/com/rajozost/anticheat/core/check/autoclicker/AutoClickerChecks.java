@@ -44,7 +44,8 @@ import java.util.function.Supplier;
  * shape statistics other anticheats use (deviation, kurtosis, skewness) all reduce to one question at 1.8.9's
  * resolution: does every gap lie on the two whole ticks around the mean? At {@link #TIGHT_MIN_CPS}+ clicks per second
  * a hand always adds a double click (0) or a long gap (3+ ticks) within 100 intervals; a clicker that randomises a
- * few milliseconds around its delay never does. {@link #TIGHT_RUN} tight judgements in a row (140 intervals) fail.
+ * few milliseconds around its delay never does. {@link #TIGHT_RUN} tight judgements in a row (140 intervals) fail; after
+ * a pause of {@link #PAUSE_RESET_TICKS}+ ticks only intervals after it are judged.
  *
  * <p>AutoClickerF is AutoClickerE over the player's whole history: every E window at {@link #TIGHT_MIN_CPS}+ clicks/s
  * counts, and one with at most {@link #NEAR_TIGHT_OUTLIERS} outliers is near-tight. Clickers that add a rare long gap
@@ -57,11 +58,14 @@ import java.util.function.Supplier;
  * second, the variance of the last 100 intervals above the least that whole ticks allow ({@code f(1 - f)} for a mean
  * with fraction {@code f}) is at most {@code margin} for {@link #STEADY_RUN} judgements in a row: a clicker with a
  * fixed delay and a few milliseconds of jitter. Above {@link #STEADY_MAX_CPS} a hand puts all gaps on 1 or 2 ticks.
+ * Its window and run outlast pauses (up to {@link #SERIES_EXPIRY_TICKS}), so a clicker used in short combos is judged.
  *
  * <p>AutoClickerH catches clickers that draw each delay between fixed bounds: of consecutive blocks of
  * {@link #BOUND_BLOCK} intervals, {@code margin} in a row have the same shortest and longest interval, at least 2
  * ticks apart. A hand's longest gap differs from block to block; a bounded random delay reaches both bounds in every
- * block (Vape Extra/Extra+, Slinky jitter and butterfly). A block during which the server itself paused
+ * block (Vape Extra/Extra+, Slinky jitter and butterfly). A longest gap above {@link #BOUND_TAIL_TICKS} ticks counts as
+ * a bound only when reached {@link #BOUND_TAIL_MIN}+ times in the block (once or twice it is a hand's hesitation). Blocks
+ * and the run outlast pauses like G's. A block during which the server itself paused
  * ({@link com.rajozost.anticheat.core.latency.LatencyTracker#serverPausedNanos}) is not judged and restarts the run.
  *
  * <p>AutoClickerI catches a clicker that is only held for a moment at a time: a run of more than {@code margin} single
