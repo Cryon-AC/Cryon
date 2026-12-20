@@ -17,11 +17,12 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  * attacked player {@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks away and tracked exactly, every tick whose
  * previous tick was at most {@value #MAX_ERROR} degrees off the player's centre joins a least-squares fit of the yaw
  * turn on the error left at the previous tick, the target's angular motion of the tick before, of that tick and of the
- * tick itself, the previous turn and a constant. Every {@value #WINDOW} such ticks the error's coefficient (the share
- * the turn closes) minus the previous turn's (momentum) is judged: above {@code margin} fails. Measured 2026-12-20:
- * legit at most 0.07 (median -0.42), smoothing assists 0.2-0.8. A server rotation, riding, spectator, an untracked
- * target or a target change breaks the run of consecutive ticks; the fit keeps its sums. No allocation after
- * construction; one 6x6 solve per window.
+ * tick itself, the previous turn and a constant. The turns into the tick and the two before it must all be there: a
+ * tick without a turn (no frame before it at low FPS or in a stutter, or a still hand) only starts a new run. Every
+ * {@value #WINDOW} such ticks the error's coefficient (the share the turn closes) minus the previous turn's
+ * (momentum) is judged: above {@code margin} fails. Measured 2026-12-20: legit at most -0.20, the simulated hand at
+ * 8-400 FPS at most 0.05, smoothing assists 0.2-0.95. A server rotation, riding, spectator, an untracked target or a
+ * target change breaks the run; the fit keeps its sums. No allocation after construction; one 6x6 solve per window.
  */
 final class CorrectionCheck {
 
@@ -164,7 +165,7 @@ final class CorrectionCheck {
         maxScore = Math.max(maxScore, score);
         if (score > s.margin) {
             check.fail(player, s, sink, 1.0D, String.format(
-                    "aim closed %.2f of the angle left each tick with momentum %.2f (%.2f, legit up to 0.07) over %d"
+                    "aim closed %.2f of the angle left each tick with momentum %.2f (%.2f, legit up to -0.20) over %d"
                             + " fight ticks", share, momentum, score, WINDOW));
         } else {
             check.pass(s);

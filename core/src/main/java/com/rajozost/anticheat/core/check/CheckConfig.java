@@ -349,7 +349,7 @@ public final class CheckConfig {
      */
     public static final CheckSettings AIM_L_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 300.0D);
     /**
-     * AimM judges windows of 300 fight ticks: margin is the share minus momentum that fails (0.15; legit at most 0.07).
+     * AimM judges windows of 300 fight ticks: margin is the share minus momentum that fails (0.15; legit at most -0.20).
      * A failure weighs 2, a passed window takes 0.02: a second failed window within 75 passed ones is confirmed.
      */
     public static final CheckSettings AIM_M_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.15D);
