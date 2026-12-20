@@ -114,8 +114,11 @@ This repository is public.
   addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers. If your tooling adds a
   "Requested by ... project thread" line or another chat link to PR bodies by default, remove it in this repository.
 - Traces in the repository use pseudonymized player names. Raw traces live only in the private data repository.
-- Open holes (a cheat/setting that is still undetected, and why) go only through private vulnerability reporting
-  ([SECURITY.md](SECURITY.md)) or an abstract issue ("check X, family Y, needs fix Z"), never as a recipe. The
-  red-team scenario or test for a hole is committed together with its fix; closed holes may be named (as in
+- Open holes (a cheat/setting that is still undetected, and how): details go only to the private data repository
+  (`rajozost/anticheat-189-data`) or a private GitHub security advisory ([SECURITY.md](SECURITY.md)); its private
+  fork is the place to build the fix. Public issues name only the check and the needed fix ("ScaffoldA/B: hit point
+  not checked against the face; needs ScaffoldH"), never a recipe.
+- Branches and PRs in this repository are public as soon as they are pushed. So the bypass test is pushed only
+  together with its fix, in one PR, never as a test-only PR or branch first. Closed holes may be named (as in
   `RedTeam.java`, `holes.tsv`, `docs/REDTEAM.md`).
 - Comments an agent posts on GitHub end with a one-line footer saying which agent wrote them.
