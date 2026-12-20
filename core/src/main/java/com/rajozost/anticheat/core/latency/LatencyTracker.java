@@ -26,7 +26,8 @@ public final class LatencyTracker {
     private int pendingHead;
     private int pendingSize;
 
-    private long sentSequence;
+    /** Volatile: read by the main thread (PredictionA's Depth Strider window). */
+    private volatile long sentSequence;
     private long ackedSequence;
     private long lastAckNanos;
 
@@ -298,7 +299,7 @@ public final class LatencyTracker {
         return -1;
     }
 
-    /** Sequence number of the last own transaction written. */
+    /** Sequence number of the last own transaction written. Safe from any thread. */
     public long sentSequence() {
         return sentSequence;
     }

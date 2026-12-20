@@ -248,6 +248,8 @@ public final class MovementPredictor {
     private boolean found;
     /** An input tried for this tick touched a block not known ({@link PlayerPhysics#uncertain}). */
     private boolean anyUncertain;
+    /** The longest horizontal move any input tried this tick wanted before blocks shortened it. */
+    private double maxFreeH;
     private boolean bestAir;
     private final DigView dig = new DigView();
     // Knockback share (VelocityD): run() scales the applied velocity, or with scaleStart the start's motion.
@@ -328,6 +330,7 @@ public final class MovementPredictor {
         forwardStop = false;
         stopChecked = false;
         double startSlack = posSlack;
+        double motionSlackBefore = motionSlack;
         knockbackFound = false;
         offset = 0.0D;
         if (sinceVelocity <= KNOCKBACK_TICKS) {
@@ -425,6 +428,7 @@ public final class MovementPredictor {
         found = false;
         velocityTie = false;
         anyUncertain = false;
+        maxFreeH = 0.0D;
         bestAir = false;
         bestEffAlt = false;
         effAlt = false;
@@ -712,15 +716,30 @@ public final class MovementPredictor {
             posSlack = OMIT_RADIUS + away;
             motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * OMIT_RADIUS + 0.08D
                     + Math.sqrt(mx * mx + my * my + mz * mz));
-            if (liquid) {
+            if (start.inWater || start.inLava || liquidWithin(w, start, startSlack)) {
                 // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
-                // not: within the 0.03 the client may have done either.
+                // not: within the 0.03 the client may have done either. Only from a start that may have been in one
+                // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
                 motionSlack = Math.max(motionSlack, 0.30000001192092896D + 2.0D * OMIT_RADIUS + 0.08D);
             }
             if (best.flying && start.inWeb) {
                 // Flying in a cobweb a position shows 0.05 of the vertical motion, which outlives the web: up to the
                 // whole fly lift (flySpeed x 3 / 0.4) is hidden in the 0.03 a position may be left out for.
                 motionSlack = Math.max(motionSlack, 7.5D * t.flySpeed + 2.0D * OMIT_RADIUS);
+            }
+        }
+        if (!judged && t.exact && !t.noJudge && !best.uncertain && !anyUncertain && motionSlackBefore < MAX_SLACK) {
+            // Not judged because a block clipped a tick whose start is only known to within the slack (a step or an
+            // edge turns a small difference into a large one). Blocks only shorten a move along the ground, so no
+            // start within the slack ends farther from it than the longest move any input wanted plus the slack: a
+            // move past that went through the blocks (a Phase after a stop against a wall), or is plain speed.
+            double hx = t.x - start.x;
+            double hz = t.z - start.z;
+            double beyond = Math.sqrt(hx * hx + hz * hz) - maxFreeH - startSlack - motionSlackBefore;
+            if (beyond > EPSILON + LOOSE) {
+                judged = true;
+                tolerance = EPSILON + LOOSE;
+                offset = beyond;
             }
         }
         if (mixedDigs && offset > tolerance) {
@@ -826,6 +845,9 @@ public final class MovementPredictor {
                                     }
                                     double score = score(t, trial);
                                     anyUncertain |= trial.uncertain;
+                                    if (trial.freeH > maxFreeH) {
+                                        maxFreeH = trial.freeH;
+                                    }
                                     if (trackFlight) {
                                         if (trial.flying ? score < flyScore : score < walkScore) {
                                             (trial.flying ? flyBest : walkBest).copyFrom(trial);
@@ -1075,6 +1097,28 @@ public final class MovementPredictor {
         effAlt = eff;
         alt = false;
         return min;
+    }
+
+    /** A liquid (or a block not known) overlapping the player's box grown by {@code margin} (a face touching is not). */
+    private static boolean liquidWithin(BlockStates w, PlayerPhysics p, double margin) {
+        int x0 = PlayerPhysics.floor(p.x - PlayerPhysics.HALF_WIDTH - margin);
+        int x1 = PlayerPhysics.floor(p.x + PlayerPhysics.HALF_WIDTH + margin - 1.0E-7D);
+        int y0 = PlayerPhysics.floor(p.y - margin);
+        int y1 = PlayerPhysics.floor(p.y + PlayerPhysics.HEIGHT + margin - 1.0E-7D);
+        int z0 = PlayerPhysics.floor(p.z - PlayerPhysics.HALF_WIDTH - margin);
+        int z1 = PlayerPhysics.floor(p.z + PlayerPhysics.HALF_WIDTH + margin - 1.0E-7D);
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    int s = w.state(x, y, z);
+                    int id = s >>> 4;
+                    if (s == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** A liquid in or right around the box: the next tick may start in it. */

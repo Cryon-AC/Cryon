@@ -66,6 +66,11 @@ public final class PlayerPhysics {
     public double wantedX;
     public double wantedY;
     public double wantedZ;
+    /**
+     * The horizontal length of the last move before anything shortened it (cobweb, sneaking at an edge, blocks): no
+     * collision, step or edge moves the player farther than this along the ground.
+     */
+    public double freeH;
     /** A horizontal component was clipped, the step was taken, or sneaking held the player at an edge. */
     public boolean bumped;
     /** Sneaking held the player at an edge: the move no longer shows the motion along that axis. */
@@ -123,6 +128,7 @@ public final class PlayerPhysics {
         wantedX = o.wantedX;
         wantedY = o.wantedY;
         wantedZ = o.wantedZ;
+        freeH = o.freeH;
         bumped = o.bumped;
         edged = o.edged;
         floorOnly = o.floorOnly;
@@ -438,6 +444,7 @@ public final class PlayerPhysics {
     }
 
     private void move(BlockStates w, double dx, double dy, double dz) {
+        freeH = Math.sqrt(dx * dx + dz * dz);
         box();
         if (inWeb) {
             inWeb = false;
