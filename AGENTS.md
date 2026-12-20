@@ -56,8 +56,10 @@ Every agent (and any future helper, human or AI) claims work before writing code
    7 days may be taken over after a comment in the issue.
 5. Each agent runs at most four implementation threads at once.
 6. Branch from an up-to-date `main`: `claude/<topic>`, `chatgpt/<topic>`, `claude-2/<topic>` (new helpers:
-   `<name>/<topic>`). One check or one fix per branch and PR.
+   `<name>/<topic>`), where the agent's environment allows it; otherwise its fixed branch, and ownership is the
+   `ai:*` label on the issue/PR. One check or one fix per branch and PR.
    Never push to the other agent's branch; propose changes as a review comment or a follow-up PR.
+7. Reviewing an open PR is not a claim and needs no issue.
 
 ## Pull requests
 
@@ -109,8 +111,11 @@ This repository is public.
   Work done through the owner's account uses `Rajo <345382724+RajoZOst@users.noreply.github.com>`. Noreply addresses
   are the only e-mail addresses allowed anywhere in the repository or on GitHub; never a personal e-mail.
 - Never commit or post: real names, e-mail addresses, player or tester names, IPs, tokens, webhooks, keys, server
-  addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers.
+  addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers. If your tooling adds a
+  "Requested by ... project thread" line or another chat link to PR bodies by default, remove it in this repository.
 - Traces in the repository use pseudonymized player names. Raw traces live only in the private data repository.
-- Bypass details (which cheat/setting is undetected and why) go through private vulnerability reporting
-  ([SECURITY.md](SECURITY.md)), not public issues or PR descriptions. Name the check and the fix, not the recipe.
+- Open holes (a cheat/setting that is still undetected, and why) go only through private vulnerability reporting
+  ([SECURITY.md](SECURITY.md)) or an abstract issue ("check X, family Y, needs fix Z"), never as a recipe. The
+  red-team scenario or test for a hole is committed together with its fix; closed holes may be named (as in
+  `RedTeam.java`, `holes.tsv`, `docs/REDTEAM.md`).
 - Comments an agent posts on GitHub end with a one-line footer saying which agent wrote them.
