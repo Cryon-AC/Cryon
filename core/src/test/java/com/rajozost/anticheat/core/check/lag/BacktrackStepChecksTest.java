@@ -71,6 +71,43 @@ class BacktrackStepChecksTest {
         }
     }
 
+    /** A freeze of 160 ms every {@code everyMs}, all five minutes. */
+    private static long[][] freezes(long everyMs) {
+        long[][] f = new long[(int) (300_000 / everyMs)][];
+        for (int i = 0; i < f.length; i++) {
+            long at = 500 + i * everyMs;
+            f[i] = new long[]{at, at + 160};
+        }
+        return f;
+    }
+
+    /**
+     * Review 2026-12-20: a tick gap over 150 ms dropped the whole second, so a short freeze once a second kept every
+     * fight below 3 seconds. Only the answers the freeze may have delayed are left out now.
+     */
+    @Test
+    void aFreezeEverySecondDoesNotHideTheBacktrack() {
+        for (long seed : SEEDS) {
+            BacktrackStepChecks g = run(seed, 20, c -> {
+                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                c.cheatMs = 50;
+                c.freezes = freezes(1_000);
+            });
+            assertTrue(g.failures() > 0, "seed " + seed + ": " + g.steppedFights() + " of " + g.judgedFights()
+                    + " fights stepped, " + g.droppedAnswers() + " answers left out");
+        }
+    }
+
+    @Test
+    void legitFreezesNeverFail() {
+        legit("freeze every second", c -> c.freezes = freezes(1_000));
+        legit("freeze every 3 s", c -> c.freezes = freezes(3_000));
+        legit("freeze every second at 15 fps", c -> {
+            c.freezes = freezes(1_000);
+            c.fps = 15;
+        });
+    }
+
     @Test
     void oneFightIsNotEnough() {
         BacktrackStepChecks g = run(1, 20, c -> {
