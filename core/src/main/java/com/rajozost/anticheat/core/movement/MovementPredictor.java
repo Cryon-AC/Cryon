@@ -228,6 +228,22 @@ public final class MovementPredictor {
     private int usedCand;
     /** The velocity the trial being run applies, as {@link #usedCand}. */
     private int velCand;
+    /** Most other states a tick that ended alike with several inputs keeps as the next tick's starts. */
+    static final int MAX_TIE_STARTS = 2;
+    /** This tick's tried ticks that ended where the chosen one did with another state (search). */
+    private final PlayerPhysics[] tieEnds = {new PlayerPhysics(), new PlayerPhysics()};
+    private int tieEndCount;
+    /** More such states than {@link #tieEnds} holds: not every one is kept. */
+    private boolean tieOverflow;
+    /**
+     * The other states the last tick may have left (it ended alike with inputs that leave different states, from an
+     * exact start): the next tick is searched from each of them besides {@link #state}, and judged as strictly.
+     */
+    private final PlayerPhysics[] altStarts = {new PlayerPhysics(), new PlayerPhysics()};
+    private int altStartCount;
+    /** The start being searched (0 {@link #state}, k {@code altStarts[k - 1]}) and the one the chosen tick came from. */
+    private int curStart;
+    private int bestStartIdx;
     private boolean groundMismatch;
     /** Distance to the sent position of the closest tried tick that ends with the client's on-ground (exact ticks). */
     private double groundOffset;
@@ -321,6 +337,7 @@ public final class MovementPredictor {
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
         known = false;
+        altStartCount = 0;
         sinceVelocity = Integer.MAX_VALUE;
     }
 
@@ -356,10 +373,12 @@ public final class MovementPredictor {
         }
         if (t.unknown) {
             known = false;
+            altStartCount = 0;
             sinceVelocity = Integer.MAX_VALUE;
             return;
         }
         if (t.reset) {
+            altStartCount = 0;
             sinceVelocity = Integer.MAX_VALUE;
             state.x = t.resetX;
             state.y = t.resetY;
@@ -404,47 +423,27 @@ public final class MovementPredictor {
             return;
         }
 
-        start.copyFrom(state);
-        start.yaw = t.yaw;
-        start.airSprinting = lastSprinting;
-        start.sprinting = t.sprinting;
-        start.sneaking = t.sneaking;
-        start.jumpBoost = t.jumpBoost;
-        start.flySpeed = t.flySpeed;
+        // After a tick that ended alike with inputs that leave different states, each of them is a start (all exact).
+        boolean pinned = altStartCount > 0;
+        int starts = altStartCount;
+        altStartCount = 0;
         boolean mayFly = (t.fly & (ClientFlight.FLYING | ClientFlight.LANDING)) != 0;
         boolean mayWalk = (t.fly & ClientFlight.WALKING) != 0;
         boolean flyFirst = mayFly && (!mayWalk || lastFlying);
-        start.flying = flyFirst;
-        start.jumpTicks = 0;
-        start.corrX = 0.0D;
-        start.corrY = 0.0D;
-        start.corrZ = 0.0D;
-        boolean fuzzy = settle < SETTLED;
-        // The jump key only matters on the ground or in a liquid, which this tick's start decides (the water test
-        // runs at its beginning): tried unless the player is clearly in the air.
-        boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
+        boolean fuzzy = settle < SETTLED && !pinned;
         boolean airSetback = t.setbackGround == SETBACK_AIR;
         boolean groundSetback = t.setbackGround == SETBACK_GROUND;
-        // Flying, the jump key lifts the player anywhere.
-        boolean mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
-                || mayFly;
-
         // While the start is only known to within the slack, the client's on-ground decides between ticks that end
         // within that slack of each other (a step and a jump onto the same slab).
         groundTie = fuzzy ? Math.max(GROUND_TIE, posSlack) : GROUND_TIE;
-        // While not settled the start's on-ground may be wrong: the client's report is tried as well.
-        boolean stateGround = start.onGround;
-        boolean otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
-        // Depth Strider only matters in water; not knowing the boots, every level is tried there.
-        boolean anyStrider = t.depthStrider < 0 && liquid;
-        int striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
-        int striderTo = anyStrider ? 3 : striderFrom;
         bestScore = Double.MAX_VALUE;
         minFreeScore = Double.MAX_VALUE;
         groundOffset = Double.MAX_VALUE;
         spread = 0.0D;
         found = false;
         tieMask = 0;
+        tieEndCount = 0;
+        tieOverflow = false;
         anyUncertain = false;
         maxFreeH = 0.0D;
         bestAir = false;
@@ -454,6 +453,7 @@ public final class MovementPredictor {
         dig.touched = 0;
         dig.shared = 0;
         bestShared = dig.pack();
+        int sharedDefault = bestShared;
         mixedShared = false;
         // Flying or not (a C13 that stops the flight, an S39 maybe processed): both are tried, so that two that end in
         // the same place with different motions (a stop in the air with the jump and sneak keys) leave the spread.
@@ -461,13 +461,38 @@ public final class MovementPredictor {
         trackFlight = mayFly && mayWalk && (t.fly & ClientFlight.FLYING) != 0;
         flyScore = Double.MAX_VALUE;
         walkScore = Double.MAX_VALUE;
+        bestStartIdx = 0;
+        boolean mayJump = false;
+        boolean stateGround = false;
+        boolean otherGround = false;
+        boolean anyStrider = false;
+        int striderFrom = 0;
+        int striderTo = 0;
+        for (int si = 0; si <= starts; si++) {
+        curStart = si;
+        prepareStart(si == 0 ? state : altStarts[si - 1], t, flyFirst);
+        dig.air = false;
+        dig.unpack(sharedDefault);
+        // The jump key only matters on the ground or in a liquid, which this tick's start decides (the water test
+        // runs at its beginning): tried unless the player is clearly in the air.
+        boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
+        // Flying, the jump key lifts the player anywhere.
+        mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
+                || mayFly;
+        // While not settled the start's on-ground may be wrong: the client's report is tried as well.
+        stateGround = start.onGround;
+        otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
+        // Depth Strider only matters in water; not knowing the boots, every level is tried there.
+        anyStrider = t.depthStrider < 0 && liquid;
+        striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
+        striderTo = anyStrider ? 3 : striderFrom;
         for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
             start.flying = f == 0 ? flyFirst : !flyFirst;
             trigFrom = 0;
             trigTo = 1;
             boolean here = search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
             landed |= here;
-            if (!here && this.bestScore > EPSILON && (settle >= SETTLED || this.bestScore < TRIG_GAP)) {
+            if (!here && this.bestScore > EPSILON && (!fuzzy || this.bestScore < TRIG_GAP)) {
                 // The least likely sine table only when the two likeliest explain nothing, and only as near as the
                 // tables differ.
                 trigFrom = 2;
@@ -523,12 +548,29 @@ public final class MovementPredictor {
             }
             dig.unpack(bestShared);
         }
+        }
+        if (starts > 0) {
+            // Continue from the start the chosen tick came from.
+            curStart = bestStartIdx;
+            prepareStart(bestStartIdx == 0 ? state : altStarts[bestStartIdx - 1], t, flyFirst);
+            boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
+            mayJump = start.onGround || liquid || groundSetback || mayFly;
+            stateGround = start.onGround;
+            otherGround = groundSetback;
+            anyStrider = t.depthStrider < 0 && liquid;
+            striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
+            striderTo = anyStrider ? 3 : striderFrom;
+            dig.unpack(bestShared);
+        }
         if (trackFlight && flyScore < Double.MAX_VALUE && walkScore < Double.MAX_VALUE) {
             // Flying or not, both possible: the closest of each, if both end as near the client, leave different
             // motions (a flight keeps 0.6 of it, a fall adds gravity), and either may be what the client did.
-            double near = EPSILON + (settle < SETTLED ? LOOSE + posSlack + motionSlack : 0.0D);
+            double near = EPSILON + (fuzzy ? LOOSE + posSlack + motionSlack : 0.0D);
             if (Math.max(flyScore, walkScore) <= this.bestScore + near) {
-                this.spread = Math.max(this.spread, divergence(flyBest, walkBest));
+                double d = divergence(flyBest, walkBest);
+                this.spread = Math.max(this.spread, d);
+                // Not kept as starts (only the closest of each was).
+                tieOverflow |= d > 0.0D;
             }
         }
         trackFlight = false;
@@ -542,6 +584,7 @@ public final class MovementPredictor {
         boolean found = this.found;
         if (!found) {
             known = false;
+            altStartCount = 0;
             return;
         }
         start.onGround = bestStartGround;
@@ -558,8 +601,10 @@ public final class MovementPredictor {
 
         strict = settle >= SETTLED;
         double slack = posSlack + motionSlack;
-        tolerance = strict ? EPSILON : EPSILON + LOOSE + slack;
-        judged = !t.noJudge && !best.uncertain && motionSlack < MAX_SLACK && (strict || !best.bumped);
+        // From every state the last tick may have left (pinned): judged as strictly as from a settled one.
+        tolerance = strict || pinned ? EPSILON : EPSILON + LOOSE + slack;
+        judged = !t.noJudge && !best.uncertain
+                && (pinned || motionSlack < MAX_SLACK && (strict || !best.bumped));
         if (!judged && !strict && best.floorOnly && !t.noJudge && !best.uncertain && motionSlack < MAX_SLACK
                 && openFloor(w)) {
             // Only the floor stopped the fall, on flat open ground: every start within the slack lands on the same
@@ -635,6 +680,7 @@ public final class MovementPredictor {
             // Follow the client: the same tick with the difference added to the motion before the move.
             boolean exactStart = posSlack == 0.0D;
             boolean missed = false;
+            boolean plainLanded = false;
             // Flying in a cobweb the move is the motion x 0.25 / x 0.05 (Entity.moveEntity), and the vertical motion
             // outlives the web (moveEntityWithHeading keeps 0.6 of it): the correction is aimed through the web.
             boolean webFlight = best.flying && start.inWeb;
@@ -682,14 +728,16 @@ public final class MovementPredictor {
                     motionSlack = MAX_SLACK;
                 }
             } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED) {
-                if (settle < SETTLED && trial.onGround != t.onGround && !best.flying) {
+                plainLanded = true;
+                if (settle < SETTLED && !pinned && trial.onGround != t.onGround && !best.flying) {
                     // Still learning, and the followed tick ends with the other on-ground than the client's: its
                     // vertical motion may be the wrong one of two that end alike (on slime the client is on the
                     // ground every other tick, after a bounce of 0.0784 or after none).
                     groundPhase(w, t);
                 }
                 state.copyFrom(trial);
-                settle = exactStart ? settle + 1 : 1;
+                // From one of the states the last tick may have left, exactly: as known as before that tick.
+                settle = pinned && exactStart ? SETTLED : exactStart ? settle + 1 : 1;
                 if (settle >= SETTLED) {
                     motionSlack = 0.0D;
                 } else {
@@ -713,6 +761,23 @@ public final class MovementPredictor {
                 missed = true;
             }
             if (spread > 0.0D) {
+                if (plainLanded && (strict || pinned) && exactStart && tieEndCount > 0 && !tieOverflow
+                        && !best.uncertain && !mixedDigs && !(anyStrider && best.inWater && !best.flying)) {
+                    // Inputs that end alike and leave different states (a jump and a step onto a slab, keys against
+                    // a wall in water): all of them were tried and kept, so the next tick starts from each of them
+                    // and is judged at once (before 2026-12-20 it learned the motion again over three ticks).
+                    for (int i = 0; i < tieEndCount; i++) {
+                        PlayerPhysics a = altStarts[i];
+                        a.copyFrom(tieEnds[i]);
+                        a.x = t.x;
+                        a.y = t.y;
+                        a.z = t.z;
+                        a.corrX = 0.0D;
+                        a.corrY = 0.0D;
+                        a.corrZ = 0.0D;
+                    }
+                    altStartCount = tieEndCount;
+                }
                 settle = 0;
                 motionSlack = Math.max(motionSlack, Math.min(spread, MAX_SLACK));
             }
@@ -846,6 +911,36 @@ public final class MovementPredictor {
         lastSprinting = t.sprinting;
     }
 
+    /** Keeps {@code p} among {@link #tieEnds} unless an equal state is kept already (or there is no room). */
+    private void keepTie(PlayerPhysics p) {
+        for (int i = 0; i < tieEndCount; i++) {
+            if (divergence(tieEnds[i], p) == 0.0D) {
+                return;
+            }
+        }
+        if (tieEndCount == MAX_TIE_STARTS) {
+            tieOverflow = true;
+            return;
+        }
+        tieEnds[tieEndCount++].copyFrom(p);
+    }
+
+    /** {@link #start} from {@code from} with this tick's look, keys, effects and flight; no correction. */
+    private void prepareStart(PlayerPhysics from, Tick t, boolean flyFirst) {
+        start.copyFrom(from);
+        start.yaw = t.yaw;
+        start.airSprinting = lastSprinting;
+        start.sprinting = t.sprinting;
+        start.sneaking = t.sneaking;
+        start.jumpBoost = t.jumpBoost;
+        start.flySpeed = t.flySpeed;
+        start.flying = flyFirst;
+        start.jumpTicks = 0;
+        start.corrX = 0.0D;
+        start.corrY = 0.0D;
+        start.corrZ = 0.0D;
+    }
+
     /**
      * Attribute and Jump Boost combinations a tick tries: 1 (the certain ones), 2 (and the other of each, one of them
      * unsure) or 4 ({@link Tick#effectMix}: bit 0 the other attribute, bit 1 the other Jump Boost).
@@ -938,13 +1033,20 @@ public final class MovementPredictor {
                                     if (found && t.exact && Math.abs(score - bestScore) <= LANDED) {
                                         // Same place, maybe not the same state (keys against a wall decide a
                                         // climb out of water; a jump and a step can end alike).
-                                        spread = Math.max(spread, divergence(best, trial));
+                                        double d = divergence(best, trial);
+                                        spread = Math.max(spread, d);
+                                        if (d > 0.0D) {
+                                            // Kept as a start for the next tick (the one that is not chosen).
+                                            keepTie(score < bestScore ? best : trial);
+                                        }
                                         // With a knockback and without it (or with another) alike (walls took its
                                         // push, a jump its lift): the client may have taken either in this tick.
                                         tieMask |= 1 << v;
                                     } else if (score < bestScore) {
                                         spread = 0.0D;
                                         tieMask = 0;
+                                        tieEndCount = 0;
+                                        tieOverflow = false;
                                     }
                                     if (score < bestScore) {
                                         bestScore = score;
@@ -953,6 +1055,7 @@ public final class MovementPredictor {
                                         usedVelocity = vel;
                                         usedCand = velCand;
                                         tieMask |= 1 << v;
+                                        bestStartIdx = curStart;
                                         bestKeys = keys;
                                         bestJump = jump;
                                         bestItem = item;
@@ -968,6 +1071,8 @@ public final class MovementPredictor {
                                         // after the move: the rest of the inputs are tried for a tie.
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
                                                 && !trial.inLava && !trial.onLadder : score == 0.0D) {
+                                            // The rest is not tried: ties kept so far may not be all of them.
+                                            tieOverflow |= tieEndCount > 0;
                                             velCand = 0;
                                             return true;
                                         }
