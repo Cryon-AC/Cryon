@@ -720,12 +720,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             if (sims > maxSimulations) {
                 maxSimulations = sims;
             }
-            if (predictor.usedVelocity() || tieDue) {
-                // Taken now, or (owed now, not taken) unseen in the tick that ended alike with it and without it.
-                consumeVelocity();
-            } else if (predictor.velocityTie() && velocityEligible >= 0) {
-                tieSeq = pSeq[velocityEligible];
-            }
+            consumeVelocity();
             if (kb.enabled) {
                 knockbackTick(kb);
             }
@@ -1298,6 +1293,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 System.arraycopy(pZ, 1, pZ, 0, pSize - 1);
                 System.arraycopy(pAdds, 1, pAdds, 0, pSize - 1);
                 pSize--;
+                velOptional = Math.max(0, velOptional - 1);
             }
             pSeq[pSize] = vSeq[vHead];
             pX[pSize] = vX[vHead];
@@ -1308,58 +1304,112 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             vHead = (vHead + 1) % MAX_VELOCITIES;
             vSize--;
         }
+        offerVelocities(t, acked);
+    }
+
+    /**
+     * The velocities this tick may have applied. The client handles the pending ones in write order before its move
+     * (an {@code S12} sets the motion, an {@code S27} adds to it), each from the tick it answered the transaction
+     * written before it ({@code seq <= acked}: maybe) and certainly once it answered a later one ({@code seq < acked}).
+     * So it applied a prefix of them in this tick: none (only while nothing beyond {@link #velOptional} is certain),
+     * or through any index from the newest certain one to the newest eligible one. Each prefix's motion is a
+     * candidate; prefixes that leave the same motion are one (two identical knockbacks: either taken). The newest is
+     * {@code Tick.vel*}, older ones {@code Tick.alt*}; more than {@link MovementPredictor#MAX_VELOCITY_ALTS} + 1
+     * distinct ones are followed (the newest ones) but not judged.
+     */
+    private void offerVelocities(MovementPredictor.Tick t, long acked) {
         t.velocity = 0;
-        t.velAlt = false;
-        velocityAlt = -1;
+        t.velAlts = 0;
         int eligible = -1;
-        boolean forced = false;
+        int forced = -1;
         for (int k = 0; k < pSize; k++) {
             if (pSeq[k] <= acked) {
                 eligible = k;
                 if (pSeq[k] < acked) {
-                    forced = true;
+                    forced = k;
                 }
             }
-        }
-        if (eligible >= 0) {
-            t.velocity = forced && pSeq[eligible] < acked ? 2 : 1;
-            t.velX = pX[eligible];
-            t.velY = pY[eligible];
-            t.velZ = pZ[eligible];
-            t.velocityAdds = pAdds[eligible];
-            if (eligible > 0) {
-                // Several at once: followed, not judged.
-                t.noJudge = true;
-            }
-            // An explosion alone is judged: the client adds S27's motion exactly (NetHandlerPlayClient
-            // .handleExplosion; doExplosionB only removes the blocks, which BlockSync marks unsettled).
-            if (forced && pSeq[eligible] == acked) {
-                // An older one was certainly applied, this newest one maybe (then it set the motion after the older
-                // one): one of the two, not judged.
-                t.noJudge = true;
-                t.velocity = 2;
-                int older = eligible - 1;
-                while (older > 0 && pSeq[older] >= acked) {
-                    older--;
-                }
-                velocityAlt = older;
-                t.velAlt = true;
-                t.altX = pX[older];
-                t.altY = pY[older];
-                t.altZ = pZ[older];
-                t.altAdds = pAdds[older];
-            }
-        }
-        tieDue = false;
-        if (eligible >= 0 && t.velocity == 2 && !t.velAlt && pSeq[eligible] == tieSeq) {
-            // Offered in an earlier tick that ended alike with it and without it: maybe taken then, not owed now.
-            t.velocity = 1;
-            tieDue = true;
-        }
-        if (eligible < 0 || pSeq[eligible] != tieSeq) {
-            tieSeq = Long.MIN_VALUE;
         }
         velocityEligible = eligible;
+        velocityForced = forced;
+        velocityChoices = 1;
+        noneThrough = forced;
+        if (eligible < 0) {
+            return;
+        }
+        // Nothing owed beyond what an earlier tick may have taken already (it ended alike with and without).
+        boolean none = forced < velOptional;
+        int from = Math.max(forced, 0);
+        boolean adds = true;
+        double x = 0.0D;
+        double y = 0.0D;
+        double z = 0.0D;
+        for (int b = 0; b <= eligible; b++) {
+            if (pAdds[b]) {
+                x += pX[b];
+                y += pY[b];
+                z += pZ[b];
+            } else {
+                adds = false;
+                x = pX[b];
+                y = pY[b];
+                z = pZ[b];
+            }
+            cAdds[b] = adds;
+            cX[b] = x;
+            cY[b] = y;
+            cZ[b] = z;
+        }
+        boolean overflow = false;
+        int count = 0;
+        for (int b = eligible; b >= from; b--) {
+            if (cAdds[b] && cX[b] == 0.0D && cY[b] == 0.0D && cZ[b] == 0.0D) {
+                // Explosions that push nothing: the same as none.
+                none = true;
+                noneThrough = Math.max(noneThrough, b);
+                continue;
+            }
+            int same = -1;
+            for (int c = 0; c < count; c++) {
+                int k = choiceHi[c + 1];
+                if (cAdds[k] == cAdds[b] && cX[k] == cX[b] && cY[k] == cY[b] && cZ[k] == cZ[b]) {
+                    same = c;
+                    break;
+                }
+            }
+            if (same >= 0) {
+                choiceLo[same + 1] = b;
+                continue;
+            }
+            if (count > MovementPredictor.MAX_VELOCITY_ALTS) {
+                overflow = true;
+                continue;
+            }
+            choiceLo[count + 1] = b;
+            choiceHi[count + 1] = b;
+            if (count == 0) {
+                t.velocityAdds = cAdds[b];
+                t.velX = cX[b];
+                t.velY = cY[b];
+                t.velZ = cZ[b];
+            } else {
+                t.altAdds[count - 1] = cAdds[b];
+                t.altX[count - 1] = cX[b];
+                t.altY[count - 1] = cY[b];
+                t.altZ[count - 1] = cZ[b];
+            }
+            count++;
+        }
+        velocityChoices = count + 1;
+        if (count == 0) {
+            return;
+        }
+        t.velocity = none ? 1 : 2;
+        t.velAlts = count - 1;
+        if (overflow) {
+            // More distinct prefixes than are tried: followed, not judged.
+            t.noJudge = true;
+        }
     }
 
     /** Sideways reach of a boat or minecart: its push (0.2) plus a left-out position's 0.03 and rounding. */
@@ -1379,13 +1429,27 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long striderChanged = Long.MIN_VALUE / 2;
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
     private long striderSeq;
+    /** The newest pending velocity the tick may have applied, and the newest it certainly had (or -1). */
     private int velocityEligible = -1;
-    /** The velocity the last tick may have taken unseen ({@link MovementPredictor#velocityTie}). */
-    private long tieSeq = Long.MIN_VALUE;
-    /** This tick owes {@link #tieSeq}'s velocity: not taken now, it was taken in the tied tick. */
-    private boolean tieDue;
-    /** The older velocity offered with the newest ({@code Tick.velAlt}), or -1. */
-    private int velocityAlt = -1;
+    private int velocityForced = -1;
+    /**
+     * Pending velocities at the head the client may have taken in an earlier tick already (that tick ended alike with
+     * and without them, or one of several identical ones was taken): not owed; dropped once it certainly had them and
+     * did not take them now.
+     */
+    private int velOptional;
+    /** The tick's velocity choices: 1 (none) + the candidates offered ({@code Tick.vel*}, {@code Tick.alt*}). */
+    private int velocityChoices = 1;
+    /** Choosing none drops the pending velocities through this index (owed ones taken earlier, pushes of nothing). */
+    private int noneThrough = -1;
+    /** Per candidate (1 the newest, from 2 the alternatives): the first and last prefix that leaves its motion. */
+    private final int[] choiceLo = new int[MovementPredictor.MAX_VELOCITY_ALTS + 2];
+    private final int[] choiceHi = new int[MovementPredictor.MAX_VELOCITY_ALTS + 2];
+    /** Scratch: the motion each prefix of the pending velocities leaves. */
+    private final boolean[] cAdds = new boolean[MAX_VELOCITIES];
+    private final double[] cX = new double[MAX_VELOCITIES];
+    private final double[] cY = new double[MAX_VELOCITIES];
+    private final double[] cZ = new double[MAX_VELOCITIES];
 
     // ---- GroundSpoof (main thread) ----------------------------------------------------------------------------------
     /** Buffer added per GroundSpoof failure: the second one within the decay confirms. */
@@ -1494,8 +1558,43 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     /** Drops the velocity the prediction applied and every older one. */
+    /**
+     * Drops the velocities the tick took. Of the choices that ended where the chosen one did, the client certainly
+     * applied what all of them applied: dropped. What only some applied stays, not owed ({@link #velOptional}): the
+     * next ticks may take it or not, and once it is certain and not taken it was taken here.
+     */
     private void consumeVelocity() {
-        int n = (predictor.usedAltVelocity() && velocityAlt >= 0 ? velocityAlt : velocityEligible) + 1;
+        if (velocityEligible < 0) {
+            return;
+        }
+        MovementPredictor p = predictor;
+        int through;
+        int optional;
+        if (p.knockbackFound() && p.knockbackIgnored()) {
+            // A miss that ignored every velocity (VelocityD): the owed ones are gone.
+            through = velocityForced;
+            optional = velocityForced;
+        } else {
+            int mask = p.velocityTies();
+            if (mask == 0) {
+                mask = p.usedVelocity() ? 1 << (p.usedCandidate() + 1) : 1;
+            }
+            through = Integer.MAX_VALUE;
+            optional = -1;
+            for (int v = 0; v < velocityChoices; v++) {
+                if ((mask & 1 << v) == 0) {
+                    continue;
+                }
+                through = Math.min(through, v == 0 ? noneThrough : choiceLo[v]);
+                optional = Math.max(optional, v == 0 ? noneThrough : choiceHi[v]);
+            }
+            if (optional < 0) {
+                through = -1;
+            }
+        }
+        int n = through + 1;
+        int keep = Math.max(velOptional, optional + 1) - Math.max(n, 0);
+        velOptional = Math.max(0, Math.min(keep, pSize - Math.max(n, 0)));
         if (n <= 0) {
             return;
         }
