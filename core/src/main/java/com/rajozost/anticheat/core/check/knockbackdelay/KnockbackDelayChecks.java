@@ -48,7 +48,7 @@ import java.util.function.Supplier;
  * 40 ms apart). A held one fails when that many among the last {@value #LONG_WINDOW} knockbacks have a binomial tail
  * below {@code 10^-margin} under that rate.
  *
- * <h2>KnockbackDelayD: holds behind a frozen client</h2>
+ * <h2>KnockbackDelayE: holds behind a frozen client</h2>
  * A hold while the client also stopped ticking (a flying gap above {@value #SMOOTH_GAP_MS} ms, or the hold no longer
  * than the longest gap allows) is no evidence for A-C, but it used to count as a knockback that was not held and took
  * their decay off: a cheat that freezes its own ticks for each hold passed every knockback (review 2026-12-20). Such a
@@ -127,7 +127,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     private int frozenCount;
     private int frozenHeld;
     private double lowestFrozenLog;
-    private final SubCheck d = new SubCheck(CheckType.KNOCKBACK_DELAY_D);
+    private final SubCheck e = new SubCheck(CheckType.KNOCKBACK_DELAY_E);
 
     public KnockbackDelayChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -191,13 +191,13 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             boolean overSmall = onset > smallLimit;
             boolean slow = overSmall && smooth(sent, onset, SMALL_ONSET_MS * MS);
             boolean longHold = onset > LONG_ONSET_MS * MS && smooth;
-            // Held while the client stopped ticking: no evidence for A-C, and no pass either (KnockbackDelayD).
+            // Held while the client stopped ticking: no evidence for A-C, and no pass either (KnockbackDelayE).
             boolean frozen = overLimit && !smooth;
             if (knockback) {
                 judge(player, s, held, frozen, onset);
                 judgeSmall(player, b, slow, frozen || overSmall && !slow, onset);
                 judgeLong(player, config.get().get(CheckType.KNOCKBACK_DELAY_C), longHold, onset);
-                judgeFrozen(player, config.get().get(CheckType.KNOCKBACK_DELAY_D), frozen, onset);
+                judgeFrozen(player, config.get().get(CheckType.KNOCKBACK_DELAY_E), frozen, onset);
             } else {
                 double keep = 1.0D - 1.0D / BASELINE_PAIRS;
                 pairs = pairs * keep + 1.0D;
@@ -314,11 +314,11 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         double log = VelocityHitChecks.log10Tail(frozenCount, frozenHeld, baseline);
         lowestFrozenLog = Math.min(lowestFrozenLog, log);
         if (log >= -s.margin) {
-            d.pass(s);
+            e.pass(s);
             return;
         }
         double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
-        d.failWeighted(player, s, sink, weight, -log, String.format(
+        e.failWeighted(player, s, sink, weight, -log, String.format(
                 "packets held %.0fms from the knockback on while its ticks stopped; %d of the last %d knockbacks held "
                         + "so, the connection otherwise %.2f%% (chance 10^%.1f)",
                 onset / 1e6, frozenHeld, frozenCount, 100.0D * baseline, log));
@@ -346,7 +346,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.KNOCKBACK_DELAY_A || type == CheckType.KNOCKBACK_DELAY_B
-                || type == CheckType.KNOCKBACK_DELAY_C || type == CheckType.KNOCKBACK_DELAY_D;
+                || type == CheckType.KNOCKBACK_DELAY_C || type == CheckType.KNOCKBACK_DELAY_E;
     }
 
     public double buffer() {
@@ -380,7 +380,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     private SubCheck sub(CheckType type) {
         return type == CheckType.KNOCKBACK_DELAY_B ? b : type == CheckType.KNOCKBACK_DELAY_C ? c
-                : type == CheckType.KNOCKBACK_DELAY_D ? d : a;
+                : type == CheckType.KNOCKBACK_DELAY_E ? e : a;
     }
 
     /** KnockbackDelayC: held knockbacks among the last {@value #LONG_WINDOW}, and the lowest log10 chance so far. */
@@ -392,7 +392,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         return lowestLongLog;
     }
 
-    /** KnockbackDelayD: frozen holds among the last {@value #LONG_WINDOW} knockbacks, and the lowest log10 chance. */
+    /** KnockbackDelayE: frozen holds among the last {@value #LONG_WINDOW} knockbacks, and the lowest log10 chance. */
     public int frozenHeld() {
         return frozenHeld;
     }

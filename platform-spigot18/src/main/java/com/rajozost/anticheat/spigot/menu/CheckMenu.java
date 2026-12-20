@@ -1526,7 +1526,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_C, "Holds back its knockback now and then, far more often than its "
                 + "connection lags (rare long holds).");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_D, "Froze and held back its knockback far more often than its "
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_E, "Froze and held back its knockback far more often than its "
                 + "connection lags (holds hidden behind stopped ticks).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Turned yaw away only for the hit.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Kept yaw turned away until the hit.");
@@ -1660,7 +1660,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
         CHECK_TEXT.put(CheckType.AIM_K, "In fights the aim kept landing on the exact float a GCD fix computes (whole mouse steps added "
                 + "once per tick), not the one a mouse makes frame by frame. Catches auras that round their turns to the mouse step.");
-        CHECK_TEXT.put(CheckType.AIM_L, "In fights 96 turns in a row landed on the float of one frame of whole mouse steps (one turn per tick), "
+        CHECK_TEXT.put(CheckType.AIM_L, "In fights a run of 300 turns (each turn off it takes 100 back) landed on the float of one frame of whole mouse steps (one turn per tick), "
                 + "while the player's calm turns are spread over several frames. Catches smoothing auras that turn by whole mouse steps without a GCD fix.");
         CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
                 + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");

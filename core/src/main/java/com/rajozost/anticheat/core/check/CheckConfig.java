@@ -229,10 +229,10 @@ public final class CheckConfig {
     public static final CheckSettings KNOCKBACK_DELAY_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
-     * KnockbackDelayD: as KnockbackDelayC, for holds with the client's ticks stopped (frozen holds) against the
+     * KnockbackDelayE: as KnockbackDelayC, for holds with the client's ticks stopped (frozen holds) against the
      * connection's own rate of them on its other answer pairs.
      */
-    public static final CheckSettings KNOCKBACK_DELAY_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
+    public static final CheckSettings KNOCKBACK_DELAY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
      * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
@@ -594,8 +594,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DELAY_C:
                 return KNOCKBACK_DELAY_C_SETTINGS;
-            case KNOCKBACK_DELAY_D:
-                return KNOCKBACK_DELAY_D_SETTINGS;
+            case KNOCKBACK_DELAY_E:
+                return KNOCKBACK_DELAY_E_SETTINGS;
             case KNOCKBACK_DISPLACE_A:
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
             case KNOCKBACK_DISPLACE_B:

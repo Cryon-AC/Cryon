@@ -1,4 +1,4 @@
-# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD
+# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayE
 
 Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
@@ -60,7 +60,7 @@ failures, lowest tail 10^-3 or higher. Traces (175, `ScoreboardTest`): Slinky 20
 Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace. Red team: what is left is a second's hold on about 1
 knockback in 125 (`holdMs 1000, chance 0.008`, 7.7 ms per knockback), which two stalls in five minutes explain.
 
-## KnockbackDelayD: holds behind a frozen client (2026-12-20, review)
+## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
 A hold that also stops the client's flying packets (onset above A's limit, tick gap as long) looked like a frame hitch
 and passed A-C, taking `decay` off their buffers: a cheat that freezes its ticks while it holds (or holds through a
@@ -174,7 +174,7 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 - Holds under ~8 ms (KnockbackDelayB), or short holds (under 100 ms) on fewer than 4 of 10 knockbacks (Chance under
   ~40 %). Holds of 100 ms and more on a few knockbacks are KnockbackDelayC's, down to about 1 in 100.
 - A client that holds packets all the time (constant delay looks like ping).
-- A frozen hold on a connection that freezes about as often on its other answer pairs (KnockbackDelayD's baseline).
+- A frozen hold on a connection that freezes about as often on its other answer pairs (KnockbackDelayE's baseline).
 
 ## Still needed
 

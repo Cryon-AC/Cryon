@@ -185,7 +185,7 @@ class KnockbackDelayChecksTest {
             assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_C), "seed " + seed + ": " + failures);
-            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
         }
     }
 
@@ -243,17 +243,17 @@ class KnockbackDelayChecksTest {
         KnockbackDelayChecks checks = w.run(40_000, failures);
         assertEquals(0, checks.failures(), failures.toString());
         assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), failures.toString());
-        assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), failures.toString());
+        assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), failures.toString());
         assertTrue(checks.judged() > 40);
     }
 
     /**
      * Review 2026-12-20: a hold behind stopped ticks was a knockback "not held" and took A's and B's decay off, so a
      * client that also froze its ticks for each hold passed every knockback. Such frozen holds now never pass, and
-     * KnockbackDelayD judges them against the connection's own rate of them on its other answer pairs.
+     * KnockbackDelayE judges them against the connection's own rate of them on its other answer pairs.
      */
     @Test
-    void holdsBehindStoppedTicksFailKnockbackDelayD() {
+    void holdsBehindStoppedTicksFailKnockbackDelayE() {
         for (long delay : new long[]{150, 400}) {
             for (double share : new double[]{1.0D, 0.3D}) {
                 Random rnd = new Random(delay);
@@ -269,7 +269,7 @@ class KnockbackDelayChecksTest {
                 }
                 List<String> failures = new ArrayList<>();
                 KnockbackDelayChecks checks = w.run(60_000, failures);
-                assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0, delay + " ms on " + share + ": "
+                assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_E) > 0, delay + " ms on " + share + ": "
                         + checks.frozenHeld() + " frozen of " + checks.judged() + ", 10^" + checks.lowestFrozenLog());
             }
         }
@@ -297,7 +297,7 @@ class KnockbackDelayChecksTest {
     }
 
     @Test
-    void hitchesAtAnyTimeDoNotFailKnockbackDelayD() {
+    void hitchesAtAnyTimeDoNotFailKnockbackDelayE() {
         for (int seed = 0; seed < 20; seed++) {
             Random rnd = new Random(200 + seed);
             Wire w = new Wire(40, 40);
@@ -312,7 +312,7 @@ class KnockbackDelayChecksTest {
             }
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(300_000, failures);
-            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
             assertTrue(checks.lowestFrozenLog() > -3.0D, "seed " + seed + ": 10^" + checks.lowestFrozenLog());
         }
