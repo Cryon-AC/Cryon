@@ -359,7 +359,8 @@ public interface ConnectionEvents {
     /**
      * A {@code C02} attack on an entity only this client has (an aura bait, the guard clone, the staff test's guard):
      * cancelled and kept from every check, but the client slowed its sprint for it as for any hit
-     * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29).
+     * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29). The packet-order
+     * facts count it too: {@code PlayerContext.clientPackets()}, the swing before it, the slot sync before it.
      */
     default void clientHiddenAttack(long nanos, int entityId) {
     }

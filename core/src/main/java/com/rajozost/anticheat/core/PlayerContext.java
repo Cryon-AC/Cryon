@@ -3,8 +3,10 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.CombatEvidence;
+import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -132,7 +134,7 @@ public final class PlayerContext implements ConnectionEvents {
     private long serverMotionSeq = Long.MIN_VALUE;
     private final LifeState life = new LifeState();
     private long attacksWithoutSwing;
-    /** A C0A arrived and nothing has broken the vanilla C0A, C02 order since (flying, C0B, another C02). */
+    /** A C0A arrived and nothing has broken the vanilla C0A, (C09,) C02 order since (flying, C0B, C07, C08, a C02). */
     private boolean swingArmed;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
@@ -142,7 +144,19 @@ public final class PlayerContext implements ConnectionEvents {
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
     private boolean selfFlagsReported;
+    /**
+     * {@code PlayerControllerMP.isHittingBlock}: set by a START, cleared by ABORT and FINISH. clickBlock leaves it as it
+     * was when it breaks the block at once (creative, or hardness 0: grass, flowers, torches) and sends no ABORT later.
+     */
     private boolean digging;
+    /** A START waits for its {@link #digTarget}; {@link #digging} before it. */
+    private boolean startPending;
+    private boolean diggingBeforeStart;
+    /** {@link #clientPackets} of the last C07 ABORT. */
+    private long abortPacket = -1;
+    /** {@link #clientPackets} of the last C09, and of the last C09 a hidden attack directly followed. */
+    private long slotPacketCount = -1;
+    private long hiddenSyncedSlot = -1;
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
@@ -734,6 +748,13 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientHiddenAttack(long nanos, int entityId) {
+        clientPackets++;
+        // The client swung for it (clickMouse): its C0A is not the swing of a later C02.
+        swingArmed = false;
+        if (clientPackets == slotPacketCount + 1) {
+            // attackEntity's syncCurrentPlayItem sent that C09.
+            hiddenSyncedSlot = slotPacketCount;
+        }
         hiddenAttacksThisTick++;
     }
 
@@ -777,11 +798,24 @@ public final class PlayerContext implements ConnectionEvents {
         // Holding the button on a block swings every tick (sendClickBlockToController), also through the 5-tick
         // blockHitDelay after a break and when instant-breaking a block per tick (a new START each tick).
         ticksSinceDig = 0;
+        // No vanilla C07 comes between clickMouse's C0A and C02.
+        swingArmed = false;
+        startPending = false;
         if (action == DIG_START) {
-            digging = true;
+            // clickBlock sends ABORT for the block it was hitting right before the START and keeps isHittingBlock.
+            diggingBeforeStart = digging || abortPacket == clientPackets - 1;
+            if (gameMode.possibly(GameModeTracker.SURVIVAL) || gameMode.possibly(GameModeTracker.ADVENTURE)) {
+                digging = true;
+                startPending = true;
+            } else {
+                digging = diggingBeforeStart; // creative: START only
+            }
             worldAction(WORLD_DIG);
         } else if (action == DIG_ABORT || action == DIG_FINISH) {
             digging = false;
+            if (action == DIG_ABORT) {
+                abortPacket = clientPackets;
+            }
         } else if (action == DIG_RELEASE_USE_ITEM) {
             flagPacket(FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
@@ -796,6 +830,14 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        if (startPending) {
+            startPending = false;
+            int id = legacyClient() && blockId > 0 && blockId < 4096 ? LegacyBlocks.map(blockId << 4) >>> 4 : blockId;
+            if (BreakSpeed.damage(id, itemId, efficiency) == Double.POSITIVE_INFINITY) {
+                // Hardness 0 breaks at once whatever the tool and effects (getPlayerRelativeBlockHardness is infinite).
+                digging = diggingBeforeStart;
+            }
+        }
         for (DigListener listener : listeners.dig) {
             listener.onDigTarget(this, x, y, z, blockId, itemId, efficiency);
         }
@@ -812,6 +854,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientBlockPlace(long nanos, int face) {
         clientPackets++;
         orderAction(ORDER_PLACE);
+        swingArmed = false; // rightClickMouse runs after the tick's clickMouse calls: never between C0A and C02
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
@@ -1151,6 +1194,9 @@ public final class PlayerContext implements ConnectionEvents {
         // join written mid-session: the controller's slot is unknown until the next C09.
         lastSlotPacket = -1;
         cameraEntityId = -1;
+        // The new controller is not hitting a block (isHittingBlock false); a respawn keeps the controller.
+        digging = false;
+        startPending = false;
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
         // session writes.
@@ -1266,6 +1312,7 @@ public final class PlayerContext implements ConnectionEvents {
         slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
         slotPacket = slot;
         lastSlotPacket = slot;
+        slotPacketCount = clientPackets;
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
         }
@@ -1409,6 +1456,22 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverWindowItems(long nanos, int windowId) {
         itemUseEnd(true);
+    }
+
+    /**
+     * The client is hitting a block ({@code PlayerControllerMP.isHittingBlock}): holding the button on it swings and
+     * syncs the slot every tick without a packet until its ABORT or FINISH.
+     */
+    public boolean digging() {
+        return digging;
+    }
+
+    /**
+     * {@link #clientPackets()} of the last {@code C09} that a hidden attack ({@link #clientHiddenAttack}) directly
+     * followed, i.e. that attack's slot sync; -1 for none.
+     */
+    public long slotSyncedByHiddenAttack() {
+        return hiddenSyncedSlot;
     }
 
     /**

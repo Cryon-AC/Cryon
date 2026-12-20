@@ -8,7 +8,15 @@ A 1.8.9 client sends one `C0A` swing per left click (`clickMouse`), also when it
 
 | Swing | Excluded by |
 |-------|-------------|
-| Holding the button on a block: one swing per tick while breaking, through the 5-tick `blockHitDelay` after a break, and per tick when instant-breaking (a new `C07 START` each tick) | any `C07` in the last 6 client ticks, or a dig still running (START without ABORT/FINISH) |
+| Holding the button on a block: one swing per tick while breaking, through the 5-tick `blockHitDelay` after a break, and per tick when instant-breaking (a new `C07 START` each tick) | any `C07` in the last 6 client ticks, or a dig still running (`PlayerControllerMP.isHittingBlock`: START without ABORT/FINISH) |
+
+A START that breaks at once (hardness 0: grass, flowers, torches; any block in creative) leaves `isHittingBlock` as it
+was, and no ABORT follows. Before 2026-12-20 such a START counted as a running dig until the next slow dig ended, so
+after one blade of grass no click counted for the rest of the session (AutoClicker blind, CombatScoreA accuracy 100 %;
+archive trace `mc-test-prediction-0021`: two more AutoClickerD/I flags on the same 1-tick clicking after the grass).
+A 1.7 client digs the block ViaRewind shows it (slime is glass there). Left open: instamine of a block with hardness
+(Efficiency, Haste) still counts as a running dig until the next ABORT/FINISH, since effects, water and ground can make
+the same dig slow (`DigClickTest`).
 | A successful block placement swings right after its `C08` | the first swing after a `C08` with a block face (not 255) in the same tick |
 
 Clicks are counted per client tick (flying packet), not per arrival time, so ping, packet bursts and freezes never

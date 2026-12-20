@@ -66,6 +66,11 @@ No trace holds a cheat that does either, so the cheat side is unit tests only.
 every tick while eating, a swap after a hit and a `C09` before a drop fail; slot changes while mining and after a break
 are not judged. Wanted: legit traces with fast hotbar scrolling in fights, and NoSlow/AutoBlock "switch" traces.
 
+**2026-12-20:** "mining" is `PlayerContext.digging()` (`isHittingBlock`): an instant break (grass) no longer turns slot
+judging off until the next slow dig ends. A `C09` directly followed by a hit on a bait or the guard clone (hidden from
+the checks) is that hit's sync, not a lone slot change: a legit hit on a clone that peeked out after a hotbar key no
+longer fails.
+
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot
