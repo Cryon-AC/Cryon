@@ -320,7 +320,30 @@ final class Scenario {
                 }
             }
         }).keys(0.5, 0.3, 0.2, 0.05).radius(0.2));
-        s.add(new Scenario("terrain", 0.5, 67, 0.5, terrain()).keys(0.3, 0.1, 0.5, 0.05));
+        s.add(new Scenario("ladder-above-floor", 0.5, 64, 0.5, (b, r) -> {
+            // A 2x1 shaft whose ladder (or vine) starts a block above the floor: the player jumps, ends the jump's
+            // tick in the ladder's cell pushed against a wall and climbs from the next tick (a live PredictionA LowHop
+            // before #91, in a corner beside a ladder).
+            b.put(0, 63, 0, 1, 0);
+            b.put(1, 63, 0, 1, 0);
+            boolean vine = r.nextBoolean();
+            int side = r.nextInt(3);
+            for (int k = 0; k < 12; k++) {
+                for (int x = -1; x <= 2; x++) {
+                    for (int z = -1; z <= 1; z++) {
+                        if (z != 0 || x == -1 || x == 2) {
+                            b.put(x, 64 + k, z, 1, 0);
+                        }
+                    }
+                }
+                if (k >= 1 && k < 10) {
+                    // West wall (facing east), or the north or south wall of the west cell.
+                    int data = side == 0 ? 5 : side == 1 ? 3 : 2;
+                    b.put(0, 64 + k, 0, vine ? 106 : 65, vine ? (side == 0 ? 2 : side == 1 ? 4 : 1) : data);
+                }
+            }
+        }).keys(0.6, 0.2, 0.2, 0.0).radius(0.5));
+        s.add(new Scenario("terrain",0.5, 67, 0.5, terrain()).keys(0.3, 0.1, 0.5, 0.05));
         s.add(new Scenario("terrain-sneak", 0.5, 67, 0.5, terrain()).keys(0.2, 0.7, 0.3, 0.05));
         s.add(new Scenario("pillars-sneak", 0.5, 67, 0.5, both(floor(1, 0, 60, 12), (b, r) -> {
             b.put(0, 64, 0, 1, 0);

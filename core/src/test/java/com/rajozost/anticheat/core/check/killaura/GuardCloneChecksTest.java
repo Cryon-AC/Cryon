@@ -44,11 +44,18 @@ class GuardCloneChecksTest {
         public void teleport(int entityId, int fx, int fy, int fz, float yaw, float pitch, boolean onGround) {
             moves.add(new int[]{1, fx, fy, fz});
         }
+
+        @Override
+        public void hitJudged(int verdict, long nanos) {
+            verdicts.add(verdict);
+        }
     };
     private long now;
     private short nextTransaction = -1;
     private double x = 0.5;
     private double z = 0.5;
+    private float yaw = -90F;
+    private final List<Integer> verdicts = new ArrayList<>();
 
     GuardCloneChecksTest() {
         ctx.addTickListener(checks);
@@ -69,7 +76,20 @@ class GuardCloneChecksTest {
     }
 
     private void tick() {
-        ctx.clientFlying(now += 50 * MS, true, x, 64, z, true, -90F, 0F, true);
+        ctx.clientFlying(now += 50 * MS, true, x, 64, z, true, yaw, 0F, true);
+    }
+
+    /** Turns to look at (x, z) at pitch 0 and holds it for two ticks. */
+    private void lookAt(double tx, double tz) {
+        yaw = (float) -Math.toDegrees(Math.atan2(tx - x, tz - z));
+        tick();
+        tick();
+    }
+
+    /** Spawns the clone at a fixed position (1/32 blocks) and lets the client show it there. */
+    private void spawnAt(int fx, int fz) {
+        checks.spawned(ctx, CLONE, GUARD, GuardCloneChecks.Mode.BEHIND_GUARD, 0.5D, fx, 64 * 32, fz, yaw, 0F, writer);
+        roundTrip();
     }
 
     private void settle() {
@@ -115,26 +135,81 @@ class GuardCloneChecksTest {
     }
 
     @Test
-    void cloneWithAnOpenLineIsNotJudgedAsHidden() {
-        // Beside the guard instead of behind it: a vanilla client can have it under the crosshair.
-        checks.spawned(ctx, CLONE, GUARD, GuardCloneChecks.Mode.BEHIND_GUARD, 0.5D, 112, 64 * 32, 64, -90F, 0F,
-                new GuardCloneChecks.Writer() {
-                    @Override
-                    public void move(int id, int dx, int dy, int dz, float yaw, float pitch, boolean g) {
-                    }
-
-                    @Override
-                    public void teleport(int id, int fx, int fy, int fz, float yaw, float pitch, boolean g) {
-                    }
-                });
-        roundTrip();
-        // Judged before the clone's next move reaches the client: it still stands where it was spawned.
+    void hitOnAPeekingCloneUnderTheCrosshairPasses() {
+        // Beside the guard instead of behind it, and the look is on it: a vanilla client's mouse-over holds the clone.
+        lookAt(3.5, 2.0);
+        spawnAt(112, 64);
         hit();
+        assertFalse(lastDropped, "a hit a vanilla client could make goes to the guard");
+        assertEquals(0, checks.judged(), "judged at the flying packet that ends the hit's tick");
+        tick();
         assertEquals(1, checks.judged());
         assertEquals(1, checks.openHits());
-        assertFalse(lastDropped, "a hit a vanilla client could make goes to the guard");
         assertEquals(0, checks.failures());
+        assertEquals(java.util.Collections.singletonList(GuardCloneChecks.OPEN), verdicts);
         assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void hitAimedThroughTheGuardAtAPeekingCloneFails() {
+        // The attacker steps closer; the clone peeks out beside the guard (its +z side is visible), but the look runs
+        // through the guard to the clone's middle: a vanilla client would have hit the guard.
+        x = 1.0;
+        lookAt(4.0, 0.84);
+        spawnAt(128, 27);
+        hit();
+        assertFalse(lastDropped, "not hidden on every line of sight: the hit goes to the guard");
+        assertEquals(0, checks.failures());
+        tick();
+        assertEquals(1, checks.aimedThrough());
+        assertEquals(1, checks.failures());
+        assertEquals(java.util.Collections.singletonList(GuardCloneChecks.AIMED), verdicts);
+        assertTrue(raised.get(0).detail.contains("aimed through the guard"), raised.get(0).detail);
+        hit();
+        tick();
+        assertEquals(2, checks.failures());
+        assertTrue(raised.get(1).confirmed);
+    }
+
+    @Test
+    void hitOnACloneNoLookRayReachesFails() {
+        // Beside the guard, but the look goes straight ahead past it: the mouse-over never holds the clone.
+        spawnAt(112, 64);
+        hit();
+        tick();
+        assertEquals(1, checks.missedHits());
+        assertEquals(1, checks.failures());
+        assertEquals(java.util.Collections.singletonList(GuardCloneChecks.MISSED), verdicts);
+        assertTrue(raised.get(0).detail.contains("no look ray"), raised.get(0).detail);
+    }
+
+    @Test
+    void hitBeforeATeleportAnswerIsNotJudgedAlongTheLook() {
+        lookAt(3.5, 2.0);
+        spawnAt(112, 64);
+        ctx.serverPlayerPosLook(now += MS, x, 64, z, yaw, 0F, 0);
+        hit();
+        ctx.clientFlying(now += MS, true, x, 64, z, true, yaw, 0F, false);
+        tick();
+        assertEquals(0, checks.judged());
+        assertEquals(java.util.Collections.singletonList(GuardCloneChecks.UNJUDGED), verdicts);
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void cloneMovesWithTheGuardInTheSameFlush() {
+        spawnBehind();
+        moves.clear();
+        // The guard steps half a block sideways; the platform writes the guard's move, then calls guardMoved.
+        ctx.serverEntityRelativeMove(now += MS, GUARD, 0, 0, 16, true);
+        checks.guardMoved(ctx);
+        assertEquals(1, moves.size(), "the clone's move follows the guard's at once, not at the next client tick");
+        double[] at = new double[3];
+        assertTrue(checks.place(ctx, GuardCloneChecks.Mode.BEHIND_GUARD, 0.5D, GUARD, at));
+        assertEquals(GuardCloneChecks.fixed(at[0]), 128 + moves.get(0)[1]);
+        assertEquals(GuardCloneChecks.fixed(at[2]), 16 + moves.get(0)[3]);
+        tick();
+        assertEquals(1, moves.size(), "nothing left to move at the tick");
     }
 
     @Test

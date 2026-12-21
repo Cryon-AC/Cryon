@@ -22,12 +22,14 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.fail;
@@ -58,11 +60,14 @@ class VanillaClientTest {
     static final long SPEED_LEAST = 0x935B2F7F68070635L;
     static final long SLOW_MOST = 0x7107DE5E7CE84030L;
     static final long SLOW_LEAST = 0x940E514C1F160890L;
+    static final long SPRINT_MOST = VanillaPlayer.SPRINT_ID.getMostSignificantBits();
+    static final long SPRINT_LEAST = VanillaPlayer.SPRINT_ID.getLeastSignificantBits();
     static final int ABILITY_FLYING = 2;
     static final int ABILITY_ALLOW = 4;
 
     private static final List<Result> RESULTS = Collections.synchronizedList(new ArrayList<>());
     private static final List<Result> BOOSTED = Collections.synchronizedList(new ArrayList<>());
+    private static final List<Result> ECHOES = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeAll
     static void bootstrap() {
@@ -112,12 +117,85 @@ class VanillaClientTest {
         long failures;
         long toggles;
         long landings;
+        /** Ticks the client moved with the sprint modifier and its sprint flag off (a server echo cleared it). */
+        long kept;
         double maxOffset;
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
 
         Result(String name) {
             this.name = name;
+        }
+    }
+
+    /**
+     * PredictionA (and its relatives) and the Timer checks on one connection, joined as the server joins a player: the
+     * join's packets, attributes and teleport, one transaction, answered with the teleport's C06 half a tick later.
+     */
+    static final class Judge {
+        final int[] tick = new int[1];
+        final StringBuilder recent = new StringBuilder();
+        final PredictionChecks prediction;
+        final PlayerContext ctx;
+
+        Judge(Scenario s, int seed, Result result, VanillaPlayer v, World world, long nanos) {
+            CheckConfig cfg = CheckConfig.defaults();
+            ViolationSink sink = viol -> {
+                result.flags.merge(viol.check, 1, Integer::sum);
+                if (result.details.size() < 6) {
+                    result.details.add("seed " + seed + " tick " + tick[0] + " " + viol.check + " " + viol.detail
+                            + (DEBUG ? "\n" + recent : ""));
+                }
+            };
+            prediction = new PredictionChecks(() -> cfg, sink);
+            ctx = new PlayerContext(new UUID(1L, seed), "oracle");
+            ctx.addTickListener(new TimerChecks(() -> cfg, sink));
+            ctx.addTickListener(prediction);
+            ctx.addMotionListener(prediction);
+            ctx.addItemUseListener(prediction);
+            ctx.addFlagListener(prediction);
+            ctx.addHealthListener(prediction);
+            ctx.addTickListener((p, n) -> prediction.drain(world));
+
+            ctx.serverJoinGame(nanos, SELF);
+            ctx.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
+            ctx.serverHealth(nanos, 20.0F, 20);
+            ctx.serverAbilities(nanos, s.flying ? ABILITY_ALLOW | ABILITY_FLYING : 0, 0.05F, 0.1F);
+            int n = (s.speed >= 0 ? 1 : 0) + (s.slowness >= 0 ? 1 : 0);
+            long[] most = new long[n];
+            long[] least = new long[n];
+            double[] amounts = new double[n];
+            int[] ops = new int[n];
+            int k = 0;
+            if (s.speed >= 0) {
+                most[k] = SPEED_MOST;
+                least[k] = SPEED_LEAST;
+                amounts[k] = 0.20000000298023224D * (s.speed + 1);
+                ops[k++] = 2;
+            }
+            if (s.slowness >= 0) {
+                most[k] = SLOW_MOST;
+                least[k] = SLOW_LEAST;
+                amounts[k] = -0.15000000596046448D * (s.slowness + 1);
+                ops[k] = 2;
+            }
+            ctx.serverMovementSpeed(nanos, 0.10000000149011612D, most, least, amounts, ops);
+            if (s.jumpBoost >= 0) {
+                ctx.serverEntityEffect(nanos, SELF, 8, s.jumpBoost);
+            }
+            // The join's teleport, answered at once (NetHandlerPlayClient.handlePlayerPosLook: C06, on-ground false).
+            ctx.serverPlayerPosLook(nanos, v.locX, v.locY, v.locZ, 0.0F, 0.0F, 0);
+            ctx.serverTransaction(nanos, 0, (short) -1, false);
+            nanos += TICK / 2;
+            ctx.clientTransaction(nanos, 0, (short) -1, true);
+            ctx.clientFlying(nanos, true, v.locX, v.locY, v.locZ, true, 0.0F, 0.0F, false);
+        }
+
+        void count(Result result) {
+            result.judged += prediction.judged();
+            result.strict += prediction.strict();
+            result.failures += prediction.failures();
+            result.maxOffset = Math.max(result.maxOffset, prediction.maxPassed());
         }
     }
 
@@ -169,6 +247,236 @@ class VanillaClientTest {
                 }));
     }
 
+    /**
+     * The client behind a server that answers as 1.8.8 does, 1-2 ticks away each way: a transaction every tick (the
+     * anti-cheat's), the own flag byte ({@code S1C}) whenever it changed and the movement speed ({@code S20}) whenever
+     * the server's sprint changed ({@code EntityTrackerEntry}: metadata, then attributes), each processed by the client
+     * before its next tick. The client taps a bow (C08, C07 on release) and holds the sprint key, back 0-2 ticks after a
+     * release: a release echoed after the client's new START (sprint bit off, no S20 since the server's sprint did not
+     * change) clears the client's sprint flag without setSprinting, so it keeps the sprint modifier, and a tap in that
+     * tick sends a stop and moves at sprint speed. Nothing may flag, and the client must have moved that way.
+     */
+    @TestFactory
+    Stream<DynamicTest> serverEchoesFlagNothing() {
+        return Stream.of("stone", "ice", "terrain")
+                .filter(n -> ONLY.isEmpty() || n.equals(ONLY))
+                .map(n -> DynamicTest.dynamicTest(n, () -> {
+                    Result r = new Result(n + " (server echoes, bow taps)");
+                    for (int seed = 0; seed < SEEDS; seed++) {
+                        runWithServer(scenario(n), seed, r);
+                    }
+                    ECHOES.add(r);
+                    if (!r.flags.isEmpty() || r.failures > 0) {
+                        fail(n + " flagged " + r.flags + " (PredictionA failures " + r.failures + " of "
+                                + r.judged + " judged): " + r.details);
+                    }
+                    if (r.kept == 0) {
+                        fail(n + ": no echo left the client the sprint modifier with its sprint flag off");
+                    }
+                    if (r.judged * 2 < r.ticks) {
+                        fail(n + ": only " + r.judged + " of " + r.ticks + " ticks judged");
+                    }
+                }));
+    }
+
+    static Scenario scenario(String name) {
+        return Scenario.all().stream().filter(x -> x.name.equals(name)).findFirst()
+                .orElseThrow(IllegalStateException::new);
+    }
+
+    /** Client-bound packets of {@link #runWithServer}: {@code {kind, value}}. */
+    private static final int S32 = 0;
+    private static final int S1C = 1;
+    private static final int S20 = 2;
+    private static final int BOW = 261;
+
+    /** The server's player in {@link #runWithServer}: its flags and what it last sent. */
+    static final class Server {
+        boolean sprint;
+        boolean sneak;
+        boolean using;
+        int echoed;
+        boolean speedSprint;
+        short nextId = -2;
+
+        int flags() {
+            return (sneak ? 2 : 0) | (sprint ? 8 : 0) | (using ? 16 : 0);
+        }
+    }
+
+    static void runWithServer(Scenario s, int seed, Result result) {
+        Random r = new Random(s.name.hashCode() * 31L + seed + 7919L);
+        VanillaWorld vw = new VanillaWorld();
+        PhysicsOracleTest.States states = new PhysicsOracleTest.States();
+        VanillaPlayer v = PhysicsOracleTest.setUp(s, r, vw, states);
+        Scenario.Keys keys = s.new Keys(r);
+        World world = new World(states, s.depthStrider);
+        int up = 1 + r.nextInt(2);
+        int down = 1 + r.nextInt(2);
+
+        long start = 1_000_000_000L;
+        Judge judge = new Judge(s, seed, result, v, world, start);
+        PlayerContext ctx = judge.ctx;
+        start += TICK / 2;
+        Server srv = new Server();
+        Map<Integer, List<int[]>> toClient = new HashMap<>();
+        Map<Integer, List<LongConsumer>> toServer = new HashMap<>();
+
+        double lastX = 0.0D;
+        double lastY = 0.0D;
+        double lastZ = 0.0D;
+        float lastYaw = 0.0F;
+        float lastPitch = 0.0F;
+        int positionTicks = 0;
+        boolean sentSprint = false;
+        boolean sentSneak = false;
+        boolean drawing = false;
+        int bowLeft = 1 + r.nextInt(6);
+        int sprintUp = 0;
+        int clientTicks = TICKS + FLUSH;
+        for (int i = 0; i < clientTicks + up; i++) {
+            if (i < clientTicks) {
+                final int t = i;
+                List<LongConsumer> out = new ArrayList<>();
+                // Minecraft.runGameLoop: the packets that came, before the tick.
+                StringBuilder got = new StringBuilder();
+                for (int[] p : toClient.getOrDefault(t, Collections.emptyList())) {
+                    if (p[0] == S32) {
+                        short id = (short) p[1];
+                        out.add(n -> ctx.clientTransaction(n, 0, id, true));
+                    } else if (p[0] == S1C) {
+                        v.serverFlags(p[1]);
+                        got.append(" S1C ").append(p[1]);
+                    } else {
+                        v.serverMovementSpeed(p[1] != 0);
+                        got.append(" S20 ").append(p[1] != 0 ? "sprint" : "walk");
+                    }
+                }
+                Scenario.Input in = keys.next(v.locX, v.locZ);
+                // Minecraft.runTick: the use key before the player's tick (rightClickMouse, onStoppedUsingItem).
+                if (--bowLeft <= 0) {
+                    drawing = !drawing;
+                    bowLeft = drawing ? 1 + r.nextInt(5) : 1 + r.nextInt(6);
+                    if (drawing) {
+                        out.add(n -> {
+                            ctx.traceUsedItem(n, BOW, 0);
+                            ctx.traceItemUse(n, ConnectionEvents.USE_BOW);
+                            ctx.clientBlockPlace(n, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                            srv.using = true;
+                        });
+                    } else {
+                        out.add(n -> {
+                            ctx.clientDigging(n, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+                            srv.using = false;
+                        });
+                        sprintUp = r.nextInt(3);
+                    }
+                }
+                v.yaw = in.yaw;
+                v.forwardKey = in.forward;
+                v.strafeKey = in.strafe;
+                v.jumpKey = in.jump;
+                v.sneakKey = in.sneak;
+                v.usingItem = drawing;
+                v.sprintKey = sprintUp == 0;
+                if (sprintUp > 0) {
+                    sprintUp--;
+                }
+                v.tick();
+                boolean sprint = v.isSprinting();
+                if (sprint != sentSprint) {
+                    int action = sprint ? ConnectionEvents.ACTION_START_SPRINTING
+                            : ConnectionEvents.ACTION_STOP_SPRINTING;
+                    out.add(n -> {
+                        ctx.clientEntityAction(n, action);
+                        srv.sprint = sprint;
+                    });
+                    sentSprint = sprint;
+                }
+                boolean sneak = v.isSneaking();
+                if (sneak != sentSneak) {
+                    int action = sneak ? ConnectionEvents.ACTION_START_SNEAKING
+                            : ConnectionEvents.ACTION_STOP_SNEAKING;
+                    out.add(n -> {
+                        ctx.clientEntityAction(n, action);
+                        srv.sneak = sneak;
+                    });
+                    sentSneak = sneak;
+                }
+                boolean kept = !sprint && v.sprintModifier();
+                if (kept && t < TICKS) {
+                    result.kept++;
+                }
+                double x = v.locX;
+                double y = v.getBoundingBox().b;
+                double z = v.locZ;
+                float yaw = v.yaw;
+                float pitch = v.pitch;
+                boolean ground = v.onGround;
+                double dx = x - lastX;
+                double dy = y - lastY;
+                double dz = z - lastZ;
+                boolean moved = dx * dx + dy * dy + dz * dz > 9.0E-4D || positionTicks >= 20;
+                boolean rotated = yaw != lastYaw || pitch != lastPitch;
+                if (DEBUG) {
+                    StringBuilder recent = judge.recent;
+                    if (recent.length() > 4000) {
+                        recent.delete(0, recent.indexOf("\n", 2000) + 1);
+                    }
+                    recent.append(String.format(Locale.ROOT, "  t%d%s | %s%s | sprint %b modifier %b | %s%s%n", t,
+                            got, in, drawing ? " bow" : "", sprint, v.sprintModifier(), PhysicsOracleTest.state(v),
+                            moved ? " SENT" : ""));
+                }
+                out.add(n -> {
+                    judge.tick[0] = t;
+                    ctx.clientFlying(n, moved, x, y, z, rotated, yaw, pitch, ground);
+                });
+                positionTicks++;
+                if (moved) {
+                    lastX = x;
+                    lastY = y;
+                    lastZ = z;
+                    positionTicks = 0;
+                }
+                if (rotated) {
+                    lastYaw = yaw;
+                    lastPitch = pitch;
+                }
+                toServer.put(t + up, out);
+                if (t < TICKS) {
+                    result.ticks++;
+                }
+            }
+            // The server's tick: what came (netty), its transaction, then the tracker's echo and attributes.
+            long n = start + (i + 1) * TICK;
+            for (LongConsumer c : toServer.getOrDefault(i, Collections.emptyList())) {
+                c.accept(n);
+                n += 1_000L;
+            }
+            toServer.remove(i);
+            n = start + (i + 1) * TICK + TICK / 2;
+            List<int[]> back = toClient.computeIfAbsent(i + down, k -> new ArrayList<>());
+            short id = srv.nextId--;
+            ctx.serverTransaction(n, 0, id, false);
+            back.add(new int[] {S32, id});
+            int flags = srv.flags();
+            if (flags != srv.echoed) {
+                srv.echoed = flags;
+                ctx.serverSelfFlags(n, flags);
+                back.add(new int[] {S1C, flags});
+            }
+            if (srv.sprint != srv.speedSprint) {
+                srv.speedSprint = srv.sprint;
+                ctx.serverMovementSpeed(n, 0.10000000149011612D, srv.sprint ? new long[] {SPRINT_MOST} : new long[0],
+                        srv.sprint ? new long[] {SPRINT_LEAST} : new long[0],
+                        srv.sprint ? new double[] {0.30000001192092896D} : new double[0],
+                        srv.sprint ? new int[] {2} : new int[0]);
+                back.add(new int[] {S20, srv.sprint ? 1 : 0});
+            }
+        }
+        judge.count(result);
+    }
+
     static void run(Scenario s, int seed, Result result, double boost) {
         Random r = new Random(s.name.hashCode() * 31L + seed);
         VanillaWorld vw = new VanillaWorld();
@@ -178,59 +486,12 @@ class VanillaClientTest {
         Scenario.Keys keys = s.new Keys(r);
         World world = new World(states, s.depthStrider);
 
-        CheckConfig cfg = CheckConfig.defaults();
-        int[] tick = new int[1];
-        StringBuilder recent = new StringBuilder();
-        ViolationSink sink = viol -> {
-            result.flags.merge(viol.check, 1, Integer::sum);
-            if (result.details.size() < 6) {
-                result.details.add("seed " + seed + " tick " + tick[0] + " " + viol.check + " " + viol.detail
-                        + (DEBUG ? "\n" + recent : ""));
-            }
-        };
-        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
-        PlayerContext ctx = new PlayerContext(new UUID(1L, seed), "oracle");
-        ctx.addTickListener(new TimerChecks(() -> cfg, sink));
-        ctx.addTickListener(prediction);
-        ctx.addMotionListener(prediction);
-        ctx.addItemUseListener(prediction);
-        ctx.addFlagListener(prediction);
-        ctx.addHealthListener(prediction);
-        ctx.addTickListener((p, nanos) -> prediction.drain(world));
-
         long nanos = 1_000_000_000L;
-        ctx.serverJoinGame(nanos, SELF);
-        ctx.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
-        ctx.serverHealth(nanos, 20.0F, 20);
-        ctx.serverAbilities(nanos, s.flying ? ABILITY_ALLOW | ABILITY_FLYING : 0, 0.05F, 0.1F);
-        int n = (s.speed >= 0 ? 1 : 0) + (s.slowness >= 0 ? 1 : 0);
-        long[] most = new long[n];
-        long[] least = new long[n];
-        double[] amounts = new double[n];
-        int[] ops = new int[n];
-        int k = 0;
-        if (s.speed >= 0) {
-            most[k] = SPEED_MOST;
-            least[k] = SPEED_LEAST;
-            amounts[k] = 0.20000000298023224D * (s.speed + 1);
-            ops[k++] = 2;
-        }
-        if (s.slowness >= 0) {
-            most[k] = SLOW_MOST;
-            least[k] = SLOW_LEAST;
-            amounts[k] = -0.15000000596046448D * (s.slowness + 1);
-            ops[k] = 2;
-        }
-        ctx.serverMovementSpeed(nanos, 0.10000000149011612D, most, least, amounts, ops);
-        if (s.jumpBoost >= 0) {
-            ctx.serverEntityEffect(nanos, SELF, 8, s.jumpBoost);
-        }
-        // The join's teleport, answered at once (NetHandlerPlayClient.handlePlayerPosLook: C06, on-ground false).
-        ctx.serverPlayerPosLook(nanos, v.locX, v.locY, v.locZ, 0.0F, 0.0F, 0);
-        ctx.serverTransaction(nanos, 0, (short) -1, false);
+        Judge judge = new Judge(s, seed, result, v, world, nanos);
+        PlayerContext ctx = judge.ctx;
+        int[] tick = judge.tick;
+        StringBuilder recent = judge.recent;
         nanos += TICK / 2;
-        ctx.clientTransaction(nanos, 0, (short) -1, true);
-        ctx.clientFlying(nanos, true, v.locX, v.locY, v.locZ, true, 0.0F, 0.0F, false);
 
         // EntityPlayerSP's last reported state (fields default to 0).
         double lastX = 0.0D;
@@ -317,10 +578,7 @@ class VanillaClientTest {
                 result.ticks++;
             }
         }
-        result.judged += prediction.judged();
-        result.strict += prediction.strict();
-        result.failures += prediction.failures();
-        result.maxOffset = Math.max(result.maxOffset, prediction.maxPassed());
+        judge.count(result);
     }
 
     @AfterAll
@@ -357,7 +615,19 @@ class VanillaClientTest {
                         r.flags));
             }
         }
-        for (Result r : byName.values()) {
+        if (!ECHOES.isEmpty()) {
+            md.append(String.format(Locale.ROOT, "%nBehind a server with 1-2 ticks each way, its transactions, flag "
+                    + "echoes and attributes; bow taps (%d seeds):%n%n", SEEDS))
+                    .append("| Scenario | Ticks | Judged | Strict | Moved with the sprint modifier, flag off "
+                            + "| PredictionA failures | Flags |\n|---|---:|---:|---:|---:|---:|---|\n");
+            for (Result r : ECHOES) {
+                md.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %s |%n", r.name, r.ticks,
+                        r.judged, r.strict, r.kept, r.failures, r.flags.isEmpty() ? "none" : r.flags));
+            }
+        }
+        List<Result> detailed = new ArrayList<>(byName.values());
+        detailed.addAll(ECHOES);
+        for (Result r : detailed) {
             if (!r.details.isEmpty()) {
                 md.append("\n## ").append(r.name).append("\n\n");
                 for (String d : r.details) {

@@ -152,6 +152,23 @@ class AimAssistTest {
         assertEquals(0, checks.failures(CheckType.AIM_G), raised.toString());
     }
 
+    @Test
+    void zoomGlidesInFightsAreNotJudgedAimG() {
+        // Live 2026-12-20 (two legit players): a few glides of a zoom or cinematic camera between the fight's mouse
+        // turns made the fight's step fall to the calm one / 9 and / 12, which failed AimG.
+        Random random = new Random(5);
+        mouse(random, step(0.5D), 120, false);
+        for (int round = 0; round < 25; round++) {
+            mouse(random, step(0.5D), 6, true);
+            for (int i = 0; i < 2; i++) {
+                pitch += (float) (0.004D + 0.03D * random.nextDouble()) * (random.nextBoolean() ? 1 : -1);
+                tick();
+            }
+        }
+        mouse(random, step(0.5D), 30, false);
+        assertEquals(0, checks.failures(CheckType.AIM_G), raised.toString());
+    }
+
     /**
      * Simulated smoothing aim against a target that moves sideways (the player strafes at 0.15 block a tick, 2 blocks
      * from it): each tick turns {@code share} of the angle left plus up to {@code noise} mouse steps of noise, rounded

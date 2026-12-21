@@ -315,7 +315,7 @@ gradually.
   keys out of their sector.
 - A player who changes keys with a still yaw stands exactly on the edge and therefore does not fit. Neither does a
   strafe change (A↔D), and the same goes for keys held while the yaw turns more than 45°.
-- 9 fitting out of the last 16 key changes give a failure (12 until 2026-12-04). Each failure adds 1, and each change that does not
+- 11 fitting out of the last 16 key changes give a failure (12 until 2026-12-04, 9 until 2026-12-20). Each failure adds 1, and each change that does not
   fit subtracts 0.1. It is confirmed at 2.5, i.e. after three failures. Alerts only (ban-vl 0).
 
 **Measured:**
@@ -324,6 +324,10 @@ gradually.
 - Legit client in the simulator (40 seeds, yaw random walk 15°/tick, random keys): at most 5 of 16 and 0 failures.
 - Traces: only ticks with blocks give certain keys, so the numbers are small. 56 legit traces gave 55 key changes, of which 5
   fit, and at most 2 of 16. All 255 traces give 0 failures, and no trace is above 6 of 16.
+
+- Live test 2026-12-20: a legit player strafing in a fight reached 9 of 16 (the replay of the 30 s trace, which
+  starts later than the live session, shows 7 of 20 changes fitting). NEED raised to 11; the simulator's MoveFix aura
+  still gives 199 failures over 10 seeds (up to 14 of 16).
 
 **Known limitations and false positive risks:**
 - No MoveFix trace yet. Wanted: Vape/LiquidBounce/Raven KillAura with "Movement fix"/"Move fix" enabled and
@@ -534,7 +538,12 @@ contains a same-sized box at the scaled centre, so every line from the eye to th
 first. With the eye within the guard's height the clone keeps the guard's feet height (still contained); otherwise it
 sits on the scaled centre line. The clone moves on every client tick of the attacker (relative moves with the guard's
 look and ground flag; a teleport past 4 blocks), from what this client was told about the guard and the attacker's own
-reported position. A vanilla client's `getMouseOver` always picks the guard; an aura that picks from the entity list
+reported position, and with every move of the guard written to this client, in the same flush (`guardMoved`, since
+2026-12-20). The client then starts interpolating both in the same tick, and the 3-tick interpolation keeps a point
+`depth` behind the guard on the line from the eye where it is. Before, the clone moved only at the attacker's next tick:
+it trailed a strafing guard by up to a tick and peeked out beside it, where a vanilla client could hit it. The
+attacker's own moves still reach the clone a round trip and two interpolation ticks late, so a fast strafing attacker
+can still see it peek out (the rule below never fails such a hit). A vanilla client's `getMouseOver` always picks the guard; an aura that picks from the entity list
 (lowest health, inside its FOV, not a friend) picks the clone. Hits on it never reach the server: the guard takes no
 damage from them, so the aura also stops killing guards while the clone stands. A hit on the clone that is not proven
 hidden (it peeked out from behind the guard: interpolation, a fast strafe, a steep angle) is one a vanilla client can
@@ -562,16 +571,35 @@ with the guard's death or removal, a respawn, `keep-seconds` (6) after the attac
 than `max-distance` (8) between them.
 
 **The rule** (`GuardCloneChecks`). The clone's moves go through a `TrackedPlayer`, as every real player's, so a hit on
-it is judged against every position the client may have shown it at (interpolation, ping). A hit fails (+2) when the
-guard took every line of sight first: the guard's cover (the part of its box, grown by the collision border, that every
-candidate position shares, less `NUMERIC_SLACK`) must meet the segment between every corner of the attacker's eye box
-and every corner of every candidate box of the clone. That is exact for convex sets: for a fixed target point the eyes
-whose segment to it passes through the cover form a convex set (`t + k (c - t)`, `k >= 1`), and for a fixed eye its
-shadow of the cover is convex too, so the corners decide for all points. WallB's axis-plane proof is tried as well
-(another player may cover the clone), but alone it cannot prove a clone seen at an angle, whose box overlaps the
-guard's. Not judged: eye possibly inside the guard, the guard not certainly on the client or unreliable (dying,
-spectator), riding. A hit with an open line passes (removes `decay`), as does every clone never hit. Threshold 2.5:
-the second proven hit is confirmed. Alerts only, ban-vl 0.
+it is judged against every position the client may have shown it at (interpolation, ping), with the combat engine's
+geometry. A hit fails (+2) when no vanilla client can make it:
+
+- **hidden** (judged when the hit arrives, the hit is dropped): the guard took every line of sight first, whatever the
+  look. The guard's cover (the part of its box, grown by the collision border, that every candidate position shares,
+  less `NUMERIC_SLACK`) must meet the segment between every corner of the attacker's eye box and every corner of every
+  candidate box of the clone. That is exact for convex sets: for a fixed target point the eyes whose segment to it
+  passes through the cover form a convex set (`t + k (c - t)`, `k >= 1`), and for a fixed eye its shadow of the cover
+  is convex too, so the corners decide for all points. WallB's axis-plane proof is tried as well (another player may
+  cover the clone), but alone it cannot prove a clone seen at an angle, whose box overlaps the guard's.
+- **aimed through** (judged at the flying packet that ends the hit's tick, which brings its look): every ray along
+  every look the tick's mouse-over may have used (yaw of the previous, the hit's own and the last tick-ending packet,
+  each with the three pitches, every trig implementation; the eye box grown for their rounding) that reaches a
+  candidate of the clone within reach crosses the guard's near face (inside it) at least 0.001 before the clone:
+  WallE's proof (`AttackLooks`, `PlayerCovers.hiddenAlong`). The vanilla mouse-over picks the nearest entity along the
+  look, so it held the guard.
+- **no look ray** (same moment): no such ray reaches any candidate of the clone within reach (3.0, 6.0 in creative):
+  the mouse-over never held it. The no-rotation aura and the aura beyond 3 blocks.
+
+Otherwise the hit is **open** (some look ray may reach the clone first: it peeked out from behind the guard): a hit a
+vanilla client can make. It passes (removes `decay`) and goes to the guard. Not judged: eye possibly inside the guard,
+the guard not certainly on the client or unreliable (dying, spectator), riding, spectator mode, a teleport pending or
+answered between the hit and its flying packet, the camera elsewhere, 1.7 clients along the look (they pick before
+they handle a teleport). A clone never hit passes too. Threshold 2.5: the second proven hit is confirmed. Alerts only,
+ban-vl 0.
+
+Before 2026-12-20 only "hidden" existed. In the client simulation below it almost never holds while the guard moves
+(the cover is what every candidate position of the guard shares, the target every candidate of the clone): 3 of
+about 10,000 aura hits. Aimed through and no look ray catch the rest, hit by hit.
 
 **Cross-check with WallB.** Each failure says whether WallB also failed within 1 s (two independent proofs), or not
 ("Wall gap": an aura WallB has not caught on real targets). `/ac info` counts both, and clones never hit while WallB
@@ -590,7 +618,10 @@ whose attacker hit its guard longest ago (over 1 s) gives way to the new attacke
 
 **Cost.** Main thread: one pass over at most `max-clones` clones every 5 ticks, a few reflective calls when a clone is
 made. Network thread: one move packet per clone and client tick (no allocation in the check itself), one mirrored
-packet per server packet about the guard, 64 segment tests per candidate box when the clone is hit.
+packet per server packet about the guard, 0.18 us and no allocation per move of the guard (`guardMoved`), 64 segment
+tests per candidate box when the clone is hit. A hit on the clone costs about 2.7 us when hidden and 6 us when judged
+along the look (JDK 17, one core; it allocates the candidate boxes, the proof parts and the failure message, 2-5.6 KB).
+Only an attacker of a guard who hits the clone pays it.
 
 **Limits.** An aura that prefers distance or angle picks the guard (0.5 closer, same direction): no detection, no
 failure. One whose range ends between the guard and the clone also hits the guard. An aura that ray traces hits the
@@ -598,30 +629,47 @@ guard. With Anti-ESP `names` on, the clone carries the guard's real name while p
 name, so an aura that compares names can tell the clone from the guard. A tab plugin that sets prefixes with its own packets (not Bukkit teams) loses the
 borrowed guard's prefix for the attacker while the clone stands.
 
-**Known false positives:** none possible from the rule: a proven hit needs the clone behind the guard on every line
-from every possible eye point, for every position the client may have shown both at, and a vanilla client then picks
-the guard (strictly nearer). Rendering does not matter (the click follows the ray, not the picture).
+**Known false positives:** none possible from the rule: a vanilla client attacks what its mouse-over holds, the nearest
+entity along the look within 3.0. A failure needs, for every eye point, every position the client may have shown the
+guard and the clone at, and every look the mouse-over may have used, that the ray reaches the guard first or never
+reaches the clone within reach. Rendering does not matter (the click follows the ray, not the picture). Legit hits on a
+clone that peeks out are open: they pass and go to the guard.
 
 **Staff test of KillAuraL (alone).** `/ac probe <player> lasthit [seconds]` (default 20, at most 120) shows only
 the player a fake guard 2.8 blocks ahead (tab line, realistic name, the player's skin, iron armour and sword, 20 health,
 walks 1.5 blocks back and forth) and the KillAuraL clone behind it, built exactly as for a real guard (fake identity, 19
 health, hidden name tag). Hits on them never reach the server. Afterwards five short lines: hits on the dummy, hits on the clone
-and how many were proven through the dummy, the clone's ping/skin/name tag and at the bottom a conclusion (WORKS, PARTIAL,
-NOT CAUGHT or NO HITS with a one-line reason). Also works with KillAuraL disabled and gives no violations.
+and how many were proven (hidden, aimed through the dummy, no look ray on the clone) or open (a legit player can make
+them too), the clone's ping/skin/name tag and at the bottom a conclusion (WORKS, LEGIT HITS ONLY, PARTIAL, NOT CAUGHT or
+NO HITS with a one-line reason). LEGIT HITS ONLY: every hit on the clone was open, so it says nothing about a cheat
+(until 2026-12-20 such a test said "PARTIAL. The cheat picked the clone"). Also works with KillAuraL disabled and gives no violations.
 
 **Messages to staff in a real fight** (`guard-clone.staff-messages`, on by default; staff with `anticheat.alerts` and
-the console): when a clone is shown (guard, attacker, the clone's name and health), at the first hit on the clone (through the guard or not
-proven hidden) and when a guard dies: one conclusion per attacker in the fight (clones shown, hits, proven hidden and a verdict:
-KILLAURA CONFIRMED when KillAuraL flagged, suspicious on hidden hits without a flag, no cheat seen, or not tested
+the console): when a clone is shown (guard, attacker, the clone's name and health), at the first hit on the clone (hidden
+or aimed through the guard, no look ray on it, or where a legit player could hit it too) and when a guard dies: one conclusion per attacker in the fight (clones shown, hits, proven hidden and a verdict:
+KILLAURA CONFIRMED when KillAuraL flagged, suspicious on proven hits without a flag, no cheat seen, or not tested
 with the reason: KillAuraL disabled, the attacker is a guard itself, all slots taken). A fight is forgotten 2 min after the last
 clone if the guard did not die. Costs only one lookup per death and two numbers per clone hit.
 
-**Measured:** unit tests only (`GuardCloneChecksTest`): a hit on the hidden clone fails and the second confirms, a
-clone beside the guard passes, the clone follows a sideways step and stays proven at an angle, late hits after the
-removal count for 2 s, a disabled check never fails, behind-attacker mode, and 200,000 random rays (eyes level, above
-and below, depth 0.05-1.5) all enter the guard before the clone. No trace holds a clone (silent packets). Wanted: a
-live test on Prison with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight
-around a guard with the clone on.
+**Measured:** unit tests (`GuardCloneChecksTest`): a hit on the hidden clone fails and the second confirms, a hit on a
+clone peeking out under the crosshair is open, a hit aimed through the guard at a peeking clone fails and the second
+confirms, a hit no look ray reaches fails, a hit before a teleport answer is not judged along the look, the clone moves
+in the guard's flush, the clone follows a sideways step and stays proven at an angle, late hits after the removal count
+for 2 s, a disabled check never fails, behind-attacker mode, and 200,000 random rays (eyes level, above and below,
+depth 0.05-1.5) all enter the guard before the clone. No trace holds a clone (silent packets).
+
+Client simulation (`GuardCloneSimulationTest`, 2026-12-20): the core against a 1.8.9 client model (packets at the start
+of a tick, 3-tick interpolation of the guard and the clone, `getMouseOver` with the previous tick's head yaw and the
+live pitch, 3.0 reach), the guard strafing 0.2 blocks/tick, the attacker strafing 0.2 blocks/tick at 1.6-2.9 blocks:
+
+| Run | Result |
+|---|---|
+| Legit, aiming at the guard (edges included) or at the clone wherever it shows, RTT 0/50/100/200/300 ms, jitter 0/30 ms, 3 seeds, 1,200 ticks each | 36,024 clicks, 623 hits on a peeking clone, all open: 0 failures |
+| Legit, attacker standing, RTT 0-200 ms | 0 hits on the clone with the move in the guard's flush, 94 without |
+| Lowest-health aura on the clone: RTT 20/100/250 ms, rotating to it or not, range 3.0/3.4/4.2, standing or strafing (36 runs, 600 ticks) | all 36 confirmed; per run 102-188 aimed through, 0-107 no look ray, 62-132 open (the look on a peeking clone) |
+
+Wanted: a with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a guard
+with the clone on.
 
 ## Alerts, buffer and confirmation
 
