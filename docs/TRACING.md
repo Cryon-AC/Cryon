@@ -11,21 +11,21 @@ Testers with the permission `cryon.report` can also send the last minutes of the
 1. Go to <https://github.com/Cryon-AC/Cryon/actions>.
 2. Click the top build with a **green tick**. If Claude has given you a specific branch, pick it in the "Branch" list
    on the left first.
-3. Scroll down to **Artifacts**. Each build has its own number, e.g. **AntiCheat189-build42-1a2b3c4** (42 = the build
-   number, 1a2b3c4 = commit). Click it, and you get `AntiCheat189-build42-1a2b3c4.zip`.
-4. Unpack the zip file. Inside is `AntiCheat189-0.1.0-build42-1a2b3c4.jar` with the same number.
+3. Scroll down to **Artifacts**. Each build has its own number, e.g. **Cryon-build42-1a2b3c4** (42 = the build
+   number, 1a2b3c4 = commit). Click it, and you get `Cryon-build42-1a2b3c4.zip`.
+4. Unpack the zip file. Inside is `Cryon-0.1.0-build42-1a2b3c4.jar` with the same number.
 
 ## 2. Install on the test server
 
 1. Stop the server.
-2. Delete the old `AntiCheat189-...jar` in `plugins/` and put the new one in. There must be only **one**.
+2. Delete the old `Cryon-...jar` in `plugins/` and put the new one in. There must be only **one**.
    PacketEvents is built into the jar: no separate PacketEvents plugin is needed.
 3. Start the server. The console writes `Build: 0.1.0-build42-1a2b3c4` and `Checks active: ...`. Check that the number
    matches the file you downloaded. In game, `/ac version` (and "Version" in the `/ac` menu) shows the same.
 
 ## 3. Get ready in game
 
-1. Log in as op (you need `anticheat.admin`).
+1. Log in as op (you need `cryon.admin`).
 2. Type `/ac alerts`, so you see alerts in chat.
 3. Type `/ac` (or `/ac menu`) and check that the check you want to test is on (green).
 4. Stand where the test says. From 2026-11-17 traces store the blocks around the player (about 4 blocks to each side,
@@ -57,7 +57,7 @@ Feel free to take a screenshot of the alerts in chat, or write down what you saw
 The files are on the server in:
 
 ```
-plugins/AntiCheat189/traces/
+plugins/Cryon/traces/
 ```
 
 They are named e.g. `012_Bravo1-20261024-183000.actrace`. Fetch them with your FTP/file manager from the host.

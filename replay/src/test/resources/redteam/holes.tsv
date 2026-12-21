@@ -64,6 +64,7 @@ aim-smoothing-linear	5.472634	grader pr. tick	speedDeg 5.473, noiseDeg 2.606, no
 aim-smoothing-eased	0.282865	andel af vinklen pr. tick	share 0.283, noiseDeg 2.375, noiseCorr 0.913	5/5	0.285: AimM 16
 aim-smoothing-momentum	1.000000	andel af vinklen pr. tick	share 1, momentum 0.236, noiseDeg 2.761, noiseCorr 0.912	0/5	-
 aim-smoothing-jitter	0.876909	andel af vinklen pr. tick	share 0.877, noiseDeg 2.653, noiseCorr 0.754, noiseCounts 4	0/5	0.886: AimM 8
+aim-assist-yaw-only	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 17
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
@@ -120,3 +121,10 @@ wtap-delay-3	85.937500	% af slagene	chance 0.859	5/5	86.7: WTapE 6
 wtap-blockhit	100.000000	% af slagene	chance 1	5/5	-
 hitselect-10	71.093750	% af slagene	chance 0.711	5/5	71.9: HitSelectA 1
 hitselect-servertime-14	100.000000	% af slagene	chance 1	5/5	-
+scaffold-silent	0.000000	placeringer/min	turnSpeed 0, steer 0	5/5	0.4: ScaffoldI 1
+scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 39
+scaffold-keepy	0.000000	placeringer/min	turnSpeed 0	5/5	0.4: ScaffoldI 1
+scaffold-gcd	0.000000	placeringer/min	turnSpeed 0	5/5	1.2: ScaffoldI 3
+scaffold-keeprot	0.000000	placeringer/min	turnSpeed 0	5/5	24: ScaffoldD 5
+scaffold-eagle	100.000000	% af kanterne timet af modulet	share 1	5/5	-
+tower-motion	0.000000	% af blokkene med ekstra hop	chance 0	5/5	0.781: PredictionA 1 TowerA 1

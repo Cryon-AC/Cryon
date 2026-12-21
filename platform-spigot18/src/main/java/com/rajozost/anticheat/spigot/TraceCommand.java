@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * {@code /ac trace <player>}: records a player's packet stream (and the blocks around it) to
- * {@code plugins/AntiCheat189/traces}, for an online player now or for an offline one from the next join.
+ * {@code plugins/Cryon/traces}, for an online player now or for an offline one from the next join.
  */
 final class TraceCommand {
 

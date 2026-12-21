@@ -143,6 +143,13 @@ public final class BlockShapes {
             out.markUncertain();
             return;
         }
+        if (id == 36) {
+            // A moving piston block: its box comes from the client's TileEntityPiston, if the world models it.
+            if (!w.movingBoxes(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out)) {
+                out.markUncertain();
+            }
+            return;
+        }
         Adder a = ADDER.get();
         a.set(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
         switch (KIND[id]) {

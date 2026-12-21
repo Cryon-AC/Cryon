@@ -196,7 +196,7 @@ class LivePerfTest {
     /** CPU clock ticks (user + system) per thread group: main, Netty, the plugin's own threads, GC, the rest. */
     private static Map<String, Long> threads(long pid) throws IOException {
         Map<String, Long> m = new LinkedHashMap<>();
-        for (String g : new String[] {"Server thread", "Netty (netværk)", "AntiCheat189-tråde", "GC", "JIT", "Andre"}) {
+        for (String g : new String[] {"Server thread", "Netty (netværk)", "Cryon-tråde", "GC", "JIT", "Andre"}) {
             m.put(g, 0L);
         }
         Path tasks = Paths.get("/proc/" + pid + "/task");
@@ -230,8 +230,8 @@ class LivePerfTest {
         if (name.startsWith("Netty")) {
             return "Netty (netværk)";
         }
-        if (name.startsWith("AntiCheat189")) {
-            return "AntiCheat189-tråde";
+        if (name.startsWith("Cryon")) {
+            return "Cryon-tråde";
         }
         if (name.startsWith("GC") || name.startsWith("G1") || name.startsWith("Gang worker")
                 || name.startsWith("Concurrent") || name.startsWith("VM Thread")) {

@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * BlinkG behind BungeeCord/Velocity: the proxy owns the client's TCP connection, so this server asks the proxy
- * (AntiCheat189-Proxy) instead of reading its own table. While a player has an own transaction unanswered for
+ * (Cryon-Proxy) instead of reading its own table. While a player has an own transaction unanswered for
  * {@value TcpQueueProbe#PENDING_MS} ms or more, a question ({@link ProbeProtocol#request}) goes out on the player's
  * connection every 100 ms, behind that transaction; the proxy reads it only after forwarding the transaction, checks
  * its send queue to the client, and answers signed on the same connection. An answer "acked" is the same proof as an
@@ -93,7 +93,7 @@ final class ProxyQueueProbe {
     }
 
     void start() {
-        plugin.getLogger().info("BlinkG: behind a proxy, asking AntiCheat189-Proxy for the client's TCP send queue");
+        plugin.getLogger().info("BlinkG: behind a proxy, asking Cryon-Proxy for the client's TCP send queue");
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
         rttSampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sampleRtt, 20L, 20L);
     }
@@ -128,7 +128,7 @@ final class ProxyQueueProbe {
         if (!rttAnswered.get() && rttUnanswered.incrementAndGet() > GIVE_UP) {
             rttGivenUp = true;
             plugin.getLogger().warning("PingSpoofC: no answer from the proxy to " + GIVE_UP + " round-trip questions."
-                    + " Update AntiCheat189-Proxy on the proxy to this build. Not asking again until restart.");
+                    + " Update Cryon-Proxy on the proxy to this build. Not asking again until restart.");
             return;
         }
         long nonce = ThreadLocalRandom.current().nextLong();
@@ -148,7 +148,7 @@ final class ProxyQueueProbe {
         }
         session.rttOutstanding = false;
         if (rttAnswered.compareAndSet(false, true)) {
-            plugin.getLogger().info("PingSpoofC: AntiCheat189-Proxy answers round-trip questions");
+            plugin.getLogger().info("PingSpoofC: Cryon-Proxy answers round-trip questions");
         }
         if (data[10] != ProbeProtocol.ACKED) {
             if (!rttKnown.get() && rttUnknown.incrementAndGet() == UNKNOWN_WARN) {
@@ -191,7 +191,7 @@ final class ProxyQueueProbe {
         if (!answered.get() && unanswered.incrementAndGet() > GIVE_UP) {
             givenUp = true;
             plugin.getLogger().warning("BlinkG: no answer from the proxy to " + GIVE_UP + " questions. Is"
-                    + " AntiCheat189-Proxy installed on the proxy, with the same secret as blinkg-proxy.secret here?"
+                    + " Cryon-Proxy installed on the proxy, with the same secret as blinkg-proxy.secret here?"
                     + " Not asking again until restart; Blink In is not judged.");
             return;
         }
@@ -221,13 +221,13 @@ final class ProxyQueueProbe {
             if (ProbeProtocol.isReply(data) && ProbeProtocol.nonce(data) == session.proxyNonce
                     && badWarned.compareAndSet(false, true)) {
                 plugin.getLogger().warning("BlinkG: the proxy's answer has a wrong signature: blinkg-proxy.secret here"
-                        + " differs from the secret in the proxy's AntiCheat189-Proxy config.properties");
+                        + " differs from the secret in the proxy's Cryon-Proxy config.properties");
             }
             return;
         }
         session.proxyOutstanding = false;
         if (answered.compareAndSet(false, true)) {
-            plugin.getLogger().info("BlinkG: AntiCheat189-Proxy answers (first answer for " + session.context().name()
+            plugin.getLogger().info("BlinkG: Cryon-Proxy answers (first answer for " + session.context().name()
                     + ")");
         }
         if (status == ProbeProtocol.UNKNOWN) {

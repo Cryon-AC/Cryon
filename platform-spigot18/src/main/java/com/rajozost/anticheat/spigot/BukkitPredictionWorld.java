@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
@@ -102,6 +103,20 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private final Location here = new Location(null, 0, 0, 0);
 
     private final PistonCells pistons;
+    /** Piston moves followed at once ({@link #pistonMoves}); more and the ticks near them are not judged. */
+    private static final int MAX_MOVES = 4;
+    /** Moves read from {@link BlockSync} at once (the client is sent every move within 64 blocks). */
+    private static final int READ_MOVES = 32;
+    /**
+     * Blocks from the player to a piston beyond which its move is not followed: 12 pushed blocks and the head, plus
+     * the farthest a player gets in the move's 3 ticks.
+     */
+    private static final double NEAR = 20.0D;
+    private final PistonMove[] listedMoves = new PistonMove[READ_MOVES];
+    private final int[] listedEvents = new int[READ_MOVES * 3];
+    private final long[] listedKeys = new long[MAX_MOVES];
+    /** Listed moves for the tick, or {@code MAX_MOVES + 1} for more than can be followed. */
+    private int listed;
 
     BukkitPredictionWorld(WallService.RecentChanges recent, PistonCells pistons,
                           java.util.Map<java.util.UUID, Long> outsideBorder) {
@@ -118,6 +133,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.world = player.getWorld();
         this.sync = sync;
         this.now = now;
+        listed = 0;
         Location l = player.getLocation(here);
         walled = border.walled(world, l.getX(), l.getZ(), now);
         if (!walled) {
@@ -169,6 +185,88 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             timeDependent = false;
         }
         this.tickNanos = tickNanos;
+        listPistons();
+    }
+
+    /**
+     * The piston moves this client may be in the middle of: those {@link BlockSync#pistonList} gives whose every cell
+     * only that move changed in the window ({@link PistonCells}). A move with a cell another change touched is left
+     * out: its cells stay {@link #UNKNOWN} as before.
+     */
+    private void listPistons() {
+        int n = sync.pistonList(acked, now, listedMoves, listedEvents, READ_MOVES);
+        if (n < 0) {
+            if (listed != MAX_MOVES + 1) {
+                generation++;
+            }
+            listed = MAX_MOVES + 1;
+            return;
+        }
+        int kept = 0;
+        Location l = player.getLocation(here);
+        for (int i = 0; i < n; i++) {
+            PistonMove m = listedMoves[i];
+            long key = PistonCells.key(m.x, m.y, m.z);
+            if (Math.abs(m.x + 0.5D - l.getX()) > NEAR || Math.abs(m.y + 0.5D - l.getY()) > NEAR
+                    || Math.abs(m.z + 0.5D - l.getZ()) > NEAR || !onlyThisMove(m, key)) {
+                continue;
+            }
+            if (kept == MAX_MOVES) {
+                // More than can be followed: their ticks are not judged (PistonHypotheses).
+                if (listed != MAX_MOVES + 1) {
+                    generation++;
+                }
+                listed = MAX_MOVES + 1;
+                return;
+            }
+            listedMoves[kept] = m;
+            listedKeys[kept] = key;
+            System.arraycopy(listedEvents, i * 3, listedEvents, kept * 3, 3);
+            kept++;
+        }
+        for (int i = kept; i < n; i++) {
+            listedMoves[i] = null;
+        }
+        if (kept != listed) {
+            generation++;
+        }
+        listed = kept;
+    }
+
+    private boolean onlyThisMove(PistonMove m, long key) {
+        int ox = PistonMove.offsetX(m.facing);
+        int oy = PistonMove.offsetY(m.facing);
+        int oz = PistonMove.offsetZ(m.facing);
+        if (pistons.piston(world, m.x, m.y, m.z) != key || pistons.piston(world, m.x + ox, m.y + oy, m.z + oz) != key) {
+            return false;
+        }
+        for (int i = 0; i < m.blocks(); i++) {
+            if (pistons.piston(world, m.blockX(i), m.blockY(i), m.blockZ(i)) != key
+                    || pistons.piston(world, m.cellX(i), m.cellY(i), m.cellZ(i)) != key) {
+                return false;
+            }
+        }
+        for (int i = 0; i < m.brokenBlocks(); i++) {
+            if (pistons.piston(world, m.brokenX(i), m.brokenY(i), m.brokenZ(i)) != key) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public int pistonMoves() {
+        return listed;
+    }
+
+    @Override
+    public PistonMove pistonMove(int i) {
+        return listedMoves[i];
+    }
+
+    @Override
+    public int pistonEvent(int i, int event) {
+        return listedEvents[i * 3 + event];
     }
 
     @Override
@@ -437,6 +535,12 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private int pistonCell(int x, int y, int z, int state, long piston) {
         if (piston < 0) {
             return UNKNOWN;
+        }
+        for (int i = 0; i < listed && i < MAX_MOVES; i++) {
+            if (listedKeys[i] == piston) {
+                // PredictionA plays the move from the cell's state before it (PistonMotion).
+                return pistons.before(world, x, y, z);
+            }
         }
         int phase = sync.pistonPhase(PistonCells.keyX(piston), PistonCells.keyY(piston), PistonCells.keyZ(piston),
                 acked);

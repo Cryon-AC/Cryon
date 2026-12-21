@@ -216,20 +216,22 @@ class ScaffoldChecksTest {
 
     @Test
     void smoothTurnToTheBlockPasses() {
+        // A hand never retraces its looks to the float (ScaffoldI): a slow drift of 0.01 deg per tick.
+        float drift = 0.0F;
         for (int i = 0; i < 4; i++) {
             // Turn over 6 ticks to the block behind, click, keep looking, turn back slowly.
             for (int k = 0; k <= 6; k++) {
-                flying(30.0F * k, 10.0F + 70.0F * k / 6.0F);
+                flying(30.0F * k + (drift += 0.01F), 10.0F + 70.0F * k / 6.0F);
             }
-            clickFloor(180.0F, 80.0F);
-            flying(180.0F, 80.0F);
+            clickFloor(180.0F + drift, 80.0F);
+            flying(180.0F + drift, 80.0F);
             for (int k = 6; k >= 0; k--) {
-                flying(30.0F * k, 10.0F + 70.0F * k / 6.0F);
+                flying(30.0F * k + (drift += 0.01F), 10.0F + 70.0F * k / 6.0F);
             }
         }
-        flying(0.0F, 10.0F);
+        flying(drift, 10.0F);
         for (int k = 0; k < 5; k++) {
-            flying(0.0F, 10.0F);
+            flying(drift, 10.0F);
         }
         assertEquals(4, checks.snapsJudged());
         assertEquals(0, checks.failures(CheckType.SCAFFOLD_D));
@@ -492,5 +494,152 @@ class ScaffoldChecksTest {
         }
         assertTrue(checks.failures(CheckType.SCAFFOLD_G) > 0);
         assertTrue(checks.violations(CheckType.SCAFFOLD_G) > 0);
+    }
+
+    // ---- ScaffoldI -------------------------------------------------------------------------------------------------
+
+    /**
+     * Turns from the camera's look to the floor behind in {@code steps} ticks (spread, so ScaffoldD never sees a 1-tick
+     * snap), clicks there, holds {@code hold} ticks, turns back in {@code steps} ticks to {@code backYaw/backPitch},
+     * then holds that look 8 ticks.
+     */
+    private void excursion(float camYaw, float camPitch, int steps, int hold, float backYaw, float backPitch) {
+        float aimYaw = camYaw + 180.0F;
+        float aimPitch = 80.0F;
+        for (int k = 1; k <= steps; k++) {
+            flying(camYaw + (aimYaw - camYaw) * k / steps, camPitch + (aimPitch - camPitch) * k / steps);
+        }
+        clickFloor(aimYaw, aimPitch);
+        for (int k = 0; k < hold; k++) {
+            flying(aimYaw, aimPitch);
+        }
+        for (int k = 1; k <= steps; k++) {
+            float f = (float) k / steps;
+            flying(aimYaw + (backYaw - aimYaw) * f, aimPitch + (backPitch - aimPitch) * f);
+        }
+        for (int k = 0; k < 8; k++) {
+            flying(backYaw, backPitch);
+        }
+    }
+
+    @Test
+    void exactLookBackAfterTheClickFailsScaffoldI() {
+        for (int k = 0; k < 5; k++) {
+            flying(12.3F, 21.7F);
+        }
+        for (int i = 0; i < 6; i++) {
+            // Two-tick turns (D needs one-tick ones), the camera's own look handed back bit for bit.
+            excursion(12.3F, 21.7F, 2, 2, 12.3F, 21.7F);
+        }
+        assertEquals(6, checks.failures(CheckType.SCAFFOLD_I));
+        assertTrue(checks.violations(CheckType.SCAFFOLD_I) > 0);
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_D));
+        assertEquals(6, checks.returnsJudged());
+    }
+
+    @Test
+    void aModuleThatPlacesAfterItsTurnedFlyingFailsScaffoldI() {
+        // flying(aim), C08, flying(camera): the click arrives in the return's tick.
+        for (int k = 0; k < 5; k++) {
+            flying(0.0F, 10.0F);
+        }
+        for (int i = 0; i < 5; i++) {
+            silentClick();
+        }
+        assertEquals(5, checks.failures(CheckType.SCAFFOLD_I));
+        assertTrue(checks.violations(CheckType.SCAFFOLD_I) > 0);
+    }
+
+    @Test
+    void aHandLandsElsewherePassesScaffoldI() {
+        float yaw = 12.3F;
+        float pitch = 21.7F;
+        for (int k = 0; k < 5; k++) {
+            flying(yaw, pitch);
+        }
+        Random random = new Random(11);
+        for (int i = 0; i < 40; i++) {
+            // Back by another whole number of mouse steps (0.15 deg) than went out (and not to an earlier look).
+            float backYaw = yaw + 0.15F * (1 + random.nextInt(20));
+            float backPitch = pitch + 0.15F * (random.nextInt(9) - 4);
+            excursion(yaw, pitch, 3, 2, backYaw, backPitch);
+            yaw = backYaw;
+            pitch = backPitch;
+        }
+        for (int k = 0; k < ScaffoldChecks.RETURN_WINDOW; k++) {
+            flying(yaw, pitch);
+        }
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_I));
+        assertEquals(40, checks.returnsJudged());
+    }
+
+    @Test
+    void smallOrYawOnlyExcursionsAreNotJudgedByScaffoldI() {
+        for (int k = 0; k < 5; k++) {
+            flying(0.0F, 70.0F);
+        }
+        for (int i = 0; i < 6; i++) {
+            // 25 deg of yaw and 8 of pitch to a block beside and back: below 30/10.
+            flying(12.5F, 74.0F);
+            flying(25.0F, 78.0F);
+            clickFloor(25.0F, 78.0F);
+            flying(25.0F, 78.0F);
+            flying(12.5F, 74.0F);
+            flying(0.0F, 70.0F);
+            for (int k = 0; k < 4; k++) {
+                flying(0.0F, 70.0F);
+            }
+        }
+        for (int i = 0; i < 6; i++) {
+            // A 180 deg turn key (yaw only) and back.
+            flying(180.0F, 70.0F);
+            clickFloor(180.0F, 70.0F);
+            flying(180.0F, 70.0F);
+            flying(0.0F, 70.0F);
+            for (int k = 0; k < 4; k++) {
+                flying(0.0F, 70.0F);
+            }
+        }
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_I));
+    }
+
+    @Test
+    void noClickOrATeleportOrALongExcursionIsNotJudgedByScaffoldI() {
+        for (int k = 0; k < 5; k++) {
+            flying(0.0F, 10.0F);
+        }
+        for (int i = 0; i < 6; i++) {
+            // Looking behind and back without a click.
+            flying(90.0F, 45.0F);
+            flying(180.0F, 80.0F);
+            flying(90.0F, 45.0F);
+            flying(0.0F, 10.0F);
+        }
+        for (int i = 0; i < 6; i++) {
+            // The server sets the look in the excursion (S08, answered).
+            flying(90.0F, 45.0F);
+            flying(180.0F, 80.0F);
+            clickFloor(180.0F, 80.0F);
+            player.serverPlayerPosLook(t, px, py, pz, 180.0F, 80.0F, 0);
+            flying(180.0F, 80.0F);
+            flying(90.0F, 45.0F);
+            flying(0.0F, 10.0F);
+            for (int k = 0; k < 4; k++) {
+                flying(0.0F, 10.0F);
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            // Back after more than the window.
+            flying(180.0F, 80.0F);
+            clickFloor(180.0F, 80.0F);
+            for (int k = 0; k < ScaffoldChecks.RETURN_WINDOW; k++) {
+                flying(180.0F + 0.15F * (k % 2), 80.0F);
+            }
+            flying(0.0F, 10.0F);
+            for (int k = 0; k < 4; k++) {
+                flying(0.0F, 10.0F);
+            }
+        }
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_I));
     }
 }

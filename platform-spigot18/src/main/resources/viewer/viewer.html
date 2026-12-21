@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AntiCheat189 trace viewer</title>
+<title>Cryon trace viewer</title>
 <style>
 :root {
   --bg: #111418; --panel: #1a1f26; --line: #2a313b; --text: #d9dee5; --dim: #8a94a3;
@@ -72,7 +72,7 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 6
 <body>
 <div id="app">
   <header>
-    <h1>AntiCheat189 trace viewer</h1>
+    <h1>Cryon trace viewer</h1>
     <span class="file" id="fileName">no trace loaded</span>
     <span class="spacer"></span>
     <label class="btn" title="Open an .actrace file (or drop it on the page)">Open trace<input type="file" id="fileInput" accept=".actrace" hidden></label>
@@ -98,7 +98,7 @@ footer { background: var(--panel); border-top: 1px solid var(--line); padding: 6
         <i style="background:#ff5c5c"></i>hit &gt; 3.0
       </div>
       <div id="drop">Drop an <b>&nbsp;.actrace&nbsp;</b> file here, or use “Open trace”.<br><br>
-        Files: plugins/AntiCheat189/replays/ and traces/. <code>/ac view &lt;nr&gt;</code> makes a ready page with the trace inside.</div>
+        Files: plugins/Cryon/replays/ and traces/. <code>/ac view &lt;nr&gt;</code> makes a ready page with the trace inside.</div>
     </div>
     <aside>
       <section><h2>Trace</h2><div class="kv" id="summary"></div><div class="chips" id="flagChips" style="margin-top:6px"></div></section>
@@ -248,7 +248,7 @@ const MODES = ["survival", "creative", "adventure", "spectator"];
  */
 function parseTrace(buf, fileName) {
   const r = new Rd(buf);
-  if (r.i32() !== MAGIC) throw new Error("not an AntiCheat189 trace (.actrace)");
+  if (r.i32() !== MAGIC) throw new Error("not an Cryon trace (.actrace)");
   const version = r.i16();
   if (version !== 1) throw new Error("unsupported trace version " + version);
   const m = {

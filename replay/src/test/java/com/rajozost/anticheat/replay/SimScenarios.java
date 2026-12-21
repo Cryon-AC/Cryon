@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
+import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 
@@ -617,6 +618,32 @@ final class SimScenarios {
                     p.cps = 12;
                     p.hitSelectWait = 10;
                 }));
+        // Bridging and towering (BridgeSimulation, 5 minutes each): a 1.8.9 human by hand, and scaffold modules.
+        s.add(bridge("sim-legit-bridge-ninja", "legit", "-", "-", "backwards, sneaking at every edge", 1,
+                BridgeSimulation.Technique.NINJA, sim -> { }));
+        s.add(bridge("sim-legit-bridge-speed", "legit", "-", "-", "backwards, a short sneak at the edge", 1,
+                BridgeSimulation.Technique.SPEED, sim -> { }));
+        s.add(bridge("sim-legit-bridge-telly", "legit", "-", "-", "telly: sprint-jump, turn back in the air and click"
+                + " the outward face", 2, BridgeSimulation.Technique.TELLY, sim -> { }));
+        s.add(bridge("sim-legit-tower", "legit", "-", "-", "jumping and placing under the feet", 1,
+                BridgeSimulation.Technique.TOWER, sim -> { }));
+        s.add(bridge("sim-scaffold-snap", "cheat", "ScaffoldD,ScaffoldI", "-", "silent rotations snapped to the block"
+                + " and back", 3, BridgeSimulation.Technique.SCAFFOLD, sim -> { }));
+        s.add(bridge("sim-scaffold-silent-100", "cheat", "ScaffoldI", "-", "silent rotations at 100 deg per tick, random"
+                + " point of the face, back to the camera", 4, BridgeSimulation.Technique.SCAFFOLD, sim -> {
+                    sim.rotations = BridgeSimulation.Rotations.SMOOTH;
+                    sim.turnSpeed = 100;
+                    sim.aim = BridgeSimulation.Aim.RANDOM;
+                }));
+        s.add(bridge("sim-scaffold-telly-90", "cheat", "ScaffoldI", "-", "telly scaffold: turns from the 3rd air tick"
+                + " at 90 deg per tick, random point", 5, BridgeSimulation.Technique.SCAFFOLD, sim -> {
+                    sim.rotations = BridgeSimulation.Rotations.SMOOTH;
+                    sim.turnSpeed = 90;
+                    sim.tellyTicks = 3;
+                    sim.aim = BridgeSimulation.Aim.RANDOM;
+                }));
+        s.add(bridge("sim-tower-motion", "cheat", "TowerA", "-", "motion tower: jumps again from the block just placed",
+                6, BridgeSimulation.Technique.TOWER, sim -> sim.towerMotion = true));
 
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
         List<Scenario> legacy = new ArrayList<>();
@@ -771,6 +798,15 @@ final class SimScenarios {
             p.reportSelfFlags = true;
             tweak.accept(p);
             new KillAuraSimulation(p, seed).run(sink);
+        });
+    }
+
+    private static Scenario bridge(String name, String label, String expected, String known, String notes, long seed,
+                                   BridgeSimulation.Technique technique, Consumer<BridgeSimulation> tweak) {
+        return new Scenario(name, label, expected, known, notes, RedTeam.BUILD_SCOPE, sink -> {
+            BridgeSimulation sim = new BridgeSimulation(seed, 6_000, technique, sink);
+            tweak.accept(sim);
+            sim.run();
         });
     }
 

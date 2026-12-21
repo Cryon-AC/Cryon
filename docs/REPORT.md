@@ -8,7 +8,7 @@ Testers send the last minutes of their own trace to the staff without anyone run
   auto-replay (`ReplayRecorder`, 3 segments, no allocation per packet after warm-up, `report.max-kb-per-player`).
 - `/cryon report [reason]` hands out the buffer at once: at least `report.minutes` (up to 1.5 times as much) before
   the command. One report per `report.cooldown-seconds`.
-- The trace is written in `plugins/AntiCheat189/reports/<nr>_tester-xxxxxxxx-<time>.actrace.gz` and, if
+- The trace is written in `plugins/Cryon/reports/<nr>_tester-xxxxxxxx-<time>.actrace.gz` and, if
   `report.upload-url` is set, sent there: a Discord webhook gets a message with the file attached, any other https
   endpoint gets a `POST` with the gzip as body (`application/gzip`, file name in `X-Cryon-Report`). Without a URL,
   or above `report.max-upload-kb`, the file stays on the server. Oldest files beyond `report.max-files` are deleted.
@@ -30,7 +30,7 @@ Testers send the last minutes of their own trace to the staff without anyone run
 - Recording: the player's network thread (a `ConnectionEventsTee` in `Session`, only for reporters).
 - Main thread: a permission scan every 5 s (`/ac perf`: other) and, with `report.blocks`, the blocks around at most
   16 reporters per tick (`/ac perf`: trace blocks).
-- Pseudonymizing, gzip, file and upload: one background thread with a queue of 4 (`AntiCheat189-reports`).
+- Pseudonymizing, gzip, file and upload: one background thread with a queue of 4 (`Cryon-reports`).
 
 ## Reading a report
 

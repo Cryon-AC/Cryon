@@ -1,4 +1,4 @@
-// AntiCheat189-Proxy: one jar for BungeeCord/Waterfall and Velocity, so BlinkG works behind a proxy.
+// Cryon-Proxy: one jar for BungeeCord/Waterfall and Velocity, so BlinkG works behind a proxy.
 // main (Java 8): the shared probe and the BungeeCord plugin. velocity (Java 11): the Velocity plugin.
 // The Velocity API lives on repo.papermc.io, which only CI reaches; locally the Velocity part is left out unless
 // -Pvelocity is given.
@@ -40,7 +40,7 @@ if (velocity != null) {
 }
 
 tasks.named<Jar>("jar") {
-    archiveBaseName.set("AntiCheat189-Proxy")
+    archiveBaseName.set("Cryon-Proxy")
     if (velocity != null) {
         from(velocity.output)
     }

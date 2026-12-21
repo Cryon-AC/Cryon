@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Auto-replay: every connection records into a bounded {@link ReplayRecorder}; a confirmed violation from a player
  * rated at least {@code replay.min-rating} saves the time before and after it as a normal trace in
- * {@code plugins/AntiCheat189/replays/}. Recording runs on the network threads, block sampling in the main tick (only
+ * {@code plugins/Cryon/replays/}. Recording runs on the network threads, block sampling in the main tick (only
  * for players flagged in the last {@link #WARM_NANOS}, at most {@link #MAX_BLOCK_PLAYERS} per tick; the chunks are looked
  * up on the main thread, the cells read on the drain lanes while it waits), file writes and retention on one background
  * thread.
@@ -54,7 +54,7 @@ final class ReplayService {
     private final SessionRegistry sessions;
     private final CheckService checks;
     private final File dir;
-    /** The staff viewer pages ({@code plugins/AntiCheat189/viewer/}). */
+    /** The staff viewer pages ({@code plugins/Cryon/viewer/}). */
     private final TraceViewer viewer;
     private final ThreadPoolExecutor writer;
     /** Main thread: blocks written so far per sampled player. */
@@ -83,7 +83,7 @@ final class ReplayService {
         }
         // One thread, a short queue: a burst of replays beyond it is dropped rather than held in memory.
         this.writer = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16), r -> {
-            Thread t = new Thread(r, "AntiCheat189-replays");
+            Thread t = new Thread(r, "Cryon-replays");
             t.setDaemon(true);
             return t;
         }, (r, e) -> plugin.getLogger().warning("Auto-replay: too many replays at once; one was dropped."));

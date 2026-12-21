@@ -8,7 +8,7 @@
   <a href="https://discord.gg/6aqV7Pb8nK"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
-# AntiCheat189
+# Cryon
 
 Server-authoritative anticheat for **Minecraft 1.8.9 clients** (protocol 47) on **PaperSpigot 1.8.8**, with 1.7.10
 clients through ViaRewind judged by 1.7.10's own rules. Every check models the exact client (packet order, physics,
@@ -33,7 +33,7 @@ Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
 
 ## Project status
 
-AntiCheat189 is not yet proven on a live server with real players. Read this before you rely on it:
+Cryon is not yet proven on a live server with real players. Read this before you rely on it:
 
 - **Alerts only by default.** Every check alerts and writes `violations.log`; automatic bans are off
   (`punishment.auto-ban: false`, and new checks have `ban-vl: 0`). A confirmed violation (several failures in a row,
@@ -63,10 +63,10 @@ If a legit player flags, record a trace (`/ac trace <player>`) and open an issue
 ## Download
 
 Every push and pull request is built by GitHub Actions. Open the repository's **Actions** tab, pick the newest green
-**build** run on `main`, and download the artifact `AntiCheat189-build<run>-<sha>`. The zip contains:
+**build** run on `main`, and download the artifact `Cryon-build<run>-<sha>`. The zip contains:
 
-- `AntiCheat189-0.1.0-build<run>-<sha>.jar`: the server plugin.
-- `AntiCheat189-Proxy-0.1.0-build<run>-<sha>.jar`: the optional proxy plugin.
+- `Cryon-0.1.0-build<run>-<sha>.jar`: the server plugin.
+- `Cryon-Proxy-0.1.0-build<run>-<sha>.jar`: the optional proxy plugin.
 
 The build number is shown in the startup log (`Build: ...`), by `/ac version` and in `/ac menu`.
 
@@ -79,7 +79,7 @@ The build number is shown in the startup log (`Build: ...`), by `/ac version` an
 | `replay` | Trace recording/replay of the normalized packet stream. |
 | `platform-spigot18` | Bukkit plugin: PacketEvents bridge, transaction pings, commands, menu, `config.yml`. |
 | `proxy-protocol` | Wire format and HMAC of the BlinkG proxy probe, shared by server and proxy. |
-| `platform-proxy` | `AntiCheat189-Proxy`: one jar for BungeeCord and Velocity. |
+| `platform-proxy` | `Cryon-Proxy`: one jar for BungeeCord and Velocity. |
 
 ## Build
 
@@ -88,22 +88,25 @@ The build number is shown in the startup log (`Build: ...`), by `/ac version` an
 ```
 
 Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `hub.spigotmc.org` and
-`repo.codemc.io`. The plugin jar is `platform-spigot18/build/libs/AntiCheat189-<version>.jar`, the proxy jar
-`platform-proxy/build/libs/AntiCheat189-Proxy-<version>.jar`. The Velocity part of the proxy jar is only built with
+`repo.codemc.io`. The plugin jar is `platform-spigot18/build/libs/Cryon-<version>.jar`, the proxy jar
+`platform-proxy/build/libs/Cryon-Proxy-<version>.jar`. The Velocity part of the proxy jar is only built with
 `-Pvelocity` (its API lives on `repo.papermc.io`); CI always builds it.
 
 ## Install
 
-1. Drop `AntiCheat189-<version>.jar` into `plugins/` and restart the server (not `/reload`). PacketEvents is built in:
+1. Drop `Cryon-<version>.jar` into `plugins/` and restart the server (not `/reload`). PacketEvents is built in:
    no separate plugin is needed, and another plugin's own PacketEvents (standalone or shaded, e.g. Grim) can stay.
-2. Optional, for BlinkG behind a proxy: drop `AntiCheat189-Proxy-<version>.jar` into the proxy's `plugins/` folder.
-3. Edit `plugins/AntiCheat189/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
+   Coming from AntiCheat189 (the old name): delete the old `AntiCheat189-*.jar`; `plugins/AntiCheat189/` moves to
+   `plugins/Cryon/` on the first start, and the old `anticheat.*` permissions keep working.
+2. Optional, for BlinkG behind a proxy: drop `Cryon-Proxy-<version>.jar` into the proxy's `plugins/` folder (it keeps
+   the secret from an old `AntiCheat189-Proxy` folder).
+3. Edit `plugins/Cryon/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
    bans are off unless `punishment.auto-ban` is turned on.
 4. Run `/ac menu` in game to see every check, its live numbers and its settings.
 
 ### First week on a server
 
-1. Keep the defaults: alerts on, auto-ban off. Give staff `anticheat.alerts`.
+1. Keep the defaults: alerts on, auto-ban off. Give staff `cryon.alerts`.
 2. Play normally and watch `/ac margins`: it shows how close legit players came to each limit. A check that flags a
    player you trust: record `/ac trace <player>` and report it before you raise its `margin`.
 3. 1.9+ clients are kicked by default, because they slip past most checks. Set `client-version.kick: false` only if
@@ -116,20 +119,20 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 
 See [staff command help](docs/COMMANDS.md), also available as `/ac help`.
 
-Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
+Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
 
 | Command | What it does |
 |---|---|
 | `/ac menu` | Chest menu with every check by category (Combat, Movement, Lag, Players), toggles and settings. |
 | `/ac checks` | Lists every check with its settings. |
 | `/ac toggle <check>` | Turns one check on or off (saved to `config.yml`). |
-| `/ac alerts` | Turns your own chat alerts on or off (receiving alerts needs `anticheat.alerts`). |
+| `/ac alerts` | Turns your own chat alerts on or off (receiving alerts needs `cryon.alerts`). |
 | `/ac reload` | Reloads `config.yml`. |
 | `/ac version` | Shows the build (also in the startup log). |
 | `/ac preset ClaudeConfig` | Writes the strictest settings the trace corpus allows ([`docs/checks/claudeconfig.md`](docs/checks/claudeconfig.md)). |
 | `/ac info <player>` | Live numbers of every check for one player. |
 | `/ac debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
-| `/ac trace <player>` | Starts/stops a replayable trace in `plugins/AntiCheat189/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
+| `/ac trace <player>` | Starts/stops a replayable trace in `plugins/Cryon/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
 | `/ac view <nr>` / `/ac view trace <nr>` | Writes a web page that replays that auto-replay or trace in 3D with flags and reach lines, for staff and appeals ([`docs/VIEWER.md`](docs/VIEWER.md)). Works from the console. |
 | `/ac lookup <player> [entries]` | Flag history, also for offline players: totals per check and the newest flags with evidence. |
 | `/ac profile <player>` | Long-term combat profile over all stored sessions. |
@@ -147,16 +150,16 @@ Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 
 | Permission | Default | Meaning |
 |---|---|---|
-| `anticheat.admin` | op | All `/ac` commands. |
-| `anticheat.alerts` | op | Receive alerts in chat. |
-| `anticheat.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
-| `anticheat.lasthit` | false | Marks a guard for KillAuraL's clone (`guard-clone.guard-permissions`). |
+| `cryon.admin` | op | All `/ac` commands. |
+| `cryon.alerts` | op | Receive alerts in chat. |
+| `cryon.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
+| `cryon.lasthit` | false | Marks a guard for KillAuraL's clone (`guard-clone.guard-permissions`). |
 
 ## Configuration
 
 See the [complete configuration reference](docs/CONFIG.md) for every shipped setting and its range.
 
-`plugins/AntiCheat189/config.yml` is written on first start and documents every key in comments. Change it and run
+`plugins/Cryon/config.yml` is written on first start and documents every key in comments. Change it and run
 `/ac reload`, or change values in `/ac menu` (which rewrites the file). Checks run with built-in defaults, so the file
 only holds the per-check values you change; a default improved in a later build reaches every value you left alone.
 A config.yml from before this (every check listed) is cut down to your own changes once, at the first start. The
@@ -178,7 +181,7 @@ main sections:
 Defaults are as strict as the trace corpus allows with zero legit false positives. A new check only alerts and logs
 until it has been proven on live servers.
 
-Checks raise alerts and write `plugins/AntiCheat189/violations.log`. Confirmed violations cancel hits or set the player
+Checks raise alerts and write `plugins/Cryon/violations.log`. Confirmed violations cancel hits or set the player
 back, and with `punishment.auto-ban` on a check's `ban-vl` runs the ban command
 ([`docs/checks/punishment.md`](docs/checks/punishment.md)). Anti-ESP: [`docs/checks/anti-esp.md`](docs/checks/anti-esp.md).
 
@@ -199,7 +202,7 @@ privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License and credits
 
-AntiCheat189 is free software under the [GNU General Public License v3.0](LICENSE). Code and ideas taken from other
+Cryon is free software under the [GNU General Public License v3.0](LICENSE). Code and ideas taken from other
 projects (mainly [GrimAC](https://github.com/GrimAnticheat/Grim), GPL-3.0) are listed in [CREDITS.md](CREDITS.md).
 
 Minecraft is a trademark of Mojang/Microsoft. This project is not affiliated with Mojang or Microsoft.

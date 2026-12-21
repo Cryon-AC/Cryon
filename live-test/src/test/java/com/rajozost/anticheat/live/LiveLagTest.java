@@ -511,7 +511,7 @@ class LiveLagTest {
             report.append("```\n</details>\n");
             // The whole log is in the build artifact: here it would outgrow the build summary (1 MiB a step).
             report.append("\n`violations.log` (").append(v.entries.size())
-                    .append(" lines): artifact `live-test-build<run>`, `lag/plugins/AntiCheat189/violations.log`; the"
+                    .append(" lines): artifact `live-test-build<run>`, `lag/plugins/Cryon/violations.log`; the"
                     + " traces of every bot beside it.\n");
             Files.write(dir.resolve("live-lag-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
             System.out.println(report);

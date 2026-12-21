@@ -451,8 +451,8 @@ Teleport answers are never ticks and never dropped.
 
 Judged by the same model when ViaVersion 5.13+ runs on this server: it turns each tick's `CLIENT_TICK_END` into a
 status-only flying packet when the tick sent no movement, so a flying packet ends every tick as for 1.8
-(`docs/CLIENT-1.9.md`). Older ViaVersion, ViaVersion on the proxy and 1.9-1.21.1 skip idle ticks and are not judged
-(TimerB would read every idle tick as a slow client). Difference: ViaVersion counts a teleport answer as its tick's
+(`docs/CLIENT-1.9.md`). Older ViaVersion, ViaVersion on the proxy and 1.9-1.21.1 skip idle ticks; from 2026-12-21 they
+are judged as in the next section. Difference: ViaVersion counts a teleport answer as its tick's
 movement, so after a teleport to the last sent position (a freeze plugin teleporting every tick) that tick has no
 flying packet of its own; each teleport answer of such a client gives TimerB one tick back
 (`TimerTickEndTest`: an answer every 2nd tick, 0 failures with it, over 100 without). ViaVersion's rotation packet
@@ -460,6 +460,24 @@ before a 1.21+ use-item packet is not a tick (`clientUseRotation`, `docs/CLIENT-
 sent it may be the only flying packet of an idle tick, and TimerB gets that tick back (`useTicks`; a use every 4th
 tick while standing still: 0 failures). Only flags: their ticks are not dropped (`timer-drop`), until a live test with
 1.21 clients.
+
+## 1.9+ clients that skip idle ticks (from 2026-12-21)
+
+1.9-1.21.1 (and 1.21.2+ before ViaVersion 5.13) send nothing in a tick without movement, rotation or an onGround
+change, apart from a position every 20 ticks; ViaVersion on a proxy fills such ticks with a status-only packet on its
+own 50 ms clock. They are now judged (only flags) instead of skipped:
+
+- A status-only packet with unchanged onGround is not a tick (`PlayerContext.tickStatusOnly`): TimerA/C count only
+  ticks the client really sent, which a fast timer still speeds up.
+- TimerB judges only ticks that `TickGaps.adjacent()` proves came right after the previous one (the fall between them
+  is larger than a skipped tick could hide) and resets the balance after any other tick (as Grim's NegativeTimer on
+  point-three ticks). A skipping client gets the full margin (no calm share).
+
+Measured (`TimerSkippedTicksTest`, 1.12.2 client at 60 fps, idle/walk/jump/fall, ping/jitter 20/0, 80/40, 150/80,
+300/200 ms, with and without ViaVersion's filler, 3 seeds x 300 s): 0 failures. Timer 1.05 while moving: TimerA 111,
+TimerC 2 with or without the filler. Timer 0.6 while falling: TimerB 112. The
+real 1.12.2 trace (`ViaTraceTest`, 2,821 ticks): 0 failures (139 TimerB failures when read as a 1.8 client).
+Limitations: for these clients TimerB has far fewer judgeable ticks than for 1.8.9 (only proven-adjacent ones).
 
 ## Limitations
 

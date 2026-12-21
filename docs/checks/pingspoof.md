@@ -68,7 +68,7 @@ plus at most one client frame (1.8.9 handles received packets at the start of ev
 client, in either direction, shows only in the game's round trip.
 
 **Where it is read.** Spigot 1.8.8's Netty has no `TCP_INFO`, and behind BungeeCord the backend's peer is the proxy, so
-AntiCheat189-Proxy reads it: once a second the backend sends `ac189:probe` type 3 on the player's connection
+Cryon-Proxy reads it: once a second the backend sends `ac189:probe` type 3 on the player's connection
 (`ProxyQueueProbe`), the proxy reads `tcpInfo().rtt()` of its epoll channels to the client and to that backend
 (`TcpRtt`, by reflection through BungeeCord's `getCh().getHandle()` / Velocity's `getConnection().getChannel()`), and
 answers at once, HMAC-signed like BlinkG (`ProbeProtocol.rttReply`, 35 bytes). Unknown (NIO/io_uring transport, a
@@ -118,7 +118,7 @@ is confirmed). Missing: a live test on a standalone server (2 min legit, then Dr
 (Vape/Drip "only while fighting", dynamic Backtrack) therefore slips through.
 
 **The proof.** While a transaction has waited 100 ms (`D_PENDING_MS`), the server reads its TCP table every 100 ms.
-Standalone that happens in `/proc/net/tcp` (the same read as BlinkG). Behind a proxy the server asks AntiCheat189-Proxy,
+Standalone that happens in `/proc/net/tcp` (the same read as BlinkG). Behind a proxy the server asks Cryon-Proxy,
 and it is the same question as BlinkG. If the send queue is empty, the client's kernel has acknowledged everything
 written before the read (or before the question, for proxy answers), minus 50 ms for flush.
 
@@ -174,7 +174,7 @@ player online (e.g. a test) was read as direct, and PingSpoofC could then fail o
 - the game address is the socket's address (otherwise IP forwarding: TCPShield/HAProxy);
 - the address is not loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local or CGNAT (100.64/10);
 - the address has not been seen with two different accounts, now or earlier. That is remembered across restarts in
-  `plugins/AntiCheat189/shared-addresses.txt` as salted SHA-256 hashes (no IPs in the file, at most 4,096);
+  `plugins/Cryon/shared-addresses.txt` as salted SHA-256 hashes (no IPs in the file, at most 4,096);
 - on the proxy: the kernel's ping to the client is at least 1 ms. Under 1 ms is a machine in the same data centre, not a
   player, and the address is not read again;
 - the server has proven that players reach it directly: two accounts online at once (within 10 s) from different public

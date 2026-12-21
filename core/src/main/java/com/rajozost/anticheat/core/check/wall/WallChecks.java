@@ -131,8 +131,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final int targetId;
         final double[] eye;
         final double[][] targets;
-        /** Unit look directions the client may have aimed along. */
-        final double[][] looks;
+        /** Unit look directions the client may have aimed along, 3 numbers each ({@code x, y, z}). */
+        final double[] looks;
         final double reach;
         final long ackedSequence;
         final boolean creative;
@@ -140,7 +140,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final String name;
         final long pingNanos;
 
-        Query(long nanos, int targetId, double[] eye, double[][] targets, double[][] looks, double reach,
+        Query(long nanos, int targetId, double[] eye, double[][] targets, double[] looks, double reach,
               long ackedSequence, boolean creative, UUID player, String name, long pingNanos) {
             this.nanos = nanos;
             this.targetId = targetId;
@@ -208,6 +208,38 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private final Query[] gateScratch = new Query[GATE_SIZE];
     private final ArrayList<double[]> beamDirs = new ArrayList<>();
     private final ArrayList<WallGeometry.Proof> beamProofList = new ArrayList<>();
+    /** Network thread scratch for {@link #looks}: every candidate direction, 3 numbers each. */
+    private final double[] lookScratch = new double[3 * 3 * 3 * LookVector.TRIG_VARIANTS];
+    /** Main thread scratch: the splits of {@link WallGeometry#prove}, WallA's proofs, WallC's eye and direction. */
+    private final WallGeometry.Scratch proveScratch = new WallGeometry.Scratch();
+    private WallGeometry.Proof[] proofScratch = new WallGeometry.Proof[TrackedPlayer.MAX_BRANCHES];
+    private final double[] beamEyeScratch = new double[6];
+    private final double[] beamDir = new double[3];
+    private final WallBlocker wallBlocker = new WallBlocker();
+    private final BeamBlocker beamBlocker = new BeamBlocker();
+
+    /** WallA's blocker ({@link WallGeometry#blockingPlane}), reused: set before each proof. */
+    private static final class WallBlocker implements WallGeometry.Blocker {
+        BlockView blocks;
+        long ackedSequence;
+
+        @Override
+        public long block(double[] eye, double[] part) {
+            return WallGeometry.blockingPlane(eye, part, blocks, ackedSequence);
+        }
+    }
+
+    /** WallC's blocker ({@link BeamGeometry#blockingPlane}) along {@link #dir}, reused: set before each proof. */
+    private static final class BeamBlocker implements WallGeometry.Blocker {
+        double[] dir;
+        BlockView blocks;
+        long ackedSequence;
+
+        @Override
+        public long block(double[] eye, double[] part) {
+            return BeamGeometry.blockingPlane(eye, part, dir, blocks, ackedSequence);
+        }
+    }
 
     /** For a client whose camera is never moved (tests: no camera packets). */
     public WallChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -284,26 +316,32 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * through every trig implementation a client may use (vanilla table, OptiFine Fast Math, accurate sine): Fast Math
      * differs from the vanilla table by up to 3.2E-3 rad.
      */
-    private double[][] looks(AttackResult a) {
-        float[] yaws = {a.prevYaw, a.curYaw, a.tickYaw};
-        float[] pitches = {a.curPitch, a.prevPitch, a.tickPitch};
-        ArrayList<double[]> out = new ArrayList<>(27);
-        for (float yaw : yaws) {
-            for (float pitch : pitches) {
+    private double[] looks(AttackResult a) {
+        double[] out = lookScratch;
+        int n = 0;
+        for (int y = 0; y < 3; y++) {
+            float yaw = y == 0 ? a.prevYaw : y == 1 ? a.curYaw : a.tickYaw;
+            for (int p = 0; p < 3; p++) {
+                float pitch = p == 0 ? a.curPitch : p == 1 ? a.prevPitch : a.tickPitch;
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                     LookVector.variant(trig, yaw, pitch, look);
-                    double[] d = {look.x, look.y, look.z};
+                    double dx = look.x;
+                    double dy = look.y;
+                    double dz = look.z;
                     boolean known = false;
-                    for (double[] o : out) {
-                        known |= o[0] == d[0] && o[1] == d[1] && o[2] == d[2];
+                    for (int o = 0; o < n; o += 3) {
+                        known |= out[o] == dx && out[o + 1] == dy && out[o + 2] == dz;
                     }
                     if (!known) {
-                        out.add(d);
+                        out[n] = dx;
+                        out[n + 1] = dy;
+                        out[n + 2] = dz;
+                        n += 3;
                     }
                 }
             }
         }
-        return out.toArray(new double[0][]);
+        return java.util.Arrays.copyOf(out, n);
     }
 
     /**
@@ -510,7 +548,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 }
                 beamDirs.clear();
                 beamProofList.clear();
-                if (beamProofs(q, beamEye(q), cached, beamDirs, beamProofList) != BEAM_PROVEN) {
+                if (beamProofs(q, beamEye(q, beamEyeScratch), cached, beamDirs, beamProofList) != BEAM_PROVEN) {
                     return GATE_ALLOW;
                 }
                 verdict = GATE_AIM;
@@ -536,7 +574,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             judged++;
             check.pass(s);
         }
-        double[] eye = sc.enabled || sd.enabled ? beamEye(q) : null;
+        double[] eye = sc.enabled || sd.enabled ? beamEye(q, beamEyeScratch) : null;
         if (sc.enabled && beamJudge(sc, q, cached, eye) == BEAM_PROVEN) {
             // WallC's failure covers WallD.
             return;
@@ -566,7 +604,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         beamProofList.clear();
         if (beamProofs(q, eye, shaped, beamDirs, beamProofList) == BEAM_PROVEN) {
             if (proven.size() < MAX_QUEUED) {
-                proven.add(new Pending(CheckType.WALL_D, q, eye, beamDirs.toArray(new double[0][]),
+                proven.add(new Pending(CheckType.WALL_D, q, eye.clone(), beamDirs.toArray(new double[0][]),
                         beamProofList.toArray(new WallGeometry.Proof[0])));
             }
             return;
@@ -576,7 +614,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /** WallA's walls for every target candidate, or null if some candidate is not hidden. */
-    private static WallGeometry.Proof[] wallProofs(Query q, BlockView cached) {
+    private WallGeometry.Proof[] wallProofs(Query q, BlockView cached) {
         for (double[] target : q.targets) {
             if (q.creative && WallGeometry.maxDistance(q.eye, target) >= CREATIVE_BLOCK_REACH) {
                 // The client's block trace may have ended before the wall.
@@ -586,16 +624,25 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 return null;
             }
         }
-        WallGeometry.Proof[] proofs = new WallGeometry.Proof[q.targets.length];
-        for (int c = 0; c < proofs.length; c++) {
-            double[] target = q.targets[c];
-            proofs[c] = WallGeometry.prove(q.eye, target,
-                    (eye, part) -> WallGeometry.blockingPlane(eye, part, cached, q.ackedSequence), true);
-            if (proofs[c] == null) {
-                return null;
-            }
+        int n = q.targets.length;
+        if (proofScratch.length < n) {
+            proofScratch = new WallGeometry.Proof[n];
         }
-        return proofs;
+        WallGeometry.Proof[] proofs = proofScratch;
+        wallBlocker.blocks = cached;
+        wallBlocker.ackedSequence = q.ackedSequence;
+        try {
+            for (int c = 0; c < n; c++) {
+                proofs[c] = WallGeometry.prove(q.eye, q.targets[c], wallBlocker, true, proveScratch);
+                if (proofs[c] == null) {
+                    return null;
+                }
+            }
+            return java.util.Arrays.copyOf(proofs, n);
+        } finally {
+            java.util.Arrays.fill(proofs, 0, n, null);
+            wallBlocker.blocks = null;
+        }
     }
 
     /**
@@ -633,7 +680,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             return r;
         }
         if (proven.size() < MAX_QUEUED) {
-            proven.add(new Pending(CheckType.WALL_C, q, eye, beamDirs.toArray(new double[0][]),
+            proven.add(new Pending(CheckType.WALL_C, q, eye.clone(), beamDirs.toArray(new double[0][]),
                     beamProofList.toArray(new WallGeometry.Proof[0])));
         }
         return r;
@@ -648,13 +695,13 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * float rounding of other accurate sines. Along a ray an angular error moves the point by at most the angle times
      * the distance, which growing the eye box covers.
      */
-    private static double[] beamEye(Query q) {
+    private static double[] beamEye(Query q, double[] eye) {
         double far = 0.0D;
         for (double[] target : q.targets) {
             far = Math.max(far, WallGeometry.maxDistance(q.eye, target));
         }
         double slack = TRIG_ROUNDING_RAD * far + BEAM_SLACK;
-        double[] eye = q.eye.clone();
+        System.arraycopy(q.eye, 0, eye, 0, 6);
         for (int a = 0; a < 3; a++) {
             eye[a] -= slack;
             eye[a + 3] += slack;
@@ -669,27 +716,41 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      */
     private int beamProofs(Query q, double[] eye, BlockView cached, ArrayList<double[]> dirs,
                            ArrayList<WallGeometry.Proof> proofs) {
-        for (double[] dir : q.looks) {
-            for (double[] target : q.targets) {
-                if (!reaches(eye, target, dir, q.reach + AttackGeometry.NUMERIC_SLACK)) {
-                    continue;
+        double[] dir = beamDir;
+        beamBlocker.dir = dir;
+        beamBlocker.blocks = cached;
+        beamBlocker.ackedSequence = q.ackedSequence;
+        try {
+            for (int l = 0; l < q.looks.length; l += 3) {
+                dir[0] = q.looks[l];
+                dir[1] = q.looks[l + 1];
+                dir[2] = q.looks[l + 2];
+                double[] kept = null;
+                for (double[] target : q.targets) {
+                    if (!reaches(eye, target, dir, q.reach + AttackGeometry.NUMERIC_SLACK)) {
+                        continue;
+                    }
+                    if (q.creative && WallGeometry.maxDistance(eye, target) >= CREATIVE_BLOCK_REACH) {
+                        return BEAM_OPEN;
+                    }
+                    if (openRay(eye, target, dir, q.reach + AttackGeometry.NUMERIC_SLACK, cached, q.ackedSequence)) {
+                        return BEAM_OPEN;
+                    }
+                    WallGeometry.Proof proof = WallGeometry.prove(eye, target, beamBlocker, true, proveScratch);
+                    if (proof == null) {
+                        return BEAM_OPEN;
+                    }
+                    if (kept == null) {
+                        kept = dir.clone();
+                    }
+                    dirs.add(kept);
+                    proofs.add(proof);
                 }
-                if (q.creative && WallGeometry.maxDistance(eye, target) >= CREATIVE_BLOCK_REACH) {
-                    return BEAM_OPEN;
-                }
-                if (openRay(eye, target, dir, q.reach + AttackGeometry.NUMERIC_SLACK, cached, q.ackedSequence)) {
-                    return BEAM_OPEN;
-                }
-                WallGeometry.Proof proof = WallGeometry.prove(eye, target,
-                        (e, part) -> BeamGeometry.blockingPlane(e, part, dir, cached, q.ackedSequence), true);
-                if (proof == null) {
-                    return BEAM_OPEN;
-                }
-                dirs.add(dir);
-                proofs.add(proof);
             }
+            return dirs.isEmpty() ? BEAM_NOT_AIMED : BEAM_PROVEN;
+        } finally {
+            beamBlocker.blocks = null;
         }
-        return dirs.isEmpty() ? BEAM_NOT_AIMED : BEAM_PROVEN;
     }
 
     /**

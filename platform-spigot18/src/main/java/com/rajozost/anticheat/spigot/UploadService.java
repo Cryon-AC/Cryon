@@ -165,7 +165,7 @@ final class UploadService {
         this.telemetry = telemetry;
         this.indexFile = new File(dataDir, INDEX);
         this.thread = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread t = new Thread(r, "AntiCheat189-upload");
+            Thread t = new Thread(r, "Cryon-upload");
             t.setDaemon(true);
             return t;
         });
@@ -382,7 +382,7 @@ final class UploadService {
             c.setRequestProperty("Authorization", "Bearer " + s.token);
             c.setRequestProperty("Accept", "application/vnd.github+json");
             c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-            c.setRequestProperty("User-Agent", "AntiCheat189");
+            c.setRequestProperty("User-Agent", "Cryon");
             c.setRequestProperty("Content-Type", "application/json");
             try (OutputStream raw = c.getOutputStream()) {
                 raw.write(head);

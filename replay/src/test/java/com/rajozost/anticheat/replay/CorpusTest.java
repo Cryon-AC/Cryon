@@ -934,6 +934,8 @@ class CorpusTest {
         assertEquals(0, killAura.failures(CheckType.AIM_L), "AimL failed a trace");
         // No trace closes the angle to the target without a hand's momentum (largest score -0.20; limit 0.15).
         assertEquals(0, killAura.failures(CheckType.AIM_M), "AimM failed a trace");
+        // No trace has a yaw-only aim assist (most tracking ticks in one frozen-pitch run 6; limit 12).
+        assertEquals(0, killAura.failures(CheckType.AIM_O), "AimO failed a trace");
         if (label.equals("legit")) {
             // Legit aim error spread over 20 hits is at least 1.45 degrees (limit 1.0).
             assertEquals(0, killAura.failures(CheckType.AIM_I), "AimI failed a legit trace");

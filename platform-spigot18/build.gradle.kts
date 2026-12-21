@@ -25,7 +25,7 @@ tasks.named<Jar>("jar") {
 }
 
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
-    archiveBaseName.set("AntiCheat189")
+    archiveBaseName.set("Cryon")
     archiveClassifier.set("")
     val shaded = "com.rajozost.anticheat.libs"
     relocate("com.github.retrooper.packetevents", "$shaded.packetevents.api")

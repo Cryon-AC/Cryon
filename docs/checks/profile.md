@@ -17,7 +17,7 @@ moves its shares away from the rest of the server over time.
 - **Knockback taken:** for every settled horizontal knockback (VelocityChecks), how large a part of it the client moved
   along it in the best-fitting tick (0-150 %). The average over all knockbacks.
 
-When the session ends, the numbers are added to the player's totals in `plugins/AntiCheat189/profiles.dat` (one file,
+When the session ends, the numbers are added to the player's totals in `plugins/Cryon/profiles.dat` (one file,
 about 160 bytes per player, version 3 since 2026-11-23; version 1 and 2 files are still read, written by the history
 thread every 30 s and on stop). Players older than `history.retention-days` are deleted.
 

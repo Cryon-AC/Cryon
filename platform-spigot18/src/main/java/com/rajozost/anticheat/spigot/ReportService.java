@@ -50,9 +50,8 @@ import java.util.zip.GZIPOutputStream;
  */
 final class ReportService implements CommandExecutor, TabCompleter, Listener {
 
-    static final String PERMISSION = "cryon.report";
-    private static final String PREFIX = ChatColor.GRAY + "[" + ChatColor.AQUA + "Cryon" + ChatColor.GRAY
-            + "] " + ChatColor.WHITE;
+    static final String PERMISSION = Permissions.REPORT;
+    private static final String PREFIX = ChatTheme.PREFIX;
     private static final int SEGMENTS = ReplayRecorder.SEGMENTS;
     private static final int MAX_REASON = 120;
     private static final int MAX_BLOCK_PLAYERS = 16;
@@ -102,7 +101,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
         this.dir = dir;
         // One thread, a short queue: reports beyond it are refused rather than held in memory.
         this.worker = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4), r -> {
-            Thread t = new Thread(r, "AntiCheat189-reports");
+            Thread t = new Thread(r, "Cryon-reports");
             t.setDaemon(true);
             return t;
         }, (r, e) -> plugin.getLogger().warning("Report: too many reports at once; one was dropped."));

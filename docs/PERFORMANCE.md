@@ -256,7 +256,7 @@ Measured 2026-12-19 (sandbox, 4 cores, bots on the same machine), ms CPU per sec
 |---|---:|---:|---:|
 | Server thread | 30 | 73 | +43 |
 | Netty | 199 | 353 | +154 |
-| AntiCheat189 threads | 0 | 16 | +16 |
+| Cryon threads | 0 | 16 | +16 |
 | GC | 2 | 7 | +5 |
 | JIT (warm-up) | 51 | 119 | +67 |
 | Total | 287 | 572 | +285 |
@@ -296,6 +296,93 @@ Same machine, same load (40 bots, 4 cores, Java 8 server), plain Paper vs. Paper
 the lanes finish their drains. Its parts in that run: drains 1.61 ms, auto-replay blocks 0.46, transactions 0.09,
 other 0.05. What is left is the drains, half of it PredictionA's movement search on the lanes. Flags are unchanged: no
 check code changed (corpus, simulator and live test as before).
+
+## JMH (2026-12-20, independent review)
+
+`replay/src/jmh/` holds JMH benchmarks (JMH 1.37, compiled by `check`, run only on request):
+
+- `ReplayBench`: the corpus's legit traces (69,252 client ticks; `-p set=all` adds the cheat traces) replayed through
+  `BenchSession`, which wires every check `CheckService.attach` registers for a native 1.8 client in its order (as
+  `ServerLoadTest` does, plus ShiftA) and runs the main-thread drains after every client tick against the trace's
+  blocks. `-p family=<X>` registers only one check class (simple name without `Checks`: `Wall`, `Prediction`,
+  `Combat`, `HitValidator`, ...); `none` is the context alone (trace decoding, `PlayerContext`, entity tracking, the
+  test's block world) and `all` everything. A family's cost is its row minus `none`.
+- `TrackedPlayerBench`: one viewer's client tick of one visible moving player, at the branch limit (`lag=1`) and
+  settled (`lag=0`), exact or coarse.
+
+```
+./gradlew :replay:jmh --args="ReplayBench -p family=none,all,Wall"     # -> replay/build/jmh-results.txt
+./gradlew :replay:jmh --args="TrackedPlayerBench"
+```
+
+`BenchMain` adds the GC profiler and divides `ReplayBench` by the client ticks, so the table is ns and bytes per client
+tick. `CorpusBench` and `PerfGuardTest` wire 25 of the 55 check classes `CheckService.attach` registers (no WallA/C, PhaseA,
+InteractA, ClientChecks, CrasherA, PacketOrder, ...; PredictionA only in `PerfGuardTest`), so they did not see the largest allocation
+below.
+
+**CI budget** (`./gradlew :replay:jmhBudget`, job `JMH-budget`): the packet path as the plugin wires it (`all`),
+PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), the backtrack and lag history
+(`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura` and `TrackedPlayerBench` against
+`replay/src/jmh/resources/jmh-budget.properties`, per Java major version. The build fails if a time rises more than
+10 % or an allocation more than 10 % + 2 B. Time is compared as a ratio to `family=none` measured in the same run, so
+the runner's speed cancels out; allocation is measured in separate short forks with escape analysis off
+(`-XX:-DoEscapeAnalysis`) and compared as measured. With escape analysis on, what C2 removes depends on compile order:
+`family=all` measured 369-434 B per tick between runs of the same code on one machine. With it off, the figure is every allocation the code makes (`all` 496 B, `none`
+332 B on main e0382b4) and identical to the tenth of a byte across runs and CPU counts, so an allocation failure is a
+new allocation, even one C2 might hide on some runs. Over its time budget, everything is measured once more and the
+better run counts.
+
+Only one machine's numbers are comparable. Between two GitHub runners the same code's time ratios differed by up to
+39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027, `KillAura` 1.49 and 1.79), and the runner's JDK 17 allocated about
+50 B per tick more in `family=all` than this container's (546.7 and 497.4; `none` and every single family matched to
+1 B). So the CI job first measures the base commit (the PR's base, or the previous `main`) on its own runner
+(`-Pbudget=update -Pbudget.file=<file>`) and checks the head against that (`-Pbudget.file=<file>`), time and
+allocation. Where the base has no benchmarks, or on a manual run, it checks against the committed file with
+`-Pbudget.time=report`: allocation only, time shown. The committed JDK 17 values come from a CI run, JDK 21 from a
+container. The job takes about twice as long (two measurements). Between three runs on one machine
+the time ratios moved by up to 7 % (`Lag` 1.04-1.14), so a time failure close to 10 % should be rerun before it is
+believed; allocation failures are real. Every row includes the base (about 1.5 µs per tick), so the time budget
+catches a family that becomes about 150 ns per tick dearer, not 10 % of a family that costs 50 ns. After a
+deliberate change: `./gradlew :replay:jmhBudget -Pbudget=update` and commit the file. A Java version without values
+(the first CI run on a new JDK) is only reported.
+
+Per family, legit traces, JDK 21, 4 cores, before the WallA/C change below (`none` = 1,078 ns and 159 B per tick;
+drain families include about 100 B/tick of the test's block world, which `none` did not have then and now does):
+
+| Family | ns per tick | B per tick | | Family | ns per tick | B per tick |
+|---|---:|---:|---|---|---:|---:|
+| all | 11,222 | 440 | | VelocityHit | 409 | 1.5 |
+| Prediction | 7,683 | 101 | | ChestStealer | 158 | 1.5 |
+| Wall | 1,152 | 388 | | Timer | 147 | 1.4 |
+| KeepSprint | 783 | 109 | | KnockbackDisplace | 141 | 1.5 |
+| KillAura | 692 | 1.5 | | BacktrackWait | 134 | 1.5 |
+| Velocity | 520 | 101 | | HitSelect | 133 | 1.5 |
+| Phase, Speed, Fly, NoSlow, Interact | 447-481 | 101-113 | | every other family | under 125 | under 5 |
+
+`TrackedPlayerBench`: 2.1 µs per entity tick at the branch limit (31.6 branches), 28 ns settled, 133 ns coarse at the
+limit; 0 B in every case.
+
+### WallA/WallC: allocation per attack (2026-12-20)
+
+The largest allocation left in the checks: with the test's block world subtracted, WallA/C allocated 287 B per client
+tick on legit traces, everything else together about 15. JFR: the look directions of every attack (`looks`: a
+`double[3]` per candidate, duplicates included, an `ArrayList`, two `float[]`, `toArray`) on the network thread, and
+`WallGeometry.prove` on the drain lanes (two `clone()` per split, a `Proof`, an `int[]` and a capturing lambda per
+target, a `Proof[]` and an eye box per attack), which is spent in full on a legit attack because nothing proves a wall.
+Now: the look directions are one flat `double[]` built in a scratch buffer (same order, same `==` dedupe); `prove`
+splits in a per-check `WallGeometry.Scratch` (per depth, the low half stays intact while it recurses) and allocates
+only when a proof is found (its parts are copies of the same numbers); the blockers, WallA's proof array and WallC's
+eye and direction are reused and copied only into a `Pending`. LineOfSight and PlayerCovers keep the old entry point.
+
+| | Wall, B per tick | Wall, ns per tick | ServerLoadTest 20 visible | 199 visible |
+|---|---:|---:|---:|---:|
+| Before | 287 | 586 | 5.21 MB/s (1,311 B per client tick) | 7.64 MB/s (1,924 B) |
+| After | 40 | about the same (noise) | 3.40 MB/s (855 B) | 5.89 MB/s (1,483 B) |
+
+The load test's flag fingerprints are identical before and after (`4569e832b18f4c5f`, `994d4284be487410`, 600 ticks),
+and the wall tests pass. What is left per attack: the `Query`, its eye box, target boxes (one `double[6]` per
+branch) and one look array, which wait in the queue and the hit gate and so cannot be reused without tracking who
+still holds them.
 
 ## 100 players: profile and what it is made of (2026-12-21, #166)
 
