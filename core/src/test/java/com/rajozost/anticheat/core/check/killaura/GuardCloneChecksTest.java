@@ -151,6 +151,27 @@ class GuardCloneChecksTest {
     }
 
     @Test
+    void hitOnACloneBeyondReachNeverReachesTheGuard() {
+        // Review 2026-12-21: a hit on a peeking clone 5.5 blocks away went to the guard unjudged.
+        lookAt(6.0, 2.0);
+        spawnAt(192, 64);
+        hit();
+        assertTrue(lastDropped, "beyond reach on every box: dropped");
+        assertEquals(1, checks.beyondReachHits());
+    }
+
+    @Test
+    void hitOnACloneAtTheEdgeOfReachGoesToTheGuard() {
+        // Peeking out beside the guard at (3.6875, 2.0): its grown box is 2.7875 along x and 1.1 along z from the eye,
+        // 2.997 blocks, inside reach.
+        lookAt(3.6875, 2.0);
+        spawnAt(118, 64);
+        hit();
+        assertFalse(lastDropped);
+        assertEquals(0, checks.beyondReachHits());
+    }
+
+    @Test
     void hitAimedThroughTheGuardAtAPeekingCloneFails() {
         // The attacker steps closer; the clone peeks out beside the guard (its +z side is visible), but the look runs
         // through the guard to the clone's middle: a vanilla client would have hit the guard.

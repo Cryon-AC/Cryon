@@ -18,6 +18,7 @@ class SetbackLoadTest {
 
     private static final int PLAYERS = 100;
     private static final int TICKS = 1200;
+    private static final int ROUNDS = 3;
     private static final PredictionSetbackTest.Cheat[] CHEATS = {PredictionSetbackTest.Cheat.SPEED,
             PredictionSetbackTest.Cheat.LOW_GRAVITY, PredictionSetbackTest.Cheat.ANTI_KB,
             PredictionSetbackTest.Cheat.BHOP, PredictionSetbackTest.Cheat.STEP};
@@ -50,8 +51,15 @@ class SetbackLoadTest {
     void tenPercentCheatersCostNoMeasurableTickTime() {
         run(true); // warm-up
         run(false);
+        // Interleaved rounds, the fastest of each: one GC pause or a busy CI neighbour in a single run is not the cost.
         long[] legit = run(false);
         long[] mixed = run(true);
+        for (int round = 1; round < ROUNDS; round++) {
+            long[] l = run(false);
+            long[] m = run(true);
+            legit[0] = Math.min(legit[0], l[0]);
+            mixed[0] = Math.min(mixed[0], m[0]);
+        }
         double legitMs = legit[0] / 1e6D / TICKS;
         double mixedMs = mixed[0] / 1e6D / TICKS;
         System.out.printf(Locale.ROOT, "SetbackLoadTest: %d players, %d ticks: all legit %.3f ms/tick, 10 %% cheating "

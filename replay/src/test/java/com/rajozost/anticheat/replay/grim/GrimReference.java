@@ -32,7 +32,11 @@ import java.util.TreeMap;
  * Where the replay knows less than Grim does, the port gives Grim the benefit: its own transactions are the trace's
  * (Grim adds one when two moves of one entity would share a transaction; the port hangs both on the same answer and
  * counts it in {@link #sharedTransactions}), teleport answers are matched by position, gamemode and vehicle changes
- * apply when the server sends them. Only 1.7 and 1.8 clients are modelled ({@link #modelled}).
+ * apply when the server sends them. Only 1.7 and 1.8 clients are modelled ({@link #modelled}), unless
+ * {@link #modelModern}: then a 1.9+ client is judged by {@code Reach} and {@code Hitboxes} with Grim's
+ * {@code canSkipTicks} branches (on a 1.8.8 server always true for 1.9+, tick end or not): every interpolation's high
+ * bound at its last step, the box grown by the move threshold (0.03, 0.0002 from 1.18.2) and no 0.1 border, three looks
+ * and the release's three eye heights.
  */
 public final class GrimReference extends NoOpConnectionEvents {
 
@@ -123,8 +127,12 @@ public final class GrimReference extends NoOpConnectionEvents {
     public long firstFlagNanos = -1;
     public long firstNanos = -1;
     public long lastNanos = -1;
-    /** False for a client newer than 1.8 (Grim's 1.9+ branches are not ported): nothing is judged. */
+    /** False for a client newer than 1.8 unless {@link #modelModern}: nothing is judged. */
     public boolean modelled = true;
+    /** Judge 1.9+ clients with Reach and Hitboxes only (the timers' 1.9+ branches are not ported). */
+    public boolean modelModern;
+    /** The client's protocol ({@link Protocols}); 1.8 until told. */
+    int protocol = Protocols.V1_8;
     /** Entity moves that shared a transaction with an earlier move of the same entity (Grim would add one). */
     public int sharedTransactions;
     private boolean legacy;
@@ -192,6 +200,21 @@ public final class GrimReference extends NoOpConnectionEvents {
 
     boolean legacyClient() {
         return legacy;
+    }
+
+    /** {@code canSkipTicks}: 1.9+ ({@code supportsEndTick} needs a 1.21.2+ server). */
+    boolean canSkipTicks() {
+        return protocol >= Protocols.V1_9;
+    }
+
+    /** {@code getMovementThreshold}. */
+    double movementThreshold() {
+        return protocol < Protocols.V1_18_2 ? 0.03D : 0.0002D;
+    }
+
+    /** {@code isTickingReliablyFor(3)}. */
+    private boolean tickingReliably() {
+        return !canSkipTicks() || selfInVehicle || !pointThreeSince(3);
     }
 
     /** {@code uncertaintyHandler.lastPointThree.hasOccurredSince(ticks)}. */
@@ -309,7 +332,8 @@ public final class GrimReference extends NoOpConnectionEvents {
     public void clientVersion(long nanos, int protocol) {
         active(nanos);
         legacy = protocol != Protocols.UNKNOWN && protocol < Protocols.V1_8;
-        modelled = protocol == Protocols.UNKNOWN || protocol <= Protocols.V1_8;
+        modelled = protocol == Protocols.UNKNOWN || protocol <= Protocols.V1_8 || modelModern;
+        this.protocol = protocol == Protocols.UNKNOWN ? Protocols.V1_8 : protocol;
     }
 
     @Override
@@ -351,9 +375,11 @@ public final class GrimReference extends NoOpConnectionEvents {
             } while (data[0] != actionId);
             handleNettySyncTransaction(lastTransactionReceived);
         }
-        timer.onTransaction(nanos);
-        timerLimit.onTransaction(nanos);
-        negativeTimer.onTransaction(nanos);
+        if (!canSkipTicks()) {
+            timer.onTransaction(nanos);
+            timerLimit.onTransaction(nanos);
+            negativeTimer.onTransaction(nanos);
+        }
         reach.onUpdate(nanos);
     }
 
@@ -440,7 +466,7 @@ public final class GrimReference extends NoOpConnectionEvents {
         }
         boolean teleport = hasPos && hasLook && teleportAnswer(fx, fy, fz);
         // Pre-prediction listeners: TimerA cancels the packet it flags, and Grim then drops it unhandled.
-        if (!teleport) {
+        if (!teleport && !canSkipTicks()) {
             boolean cancelled = timer.onTick(nanos, false);
             timerLimit.onTick(nanos, cancelled);
             if (cancelled) {
@@ -463,17 +489,22 @@ public final class GrimReference extends NoOpConnectionEvents {
             x = fx;
             y = fy;
             z = fz;
-            negativeTimer.onPredictionComplete(nanos, !teleport && !selfInVehicle);
+            if (!canSkipTicks()) {
+                negativeTimer.onPredictionComplete(nanos, !teleport && !selfInVehicle);
+            }
         }
         didLastLastMovementIncludePosition = didLastMovementIncludePosition;
         didLastMovementIncludePosition = hasPos;
         // Packet listeners in CheckManager order: Reach, PacketEntityReplication, NegativeTimer.
         reach.onUpdate(nanos);
         if (!teleport) {
+            boolean reliable = tickingReliably();
             for (GrimEntity e : entities.values()) {
-                e.tick();
+                e.tick(reliable);
             }
-            negativeTimer.onTick(nanos, false);
+            if (!canSkipTicks()) {
+                negativeTimer.onTick(nanos, false);
+            }
         }
     }
 
@@ -581,7 +612,7 @@ public final class GrimReference extends NoOpConnectionEvents {
             }
             started[0] = true;
             if (e != null) {
-                e.begin(relative, px, py, pz);
+                e.begin(relative, px, py, pz, canSkipTicks() && !selfInVehicle);
             }
         };
         addRealTimeTask(lastTrans, task);

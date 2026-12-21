@@ -160,6 +160,20 @@ public final class SelfState {
         return y;
     }
 
+    /** The eye for the reported sneak state: {@code posY + getEyeHeight()} (float heights, as 1.8.9 adds them). */
+    public double eyeY() {
+        return y + (sneaking ? EYE_HEIGHT_SNEAKING : EYE_HEIGHT);
+    }
+
+    /**
+     * The eye for the other sneak state while {@link #eyeHeightUncertain} (the client may have aimed from either, or
+     * for a 1.7 client from anywhere between; a distance is convex in the eye's height, so the two ends bound it),
+     * else {@link #eyeY}.
+     */
+    public double otherEyeY() {
+        return eyeHeightUncertain() ? y + (sneaking ? EYE_HEIGHT : EYE_HEIGHT_SNEAKING) : eyeY();
+    }
+
     public double z() {
         return z;
     }

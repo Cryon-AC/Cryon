@@ -17,7 +17,8 @@ import java.util.function.Supplier;
  * (HitboxA). Each rule uses its check's margin and is off while that check is disabled. One failed attack is enough:
  * no buffer, since a legitimate client never fails any of them (corpus: 0 legit failures). A target whose
  * reconstruction lost updates (DEGRADED) is refused by ReachB alone, on the box of every position the client can show
- * (since 2026-12-20). Other attacks that cannot be evaluated (status other than OK, spectator mode) are allowed.
+ * (since 2026-12-20), and so is an attack while the attacker or the target may ride (VEHICLE), on where the vehicles'
+ * tracked positions put the riders (since 2026-12-21). Other attacks that cannot be evaluated (status other than OK, spectator mode) are allowed.
  */
 public final class HitValidator implements AttackListener {
 
@@ -104,8 +105,11 @@ public final class HitValidator implements AttackListener {
             // Acknowledgements held back beyond the window: judged on the fresh view only (BacktrackE).
             return fails(cfg, CheckType.BACKTRACK_E, backtrack) ? BACKTRACK : ALLOW;
         }
-        if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
-            // Every box the client can show is beyond reach (review 2026-12-20: degraded targets were always allowed).
+        if ((a.status == AttackResult.Status.DEGRADED || a.status == AttackResult.Status.UNAIMED
+                || a.status == AttackResult.Status.VEHICLE) && !a.spectatorPossible) {
+            // Every box the client can show is beyond reach (review 2026-12-20: degraded targets were always allowed;
+            // review 2026-12-21: so was every attack while the attacker or the target rode); an unaimed attack is
+            // judged in any direction. NaN: not boundable.
             return fails(cfg, CheckType.REACH_B, a.minPointDistance - a.reachLimit) ? REACH : ALLOW;
         }
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {

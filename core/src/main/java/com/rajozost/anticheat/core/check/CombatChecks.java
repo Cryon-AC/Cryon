@@ -130,10 +130,12 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             // Acknowledgements held back beyond the window (a spawn or a teleport): only the fresh view says what the
             // client can have shown, so only BacktrackE judges.
             double held = HitValidator.backtrackExcess(a);
-            if (held == held && !sameHeldView(config.get(), held, a)) {
-                judge(player, config.get(), CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, held > 0
-                        ? String.format("hit with its answers held %.0fms over the %.0fms floor (window +%.0fms, "
-                                + "%s not answered): %s on the target's positions within the window",
+            CheckConfig cfg = config.get();
+            if (held == held && !sameHeldView(cfg, held, a)) {
+                judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE,
+                        fails(cfg, CheckType.BACKTRACK_E, held) ? String.format("hit with its answers held %.0fms over"
+                                + " the %.0fms floor (window +%.0fms, %s not answered): %s on the target's positions"
+                                + " within the window",
                         a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
                         a.mob ? "a mob's spawn or a teleport" : "a spawn or a teleport",
                         a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
@@ -141,16 +143,21 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             }
             return;
         }
-        if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
-            // Lost updates: only ReachB, on the box of every position the client can show. A coarse bound, so a hit
-            // within it says nothing and leaves the buffer as it is.
+        boolean unaimed = a.status == AttackResult.Status.UNAIMED;
+        boolean vehicle = a.status == AttackResult.Status.VEHICLE;
+        if ((a.status == AttackResult.Status.DEGRADED || unaimed || vehicle) && !a.spectatorPossible) {
+            // Lost updates, an attack beyond what a 1.9+ span holds (judged before its tick's rotation is known), or a
+            // rider (placed by its vehicle): only ReachB, on the box of every position the client can show. A coarse
+            // bound, so a hit within it says nothing and leaves the buffer as it is. NaN: not judged.
             double excess = a.minPointDistance - a.reachLimit;
             CheckConfig cfg = config.get();
             if (excess > cfg.get(CheckType.REACH_B).margin) {
                 // Beyond reach on every position: only longer reach explains it, unless a hit point named the cheat.
                 judge(player, cfg, CheckType.REACH_B, excess, a, attribution.attackOwner(true), String.format(
-                        "nearest point %.3f > %.1f on every position the client can show (its view lost updates)",
-                        a.minPointDistance, a.reachLimit));
+                        vehicle ? "nearest point %.3f > %.1f wherever the vehicles put the riders%s"
+                                : "nearest point %.3f > %.1f on every position the client can show (%s)",
+                        a.minPointDistance, a.reachLimit, vehicle ? "" : unaimed
+                                ? "an attack beyond the 16 its span holds, in any direction" : "its view lost updates"));
             }
             return;
         }
@@ -229,7 +236,8 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         // BacktrackE: a hit that connects only on the client's held-back view of the target.
         double held = HitValidator.backtrackExcess(a);
         if (held == held && a.minRayDistance <= a.reachLimit && !sameHeldView(cfg, held, a)) {
-            judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, held > 0 ? String.format(
+            judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE,
+                    fails(cfg, CheckType.BACKTRACK_E, held) ? String.format(
                     "hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms floor (window +%.0fms), "
                             + "ray %.3f on the held view, %s on its positions within the window",
                     (a.windowNanos + a.floorNanos) / 1e6, a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
@@ -501,6 +509,12 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
 
     /** A Reach or Hitbox alert names Backtrack too when the client's view was held back at least this long. */
     static final long HELD_NOTE_NANOS = 50_000_000L;
+
+    /** True if {@link #judge} fails this magnitude: its detail is built only then (a held stall clicks often). */
+    private static boolean fails(CheckConfig cfg, CheckType type, double magnitude) {
+        CheckSettings s = cfg.get(type);
+        return s.enabled && magnitude > s.margin;
+    }
 
     private void judge(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, AttackResult a,
                        int owner, String detail) {

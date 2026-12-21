@@ -3,7 +3,8 @@ package com.rajozost.anticheat.core.combat;
 /**
  * Geometry of one resolved attack: the most favourable legitimate interpretation of where the attacker looked from,
  * where it looked, and where its client showed the target. Reused by {@link AttackGeometry}; listeners must copy what
- * they keep.
+ * they keep. {@link #status} is set per listener for a mob attack ({@link AttackListener#acceptsMobs}), so it is only
+ * the listener's own during its {@code onAttack} call.
  */
 public final class AttackResult {
 
@@ -27,8 +28,18 @@ public final class AttackResult {
          * (NaN while a vehicle or another camera may be involved). ReachB judges it, nothing else.
          */
         DEGRADED,
-        /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */
+        /**
+         * The attacker or the target may be riding a vehicle: its position comes from the vehicle. Only
+         * {@link #minPointDistance} is set (since 2026-12-21): the gap between every eye and every box the vehicles'
+         * tracked positions allow ({@code RidingReach}), NaN when a vehicle is not tracked. ReachB judges it, nothing else.
+         */
         VEHICLE,
+        /**
+         * Beyond the attacks one span holds, from a client that skips idle ticks: judged when it arrives, before the
+         * rotation of its tick is known. Only {@link #minPointDistance} is set (the nearest point in any direction):
+         * ReachB judges it, nothing else.
+         */
+        UNAIMED,
         /**
          * The client acts on server packets it has not acknowledged although a client answering within the fresh view's
          * window would have (since 2026-12-20, review): it attacks a target whose spawn it has not answered, or while an
@@ -167,7 +178,8 @@ public final class AttackResult {
                 && freshRayDistance > reachLimit;
     }
 
-    void reset() {
+    /** Back to an attack not yet evaluated: {@link Status#OK}, no geometry, no fresh view. */
+    public void reset() {
         status = Status.OK;
         minRayDistance = Double.POSITIVE_INFINITY;
         vanillaRayDistance = Double.POSITIVE_INFINITY;

@@ -2,6 +2,8 @@
 """Posts a green main build to the Discord test-builds channel, with the jars attached.
 
 Input (from .github/workflows/testbuild.yml): the jars in BUILD_DIR, BUILD_NUMBER, BUILD_SHA, COMMIT_MESSAGE, RUN_URL.
+Tester ping (DISCORD_TESTER_ROLE_ID, PING=auto|always|never): auto pings only the first post of the day (Copenhagen
+time); a ping leaves testbuild-pinged.txt, which the workflow keeps as artifact testbuild-pinged-<day>.
 The webhook comes only from DISCORD_TESTBUILD_WEBHOOK and is never printed. With DRY_RUN=1 the payload is
 printed instead of sent. Without the secret the job skips with a notice, so forks and unset repos stay green.
 """
@@ -13,9 +15,10 @@ import sys
 import urllib.error
 import urllib.request
 import uuid
+import datetime as dt
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from devlog import COLOR, LOGO, REPO, clean, dry_run  # noqa: E402
+from devlog import API, COLOR, LOCAL, LOGO, REPO, TOKEN, clean, dry_run, role_ping  # noqa: E402
 
 # Discord's attachment limit for webhooks without a boosted server; above it the post links to the run instead.
 MAX_FILES_BYTES = 9 * 1024 * 1024
@@ -49,6 +52,31 @@ def payload(files):
     return {"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []}, "embeds": [embed]}
 
 
+def today():
+    return dt.datetime.now(LOCAL).strftime("%Y-%m-%d")
+
+
+def pinged_today():
+    """Whether a post already pinged the testers today: the day's artifact exists (an API error counts as yes)."""
+    url = "%s/repos/%s/actions/artifacts?name=testbuild-pinged-%s&per_page=1" % (API, REPO, today())
+    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "cryon-testbuild",
+                                               "Authorization": "Bearer " + TOKEN})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r).get("total_count", 0) > 0
+    except (urllib.error.URLError, ValueError):
+        return True
+
+
+def should_ping():
+    mode = os.environ.get("PING", "auto").strip().lower()
+    if mode == "never":
+        return False
+    if mode == "always":
+        return True
+    return not pinged_today()
+
+
 def multipart(body, files):
     boundary = uuid.uuid4().hex
     parts = [b"--" + boundary.encode(), b'Content-Disposition: form-data; name="payload_json"',
@@ -76,6 +104,12 @@ def main():
     if sum(os.path.getsize(f) for f in files) > MAX_FILES_BYTES:
         files = []
     body = payload(files)
+    ping = should_ping()
+    content, mentions = role_ping("DISCORD_TESTER_ROLE_ID") if ping else (None, {"parse": []})
+    if content:
+        body["content"] = content
+        body["allowed_mentions"] = mentions
+    print("tester ping: %s" % ("yes" if content else "no"))
     if dry_run():
         print("[dry run] payload not sent, files: %s" % [os.path.basename(f) for f in files])
         print(json.dumps(body, ensure_ascii=False, indent=2))
@@ -86,6 +120,11 @@ def main():
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             print("posted to Discord: HTTP %d" % r.status)
+        if content:
+            with open("testbuild-pinged.txt", "w") as f:
+                f.write(today() + "\n")
+            with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f:
+                f.write("pinged_day=%s\n" % today())
     except urllib.error.HTTPError as e:
         print("Discord rejected the post: HTTP %d" % e.code)
         sys.exit(1)

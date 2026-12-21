@@ -47,6 +47,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DISCORD_DEVLOG_WEBHOOK: ${{ secrets.DISCORD_DEVLOG_WEBHOOK }}
+          DISCORD_DEVLOG_ROLE_ID: ${{ secrets.DISCORD_DEVLOG_ROLE_ID }}
           DEVLOG_MODE: ${{ github.event_name == 'push' && 'release' || inputs.mode || 'daily' }}
           DEVLOG_DATE: ${{ inputs.date }}
           DEVLOG_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}

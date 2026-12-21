@@ -123,8 +123,15 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private final ViolationSink sink;
 
     // Network thread.
-    private final ArrayDeque<Long> velocities = new ArrayDeque<>();
-    private long explosionSeq = -1;
+    /** Sequences of the unacked velocities and explosions (both change the motion), oldest first; a ring. */
+    private final long[] motionSeqs = new long[MAX_PENDING];
+    private int motionHead;
+    private int motionCount;
+    /**
+     * Newest sequence that did not fit ({@link #MAX_PENDING} unacked): until it is acked every tick may carry a motion
+     * the check cannot place, so none is judged. -1: none.
+     */
+    private long motionOverflowSeq = -1;
     private int motionHold;
     private int teleportHold;
     /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
@@ -183,15 +190,22 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
     @Override
     public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-        if (velocities.size() == MAX_PENDING) {
-            velocities.removeFirst();
-        }
-        velocities.addLast(player.latency().sentSequence());
+        pushMotion(player.latency().sentSequence());
     }
 
     @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-        explosionSeq = player.latency().sentSequence();
+        // Queued like a velocity: a second explosion within one round trip must not replace the first one's tick.
+        pushMotion(player.latency().sentSequence());
+    }
+
+    private void pushMotion(long seq) {
+        if (motionCount == MAX_PENDING) {
+            motionOverflowSeq = seq;
+            return;
+        }
+        motionSeqs[(motionHead + motionCount) % MAX_PENDING] = seq;
+        motionCount++;
     }
 
     @Override
@@ -237,18 +251,19 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
         // A velocity or explosion the client may have applied sets the motion of this tick and the next.
         boolean motion = false;
-        while (!velocities.isEmpty() && velocities.peekFirst() <= acked) {
+        while (motionCount > 0 && motionSeqs[motionHead] <= acked) {
             motion = true;
-            if (velocities.peekFirst() < acked) {
-                velocities.removeFirst();
+            if (motionSeqs[motionHead] < acked) {
+                motionHead = (motionHead + 1) % MAX_PENDING;
+                motionCount--;
             } else {
                 break;
             }
         }
-        if (explosionSeq >= 0 && explosionSeq <= acked) {
+        if (motionOverflowSeq >= 0) {
             motion = true;
-            if (explosionSeq < acked) {
-                explosionSeq = -1;
+            if (motionOverflowSeq < acked) {
+                motionOverflowSeq = -1;
             }
         }
         if (motion) {

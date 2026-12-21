@@ -408,6 +408,17 @@ before or after, so the corpus and simulator baseline are unchanged. The first r
 human misses 15-55 % of clicks. `TriggerTest.handWhoseClicksMissAFewShortSlipsPasses` replays the bot's pattern (4 slips,
 8 ticks off, 3.2 expected) and failed before.
 
+**Expected clicks in the first rule (2026-12-21, issue #191).** The live test flaked again on the same bot, now on
+the first rule: "50 clicks next to a player in 5.8 s all hit, while the crosshair left it 3 times (6 ticks off)". At
+its rate (50 clicks in 116 ticks) the 6 ticks off hold 2.6 clicks on average; with no misses on target in that stretch
+nothing else was evidence. The first rule now needs either a click that **hit while the crosshair was off** every
+player (an aura's own evidence, as before) or, with none there, the same **8** expected clicks as the second rule.
+Measured on all corpus, archive and project traces at margin 3 and 2: every first-rule window has 2-47 hits while off
+(Vape KillAura 360, 2 targets, low angle 16/180 ms, wall, AimAssist lag75, Hitbox lag75 and the alfa batch), so no
+detection moves and the simulator baseline is unchanged. `TriggerTest`'s synthetic triggerbots expect 17-24 clicks off
+target; `handWhoseClicksAllHitAndMissAFewShortSlipsPasses` replays the bot (3 slips, 6 ticks off, 2.5 expected) and
+failed before.
+
 No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
 where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
 
@@ -548,8 +559,10 @@ can still see it peek out (the rule below never fails such a hit). A vanilla cli
 damage from them, so the aura also stops killing guards while the clone stands. A hit on the clone that is not proven
 hidden (it peeked out from behind the guard: interpolation, a fast strafe, a steep angle) is one a vanilla client can
 make: it is rewritten to the guard's entity id and goes to the server, so a legit player never loses a hit (the
-checks still do not see it, as their geometry would judge it against the guard's box). Behind-attacker mode always
-drops them.
+checks still do not see it, as their geometry would judge it against the guard's box). Unless every box the clone can
+show is beyond reach from every eye the attacker can have (ReachB's margin, the omitted-position ball): then no vanilla
+client could have made it, and it is dropped (review 2026-12-21: such hits reached the guard unjudged;
+`GuardCloneChecks.beyondReachHits`). Behind-attacker mode always drops them.
 
 **Getting past AntiBots.** Spawned when the fight starts, not when the guard is low (AntiBots often want 20-100 ticks
 of age). Entity id taken from the server's own counter (`Entity.entityCount`), never handed to a real entity. Identity
@@ -769,8 +782,10 @@ fighting.
 - KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it
   (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both).
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
-  KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet. Clients joining through
-  ViaVersion (not protocol 47) are not checked.
+  KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
+- 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack), KillAuraB and KillAuraI
+  (only on spans proven one tick) as version branches, only flags; the other sub-checks wait for the 1.9+ aim. Facts,
+  rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker".
 
 ## Ideas from other anticheats
 

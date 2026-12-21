@@ -8,7 +8,8 @@
 - **Manual**: *Actions → Dev log → Run workflow*. `dry_run` (on by default) prints the post in the job log instead of
   sending it.
 
-The webhook is only read from the `DISCORD_DEVLOG_WEBHOOK` secret and is never printed.
+The webhook is only read from the `DISCORD_DEVLOG_WEBHOOK` secret and is never printed. Each post pings the Dev Log
+role once when the secret `DISCORD_DEVLOG_ROLE_ID` holds its ID (only that role can be mentioned).
 
 ## Layout
 

@@ -205,6 +205,41 @@ public final class AttackGeometry {
     }
 
     /**
+     * Lowest and highest eye height the client may have picked with in its sneak state ({@link #evaluate}'s), in
+     * {@code out[0]} and {@code out[1]}.
+     */
+    public void eyeRange(boolean sneaking, boolean sneakUncertain, double[] out) {
+        int n = eyes(sneaking, sneakUncertain);
+        double lo = eyeHeights[0];
+        double hi = eyeHeights[0];
+        for (int e = 1; e < n; e++) {
+            lo = Math.min(lo, eyeHeights[e]);
+            hi = Math.max(hi, eyeHeights[e]);
+        }
+        out[0] = lo;
+        out[1] = hi;
+    }
+
+    /**
+     * Rotation-free lower bound on the distance from any eye in the box {@code eye} (min x, y, z, max x, y, z of eye
+     * points) to the hitbox {@code minX..maxZ} grown by the pick border, less {@code slack} and {@link #reachSlack}: the
+     * gap between the two boxes on each axis. For eyes and targets only known to lie in a box (a rider: its vehicle's
+     * tracked positions). No allocation.
+     */
+    public double boxPointDistance(double[] eye, double slack, double minX, double minY, double minZ, double maxX,
+                                   double maxY, double maxZ) {
+        double gx = Math.max(0.0D, Math.max(minX - border - eye[3], eye[0] - maxX - border));
+        double gy = Math.max(0.0D, Math.max(minY - border - eye[4], eye[1] - maxY - border));
+        double gz = Math.max(0.0D, Math.max(minZ - border - eye[5], eye[2] - maxZ - border));
+        return Math.max(0.0D, Math.sqrt(gx * gx + gy * gy + gz * gz) - slack - reachSlack);
+    }
+
+    /** The omission slack of the attacker's eye: 0 for an exact position, else the movement threshold. */
+    public double omissionSlack(boolean positionExact) {
+        return omission(positionExact);
+    }
+
+    /**
      * Smallest distance from the eye heights of the sneak state ({@link #evaluate}'s) to a right click's hit point
      * ({@code C02 INTERACT_AT}, relative to the target's position on the client) over every target candidate, less each
      * candidate's radius, the omission slack, {@link #reachSlack} and {@link #HIT_POINT_SLACK}. The client's mouse-over

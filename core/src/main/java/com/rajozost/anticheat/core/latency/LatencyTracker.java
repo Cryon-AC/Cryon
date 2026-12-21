@@ -304,6 +304,11 @@ public final class LatencyTracker {
         return sentSequence;
     }
 
+    /** When the last own transaction was written ({@code Long.MIN_VALUE} before the first). Network thread. */
+    public long lastSentNanos() {
+        return lastSentNanos;
+    }
+
     /** Sequence number of the last own transaction the client has answered (0 if none). */
     public long ackedSequence() {
         return ackedSequence;

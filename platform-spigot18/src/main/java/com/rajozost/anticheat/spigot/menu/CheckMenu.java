@@ -1777,7 +1777,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.HITSELECT_B, "Stood by a player without clicking, got hit and clicked within 1 tick, 3 of 4 times (waits for the first hit).");
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Held packets back while blocking and getting hit, released and hit in the burst.");
         CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sent START_SPRINTING again without STOP in between, so every hit gets sprint knockback. 1.8.9 always alternates between START and STOP.");
-        CHECK_TEXT.put(CheckType.WTAP_A, "Stopped sprinting at most one tick after the hit and started again the next tick, 6 of 10 times.");
+        CHECK_TEXT.put(CheckType.WTAP_A, "Stopped sprinting in the tick of the hit and started again the next tick, 12 of the last 16 resets.");
         CHECK_TEXT.put(CheckType.WTAP_D, "Stopped sprinting in the very tick of its hit on a player and started again without a double tap or the server's echo, 18 of the last 20 resets.");
         CHECK_TEXT.put(CheckType.WTAP_E, "Stopped sprinting the same number of ticks (1+) after its hit on a player in 40 resets in a row.");
         CHECK_TEXT.put(CheckType.WTAP_C, "NoStop sprint reset: stopped sprinting while still running forward, with no hit, wall, sneak, item, hunger or server echo to stop it. 1.8.9 never does.");
@@ -1812,6 +1812,7 @@ public final class CheckMenu implements Listener {
                 + "once per tick), not the one a mouse makes frame by frame. Catches auras that round their turns to the mouse step.");
         CHECK_TEXT.put(CheckType.AIM_L, "In fights a run of 300 turns (each turn off it takes 100 back) landed on the float of one frame of whole mouse steps (one turn per tick), "
                 + "while the player's calm turns are spread over several frames. Catches smoothing auras that turn by whole mouse steps without a GCD fix.");
+        CHECK_TEXT.put(CheckType.AIM_N, "Combat mouse acceleration is unusually repetitive compared with the player’s calm mouse movement.");
         CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
                 + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");
         CHECK_TEXT.put(CheckType.AIM_O, "In one fight the yaw followed the target for 12+ ticks while the pitch did not move at all "

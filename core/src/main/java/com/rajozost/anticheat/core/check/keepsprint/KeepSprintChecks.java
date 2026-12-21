@@ -284,6 +284,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         switch (attack.status) {
             case OK:
             case DEGRADED:
+            case UNAIMED:
                 // A player entity on the client: the hit lands there.
                 playerHits++;
                 break;

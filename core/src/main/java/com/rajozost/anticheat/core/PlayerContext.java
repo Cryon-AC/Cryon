@@ -5,16 +5,21 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
+import com.rajozost.anticheat.core.tracking.IdleSkips;
+import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.UUID;
 
@@ -68,13 +73,18 @@ public final class PlayerContext implements ConnectionEvents {
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
-    /** Most mobs tracked at once per viewer; spawns beyond it are not tracked (their hits are not judged). */
+    /** Mobs of a tracked type beyond {@link #MAX_MOBS}: the box of their server positions only (ReachB). */
+    private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
+    /** Most mobs given the full model at once per viewer; spawns beyond it are kept as a box ({@link MobHulls}). */
     static final int MAX_MOBS = 96;
+    /** Mobs beyond {@link #MAX_MOBS} kept as a box each; beyond this, the rest of a mob farm is not judged. */
+    static final int MAX_MOB_HULLS = 1024;
     private boolean trackMobs = true;
     private final GameModeTracker gameMode = new GameModeTracker();
     /** The world border as the client has it at each tick (S44), for the prediction world. */
     private final ClientBorder border = new ClientBorder();
     private final RidingTracker riding = new RidingTracker();
+    private final double[] dismountScratch = new double[6];
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
     /** The player whose pick a click of the next tick is tested against ({@link #probePick}), or -1. */
@@ -153,6 +163,8 @@ public final class PlayerContext implements ConnectionEvents {
     private final WindowState window = new WindowState();
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
+    /** When the last velocity or explosion for this player was written ({@code nanos} of its event). */
+    private long serverMotionNanos = Long.MIN_VALUE;
     /**
      * Teleport answers after which the client's terrain screen is closed ({@link #terrainScreenMayBeOpen()}). The
      * session starts after JoinGame, so the screen may be open until the first answer.
@@ -162,6 +174,18 @@ public final class PlayerContext implements ConnectionEvents {
     private long attacksWithoutSwing;
     /** A C0A arrived and nothing has broken the vanilla C0A, (C09,) C02 order since (flying, C0B, C07, C08, a C02). */
     private boolean swingArmed;
+    /**
+     * 1.9+ ({@link Protocols#swingsAfterAttack}): an attack arrived and waits for the swing that must follow it as the
+     * next packet; {@link #clientPackets} at it, and packets since that may come between (see {@link #swingFollows}).
+     */
+    private boolean swingDue;
+    private long swingDuePacket;
+    private long swingDuePassed;
+    private boolean swingDueQueued;
+    private int swingDueTarget;
+    private int noSwingTarget = -1;
+    /** Ticks the client may have run without a flying packet before the last one (0: its span was one tick). */
+    private int skippedBeforeTick;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
@@ -172,6 +196,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link #clientUseRotation} packets that may have been the only flying packet of their tick. */
     private long useTicks;
     private boolean tickEnd;
+    /** Ticks a client that skips idle ticks may have run without a flying packet ({@link #coverSkippedTicks}). */
+    private final SkippedTicks skippedTicks = new SkippedTicks();
+    /** Acknowledged sequence at the last simulated entity tick: where a skipped tick since then can start. */
+    private long ackedAtEntityTick;
+    /** Acknowledged sequence when the last flying packet with a position came. */
+    private long ackedAtLastPosition = Long.MIN_VALUE;
+    /** Movement-speed attribute of the server's last {@code S20} and of the one before ({@link IdleSkips}). */
+    private double moveAttribute = ClientSpeed.DEFAULT_BASE;
+    private double moveAttributeBefore = ClientSpeed.DEFAULT_BASE;
     private boolean selfFlagsReported;
     /**
      * {@code PlayerControllerMP.isHittingBlock}: set by a START, cleared by ABORT and FINISH. clickBlock leaves it as it
@@ -189,6 +222,11 @@ public final class PlayerContext implements ConnectionEvents {
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
+    /**
+     * {@link #clientPackets} of a 1.9+ item use ({@code C08} face 255): a swing directly after it is the use's
+     * ({@code startUseItem}: a use that succeeds swings, e.g. a snowball held down every 4 ticks), not a click.
+     */
+    private long useSwingPacket = -1L;
     /** What the next C08 item use does ({@link #traceItemUse}), or {@link #USE_UNKNOWN}. */
     private int nextUseKind = USE_UNKNOWN;
     /** The held item of the next and of the current C08 item use ({@link #traceUsedItem}), -1 if not known. */
@@ -699,6 +737,14 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
         clientPackets++;
+        if (swingDue) {
+            if (skipsTicks() && !hasPos && !hasLook && onGround == self.onGround()) {
+                // The translator's idle filler (its own task, between any two packets): not the client's.
+                swingDuePassed++;
+            } else {
+                attackWithoutSwing();
+            }
+        }
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         if (teleportAnswer && respawnPending && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
@@ -707,6 +753,19 @@ public final class PlayerContext implements ConnectionEvents {
         if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
+            if (skipsTicks()) {
+                // Ticks run since the previous flying packet without one of their own come before this tick's
+                // mouse-over, so before its clicks and attacks are resolved.
+                int skipped = skippedTicks.bound(nanos);
+                if (skipped > 0 && hasPos && movedTooFarForSkip(x, y, z)) {
+                    skipped = 0;
+                }
+                coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
+                skippedTicks.record(nanos);
+                skippedBeforeTick = skipped;
+            } else {
+                skippedBeforeTick = 0;
+            }
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
             // A 1.9+ client sends a status-only packet only when its ground changed; one that did not change it was
@@ -721,6 +780,11 @@ public final class PlayerContext implements ConnectionEvents {
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
             mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
+            ackedAtEntityTick = latency.ackedSequence();
+            if (skipsTicks()) {
+                entities.settleClock(skippedTicks.now(), skippedTicks.floor());
+                mobs.settleClock(skippedTicks.now(), skippedTicks.floor());
+            }
         }
         if (!teleportAnswer) {
             // Where the tick starts: World.isInsideBorder reads the position before the move.
@@ -728,6 +792,9 @@ public final class PlayerContext implements ConnectionEvents {
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
+        if (hasPos) {
+            ackedAtLastPosition = latency.ackedSequence();
+        }
         swingArmed = false;
         if (!teleportAnswer) {
             swungInTick = swungThisTick;
@@ -835,6 +902,9 @@ public final class PlayerContext implements ConnectionEvents {
         clientPackets++;
         // The client swung for it (clickMouse): its C0A is not the swing of a later C02.
         swingArmed = false;
+        if (Protocols.swingsAfterAttack(protocol)) {
+            expectSwing(entityId, false);
+        }
         if (clientPackets == slotPacketCount + 1) {
             // attackEntity's syncCurrentPlayItem sent that C09.
             hiddenSyncedSlot = slotPacketCount;
@@ -849,20 +919,74 @@ public final class PlayerContext implements ConnectionEvents {
         removedTarget(entityId, true, nanos);
         lastAttackPointExcess = attacks.pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
-        boolean swung = swingArmed;
+        boolean modern = Protocols.swingsAfterAttack(protocol);
+        // 1.8.9 clickMouse() sends C0A directly before every C02; a 1.9+ client sends it directly after (swingFollows).
+        boolean swung = !modern && swingArmed;
         swingArmed = false;
         attacksThisTick++;
         flagPacket(FlagCause.ATTACK, entityId);
-        if (!swung) {
-            // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
+        if (!modern && !swung) {
+            // Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
         }
-        attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
+        if (skipsTicks() && attacks.full()) {
+            // Judged now, beyond what the span holds (AttackQueue.judgeUnaimed): the entities first take the ticks the
+            // client may have run since its last flying packet, as at a use; the next one counts this span again.
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+        }
+        boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
+        if (modern) {
+            expectSwing(entityId, queued);
+        }
+    }
+
+    /**
+     * A 1.9+ attack: the swing must be the next packet ({@link #swingFollows}). One still waiting had none. A 1.21.11+
+     * spectator swings for no attack.
+     */
+    private void expectSwing(int entityId, boolean queued) {
+        if (swingDue) {
+            attackWithoutSwing();
+        }
+        if (Protocols.spectatorAttacksWithoutSwing(protocol) && gameMode.possibly(GameModeTracker.SPECTATOR)) {
+            return;
+        }
+        swingDue = true;
+        swingDuePacket = clientPackets;
+        swingDuePassed = 0L;
+        swingDueQueued = queued;
+        swingDueTarget = entityId;
+    }
+
+    /**
+     * Whether this swing is the one a 1.9+ attack waits for: the next packet after it, but for the packets that may
+     * come between (a transaction answer, the translator's idle filler). Else the attack had none.
+     */
+    private boolean swingFollows() {
+        if (!swingDue) {
+            return false;
+        }
+        if (clientPackets - 1L - swingDuePassed != swingDuePacket) {
+            attackWithoutSwing();
+            return false;
+        }
+        swingDue = false;
+        if (swingDueQueued) {
+            attacks.markSwung();
+        }
+        return true;
+    }
+
+    private void attackWithoutSwing() {
+        swingDue = false;
+        attacksWithoutSwing++;
+        noSwingTarget = swingDueTarget;
     }
 
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
+        swingFollows();
         orderAction(ORDER_SWING);
         swingArmed = true;
         swungThisTick = true;
@@ -870,6 +994,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (placeSwingPending) {
             // rightClickMouse() swings right after a successful C08 placement.
             placeSwingPending = false;
+        } else if (useSwingPacket == clientPackets - 1L) {
+            // A 1.9+ item use that succeeded swings right after it.
+            useSwingPacket = -1L;
         } else if (!digging && ticksSinceDig > DIG_SWING_TICKS) {
             clicksThisTick++;
         }
@@ -962,6 +1089,9 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
         } else {
+            if (Protocols.newerThan18(protocol)) {
+                useSwingPacket = clientPackets;
+            }
             int kind = nextUseKind;
             nextUseKind = USE_UNKNOWN;
             usedItem = nextUsedItem;
@@ -1011,6 +1141,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         clientPackets++;
+        if (swingDue) {
+            // An answer goes out whenever the client handles the request, so it may come between.
+            swingDuePassed++;
+        }
         if (!accepted) {
             impossibleAnswer(ANSWER_NOT_ACCEPTED, windowId, actionId, nanos);
         }
@@ -1125,6 +1259,7 @@ public final class PlayerContext implements ConnectionEvents {
             removed.remove(entityId);
         }
         mobs.forget(entityId);
+        mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
     }
 
@@ -1147,6 +1282,10 @@ public final class PlayerContext implements ConnectionEvents {
         // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
         // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
         cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
+        if (skipsTicks()) {
+            // Not an anchor (it may not end a tick); the next flying packet counts this span again.
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+        }
         attacks.resolve(yaw, pitch);
         if (yaw == self.yaw() && pitch == self.pitch()) {
             // The rotation last sent: the tick may move nothing, and then ViaVersion sends no other flying packet
@@ -1154,9 +1293,66 @@ public final class PlayerContext implements ConnectionEvents {
             useTicks++;
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
-            entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
-            mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+            if (skipsTicks()) {
+                // A tick without a flying packet of its own if it is one: it counts against the skip clocks.
+                double allowance = skippedTicks.allowance(nanos);
+                entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
+                mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
+            } else {
+                entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+                mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+            }
         }
+    }
+
+    /**
+     * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
+     * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
+     * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
+     * explosion, teleport, death, respawn) processed before the last position it sent.
+     */
+    private boolean movedTooFarForSkip(double x, double y, double z) {
+        if (!self.hasPosition() || !selfCertainlyNotRiding() || possiblyMayFly()
+                || serverMotionSeq >= ackedAtLastPosition) {
+            return false;
+        }
+        double dx = x - self.x();
+        double dz = z - self.z();
+        // A 1.14+ client's box is 1.5 high crouching and 0.6 crawling.
+        boolean mayJump = IdleSkips.mayHaveJumped(self.y(), y - self.y(), POSE_HEIGHTS,
+                protocol >= Protocols.V1_14 ? POSE_HEIGHTS.length : 1);
+        // Entities close enough to push the player: boxes overlapping, the client's view lagging the server's.
+        int pushers = entities.near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG) + mobs.near(x, z, Aabb.PLAYER_HALF_WIDTH,
+                PUSH_LAG);
+        // The sprint action of a tick comes right before its flying packet: not sprinting now, the tick walked.
+        boolean maySprint = !self.sprintKnown() || self.sprinting();
+        double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
+                Math.max(moveAttribute, moveAttributeBefore), maySprint, mayJump, pushers);
+        return dx * dx + dz * dz > most * most;
+    }
+
+    private static final double[] POSE_HEIGHTS = {(double) 1.8F, (double) 1.5F, (double) 0.6F};
+    /**
+     * How far the client may show an entity from where the server has it, for pushing: its interpolation lag (a
+     * sprinting player's view trails the latest position by about 0.6) and the moves still in flight to the client.
+     */
+    private static final double PUSH_LAG = 1.0D;
+
+    /**
+     * The client may have run up to {@code count} ticks without a flying packet since the last simulated entity tick
+     * ({@link SkippedTicks}): the entities follow them as optional ticks over the acknowledged sequences since then, so
+     * an attack after a gap is judged against every view such ticks can have given, never dropped.
+     */
+    private void coverSkippedTicks(int count, double allowance) {
+        if (count <= 0) {
+            return;
+        }
+        long acked = latency.ackedSequence();
+        double viewerX = self.hasPosition() ? self.x() : Double.NaN;
+        double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
+        long from = Math.min(ackedAtEntityTick, acked);
+        entities.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
+        mobs.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
     }
 
     /**
@@ -1222,7 +1418,12 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         mobs.forget(entityId);
-        if (!trackMobs || !MobSizes.tracked(type) || mobs.size() >= MAX_MOBS) {
+        mobHulls.forget(entityId);
+        if (!trackMobs || !MobSizes.tracked(type)) {
+            return;
+        }
+        if (mobs.size() >= MAX_MOBS) {
+            mobHulls.onSpawn(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence(), latency.ackedSequence());
             return;
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
@@ -1231,6 +1432,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         TrackedPlayer player = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        if (mobHulls.size() > 0) {
+            promoteMob(entityId);
+            mobHulls.onRelativeMove(entityId, deltaX, deltaY, deltaZ);
+        }
         mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (player != null) {
             entityMoved(entityId, nanos);
@@ -1257,6 +1462,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         TrackedPlayer player = entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        if (mobHulls.size() > 0) {
+            promoteMob(entityId);
+            mobHulls.onTeleport(entityId, fixedX, fixedY, fixedZ);
+        }
         mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (player != null) {
             entityMoved(entityId, nanos);
@@ -1273,7 +1482,24 @@ public final class PlayerContext implements ConnectionEvents {
                 player.onDestroy(seq);
             }
             mobs.onDestroy(id, seq);
+            mobHulls.onDestroy(id, seq);
         }
+    }
+
+    /**
+     * A mob kept as a box ({@link MobHulls}) gets the full model once it has room, at its server position with its box
+     * as the hull (its client position is somewhere in it), before its next update is queued.
+     */
+    private void promoteMob(int entityId) {
+        MobHulls.Hull h = mobHulls.get(entityId);
+        if (h == null || mobs.size() >= MAX_MOBS || h.destroyWritten()) {
+            return;
+        }
+        mobs.onSpawnMob(entityId, h.type, h.serverX(), h.serverY(), h.serverZ(), h.spawnSeq);
+        TrackedPlayer mob = mobs.get(entityId);
+        h.positionBox(dismountScratch);
+        mob.seatWithin(dismountScratch);
+        mobHulls.forget(entityId);
     }
 
     @Override
@@ -1380,6 +1606,7 @@ public final class PlayerContext implements ConnectionEvents {
         // against the entities as it saw them, and its own state stays until a later answer proves the new entity.
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
+        mobHulls.destroyAll(latency.sentSequence());
         riding.clear();
         ridingResetSeq = latency.sentSequence();
         respawnPending = true;
@@ -1425,7 +1652,20 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
-        riding.onAttach(entityId, vehicleId != -1, latency.sentSequence());
+        int from = riding.vehicle(entityId);
+        if (vehicleId == -1 && from != -1) {
+            // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
+            // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
+            // until its next updates are interpolated.
+            TrackedPlayer rider = entities.get(entityId);
+            if (rider == null) {
+                rider = mobs.get(entityId);
+            }
+            if (rider != null && attacks.dismountBox(from, dismountScratch)) {
+                rider.seatWithin(dismountScratch);
+            }
+        }
+        riding.onAttach(entityId, vehicleId, latency.sentSequence());
     }
 
     @Override
@@ -1439,6 +1679,7 @@ public final class PlayerContext implements ConnectionEvents {
             return;
         }
         serverMotionSeq = latency.sentSequence();
+        serverMotionNanos = nanos;
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
         for (MotionListener listener : listeners.motion) {
             try {
@@ -1452,6 +1693,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
         serverMotionSeq = latency.sentSequence();
+        serverMotionNanos = nanos;
         for (MotionListener listener : listeners.motion) {
             try {
                 listener.onServerExplosion(this, motionX, motionY, motionZ);
@@ -1477,6 +1719,8 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
+        moveAttributeBefore = moveAttribute;
+        moveAttribute = IdleSkips.attributeValue(base, amounts, operations);
         for (MotionListener listener : listeners.motion) {
             try {
                 listener.onServerMovementSpeed(this, base, uuidMost, uuidLeast, amounts, operations);
@@ -1818,6 +2062,11 @@ public final class PlayerContext implements ConnectionEvents {
         return entities;
     }
 
+    /** Mobs beyond the full model's cap ({@link MobHulls}). */
+    public MobHulls mobHulls() {
+        return mobHulls;
+    }
+
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */
     public EntityTracker mobs() {
         return mobs;
@@ -1831,6 +2080,7 @@ public final class PlayerContext implements ConnectionEvents {
         trackMobs = track;
         if (!track) {
             mobs.clear();
+            mobHulls.clear();
         }
     }
 
@@ -1917,6 +2167,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
+     * When the velocity or explosion being dispatched (the last one) was written. Network thread (the writer), like
+     * the listeners that read it.
+     */
+    public long serverMotionNanos() {
+        return serverMotionNanos;
+    }
+
+    /**
      * True if the client may be dead at {@code acked} ({@code latency().ackedSequence()}): from the acknowledgement of
      * the transaction before its death packet until one after its respawn. A dead client moves by the motion
      * {@code EntityPlayer.onDeath} set, with no input and a 0.2 box, which no movement check models; it cannot attack.
@@ -1991,17 +2249,38 @@ public final class PlayerContext implements ConnectionEvents {
         return lastAttackPointExcess;
     }
 
-    /** Attacks dropped because more than 16 arrived in one client tick. */
+    /** Attacks dropped because more than 16 arrived in one client tick (a client that skips ticks has them judged). */
     public long droppedAttacks() {
         return attacks.droppedAttacks();
     }
 
+    /** Attacks of a tick-skipping client judged on arrival, beyond what its span holds ({@code UNAIMED}). */
+    public long unaimedAttacks() {
+        return attacks.unaimedAttacks();
+    }
+
     /**
-     * Attacks that arrived without an arm swing directly before them (a {@code C0A} with no flying packet, sneak/sprint
-     * action or other attack in between).
+     * Attacks that arrived without their arm swing: for 1.8 directly before them (a {@code C0A} with no flying packet,
+     * sneak/sprint action or other attack in between), for 1.9+ as the next packet after them
+     * ({@link Protocols#swingsAfterAttack}; a transaction answer or the translator's idle filler may come between). A
+     * 1.9+ attack is counted when the packet after it arrives.
      */
     public long attacksWithoutSwing() {
         return attacksWithoutSwing;
+    }
+
+    /** The target of the last 1.9+ attack counted in {@link #attacksWithoutSwing}, or -1. */
+    public int noSwingTarget() {
+        return noSwingTarget;
+    }
+
+    /**
+     * Ticks the client may have run without a flying packet before the last tick-ending one ({@link SkippedTicks}
+     * bound, 0 when its move proves none): 0 means that packet's span was one tick. Always 0 for a client that ends
+     * every tick with one.
+     */
+    public int skippedBeforeTick() {
+        return skippedBeforeTick;
     }
 
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */

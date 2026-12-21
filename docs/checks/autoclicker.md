@@ -22,6 +22,11 @@ the same dig slow (`DigClickTest`).
 Clicks are counted per client tick (flying packet), not per arrival time, so ping, packet bursts and freezes never
 change the rate. Teleport answers are not ticks.
 
+1.9+ clients (ViaVersion, from 2026-12-21): the swing after an attack is the click, and the swing after a successful
+item use (`C08` face 255) is not one. 1.9-1.21.1 send no flying packet in an idle tick, so a span may hold skipped
+ticks: its clicks are spread over them for A and C, and B, D, E/G, H, I and J judge only intervals of known length
+(`docs/CLIENT-1.9.md`, "KillAura and AutoClicker").
+
 ## AutoClickerA
 
 Every 20 ticks the clicks of the last 100 ticks (5 s of client time) are averaged. A rate above `margin` clicks per
@@ -504,7 +509,7 @@ code, the packet bridge, the corpus and the red team:
 |---|---|
 | F long-term share over the whole history (dilution) | **Fixed**: bounded memory above |
 | E starts over after a 3 s pause (combo clickers) | **Fixed** (issue #37): window and run kept at 20 CPS or less, only the step restarts; `clicker-burst` 16 → 12.5 CPS, 0 legit failures |
-| Packet loss merges two client ticks; clients that skip idle C03 | No: TCP loses nothing, clicks are counted per flying packet (not per arrival), and a 1.8.9 client sends a C03 every tick (`onUpdateWalkingPlayer`); 1.9+ gets no AutoClicker checks |
+| Packet loss merges two client ticks; clients that skip idle C03 | No: TCP loses nothing, clicks are counted per flying packet (not per arrival), and a 1.8.9 client sends a C03 every tick (`onUpdateWalkingPlayer`); 1.9+ (from 2026-12-21): only intervals of known length are judged (`docs/CLIENT-1.9.md`) |
 | Two swings per click (1.7 animations, swing re-send) | Not seen: such a client would put a gap of 0 on every click, which no legit trace has |
 | 1.7 holding the button swings every tick | No: 1.7.10 swings on a held button only on a block, which is a dig swing (`docs/CLIENT-1.7.md`) |
 | Creative digging inflates A/C | No: dig swings are excluded for `DIG_SWING_TICKS` (6, blockHitDelay 5 + 1) after every START |
