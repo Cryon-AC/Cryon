@@ -108,6 +108,19 @@ final class InboundBridge implements PacketListener {
 
     @Override
     public void onUserLogin(UserLoginEvent event) {
+        Object joined = event.getPlayer();
+        if (joined instanceof org.bukkit.entity.Player) {
+            // PacketEvents fills the profile when LOGIN_SUCCESS is encoded or from its own join listener; either can
+            // come after this event (#206). The session's context takes its identity once, now: the same values.
+            org.bukkit.entity.Player p = (org.bukkit.entity.Player) joined;
+            com.github.retrooper.packetevents.protocol.player.UserProfile profile = event.getUser().getProfile();
+            if (profile.getUUID() == null) {
+                profile.setUUID(p.getUniqueId());
+            }
+            if (profile.getName() == null) {
+                profile.setName(p.getName());
+            }
+        }
         Session session = sessions.create(event.getUser());
         // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
         // player's own entity id (VelocityA/B judge only the player's own S12) or game mode (a creative player would be

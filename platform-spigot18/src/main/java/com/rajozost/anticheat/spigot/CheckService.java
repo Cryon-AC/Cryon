@@ -206,6 +206,8 @@ public final class CheckService implements ViolationSink {
         }
     };
     private final AtomicLong droppedLines = new AtomicLong();
+    /** Whether a violation without a player UUID was reported in the log (once per start). */
+    private volatile boolean warnedNoPlayer;
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
         Thread t = new Thread(r, "Cryon-violation-log");
@@ -1547,6 +1549,14 @@ public final class CheckService implements ViolationSink {
 
     private void onViolation(Session session, Violation v) {
         if (!plugin.isEnabled()) {
+            return;
+        }
+        if (v.player == null) {
+            // A session that never learned its player (#206): nothing below can attribute it. Reported once.
+            if (!warnedNoPlayer) {
+                warnedNoPlayer = true;
+                plugin.getLogger().warning("Dropped a " + v.check.id() + " violation without a player UUID");
+            }
             return;
         }
         // Behind a proxy the client's real version may still be on its way (ClientVersions): held until then.
