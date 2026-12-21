@@ -566,13 +566,9 @@ public final class BridgeSimulation {
                     srvPitch = camPitch;
                     sentYaw = camYaw;
                     sentPitch = camPitch;
+                    // NetHandlerPlayClient.handlePlayerPosLook answers at once and leaves lastReportedPos, the
+                    // last reported look and positionUpdateTicks alone: the next tick sends its position again.
                     sink.clientFlying(at, true, p.x, p.y, p.z, true, camYaw, camPitch, false);
-                    reportedX = p.x;
-                    reportedY = p.y;
-                    reportedZ = p.z;
-                    reportedYaw = camYaw;
-                    reportedPitch = camPitch;
-                    positionTicks = 0;
                     awaitingTeleport = false;
                 }
                 qHead = (qHead + 1) % QUEUE;
