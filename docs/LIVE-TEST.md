@@ -110,14 +110,17 @@ Bots (29), seeded per role:
 - At 300 ms: Phase through a 1-block wall (`Cheats.phase`), and anti-knockback (`Cheats.velocity`) against a legit
   dummy hit by the same kind of fighter.
 
-Run: join through the proxies, teleport, setup, `livepos reset`, play `live.lag.seconds`, then every cheat stops
-(script hooks and bot flags), 2.5 s to settle, a count, 5 s, a second count. Server-side positions and the highest y
-the server held come from the helper plugin's `livepos` (sampled every tick from the reset), setbacks from
-`/ac info` (`setbacks N`), teleports from the bot's own `S08` count.
+Run: join through the proxies, teleport, setup, a count, `livepos reset`, play `live.lag.seconds`, then every cheat
+stops (script hooks and bot flags), 2.5 s to settle, a count, 5 s, a second count. Server-side positions and the
+highest y the server held come from the helper plugin's `livepos` (sampled every tick from the reset), setbacks from
+`/ac info` (`setbacks N`, and where the requested ones went), teleports from the bot's own `S08` count, the server's
+own corrections from its console ("<name> moved wrongly!", "moved too quickly!").
 
 Fails when:
-- a legit bot is set back, gets any `S08` after the start, or is flagged by a check that sets back (`Punishments`:
-  Timer, Speed, Fly, Step, Phase, PredictionA, NoSlowA, InventoryWalkA, Blink, and GroundSpoofA's fall damage);
+- a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
+  setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
+  not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is pushed less than half as far
   as its twin (when the twin moved more than 3 blocks);
@@ -125,7 +128,10 @@ Fails when:
   an error.
 
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
-without lag.
+without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
+for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
+#172 (anti-knockback is undone one tick per round trip) and #173 (sprint-sized PredictionA failure on a legit fighter
+under lag). Remove an entry with its fix.
 
 ## Platform CPU (`LivePerfTest`, B4)
 

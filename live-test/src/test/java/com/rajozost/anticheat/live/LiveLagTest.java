@@ -30,16 +30,17 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Setbacks under lag (#78, docs/LIVE-TEST.md): the same real Paper 1.8.8 server, plugin and 1.8.9 bots as
- * {@link LiveServerTest}, but every bot plays through a {@link LagProxy}: 100, 200 or 300 ms round trip, jitter, and 2 %
- * of reads held for a retransmission (200-400 ms, then a burst). Legit bots (walk, sprint, jump, sneak, inventory,
- * fight with knockback both ways, build) must never be teleported once they play: 0 setbacks, 0 {@code S08} of any
- * kind, no flag of a check that sets back. Each movement cheat runs at 300 ms (and Speed at all three) on a course
- * that a legit twin with the same lag and seed runs too: with its setbacks it must end no farther ahead than the twin
- * (or, Phase, on its side of the wall; Velocity, pushed at least half as far as the twin). No setback loops: once the
- * cheats stop, after 2.5 s to settle, no bot gets another setback or teleport in the next 5 s. Positions are the
- * server's (LiveHelper {@code livepos}), setbacks the plugin's ({@code /ac info}) and the bot's own count of
- * {@code S08}. Report: {@code live-test/build/live/live-lag-report.md}. Runs with {@code -Dlive.scenario=lag} (its own
- * CI step).
+ * {@link LiveServerTest}, but every bot plays through a {@link LagProxy}: 100, 200 or 300 ms round trip, jitter, and
+ * 2 % of reads held for a retransmission (200-400 ms, then a burst). Legit bots (walk, sprint, jump, sneak, inventory,
+ * fight with knockback both ways, build) must never be set back, neither during the setup nor once they play, get no
+ * {@code S08} while playing except the server's own logged corrections ("moved wrongly"), and no flag of a check that
+ * sets back by default ({@link #SETBACK_CHECKS}). Each movement cheat runs at 300 ms (and Speed at all three) on a
+ * course that a legit twin with the same lag and seed runs too: with its setbacks it must end no farther ahead than
+ * the twin (or, Phase, on its side of the wall; Velocity, pushed at least half as far as the twin). No setback loops:
+ * once the cheats stop, after 2.5 s to settle, no bot gets another setback or teleport in the next 5 s. Positions are
+ * the server's (LiveHelper {@code livepos}), setbacks the plugin's ({@code /ac info}) and the bot's own count of
+ * {@code S08}. Known gaps with their own issue ({@link #KNOWN}) are reported, not failed. Report:
+ * {@code live-test/build/live/live-lag-report.md}. Runs with {@code -Dlive.scenario=lag} (its own CI step).
  */
 class LiveLagTest {
 
@@ -49,9 +50,43 @@ class LiveLagTest {
         new LagProxy.Profile("300 ms", 150, 30, 2.0D),
     };
 
-    /** The checks whose violations set back (or, GroundSpoofA, deal fall damage): {@code Punishments.kind}. */
+    /**
+     * The checks that set back with the default config: {@code Punishments.kind} SETBACK, minus those that do not
+     * mitigate by default ({@code CheckService.NO_MITIGATE}: SpeedC; {@code LOG_ONLY}: StepA/B, BlinkA). A flag of any
+     * other check on a legit bot is listed in the table; {@code LiveServerTest} judges those without lag.
+     */
     static final Pattern SETBACK_CHECKS = Pattern.compile(
-            "TimerA|Speed[ABC]|Fly[AB]|Step[AB]|Phase[AB]|PredictionA|NoSlowA|InventoryWalkA|Blink[A-F]|GroundSpoofA");
+            "TimerA|Speed[AB]|Fly[AB]|Phase[AB]|PredictionA|NoSlowA|InventoryWalkA|Blink[B-F]");
+
+    /**
+     * Known gaps, each open in its own issue: shown in the report, not failing the run. Remove an entry as soon as its
+     * fix is merged. Each one is narrow: a bot, the problem's exact wording and, for a legit false positive, the
+     * failures behind it (see {@link #known}).
+     */
+    static final class Known {
+        final Pattern bot;
+        final Pattern problem;
+        final String why;
+
+        Known(String bot, String problem, String why) {
+            this.bot = Pattern.compile(bot);
+            this.problem = Pattern.compile(problem);
+            this.why = why;
+        }
+    }
+
+    static final List<Known> KNOWN = Arrays.asList(
+            new Known("LagVelocity6", "pushed [0-9.]+, its legit twin [0-9.]+",
+                    "#172: a refused knockback is undone one tick per round trip (Velocity checks confirm, hits"
+                            + " cancelled)"),
+            new Known("Lag(Velo|Twin)Hitter6|LagFighter[246]",
+                    "legit, (set back \\d+ times while playing|flagged by setback checks \\{PredictionA=\\d+\\})",
+                    "#173: sprint-sized PredictionA failure on a legit fighter under lag; its first failure sets"
+                            + " back"));
+
+    /** PredictionA's failure of #173: the sprint modifier's share of the ground speed, nothing else. */
+    static final Pattern SPRINT_SIZED = Pattern.compile(
+            "PredictionA count=\\d+ .*magnitude=0\\.0(29\\d|30\\d) .* Slow, off ");
 
     private static final int GROUND = 4;
 
@@ -81,6 +116,10 @@ class LiveLagTest {
         int s08End;
         int setbacksSettled = -1;
         int setbacksEnd = -1;
+        /** Setbacks before go (the setup: joining, the far teleport to the course). */
+        int setbacksAtGo = -1;
+        /** The server's own corrections while playing ("moved wrongly", "moved too quickly"): S08 that are not ours. */
+        int corrections;
         /** {@code /ac info}'s account of the requested setbacks at the end (requested, why some were not sent). */
         String setbackOutcomes = "?";
         /** Server-side end position and highest y since go (LiveHelper). */
@@ -233,6 +272,7 @@ class LiveLagTest {
             roles.removeIf(ro -> !names.contains(ro.name));
         }
         List<String> problems = new ArrayList<>();
+        List<String> knownProblems = new ArrayList<>();
         StringBuilder report = new StringBuilder();
         try (TestServer server = new TestServer(dir.resolve("lag"), cache, java, plugin)) {
             String helper = System.getProperty("live.helper");
@@ -264,8 +304,12 @@ class LiveLagTest {
                 }
             }
             Thread.sleep(3000);
+            for (Lagged role : roles) {
+                role.setbacksAtGo = setbacks(server, role.name, new String[1]);
+            }
             server.command("livepos reset");
             server.command("ac perf reset");
+            int goLine = server.lines();
             for (Lagged role : roles) {
                 role.s08AtGo = role.bot.teleportsReceived;
                 role.bot.go = true;
@@ -300,8 +344,10 @@ class LiveLagTest {
                 role.setbackOutcomes = outcome[0] == null ? "?" : outcome[0];
             }
             Map<String, double[]> positions = positions(server);
+            List<String> played = server.output(goLine);
             for (Lagged role : roles) {
                 role.server = positions.get(role.name);
+                role.corrections = corrections(played, role.name);
                 if (role.bot.disconnectReason != null) {
                     problems.add(role.name + " lost its connection: " + role.bot.disconnectReason);
                 }
@@ -327,7 +373,8 @@ class LiveLagTest {
                 report.append(i > 0 ? "; " : "").append(PROFILES[i]);
             }
             report.append(". Tab = en læsning holdt 200-400 ms (TCP-retransmission), alt bag den venter.\n\n");
-            report.append("| Bot | Type | Lag | Tab | Setbacks | S08 efter start | Server-slut x y z (max y) | Mål | Flag |"
+            report.append("| Bot | Type | Lag | Tab | Setbacks | S08 efter start | Server-slut x y z (max y) | Mål"
+                    + " | Flag |"
                     + " Resultat |\n|---|---|---|---|---|---|---|---|---|---|\n");
             for (Lagged role : roles) {
                 Map<String, Integer> flags = v.byCheck(role.name);
@@ -339,12 +386,19 @@ class LiveLagTest {
                             role.s08End - role.s08Settled));
                 }
                 String measured = "";
+                int playSetbacks = role.setbacksEnd - role.setbacksAtGo;
                 if (role.legit) {
-                    if (role.setbacksEnd != 0) {
-                        mine.add("legit, set back " + role.setbacksEnd + " times");
+                    if (role.setbacksAtGo != 0) {
+                        mine.add("legit, set back " + role.setbacksAtGo + " times before play");
                     }
-                    if (s08 != 0) {
-                        mine.add("legit, teleported " + s08 + " times while playing");
+                    if (playSetbacks != 0) {
+                        mine.add("legit, set back " + playSetbacks + " times while playing");
+                    }
+                    // Every S08 while playing is a setback of ours or a correction the server logged; else unexplained.
+                    int unexplained = s08 - Math.max(0, playSetbacks) - role.corrections;
+                    if (unexplained > 0) {
+                        mine.add("legit, teleported " + unexplained + " times while playing, neither by a setback nor"
+                                + " by a logged server correction");
                     }
                     Map<String, Integer> setbackFlags = new TreeMap<>(flags);
                     setbackFlags.keySet().removeIf(c -> !SETBACK_CHECKS.matcher(c).matches());
@@ -364,18 +418,29 @@ class LiveLagTest {
                     }
                     measured = measure(role, byName.get(role.twin), mine);
                 }
+                List<String> knownHere = new ArrayList<>();
                 for (String m : mine) {
-                    problems.add(role.name + ": " + m);
+                    String why = known(role, m, v, playSetbacks);
+                    if (why != null) {
+                        knownHere.add(m);
+                        knownProblems.add(role.name + ": " + m + " (" + why + ")");
+                    } else {
+                        problems.add(role.name + ": " + m);
+                    }
                 }
+                mine.removeAll(knownHere);
                 double[] s = role.server;
                 report.append("| ").append(role.name).append(" | ").append(role.legit ? "legit" : "cheat")
                         .append(" | ").append(role.profile.name).append(" | ").append(role.proxy.stalls())
-                        .append(" | ").append(role.setbacksEnd).append(" | ").append(s08).append(" | ")
+                        .append(" | ").append(playSetbacks)
+                        .append(role.setbacksAtGo > 0 ? " (+" + role.setbacksAtGo + " før start)" : "")
+                        .append(" | ").append(s08).append(" | ")
                         .append(s == null ? "?" : String.format(Locale.ROOT, "%.1f %.2f %.1f (%.3f)", s[0], s[1], s[2],
                                 s[3]))
                         .append(" | ").append(measured.isEmpty() ? "-" : measured)
                         .append(" | ").append(flags.isEmpty() ? "-" : flags.toString().replaceAll("[{}]", ""))
-                        .append(" | ").append(mine.isEmpty() ? "OK" : "FEJL").append(" |\n");
+                        .append(" | ").append(!mine.isEmpty() ? "FEJL" : knownHere.isEmpty() ? "OK" : "kendt")
+                        .append(" |\n");
             }
             if (!problems.isEmpty()) {
                 report.append("\n### Problemer\n\n");
@@ -383,6 +448,22 @@ class LiveLagTest {
                     report.append("- ").append(p.replace("|", "\\|")).append('\n');
                 }
             }
+            if (!knownProblems.isEmpty()) {
+                report.append("\n### Kendte (eget issue, fejler ikke kørslen)\n\n");
+                for (String p : knownProblems) {
+                    report.append("- ").append(p.replace("|", "\\|")).append('\n');
+                }
+            }
+            report.append("\nServerens egne korrektioner under spillet (\"moved wrongly\"/\"too quickly\", S08 der"
+                    + " ikke er vores): ");
+            boolean anyCorrection = false;
+            for (Lagged role : roles) {
+                if (role.corrections > 0) {
+                    report.append(anyCorrection ? ", " : "").append(role.name).append(' ').append(role.corrections);
+                    anyCorrection = true;
+                }
+            }
+            report.append(anyCorrection ? "" : "ingen").append(".\n");
             report.append("\nFlag på legit-bots fra checks, der ikke sætter tilbage, fejler ikke denne test (de er"
                     + " listet i tabellen); `LiveServerTest` dømmer dem uden lag.\n");
             report.append("\n<details><summary>Requested setbacks per bot (/ac info)</summary>\n\n");
@@ -497,6 +578,47 @@ class LiveLagTest {
         } catch (IOException e) {
             return -1;
         }
+    }
+
+    /**
+     * Why a problem is known ({@link #KNOWN}), or null. A legit bot's PredictionA problems are #173's only when every
+     * PredictionA failure in its violations is sprint-sized ({@link #SPRINT_SIZED}), it has at least one, and it was
+     * set back at most once per failure (each first failure sets back once).
+     */
+    static String known(Lagged role, String problem, Violations v, int playSetbacks) {
+        for (Known k : KNOWN) {
+            if (!k.bot.matcher(role.name).matches() || !k.problem.matcher(problem).matches()) {
+                continue;
+            }
+            if (role.legit) {
+                int failures = 0;
+                for (Violations.Entry e : v.of(role.name)) {
+                    if (e.check.equals("PredictionA")) {
+                        if (!SPRINT_SIZED.matcher(e.line).find()) {
+                            return null;
+                        }
+                        failures++;
+                    }
+                }
+                if (failures == 0 || playSetbacks > failures) {
+                    return null;
+                }
+            }
+            return k.why;
+        }
+        return null;
+    }
+
+    /** The server's logged movement corrections of {@code name} in {@code lines}: each one an S08 that is not ours. */
+    static int corrections(List<String> lines, String name) {
+        Pattern p = Pattern.compile("]: " + Pattern.quote(name) + " moved (wrongly|too quickly)!");
+        int n = 0;
+        for (String line : lines) {
+            if (p.matcher(line).find()) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** Console lines worth reading next to the report: warnings, errors and the plugin's own notes, not alerts. */

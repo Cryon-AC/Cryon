@@ -218,7 +218,8 @@ public final class Session {
     int setbackExempt;
     /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
     private long seenTeleportAnswers;
-    // Last position no movement check failed at (main thread only; safeWorld null until the first one).
+    // Last safe position: on the ground with no movement failure for 1 s, or where the server placed the player (join,
+    // respawn, a teleport with a cause). Main thread only; safeWorld null until the first one.
     private World safeWorld;
     private double safeX;
     private double safeY;

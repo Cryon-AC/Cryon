@@ -445,7 +445,8 @@ final class WallService implements Listener {
     /**
      * Sets the player back to its last safe position when a movement check confirmed cheating (and mitigation asked
      * for it, see {@link CheckService#punish}); otherwise moves the safe position on to where the player stands, if
-     * it is on the ground and no movement check failed in the last {@link #SAFE_AFTER_FAIL_NANOS}. One reused
+     * it is on the ground and no movement check failed in the last {@link #SAFE_AFTER_FAIL_NANOS}. Where the server
+     * itself places the player (join, respawn, a teleport with a cause) is safe too ({@link #teleported}). One reused
      * Location per tick; a setback allocates one.
      */
     @SuppressWarnings("deprecation") // isOnGround is the client's claim; FlyB fails a spoofed one, which holds the position
@@ -512,8 +513,8 @@ final class WallService implements Listener {
             }
             return;
         }
-        if (now - session.lastMoveFailNanos() < SAFE_AFTER_FAIL_NANOS || !player.isOnGround() || player.isFlying()
-                || player.isInsideVehicle() || player.isDead()) {
+        if (SetbackRules.failedWithin(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS) || !player.isOnGround()
+                || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
             return;
         }
         player.getLocation(here);
@@ -640,7 +641,13 @@ final class WallService implements Listener {
 
     // ---- teleports -------------------------------------------------------------------------------------------------
 
-    private void teleported(Player player, boolean newWorld) {
+    /**
+     * The server moved the player. {@code placedAt}, if not null, is a place the server itself chose (join, respawn, a
+     * teleport with a cause, see {@link SetbackRules#placesSafely}): it becomes the safe position, so a cheat that
+     * fails from its first tick there is still set back (the usual update needs a second on the ground without a
+     * movement failure).
+     */
+    private void teleported(Player player, boolean newWorld, Location placedAt) {
         Session session = sessions.get(player.getUniqueId());
         if (session == null) {
             return;
@@ -651,27 +658,33 @@ final class WallService implements Listener {
         } else {
             session.markServerTeleport(now);
         }
+        if (placedAt != null && placedAt.getWorld() != null) {
+            session.setSafe(placedAt.getWorld(), placedAt.getX(), placedAt.getY(), placedAt.getZ());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         Location to = event.getTo();
-        teleported(event.getPlayer(), to != null && to.getWorld() != event.getFrom().getWorld());
+        teleported(event.getPlayer(), to != null && to.getWorld() != event.getFrom().getWorld(),
+                to != null && SetbackRules.placesSafely(event.getCause()) ? to : null);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
-        teleported(event.getPlayer(), true);
+        teleported(event.getPlayer(), true, event.getRespawnLocation());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        teleported(event.getPlayer(), true);
+        teleported(event.getPlayer(), true, null);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        teleported(event.getPlayer(), true);
+        // The session exists by now: PacketEvents creates it from its own PlayerJoinEvent listener (NORMAL).
+        Player player = event.getPlayer();
+        teleported(player, true, player.getLocation());
     }
 
     // ---- players WallB may not count as cover (marked before the client hears of the change) -----------------------
