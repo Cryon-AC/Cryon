@@ -566,8 +566,14 @@ public final class VanillaCombatSimulation {
             if (d <= reach && allowed && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance
                     && (!far || random.nextDouble() < cfg.farHitChance)) {
                 attacks.add(new TrueAttack(clientTick, d));
-                toServerAt(frameTime, (s, n) -> s.clientSwing(n));
-                toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
+                if (Protocols.swingsAfterAttack(cfg.protocol)) {
+                    // 1.9+ startAttack: the attack, then its swing.
+                    toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
+                    toServerAt(frameTime, (s, n) -> s.clientSwing(n));
+                } else {
+                    toServerAt(frameTime, (s, n) -> s.clientSwing(n));
+                    toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
+                }
             }
             if (cfg.rightClickChance > 0 && d <= cfg.interactReach && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.

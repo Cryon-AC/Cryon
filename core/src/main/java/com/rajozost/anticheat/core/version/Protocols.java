@@ -176,4 +176,17 @@ public final class Protocols {
     public static boolean skipsTicks(int protocol, boolean tickEnd) {
         return newerThan18(protocol) && !(tickEnd && sendsTickEnd(protocol));
     }
+
+    /**
+     * 1.9+: a click on an entity sends the attack, then its swing ({@code Minecraft.startAttack}: {@code attack}, then
+     * {@code player.swing}); 1.8 swings first ({@code clickMouse}: {@code swingItem}, then {@code attackEntity}).
+     */
+    public static boolean swingsAfterAttack(int protocol) {
+        return newerThan18(protocol);
+    }
+
+    /** 1.21.11+: a spectator's attack comes without a swing (Grim {@code PacketOrderB}). */
+    public static boolean spectatorAttacksWithoutSwing(int protocol) {
+        return protocol >= V1_21_11;
+    }
 }

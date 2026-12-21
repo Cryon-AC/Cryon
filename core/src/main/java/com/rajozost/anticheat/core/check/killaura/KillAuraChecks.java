@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -125,6 +126,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final boolean[] known = new boolean[MAX_TICK_ATTACKS];
     private final long[] ackedAtArrival = new long[MAX_TICK_ATTACKS];
     private final long[] answersAtArrival = new long[MAX_TICK_ATTACKS];
+
+    /** {@link PlayerContext#attacksWithoutSwing} at the last tick: the 1.9+ ones since are KillAuraA's. */
+    private long noSwingSeen;
+    /** 1.9+: the last tick was the translator's idle packet ({@link PlayerContext#tickStatusOnly}). */
+    private boolean afterIdlePacket;
 
     // The previous tick-ending flying packet.
     private long ackedAtLastTick;
@@ -346,6 +352,13 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         spectatorAtLastTick = spectator;
         ackedAtLastTick = player.latency().ackedSequence();
         boolean forced = player.rotationForcedThisTick();
+        long noSwing = player.attacksWithoutSwing();
+        int noSwingNow = (int) Math.min(MAX_TICK_ATTACKS, noSwing - noSwingSeen);
+        noSwingSeen = noSwing;
+        if (Protocols.swingsAfterAttack(player.protocol())) {
+            modernTick(player, cfg, unknown, spectator, forced, noSwingNow);
+            return;
+        }
         if (count > 0 && !unknown) {
             judgeOrder(player, cfg.get(CheckType.KILLAURA_A), forced);
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
@@ -385,6 +398,55 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
+    }
+
+    /**
+     * A 1.9+ client (ViaVersion), as a version branch: KillAuraA with the 1.9+ order (each attack directly followed by
+     * its swing, {@link PlayerContext#attacksWithoutSwing}), KillAuraB on a span proven to be one tick
+     * ({@link PlayerContext#skippedBeforeTick}: several ticks without a flying packet may each pick another player),
+     * and KillAuraI with the release's pick on such spans. The rest is 1.8.9's mouse, use and packet-order model and
+     * waits for the 1.9+ aim (docs/research/1.9-combat.md).
+     */
+    private void modernTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator,
+                            boolean forced, int noSwing) {
+        if (!unknown) {
+            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing);
+        }
+        // The translator's idle packet (ViaVersion on a proxy, or without nms-player-ticking) comes on its own clock:
+        // the attacks on either side of it may lie in one tick of the client's or in several.
+        boolean idle = player.skipsTicks() && player.tickStatusOnly();
+        boolean oneTick = !idle && !afterIdlePacket && player.skippedBeforeTick() == 0;
+        afterIdlePacket = idle;
+        if (count > 0 && !unknown && oneTick) {
+            judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
+        }
+        trigger.onTick(player, cfg, unknown || spectator || !oneTick, forced, sink);
+        jCount = 0;
+        eCount = 0;
+        openAt = -1;
+        useKind = ConnectionEvents.USE_NONE;
+        releaseThisTick = false;
+        useThisTick = false;
+        tickIndex++;
+        count = 0;
+        knownAttack = false;
+        firstPlayer = -1;
+    }
+
+    /** KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. */
+    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing) {
+        if (!s.enabled) {
+            return;
+        }
+        for (int i = noSwing; i < count; i++) {
+            judgedAttacks++;
+            order.pass(s);
+        }
+        for (int i = 0; i < noSwing; i++) {
+            judgedAttacks++;
+            order.fail(player, s, sink, 1.0D, "attack #" + player.noSwingTarget()
+                    + " without the arm swing a 1.9+ client sends directly after it");
+        }
     }
 
     private void judgeOrder(PlayerContext player, CheckSettings s, boolean forced) {

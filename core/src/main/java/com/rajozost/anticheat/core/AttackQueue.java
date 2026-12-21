@@ -113,16 +113,17 @@ final class AttackQueue {
 
     /**
      * Queues the attack that just arrived ({@link #onArrival}) until the flying packet that ends its tick. One the full
-     * queue cannot hold is dropped, unless the client skips idle ticks: then {@link #judgeUnaimed} judges it.
+     * queue cannot hold is dropped, unless the client skips idle ticks: then {@link #judgeUnaimed} judges it. Returns
+     * whether it was queued.
      */
-    void enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, long teleportAnswers) {
+    boolean enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, long teleportAnswers) {
         if (pendingCount == MAX_PENDING_ATTACKS) {
             if (owner.skipsTicks()) {
                 judgeUnaimed(nanos, entityId, swung, afterEntityAction, teleportAnswers);
             } else {
                 droppedAttacks++;
             }
-            return;
+            return false;
         }
         pendingTargets[pendingCount] = entityId;
         pendingNanos[pendingCount] = nanos;
@@ -140,6 +141,14 @@ final class AttackQueue {
         long dated = freshView(nanos, Math.min(nanos, arrivalDated), entityId, pendingCount);
         pendingStalled[pendingCount] = owner.answersStalled(dated);
         pendingCount++;
+        return true;
+    }
+
+    /** The swing a 1.9+ client sends after an attack arrived: it belongs to the attack queued last. */
+    void markSwung() {
+        if (pendingCount > 0) {
+            pendingSwung[pendingCount - 1] = true;
+        }
     }
 
     /**

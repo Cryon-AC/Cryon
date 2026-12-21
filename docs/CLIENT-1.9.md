@@ -71,7 +71,7 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   flying packet; a respawn opens the loading screen (`startWaitingForNewLevel`), which blocks item use until then.
 - Attack speed is set to 20 for the own player (no cooldown), swing packets lose their hand and a 1.9+ client swings
   after the attack, `ACCEPT_TELEPORTATION` is dropped (the C06 answer passes), 1.17+ ping/pong become transactions.
-  These matter for the checks of the next phases (clicks, packet order, teleports).
+  The clicks and the attack order are used by KillAura and AutoClicker (below); teleports follow in a later phase.
 - Other players' sneaking: a 1.14+ client takes another player's pose from the server (`RemotePlayer` does not compute
   it), and ViaVersion adds the crouching pose to the `S1C` that sets the sneak flag (`recalculatePlayerPose`), so the
   box is 0.6 by 1.5 (`Player.POSES`) from the moment that packet is processed (`refreshDimensions`). Modelled from
@@ -111,9 +111,84 @@ ViaVersion on the proxy: the server sees protocol 47 and learns the version from
 From then on the same Reach/Hitbox rules apply (`LateViaCombat`); the proxy's idle task fills skipped ticks less
 evenly than the server's tick, so 1.9-1.21.1 stay behind the gate there too.
 
+## KillAura and AutoClicker (from 2026-12-21)
+
+Facts (decompiled clients, ViaVersion source, cheat sources):
+
+- A 1.9+ click on an entity sends the attack, then the swing (`Minecraft.startAttack`: `gameMode.attack`, then
+  `player.swing`); 1.8.9's `clickMouse` sends the swing first. A miss sends the swing alone. ViaVersion passes the swing
+  without its hand (an off-hand swing arrives as a `C0A` too) and cancels off-hand interacts.
+- 1.21.11+ spectators attack (spectate) without a swing (Grim `PacketOrderB`).
+- A successful item use (snowball, egg, pearl, rod) swings right after its `C08` with face 255: not a click.
+- With attack speed 20 a module timed by the cooldown attacks every tick (20/s): Wurst TriggerBot's speed "auto",
+  Meteor KillAura's default delay. Wurst's `AttackSwing` default sends no swing packet; Argon's TriggerBot clicks a
+  sword every 540-550 ms.
+- The real 1.12.2 trace (a reach cheat) sends attack, swing, swing for every attack (0 attacks without one); 2,532 of
+  its 2,821 spans and 515 of 527 attack ticks are proven one tick.
+
+Checks (version branches in `KillAuraChecks.modernTick`, `TriggerCheck.version`, `AutoClickerChecks`; only flags, also
+with ViaVersion on the proxy through `LateViaCombat`):
+
+- **KillAuraA**: the swing must come directly after the attack; a transaction answer or ViaVersion's idle packet may
+  come between, any other packet breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
+- **KillAuraB**: two players in one tick, judged only where the span is proven one tick (`skippedBeforeTick() == 0`)
+  and no idle packet of the translator lies in or right before it (it comes on its own 50 ms clock, so the attacks on
+  either side of it may lie in several ticks).
+- **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
+  sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans.
+- **AutoClicker**: the clicks of a span that may hold skipped ticks are spread over them for the rates (A, C). An
+  interval is known when as many flying packets lie between the two clicks as the most ticks they may span (the
+  spans' own bounds, capped for all of them together by the time since the anchors before the first click's span:
+  one skipped tick shadows the next second of spans, but they hold it once). Otherwise it lies between the two.
+  Such an interval breaks B's pairs and I's run, and leaves an H block unjudged unless both its bounds take it in.
+  D and G take it at its shortest, with the window's budget: the time since the anchors before the window's first
+  click bounds the ticks all its intervals together may lack, since the intervals between two clicks add up to the
+  ticks between the first and the last. D counts that many of its 1-tick intervals as longer; G takes the largest
+  variance the budget allows (all of it on the longest, at none or all of it, the variance being convex in it) and the
+  least whole-tick minimum; a window that is neither steady nor unsteady whatever they were leaves G's run as it is.
+  E (no outlier allowed) and J are not judged while their window holds one. Leaving such intervals out instead biased
+  H: dropped intervals are the long ones, and a 1.12.2 hand reached the same longest gap three blocks in a row. An idle
+  packet is no tick: its clicks go with the next flying packet's span, which may then hold a skipped tick.
+- The aim sub-checks of KillAuraChecks (D, F, G, H, M, N), E, J, K and L wait for the 1.9+ aim (next phase).
+
+KillAuraA is Grim's `PacketOrderB` rule for 1.9+ (an attack whose next packet, answers aside, is not its swing), here
+behind ViaVersion on a 1.8 server. Grim has no autoclicker or triggerbot check to compare with.
+
+Measured:
+
+- Real 1.12.2 trace (`ViaTraceTest`): 0 attacks without a swing, KillAuraA/B/I 0 failures. Its two swings per attack
+  double its click rate: AutoClickerA 18 failures (a cheat trace; no vanilla client swings twice).
+- `ModernAuraTest` (18 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
+  a bounded clicker on a 1.12.2 client standing still a tick every 10 s fails AutoClickerH, a clicker in every tick
+  over 0-80 ms of jitter fails AutoClickerD).
+- `ViaTriggerTest`: every `TriggerTest` case (legit hands pass, triggerbots fail) as a 1.12.2 and a 1.21.1 client.
+- `ViaKillAuraSimulationTest`, legit: the 23 `KillAuraChecksTest` profiles (ping, jitter, fps, stutters, cinematic,
+  zoom, sensitivity, teleports, respawn, long fights) as 1.12.2 and 1.21.1, 3 seeds each: 0 failures of KillAuraA/B and
+  AutoClickerA-J; over 20 seeds 0 failures of KillAuraA/B and AutoClickerA-H, J (920 runs). The simulated hand
+  (random click times) fails KillAuraI and AutoClickerI about as often as it does as a 1.8.9 client (3 of 460 runs
+  each).
+- Clickers (same simulation, 40 ms ping, 3 seeds; confirmed checks):
+
+  | Clicker | 1.8.9 | 1.12.2 | 1.21.1 | 80 ms jitter: 1.8.9 | 1.12.2 | 1.21.1 |
+  |---|---|---|---|---|---|---|
+  | every tick (cooldown aura on ViaVersion) | 3/3 (D, E, I) | 3/3 (D, E, I) | 3/3 (D, E, I) | 3/3 | 3/3 (D) | 3/3 (D) |
+  | bounded 70-130 ms (Vape style) | 3/3 (H) | 3/3 (H) | 3/3 (H) | 1/3 | 0/3 | 0/3 |
+  | 63-70 ms (tight 15 CPS) | 3/3 (B, E) | 3/3 (B, E) | 3/3 (B, E) | 3/3 | 0/3 | 0/3 |
+  | fixed 100 ms ± 2 | 3/3 (G) | 1/3 (G) | 2/3 (G) | 3/3 | 1/3 (G) | 3/3 (G) |
+
+  With 250 ms and 80 ms of jitter 70-80 % of a 1.9+ client's intervals have no known length; D and G still judge
+  with the window's budget, B, E, H and J hardly. No false flags at either. Before the budget (windows with such an
+  interval not judged) the every-tick clicker under jitter was caught once in 6 runs.
+- Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
+  it).
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
+- KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
+  1.9-1.21.1 client may hold a skipped tick, and they judge little (no false flags, few detections); D and G judge
+  with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at
+  `low + 1` that may be longer is a possible outlier); not built.
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
   it off, the 1.9+ push rules are not modelled separately from 1.8's.
 
