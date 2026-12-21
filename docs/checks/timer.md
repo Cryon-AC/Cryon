@@ -92,7 +92,8 @@ client's floor falls by its speed-up (1% = 9 ms per second).
   floor including the newest tick, which was sent after the newest answer.
 - Pairing (2026-12-21): the lead is judged at a tick with a new answer, from the floor of the ticks before it against
   the round trip of that answer, which was sent after them (TCP keeps the order). A tick without a new answer is not
-  judged. Judged against the answer before it, a tick could be up to a tick ahead of the round trip's fall when a
+  judged; it passes with the next judged tick, so the buffer still decays once per tick whatever the answer cadence
+  (`timerCBufferDecaysPerTickWhateverTheAnswerCadence`: 300 clean ticks take 0.6 off at 60 and at 4 fps alike). Judged against the answer before it, a tick could be up to a tick ahead of the round trip's fall when a
   congested uplink cleared at once.
 - Fails when the lead exceeds `margin` (20 ms) plus 0.3x the uplink spread (average offset above the floor, 10 s), at
   most +60 ms; a client adding jitter on purpose buys at most that. Each failure counts one extra tick (−50 ms), so

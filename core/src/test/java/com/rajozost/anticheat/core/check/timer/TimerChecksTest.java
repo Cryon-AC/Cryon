@@ -490,6 +490,54 @@ class TimerChecksTest {
     }
 
     /**
+     * TimerC's buffer decays per tick whatever the answer cadence. A tick is judged only when a new answer came with it
+     * (at 4 fps one tick in five), and the ticks since the last judgment pass with it: after a timer burst the buffer
+     * falls by the decay once per clean tick at 60 and at 4 fps alike (decaying once per judgment kept it five times
+     * longer at 4 fps), and the burst is still confirmed at both.
+     */
+    @Test
+    void timerCBufferDecaysPerTickWhateverTheAnswerCadence() {
+        double decay = CheckConfig.defaults().get(CheckType.TIMER_C).decay;
+        for (double fps : new double[]{60, 4}) {
+            TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps, 150 ms");
+            p.fps = fps;
+            p.steadyFrames = true;
+            p.pingMs = 150;
+            p.jitterMs = 40;
+            p.cheatUntilMs = 50_000;
+            for (long seed = 1; seed <= 3; seed++) {
+                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> { });
+                ctx.addTickListener(checks);
+                // Buffer and failures 2 s after the burst ended, and 15 s later; the clean ticks in between.
+                double[] buffer = {-1, -1};
+                long[] failed = {-1, -1};
+                long[] cleanTicks = {0};
+                ctx.addTickListener((pl, nanos) -> {
+                    int i = nanos >= 67_000_000_000L ? 1 : nanos >= 52_000_000_000L ? 0 : -1;
+                    if (i >= 0 && buffer[i] < 0) {
+                        buffer[i] = checks.buffer(CheckType.TIMER_C);
+                        failed[i] = checks.failedTicks(CheckType.TIMER_C);
+                    }
+                    if (i == 0 && buffer[1] < 0) {
+                        cleanTicks[0]++;
+                    }
+                });
+                new TimerSimulation(p, seed).run(70_000, 1.02D, 30_000, ctx);
+                int confirmed = checks.violations(CheckType.TIMER_A) + checks.violations(CheckType.TIMER_C);
+                System.out.printf("%s seed %d: TimerC buffer %.3f after the burst, %.3f after %d clean ticks;"
+                        + " confirmed TimerA %d, TimerC %d%n", p, seed, buffer[0], buffer[1], cleanTicks[0],
+                        checks.violations(CheckType.TIMER_A), checks.violations(CheckType.TIMER_C));
+                assertTrue(confirmed > 0, p + " seed " + seed + ": burst not confirmed");
+                assertTrue(buffer[0] > 0.8D, p + " seed " + seed + ": buffer " + buffer[0] + " after the burst");
+                assertEquals(failed[0], failed[1], p + " seed " + seed + ": TimerC failed after the burst");
+                assertEquals(buffer[0] - cleanTicks[0] * decay, buffer[1], 2 * decay, p + " seed " + seed
+                        + ": buffer after the clean ticks");
+            }
+        }
+    }
+
+    /**
      * Pulse ("balance") timers: fast for a while, then slow or paused (ticks withheld while the game keeps answering)
      * so the average stays at 20 per second. The slow phase is not banked (the tick clock is clamped to the
      * transaction clock), so every fast phase fails TimerA for nearly all of its extra ticks.

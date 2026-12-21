@@ -90,6 +90,8 @@ final class TimerSimulation {
          * read at its end.
          */
         double[][] serverPauses = new double[0][];
+        /** The timer runs only until this time (ms); after it the client keeps real time again. */
+        double cheatUntilMs = Double.MAX_VALUE;
 
         Profile named(String n) {
             name = n;
@@ -220,7 +222,7 @@ final class TimerSimulation {
                 }
                 next++;
             }
-            double speed = t >= cheatFromMs ? timerSpeed : 1.0D;
+            double speed = t >= cheatFromMs && t < p.cheatUntilMs ? timerSpeed : 1.0D;
             if (t >= cheatFromMs && p.pulseFastMs > 0
                     && (t - cheatFromMs) % (p.pulseFastMs + p.pulseSlowMs) >= p.pulseFastMs) {
                 speed = p.pulseSlowSpeed;
