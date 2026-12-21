@@ -39,6 +39,13 @@ public final class SubCheck {
         buffer = Math.max(0.0D, buffer - s.decay);
     }
 
+    /** {@code events} passes at once (constant time): the buffer loses {@code events * decay}, never below 0. */
+    public void pass(CheckSettings s, long events) {
+        if (events > 0L) {
+            buffer = Math.max(0.0D, buffer - s.decay * events);
+        }
+    }
+
 
     public void fail(PlayerContext player, CheckSettings s, ViolationSink sink, double magnitude, String detail) {
         fail(player.uuid(), player.name(), player.latency().medianRttNanos(), s, sink, magnitude, detail);
