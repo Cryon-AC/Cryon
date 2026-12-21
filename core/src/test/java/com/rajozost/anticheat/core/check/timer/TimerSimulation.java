@@ -71,6 +71,25 @@ final class TimerSimulation {
         double tabOutMinMs;
         double tabOutMaxMs;
         double tabOutFps = 10;
+        /**
+         * Extra one-way delay {fromMs, toMs, extraMs} by send time, on top of ping and jitter: a congested downlink
+         * (bufferbloat while something downloads) or uplink. Packets still never overtake each other.
+         */
+        double[][] downlinkExtra = new double[0][];
+        double[][] uplinkExtra = new double[0][];
+        /**
+         * Windows {fromMs, toMs} of server time: the server puts the client's camera on another entity ({@code S43})
+         * after the first transaction from {@code fromMs} on and back after the first from {@code toMs} on. While the
+         * client has processed the first and not the second it runs its ticks but sends no flying packet (client
+         * reference M1); transactions are still answered.
+         */
+        double[][] cameraAway = new double[0][];
+        /**
+         * Windows {fromMs, toMs} in which the whole server stands still (a stop-the-world GC pause): nothing is written
+         * and nothing is read. Transactions due meanwhile are written at its end, packets that arrive meanwhile are
+         * read at its end.
+         */
+        double[][] serverPauses = new double[0][];
 
         Profile named(String n) {
             name = n;
@@ -86,6 +105,12 @@ final class TimerSimulation {
     private static final int SERVER_TX = 0;
     private static final int CLIENT_TX = 1;
     private static final int CLIENT_FLYING = 2;
+    private static final int SERVER_CAMERA = 3;
+    private static final int SERVER_JOIN = 4;
+    /** {@link #SERVER_CAMERA} ids: onto another entity, back onto the player. */
+    private static final short CAMERA_AWAY = 1;
+    private static final short CAMERA_BACK = 0;
+    private static final int SELF = 1;
 
     private static final class Ev {
         final double t;
@@ -135,18 +160,39 @@ final class TimerSimulation {
             }
         }
 
-        // Server: transaction writes and their arrival at the client.
-        List<double[]> downlink = new ArrayList<>(); // {arrival, id}
+        // Server: transaction writes (and camera packets right behind them) and their arrival at the client.
+        List<double[]> downlink = new ArrayList<>(); // {arrival, id, type}
         double lastDown = 0;
         double s = 0;
         int k = 0;
+        int camera = 0;
+        boolean away = false;
+        if (p.cameraAway.length > 0) {
+            add(0, SERVER_JOIN, (short) SELF);
+        }
+        for (double[] w : p.serverPauses) {
+            uplinkStalls.add(new double[]{w[0], w[1]});
+        }
         while (s < durationMs) {
             short id = (short) (-1 - (k % 32767));
-            add(s, SERVER_TX, id);
-            double arrive = Math.max(lastDown, s + oneWay());
+            double write = s;
+            for (double[] w : p.serverPauses) {
+                if (write >= w[0] && write < w[1]) {
+                    write = w[1];
+                }
+            }
+            add(write, SERVER_TX, id);
+            double arrive = Math.max(lastDown, write + oneWay() + extra(p.downlinkExtra, write));
             arrive = stalled(downlinkStalls, arrive);
             lastDown = arrive;
-            downlink.add(new double[]{arrive, id});
+            downlink.add(new double[]{arrive, id, SERVER_TX});
+            if (camera < p.cameraAway.length && write >= p.cameraAway[camera][away ? 1 : 0]) {
+                short which = away ? CAMERA_BACK : CAMERA_AWAY;
+                add(write, SERVER_CAMERA, which);
+                downlink.add(new double[]{arrive, which, SERVER_CAMERA});
+                camera += away ? 1 : 0;
+                away = !away;
+            }
             k++;
             s += 50 + (rnd.nextDouble() < p.serverLagPerTick ? rnd.nextDouble() * p.serverLagMaxMs : 0);
         }
@@ -163,9 +209,15 @@ final class TimerSimulation {
         int next = 0;
         double pauseUntil = -1;
         double nextFrame = t;
+        boolean silent = false;
         while (t < durationMs) {
             while (next < downlink.size() && downlink.get(next)[0] <= t) {
-                uplink(t, CLIENT_TX, (short) downlink.get(next)[1]);
+                double[] in = downlink.get(next);
+                if (in[2] == SERVER_CAMERA) {
+                    silent = in[1] == CAMERA_AWAY;
+                } else {
+                    uplink(t, CLIENT_TX, (short) in[1]);
+                }
                 next++;
             }
             double speed = t >= cheatFromMs ? timerSpeed : 1.0D;
@@ -197,7 +249,9 @@ final class TimerSimulation {
             n = Math.min(n, 10);
             if (t >= pauseUntil) {
                 for (int i = 0; i < n; i++) {
-                    uplink(t, CLIENT_FLYING, (short) 0);
+                    if (!silent) {
+                        uplink(t, CLIENT_FLYING, (short) 0);
+                    }
                     ticks++;
                 }
             }
@@ -235,6 +289,12 @@ final class TimerSimulation {
                 case SERVER_TX:
                     sink.serverTransaction(nanos, 0, e.id, false);
                     break;
+                case SERVER_JOIN:
+                    sink.serverJoinGame(nanos, SELF);
+                    break;
+                case SERVER_CAMERA:
+                    sink.serverCamera(nanos, e.id == CAMERA_AWAY ? SELF + 1 : SELF);
+                    break;
                 case CLIENT_TX:
                     sink.clientTransaction(nanos, 0, e.id, true);
                     break;
@@ -254,7 +314,7 @@ final class TimerSimulation {
         }
         lastUplinkSent = sentAt;
         lastUplinkDelay = delay;
-        double arrive = Math.max(lastUplink, sentAt + delay);
+        double arrive = Math.max(lastUplink, sentAt + delay + extra(p.uplinkExtra, sentAt));
         arrive = stalled(uplinkStalls, arrive);
         lastUplink = arrive;
         add(arrive, type, id);
@@ -282,6 +342,15 @@ final class TimerSimulation {
             out.add(new double[]{t, t + len});
             t += len;
         }
+    }
+
+    private static double extra(double[][] windows, double sentAt) {
+        for (double[] w : windows) {
+            if (sentAt >= w[0] && sentAt < w[1]) {
+                return w[2];
+            }
+        }
+        return 0.0D;
     }
 
     private static double stalled(List<double[]> stalls, double arrive) {
