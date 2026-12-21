@@ -18,7 +18,11 @@ import java.util.function.Consumer;
  * KillAuraI (triggerbot): the last {@link #WINDOW} left clicks made next to a player all hit (every swing carried an
  * attack), although the crosshair left every player at least {@code margin} times in that span, for at least
  * {@link #MIN_OFF_TICKS} ticks. A hand that keeps clicking while the target slips out of the crosshair swings into the
- * air now and then; a triggerbot (or an aura) only clicks when the crosshair is on a player.
+ * air now and then; a triggerbot (or an aura) only clicks when the crosshair is on a player. Either a click hit while the
+ * crosshair was off every player (an aura), or none came there although the window's click rate puts at least
+ * {@value #MIN_EXPECTED_OFF_CLICKS} clicks into those ticks (a triggerbot; from 2026-12-21: the live test's scripted
+ * hand hit 50 in a row with 3 slips of 6 ticks, 2.6 clicks expected, issue #191). Every rule-1 window of the bundled
+ * auras has hits while off (2-47).
  *
  * <p>A miss is exact: the client sends an attack ({@code C02}) with its swing only when its own mouse-over is a player,
  * so a swing without an attack is a click on nothing. The crosshair state is the client's mouse-over at the start of a
@@ -59,8 +63,9 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     /** Longest span of a long window in ticks (40 s). */
     static final int LONG_MAX_SPAN_TICKS = 800;
     /**
-     * Fewest clicks the long window's own click rate puts into its ticks off for the second rule: with none of them
-     * there, a hand clicking at that rate (Poisson) does so less than once in 3,000 windows.
+     * Fewest clicks a window's own click rate puts into its ticks off when none of its clicks came there (the second
+     * rule, and the first without a hit while off): with none of them there, a hand clicking at that rate (Poisson) does
+     * so less than once in 3,000 windows.
      */
     static final double MIN_EXPECTED_OFF_CLICKS = 8.0D;
     /** Clicks between two failures. */
@@ -250,10 +255,16 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
         long windowExits = exits - clickExits[oldest];
         long windowOff = offTicks - clickOff[oldest];
+        long windowOffHits = offClicks - clickOffClicks[oldest];
+        long windowSpan = Math.max(1L, tick - clickTick[oldest]);
+        double windowExpected = (double) windowOff * WINDOW / windowSpan;
         String detail = null;
-        if (missTotal == clickMisses[oldest] && windowExits >= s.margin && windowOff >= MIN_OFF_TICKS) {
+        if (missTotal == clickMisses[oldest] && windowExits >= s.margin && windowOff >= MIN_OFF_TICKS
+                && (windowOffHits > 0 || windowExpected >= MIN_EXPECTED_OFF_CLICKS)) {
             detail = String.format("%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times"
-                    + " (%d ticks off)", WINDOW, (tick - clickTick[oldest]) / 20.0D, windowExits, windowOff);
+                    + " (%d ticks off, %s)", WINDOW, windowSpan / 20.0D, windowExits, windowOff, windowOffHits > 0
+                    ? windowOffHits + " hit" + (windowOffHits == 1 ? "" : "s") + " while off"
+                    : String.format("%.1f clicks expected there, none came", windowExpected));
         } else if (clicks >= LONG_WINDOW) {
             int first = (int) (clicks % LONG_WINDOW);
             long longExits = exits - clickExits[first];

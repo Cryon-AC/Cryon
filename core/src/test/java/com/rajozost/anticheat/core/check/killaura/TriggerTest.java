@@ -188,4 +188,31 @@ class TriggerTest {
         assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
     }
+
+    @Test
+    void handWhoseClicksAllHitAndMissAFewShortSlipsPasses() {
+        // The live test's scripted hand again (2026-12-21, issue #191), now without misses on target: 50 hits in a row
+        // while the target slips out for 2 ticks once every 16 clicks, between two clicks: 3 slips and 6 ticks off per
+        // 50 clicks with no click there, where its own rate expects 2.4: no evidence without a hit while off.
+        int n = 1200;
+        boolean[] turnedOff = new boolean[n + 3];
+        boolean[] clickAt = new boolean[n + 3];
+        int c = 2;
+        for (int k = 0; c < n; k++) {
+            int gap = k % 2 == 0 ? 2 : 3;
+            clickAt[c] = true;
+            if (gap == 3 && k % 16 == 1) {
+                turnedOff[c] = true;
+                turnedOff[c + 1] = true;
+                turnedOff[c + 2] = true;
+            }
+            c += gap;
+        }
+        for (int j = 1; j < n; j++) {
+            boolean hit = clickAt[j] && !(turnedOff[j - 1] && turnedOff[j]);
+            tick(turnedOff[j] ? OFF : ON, clickAt[j], hit);
+        }
+        assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
 }
