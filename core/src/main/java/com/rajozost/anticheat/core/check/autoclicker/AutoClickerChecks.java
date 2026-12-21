@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.tracking.SkippedTicks;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -83,6 +84,11 @@ import java.util.function.Supplier;
  * {@code g - 1} count (a shelf), and not one interval is {@code g + 1} to {@code g + }{@link #CLIFF_TICKS} ticks (a
  * cliff). A hand's slow gaps are hesitations that thin out tick by tick; a drop drawn between fixed bounds stops dead at
  * its longest delay. {@code margin} such judgements in a row fail.
+ *
+ * <p>1.9-1.21.1 clients (ViaVersion) send no flying packet in an idle tick, so an interval may span ticks no packet
+ * shows ({@link PlayerContext#skippedBeforeTick}, the translator's idle packets): it is then known only between the
+ * flying packets in it and the ticks the time allows ({@link #unknownInterval}), and each check takes it only where
+ * that cannot make a hand look like a clicker (docs/CLIENT-1.9.md).
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -119,6 +125,15 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
      * D's newest-10 rule keeps a clicker turned off before the pause from failing the next human clicks.
      */
     static final int SERIES_EXPIRY_TICKS = 600;
+    /**
+     * Most skipped ticks a span of a 1.9+ client is taken to hold ({@link PlayerContext#skippedBeforeTick}): it sends
+     * its position at least every 20 ticks.
+     */
+    static final int MAX_UNSURE_TICKS = 20;
+    /** Flying packets kept as anchors: {@link SkippedTicks#WINDOW} before a click's span, and the span. */
+    private static final int ARRIVALS = SkippedTicks.WINDOW + 2;
+    /** No interval of unknown length in the windows since they were last cleared. */
+    private static final long NO_UNKNOWN = Long.MIN_VALUE / 4;
     /** AutoClickerE: lowest mean rate (clicks per second) of a judged window. */
     static final double TIGHT_MIN_CPS = 12.5D;
     /** AutoClickerE: tight judgements in a row before a failure (legit traces at most 4). */
@@ -181,7 +196,48 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int maxSecondClicks;
     private double maxWindowCps;
     private long nextRateFail;
+    /** Latest and earliest tick the last click may have had (they differ for a click in a span with skipped ticks). */
     private long lastClickTick = -1;
+    private long lastClickEarliest = -1;
+    /** Flying packets since the last click's: each is a tick of its own, so the fewest ticks between two clicks. */
+    private long flyingsSinceClick;
+    /**
+     * Arrivals of the last flying packets (not the translator's idle packets) and their count: the time since one
+     * bounds the ticks a client can have skipped since ({@link SkippedTicks}), for all spans after it together.
+     */
+    private final long[] arrivals = new long[ARRIVALS];
+    private long flyings;
+    /** The flying packet that ended the last click's span. */
+    private long lastClickFlying = -1;
+    /** The translator's idle packets since the last flying packet, and the swings and attacks that came before them. */
+    private int idlePackets;
+    private int idleSwings;
+    private int idleAttacks;
+    /** Spans of a 1.9+ client that may hold skipped ticks ({@link PlayerContext#skippedBeforeTick}). */
+    private long unsureSpans;
+    /**
+     * Where the last interval of unknown length fell in the AutoClickerJ window (its interval count then): a window that
+     * holds it is not judged, since leaving it out could make the rest look more even than they were.
+     */
+    private long unknownShelf = NO_UNKNOWN;
+    private long unknownIntervals;
+    /** Arrival of the first flying packet: the clocks ({@link #clockFloorMs}) count from it. */
+    private long clockOrigin = Long.MIN_VALUE;
+    /** {@link #clockFloorMs} at the last click, and at the first click of the interval fed to the windows next. */
+    private int lastClickFloor;
+    private int intervalFloor;
+    /**
+     * AutoClickerD and E/G: which window intervals of unknown length are in at their shortest, and the clock floor
+     * before each interval's first click: the time since it bounds the ticks all of them may lack together.
+     */
+    private final boolean[] oneTickUnknown = new boolean[EVEN_INTERVALS];
+    private int oneTickUnknownCount;
+    private final int[] evenFloor = new int[EVEN_INTERVALS];
+    private final boolean[] tightUnknown = new boolean[EVEN_INTERVALS];
+    private int tightUnknownCount;
+    private int tightUnknownSum;
+    private int tightUnknownSquares;
+    private final int[] tightFloor = new int[EVEN_INTERVALS];
     /** Arrival of the last click's tick, and of the current one (for AutoClickerH's server pauses). */
     private long lastClickNanos;
     private long tickNanos;
@@ -233,6 +289,10 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerH: where the open block's first interval began; blocks left unjudged for a server pause. */
     private long boundStartNanos;
     private long boundPaused;
+    /** AutoClickerH: fewest and most ticks the open block's intervals of unknown length may have; unjudged blocks. */
+    private int boundUnknownFewest = Integer.MAX_VALUE;
+    private int boundUnknownMost = -1;
+    private long boundUnknown;
     /** AutoClickerJ: the last {@link #SHELF_INTERVALS} intervals, their histogram and sum, and the run of judgements. */
     private final byte[] shelfWindow = new byte[SHELF_INTERVALS];
     private final int[] shelfHistogram = new int[MAX_INTERVAL_TICKS + 1];
@@ -275,8 +335,155 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tickNanos = nanos;
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // The translator's idle packet (ViaVersion on a proxy, or without nms-player-ticking) on its own clock: no
+            // tick of the client's, but maybe one it skipped. Its clicks go with the next flying packet's span.
+            idlePackets = Math.min(idlePackets + 1, MAX_UNSURE_TICKS);
+            idleSwings += player.clicksThisTick();
+            idleAttacks += player.attacksThisTick();
+            return;
+        }
+        if (clockOrigin == Long.MIN_VALUE) {
+            clockOrigin = nanos;
+        }
         // An attack is always a click (clickMouse), also when its swing was excluded as a dig or place swing.
-        int n = Math.max(player.clicksThisTick(), player.attacksThisTick());
+        int n = Math.max(player.clicksThisTick() + idleSwings, player.attacksThisTick() + idleAttacks);
+        // A 1.9+ client's span since its last flying packet may hold ticks without one: its clicks may lie in any of
+        // them. The rates take them spread evenly over all those ticks (never faster than they were).
+        int hidden = Math.min(Math.max(player.skippedBeforeTick(), idlePackets), MAX_UNSURE_TICKS);
+        idlePackets = 0;
+        idleSwings = 0;
+        idleAttacks = 0;
+        for (int k = 0; k < hidden; k++) {
+            count(player, n / (hidden + 1) + (k < n % (hidden + 1) ? 1 : 0));
+            ticks++;
+            rate(player);
+        }
+        count(player, n / (hidden + 1) + (hidden < n % (hidden + 1) ? 1 : 0));
+        if (hidden > 0) {
+            unsureSpans++;
+        }
+        flyingsSinceClick++;
+        if (n > 0) {
+            clicked(player, n, ticks - hidden, nanos);
+        }
+        arrivals[(int) (flyings % ARRIVALS)] = nanos;
+        flyings++;
+        ticks++;
+        rate(player);
+    }
+
+    /**
+     * The most ticks the client can have skipped in the spans since the flying packet before the last click's, by the
+     * time since the anchors before it ({@link SkippedTicks#bound}, for all those spans at once: the spans' own bounds
+     * add up a tick that any of them may hold). {@link Integer#MAX_VALUE} without such an anchor. O(window).
+     */
+    private int skippedSinceLastClick(long nanos) {
+        long most = -1;
+        for (long i = Math.max(0L, flyings - ARRIVALS); i < lastClickFlying; i++) {
+            long ticks = (nanos - arrivals[(int) (i % ARRIVALS)] + SkippedTicks.SLACK_NANOS) / SkippedTicks.TICK_NANOS;
+            most = Math.max(most, ticks - (flyings - i));
+        }
+        return most < 0L && lastClickFlying <= Math.max(0L, flyings - ARRIVALS) ? Integer.MAX_VALUE
+                : (int) Math.max(0L, most);
+    }
+
+    /**
+     * {@code n} clicks in the ticks {@code first..ticks} (one tick unless the span may hold skipped ticks). An interval
+     * is measured when its length is known: as many flying packets since the last click as ticks at most. Otherwise it
+     * lies between those two ({@link #unknownInterval}).
+     */
+    private void clicked(PlayerContext player, int n, long first, long nanos) {
+        clicks += n;
+        boolean single = false;
+        int floor = clockFloorMs();
+        intervalFloor = lastClickFloor;
+        if (lastClickTick >= 0) {
+            long most = ticks - lastClickEarliest;
+            if (most > flyingsSinceClick) {
+                most = Math.min(most, flyingsSinceClick + skippedSinceLastClick(nanos));
+            }
+            if (most > MAX_INTERVAL_TICKS) {
+                // Taken as the longest pause it may be (a pause restarts and clears more, never less).
+                pause(most);
+                if (flyingsSinceClick <= MAX_INTERVAL_TICKS) {
+                    unknownInterval(player, (int) flyingsSinceClick, MAX_INTERVAL_TICKS + 1);
+                } else {
+                    rhythm(player, -1);
+                }
+            } else if (flyingsSinceClick == most) {
+                intervals[(int) most]++;
+                rhythm(player, (int) most);
+                single = most == 1;
+            } else {
+                unknownInterval(player, (int) flyingsSinceClick, (int) most);
+            }
+        }
+        run = n == 1 && single ? run + 1 : 0;
+        maxRun = Math.max(maxRun, run);
+        heldRun(player);
+        // Several clicks in one tick are zero-tick intervals; in a span with skipped ticks they may lie apart.
+        intervalFloor = floor;
+        for (int k = 1; k < n; k++) {
+            if (first == ticks) {
+                intervals[0]++;
+                rhythm(player, 0);
+            } else {
+                unknownInterval(player, 0, (int) (ticks - first));
+            }
+        }
+        lastClickTick = ticks;
+        lastClickEarliest = first;
+        lastClickNanos = nanos;
+        lastClickFlying = flyings;
+        lastClickFloor = floor;
+        flyingsSinceClick = 0;
+    }
+
+    /**
+     * An interval known only to lie between {@code fewest} and {@code most} ticks ({@link #MAX_INTERVAL_TICKS} + 1 at
+     * most: maybe a pause). It breaks AutoClickerB's pairs, the D, E/G and J windows that hold it are not judged, and
+     * an AutoClickerH block is judged only if both its bounds take it in. O(1), no allocation.
+     */
+    private void unknownInterval(PlayerContext player, int fewest, int most) {
+        unknownIntervals++;
+        rhythm(player, -1);
+        unknownShelf = shelfIntervals;
+        boundUnknownFewest = Math.min(boundUnknownFewest, fewest);
+        boundUnknownMost = Math.max(boundUnknownMost, most);
+        even(player, fewest, true);
+    }
+
+    /**
+     * The least {@link SkippedTicks#clock} of the flying packets before the current span, in ms: how much later than
+     * its anchors' ticks a packet may come before the time allows a skipped tick. O(window), no allocation.
+     */
+    private int clockFloorMs() {
+        long least = Long.MAX_VALUE;
+        for (long i = Math.max(0L, flyings - ARRIVALS); i < flyings; i++) {
+            least = Math.min(least, arrivals[(int) (i % ARRIVALS)] - clockOrigin - SkippedTicks.TICK_NANOS * i);
+        }
+        if (least == Long.MAX_VALUE) {
+            least = tickNanos - clockOrigin - SkippedTicks.TICK_NANOS * flyings;
+        }
+        return (int) Math.floorDiv(least, 1_000_000L);
+    }
+
+    /**
+     * The most ticks the client can have skipped since the anchors before a window's first click ({@code floor}, from
+     * {@link #clockFloorMs}): together, its intervals of unknown length are at most that much longer than their
+     * shortest (the intervals between two clicks add up to the ticks between the first and the last).
+     */
+    private int windowBudget(int floor) {
+        long now = Math.floorDiv(tickNanos - clockOrigin - SkippedTicks.TICK_NANOS * flyings, 1_000_000L);
+        // 2 ms for the floors' rounding to whole ms.
+        long ticks = Math.floorDiv(now - floor + SkippedTicks.SLACK_NANOS / 1_000_000L + 2L,
+                SkippedTicks.TICK_NANOS / 1_000_000L);
+        return (int) Math.max(0L, Math.min(EVEN_INTERVALS * (long) MAX_INTERVAL_TICKS, ticks));
+    }
+
+    /** The rate windows (AutoClickerA) and burst (AutoClickerC) take {@code n} clicks for the current tick. */
+    private void count(PlayerContext player, int n) {
         int slot = (int) (ticks % WINDOW_TICKS);
         windowClicks += n - window[slot];
         window[slot] = n;
@@ -290,39 +497,21 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         shortClicks += n;
         maxSecondClicks = Math.max(maxSecondClicks, secondClicks);
         burst(player, n);
-        if (n > 0) {
-            clicks += n;
-            if (lastClickTick >= 0 && ticks - lastClickTick <= MAX_INTERVAL_TICKS) {
-                intervals[(int) (ticks - lastClickTick)]++;
-                rhythm(player, (int) (ticks - lastClickTick));
-            } else if (lastClickTick >= 0) {
-                long pause = ticks - lastClickTick;
-                if (pause >= SERIES_EXPIRY_TICKS) {
-                    clearSeries();
-                } else if (pause >= PAUSE_RESET_TICKS) {
-                    evenSincePause = 0;
-                    // E keeps window and run at 20 clicks/s or less; only its step starts over (PAUSE_RESET_TICKS).
-                    tightSincePause = 0;
-                    tightAcrossPause = tightSum >= Math.min(tightIntervals, EVEN_INTERVALS);
-                    if (!tightAcrossPause) {
-                        tightRun = 0;
-                    }
-                }
-                rhythm(player, -1);
+    }
+
+    /** A pause of {@code pause} ticks since the last click (more than {@link #MAX_INTERVAL_TICKS}). */
+    private void pause(long pause) {
+        if (pause >= SERIES_EXPIRY_TICKS) {
+            clearSeries();
+        } else if (pause >= PAUSE_RESET_TICKS) {
+            evenSincePause = 0;
+            // E keeps window and run at 20 clicks/s or less; only its step starts over (PAUSE_RESET_TICKS).
+            tightSincePause = 0;
+            tightAcrossPause = tightSum >= Math.min(tightIntervals, EVEN_INTERVALS);
+            if (!tightAcrossPause) {
+                tightRun = 0;
             }
-            run = n == 1 && lastClickTick >= 0 && ticks - lastClickTick == 1 ? run + 1 : 0;
-            maxRun = Math.max(maxRun, run);
-            heldRun(player);
-            // Several clicks in one tick are zero-tick intervals.
-            intervals[0] += n - 1;
-            for (int k = 1; k < n; k++) {
-                rhythm(player, 0);
-            }
-            lastClickTick = ticks;
-            lastClickNanos = nanos;
         }
-        ticks++;
-        rate(player);
     }
 
     /** AutoClickerA, every tick. O(1), no allocation. */
@@ -374,7 +563,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** One click interval in ticks: 0 for a second click in the same tick, -1 for a pause that ends a series. */
     private void rhythm(PlayerContext player, int interval) {
         if (interval >= 0) {
-            even(player, interval);
+            even(player, interval, false);
         }
         int slot = (int) (rhythmIntervals % RHYTHM_INTERVALS);
         fastCount -= fast[slot] ? 1 : 0;
@@ -427,6 +616,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         oneTickCount = 0;
         evenIntervals = 0;
         evenSincePause = 0;
+        Arrays.fill(oneTickUnknown, false);
+        oneTickUnknownCount = 0;
+        unknownShelf = NO_UNKNOWN;
         clearTight();
         shelfIntervals = 0;
         Arrays.fill(shelfWindow, (byte) 0);
@@ -446,33 +638,55 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         tightSquares = 0;
         tightRun = 0;
         steadyRun = 0;
-        boundCount = 0;
-        boundMin = Integer.MAX_VALUE;
-        boundMax = 0;
-        boundMaxCount = 0;
+        Arrays.fill(tightUnknown, false);
+        tightUnknownCount = 0;
+        tightUnknownSum = 0;
+        tightUnknownSquares = 0;
+        clearBlock();
         lastBoundMin = -1;
         lastBoundMax = -1;
         boundRun = 0;
     }
 
-    /** AutoClickerD and AutoClickerE: one click interval within a series, in ticks (0..20). */
-    private void even(PlayerContext player, int interval) {
+    /**
+     * AutoClickerD and AutoClickerE: one click interval within a series, in ticks (0..20); {@code unknown}: of unknown
+     * length, at its shortest (D and G count it with the window's tick budget, {@link #windowBudget}; E, H and J leave
+     * it out).
+     */
+    private void even(PlayerContext player, int interval, boolean unknown) {
         boolean one = interval == 1;
         int slot = (int) (evenIntervals % EVEN_INTERVALS);
         oneTickCount += (one ? 1 : 0) - (oneTick[slot] ? 1 : 0);
         oneTick[slot] = one;
+        oneTickUnknownCount += (one && unknown ? 1 : 0) - (oneTickUnknown[slot] ? 1 : 0);
+        oneTickUnknown[slot] = one && unknown;
+        evenFloor[slot] = intervalFloor;
         int tightSlot = (int) (tightIntervals % EVEN_INTERVALS);
         if (tightIntervals >= EVEN_INTERVALS) {
             tightHistogram[tightWindow[tightSlot]]--;
             tightSum -= tightWindow[tightSlot];
             tightSquares -= tightWindow[tightSlot] * tightWindow[tightSlot];
+            if (tightUnknown[tightSlot]) {
+                tightUnknownCount--;
+                tightUnknownSum -= tightWindow[tightSlot];
+                tightUnknownSquares -= tightWindow[tightSlot] * tightWindow[tightSlot];
+            }
         }
         tightWindow[tightSlot] = (byte) interval;
         tightHistogram[interval]++;
         tightSum += interval;
         tightSquares += interval * interval;
-        bound(player, interval);
-        shelf(player, interval);
+        tightUnknown[tightSlot] = unknown;
+        if (unknown) {
+            tightUnknownCount++;
+            tightUnknownSum += interval;
+            tightUnknownSquares += interval * interval;
+        }
+        tightFloor[tightSlot] = intervalFloor;
+        if (!unknown) {
+            bound(player, interval);
+            shelf(player, interval);
+        }
         tightIntervals++;
         tightSincePause++;
         evenIntervals++;
@@ -480,14 +694,19 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (tightIntervals >= EVEN_INTERVALS && tightIntervals % EVEN_STEP == 0) {
             steady(player);
         }
+        // E needs every interval of the window: one of unknown length may be an outlier (a margin of 0).
         if (tightIntervals >= EVEN_INTERVALS && tightSincePause % EVEN_STEP == 0
-                && (tightAcrossPause || tightSincePause >= EVEN_INTERVALS)) {
+                && (tightAcrossPause || tightSincePause >= EVEN_INTERVALS) && tightUnknownCount == 0) {
             tight(player);
         }
         if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0 || evenSincePause < EVEN_STEP) {
             return;
         }
-        maxOneTick = Math.max(maxOneTick, oneTickCount);
+        // Intervals of unknown length counted at 1 tick: as many of them as the window's skipped ticks allow may be
+        // longer.
+        int budget = oneTickUnknownCount > 0 ? windowBudget(evenFloor[(int) (evenIntervals % EVEN_INTERVALS)]) : 0;
+        int ones = oneTickCount - Math.min(budget, oneTickUnknownCount);
+        maxOneTick = Math.max(maxOneTick, ones);
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_D);
         if (!s.enabled) {
             return;
@@ -495,15 +714,19 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         // The newest EVEN_STEP intervals must be as even on their own: older ones only confirm it, so clicking that
         // turned human stops failing at once instead of after the whole window has passed.
         int recent = 0;
+        int recentUnknown = 0;
         for (int k = 1; k <= EVEN_STEP; k++) {
-            recent += oneTick[(int) ((evenIntervals - k) % EVEN_INTERVALS)] ? 1 : 0;
+            int at = (int) ((evenIntervals - k) % EVEN_INTERVALS);
+            recent += oneTick[at] ? 1 : 0;
+            recentUnknown += oneTickUnknown[at] ? 1 : 0;
         }
-        double share = (double) oneTickCount / EVEN_INTERVALS;
+        recent -= Math.min(budget, recentUnknown);
+        double share = (double) ones / EVEN_INTERVALS;
         if (share > s.margin && recent > s.margin * EVEN_STEP) {
             // Full weight at a click in every tick (share 1).
             double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, 1.0D - s.margin));
             fail(player, CheckType.AUTOCLICKER_D, s, weight, share - s.margin, String.format(
-                    "%d of the last %d click intervals exactly 1 tick", oneTickCount, EVEN_INTERVALS));
+                    "%d of the last %d click intervals exactly 1 tick", ones, EVEN_INTERVALS));
         } else {
             pass(CheckType.AUTOCLICKER_D, s);
         }
@@ -548,20 +771,42 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
      * O(1): sum and sum of squares are kept as intervals come and go.
      */
     private void steady(PlayerContext player) {
+        // Intervals of unknown length are in at their shortest; together they are at most the window's budget longer.
+        // For d ticks more in all, the variance is at most that with all of them on the longest (sum of x * d at most
+        // longest * d, of d * d at most d squared): convex in d, so largest at none or the whole budget. Less the
+        // whole-tick minimum at its least over the means between.
+        int budget = tightUnknownCount > 0 ? windowBudget(tightFloor[(int) (tightIntervals % EVEN_INTERVALS)]) : 0;
+        int longest = 0;
+        if (budget > 0) {
+            for (int k = 0; k < EVEN_INTERVALS; k++) {
+                if (tightUnknown[k]) {
+                    longest = Math.max(longest, tightWindow[k]);
+                }
+            }
+        }
         // Mean m = sum / 100 ticks; the band is 20 / m clicks per second.
         boolean inBand = tightSum * STEADY_MAX_CPS >= 20.0D * EVEN_INTERVALS
-                && tightSum * STEADY_MIN_CPS <= 20.0D * EVEN_INTERVALS;
+                && (tightSum + budget) * STEADY_MIN_CPS <= 20.0D * EVEN_INTERVALS;
+        boolean outOfBand = (tightSum + budget) * STEADY_MAX_CPS < 20.0D * EVEN_INTERVALS
+                || tightSum * STEADY_MIN_CPS > 20.0D * EVEN_INTERVALS;
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_G);
+        double mean = (double) tightSum / EVEN_INTERVALS;
+        double most = (double) (tightSum + budget) / EVEN_INTERVALS;
         double excess = Double.NaN;
         if (inBand) {
-            double mean = (double) tightSum / EVEN_INTERVALS;
-            double fraction = mean - Math.floor(mean);
-            excess = (double) tightSquares / EVEN_INTERVALS - mean * mean - fraction * (1.0D - fraction);
+            double least = Math.floor(mean) != Math.floor(most) ? 0.0D
+                    : Math.min(wholeTickVariance(mean), wholeTickVariance(most));
+            double all = (tightSquares + 2.0D * longest * budget + (double) budget * budget) / EVEN_INTERVALS
+                    - most * most;
+            excess = Math.max((double) tightSquares / EVEN_INTERVALS - mean * mean, all) - least;
         }
         if (inBand && excess <= s.margin) {
             steadyRun++;
-        } else {
+        } else if (budget == 0 || outOfBand || unsteadyAtLeast(mean, most) > s.margin) {
             steadyRun = 0;
+        } else {
+            // Neither steady nor unsteady whatever the intervals of unknown length were: the run waits.
+            return;
         }
         maxSteadyRun = Math.max(maxSteadyRun, steadyRun);
         if (!s.enabled) {
@@ -574,6 +819,29 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         } else {
             pass(CheckType.AUTOCLICKER_G, s);
         }
+    }
+
+    /**
+     * AutoClickerG: the least variance over the whole-tick minimum the window can have with its intervals of unknown
+     * length anywhere, for a mean between {@code mean} and {@code most}: the known intervals' spread around their own
+     * mean (all intervals around any mean spread at least that much), less the largest whole-tick minimum.
+     */
+    private double unsteadyAtLeast(double mean, double most) {
+        int known = EVEN_INTERVALS - tightUnknownCount;
+        if (known == 0) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        double sum = tightSum - tightUnknownSum;
+        double spread = (tightSquares - tightUnknownSquares) - sum * sum / known;
+        double largest = Math.floor(mean + 0.5D) != Math.floor(most + 0.5D) ? 0.25D
+                : Math.max(wholeTickVariance(mean), wholeTickVariance(most));
+        return spread / EVEN_INTERVALS - largest;
+    }
+
+    /** The least variance whole-tick intervals with this mean have: {@code f(1 - f)} for its fraction {@code f}. */
+    private static double wholeTickVariance(double mean) {
+        double fraction = mean - Math.floor(mean);
+        return fraction * (1.0D - fraction);
     }
 
     /** AutoClickerH: one interval within a series (0..20 ticks); judged when a block of {@link #BOUND_BLOCK} closes. */
@@ -591,6 +859,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (++boundCount < BOUND_BLOCK) {
             return;
         }
+        if (boundUnknownMost >= 0 && (boundUnknownFewest < boundMin || boundUnknownMost > boundMax)) {
+            // An interval of unknown length may lie outside the block's bounds: they are not the block's own. The block
+            // is not judged; the run goes on with the next one.
+            boundUnknown++;
+            clearBlock();
+            return;
+        }
         if (player.latency().serverPausedNanos(boundStartNanos, tickNanos) > 0L) {
             // The server stood still during the block (GC, a slow tick): the target froze and jumped on the client and
             // the clicks around it are no rhythm of their own. The block is not judged and the run starts over.
@@ -598,10 +873,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
             boundRun = 0;
             lastBoundMin = -1;
             lastBoundMax = -1;
-            boundCount = 0;
-            boundMin = Integer.MAX_VALUE;
-            boundMax = 0;
-            boundMaxCount = 0;
+            clearBlock();
             return;
         }
         // A spread of 0-1 is D and E's case; a long gap reached once is a hesitation, not a bound.
@@ -616,10 +888,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         maxBoundRun = Math.max(maxBoundRun, boundRun);
         lastBoundMin = boundMin;
         lastBoundMax = boundMax;
-        boundCount = 0;
-        boundMin = Integer.MAX_VALUE;
-        boundMax = 0;
-        boundMaxCount = 0;
+        clearBlock();
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_H);
         if (!s.enabled) {
             return;
@@ -631,6 +900,16 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         } else {
             pass(CheckType.AUTOCLICKER_H, s);
         }
+    }
+
+    /** AutoClickerH: starts the next block. */
+    private void clearBlock() {
+        boundCount = 0;
+        boundMin = Integer.MAX_VALUE;
+        boundMax = 0;
+        boundMaxCount = 0;
+        boundUnknownFewest = Integer.MAX_VALUE;
+        boundUnknownMost = -1;
     }
 
     /**
@@ -647,7 +926,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         shelfHistogram[interval]++;
         shelfSum += interval;
         shelfIntervals++;
-        if (shelfIntervals < SHELF_INTERVALS || shelfIntervals % EVEN_STEP != 0) {
+        if (shelfIntervals < SHELF_INTERVALS || shelfIntervals % EVEN_STEP != 0
+                || shelfIntervals - unknownShelf < SHELF_INTERVALS) {
             return;
         }
         int shelf = shelfTick();
@@ -818,6 +1098,21 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     public long failures(CheckType type) {
         require(type);
         return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failures();
+    }
+
+    /** 1.9+ spans that may have held ticks without a flying packet ({@link PlayerContext#skippedBeforeTick}). */
+    public long unsureSpans() {
+        return unsureSpans;
+    }
+
+    /** Click intervals of unknown length (skipped ticks may lie at either end or between), left out of the windows. */
+    public long unknownIntervals() {
+        return unknownIntervals;
+    }
+
+    /** AutoClickerH: blocks not judged because an interval of unknown length may lie outside their bounds. */
+    public long boundUnknown() {
+        return boundUnknown;
     }
 
     public long clicks() {

@@ -27,8 +27,8 @@ package com.rajozost.anticheat.core.tracking;
 public final class SkippedTicks {
 
     /** Flying packets kept as anchors: one second of ticks. */
-    static final int WINDOW = 20;
-    static final long TICK_NANOS = 50_000_000L;
+    public static final int WINDOW = 20;
+    public static final long TICK_NANOS = 50_000_000L;
     /**
      * How much earlier than the earliest of the window's anchors (against its tick) a packet may arrive: its frame
      * came sooner after its tick, or its delay fell. The anchor with the least frame lateness and delay of a second's
@@ -36,7 +36,7 @@ public final class SkippedTicks {
      * than this (a delay that fell by more within one packet), and then only if a tick was skipped right before it.
      * Simulated networks up to 200 ms of jitter show no failure down to 0; 20 keeps a margin (40 until 2026-12-21).
      */
-    static final long SLACK_NANOS = 20_000_000L;
+    public static final long SLACK_NANOS = 20_000_000L;
 
     private final long[] arrivals = new long[WINDOW];
     private long recorded;

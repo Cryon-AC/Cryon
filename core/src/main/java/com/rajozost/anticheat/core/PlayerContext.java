@@ -174,6 +174,18 @@ public final class PlayerContext implements ConnectionEvents {
     private long attacksWithoutSwing;
     /** A C0A arrived and nothing has broken the vanilla C0A, (C09,) C02 order since (flying, C0B, C07, C08, a C02). */
     private boolean swingArmed;
+    /**
+     * 1.9+ ({@link Protocols#swingsAfterAttack}): an attack arrived and waits for the swing that must follow it as the
+     * next packet; {@link #clientPackets} at it, and packets since that may come between (see {@link #swingFollows}).
+     */
+    private boolean swingDue;
+    private long swingDuePacket;
+    private long swingDuePassed;
+    private boolean swingDueQueued;
+    private int swingDueTarget;
+    private int noSwingTarget = -1;
+    /** Ticks the client may have run without a flying packet before the last one (0: its span was one tick). */
+    private int skippedBeforeTick;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
@@ -210,6 +222,11 @@ public final class PlayerContext implements ConnectionEvents {
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
+    /**
+     * {@link #clientPackets} of a 1.9+ item use ({@code C08} face 255): a swing directly after it is the use's
+     * ({@code startUseItem}: a use that succeeds swings, e.g. a snowball held down every 4 ticks), not a click.
+     */
+    private long useSwingPacket = -1L;
     /** What the next C08 item use does ({@link #traceItemUse}), or {@link #USE_UNKNOWN}. */
     private int nextUseKind = USE_UNKNOWN;
     /** The held item of the next and of the current C08 item use ({@link #traceUsedItem}), -1 if not known. */
@@ -720,6 +737,14 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
         clientPackets++;
+        if (swingDue) {
+            if (skipsTicks() && !hasPos && !hasLook && onGround == self.onGround()) {
+                // The translator's idle filler (its own task, between any two packets): not the client's.
+                swingDuePassed++;
+            } else {
+                attackWithoutSwing();
+            }
+        }
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         if (teleportAnswer && respawnPending && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
@@ -737,6 +762,9 @@ public final class PlayerContext implements ConnectionEvents {
                 }
                 coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
                 skippedTicks.record(nanos);
+                skippedBeforeTick = skipped;
+            } else {
+                skippedBeforeTick = 0;
             }
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
@@ -874,6 +902,9 @@ public final class PlayerContext implements ConnectionEvents {
         clientPackets++;
         // The client swung for it (clickMouse): its C0A is not the swing of a later C02.
         swingArmed = false;
+        if (Protocols.swingsAfterAttack(protocol)) {
+            expectSwing(entityId, false);
+        }
         if (clientPackets == slotPacketCount + 1) {
             // attackEntity's syncCurrentPlayItem sent that C09.
             hiddenSyncedSlot = slotPacketCount;
@@ -888,12 +919,14 @@ public final class PlayerContext implements ConnectionEvents {
         removedTarget(entityId, true, nanos);
         lastAttackPointExcess = attacks.pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
-        boolean swung = swingArmed;
+        boolean modern = Protocols.swingsAfterAttack(protocol);
+        // 1.8.9 clickMouse() sends C0A directly before every C02; a 1.9+ client sends it directly after (swingFollows).
+        boolean swung = !modern && swingArmed;
         swingArmed = false;
         attacksThisTick++;
         flagPacket(FlagCause.ATTACK, entityId);
-        if (!swung) {
-            // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
+        if (!modern && !swung) {
+            // Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
         }
         if (skipsTicks() && attacks.full()) {
@@ -901,12 +934,59 @@ public final class PlayerContext implements ConnectionEvents {
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
-        attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
+        boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
+        if (modern) {
+            expectSwing(entityId, queued);
+        }
+    }
+
+    /**
+     * A 1.9+ attack: the swing must be the next packet ({@link #swingFollows}). One still waiting had none. A 1.21.11+
+     * spectator swings for no attack.
+     */
+    private void expectSwing(int entityId, boolean queued) {
+        if (swingDue) {
+            attackWithoutSwing();
+        }
+        if (Protocols.spectatorAttacksWithoutSwing(protocol) && gameMode.possibly(GameModeTracker.SPECTATOR)) {
+            return;
+        }
+        swingDue = true;
+        swingDuePacket = clientPackets;
+        swingDuePassed = 0L;
+        swingDueQueued = queued;
+        swingDueTarget = entityId;
+    }
+
+    /**
+     * Whether this swing is the one a 1.9+ attack waits for: the next packet after it, but for the packets that may
+     * come between (a transaction answer, the translator's idle filler). Else the attack had none.
+     */
+    private boolean swingFollows() {
+        if (!swingDue) {
+            return false;
+        }
+        if (clientPackets - 1L - swingDuePassed != swingDuePacket) {
+            attackWithoutSwing();
+            return false;
+        }
+        swingDue = false;
+        if (swingDueQueued) {
+            attacks.markSwung();
+        }
+        return true;
+    }
+
+    private void attackWithoutSwing() {
+        swingDue = false;
+        attacksWithoutSwing++;
+        noSwingTarget = swingDueTarget;
     }
 
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
+        swingFollows();
         orderAction(ORDER_SWING);
         swingArmed = true;
         swungThisTick = true;
@@ -914,6 +994,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (placeSwingPending) {
             // rightClickMouse() swings right after a successful C08 placement.
             placeSwingPending = false;
+        } else if (useSwingPacket == clientPackets - 1L) {
+            // A 1.9+ item use that succeeded swings right after it.
+            useSwingPacket = -1L;
         } else if (!digging && ticksSinceDig > DIG_SWING_TICKS) {
             clicksThisTick++;
         }
@@ -1006,6 +1089,9 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
         } else {
+            if (Protocols.newerThan18(protocol)) {
+                useSwingPacket = clientPackets;
+            }
             int kind = nextUseKind;
             nextUseKind = USE_UNKNOWN;
             usedItem = nextUsedItem;
@@ -1055,6 +1141,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         clientPackets++;
+        if (swingDue) {
+            // An answer goes out whenever the client handles the request, so it may come between.
+            swingDuePassed++;
+        }
         if (!accepted) {
             impossibleAnswer(ANSWER_NOT_ACCEPTED, windowId, actionId, nanos);
         }
@@ -2170,11 +2260,27 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
-     * Attacks that arrived without an arm swing directly before them (a {@code C0A} with no flying packet, sneak/sprint
-     * action or other attack in between).
+     * Attacks that arrived without their arm swing: for 1.8 directly before them (a {@code C0A} with no flying packet,
+     * sneak/sprint action or other attack in between), for 1.9+ as the next packet after them
+     * ({@link Protocols#swingsAfterAttack}; a transaction answer or the translator's idle filler may come between). A
+     * 1.9+ attack is counted when the packet after it arrives.
      */
     public long attacksWithoutSwing() {
         return attacksWithoutSwing;
+    }
+
+    /** The target of the last 1.9+ attack counted in {@link #attacksWithoutSwing}, or -1. */
+    public int noSwingTarget() {
+        return noSwingTarget;
+    }
+
+    /**
+     * Ticks the client may have run without a flying packet before the last tick-ending one ({@link SkippedTicks}
+     * bound, 0 when its move proves none): 0 means that packet's span was one tick. Always 0 for a client that ends
+     * every tick with one.
+     */
+    public int skippedBeforeTick() {
+        return skippedBeforeTick;
     }
 
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */

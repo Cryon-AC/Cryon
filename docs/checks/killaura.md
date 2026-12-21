@@ -782,8 +782,10 @@ fighting.
 - KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it
   (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both).
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
-  KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet. Clients joining through
-  ViaVersion (not protocol 47) are not checked.
+  KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
+- 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack), KillAuraB and KillAuraI
+  (only on spans proven one tick) as version branches, only flags; the other sub-checks wait for the 1.9+ aim. Facts,
+  rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker".
 
 ## Ideas from other anticheats
 

@@ -255,8 +255,13 @@ the air; skipped idle ticks judged only where the fall proves adjacent ticks, `T
 dropping, setback or ban). Real 1.12.2 trace: 0 Timer/Velocity failures; synthetic 1.12.2/1.18.2/1.21.5: 0 legit,
 AntiKB confirmed. Sneaking targets are 1.5 high for
 1.14+. ViaVersion's rotation packet before a 1.21+ use-item packet is not a tick (attacks before it take its rotation,
-entities may be a tick on). Version branches for the other checks follow in phases (packet order and clicks, movement, live test per
-version); 1.21.x first.
+entities may be a tick on). From 2026-12-21 also KillAuraA (the swing directly after the attack, Grim's 1.9+
+`PacketOrderB` rule behind ViaVersion), KillAuraB and KillAuraI (triggerbot, the release's pick; both only on spans
+proven one tick) and AutoClickerA-J (only intervals of known length; skipped ticks shadow a second of spans but are
+counted once; D and G count intervals of unknown length with the window's tick budget), only flags: legit
+1.12.2/1.21.1 in 23 simulated profiles x 20 seeds 0 failures; every-tick, bounded and tight clickers caught as on 1.8.9
+at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). Version branches for the
+other checks follow in phases (aim, movement, live test per version); 1.21.x first.
 
 Not checks, but in `main`:
 

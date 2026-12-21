@@ -1398,7 +1398,9 @@ public final class CheckService implements ViolationSink {
             // one, as 1.8 does (PlayerContext.clientTickEnd).
             // Timer and Velocity judge every 1.9+ client as version branches of the same checks (their release's
             // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
-            // The rest of the model (swing order, clicks, HitboxC's aim interpretations) is still 1.8-specific.
+            // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
+            // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
+            // across it). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1408,6 +1410,8 @@ public final class CheckService implements ViolationSink {
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
             session.context().addAttackListener(checks);
+            session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1563,8 +1567,9 @@ public final class CheckService implements ViolationSink {
     /**
      * ViaVersion on the proxy: this session was attached as 1.8 and waits for the proxy to name its version
      * ({@link ClientVersions}). If it is 1.9+, the full set stays registered but admits only the Client family
-     * ({@link VersionHold}); this instance then judges ReachA/B and HitboxA/B with the release's geometry, as for a
-     * client the server's own ViaVersion translates. Network thread, before the first packet.
+     * ({@link VersionHold}); these instances then judge ReachA/B and HitboxA/B with the release's geometry, and
+     * KillAura and AutoClicker with their 1.9+ branches, as for a client the server's own ViaVersion translates.
+     * Network thread, before the first packet.
      */
     void attachLateVia(Session session) {
         AdaptiveStrictness adaptive = session.strictness();
@@ -1573,6 +1578,14 @@ public final class CheckService implements ViolationSink {
         LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
         session.context().addAttackListener(route);
         session.context().addTickListener(route);
+        // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
+        // only once the client is named 1.9+.
+        LateViaCombat aura = LateViaCombat.lazy(session::versionMisjudged,
+                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera()));
+        session.context().addAttackListener(aura);
+        session.context().addTickListener(aura);
+        session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
+                () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
     }
 
     /** A violation held while the version was unknown, now judged (network thread). */
@@ -1798,15 +1811,17 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer and Velocity on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version
-     * branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
+     * Timer, Velocity, KillAura and AutoClicker on a 1.9+ client (ViaVersion, on this server or the proxy) only alert
+     * and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or
+     * ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
             return false;
         }
         String family = check.family();
-        return family.equals("Timer") || family.equals("Velocity");
+        return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
+                || family.equals("AutoClicker");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -138,6 +140,49 @@ class ViaTraceTest {
             if (t.family().equals("Timer") || t.family().equals("Velocity")) {
                 assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.9+ trace");
             }
+        }
+    }
+
+    /**
+     * KillAura and AutoClicker judge 1.9+ clients as version branches (CheckService.attach): the real 1.9+ trace (a
+     * reach cheat that swings after each attack as 1.12.2 does) sends every swing directly after its attack.
+     */
+    @Test
+    void viaTraceSwingsAfterEveryAttack() throws IOException {
+        Map<CheckType, Integer> failed = new EnumMap<>(CheckType.class);
+        long[] info = new long[6];
+        InputStream raw = ViaTraceTest.class.getResourceAsStream("/via/reach-via-foxtrotplayer.actrace");
+        assertNotNull(raw);
+        try (InputStream in = new BufferedInputStream(raw)) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            ctx.clientVersion(0L, VIA_TRACE_PROTOCOL);
+            KillAuraChecks aura = new KillAuraChecks(CheckConfig::defaults,
+                    v -> failed.merge(v.check, 1, Integer::sum));
+            AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults,
+                    v -> failed.merge(v.check, 1, Integer::sum));
+            ctx.addListeners(aura);
+            ctx.addListeners(clicker);
+            ctx.addTickListener((p, nanos) -> {
+                info[0]++;
+                if (p.skippedBeforeTick() == 0) {
+                    info[1]++;
+                }
+                if (p.attacksThisTick() > 0) {
+                    info[2]++;
+                    if (p.skippedBeforeTick() == 0) {
+                        info[3]++;
+                    }
+                }
+                info[4] += p.attacksThisTick();
+                info[5] += p.clicksThisTick();
+            });
+            reader.replay(ctx);
+            System.out.printf("via reach-via-foxtrotplayer: %d ticks, %d one-tick spans; %d attack ticks, %d one-tick;"
+                    + " %d attacks, %d clicks, %d without swing; click intervals of unknown length %d; failures %s%n",
+                    info[0], info[1], info[2], info[3], info[4], info[5], ctx.attacksWithoutSwing(),
+                    clicker.unknownIntervals(), failed);
+            assertEquals(0L, ctx.attacksWithoutSwing(), "every attack swung");
         }
     }
 
