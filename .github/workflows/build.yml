@@ -226,11 +226,11 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@v4
       # Paper 1.8.8 build 445, its patched jar and PacketEvents 2.14.0 (sha256 checked by TestServer), and the
-      # physics oracle's renamed vanilla 1.8.8 server (PrepareVanilla).
+      # physics oracles' renamed vanilla 1.8.8 and 1.7.10 servers (PrepareVanilla, PrepareVanilla17).
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-1
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-2
           restore-keys: live-paper-1.8.8-445-pe-2.14.0
       - name: Live-test (21 bots, 60 s)
         env:
@@ -244,9 +244,12 @@ jobs:
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
         if: always()
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
+      - name: Fysik-orakel 1.7 (vanilla 1.7.10 mod PlayerPhysics' 1.7-gren)
+        if: always()
+        run: ./gradlew :live-test:oracle17Test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
-        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/physics-oracle-1.7-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

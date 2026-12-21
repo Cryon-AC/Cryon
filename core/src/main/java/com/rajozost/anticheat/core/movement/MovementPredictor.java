@@ -399,6 +399,8 @@ public final class MovementPredictor {
             state.motionZ = 0.0D;
             state.inWeb = false;
             state.onGround = false;
+            // 1.7.10's setPositionAndRotation (the S08) clears ySize.
+            state.ySize = 0.0F;
             sentX = t.resetX;
             sentY = t.resetY;
             sentZ = t.resetZ;
@@ -427,6 +429,8 @@ public final class MovementPredictor {
             state.inWeb = false;
             state.inWater = false;
             state.inLava = false;
+            // 1.7.10's ySize after this tick's move: 0.2 x 0.4 while sneaking, at most 0.032 (taken as 0) otherwise.
+            state.ySize = t.sneaking ? 0.2F * 0.4F : 0.0F;
             sentX = t.x;
             sentY = t.y;
             sentZ = t.z;

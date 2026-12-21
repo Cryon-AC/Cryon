@@ -75,6 +75,34 @@ tasks.named<JavaCompile>("compileOracleJava") {
     options.compilerArgs.removeAll(listOf("-Xlint:all"))
 }
 
+// The 1.7.10 physics oracle (docs/PHYSICS-ORACLE.md): Mojang's vanilla 1.7.10 server with the MCP 1.7.10 names,
+// against PlayerPhysics with the 1.7 branch on, on the same scenarios (Scenario.java is shared).
+val oracle17 = sourceSets.create("oracle17")
+val vanilla17Mapped = file("$liveCache/oracle/vanilla-1.7.10-mapped.jar")
+
+val prepareVanilla17 = tasks.register<JavaExec>("prepareVanilla17") {
+    description = "Downloads the vanilla 1.7.10 server and renames it with the MCP 1.7.10 mappings for the 1.7 oracle."
+    classpath = sourceSets["main"].runtimeClasspath + specialSource
+    mainClass.set("com.rajozost.anticheat.live.PrepareVanilla17")
+    args(liveCache)
+    outputs.file(vanilla17Mapped)
+    onlyIf { !vanilla17Mapped.exists() }
+}
+
+dependencies {
+    "oracle17Implementation"(project(":core"))
+    "oracle17Implementation"(platform("org.junit:junit-bom:5.10.3"))
+    "oracle17Implementation"("org.junit.jupiter:junit-jupiter")
+    "oracle17RuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    "oracle17CompileOnly"(files(vanilla17Mapped) { builtBy(prepareVanilla17) })
+    "oracle17RuntimeOnly"(files(vanilla17Mapped) { builtBy(prepareVanilla17) })
+}
+
+tasks.named<JavaCompile>("compileOracle17Java") {
+    source(file("src/oracle/java/com/rajozost/anticheat/live/oracle/Scenario.java"))
+    options.compilerArgs.removeAll(listOf("-Xlint:all"))
+}
+
 tasks.register<Test>("oracleTest") {
     description = "Physics oracle: vanilla 1.8.8 movement against PlayerPhysics on every surface."
     group = "verification"
@@ -84,6 +112,19 @@ tasks.register<Test>("oracleTest") {
     workingDir = layout.buildDirectory.dir("oracle").get().asFile.also { it.mkdirs() }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-report.md").get().asFile.absolutePath)
+    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+}
+
+tasks.register<Test>("oracle17Test") {
+    description = "1.7.10 physics oracle: vanilla 1.7.10 movement against PlayerPhysics's 1.7 branch."
+    group = "verification"
+    testClassesDirs = oracle17.output.classesDirs
+    classpath = oracle17.runtimeClasspath
+    workingDir = layout.buildDirectory.dir("oracle17").get().asFile.also { it.mkdirs() }
+    systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-1.7-report.md").get().asFile.absolutePath)
     listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
