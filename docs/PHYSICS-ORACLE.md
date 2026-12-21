@@ -77,6 +77,14 @@ PredictionA (which judges a tick once three later ones are queued) judges the la
 the same client with its horizontal motion x 1.03 before each tick must be flagged on stone, ice, in water and on a
 ladder.
 
+`serverEchoesFlagNothing` puts the client behind a server 1-2 ticks away each way (stone, ice, terrain): a transaction
+every tick, the own flag byte (`S1C`) whenever it changed and the movement speed (`S20`, with the sprint modifier while
+the server's player sprints) whenever the server's sprint changed, as `EntityTrackerEntry` sends them, each processed by
+`VanillaPlayer` before its next tick as `NetHandlerPlayClient` does (the flag byte sets the sprint flag without
+`setSprinting`; the `S20` replaces every modifier). The client taps a bow (`C08`, `C07` on release) and holds the sprint
+key, back 0-2 ticks after a release, so a release's echo can clear its sprint flag after its next START and leave the
+sprint modifier on while it reports a stop. Nothing may flag, and the client must have moved that way at least once.
+
 Results (2026-12-20, 12 seeds x 600 ticks, 208,800 ticks): 29/29 scenarios with 0 PredictionA failures and 0 flags; 89%
 of the ticks judged, 83% strictly (1E-5). The 3% faster client fails on 56-98% of its judged ticks. Two predictor bugs
 found and fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSentAnUlpIntoTheWallIsExplained`):

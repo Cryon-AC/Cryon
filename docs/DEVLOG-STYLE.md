@@ -38,7 +38,11 @@ looks like this:
 - CI, docs, tests and chore PRs (title prefix `CI:`, `Docs:`, `Tests:`, `Chore:`…, label `documentation`, or only
   files under `docs/`, `.github/`, tests or `*.md`) are not listed one by one: one line "N maintenance updates".
 
-So the post reads well, write PR titles in English as `<Check IDs>: <what changed>`.
+The dev log is public and always in English:
+
+- Write PR titles in English as `<Check IDs>: <what changed>`.
+- A line `Devlog: <one English sentence>` in the PR body replaces the title in the post.
+- A Danish title is never posted: it becomes `<Check IDs>: detection update`, or "Internal improvements" without IDs.
 
 ## What is never posted
 

@@ -6,9 +6,13 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.wall.AttackLooks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.PlayerCovers;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -24,10 +28,20 @@ import java.util.function.Supplier;
  * client's {@code getMouseOver} always picks the guard; an aura that picks its target from the entity list (lowest
  * health, inside its FOV, not a friend) attacks the clone.
  *
- * <p>The clone moves once per client tick of this player. Its moves go through a {@link TrackedPlayer} like every
- * real player's, so a hit on it is judged against every position the client may have shown it at. A hit fails when
- * {@link PlayerCovers} proves that another player (normally the guard) took every line of sight from every possible
- * eye point to every such position first: what WallB proves for real targets. A hit with an open line passes.
+ * <p>The clone moves on every client tick of this player and with every move of the guard written to it, in the same
+ * flush, so the client interpolates both alike and the clone stays behind the guard while the guard moves. Its moves
+ * go through a {@link TrackedPlayer} like every real player's, so a hit on it is judged against every position the
+ * client may have shown it at, with the combat engine's geometry:
+ * <ul>
+ *   <li>hidden: another player (normally the guard) takes every line of sight from every possible eye point to every
+ *   such position first, whatever the look (what WallB proves for real targets); judged when the hit arrives, and
+ *   the hit is dropped;</li>
+ *   <li>aimed through: every ray along every look the tick's mouse-over may have used that reaches the clone crosses
+ *   the guard's near face first (WallE's proof, {@link AttackLooks}), so a vanilla client would have hit the guard;
+ *   judged at the flying packet that ends the hit's tick, which brings its rotation;</li>
+ *   <li>open: some such ray may reach the clone first (it peeked out from behind the guard): a hit a vanilla client
+ *   can make, never a failure.</li>
+ * </ul>
  *
  * <p>Optional mode {@link Mode#BEHIND_ATTACKER}: the clone stands behind this player instead, judged like KillAuraK
  * (never within 90 degrees of the look in the ticks before, at least 120 on the last).
@@ -41,7 +55,22 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         void move(int entityId, int dx, int dy, int dz, float yaw, float pitch, boolean onGround);
 
         void teleport(int entityId, int fixedX, int fixedY, int fixedZ, float yaw, float pitch, boolean onGround);
+
+        /** The final verdict on one hit on the clone: {@link #HIDDEN}, {@link #AIMED}, {@link #OPEN} or {@link #UNJUDGED}. */
+        default void hitJudged(int verdict, long nanos) {
+        }
     }
+
+    /** Verdict: hidden behind another player on every line of sight (dropped, a failure). */
+    public static final int HIDDEN = 0;
+    /** Verdict: every look ray that reaches the clone crosses another player first (a failure). */
+    public static final int AIMED = 1;
+    /** Verdict: a vanilla client may have had the clone under its crosshair (a pass, the hit goes to the guard). */
+    public static final int OPEN = 2;
+    /** Verdict: not judged (eye maybe inside the guard, a teleport answer, riding, spectator mode, ...). */
+    public static final int UNJUDGED = 3;
+    /** Verdict: no look ray of the tick reaches the clone within reach (a failure: the mouse-over never holds it). */
+    public static final int MISSED = 4;
 
     public enum Mode { BEHIND_GUARD, BEHIND_ATTACKER }
 
@@ -68,6 +97,18 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private final Vec3 look = new Vec3();
     private final double[] place = new double[3];
     private final double[] angles = new double[ANGLE_TICKS];
+    private final AttackLooks looks = new AttackLooks();
+    /** A hit not proven hidden, judged along its look at the flying packet that ends its tick. */
+    private boolean aimPending;
+    private final double[] aimEye = new double[6];
+    private double[][] aimTargets;
+    private float aimPrevYaw;
+    private float aimPrevPitch;
+    private float aimTickYaw;
+    private float aimTickPitch;
+    private long aimAnswers;
+    private double aimReach;
+    private int aimHits;
 
     private Writer writer;
     private Mode mode = Mode.BEHIND_GUARD;
@@ -97,6 +138,8 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private volatile long wallGaps;
     private volatile long wallWithoutHit;
     private volatile long provenHidden;
+    private volatile long aimedThrough;
+    private volatile long missedHits;
 
     public GuardCloneChecks(Supplier<CheckConfig> config, ViolationSink sink, EntityWallChecks wallB,
                             EntityWallChecks.Occluders occluders) {
@@ -182,6 +225,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         this.angleNext = 0;
         this.hitsThisClone = 0;
         this.test = false;
+        this.aimPending = false;
         this.wallBFailuresAtSpawn = wallB == null ? 0 : wallB.failures();
         clones++;
     }
@@ -244,6 +288,10 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (aimPending) {
+            aimPending = false;
+            judgeAimed(player, nanos);
+        }
         if (!active) {
             return;
         }
@@ -251,6 +299,22 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         if (mode == Mode.BEHIND_ATTACKER) {
             recordAngle(player.self());
         }
+        follow(player);
+    }
+
+    /**
+     * The platform just wrote a move of the guard to this client: the clone's move follows in the same flush, so the
+     * client starts interpolating both in the same tick and the clone stays where the guard hides it. Without it the
+     * clone would trail the guard by up to a tick and peek out beside it while the guard strafes.
+     */
+    public void guardMoved(PlayerContext player) {
+        if (active && mode == Mode.BEHIND_GUARD) {
+            follow(player);
+        }
+    }
+
+    /** Writes the clone's move to where {@link #place} puts it now, if that changed. */
+    private void follow(PlayerContext player) {
         if (!place(player, mode, depth, guardId, place)) {
             return;
         }
@@ -312,12 +376,12 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
 
     // ---- hits -------------------------------------------------------------------------------------------------------
 
-    /** This player attacked the clone ({@link #isClone} was true). */
     /**
      * This player attacked the clone ({@link #isClone} was true). True if the hit must be dropped: proven hidden
-     * behind a player (no vanilla client sends it), behind-attacker mode, or no model. False if a vanilla client
-     * could have had the clone under its crosshair (an open line, or not judged): the platform then gives the hit to
-     * the guard, so a legit player who catches the clone peeking out never loses a hit.
+     * behind a player on every line of sight (no vanilla client sends it), behind-attacker mode, or no model. False
+     * otherwise: the platform gives the hit to the guard, so a legit player who catches the clone peeking out never
+     * loses a hit. The verdict reaches {@link Writer#hitJudged}; for a hit with some line of sight open, at the flying
+     * packet that ends its tick, which brings the look it was aimed with.
      */
     public boolean cloneAttacked(PlayerContext player, long nanos) {
         hits++;
@@ -328,11 +392,14 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         }
         if (mode == Mode.BEHIND_ATTACKER) {
             if (s.enabled || test) {
-                judgeBehindAttacker(player, test ? s.withEnabled(false) : s);
+                judgeBehindAttacker(player, test ? s.withEnabled(false) : s, nanos);
+            } else {
+                verdict(UNJUDGED, nanos);
             }
             return true;
         }
         if (!s.enabled && !test) {
+            verdict(UNJUDGED, nanos);
             return false;
         }
         if (test) {
@@ -340,6 +407,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         }
         SelfState self = player.self();
         if (!self.hasPosition()) {
+            verdict(UNJUDGED, nanos);
             return false;
         }
         double[] eye = WallChecks.eyeBox(self);
@@ -350,20 +418,109 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             outcome = covers.hiddenBehind(player, cloneId, eye, targets, occluders, true);
         }
         if (outcome == PlayerCovers.SKIP || outcome == PlayerCovers.EYE_INSIDE) {
+            verdict(UNJUDGED, nanos);
             return false;
         }
-        judged++;
         if (outcome == PlayerCovers.PASS) {
-            openHits++;
-            if (!test) {
-                check.pass(s);
+            // Some line of sight is open: the look decides, at the flying packet that ends this tick. A second hit of
+            // the same tick shares the first one's eye, positions and look.
+            if (aimPending) {
+                aimHits++;
+            } else if (aimable(player)) {
+                System.arraycopy(eye, 0, aimEye, 0, 6);
+                aimTargets = targets;
+                aimPrevYaw = self.yaw();
+                aimPrevPitch = self.pitch();
+                aimTickYaw = self.tickYaw();
+                aimTickPitch = self.tickPitch();
+                aimAnswers = player.teleportAnswers();
+                aimReach = (player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, player.legacyClient())
+                        ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH) + AttackGeometry.NUMERIC_SLACK;
+                aimHits = 1;
+                aimPending = true;
+            } else {
+                verdict(UNJUDGED, nanos);
             }
             return false;
         }
+        judged++;
         provenHidden++;
+        verdict(HIDDEN, nanos);
         if (test) {
             return true;
         }
+        fail(player, s, nanos, outcome, "hidden behind %s on every line of sight");
+        return true;
+    }
+
+    /**
+     * True if the tick's look can decide a hit now: a native 1.8 client (1.7.10 picks before it handles a teleport,
+     * {@code PlayerContext.teleportedAfterPick}) with a known look, and no teleport, riding or spectator mode.
+     */
+    private static boolean aimable(PlayerContext player) {
+        return !player.legacyClient() && player.self().hasLook() && player.pendingTeleports() == 0
+                && !player.selfPossiblyRiding()
+                && !player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, false);
+    }
+
+    /**
+     * The pending hits along the look of the tick that just ended: aimed through the cover (a failure each), no look
+     * ray reaching the clone within reach at all (a failure each: the mouse-over never holds it), open (a pass each),
+     * or not judged when the look is not sure (a teleport answer since the hit, the camera elsewhere, riding).
+     */
+    private void judgeAimed(PlayerContext player, long nanos) {
+        int n = aimHits;
+        aimHits = 0;
+        double[][] targets = aimTargets;
+        aimTargets = null;
+        SelfState self = player.self();
+        boolean sure = player.teleportAnswers() == aimAnswers && player.pendingTeleports() == 0
+                && !player.cameraAwayThisTick() && !player.selfPossiblyRiding();
+        int outcome = PlayerCovers.NOT_AIMED;
+        if (sure) {
+            looks.fill(aimPrevYaw, aimPrevPitch, self.yaw(), self.pitch(), aimTickYaw, aimTickPitch);
+            outcome = looks.coveredAlong(covers, aimEye, targets, aimReach);
+        }
+        CheckSettings s = config.get().get(CheckType.KILLAURA_L);
+        if (test) {
+            s = s.withEnabled(false);
+        }
+        for (int i = 0; i < n; i++) {
+            if (!sure) {
+                verdict(UNJUDGED, nanos);
+            } else if (outcome == PlayerCovers.PASS) {
+                open(s, nanos);
+            } else {
+                boolean missed = outcome == PlayerCovers.NOT_AIMED;
+                judged++;
+                provenHidden++;
+                if (missed) {
+                    missedHits++;
+                } else {
+                    aimedThrough++;
+                }
+                verdict(missed ? MISSED : AIMED, nanos);
+                if (!test) {
+                    fail(player, s, nanos, missed ? guardId : outcome, missed
+                            ? "behind %s, and no look ray of the tick reaches the clone within reach"
+                            : "aimed through %s: every look ray that reaches the clone crosses that player's front"
+                            + " first");
+                }
+            }
+        }
+    }
+
+    /** A hit a vanilla client may have made: counted and passed. */
+    private void open(CheckSettings s, long nanos) {
+        judged++;
+        openHits++;
+        verdict(OPEN, nanos);
+        if (!test) {
+            check.pass(s);
+        }
+    }
+
+    private void fail(PlayerContext player, CheckSettings s, long nanos, int cover, String how) {
         boolean wallToo = wallB != null && wallB.lastFailureNanos() != Long.MIN_VALUE
                 && Math.abs(nanos - wallB.lastFailureNanos()) <= 1_000_000_000L;
         if (wallToo) {
@@ -371,15 +528,22 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         } else {
             wallGaps++;
         }
-        String cover = outcome == guardId ? "the guard" : "player #" + outcome;
-        check.fail(player, s, sink, 1.0D, String.format("attacked a guard clone shown only to it, hidden behind %s"
-                        + " on every line of sight (%s), %d clone hits", cover,
+        String coverName = cover == guardId ? "the guard" : "player #" + cover;
+        check.fail(player, s, sink, 1.0D, String.format("attacked a guard clone shown only to it, " + how
+                        + " (%s), %d clone hits", coverName,
                 wallToo ? "WallB also failed within 1 s" : "WallB did not fail: Wall gap", hitsThisClone));
-        return true;
     }
 
-    private void judgeBehindAttacker(PlayerContext player, CheckSettings s) {
+    private void verdict(int verdict, long nanos) {
+        Writer w = writer;
+        if (w != null) {
+            w.hitJudged(verdict, nanos);
+        }
+    }
+
+    private void judgeBehindAttacker(PlayerContext player, CheckSettings s, long nanos) {
         if (angleCount < 2) {
+            verdict(UNJUDGED, nanos);
             return;
         }
         int last = (angleNext - 1 + ANGLE_TICKS) % ANGLE_TICKS;
@@ -388,15 +552,13 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             minBefore = Math.min(minBefore, angles[(last - i + ANGLE_TICKS) % ANGLE_TICKS]);
         }
         double lastAngle = angles[last];
-        judged++;
         if (minBefore < HIDDEN_ANGLE || lastAngle < LAST_ANGLE) {
-            openHits++;
-            if (!test) {
-                check.pass(s);
-            }
+            open(s, nanos);
             return;
         }
+        judged++;
         provenHidden++;
+        verdict(HIDDEN, nanos);
         if (test) {
             return;
         }
@@ -550,9 +712,22 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         return wallWithoutHit;
     }
 
-    /** Hits proven impossible for a vanilla client (hidden behind the guard, or behind the back), tests included. */
+    /**
+     * Hits proven impossible for a vanilla client (hidden behind the guard, aimed through it, or behind the back),
+     * tests included.
+     */
     public long provenHidden() {
         return provenHidden;
+    }
+
+    /** Hits whose every look ray crossed the guard (or another player) first, tests included. */
+    public long aimedThrough() {
+        return aimedThrough;
+    }
+
+    /** Hits no look ray of their tick reaches within reach, tests included. */
+    public long missedHits() {
+        return missedHits;
     }
 
     public long failures() {

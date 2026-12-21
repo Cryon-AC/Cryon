@@ -1,11 +1,15 @@
 package com.rajozost.anticheat.live.oracle;
 
 import com.mojang.authlib.GameProfile;
+import net.minecraft.server.AttributeInstance;
+import net.minecraft.server.AttributeModifier;
 import net.minecraft.server.EntityHuman;
 import net.minecraft.server.EntityLiving;
+import net.minecraft.server.GenericAttributes;
 import net.minecraft.server.World;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.UUID;
 
 /**
@@ -19,6 +23,10 @@ import java.util.UUID;
 final class VanillaPlayer extends EntityHuman {
 
     private static final Field JUMP_TICKS;
+    /** {@code EntityLivingBase.sprintingSpeedBoostModifierUUID} and the modifier ({@code 0.3}, op 2). */
+    static final UUID SPRINT_ID = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
+    private static final AttributeModifier SPRINT_MODIFIER =
+            new AttributeModifier(SPRINT_ID, "Sprinting speed boost", 0.30000001192092896D, 2);
 
     static {
         try {
@@ -144,6 +152,34 @@ final class VanillaPlayer extends EntityHuman {
     public void setSprinting(boolean sprinting) {
         super.setSprinting(sprinting);
         sprintTicksLeft = sprinting ? 600 : 0;
+    }
+
+    /**
+     * {@code NetHandlerPlayClient.handleEntityMetadata} for the own player: the server's flag byte overwrites the sprint
+     * flag (bit 3) without {@code setSprinting}, so the sprint modifier stays as it was. ({@code EntityPlayerSP}'s
+     * sneaking and item use do not read the byte.)
+     */
+    void serverFlags(int flags) {
+        b(3, (flags & 8) != 0);
+    }
+
+    /**
+     * {@code NetHandlerPlayClient.handleEntityProperties} for the movement speed: every modifier removed, then the
+     * server's list, which holds the sprint modifier while the server's player sprints.
+     */
+    void serverMovementSpeed(boolean sprintModifier) {
+        AttributeInstance speed = getAttributeInstance(GenericAttributes.MOVEMENT_SPEED);
+        for (AttributeModifier m : new ArrayList<>(speed.c())) {
+            speed.c(m);
+        }
+        if (sprintModifier) {
+            speed.b(SPRINT_MODIFIER);
+        }
+    }
+
+    /** The client holds the sprint modifier ({@code EntityLivingBase.sprintingSpeedBoostModifier}). */
+    boolean sprintModifier() {
+        return getAttributeInstance(GenericAttributes.MOVEMENT_SPEED).a(SPRINT_ID) != null;
     }
 
     boolean inWater() {

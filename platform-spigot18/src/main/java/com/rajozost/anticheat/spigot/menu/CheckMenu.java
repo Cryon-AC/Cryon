@@ -1651,8 +1651,9 @@ public final class CheckMenu implements Listener {
                 + "with interact).");
         CHECK_TEXT.put(CheckType.KILLAURA_K, "Hit a fake player that only it was shown behind its back in combat, without "
                 + "turning to it (360-degree aura). Off by default: sends a fake player to the client.");
-        CHECK_TEXT.put(CheckType.KILLAURA_L, "Hit a copy of a guard that only it was shown, hidden behind the real guard: a "
-                + "vanilla client always hits the guard in front (Prison aura with friends and lowest health). Off by default.");
+        CHECK_TEXT.put(CheckType.KILLAURA_L, "Hit a copy of a guard that only it was shown, behind the real guard, with the "
+                + "look through the guard or not on the copy at all: a vanilla client hits the guard in front (Prison aura "
+                + "with friends and lowest health). Hits where the copy peeks out pass. Off by default.");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "The aim jumped onto the target only for the hit and exactly back (silent aura).");
         CHECK_TEXT.put(CheckType.AIM_A, "The aim turned with constant acceleration 4 ticks in a row (linear easing).");
         CHECK_TEXT.put(CheckType.AIM_B, "Every turn was the same fraction of the previous one 4 ticks in a row (exponential easing).");
