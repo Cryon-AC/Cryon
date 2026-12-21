@@ -75,6 +75,11 @@ class LunarFastMathReplayTest {
                 public void traceBlock(long nanos, int x, int y, int z, int state) {
                     world.block(x, y, z, state);
                 }
+
+                @Override
+                public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+                    world.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+                }
             }));
         }
         assertEquals(PlayerPhysics.TRIG_MODERN, prediction.trig());

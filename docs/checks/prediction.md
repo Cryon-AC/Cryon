@@ -450,6 +450,14 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   is air and the player in it sinks at 0.1 (`MissingChunkTest`), one whose data or unload is in flight is unknown.
   Before the first new world a session saw (a reload) and after 2,048 unloads in one ping, missing columns are
   unknown.
+  Issue #174 (2026-12-21, LiveLagTest at 300 ms: PredictionA "Fly, off 0.07644" three ticks after a teleport 3,300
+  blocks away, the client sinking at 0.098 in a chunk not received yet) came from replay only. Live, a column whose
+  data is in flight makes all its cells unknown (`BlockSync.clientState` -1 until the data is answered), so those
+  ticks are not judged: 0 such flags in the live `traceFlag` records of 3 lag runs, while every replayed trace flagged
+  after the join and the far teleport. Traces had no chunk packets and the replay world took every column as loaded.
+  From 2026-12-21 traces carry the columns the platform follows (`traceChunk`: load, section update, unload, new
+  world), and the replay world answers like `BlockSync.column` (`TraceWorldTest`); a column a trace never names was
+  loaded before it started. Older traces keep every column loaded.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the

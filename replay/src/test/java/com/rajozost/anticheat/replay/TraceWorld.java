@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 /**
@@ -9,6 +11,12 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
  * or half block under a position it reported on the ground), every other cell near a position is taken as air and
  * cells at a non-block height under the feet are unknown. The inferred world misses walls, so it measures the model in
  * open play, not the check's verdicts.
+ *
+ * <p>A trace from 2026-12-21 on also carries the chunk columns the platform follows ({@code traceChunk}, see
+ * {@link #chunk}): as in the plugin's prediction world ({@code BukkitPredictionWorld} with {@code BlockSync#column}), a
+ * column the client has certainly dropped or never got is empty (air, the player sinks), and one sent or dropped but
+ * not yet answered holds unknown cells (the tick is not judged). A column the trace never names was loaded before it
+ * started, unless the trace saw a new client world.
  */
 final class TraceWorld implements PredictionWorld {
 
@@ -24,6 +32,72 @@ final class TraceWorld implements PredictionWorld {
     private boolean recorded;
     /** The boots' Depth Strider level if known (a test's server-side world), else -1 as in a trace. */
     int depthStrider = -1;
+
+    // Chunk columns (traceChunk): per column the sequence of its last load or section update, or of its last unload.
+    private static final int NONE = Integer.MIN_VALUE;
+    private LongIntMap loads = new LongIntMap();
+    private LongIntMap unloads = new LongIntMap();
+    private boolean chunksReported;
+    /** The sequence of the last new client world, -1 if the trace saw none. */
+    private long newWorld = -1L;
+    private long acked;
+    private long columnKey = Long.MIN_VALUE;
+    private int columnState;
+
+    /**
+     * A {@code traceChunk} record ({@code ConnectionEvents.CHUNK_*}), written after transaction {@code sentSequence}
+     * (the replaying context's). Mirrors {@code BlockSync.chunkLoaded/chunkUpdated/chunkUnloaded/clear}.
+     */
+    void chunk(int kind, int chunkX, int chunkZ, long sentSequence) {
+        chunksReported = true;
+        columnKey = Long.MIN_VALUE;
+        long key = (long) chunkX << 32 | (chunkZ & 0xFFFFFFFFL);
+        int sequence = (int) sentSequence;
+        if (kind == ConnectionEvents.CHUNK_LOAD) {
+            unloads.remove(key);
+            loads.put(key, sequence);
+        } else if (kind == ConnectionEvents.CHUNK_UPDATE) {
+            // The client may still be handling the new sections: the column is not known until it answers.
+            if (loads.containsKey(key) || newWorld < 0L && !unloads.containsKey(key)) {
+                loads.put(key, sequence);
+            }
+        } else if (kind == ConnectionEvents.CHUNK_UNLOAD) {
+            loads.remove(key);
+            unloads.put(key, sequence);
+        } else if (kind == ConnectionEvents.CHUNK_NEW_WORLD) {
+            loads = new LongIntMap();
+            unloads = new LongIntMap();
+            newWorld = sentSequence;
+        }
+    }
+
+    /** {@code BlockSync.column} for the tick set by {@link #at}; every column is loaded in a trace without chunks. */
+    private int column(int x, int z) {
+        long key = (long) (x >> 4) << 32 | ((z >> 4) & 0xFFFFFFFFL);
+        if (key == columnKey) {
+            return columnState;
+        }
+        int load = loads.get(key, NONE);
+        int unload = load == NONE ? unloads.get(key, NONE) : NONE;
+        int state;
+        if (load != NONE) {
+            state = load < acked ? BlockSync.COLUMN_LOADED : BlockSync.COLUMN_UNKNOWN;
+        } else if (unload != NONE) {
+            state = unload < acked ? BlockSync.COLUMN_EMPTY : BlockSync.COLUMN_UNKNOWN;
+        } else if (newWorld < 0L) {
+            state = BlockSync.COLUMN_LOADED;
+        } else {
+            state = newWorld < acked ? BlockSync.COLUMN_EMPTY : BlockSync.COLUMN_UNKNOWN;
+        }
+        columnKey = key;
+        columnState = state;
+        return state;
+    }
+
+    @Override
+    public boolean columnLoaded(int x, int z) {
+        return !chunksReported || column(x, z) != BlockSync.COLUMN_EMPTY;
+    }
 
     void block(int x, int y, int z, int state) {
         if (state < 0) {
@@ -91,6 +165,15 @@ final class TraceWorld implements PredictionWorld {
 
     @Override
     public int state(int x, int y, int z) {
+        if (chunksReported) {
+            int column = column(x, z);
+            if (column == BlockSync.COLUMN_EMPTY) {
+                return 0;
+            }
+            if (column == BlockSync.COLUMN_UNKNOWN && y >= 0 && y <= 255) {
+                return UNKNOWN;
+            }
+        }
         int s = cells.get(key(x, y, z), UNKNOWN);
         return s >= 0 ? s : s == COVERED_AIR ? 0 : UNKNOWN;
     }
@@ -104,6 +187,10 @@ final class TraceWorld implements PredictionWorld {
 
     @Override
     public void at(long ackedSequence) {
+        if (ackedSequence != acked) {
+            acked = ackedSequence;
+            columnKey = Long.MIN_VALUE;
+        }
     }
 
     @Override

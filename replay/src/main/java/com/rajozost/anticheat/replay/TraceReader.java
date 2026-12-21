@@ -333,6 +333,9 @@ public final class TraceReader {
             case TraceFormat.TRACE_BLOCK:
                 sink.traceBlock(nanos, in.readInt(), in.readShort(), in.readInt(), in.readUnsignedShort());
                 break;
+            case TraceFormat.TRACE_CHUNK:
+                sink.traceChunk(nanos, in.readUnsignedByte(), in.readInt(), in.readInt());
+                break;
             case TraceFormat.SERVER_ABILITIES:
                 sink.serverAbilities(nanos, in.readUnsignedByte(), in.readFloat(), in.readFloat());
                 break;

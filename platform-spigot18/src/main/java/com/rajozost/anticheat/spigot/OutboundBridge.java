@@ -259,7 +259,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {
             // The client builds a new world: none of its chunks survive.
-            newWorld(session);
+            newWorld(session, now);
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
         } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
@@ -313,7 +313,7 @@ final class OutboundBridge implements PacketListener {
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
-            newWorld(session);
+            newWorld(session, now);
             WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);
             sink.serverJoinGame(now, join.getEntityId());
             sink.serverGameMode(now, join.getGameMode().getId());
@@ -454,9 +454,10 @@ final class OutboundBridge implements PacketListener {
      * unloads are followed (WallChecks registered), a column sent nothing since is empty on the client once it has
      * handled this ({@link BlockSync#column}).
      */
-    private static void newWorld(Session session) {
+    private static void newWorld(Session session, long now) {
         if (session.check(WallChecks.class) != null) {
             session.blockSync().clear(session.context().latency().sentSequence());
+            session.sink().traceChunk(now, ConnectionEvents.CHUNK_NEW_WORLD, 0, 0);
         } else {
             session.blockSync().clear();
         }
@@ -537,10 +538,13 @@ final class OutboundBridge implements PacketListener {
             if (groundUp && sections == 0) {
                 // How 1.8 unloads a chunk on the client.
                 sync.chunkUnloaded(x, z, sequence, session.context().latency().ackedSequence());
+                session.sink().traceChunk(now, ConnectionEvents.CHUNK_UNLOAD, x, z);
             } else if (groundUp) {
                 sync.chunkLoaded(x, z, sequence, now);
+                session.sink().traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
             } else {
                 sync.chunkUpdated(x, z, sections, sequence, now);
+                session.sink().traceChunk(now, ConnectionEvents.CHUNK_UPDATE, x, z);
             }
         } finally {
             ByteBufHelper.readerIndex(buf, start);
@@ -555,12 +559,14 @@ final class OutboundBridge implements PacketListener {
             ByteBufHelper.readBoolean(buf);
             int count = ByteBufHelper.readVarInt(buf);
             BlockSync sync = session.blockSync();
+            ConnectionEvents sink = session.sink();
             long sequence = session.context().latency().sentSequence();
             for (int i = 0; i < count; i++) {
                 int x = ByteBufHelper.readInt(buf);
                 int z = ByteBufHelper.readInt(buf);
                 ByteBufHelper.readUnsignedShort(buf);
                 sync.chunkLoaded(x, z, sequence, now);
+                sink.traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
             }
         } finally {
             ByteBufHelper.readerIndex(buf, start);
