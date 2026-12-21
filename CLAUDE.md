@@ -168,6 +168,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.
 - Discord #dev-log (offentlig, engelsk): `.github/workflows/devlog.yml` (dagligt + ved tags), stil og regler i
   `docs/DEVLOG-STYLE.md`. PR-titler på engelsk, eller en `Devlog: <engelsk sætning>`-linje i PR-teksten.
+- Discord test-builds (`.github/workflows/testbuild.yml`, `.github/scripts/testbuild.py`): hvert grønt build af `main`
+  postes med begge jars vedhæftet; webhook kun fra secret `DISCORD_TESTBUILD_WEBHOOK`.
 
 ## Regler
 - 1.8.9-protokol og -fysik som udgangspunkt. 1.7-klienter følger 1.7.10-koden; 1.9+-klienter (Via) følger deres

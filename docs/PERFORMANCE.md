@@ -296,3 +296,43 @@ Same machine, same load (40 bots, 4 cores, Java 8 server), plain Paper vs. Paper
 the lanes finish their drains. Its parts in that run: drains 1.61 ms, auto-replay blocks 0.46, transactions 0.09,
 other 0.05. What is left is the drains, half of it PredictionA's movement search on the lanes. Flags are unchanged: no
 check code changed (corpus, simulator and live test as before).
+
+## 100 players: profile and what it is made of (2026-12-21, #166)
+
+`ServerLoadTest` with 100 players (20 and 99 visible each, 600 ticks after 200 warm-up, JDK 21, 4 cores), JFR with
+`-XX:+DebugNonSafepoints` for exact lines. Runs vary by about 4 % (packets) and 15 % (main thread) between runs, so
+every number below is from several runs.
+
+| 100 players | Packets (network threads) | Main thread per tick | Heap per player |
+|---|---|---|---|
+| 20 visible each | 8.3-9.0 ms CPU per tick (0.17 core) | 4.8-5.2 ms (10 % of 50 ms) | 495 KB |
+| 99 visible each | 31.1-32.4 ms (0.63 core) | 4.6-5.2 ms | 721 KB |
+
+Where the CPU goes (share of all samples, 20 visible / 99 visible):
+
+1. **Entity tracking** (`TrackedPlayer.tick` → `emit` → `insert`): 44 % / 59 %. Each viewer keeps 25 branches per moving
+   player on average, about 53 successors a tick, and a successor is merged into the nearest one of its group (7 member
+   distances on average). The cost is the model, as measured on 2026-12-11. Three exact changes were measured, and none
+   was faster within the noise, so none is kept:
+   - the largest radius and the smallest update count kept while inserting;
+   - the square root taken only when the squares cannot decide;
+   - groups skipped by their bounding box.
+
+   The golden test (`TrackedPlayerGoldenTest`) and the fingerprints were unchanged in each.
+2. **The test's block world** (`TraceWorld.state`, test code): 17 % / 11 %, and half of the main-thread drain time. Three
+   hash lookups per cell read, where the plugin reads a per-tick array (`BukkitPredictionWorld`). This made the load
+   test overstate the main thread. It is now one map and one lookup with the same answers: main thread 4.98 → 4.27 ms
+   (20 visible) and 4.85 → 4.10 ms (99 visible), mean of 4-5 runs each. Heap per player 495 → 469 KB and 721 → 694 KB
+   (the world stays reachable from PredictionA's view of it). Fingerprints and the corpus are identical.
+3. **PredictionA's movement search** (`MovementPredictor.search`, `PlayerPhysics`): 28 % / 15 %, about half of it the
+   block reads above. The rest is the 45 simulations a tick (`sims.prediction` in `PerfGuardTest`).
+4. **KillAura's trigger scan** (`TriggerCheck.scan`): 2-4 %. It reads every branch of every entity each tick. Not
+   touched (KillAura is out of this work's scope).
+5. **`PlayerContext.entityMoved`** (BacktrackF's per-move listener): 3-5 %, and **`AttackQueue.resolve`** 2.5 %: small
+   per call, but run per move per viewer.
+
+A larger lever, measured and not taken: tracking entities coarsely from 12 blocks instead of 24
+(`EntityTracker.COARSE_DISTANCE`). Packets went 8.97 → 5.48 ms (-39 %) and 32.4 → 18.3 ms (-43 %), and the corpus and
+simulator were unchanged. In the 99-visible load test, though, it added one WallE flag: a player that came in from
+beyond 12 blocks still carried the coarse radius as a cover box. Wall checks read other players' boxes as covers, where
+a larger box means more blocking. It needs the Wall checks to treat a cover's radius as uncertainty, not as box.

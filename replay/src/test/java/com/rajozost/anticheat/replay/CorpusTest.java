@@ -419,10 +419,11 @@ class CorpusTest {
                 }
             });
             ctx.addTickListener((p, nanos) -> stateKnown[0] |= p.self().hasPosition() && p.self().hasLook());
-            ctx.addAttackListener(checks);
-            ctx.addInteractListener(checks);
+            // Every listener list a check implements, as Session.register does in the plugin (CombatChecks releases
+            // held reports on ticks, TimerChecks reads teleport answers).
+            ctx.addListeners(checks);
             ctx.addAttackListener(validator);
-            ctx.addTickListener(timer);
+            ctx.addListeners(timer);
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
             ctx.addFlagListener(killAura);

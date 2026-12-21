@@ -149,6 +149,64 @@ class CombatChecksTest {
         assertTrue(checks.quietConfirmations(CheckType.HITBOX_B) + checks.failedAttacks(CheckType.HITBOX_B) > 0);
     }
 
+    private static final long S = 1_000_000_000L;
+
+    private long hitboxReports() {
+        return raised.stream().filter(v -> v.check.family().equals("Hitbox")).count();
+    }
+
+    /** A fight's last hits: held Hitbox reports go out after {@code HOLD_NANOS} without an attack. */
+    @Test
+    void heldReportsGoOutAfterTheTimeoutWithoutAttacks() {
+        checks.onClientTick(player, S);
+        for (int i = 0; i < 3; i++) {
+            checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        }
+        checks.onClientTick(player, S + CombatChecks.HOLD_NANOS - 1);
+        assertEquals(3, checks.heldReports());
+        checks.onClientTick(player, S + CombatChecks.HOLD_NANOS);
+        assertEquals(0, checks.heldReports());
+        assertEquals(3, hitboxReports());
+    }
+
+    /**
+     * Grim benchmark 2026-12-21 (sim-reach-3.4-mob-spider): a reach cheat's first ambiguous hits were held, a reach-only
+     * hit came and reported, and the timeout released the Hitbox reports just before ReachA confirmed. They now wait for
+     * the reporting owner, so the cheat alerts in one family.
+     */
+    @Test
+    void heldReportsWaitPastTheTimeoutWhileTheOwnerReports() {
+        checks.onClientTick(player, S);
+        for (int i = 0; i < 3; i++) {
+            checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        }
+        checks.onClientTick(player, 4 * S);
+        checks.onAttack(player, grazing(3.2, 3.1, 0.15)); // reach-only: reported, not yet confirmed
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.REACH_A && !v.confirmed));
+        checks.onClientTick(player, S + CombatChecks.HOLD_NANOS + S);
+        assertEquals(0, hitboxReports(), "the owner names the cheat: still held");
+        checks.onAttack(player, grazing(3.2, 3.1, 0.15)); // ReachA confirms
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.REACH_A && v.confirmed));
+        checks.onClientTick(player, S + 2 * CombatChecks.HOLD_NANOS);
+        assertEquals(0, checks.heldReports());
+        assertEquals(0, hitboxReports(), raised.toString());
+    }
+
+    /** The wait is bounded: an owner that reports but never confirms leaves them to their own name at twice the hold. */
+    @Test
+    void heldReportsGoOutAtTwiceTheTimeoutWhenTheOwnerNeverConfirms() {
+        checks.onClientTick(player, S);
+        for (int i = 0; i < 3; i++) {
+            checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        }
+        checks.onClientTick(player, 2 * S);
+        checks.onAttack(player, grazing(3.2, 3.1, 0.15));
+        checks.onClientTick(player, S + 2 * CombatChecks.HOLD_NANOS - 1);
+        assertEquals(0, hitboxReports());
+        checks.onClientTick(player, S + 2 * CombatChecks.HOLD_NANOS);
+        assertEquals(3, hitboxReports(), "no detection is lost");
+    }
+
     @Test
     void longRayWithNearPointIsHitboxBWithoutReachEvidence() {
         // Hitboxes 0.07: the ray enters the vanilla box at 3.05, but the box's nearest point is within 3.0.
