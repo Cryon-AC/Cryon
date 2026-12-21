@@ -2,8 +2,9 @@
 
 Code: `core/.../movement/` (the engine: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, `MoveSpeed`, `FastMath`)
 and `core/.../check/prediction/PredictionChecks` (the check: ticks recorded on the network thread, predicted on the
-main thread by `WallService` against `BukkitPredictionWorld`). Native 1.8.x clients only. No ban (`ban-vl: 0`) until
-live play has measured it.
+main thread by `WallService` against `BukkitPredictionWorld`). 1.8.x and 1.7 clients; 1.9+ clients (ViaVersion) from
+2026-12-21 with their release's movement code as version branches, flag only (`docs/CLIENT-1.9.md`, "PredictionA and
+VelocityD"). No ban (`ban-vl: 0`) until live play has measured it.
 
 **Setback** (`mitigate`, on from 2026-12-04; toggle per check in `/ac menu`, globally with "Setback on cheating" /
 `mitigation.setback`, and "Setback on first failure" / `mitigation.setback-first-fail`): every failure (or only a

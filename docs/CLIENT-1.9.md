@@ -108,7 +108,7 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
-  gap. VelocityD needs PredictionA, which does not run for 1.9+.
+  gap. VelocityD runs inside PredictionA for 1.9+ too (from #212, below).
 - Only flags: `punish()` skips Timer and Velocity for 1.9+ (no setback, no tick dropping, no ban) until a live test.
 
 Measured: `ViaTraceTest` replays the only real 1.9+ trace (Foxtrotplayer, 1.12.2, 2,821 ticks, all of them skipping)
@@ -122,6 +122,67 @@ a legit 1.12.2 client failed VelocityB/C/J 10 times in one seed.
 ViaVersion on the proxy: the server sees protocol 47 and learns the version from the proxy (`docs/checks/client.md`).
 From then on the same Reach/Hitbox rules apply (`LateViaCombat`); the proxy's idle task fills skipped ticks less
 evenly than the server's tick, so 1.9-1.21.1 stay behind the gate there too.
+
+## PredictionA and VelocityD (from 2026-12-21, #212)
+
+PredictionA (and VelocityD, which runs inside it) predicts 1.9+ clients with their release's movement code: version
+branches in `PlayerPhysics` (the release from `BlockStates.protocol()`, set by the `ModernBlocks` view), the same
+search and follow in `MovementPredictor`. The facts, per release (`Protocols`; from Grim's version branches, GPL-3.0,
+see CREDITS.md, checked against the decompiled clients where they were at hand):
+
+| Fact | Up to 1.8.9 | 1.9+ |
+|---|---|---|
+| Motion cutoff | 0.005 per axis | 0.003 per axis; 1.21.5+ x and z together when `x^2 + z^2 < 9.0E-6` |
+| Input rotation | `yaw * (float) PI / 180` | `yaw * 0.017453292F` (`Mth.DEG_TO_RAD`) |
+| Input vector | floats (`moveFlying`) | 1.9-1.13.2 the same floats; 1.14+ doubles (`getInputVector`: normalised past length 1, by a float length before 1.17); 1.21.5+ keys normalised first, x0.98, item x0.2, sneak x0.3, then scaled for square movement |
+| Sneak slowdown | the shift key this tick | 1.14+: the crouching pose of the end of the last tick |
+| Ground acceleration | `0.16277136F / (f * 0.91F)^3` | 1.13 `0.16277137F`; 1.14+ `0.21600002F / f^3` |
+| Air speed | 0.02, +0.006 after a sprinting tick | the same up to 1.18.1; 1.18.2 `0.02F + 0.006F`; 1.19.4+ `0.025999999F` while sprinting now |
+| Jump | `0.42F` (+ `0.1F` per Jump Boost level, in double) | 1.14+ in float; 1.20.5+ none below `1.0E-5F`; 1.21.2+ `max(power, motionY)`; sprint push `x0.2F`, 1.20.5+ `x0.2` (double) |
+| Sneak edge | box 1.0 down, on the ground | 1.11+ 0.6 down; 1.16.2+ also in the air within 0.6 minus the fall distance of ground; 1.20.5+ only the space under the feet |
+| Collision | y, x, z | 1.14+ y first, then z before x if `abs(x) < abs(z)`; `abs(d) < 1.0E-7` is 0 once a box is in the list; a move of `lengthSqr <= 1.0E-7` is not applied (1.21.2+ unless it lost less than that) |
+| Step | lift, across, down by the lift | 1.14-1.20.6: three tries (up and across, up from the box grown along the move then across), down by the requested y; 1.21+: each height of the boxes met (`collectCandidateStepUpHeights`), lowest first |
+| Clip | exact compare | 1.18.2+ an axis is clipped only if it lost `1.0E-5F` (`Mth.equal`) |
+| Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block (a box over cells of different friction is not judged) |
+| Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)` (`DoubleIndexMath`) |
+
+Not modelled, so not judged (the tick is uncertain, the prediction follows the client):
+
+- Blocks other than air, full cubes, blocks without a box, slabs, carpet, ice, packed ice, barrier, and stairs up to
+  1.12.2 (`ModernBlocks` makes every other block unknown): liquids, cobweb, ladders, vines, slime, soul sand,
+  farmland, snow layers, fences, walls, panes, doors, trapdoors, beds, chests and other shaped blocks, pistons.
+- Flight, the push out of blocks, a 1.14+ crouching or crawling pose under a block (the box would be lower), the
+  1.14-1.18.1 corner clip, an unknown fall distance next to an edge (1.16.2+).
+- Entity pushing: 1.9+ clients push themselves away from players and mobs (`LivingEntity.pushEntities`; 1.8.9 never
+  does). A tick whose box may meet one (`PredictionWorld.pushFree`, Bukkit: every living entity but armor stands,
+  grown by a margin for the client's copy) is not judged.
+- An item may be in use the server does not see (the off hand, the shield ViaVersion shows for a sword): both are
+  tried.
+
+Skipped idle ticks (1.9-1.21.1, and 1.21.2+ before ViaVersion 5.13): a tick without a packet moved less than the move
+threshold from the last sent position, kept the rotation and the on-ground. The translator's idle fillers are dropped
+as ticks (`tickStatusOnly`); the most ticks that can have run before a packet (`Tick.ghosts`) are the fillers since the
+last tick plus `PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
+the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
+or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
+stops at a fixed point. A tick the search explained directly is followed loosely when one idle tick could have run
+before it (held at an edge, or at rest), since its motion may be another. A velocity is never put into an idle run: a
+knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
+still a miss.
+
+Only PredictionA and VelocityD judge 1.9+: the rest of `PredictionChecks` (JumpA, SprintA/B/C, NoSlowB, InventoryWalkC,
+KillAuraH, GroundSpoofA/B with the NoFall debt, CriticalsE, FastLadderA, WTapC) reads 1.8.9 rules the branches do not
+have. Only flags: `punish()` skips the Prediction family for 1.9+ (no setback target is held, no ban).
+
+Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
+by its own release's code over full cubes, slabs, stairs, ice, carpet and low ceilings, sending packets as 1.9+ does
+(idle ticks send nothing; the timing bound one higher now and then), 8 seeds x 2,500 ticks each: 0 PredictionA and 0
+VelocityD failures, 43-66 % of the ticks strict. Refused knockback (all, or 40 % of it horizontally), 1 % ground speed
+and sprint air acceleration without sprinting are each caught on 1.12.2, 1.14, 1.18.2, 1.21 and 1.21.5 (100+ failures
+per 4 seeds). `ViaTraceTest.viaTraceMovesAsItsRelease` replays the real 1.12.2 trace; it has no blocks recorded (the
+floor is inferred) and is a cheat that sends its own sprint packets around hits, so its failures are no legit
+measure. No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
+VelocityD only flag 1.9+.
 
 ## KillAura and AutoClicker (from 2026-12-21)
 
@@ -202,7 +263,10 @@ Measured:
   with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at
   `low + 1` that may be longer is a possible outlier); not built.
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
-  it off, the 1.9+ push rules are not modelled separately from 1.8's.
+  it off, the 1.9+ push rules are not modelled separately from 1.8's. PredictionA does not judge a 1.9+ tick near a
+  player or mob either way.
+- PredictionA for 1.9+ models only the blocks listed above; next to any other block (fences, ladders, water, stairs on
+  1.13+) a 1.9+ client is not judged. Each one added needs its shape and effect per release, as Grim has them.
 
 - A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server
   does not know the world here, so such a hit is judged with the standing eye. Rare; it can only fail a hit on a
