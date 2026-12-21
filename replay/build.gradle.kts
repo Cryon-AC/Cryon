@@ -9,7 +9,7 @@ dependencies {
 tasks.named<Test>("test") {
     // MarginAuditTest replays every trace many times on all cores.
     if (System.getProperty("margins.audit") != null) maxHeapSize = "4g"
-    listOf("simulator.update", "simulator.base", "timerheadroom", "scoreboard", "scoreboard.out", "warmup", "warmup.seconds", "advantage", "advantage.out", "advantage.tol", "advantage.hits", "advantage.calmcap", "advantage.interp", "prediction.traces", "prediction.debug", "phase.traces", "reachstats", "reachstats.out", "edgestats", "edgestats.out", "rotdump", "rotdump.out", "aimcorrection", "aimcorrection.out", "aimcorrection.sim", "rotfloat", "rotfloat.out", "rotfloat.dump", "gcdfix", "gcdfix.out", "aimreaction", "aimreaction.out", "worldstats", "worldstats.out", "packetrate", "packetrate.out", "profilestats", "profilestats.out", "clickdump", "clickdump.out", "motordump", "motordump.out", "swingdump", "swingdump.out", "trigdump", "trigdump.out", "hsdump", "hsdump.out", "vgdump", "vgdump.out", "bhdump", "bhdump.out", "sprintrepeat", "sprintrepeat.out", "wtapdump", "wtapdump.out", "attacktiming", "attacktiming.out", "packetorder", "packetorder.out", "autoblock", "autoblock.out", "answergap", "answergap.out", "highfloor", "highfloor.out", "highfloor.margin", "highfloor.factor", "highfloor.warmup", "lagsignal", "lagsignal.out", "lagsignal.warmup", "combatscore", "combatscore.out", "aimdump", "aimdump.out", "misplacestats", "misplacestats.out", "aimdump.kai", "adaptive.off", "margins.audit", "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump", "simulator.dump.match", "airstats", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("simulator.update", "simulator.base", "timerheadroom", "scoreboard", "scoreboard.out", "warmup", "warmup.seconds", "advantage", "advantage.out", "advantage.tol", "advantage.hits", "advantage.calmcap", "advantage.interp", "prediction.traces", "prediction.debug", "reachstats", "reachstats.out", "edgestats", "edgestats.out", "rotdump", "rotdump.out", "aimcorrection", "aimcorrection.out", "aimcorrection.sim", "rotfloat", "rotfloat.out", "rotfloat.dump", "gcdfix", "gcdfix.out", "aimreaction", "aimreaction.out", "worldstats", "worldstats.out", "packetrate", "packetrate.out", "profilestats", "profilestats.out", "clickdump", "clickdump.out", "motordump", "motordump.out", "swingdump", "swingdump.out", "trigdump", "trigdump.out", "hsdump", "hsdump.out", "vgdump", "vgdump.out", "bhdump", "bhdump.out", "sprintrepeat", "sprintrepeat.out", "wtapdump", "wtapdump.out", "attacktiming", "attacktiming.out", "packetorder", "packetorder.out", "autoblock", "autoblock.out", "answergap", "answergap.out", "highfloor", "highfloor.out", "highfloor.margin", "highfloor.factor", "highfloor.warmup", "lagsignal", "lagsignal.out", "lagsignal.warmup", "combatscore", "combatscore.out", "aimdump", "aimdump.out", "misplacestats", "misplacestats.out", "aimdump.kai", "adaptive.off", "margins.audit", "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump", "simulator.dump.match", "airstats", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "exactreturn", "exactreturn.event", "bridge.debug", "bridge.bench", "bridge.module", "bridge.seeds", "bridge.sweep", "bridge.seed", "bridge.technique", "aimfrozen", "aimfrozen.out", "phase.traces").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }
 
 // Compact text summary of one trace or a folder for fix threads (docs/TRACE-SUMMARY.md):
@@ -86,3 +86,40 @@ tasks.register<Test>("grimBenchmark") {
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }
+// JMH microbenchmarks (opt-in, docs/PERFORMANCE.md): cost per check family per client tick, entity tracking.
+// ./gradlew :replay:jmh --args="ReplayBench -p family=none,all,Wall"   -> replay/build/jmh-results.txt
+// Compiled by `check` so they keep up with the code; only run on request.
+val jmh: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets["main"].output + sourceSets["test"].output + configurations["testRuntimeClasspath"]
+    runtimeClasspath += output + compileClasspath
+}
+dependencies {
+    "jmhImplementation"("org.openjdk.jmh:jmh-core:1.37")
+    "jmhAnnotationProcessor"("org.openjdk.jmh:jmh-generator-annprocess:1.37")
+}
+tasks.named<JavaCompile>("compileJmhJava") {
+    // JMH's generated sources trip -Xlint (rawtypes, cast); the benchmarks themselves are checked by review.
+    options.compilerArgs.removeAll(listOf("-Xlint:all"))
+}
+tasks.register<JavaExec>("jmh") {
+    group = "verification"
+    description = "Runs the JMH benchmarks (args: JMH's own) and writes build/jmh-results.txt."
+    classpath = jmh.runtimeClasspath
+    mainClass.set("com.rajozost.anticheat.replay.BenchMain")
+    workingDir = projectDir
+}
+// CI budget (.github/workflows/build.yml, job JMH-budget): the hot paths may not get more than 10 % slower (relative to
+// the bare context) or allocate more than 10 % more. -Pbudget=update writes new values for the running JDK.
+tasks.register<JavaExec>("jmhBudget") {
+    group = "verification"
+    description = "Fails if a hot path's JMH time or allocation rose more than 10 % over jmh-budget.properties."
+    classpath = jmh.runtimeClasspath
+    mainClass.set("com.rajozost.anticheat.replay.BenchMain")
+    workingDir = projectDir
+    systemProperty("budget", (project.findProperty("budget") as String?) ?: "check")
+    // CI: the base commit's measurement (budget.file) and whether time is judged (budget.time=report: only shown).
+    (project.findProperty("budget.file") as String?)?.let { systemProperty("budget.file", it) }
+    (project.findProperty("budget.time") as String?)?.let { systemProperty("budget.time", it) }
+    args("-wi", "3", "-w", "2", "-i", "5", "-r", "2", "-f", "2")
+}
+tasks.named("check") { dependsOn("jmhClasses") }

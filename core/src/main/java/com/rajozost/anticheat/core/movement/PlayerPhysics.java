@@ -94,6 +94,17 @@ public final class PlayerPhysics {
      */
     public boolean legacy;
     /**
+     * 1.7.10 only ({@link #legacy}): {@code Entity.ySize} at the end of the last move. {@code EntityPlayerSP} raises it
+     * to 0.2 while the sneak key is held and {@code moveEntity} multiplies it by 0.4 first, so it is 0.08 after a
+     * sneaking tick and falls by 0.4 a tick after. The step needs it below 0.05 (or sneaking on the ground), and the
+     * eye ({@code posY = minY + 1.62 - ySize}) shifts the liquid exit test. A teleport sets it to 0.
+     */
+    public float ySize;
+    /** 1.7.10's {@code EntityPlayer.yOffset}: {@code posY} is this far above the feet (less {@link #ySize}). */
+    private static final float EYE_1_7 = 1.62F;
+    /** {@link #ySize} where this tick's {@code posY} was computed (the last move's end). */
+    private float ySizeAtPosY;
+    /**
      * The box is the client's own to the ulp: a teleport rebuilt it from this position ({@code setPosition}, +- 0.3F),
      * so a wall it overlaps by an ulp is one {@code calculateXOffset}/{@code calculateZOffset} ignore: compared
      * without {@link #TOUCH} on the horizontal axes (the vertical extent is the sent y itself).
@@ -141,6 +152,7 @@ public final class PlayerPhysics {
         ceilingHeld = o.ceilingHeld;
         trig = o.trig;
         legacy = o.legacy;
+        ySize = o.ySize;
         exactBox = o.exactBox;
         corrX = o.corrX;
         corrY = o.corrY;
@@ -160,18 +172,25 @@ public final class PlayerPhysics {
         ceilingHeld = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow).
         inWater = handleWater(w);
+        ySizeAtPosY = ySize;
+        if (legacy && sneaking && ySize < 0.2F) {
+            // 1.7.10 EntityPlayerSP.onLivingUpdate.
+            ySize = 0.2F;
+        }
         // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
         pushOut(w, x - PUSH_OFFSET, z + PUSH_OFFSET);
         pushOut(w, x - PUSH_OFFSET, z - PUSH_OFFSET);
         pushOut(w, x + PUSH_OFFSET, z - PUSH_OFFSET);
         pushOut(w, x + PUSH_OFFSET, z + PUSH_OFFSET);
         if (flying) {
-            // EntityPlayerSP.onLivingUpdate, before super.onLivingUpdate (so before the 0.005 cut).
+            // EntityPlayerSP.onLivingUpdate, before super.onLivingUpdate (so before the 0.005 cut). 1.7.10: a fixed
+            // 0.15 (double), whatever the fly speed.
+            double fly = legacy ? 0.15D : (double) (flySpeed * 3.0F);
             if (sneaking) {
-                motionY -= (double) (flySpeed * 3.0F);
+                motionY -= fly;
             }
             if (jump) {
-                motionY += (double) (flySpeed * 3.0F);
+                motionY += fly;
             }
         }
         // EntityLivingBase.onLivingUpdate
@@ -223,6 +242,16 @@ public final class PlayerPhysics {
         }
     }
 
+    /**
+     * {@code Entity.moveEntity} by a piston between two ticks ({@code TileEntityPiston.updatePushedObjects}, after the
+     * player's own move): collisions, the step, the sneak edge, a cobweb's slowdown; a clipped axis stops its motion,
+     * and the on-ground and the block collisions are those of this move. Sets {@link #uncertain} on an unknown block.
+     */
+    public void push(BlockStates w, double dx, double dy, double dz) {
+        legacy = w.legacy();
+        move(w, dx, dy, dz);
+    }
+
     private void jump() {
         motionY = (double) JUMP_MOTION;
         if (jumpBoost != 0) {
@@ -233,6 +262,20 @@ public final class PlayerPhysics {
             motionX -= (double) (sin(f) * 0.2F);
             motionZ += (double) (cos(f) * 0.2F);
         }
+    }
+
+    /**
+     * The y offset of the liquid exit test, {@code motionY + 0.6F - posY + d} ({@code d}: {@code posY} before the
+     * move). 1.8's {@code posY} is the feet; 1.7.10's is the eye, {@code minY + 1.62F - ySize}, with the ySize of each
+     * move's end.
+     */
+    private double exitY(double y0) {
+        if (!legacy) {
+            return motionY + 0.6000000238418579D - y + y0;
+        }
+        double posY = y + (double) EYE_1_7 - (double) ySize;
+        double d = y0 + (double) EYE_1_7 - (double) ySizeAtPosY;
+        return motionY + 0.6000000238418579D - posY + d;
     }
 
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
@@ -256,7 +299,7 @@ public final class PlayerPhysics {
             motionY *= 0.800000011920929D;
             motionZ *= (double) f1;
             motionY -= 0.02D;
-            if (collidedHorizontally && offsetFree(w, motionX, motionY + 0.6000000238418579D - y + y0, motionZ)) {
+            if (collidedHorizontally && offsetFree(w, motionX, exitY(y0), motionZ)) {
                 motionY = 0.30000001192092896D;
             }
             return;
@@ -270,7 +313,7 @@ public final class PlayerPhysics {
             motionY *= 0.5D;
             motionZ *= 0.5D;
             motionY -= 0.02D;
-            if (collidedHorizontally && offsetFree(w, motionX, motionY + 0.6000000238418579D - y + y0, motionZ)) {
+            if (collidedHorizontally && offsetFree(w, motionX, exitY(y0), motionZ)) {
                 motionY = 0.30000001192092896D;
             }
             return;
@@ -400,18 +443,22 @@ public final class PlayerPhysics {
     private int openSpace(BlockStates w, int bx, int by, int bz) {
         int s = w.state(bx, by, bz);
         int a = w.state(bx, by + 1, bz);
-        if (s == BlockStates.UNKNOWN || a == BlockStates.UNKNOWN || !BlockShapes.known(s >>> 4)
-                || !BlockShapes.known(a >>> 4)) {
+        if (s == BlockStates.UNKNOWN || a == BlockStates.UNKNOWN || !openKnown(s >>> 4) || !openKnown(a >>> 4)) {
             uncertain = true;
             return -1;
         }
-        return BlockShapes.normalCube(s >>> 4) || BlockShapes.normalCube(a >>> 4) ? 0 : 1;
+        return s >>> 4 != 36 && BlockShapes.normalCube(s >>> 4) || a >>> 4 != 36 && BlockShapes.normalCube(a >>> 4) ? 0 : 1;
+    }
+
+    /** A moving piston block (36) is never a normal cube ({@code isFullCube} false), with or without its box. */
+    private static boolean openKnown(int id) {
+        return id == 36 || BlockShapes.known(id);
     }
 
     private float jumpMovementFactor() {
         if (flying) {
-            // EntityPlayer.moveEntityWithHeading: the fly speed, doubled by this tick's sprint.
-            return flySpeed * (float) (sprinting ? 2 : 1);
+            // EntityPlayer.moveEntityWithHeading: the fly speed, doubled by this tick's sprint (1.7.10: not doubled).
+            return legacy ? flySpeed : flySpeed * (float) (sprinting ? 2 : 1);
         }
         float f = SPEED_IN_AIR;
         if (airSprinting) {
@@ -457,6 +504,9 @@ public final class PlayerPhysics {
 
     private void move(BlockStates w, double dx, double dy, double dz) {
         freeH = Math.sqrt(dx * dx + dz * dz);
+        if (legacy) {
+            ySize *= 0.4F;
+        }
         box();
         if (inWeb) {
             inWeb = false;
@@ -542,7 +592,7 @@ public final class PlayerPhysics {
         bMaxZ += dz;
         // 1.7.10: EntityPlayerSP sets ySize to 0.2 while the sneak key is held, moveEntity first multiplies it by 0.4,
         // and the step needs ySize < 0.05 unless the player sneaks on the ground.
-        boolean stepTried = stepOk && (!legacy || !sneaking || onGround) && (ox != dx || oz != dz);
+        boolean stepTried = stepOk && (!legacy || ySize < 0.05F || onGround && sneaking) && (ox != dx || oz != dz);
         if (stepTried) {
             double keepX = dx;
             double keepY = dy;
@@ -811,10 +861,23 @@ public final class PlayerPhysics {
         }
     }
 
+    /**
+     * {@code getCollidingBoundingBoxes(...).isEmpty()} for a box offset from the player's: boxes that reach into it by
+     * no more than {@link #TOUCH} do not count (horizontally only without {@link #exactBox}). The client's box ends
+     * exactly on a block it was clipped to; rebuilt from the position it can reach an ulp into that block (a player held against a wall over the edge of the block
+     * below would otherwise find it under the box and not be held by sneaking).
+     */
     private boolean empty(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
                           double maxZ) {
         collide(w, minX, minY, minZ, maxX, maxY, maxZ);
-        return boxes.size() == 0;
+        double h = exactBox ? 0.0D : TOUCH;
+        for (int i = 0; i < boxes.size(); i++) {
+            if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h && maxY > boxes.minY(i) + TOUCH
+                    && minY < boxes.maxY(i) - TOUCH && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /*
@@ -1196,14 +1259,17 @@ public final class PlayerPhysics {
         double maxX = bMaxX + dx;
         double maxY = bMaxY + dy;
         double maxZ = bMaxZ + dz;
-        collide(w, minX, minY, minZ, maxX, maxY, maxZ);
-        if (boxes.size() > 0) {
+        if (!empty(w, minX, minY, minZ, maxX, maxY, maxZ)) {
             return false;
         }
-        // World.isAnyLiquid: floor(min) to floor(max), inclusive.
-        for (int i = floor(minX); i <= floor(maxX); i++) {
-            for (int j = floor(minY); j <= floor(maxY); j++) {
-                for (int k = floor(minZ); k <= floor(maxZ); k++) {
+        // World.isAnyLiquid: floor(min) to floor(max), inclusive. 1.7.10 starts one block lower on each axis whose
+        // min is negative.
+        int x0 = floor(minX) - (legacy && minX < 0.0D ? 1 : 0);
+        int y0 = floor(minY) - (legacy && minY < 0.0D ? 1 : 0);
+        int z0 = floor(minZ) - (legacy && minZ < 0.0D ? 1 : 0);
+        for (int i = x0; i <= floor(maxX); i++) {
+            for (int j = y0; j <= floor(maxY); j++) {
+                for (int k = z0; k <= floor(maxZ); k++) {
                     int s = w.state(i, j, k);
                     if (s == BlockStates.UNKNOWN) {
                         uncertain = true;

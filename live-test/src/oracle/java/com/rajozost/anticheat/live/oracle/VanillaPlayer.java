@@ -18,8 +18,8 @@ import java.util.UUID;
  * {@code EntityPlayerSP} that touch movement and are not in the server jar: the keys become the move inputs
  * ({@code MovementInputFromOptions}: sneak x0.3), an item in use x0.2, the sprint (started by the sprint key, kept when
  * it is let go, stopped below 0.8 forward, by a wall or after 600 ticks; food is always full), flying up and down by
- * the keys, {@code pushOutOfBlocks} (a server setback can leave the box an ulp inside a wall, which the next move then
- * ignores), and {@code isServerWorld} true so the client player runs its own movement.
+ * the keys, {@code pushOutOfBlocks} (a piston can move a full cube into the player, a server setback can leave the box
+ * an ulp inside a wall), and {@code isServerWorld} true so the client player runs its own movement.
  */
 final class VanillaPlayer extends EntityHuman {
 

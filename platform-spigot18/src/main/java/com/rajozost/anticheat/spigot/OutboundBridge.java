@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -74,10 +75,12 @@ final class OutboundBridge implements PacketListener {
 
     private final SessionRegistry sessions;
     private final EspShield shield;
+    private final PistonMoveLog pistonMoves;
 
-    OutboundBridge(SessionRegistry sessions, EspShield shield) {
+    OutboundBridge(SessionRegistry sessions, EspShield shield, PistonMoveLog pistonMoves) {
         this.sessions = sessions;
         this.shield = shield;
+        this.pistonMoves = pistonMoves;
     }
 
     @Override
@@ -170,8 +173,14 @@ final class OutboundBridge implements PacketListener {
                 if (id == 29 || id == 33) {
                     // A piston moves: the client moves the blocks itself when it handles this (PredictionA).
                     Vector3i p = action.getBlockPosition();
+                    // Action 0 extends, 1 retracts; the parameter is the facing. The blocks come from the move the
+                    // server just made (the event before it), so PredictionA can play it as the client does.
+                    int facing = action.getActionData();
+                    PistonMove move = facing >= 0 && facing <= 5 && action.getActionId() <= 1
+                            ? pistonMoves.find(p.getX(), p.getY(), p.getZ(), action.getActionId() == 0, facing, now)
+                            : null;
                     session.blockSync().pistonSent(p.getX(), p.getY(), p.getZ(),
-                            session.context().latency().sentSequence());
+                            session.context().latency().sentSequence(), move, now);
                 }
             }
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {

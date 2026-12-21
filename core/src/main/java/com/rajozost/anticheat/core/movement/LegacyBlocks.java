@@ -110,4 +110,31 @@ public final class LegacyBlocks implements PredictionWorld {
     public int depthStrider() {
         return 0;
     }
+
+    @Override
+    public boolean knockbackItem() {
+        return world.knockbackItem();
+    }
+
+    @Override
+    public boolean movingBoxes(int x, int y, int z, double qMinX, double qMinY, double qMinZ, double qMaxX,
+                               double qMaxY, double qMaxZ, BoxList out) {
+        return world.movingBoxes(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
+    }
+
+    /** The server's moves; {@link PistonMotion} maps their blocks ({@link #map}) and plays them as 1.7.10 does. */
+    @Override
+    public int pistonMoves() {
+        return world.pistonMoves();
+    }
+
+    @Override
+    public PistonMove pistonMove(int i) {
+        return world.pistonMove(i);
+    }
+
+    @Override
+    public int pistonEvent(int i, int event) {
+        return world.pistonEvent(i, event);
+    }
 }
