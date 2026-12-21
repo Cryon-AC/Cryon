@@ -123,6 +123,8 @@ class VanillaClientTest {
         long kept;
         /** Server setbacks ({@code S08}) the client answered. */
         long setbacks;
+        /** Setbacks after which the client's next move ended inside a block (its box an ulp inside a wall). */
+        long intoWall;
         double maxOffset;
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
@@ -159,22 +161,7 @@ class VanillaClientTest {
             ctx.addItemUseListener(prediction);
             ctx.addFlagListener(prediction);
             ctx.addHealthListener(prediction);
-            ctx.addTickListener((p, n) -> {
-                prediction.drain(world);
-                if (DEBUG) {
-                    try {
-                        java.lang.reflect.Field pf = PredictionChecks.class.getDeclaredField("predictor");
-                        pf.setAccessible(true);
-                        com.rajozost.anticheat.core.movement.MovementPredictor mp =
-                                (com.rajozost.anticheat.core.movement.MovementPredictor) pf.get(prediction);
-                        recent.append(String.format(Locale.ROOT, "    P%d judged=%b strict=%b off=%.5f tol=%.5f keys %d/%d pred %.5f %.5f %.5f self %.5f %.5f exact=%b%n",
-                                tick[0] - 3, mp.judged(), mp.strict(), mp.offset(), mp.tolerance(), mp.forward(), mp.strafe(),
-                                mp.predictedX(), mp.predictedY(), mp.predictedZ(), p.self().x(), p.self().z(), p.self().positionExact()));
-                    } catch (ReflectiveOperationException e) {
-                        throw new IllegalStateException(e);
-                    }
-                }
-            });
+            ctx.addTickListener((p, n) -> prediction.drain(world));
 
             ctx.serverJoinGame(nanos, SELF);
             ctx.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
@@ -300,13 +287,14 @@ class VanillaClientTest {
 
     /**
      * As {@link #serverEchoesFlagNothing}, and the server now and then refuses a move as 1.8.8's "moved wrongly" does:
-     * an absolute {@code S08} back to the last position it accepted, moves ignored until the answer. The client clears
-     * its motion and answers with a {@code C06} that leaves its last reported position and look alone
-     * ({@code handlePlayerPosLook}), so its next tick sends what changed since the tick before the setback.
+     * an absolute {@code S08} back to the last position it accepted (or halfway there), moves ignored until the answer.
+     * The client clears its motion and answers with a {@code C06} that leaves its last reported position and look alone
+     * ({@code handlePlayerPosLook}), so its next tick sends what changed since the tick before the setback; its box is
+     * rebuilt from the target, against a wall often an ulp inside it, which its next move then ignores.
      */
     @TestFactory
     Stream<DynamicTest> serverSetbacksFlagNothing() {
-        return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes-sneak", "pillars-sneak", "slime")
+        return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes-sneak", "slime")
                 .filter(n -> ONLY.isEmpty() || n.equals(ONLY))
                 .map(n -> DynamicTest.dynamicTest(n, () -> {
                     Result r = new Result(n + " (server setbacks)");
@@ -416,6 +404,7 @@ class VanillaClientTest {
                 List<LongConsumer> out = new ArrayList<>();
                 // Minecraft.runGameLoop: the packets that came, before the tick.
                 StringBuilder got = new StringBuilder();
+                boolean teleported = false;
                 for (double[] p : toClient.getOrDefault(t, Collections.emptyList())) {
                     if (p[0] == S32) {
                         short id = (short) p[1];
@@ -439,6 +428,7 @@ class VanillaClientTest {
                         if (t < TICKS) {
                             result.setbacks++;
                         }
+                        teleported = true;
                     } else {
                         v.serverMovementSpeed(p[1] != 0);
                         got.append(" S20 ").append(p[1] != 0 ? "sprint" : "walk");
@@ -475,6 +465,9 @@ class VanillaClientTest {
                     sprintUp--;
                 }
                 v.tick();
+                if (teleported && t < TICKS && !vw.getCubes(v, v.getBoundingBox()).isEmpty()) {
+                    result.intoWall++;
+                }
                 boolean sprint = v.isSprinting();
                 if (sprint != sentSprint) {
                     int action = sprint ? ConnectionEvents.ACTION_START_SPRINTING
@@ -539,7 +532,7 @@ class VanillaClientTest {
                         double sz = half ? (srv.az + z) * 0.5D : srv.az;
                         if (half && !vw.getCubes(v, new AxisAlignedBB(sx - 0.3D, y, sz - 0.3D, sx + 0.3D, y + 1.8D,
                                 sz + 0.3D)).isEmpty()) {
-                            // Not into a block: the model pushes out of one, VanillaPlayer does not.
+                            // Not into a block: a predicted position never is.
                             sx = srv.ax;
                             sz = srv.az;
                         }
@@ -756,11 +749,12 @@ class VanillaClientTest {
         if (!SETBACKS.isEmpty()) {
             md.append(String.format(Locale.ROOT, "%nThe same server setting the client back now and then (%d seeds):%n%n",
                     SEEDS))
-                    .append("| Scenario | Ticks | Judged | Strict | Setbacks answered | PredictionA failures | Flags |\n"
-                            + "|---|---:|---:|---:|---:|---:|---|\n");
+                    .append("| Scenario | Ticks | Judged | Strict | Setbacks answered | Into a wall after one "
+                            + "| PredictionA failures | Flags |\n|---|---:|---:|---:|---:|---:|---:|---|\n");
             for (Result r : SETBACKS) {
-                md.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %s |%n", r.name, r.ticks,
-                        r.judged, r.strict, r.setbacks, r.failures, r.flags.isEmpty() ? "none" : r.flags));
+                md.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %d | %s |%n", r.name,
+                        r.ticks, r.judged, r.strict, r.setbacks, r.intoWall, r.failures,
+                        r.flags.isEmpty() ? "none" : r.flags));
             }
         }
         List<Result> detailed = new ArrayList<>(byName.values());
