@@ -229,6 +229,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] pZ = new double[MAX_VELOCITIES];
     private final boolean[] pAdds = new boolean[MAX_VELOCITIES];
     private final long[] pSerial = new long[MAX_VELOCITIES];
+    /** {@link #vTick} of each pending velocity: when the client gets it ({@link #project}). */
+    private final long[] pTick = new long[MAX_VELOCITIES];
     private int pSize;
     /**
      * Velocities pushed before this serial were folded into the S12 sent after the setback in flight
@@ -724,10 +726,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         stopOn = wtapC.enabled;
+        if (sbHeld && !sbTaken) {
+            // Ticks that arrived since the last drain move the target on before this drain's ticks take their
+            // velocities off the queue (a burst): the ghost applies each one when the client got it.
+            project(world);
+        }
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
-                    return;
+                    break;
                 }
                 load(world);
                 read++;
@@ -798,6 +805,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 continue;
             }
             fail(s, excess);
+        }
+        if (sbHeld && !sbTaken) {
+            project(world);
         }
     }
 
@@ -1370,6 +1380,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 System.arraycopy(pZ, 1, pZ, 0, pSize - 1);
                 System.arraycopy(pAdds, 1, pAdds, 0, pSize - 1);
                 System.arraycopy(pSerial, 1, pSerial, 0, pSize - 1);
+                System.arraycopy(pTick, 1, pTick, 0, pSize - 1);
                 pSize--;
                 velOptional = Math.max(0, velOptional - 1);
             }
@@ -1379,6 +1390,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             pZ[pSize] = vZ[vHead];
             pAdds[pSize] = vAdds[vHead];
             pSerial[pSize] = vSerial[vHead];
+            pTick[pSize] = vTick[vHead];
             pSize++;
             vHead = (vHead + 1) % MAX_VELOCITIES;
             vSize--;
@@ -1394,6 +1406,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                     pZ[keep] = pZ[k];
                     pAdds[keep] = pAdds[k];
                     pSerial[keep] = pSerial[k];
+                    pTick[keep] = pTick[k];
                     keep++;
                 }
             }
@@ -1696,12 +1709,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (n <= 0) {
             return;
         }
+        for (int k = 0; k < n; k++) {
+            if (pSerial[k] != ownSerial) {
+                knockbackTaken = read - 1;
+            }
+        }
         System.arraycopy(pSeq, n, pSeq, 0, pSize - n);
         System.arraycopy(pX, n, pX, 0, pSize - n);
         System.arraycopy(pY, n, pY, 0, pSize - n);
         System.arraycopy(pZ, n, pZ, 0, pSize - n);
         System.arraycopy(pAdds, n, pAdds, 0, pSize - n);
         System.arraycopy(pSerial, n, pSerial, 0, pSize - n);
+        System.arraycopy(pTick, n, pTick, 0, pSize - n);
         pSize -= n;
     }
 
@@ -1788,13 +1807,37 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private double sbSentZ;
     private boolean sbSentGround;
     private boolean sbGround;
+    /** #172: the held target follows a refused knockback ({@link #project}). */
+    private boolean sbProject;
+    /** The failed tick that fixed the held target. */
+    private long sbTick;
+    /** The target as a legit client without keys: the failed tick's end, run on to {@link #ghostTick}. */
+    private final PlayerPhysics ghost = new PlayerPhysics();
+    private final PlayerPhysics ghostStep = new PlayerPhysics();
+    private long ghostTick;
+    private long sbProjected;
+    /** Serial of the first velocity the target's motion does not hold ({@link #velocitiesPushed} order). */
+    private long ghostNext;
+    /** Serial of the first velocity a target that was not run on folds into its S12: every queued one. */
+    private long sbFoldFrom;
+    /** Serial of the S12 the last setback sent with the target's own motion (not a knockback), or -1. */
+    private long ownSerial = -1L;
+    /** The last tick a server velocity left the queue (taken, refused, or taken in an earlier tick). */
+    private long knockbackTaken = Long.MIN_VALUE / 2;
+    /** Most ticks a target is run on past its failed tick (2 s): a knockback is spent long before. */
+    static final int MAX_PROJECTED = 40;
+    /** Most ticks of round trip the target runs on for (1.5 s). */
+    static final long MAX_IN_FLIGHT = 30L;
+    private static final long TICK_NANOS = 50_000_000L;
 
     /**
      * The first failure since the last teleport answer fixes the setback target: where the closest 1.8.9 input ends
      * this tick and the motion it leaves. A legit client with the same keys would stand there, so a setback there takes
      * away exactly what the cheat gained, and the velocity sent after the teleport gives back the motion a teleport
      * clears (falls go on falling, knockback the cheat refused is taken). The ticks after are predicted from the
-     * client's cheated state, so the target holds until the answer to the setback restarts the prediction.
+     * client's cheated state, so the target holds until the answer to the setback restarts the prediction. A refused
+     * knockback, or one that reaches the client before the setback, runs the target on to where the client gets it
+     * ({@link #project}, #172).
      */
     private void hold() {
         if (sbHeld) {
@@ -1812,6 +1855,163 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         sbMZ = p.predictedMotionZ();
         sbGround = p.predictedOnGround();
         sbTargets++;
+        // #172: a knockback the client refused (VelocityD's finding: a share of it explains the tick), or one it took
+        // within KNOCKBACK_TICKS, goes on after this tick: the target follows it over the ticks until the client gets
+        // the setback (see project).
+        sbProject = p.knockbackFound() || read - 1 - knockbackTaken <= MovementPredictor.KNOCKBACK_TICKS;
+        if (sbProject) {
+            sbProjected++;
+        }
+        p.copyPredicted(ghost);
+        ghost.corrX = 0.0D;
+        ghost.corrY = 0.0D;
+        ghost.corrZ = 0.0D;
+        sbTick = read - 1;
+        ghostTick = sbTick;
+        // Velocities still queued are not in the target's motion, but those at the head the client may have taken in
+        // an earlier tick (velOptional: the target's motion has them). The ghost applies the others when the client
+        // got them; the S12 after the S08 carries the rest (takeSetbackTarget). A target that is not run on folds
+        // every queued one into that S12, as before #172.
+        long queued;
+        synchronized (lock) {
+            queued = vSize > 0 ? vSerial[vHead] : velocitiesPushed;
+        }
+        ghostNext = velOptional < pSize ? pSerial[velOptional] : queued;
+        sbFoldFrom = pSize > 0 ? pSerial[0] : queued;
+    }
+
+    /**
+     * #172: the ticks a legit client spends between the failed tick and the setback. It plays on until the {@code S08}
+     * reaches it: the ticks it already sent ({@code written - 1} is the newest), and as many again as the round trip
+     * takes (a packet written now arrives when the client has played about one round trip of ticks past the newest
+     * one the server has). The {@code S12} of a velocity written when {@code w} ticks had arrived reaches it in the
+     * same way: before tick {@code w + inFlight}.
+     */
+    private long inFlightTicks() {
+        long ping = pingNanos;
+        if (ping <= 0L) {
+            return 0L;
+        }
+        return Math.min(MAX_IN_FLIGHT, (ping + TICK_NANOS / 2L) / TICK_NANOS);
+    }
+
+    /**
+     * #172: runs the held target on as a legit client without keys that took the knockback would move, tick by tick
+     * through the world, up to the tick before the client gets the setback ({@link #inFlightTicks}), applying each
+     * velocity written since in the tick the client got it. Before, the target was the failed tick's end: a client
+     * that refused the knockback was pulled one tick of it per round trip, and a knockback taken during that chain
+     * started from a target still on the way up (set back above where a legit client stands). The ticks the client
+     * already sent are its own (cheated) ones and move nothing; only the count is taken. Stops at a tick the model
+     * does not know (an unknown block) and after {@link #MAX_PROJECTED} ticks. Called at the end of a drain, and at the
+     * start of the next while the target is still held (ticks that arrived since run it on before the drain's ticks
+     * take their velocities off the queue). Main thread, no allocation.
+     */
+    private void project(PredictionWorld world) {
+        if (!sbProject) {
+            // Another cheat fixed the target: it stays the failed tick's end (running it on would hand a movement
+            // cheat the ticks of a round trip it may have stretched), unless a velocity reaches the client before the
+            // setback. Applied late in the S12 after it, a knockback would start from where the target stopped (on
+            // the way up from the last one, or before a fall), not from where a legit client took it.
+            if (!velocityQueued()) {
+                return;
+            }
+            sbProject = true;
+            sbProjected++;
+        }
+        long inFlight = inFlightTicks();
+        long newest;
+        long acked;
+        long nanos;
+        synchronized (lock) {
+            newest = written - 1;
+            int last = (int) ((read - 1) % MAX_QUEUED);
+            acked = qAcked[last];
+            nanos = qNanos[last];
+        }
+        long until = Math.min(sbTick + MAX_PROJECTED, newest + inFlight);
+        if (ghostTick >= until) {
+            return;
+        }
+        // The world as the client saw it in the last drained tick (the lane's world serves other players too).
+        world.at(acked, nanos);
+        while (ghostTick < until) {
+            long j = ghostTick + 1;
+            ghostStep.copyFrom(ghost);
+            applyGhostVelocities(ghostStep, j - inFlight);
+            ghostStep.tick(world, 0, 0, false, false);
+            if (ghostStep.uncertain) {
+                break;
+            }
+            ghost.copyFrom(ghostStep);
+            ghostTick = j;
+            ghostNext = ghostStepNext;
+        }
+        sbX = ghost.x;
+        sbY = ghost.y;
+        sbZ = ghost.z;
+        sbMX = ghost.motionX;
+        sbMY = ghost.motionY;
+        sbMZ = ghost.motionZ;
+        sbGround = ghost.onGround;
+    }
+
+    /** A velocity from {@link #ghostNext} on is queued (pending, or written since the last drained tick). */
+    private boolean velocityQueued() {
+        if (pSize > 0 && pSerial[pSize - 1] >= ghostNext) {
+            return true;
+        }
+        synchronized (lock) {
+            return vSize > 0;
+        }
+    }
+
+    /** Serial of the first velocity not applied after {@link #applyGhostVelocities} (kept if the tick is dropped). */
+    private long ghostStepNext;
+
+    /**
+     * Applies to {@code g}, in order, the velocities from {@link #ghostNext} on that the client got before the tick
+     * whose velocities arrived with {@code arrivedBy} ticks ({@link #vTick} at most that): {@code S12} sets the motion,
+     * {@code S27} adds to it.
+     */
+    private void applyGhostVelocities(PlayerPhysics g, long arrivedBy) {
+        long next = ghostNext;
+        for (int k = 0; k < pSize; k++) {
+            if (pSerial[k] < next) {
+                continue;
+            }
+            if (pTick[k] > arrivedBy) {
+                ghostStepNext = next;
+                return;
+            }
+            applyVelocity(g, pX[k], pY[k], pZ[k], pAdds[k]);
+            next = pSerial[k] + 1;
+        }
+        synchronized (lock) {
+            for (int k = 0; k < vSize; k++) {
+                int i = (vHead + k) % MAX_VELOCITIES;
+                if (vSerial[i] < next) {
+                    continue;
+                }
+                if (vTick[i] > arrivedBy) {
+                    break;
+                }
+                applyVelocity(g, vX[i], vY[i], vZ[i], vAdds[i]);
+                next = vSerial[i] + 1;
+            }
+        }
+        ghostStepNext = next;
+    }
+
+    private static void applyVelocity(PlayerPhysics g, double x, double y, double z, boolean adds) {
+        if (adds) {
+            g.motionX += x;
+            g.motionY += y;
+            g.motionZ += z;
+        } else {
+            g.motionX = x;
+            g.motionY = y;
+            g.motionZ = z;
+        }
     }
 
     /** Per drained tick: a teleport answer (the setback's, or any other) lets the target go, and so does time. */
@@ -1821,6 +2021,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         if (tick.reset || ++sbAge > SETBACK_HOLD_TICKS) {
             sbHeld = false;
+            sbProject = false;
         }
     }
 
@@ -1854,7 +2055,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // motion, S27 adds to it), so a setback never cancels knockback. Otherwise a chain of setbacks (each the next
         // one's cause, as an anti-knockback client ignores the S12 after each) wiped every knockback written while one
         // was in flight (#78). Legit clients are never set back, so they never get a velocity twice.
+        long from = sbProject ? ghostNext : sbFoldFrom;
+        sbProject = false;
+        boolean folded = false;
         for (int k = 0; k < pSize; k++) {
+            if (pSerial[k] < from) {
+                // In the target's motion already (project): the client got it before the S08.
+                continue;
+            }
+            folded = true;
             if (pAdds[k]) {
                 mx += pX[k];
                 my += pY[k];
@@ -1869,6 +2078,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             sbVoidBefore = velocitiesPushed;
             for (int k = 0; k < vSize; k++) {
                 int i = (vHead + k) % MAX_VELOCITIES;
+                if (vSerial[i] < from) {
+                    continue;
+                }
+                folded = true;
                 if (vAdds[i]) {
                     mx += vX[i];
                     my += vY[i];
@@ -1883,7 +2096,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         out[3] = Math.abs(mx) < MOTION_FLOOR ? 0.0D : mx;
         out[4] = Math.abs(my) < MOTION_FLOOR ? 0.0D : my;
         out[5] = Math.abs(mz) < MOTION_FLOOR ? 0.0D : mz;
+        // The S12 sent after the S08 is the next velocity written: the target's own motion, not a knockback (unless it
+        // carries one written before it).
+        ownSerial = folded || out[3] == 0.0D && out[4] == 0.0D && out[5] == 0.0D ? -1L : sbVoidBefore;
         return true;
+    }
+
+    /** Setback targets that followed a refused knockback ({@link #project}; diagnostics). */
+    public long projectedTargets() {
+        return sbProjected;
     }
 
     /** Setback targets fixed so far (diagnostics). */

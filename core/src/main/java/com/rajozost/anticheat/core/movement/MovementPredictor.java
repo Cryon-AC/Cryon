@@ -2082,6 +2082,11 @@ public final class MovementPredictor {
         return best.onGround;
     }
 
+    /** Copies the closest prediction's whole state after the last tick into {@code out} (a setback target run on). */
+    public void copyPredicted(PlayerPhysics out) {
+        out.copyFrom(best);
+    }
+
     /** The followed client state (tests). */
     PlayerPhysics state() {
         return state;

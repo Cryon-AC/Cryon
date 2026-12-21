@@ -488,11 +488,12 @@ final class InfoCommand {
         if (prediction != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" Prediction %d ticks judged (%d strict), largest legit "
                             + "offset %.6f, %.1f simulations per tick (max %d)%s; PredictionA %d failed / %d flags (buffer %.2f, "
-                            + "largest offset %.4f), %d setback targets", prediction.judged(), prediction.strict(), prediction.maxPassed(),
+                            + "largest offset %.4f), %d setback targets (%d along a knockback)", prediction.judged(),
+                    prediction.strict(), prediction.maxPassed(),
                     prediction.simulationsPerTick(), prediction.maxSimulations(),
                     prediction.trig() == 0 ? "" : prediction.trig() == 1 ? ", Fast Math" : ", new Fast Math",
                     prediction.failures(), prediction.violations(), prediction.buffer(), prediction.maxOffset(),
-                    prediction.setbackTargets()));
+                    prediction.setbackTargets(), prediction.projectedTargets()));
             sender.sendMessage(ChatColor.GRAY + String.format(" Jump %d jumps proven, %d instant, longest streak %d; "
                             + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),
                     prediction.instantJumps(), prediction.longestJumpStreak(), prediction.jumpFailures(),

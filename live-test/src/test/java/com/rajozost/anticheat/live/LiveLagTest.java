@@ -77,10 +77,6 @@ class LiveLagTest {
     }
 
     static final List<Known> KNOWN = Arrays.asList(
-            new Known("LagVelocity6", "pushed [0-9.]+, its legit twin [0-9.]+"
-                    + "|the server held it at y [0-9.]+, its twin at most [0-9.]+",
-                    "#172: a refused knockback is undone one tick per round trip, and the chain of setbacks can hold"
-                            + " it higher than a legit client (Velocity checks confirm, hits cancelled)"),
             new Known("Lag(Velo|Twin)Hitter6|LagFighter[246]",
                     "legit, (set back \\d+ times while playing|flagged by setback checks \\{PredictionA=\\d+\\})",
                     "#173: sprint-sized PredictionA failure on a legit fighter under lag; its first failure sets"
