@@ -201,6 +201,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private final double[] sweepBoxX = new double[6];
     private final double[] sweepBoxZ = new double[6];
     private final double[] afterBox = new double[6];
+    /** Main thread: the last box {@link #clearBox} asked the view about in this drain, and its answer. */
+    private final double[] clearBox = new double[6];
+    private MotionView clearView;
+    private long clearAcked;
+    private boolean clearCached;
+    private boolean clearResult;
     /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
     private final ClientSpeed clientSpeed = new ClientSpeed();
     private final Effect jump = new Effect();
@@ -1413,6 +1419,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     /** Judges the queued velocities against the blocks around the player. Main thread (or the replay thread). */
     public void drain(MotionView view) {
         CheckConfig cfg = config.get();
+        clearCached = false;
         Judgement j;
         while ((j = queue.poll()) != null) {
             judgeQueued(view, cfg, j);
@@ -1482,7 +1489,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 return;
             }
             miss = m;
-        } else if (!clear(view, j.box, 0, j.acked)) {
+        } else if (!clearBox(view, j)) {
             // A block may explain it: neither pass nor fail.
             return;
         }
@@ -1579,7 +1586,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             afterKbJudged = false;
             afterKbDone = false;
         }
-        if (afterKbDone || !clear(view, j.box, 0, j.acked)
+        if (afterKbDone || !clearBox(view, j)
                 || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5]) || !j.plainFloor(view)) {
             return;
         }
@@ -1604,7 +1611,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             jKbJudged = false;
             jKbDone = false;
         }
-        if (jKbDone || !clear(view, j.box, 0, j.acked)
+        if (jKbDone || !clearBox(view, j)
                 || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])) {
             return;
         }
@@ -1670,6 +1677,25 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
     private static boolean clear(MotionView view, double[] box, int at, long acked) {
         return view.clear(box[at], box[at + 1], box[at + 2], box[at + 3], box[at + 4], box[at + 5], acked);
+    }
+
+    /**
+     * {@link #clear} for a judgement's own box, asked once per drain: VelocityC, H and J judge the same tick with the
+     * same box, and the blocks do not change while the main thread drains. Main thread.
+     */
+    private boolean clearBox(MotionView view, Judgement j) {
+        double[] b = j.box;
+        double[] c = clearBox;
+        if (clearCached && view == clearView && j.acked == clearAcked && b[0] == c[0] && b[1] == c[1] && b[2] == c[2]
+                && b[3] == c[3] && b[4] == c[4] && b[5] == c[5]) {
+            return clearResult;
+        }
+        clearResult = clear(view, b, 0, j.acked);
+        System.arraycopy(b, 0, c, 0, 6);
+        clearView = view;
+        clearAcked = j.acked;
+        clearCached = true;
+        return clearResult;
     }
 
     public boolean hasQueued() {
