@@ -108,6 +108,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -195,13 +196,24 @@ public final class CheckService implements ViolationSink {
     private volatile boolean ratingAlerts = true;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
+    /** Writer-queue slots only state saves ({@link #runOnWriter}) may take, so a violation flood never drops one. */
+    static final int STATE_SLOTS = 64;
+    /** A full or stopped writer queue; thrown without a stack trace, so a flood allocates nothing for it. */
+    private static final RejectedExecutionException WRITER_FULL = new RejectedExecutionException("writer queue full") {
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
+    };
     private final AtomicLong droppedLines = new AtomicLong();
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
         Thread t = new Thread(r, "Cryon-violation-log");
         t.setDaemon(true);
         return t;
-    }, (r, executor) -> droppedLines.incrementAndGet());
+    }, (r, executor) -> {
+        throw WRITER_FULL;
+    });
     // Writer thread only.
     private BufferedWriter log;
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
@@ -1841,9 +1853,17 @@ public final class CheckService implements ViolationSink {
         bans.save();
     }
 
-    /** The violations.log writer thread (one thread: tasks run in order). */
-    void runOnWriter(Runnable task) {
-        logWriter.execute(task);
+    /**
+     * The violations.log writer thread (one thread: tasks run in order), for state saves. Never dropped for a flood of
+     * lines ({@link #STATE_SLOTS}); false only once the writer has stopped, and the task is then not run.
+     */
+    boolean runOnWriter(Runnable task) {
+        try {
+            logWriter.execute(task);
+            return true;
+        } catch (RejectedExecutionException e) {
+            return false;
+        }
     }
 
     DiscordWebhook discord() {
@@ -1886,6 +1906,18 @@ public final class CheckService implements ViolationSink {
      * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
      */
     void writeLine(long millis, Violation v, String text) {
+        if (logWriter.getQueue().remainingCapacity() <= STATE_SLOTS) {
+            droppedLines.incrementAndGet();
+            return;
+        }
+        try {
+            queueLine(millis, v, text);
+        } catch (RejectedExecutionException e) {
+            droppedLines.incrementAndGet();
+        }
+    }
+
+    private void queueLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
@@ -1929,14 +1961,23 @@ public final class CheckService implements ViolationSink {
         alts.close();
         bans.stopClock();
         discord.stop();
-        // The queue is written once more after every other line (also when a save is already pending).
-        logWriter.execute(bans::write);
-        // Every queued line runs first; the log is closed after the writer thread has stopped.
+        // Every queued line runs first; past 2 s the rest is dropped. The log is closed only by a stopped writer.
         logWriter.shutdown();
+        boolean stopped = false;
         try {
-            logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            stopped = logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            if (!stopped) {
+                logWriter.shutdownNow();
+                stopped = logWriter.awaitTermination(1, TimeUnit.SECONDS);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        // The ban queue is written once more here (also when a save was pending or not queued).
+        bans.write();
+        if (!stopped) {
+            plugin.getLogger().warning("violations.log writer still busy at shutdown; the file is left to it");
+            return;
         }
         try {
             if (log != null) {
