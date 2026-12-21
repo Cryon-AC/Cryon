@@ -1169,6 +1169,24 @@ final class RedTeam {
                 new Param("lift", 0.0, 0.1, false), 0.0002, x -> x[0], (sim, x) -> sim.waterLift = x[0]));
         list.add(motionCheat("sneak-sprint", "Sprint mens man sniger", "% af sneak-ticks i sprint",
                 new Param("share", 0.0, 1.0, false), 0.005, x -> x[0] * 100.0, (sim, x) -> sim.sneakSprint = x[0]));
+
+        // Sprint resets (W-tap, more knockback per hit) and HitSelect, on a share of the hits: the hole is the largest
+        // share no check flags. The rest of the hits keep the sprint key down (no reset).
+        list.add(sprintReset("wtap-perfect", "Sprint reset: W sluppet i slag-ticket, trykket næste tick", 0, 0, 1, 1));
+        list.add(sprintReset("wtap-random-1-3", "Sprint reset: W sluppet i slag-ticket, oppe 1-3 ticks tilfældigt",
+                0, 0, 1, 3));
+        list.add(sprintReset("wtap-up-2-3", "Sprint reset: W sluppet i slag-ticket, oppe 2-3 ticks", 0, 0, 2, 3));
+        // Up 4+ ticks after a stop in the hit tick: a double tap could start the sprint by then (no sprint key), so the
+        // packets are a double-tap sprinter's. Open by design (WTapD gives the double tap the benefit of the doubt).
+        list.add(sprintReset("wtap-up-4-6", "Sprint reset: W sluppet i slag-ticket, oppe 4-6 ticks", 0, 0, 4, 6));
+        list.add(sprintReset("wtap-random-delay-0-2", "Sprint reset: W sluppet 0-2 ticks efter slaget, oppe 1-2",
+                0, 2, 1, 2));
+        list.add(sprintReset("wtap-delay-3", "Sprint reset: W sluppet fast 3 ticks efter slaget, oppe 1-3", 3, 3, 1, 3));
+        list.add(sprintReset("wtap-blockhit", "Blockhit: sværdet blokeret 0-1 tick efter slaget i 1-2 ticks", 0, 1, 1,
+                2, KillAuraSimulation.SprintReset.BLOCK_HIT));
+        list.add(hitSelect("hitselect-10", "HitSelect: ingen klik i de 10 ticks efter et slag, der skader", 10));
+        list.add(hitSelect("hitselect-servertime-14",
+                "HitSelect på serverens skadetid: ingen klik i 14 ticks (10 + 200 ms)", 14));
         return list;
     }
 
@@ -1205,6 +1223,45 @@ final class RedTeam {
     private static Attack lag(Attack a) {
         return new Attack(a.id, a.cheat, a.unit, a.params, a.vanilla, a.resolution, a.advantage, LAG_SCOPE, a.seeds,
                 a.generator);
+    }
+
+    /** {@link KillAuraSimulation}: the sprint and click order and the mouse-over are 1.8.9's, the hand a model. */
+    static final String[] SPRINT_SCOPE = SimScenarios.SPRINT_SCOPE;
+
+    private static Attack sprintReset(String id, String cheat, int delayMin, int delayMax, int holdMin, int holdMax) {
+        return sprintReset(id, cheat, delayMin, delayMax, holdMin, holdMax, KillAuraSimulation.SprintReset.MODULE);
+    }
+
+    /** A sprint reset module on a share {@code chance} of the sprinting hits (0: vanilla, the sprint key held). */
+    private static Attack sprintReset(String id, String cheat, int delayMin, int delayMax, int holdMin, int holdMax,
+                                      KillAuraSimulation.SprintReset kind) {
+        return new Attack(id, cheat, "% af slagene", new Param[]{new Param("chance", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.01}, x -> x[0] * 100.0, SPRINT_SCOPE, SEEDS, (x, seed, sink) -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            p.durationMs = 300_000;
+            p.sprintReset = kind;
+            p.resetChance = x[0];
+            p.resetDelayMin = delayMin;
+            p.resetDelayMax = delayMax;
+            p.resetHoldMin = holdMin;
+            p.resetHoldMax = holdMax;
+            new KillAuraSimulation(p, seed).run(sink);
+            return null;
+        });
+    }
+
+    /** HitSelect holding the clicks back {@code wait} ticks after a share {@code chance} of the landed hits, 12 CPS. */
+    private static Attack hitSelect(String id, String cheat, int wait) {
+        return new Attack(id, cheat, "% af slagene", new Param[]{new Param("chance", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.01}, x -> x[0] * 100.0, SPRINT_SCOPE, SEEDS, (x, seed, sink) -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            p.durationMs = 300_000;
+            p.cps = 12;
+            p.hitSelectWait = x[0] > 0 ? wait : 0;
+            p.hitSelectChance = x[0];
+            new KillAuraSimulation(p, seed).run(sink);
+            return null;
+        });
     }
 
     private static Attack measured(Attack a) {

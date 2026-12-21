@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
+import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 
@@ -545,12 +547,63 @@ final class SimScenarios {
                     c.cheatMs = 30;
                 }));
 
+        // Sprint resets and HitSelect over KillAuraSimulation: 1.8.9's click, sprint and flying order, a 9 CPS hand.
+        s.add(sprint("sim-legit-wtap-hand", "legit", "-", "sprint key held, W-taps by hand after half the hits (delay"
+                + " 0-7, W up 1-4)", 201, p -> {
+                    p.sprintReset = SprintReset.HAND;
+                    p.resetChance = 0.5D;
+                }));
+        s.add(sprint("sim-legit-wtap-hand-12cps", "legit", "-", "sprint key held, W-taps by hand after half the hits,"
+                + " 12 CPS", 202, p -> {
+                    p.sprintReset = SprintReset.HAND;
+                    p.resetChance = 0.5D;
+                    p.cps = 12;
+                }));
+        s.add(sprint("sim-legit-doubletap-sprint", "legit", "-", "no sprint key: every hit stops the sprint in its tick,"
+                + " a double tap starts it 4-8 ticks later", 203, p -> p.sprintReset = SprintReset.DOUBLE_TAP));
+        s.add(sprint("sim-legit-blockhit-hand", "legit", "-", "blocks 0-1 tick after half the hits for 1-2 ticks (a"
+                + " blockhitting hand, as close to the module as hands come)", 204, p -> {
+                    p.sprintReset = SprintReset.BLOCK_HIT;
+                    p.resetChance = 0.5D;
+                    p.resetDelayMax = 1;
+                    p.resetHoldMax = 2;
+                }));
+        // WTapD stays under its margin here: at 9 CPS the resets follow each other within the server's echo of the last
+        // start (no echo reports, guessed), which could start a double-tap sprinter again. WTapA catches the module.
+        s.add(sprint("sim-wtap-module-perfect", "cheat", "WTapA", "sprint reset module: W let go in the hit tick,"
+                + " pressed the next", 205, p -> p.sprintReset = SprintReset.MODULE));
+        s.add(sprint("sim-wtap-module-random-hold", "cheat", "WTapD", "sprint reset module: W let go in the hit tick,"
+                + " up 1-3 ticks at random", 206, p -> {
+                    p.sprintReset = SprintReset.MODULE;
+                    p.resetHoldMax = 3;
+                }));
+        s.add(sprint("sim-wtap-module-delay2", "cheat", "WTapE", "sprint reset module: W let go 2 ticks after the hit,"
+                + " up 1-2", 207, p -> {
+                    p.sprintReset = SprintReset.MODULE;
+                    p.resetDelayMin = 2;
+                    p.resetDelayMax = 2;
+                    p.resetHoldMax = 2;
+                }));
+        s.add(sprint("sim-hitselect-10", "cheat", "HitSelectA", "HitSelect: every click in the 10 ticks after a landed"
+                + " hit dropped, 12 CPS", 208, p -> {
+                    p.cps = 12;
+                    p.hitSelectWait = 10;
+                }));
+        s.add(sprint("sim-hitselect-servertime-14", "cheat", "HitSelectC", "HitSelect on the server's hurt time: clicks"
+                + " held 14 ticks after a landed hit (10 + 200 ms), 12 CPS", 209, p -> {
+                    p.cps = 12;
+                    p.hitSelectWait = 14;
+                }));
+
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
         List<Scenario> legacy = new ArrayList<>();
         for (Scenario base : s) {
             switch (base.name) {
                 case "sim-legit-combat-40ms":
                 case "sim-legit-combat-150ms-jitter":
+                case "sim-legit-wtap-hand":
+                case "sim-legit-doubletap-sprint":
+                case "sim-wtap-module-random-hold":
                 case "sim-legit-blockhit-40ms":
                 case "sim-legit-blockhit-300ms":
                 case "sim-legit-net-clean":
@@ -674,6 +727,22 @@ final class SimScenarios {
         c.durationMs = 300_000;
         c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000}, {140_000, 170_000},
                 {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
+    }
+
+    /**
+     * {@link KillAuraSimulation}: the click, sprint and flying order and the mouse-over are 1.8.9's; the player strafes
+     * in front of a target without physics, so only the sprint-reset and hit-select families are counted.
+     */
+    static final String[] SPRINT_SCOPE = {"WTap", "HitSelect"};
+
+    private static Scenario sprint(String name, String label, String expected, String notes, long seed,
+                                   Consumer<KillAuraSimulation.Profile> tweak) {
+        return new Scenario(name, label, expected, "-", notes, SPRINT_SCOPE, sink -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            p.durationMs = 300_000;
+            tweak.accept(p);
+            new KillAuraSimulation(p, seed).run(sink);
+        });
     }
 
     private static Scenario network(String name, String label, String expected, String notes, long seed,

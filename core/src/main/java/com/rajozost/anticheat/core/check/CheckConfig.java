@@ -327,6 +327,18 @@ public final class CheckConfig {
      * is confirmed; decay per judged legit stop). margin 0: the forward key is proven at the strict tolerance.
      */
     public static final CheckSettings WTAP_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /**
+     * WTapD: margin = locked resets (stop in the hit tick, start no double tap or echo explains) among the last 20 from
+     * which each further one fails (weight 1, threshold 2.5, decay 1 per other reset). Legit worst 7 of 20 on every
+     * bundled trace; 13 keeps a hand that locks 27 % of its resets (the highest legit rate) under 5E-4 per window.
+     * {@code docs/checks/wtap.md}.
+     */
+    public static final CheckSettings WTAP_D_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 13.0D);
+    /**
+     * WTapE: margin = resets at one delay (1+ ticks) among the last 20 from which each further one fails (weight 1,
+     * threshold 2.5, decay 1 per other reset). Legit worst 11 of 20.
+     */
+    public static final CheckSettings WTAP_E_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 18.0D);
 
     /**
      * HitSelectA: margin is the on-time samples (of 20, none early) from which a sample fails; legit maximum 16, so 17
@@ -337,6 +349,12 @@ public final class CheckConfig {
 
     /** HitSelectB: a fast reaction while 3 of the last 4 were fast adds 1, a slow one removes {@code decay}. */
     public static final CheckSettings HITSELECT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
+
+    /**
+     * HitSelectC: margin is the samples (of 20, none early) in one band of 3 ticks from tick 13 on from which a sample
+     * in it fails (every 5th; decay per other sample). See {@code docs/checks/hitselect.md}.
+     */
+    public static final CheckSettings HITSELECT_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 17.0D);
 
     /** BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed. */
     /**
@@ -640,10 +658,16 @@ public final class CheckConfig {
                 return WTAP_B_SETTINGS;
             case WTAP_C:
                 return WTAP_C_SETTINGS;
+            case WTAP_D:
+                return WTAP_D_SETTINGS;
+            case WTAP_E:
+                return WTAP_E_SETTINGS;
             case HITSELECT_A:
                 return HITSELECT_A_SETTINGS;
             case HITSELECT_B:
                 return HITSELECT_B_SETTINGS;
+            case HITSELECT_C:
+                return HITSELECT_C_SETTINGS;
             case BLOCKHIT_A:
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:

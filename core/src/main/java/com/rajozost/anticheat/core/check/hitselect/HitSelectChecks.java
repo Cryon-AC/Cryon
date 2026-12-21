@@ -45,6 +45,14 @@ import java.util.function.Supplier;
  * hit in 3+ ticks (seeing it takes 150 ms+); the module only lifts its block on the hurt, under a clicker or a hand that
  * was clicking all along. {@value #FIRST_MIN} of the last {@value #FIRST_WINDOW} such engagements fast fails each fast
  * one. Measured on all traces (2026-11-24): 0 of 85 legit engagements fast. O(players near) per tick.
+ *
+ * <p>HitSelectC (a fixed hold-back after the pause): the samples of HitSelectA, none early in the last
+ * {@value #WINDOW}, and {@code margin} of them with the first click in one band of {@value #BAND} ticks that starts
+ * after HitSelectA's (tick {@value #LATE_FIRST} or later). A module that waits for the server's hurt animation
+ * ({@code S19}) instead of its own count, or adds a fixed delay, holds back the same 10 + ping (+ delay) ticks after
+ * every landed hit; a hand that is never early in 20 hits clicks at whatever tick its aim and the target allow. Every
+ * {@value #FAIL_EVERY}th sample in the band fails (weight 1; threshold 2.5, decay per other sample). O(band starts) per
+ * sample, a histogram of {@value #MAX_AGE} + 2 counts.
  */
 public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {
@@ -53,6 +61,10 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     static final int RESIST_TICKS = 10;
     /** Last tick after {@link #RESIST_TICKS} that still counts as on time. */
     static final int ON_TIME_SLACK = 2;
+    /** HitSelectC: width of the band of first clicks. */
+    static final int BAND = 3;
+    /** HitSelectC: the first tick a band may start at (after HitSelectA's on-time ticks). */
+    static final int LATE_FIRST = RESIST_TICKS + ON_TIME_SLACK + 1;
     /** Samples judged at once. */
     static final int WINDOW = 20;
     /** Samples between two failures while the window holds. */
@@ -75,6 +87,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.HITSELECT_A);
     private final SubCheck first = new SubCheck(CheckType.HITSELECT_B);
+    private final SubCheck lateBand = new SubCheck(CheckType.HITSELECT_C);
 
     // HitSelectB state.
     private boolean usingItem;
@@ -118,6 +131,11 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private long samples;
     private long nextFail;
     private int bestOnTime;
+    /** HitSelectC: the age of each sample in the window, and how many samples of the window have each age. */
+    private final byte[] ages = new byte[WINDOW];
+    private final int[] ageCounts = new int[MAX_AGE + 2];
+    private long nextLateFail;
+    private int bestLateBand;
 
     private final Aabb box = new Aabb();
 
@@ -335,6 +353,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private void record(PlayerContext player, long age) {
         boolean isEarly = age < RESIST_TICKS;
         boolean isOnTime = !isEarly && age <= RESIST_TICKS + ON_TIME_SLACK;
+        int ageBucket = (int) Math.min(MAX_AGE + 1, age);
         if (count == WINDOW) {
             if (early[next]) {
                 earlyInWindow--;
@@ -342,9 +361,12 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             if (onTime[next]) {
                 onTimeInWindow--;
             }
+            ageCounts[ages[next]]--;
         }
         early[next] = isEarly;
         onTime[next] = isOnTime;
+        ages[next] = (byte) ageBucket;
+        ageCounts[ageBucket]++;
         next = (next + 1) % WINDOW;
         count = Math.min(WINDOW, count + 1);
         if (isEarly) {
@@ -360,6 +382,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         if (earlyInWindow == 0) {
             bestOnTime = Math.max(bestOnTime, onTimeInWindow);
         }
+        judgeLateBand(player, ageBucket);
         CheckSettings s = config.get().get(CheckType.HITSELECT_A);
         if (!s.enabled) {
             return;
@@ -377,10 +400,45 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         }
     }
 
+    /** HitSelectC on a full window; {@code age} is the sample just recorded. */
+    private void judgeLateBand(PlayerContext player, int age) {
+        int inBand = 0;
+        if (earlyInWindow == 0 && age >= LATE_FIRST && age <= MAX_AGE) {
+            // The fullest band of BAND ticks (starting from LATE_FIRST, ending by MAX_AGE) that holds this sample.
+            for (int start = Math.max(LATE_FIRST, age - BAND + 1); start <= age && start + BAND - 1 <= MAX_AGE; start++) {
+                int n = 0;
+                for (int a = start; a < start + BAND; a++) {
+                    n += ageCounts[a];
+                }
+                inBand = Math.max(inBand, n);
+            }
+            bestLateBand = Math.max(bestLateBand, inBand);
+        }
+        CheckSettings c = config.get().get(CheckType.HITSELECT_C);
+        if (!c.enabled) {
+            return;
+        }
+        if (inBand >= c.margin) {
+            if (samples >= nextLateFail) {
+                nextLateFail = samples + FAIL_EVERY;
+                lateBand.fail(player, c, sink, 0.0D, String.format("no click in the %d ticks after %d landed hits in a "
+                        + "row (target in reach), next click in the same %d ticks %d of %d times; this one %d",
+                        RESIST_TICKS - 1, WINDOW, BAND, inBand, WINDOW, age));
+            }
+        } else {
+            lateBand.pass(c);
+        }
+    }
+
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.HITSELECT_A || type == CheckType.HITSELECT_B;
+        return type == CheckType.HITSELECT_A || type == CheckType.HITSELECT_B || type == CheckType.HITSELECT_C;
+    }
+
+    /** HitSelectC: most samples (of a full window without an early one) in one band starting at tick 13 or later. */
+    public int bestLateBand() {
+        return bestLateBand;
     }
 
     /** HitSelectB: engagements judged (silent next to a player, hit, then a click). */
@@ -389,11 +447,13 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     }
 
     public long failures(CheckType type) {
-        return type == CheckType.HITSELECT_B ? first.failures() : check.failures();
+        return type == CheckType.HITSELECT_B ? first.failures()
+                : type == CheckType.HITSELECT_C ? lateBand.failures() : check.failures();
     }
 
     public int violations(CheckType type) {
-        return type == CheckType.HITSELECT_B ? first.violations() : check.violations();
+        return type == CheckType.HITSELECT_B ? first.violations()
+                : type == CheckType.HITSELECT_C ? lateBand.violations() : check.violations();
     }
 
     /** Landed hits judged (a click after them with the target in reach). */

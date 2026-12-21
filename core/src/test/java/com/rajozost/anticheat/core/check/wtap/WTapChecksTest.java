@@ -9,12 +9,13 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** WTapA on hand-written sprint resets after hits. */
+/** WTapA, B, D and E on hand-written sprint resets after hits. */
 class WTapChecksTest {
 
     private static final int TARGET = 7;
@@ -25,9 +26,10 @@ class WTapChecksTest {
     private long t = 10;
 
     WTapChecksTest() {
-        ctx.addFlagListener(checks);
-        ctx.addTickListener(checks);
+        ctx.addListeners(checks);
         ctx.serverJoinGame(0, 1);
+        // The target is a player the client was sent (WTapD/E judge only hits on players).
+        ctx.serverSpawnPlayer(t++, TARGET, 80, 64 * 32, 16);
         transaction();
         ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
         tick();
@@ -42,7 +44,9 @@ class WTapChecksTest {
         ctx.clientTransaction(t++, 0, id, true);
     }
 
+    /** A tick: the server's transaction of the tick, answered at once, then the flying packet. */
     private void tick() {
+        transaction();
         ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, 0F, 0F, true);
     }
 
@@ -50,6 +54,14 @@ class WTapChecksTest {
         for (int i = 0; i < n; i++) {
             tick();
         }
+    }
+
+    private long d() {
+        return checks.failures(CheckType.WTAP_D);
+    }
+
+    private long e() {
+        return checks.failures(CheckType.WTAP_E);
     }
 
     /** A sprinting hit, {@code delay} ticks to the stop, {@code gap} ticks to the start, then 5 quiet ticks. */
@@ -159,5 +171,176 @@ class WTapChecksTest {
         ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
         tick();
         assertEquals(1, checks.noStopFailures());
+    }
+
+    // ---- WTapD ------------------------------------------------------------------------------------------------------
+
+    @Test
+    void lockedModuleWithRandomHoldFails() {
+        // A sprint reset module: stop in the hit tick, start 1-3 ticks later. A double tap cannot start the sprint by
+        // tick 3 without letting go of W in the hit tick, so all of them are locked.
+        Random r = new Random(1);
+        for (int i = 0; i < 30; i++) {
+            reset(0, 1 + r.nextInt(3));
+        }
+        assertEquals(30, checks.lockJudged());
+        assertEquals(0, checks.doubleTapStarts());
+        // The first start may be the echo of the start before the fight (guessed: this stream reports no echoes).
+        assertTrue(checks.bestLocked() >= 19, "best " + checks.bestLocked());
+        assertTrue(d() >= 16, raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.confirmed && v.check == CheckType.WTAP_D), raised.toString());
+    }
+
+    @Test
+    void handResetsPassD() {
+        // A key holder W-tapping 0-6 ticks after its clicks, a quarter of them in the hit tick itself.
+        int[][] pattern = {{2, 1}, {0, 1}, {4, 2}, {1, 1}, {3, 2}, {0, 2}, {5, 1}, {1, 3}, {2, 2}, {6, 1},
+                {0, 1}, {3, 1}, {1, 2}, {2, 1}, {0, 3}, {4, 1}, {1, 1}, {2, 3}, {3, 1}, {0, 2}};
+        for (int round = 0; round < 5; round++) {
+            for (int[] p : pattern) {
+                reset(p[0], p[1]);
+            }
+        }
+        assertEquals(100, checks.lockJudged());
+        assertEquals(5, checks.bestLocked());
+        assertEquals(0, d(), raised.toString());
+        assertEquals(0, e(), raised.toString());
+    }
+
+    @Test
+    void doubleTapSprinterPasses() {
+        // No sprint key: every sprinting hit on a player stops the sprint in its tick, the double tap starts it again
+        // 4-8 ticks later (first release after the hit tick, both presses within the toggle timer, on the ground).
+        Random r = new Random(2);
+        for (int i = 0; i < 60; i++) {
+            reset(0, 4 + r.nextInt(5));
+        }
+        assertEquals(60, checks.doubleTapStarts());
+        assertEquals(0, checks.bestLocked());
+        assertEquals(0, d(), raised.toString());
+    }
+
+    @Test
+    void doubleTapInTheAirIsNoExcuse() {
+        // onLivingUpdate starts a double-tap sprint only on the ground: a start 4+ ticks after the stop, all in the air,
+        // needed the sprint key, so its stop in the hit tick was W let go in that tick.
+        Random r = new Random(3);
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            airTicks(4 + r.nextInt(3));
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            tick();
+            ticks(5);
+        }
+        assertEquals(0, checks.doubleTapStarts());
+        assertEquals(8, d(), raised.toString());
+    }
+
+    private void airTicks(int n) {
+        for (int i = 0; i < n; i++) {
+            transaction();
+            ctx.clientFlying(t++, true, 0.5, 65, 0.5, true, 0F, 0F, false);
+        }
+    }
+
+    @Test
+    void startFromTheServersEchoIsNotLocked() {
+        // High ping, no sprint key: the client hits right after starting, the hit stops it, and the server's echo of
+        // the start (S1C, sprint bit on) turns the sprint back on when it arrives: START with no key, 2 ticks later.
+        for (int i = 0; i < 30; i++) {
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            short id = nextId--;
+            ctx.serverSelfFlags(t++, 8);
+            ctx.serverTransaction(t++, 0, id, false);
+            flyingOnly();
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            flyingOnly();
+            ctx.clientTransaction(t++, 0, id, true);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            flyingOnly();
+            // The server's echo of that start, then the hit's stop echo stops it again (no key, W held).
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            ticks(8);
+        }
+        assertEquals(30, checks.lockJudged());
+        assertEquals(30, checks.echoStarts());
+        assertEquals(0, d(), raised.toString());
+    }
+
+    /** A tick whose server transaction is still on its way (no answer in it). */
+    private void flyingOnly() {
+        ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, 0F, 0F, true);
+    }
+
+    @Test
+    void startWithoutTheEchoIsLocked() {
+        // The same stream without the server's echo before the transaction: the start needed the sprint key.
+        for (int i = 0; i < 30; i++) {
+            ctx.serverSelfFlags(t++, 0);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            short id = nextId--;
+            ctx.serverTransaction(t++, 0, id, false);
+            flyingOnly();
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            flyingOnly();
+            ctx.clientTransaction(t++, 0, id, true);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            flyingOnly();
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            ticks(8);
+        }
+        assertEquals(0, checks.echoStarts());
+        assertTrue(d() > 0, raised.toString());
+    }
+
+    @Test
+    void mobHitsAreNotJudgedByD() {
+        // A mob's attackEntityFrom returns false on the client: no forced stop, and no hit on a player.
+        for (int i = 0; i < 30; i++) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, 4242);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            tick();
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            tick();
+            ticks(5);
+        }
+        assertEquals(0, checks.lockJudged());
+        assertEquals(30, checks.judged());
+    }
+
+    // ---- WTapE ------------------------------------------------------------------------------------------------------
+
+    @Test
+    void fixedDelayModuleFails() {
+        // "Delay after attack" 3 ticks, hold 1-4: every stop 3 ticks after the hit.
+        Random r = new Random(4);
+        for (int i = 0; i < 30; i++) {
+            reset(3, 1 + r.nextInt(4));
+        }
+        assertEquals(0, d());
+        assertEquals(20, checks.bestSameDelay());
+        // From the 20th reset (a full window) on, every one.
+        assertEquals(11, e(), raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.confirmed && v.check == CheckType.WTAP_E), raised.toString());
+    }
+
+    @Test
+    void steadyHandDelayPassesE() {
+        // A practised hand: two of three stops 2 ticks after the click, the rest a tick either side.
+        int[] delays = {2, 2, 1, 2, 3, 2, 2, 1, 2, 2, 3, 2, 2, 2, 1, 2, 3, 2, 2, 1};
+        for (int round = 0; round < 5; round++) {
+            for (int delay : delays) {
+                reset(delay, 2);
+            }
+        }
+        assertEquals(13, checks.bestSameDelay());
+        assertEquals(0, e(), raised.toString());
     }
 }
