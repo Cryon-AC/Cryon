@@ -101,6 +101,9 @@ tasks.register<JavaExec>("jmhBudget") {
     mainClass.set("com.rajozost.anticheat.replay.BenchMain")
     workingDir = projectDir
     systemProperty("budget", (project.findProperty("budget") as String?) ?: "check")
+    // CI: the base commit's measurement (budget.file) and whether time is judged (budget.time=report: only shown).
+    (project.findProperty("budget.file") as String?)?.let { systemProperty("budget.file", it) }
+    (project.findProperty("budget.time") as String?)?.let { systemProperty("budget.time", it) }
     args("-wi", "3", "-w", "2", "-i", "5", "-r", "2", "-f", "2")
 }
 tasks.named("check") { dependsOn("jmhClasses") }

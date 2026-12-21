@@ -38,10 +38,16 @@ import java.util.TreeMap;
  * as a ratio to {@code ReplayBench family=none} measured in the same run (the context alone: trace decoding,
  * PlayerContext, entity tracking), so a faster or slower machine moves both. Allocation is measured in separate forks
  * with escape analysis off ({@link #ALLOC_JVM_ARGS}): with it on, what C2 scalar-replaces depends on compile order,
- * and {@code family=all} measured 369-438 B per tick between runs of the same code on one machine; with it off, the
+ * and {@code family=all} measured 369-434 B per tick between runs of the same code on one machine; with it off, the
  * figure is every allocation the code makes and identical to the tenth of a byte across runs and CPU counts. The run
  * fails if either rises more than {@link #TOLERANCE} (allocation: plus {@link #ALLOC_SLACK} bytes). A benchmark over
- * its time budget is measured once more before it fails, so one noisy iteration does not fail CI. A Java version or benchmark without
+ * its time budget is measured once more before it fails, so one noisy iteration does not fail CI.
+ *
+ * <p>Time ratios are only comparable on one machine: between two GitHub runners the same code's ratios differed by up
+ * to 39 % ({@code TrackedPlayerBench lag=0}), and allocation by about 50 B per tick in {@code family=all} between
+ * this container's and the runner's JDK 17. So CI measures the base commit first in the same job
+ * ({@code -Dbudget=update -Dbudget.file=<file>}) and checks the head against that file; time is judged only then.
+ * Against the committed file ({@code -Dbudget.time=report}, when the base has no benchmarks) time is only reported. A Java version or benchmark without
  * a value is only reported. {@code update} writes the measured values for the running Java version.
  */
 public final class BenchMain {
@@ -88,7 +94,8 @@ public final class BenchMain {
         }
         withAlloc(measured, alloc);
         String java = javaMajor();
-        Path file = Paths.get(BUDGET_FILE);
+        Path file = Paths.get(System.getProperty("budget.file", BUDGET_FILE));
+        boolean judgeTime = !"report".equals(System.getProperty("budget.time", "gate"));
         Properties stored = new Properties();
         if (Files.exists(file)) {
             try (InputStream in = Files.newInputStream(file)) {
@@ -103,11 +110,11 @@ public final class BenchMain {
             }
             storeSorted(stored, file);
             write(report(measured, null), "jmh-budget.txt");
-            System.out.println("Budget for Java " + java + " written to " + file);
+            System.out.println("Budget for Java " + java + " written to " + file.toAbsolutePath());
             return;
         }
-        List<String> over = over(measured, stored, java);
-        if (!over.isEmpty()) {
+        List<String> over = over(measured, stored, java, judgeTime);
+        if (over.stream().anyMatch(o -> o.endsWith(" time"))) {
             // Measure the benchmarks over budget (and the calibration) once more; keep the better of the two runs.
             // Allocation is exact (see ALLOC_JVM_ARGS), so only time is measured again.
             System.out.println("Over budget, measuring again: " + over);
@@ -123,7 +130,7 @@ public final class BenchMain {
                 }
             }
             withAlloc(measured, alloc);
-            over = over(measured, stored, java);
+            over = over(measured, stored, java, judgeTime);
         }
         String text = report(measured, stored);
         write(text, "jmh-budget.txt");
@@ -192,13 +199,14 @@ public final class BenchMain {
         return out;
     }
 
-    private static List<String> over(Map<String, double[]> measured, Properties stored, String java) {
+    private static List<String> over(Map<String, double[]> measured, Properties stored, String java,
+                                     boolean judgeTime) {
         List<String> over = new ArrayList<>();
         for (Map.Entry<String, double[]> e : measured.entrySet()) {
             double[] v = normalised(e.getKey(), e.getValue(), measured);
             String t = stored.getProperty(key(java, e.getKey(), "time"));
             String a = stored.getProperty(key(java, e.getKey(), "alloc"));
-            if (t != null && !e.getKey().equals(CALIBRATION) && v[0] > Double.parseDouble(t) * (1.0D + TOLERANCE)) {
+            if (judgeTime && t != null && !e.getKey().equals(CALIBRATION) && v[0] > Double.parseDouble(t) * (1.0D + TOLERANCE)) {
                 over.add(e.getKey() + " time");
             }
             if (a != null && v[1] > Double.parseDouble(a) * (1.0D + TOLERANCE) + ALLOC_SLACK) {
@@ -248,6 +256,8 @@ public final class BenchMain {
         out.append("# tick (ReplayBench) or per op, measured with " + ALLOC_JVM_ARGS + ". Per Java major version.\n");
         out.append("# Update after a deliberate change:\n");
         out.append("# ./gradlew :replay:jmhBudget -Pbudget=update (and commit this file).\n");
+        out.append("# CI checks against the base commit measured on its own runner; this file is the fallback (allocation\n");
+        out.append("# only). Take CI's JDK's values from a CI run's job summary: machines and JDK builds differ.\n");
         for (Map.Entry<String, String> e : new TreeMap<>(asMap(p)).entrySet()) {
             out.append(e.getKey().replace(" ", "\\ ").replace("=", "\\=")).append('=').append(e.getValue()).append('\n');
         }

@@ -321,11 +321,19 @@ PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), 
 10 % or an allocation more than 10 % + 2 B. Time is compared as a ratio to `family=none` measured in the same run, so
 the runner's speed cancels out; allocation is measured in separate short forks with escape analysis off
 (`-XX:-DoEscapeAnalysis`) and compared as measured. With escape analysis on, what C2 removes depends on compile order:
-`family=all` measured 369-438 B per tick between runs of the same code on one machine (the first CI run failed on it
-at 438 against a container's 385). With it off, the figure is every allocation the code makes (`all` 496 B, `none`
+`family=all` measured 369-434 B per tick between runs of the same code on one machine. With it off, the figure is every allocation the code makes (`all` 496 B, `none`
 332 B on main e0382b4) and identical to the tenth of a byte across runs and CPU counts, so an allocation failure is a
 new allocation, even one C2 might hide on some runs. Over its time budget, everything is measured once more and the
-better run counts. Between three runs on one machine
+better run counts.
+
+Only one machine's numbers are comparable. Between two GitHub runners the same code's time ratios differed by up to
+39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027, `KillAura` 1.49 and 1.79), and the runner's JDK 17 allocated about
+50 B per tick more in `family=all` than this container's (546.7 and 497.4; `none` and every single family matched to
+1 B). So the CI job first measures the base commit (the PR's base, or the previous `main`) on its own runner
+(`-Pbudget=update -Pbudget.file=<file>`) and checks the head against that (`-Pbudget.file=<file>`), time and
+allocation. Where the base has no benchmarks, or on a manual run, it checks against the committed file with
+`-Pbudget.time=report`: allocation only, time shown. The committed JDK 17 values come from a CI run, JDK 21 from a
+container. The job takes about twice as long (two measurements). Between three runs on one machine
 the time ratios moved by up to 7 % (`Lag` 1.04-1.14), so a time failure close to 10 % should be rerun before it is
 believed; allocation failures are real. Every row includes the base (about 1.5 µs per tick), so the time budget
 catches a family that becomes about 150 ns per tick dearer, not 10 % of a family that costs 50 ns. After a
