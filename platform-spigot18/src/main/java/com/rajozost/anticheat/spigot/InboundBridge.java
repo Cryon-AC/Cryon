@@ -246,8 +246,8 @@ final class InboundBridge implements PacketListener {
             boolean hasLook = flying.hasRotationChanged();
             if (crasher != null && crasher.onFlying(session.context(), hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
                     loc.getYaw(), loc.getPitch())) {
-                // CrasherD: not a number or outside the world; kept out of the checks' models either way.
-                if (checks.punishments().mitigate(CheckType.CRASHER_D)) {
+                // CrasherD: not a number or outside the world; kept out of the checks' models either way (also off).
+                if (checks.punishments().mitigate(CheckType.CRASHER_D) && crasher.numbersOn()) {
                     event.setCancelled(true);
                 }
                 return;
