@@ -682,9 +682,9 @@ final class InfoCommand {
         }
         WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {
-            sender.sendMessage(ChatColor.GRAY + String.format(" WTapA %d sprint resets after hits, %d fast of the last 10,"
-                    + " %d failed / %d flags (buffer %.2f)", wtap.judged(), wtap.fastInWindow(), wtap.failures(),
-                    wtap.violations(), wtap.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WTapA %d sprint resets after hits, %d fast of the last 16"
+                    + " (%d left to the server's echo), %d failed / %d flags (buffer %.2f)", wtap.judged(),
+                    wtap.fastInWindow(), wtap.echoExcused(), wtap.failures(), wtap.violations(), wtap.buffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapB %d sprint actions judged, %d repeated / %d flags"
                     + " (NoStop)", wtap.judgedActions(), wtap.noStopFailures(), wtap.noStopViolations()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapD/E %d resets after hits on players, best %d locked of"
