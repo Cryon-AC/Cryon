@@ -450,9 +450,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         long marginNanos = base + spreadAllowance();
         // The buffer decays per tick, as when every tick was judged: the ticks since the last judgment passed with
         // this one (at 4 fps one tick in five has a new answer). A failure still counts once per judgment.
-        for (long i = 1; i < covered && checks[2].buffer() > 0.0D; i++) {
-            decay(s, 2);
-        }
+        checks[2].pass(s, covered - 1);
         if (skewLead > marginNanos) {
             // Count the extra tick as caught on both anchors, so every extra tick fails once.
             skewCarried -= TICK_COST_A;
