@@ -582,6 +582,12 @@ final class RedTeam {
     static final int SEED_COUNT = SEEDS.length;
     /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
+    /**
+     * {@link com.rajozost.anticheat.core.sim.BridgeSimulation}: the client's physics, pick, clicks, placements and sends
+     * are 1.8.9's; the building checks, the click order and PredictionA with the checks on its prediction.
+     */
+    static final String[] BUILD_SCOPE = {"Scaffold", "Tower", "FastPlace", "PacketOrder", "Prediction", "Sprint",
+            "GroundSpoof", "Timer", "NoSlow", "Jump"};
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
     /** Velocity attacks that hold packets: KnockbackDelay judges them too. */
     static final String[] VELOCITY_DELAY_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay"};
