@@ -79,6 +79,10 @@ velocity-jumpreset	19.805195	% af knockbacks nulstillet	chance 0.832, noise 0.04
 velocity-timer	7.814383	ms knockback strakt	speed 0.928, ticks 2, catchUp 1.285	0/5	7.895: KnockbackDelayD 196
 velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.073: PredictionA 353 VelocityD 17
 velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1243 VelocityB 164 VelocityD 952 VelocityF 349
+velocity-delay	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 926 VelocityD 805 VelocityH 646
+velocity-delay-vertical	0.000000	% af løftet fjernet	kept 1	5/5	0.391: PredictionA 900 VelocityB 1 VelocityC 1 VelocityJ 663
+velocity-delay-ground-open	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: VelocityB 1 VelocityH 276
+velocity-delay-vertical-open	0.000000	% af løftet fjernet	kept 1	5/5	0.391: VelocityB 1 VelocityC 1 VelocityJ 663
 phase-after-stop	0.656250	blokke frem	burst 0.656	0/5	0.662: PredictionA 1
 burst-after-stop	0.004688	blokke frem	burst 0.005	0/5	0.009: PredictionA 1
 speed-omit	2.109375	% hurtigere	speed 1.021	0/5	2.227: VelocityB 75 VelocityF 57
