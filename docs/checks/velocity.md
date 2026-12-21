@@ -450,7 +450,7 @@ H 285 / J 3; one-tick vertical cut J 637; two ticks J 746; three ticks J 733; th
 (plus VelocityI). Before VelocityJ both shapes passed in the same sweep. Red team: `velocity-delay`, `velocity-delay-vertical` (with PredictionA) and
 `velocity-delay-ground-open`, `velocity-delay-vertical-open` (without): 0 % removed at the first step (0.4 %).
 
-Traces: 0 flags on the corpus and the 281 simulator traces. The first version flagged once on a legit archive trace
+Traces: 0 flags on the corpus and the 282 simulator traces. The first version flagged once on a legit archive trace
 (`velocity-test1_Charli`: a knockback stepped the player onto a stair, 0.5 up with `motionY` zeroed, then the next
 stair); since then a move up from the ground is followed only from a launch or over a proven floor
 (`VelocityStepUpTest`, which fails 6 times on the old rule, and checks that a launch shaved inside VelocityA's slack, a
