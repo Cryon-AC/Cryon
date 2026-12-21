@@ -92,6 +92,9 @@ class LiveLagTest {
 
     private static final int GROUND = 4;
 
+    /** The legit bots' violation lines the report shows (they are few: a handful a run). */
+    private static final int LEGIT_LINES_SHOWN = 60;
+
     /** How a cheat is judged against its course. */
     enum Measure { NONE, AHEAD, WALL, PUSHED }
 
@@ -474,8 +477,28 @@ class LiveLagTest {
             report.append("\nÉn sen setback efter stop (ingen løkke: en løkke gentager sig; fx TimerA's buffer, der"
                     + " holder en timer-snyder bekræftet ca. et minut): ")
                     .append(late.isEmpty() ? "ingen" : String.join("; ", late)).append(".\n");
-            report.append("\nFlag på legit-bots fra checks, der ikke sætter tilbage, fejler ikke denne test (de er"
-                    + " listet i tabellen); `LiveServerTest` dømmer dem uden lag.\n");
+            // A legit bot's lines can only be from checks that do not set back (any other fails above). Shown whole,
+            // so the run itself says whether one confirmed: the artifact is not always at hand.
+            List<Violations.Entry> legitLines = new ArrayList<>();
+            for (Lagged role : roles) {
+                if (role.legit) {
+                    legitLines.addAll(v.of(role.name));
+                }
+            }
+            int legitConfirmed = 0;
+            for (Violations.Entry e : legitLines) {
+                legitConfirmed += e.confirmed ? 1 : 0;
+            }
+            report.append("\nFejl på legit-bots fra checks, der ikke sætter tilbage, fejler ikke denne test (de er"
+                    + " listet i tabellen); `LiveServerTest` dømmer dem uden lag: ").append(legitLines.size())
+                    .append(" linjer, heraf ").append(legitConfirmed).append(" bekræftede.\n");
+            if (!legitLines.isEmpty()) {
+                report.append("\n<details><summary>violations.log-linjer for legit-bots</summary>\n\n```\n");
+                for (int i = 0; i < Math.min(LEGIT_LINES_SHOWN, legitLines.size()); i++) {
+                    report.append(legitLines.get(i).line).append('\n');
+                }
+                report.append(legitLines.size() > LEGIT_LINES_SHOWN ? "...\n" : "").append("```\n</details>\n");
+            }
             report.append("\n<details><summary>Requested setbacks per bot (/ac info)</summary>\n\n");
             for (Lagged role : roles) {
                 report.append("- ").append(role.name).append(": ").append(role.setbackOutcomes).append('\n');

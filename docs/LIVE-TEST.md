@@ -25,9 +25,10 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
-`live-lag-report.md` (table, problems, known gaps, where the requested setbacks went, console notes, `/ac perf`; its
-violations.log only in the artifact), `server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per
-bot), the same under `lag/` for the lag scenario. CI uploads them as artifact `live-test-build<run>` and puts the
+`live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
+the requested setbacks went, console notes, `/ac perf`; the rest of its violations.log only in the artifact),
+`server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per bot), the same under `lag/` for the
+lag scenario. CI uploads them as artifact `live-test-build<run>` and puts the
 reports in the build summary (the lag report in a step of its own: a step's summary holds at most 1 MiB).
 
 ## Bots (`Bot`)
