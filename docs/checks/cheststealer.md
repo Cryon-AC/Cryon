@@ -31,18 +31,42 @@ whose bound is over 50 ms, no transaction answered in the last 30 s.
 
 ## ChestStealerB: shift-click burst
 
-**Rule.** 4 or more shift clicks (`mode 1`) on different slots in one client tick. A hand moves the mouse between the
-slots; butterfly clicking gives at most two presses in a tick (legit trace: max 2 different slots). The only vanilla
-burst is shift + double click (`GuiContainer.mouseReleased`: all slots with the same item in the same inventory, in one
-frame, when the second press is released). Two shift clicks on the same slot within 6 ticks therefore excuse the next
-burst (once), but only when every click in that burst that carries a stack carries the same item (the release moves
-only slots that can merge with the stack the first press took, `Container.canAddItemToSlot`; an empty result, a full
-inventory, is ignored). Until 2026-12-20 any burst was excused: a second shift-click on a slot the first one emptied
-costs nothing, so a stealer could arm the excuse before every burst
-(`ChestStealerChecksTest.doubleClickExcuseNeedsOneItem`, `doubleClickBurstOfOneItemIsExcused`). Clicks without the
-item record (old traces) keep the excuse. Remainder: the item is the client's claim; a client that lies about it gets
-every such click refused by the server (`S32` not accepted) but the click still moves the stack. `margin` adds slots
-to the 4.
+**Rule.** 4 or more shift clicks (`mode 1`) on different slots in one client tick, besides one double-click release.
+A hand moves the mouse between the slots; butterfly clicking gives at most two presses in a tick (legit trace: max 2
+different slots).
+
+**The vanilla release** (`GuiContainer.mouseClicked`/`mouseReleased`, `Container.slotClick`, 1.8.9). On the release
+of a double click (second press on the slot of the first, within 250 ms, left button) with shift held, the client
+shift-clicks every slot of the hovered inventory whose stack is the item of the latest shift-click
+(`shiftClickedSlot`), in slot order, in one frame. Two ways to get there:
+
+- A stack on the cursor (the usual way: pick up one stack, shift + double-click another): the presses send nothing,
+  the first release shift-clicks the slot once, the second release sends the burst. No click repeats a slot.
+- An empty cursor: both presses shift-click the slot. The second press takes `shiftClickedSlot` from the slot again,
+  so the burst only comes when the first one left a stack there (the destination was full or nearly).
+
+Every click of the burst carries the stack it moved, or no stack where nothing could move (`transferStackInSlot`
+returns the moved copy or null, `PlayerControllerMP.windowClick` sends it).
+
+**Excuse (2026-12-21).** At the end of each tick the item on the most different slots, with every slot whose click
+moved nothing, is the release, when it spans two slots or more; only the tick's other slots count against the 4. The
+order of the clicks in the tick does not matter (a frame hitch delivers several presses at once). Until 2026-12-21
+only two shift-clicks on one slot within 6 ticks armed the excuse, so the cursor way failed B on every release of 4+
+stacks and the second chest was confirmed (`ChestStealerChecksTest.cursorShiftDoubleClickReleasePasses` fails on the
+old code with B confirmed and C failed; `cursorReleaseInOneFrameWithItsShiftClickPasses`,
+`releaseIntoAFullInventoryPasses`, `doubleClickBurstThenAnotherItemInTheSameTickPasses`,
+`releaseIsTheMostCommonItemWhateverTheOrder`). Still failing: a burst of different items with no item on two slots
+(`doubleClickExcuseNeedsOneItem`, `fourDifferentItemsInATickFail`) and a release with 4+ other items in its tick
+(`excusedTickStillCountsOtherItems`).
+
+**The stack is the server's to check.** `NetHandlerPlayServer.processClickWindow` runs the click and compares its
+result with the stack the client sent; a different one is refused (`S32` not accepted) and the window takes no more
+clicks until the client answers it (`Container.getCanCraft`). A client that sends the release item or no stack for
+clicks that move something else gets one such click per round trip; answering before the refusal is BadPacketsQ.
+Item ids only: stacks of one id with another damage value (potions) count as one item.
+
+**Old traces** (no item record, before 2026-11-23) keep the old excuse: two shift-clicks on one slot within 6 ticks
+excuse the next burst whole. `margin` adds slots to the 4.
 
 **Buffer.** A failure weighs 2, threshold 3.5: the second burst is confirmed.
 
@@ -52,20 +76,28 @@ to the 4.
 the own inventory). Counted: pick up, shift-click, number key and drop key on a slot (`mode` 0, 1, 2, 4), only when
 the slot differs from the previous click's. Free: repeats on one slot (butterfly presses move nothing new), drags
 (`mode` 5, one packet per painted slot), double-click collects (`mode` 6), middle clicks, clicks outside the window;
-a shift double-click burst that ChestStealerB excuses counts as 2. Not in creative. `margin` adds clicks to the 15.
+the clicks of a release that ChestStealerB excuses count as 2. Not in creative. `margin` adds clicks to the 15.
 
-**Why 15.** No legit trace of fast looting exists yet. The limit is NoCheatPlus' `inventory.fastclick.limit.normal`
-(15 clicks per second, GPL-3.0, credited in `CREDITS.md`), a default NCP has shipped on large servers for years and
-which counts every click, repeats included; ours counts fewer, so a click stream NCP lets through passes here too.
-A stealer with a human start delay and one click per tick moves 20 slots a second; A (first click) and B (4+ per
-tick) miss it.
+**Log only (2026-12-21).** No alert, no mitigation, no ban (`CheckService.LOG_ONLY`); failures go to
+`violations.log`, `/ac lookup` and telemetry. No legit trace of fast looting exists yet, and a hand can pass 15: a
+clicker at 16+ cps (butterfly and drag clicking, which the owner counts as legit) who sweeps the mouse over a full
+chest puts every press on a new slot (`ChestStealerChecksTest.fastSweepingClickerFailsCSoCIsLogOnly`). Each session
+that never failed C offers its highest count to `/ac margins` and telemetry (`steal.1s`), so real servers show how
+close legit players come.
+
+**Why 15.** The number is NoCheatPlus' `inventory.fastclick.limit.normal` (15 clicks per second, GPL-3.0, credited in
+`CREDITS.md`). NCP counts every click, repeats included, but adds only the excess to a violation level that decays and
+acts at 150, so a legit burst never reaches it; C fails at the first second over 15. C is therefore stricter than NCP,
+not more lenient, which is why it is provisional. A stealer with a human start delay and one click per tick moves 20
+slots a second; A (first click) and B (4+ per tick) miss it.
 
 **Buffer.** One failure per window, weight 2, threshold 3.5: the second fast window is confirmed. A window closed
 after 8+ counted clicks without failing removes `decay` (0.5). Counted in client ticks, so lag that bunches packets
 does not raise the count.
 
 **Tests.** `ChestStealerChecksTest.delayedStealerAtOneSlotPerTickFailsC` (26 slots at one per tick: C fails both
-windows, A and B pass), `fastHandLootingPassesC` (13 new slots a second with butterfly repeats), `dragsAndDoubleClickBurstsAreNotCountedByC`.
+windows, A and B pass), `fastHandLootingPassesC` (13 new slots a second with butterfly repeats),
+`dragsAndDoubleClickBurstsAreNotCountedByC`, `fastSweepingClickerFailsCSoCIsLogOnly`.
 Corpus (238) and simulator: no change. The live test's chest bot clicks 150-450 ms apart.
 
 **Tighten or loosen with traces:** a legit trace of the fastest looting (SkyWars, soup refill) decides whether 15
@@ -73,11 +105,14 @@ can go down; a legit flag decides whether it must go up.
 
 ## False positives and traces
 
-None known. None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is only unit tested
+**Fixed 2026-12-21:** ChestStealerB (and C) on the vanilla shift double-click with a stack on the cursor (see B).
+**Known risk:** ChestStealerC on 16+ cps sweeps over a full chest (log only). ChestStealerB on a client frame hitch:
+the presses of a frozen frame all arrive in one tick, so 4+ presses on different slots during a freeze of 200 ms or
+more fail (unchanged, no trace yet). None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is only unit tested
 (`ChestStealerChecksTest`: reactions 3-6 ticks, double-click burst, butterfly). ChestStealerB: 0 failures on 135 clicks
 in the own inventory in traces. Alerts only (ban-vl 0).
 
 **Missing:** a legit trace of fast chest emptying (shift-click as fast as possible, also shift double click) and
 ChestStealer traces (Vape/Drip/Slinky, delay 0 and e.g. 50-100 ms).
 
-**Known gaps.** A ChestStealer with a 150 ms+ start delay and one click per tick or slower is not caught.
+**Known gaps.** A ChestStealer with a human start delay is alerted only by B; C logs (see C).

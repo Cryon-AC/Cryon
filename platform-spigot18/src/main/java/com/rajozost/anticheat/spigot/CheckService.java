@@ -345,15 +345,19 @@ public final class CheckService implements ViolationSink {
             {CheckType.HITSELECT_A, "margin", 18.0D},
             // 2026-12-20: AutoFishB (the silent bait) on by default (the owner).
             {CheckType.AUTOFISH_B, "enabled", false},
+            // ChestStealerC 2026-12-21: log only until legit traces of the fastest looting (16+ cps sweeps).
+            {CheckType.CHESTSTEALER_C, "alerts", true},
     };
 
     /**
      * Log only (violations.log and /ac lookup): no alert, no mitigation, no ban. A legit hitflick (snapping onto the
      * target and clicking in one tick) sends the same yaw pattern as Knockback Displace. Step (no setback, no ban,
-     * alerts from config.yml): new and not live-tested, and pistons can lift a player.
+     * alerts from config.yml): new and not live-tested, and pistons can lift a player. ChestStealerC: no legit trace
+     * of the fastest looting yet, and a fast clicker sweeping over a full chest can put every press on a new slot.
      */
     private static final Set<CheckType> LOG_ONLY = EnumSet.of(CheckType.KNOCKBACK_DISPLACE_A,
-            CheckType.KNOCKBACK_DISPLACE_B, CheckType.BLINK_A, CheckType.STEP_A, CheckType.STEP_B);
+            CheckType.KNOCKBACK_DISPLACE_B, CheckType.BLINK_A, CheckType.STEP_A, CheckType.STEP_B,
+            CheckType.CHESTSTEALER_C);
 
     /**
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
