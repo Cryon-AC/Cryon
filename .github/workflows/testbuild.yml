@@ -1,7 +1,8 @@
 name: Test build
 run-name: Test build ${{ github.event.workflow_run.run_number || 'by hand' }}
 
-# Every build of main whose jobs all passed goes to the Discord test-builds channel with the jars attached.
+# Every build of main whose jobs all passed goes to the Discord test-builds channel with the jars attached. The Tester
+# role (secret DISCORD_TESTER_ROLE_ID) is pinged once a day at most; by hand, ping=always marks a beta worth testing.
 # Webhook: repository secret DISCORD_TESTBUILD_WEBHOOK (never in the repo). By hand: Actions → Test build → Run
 # workflow with the run id of a green "build" run on main.
 on:
@@ -14,6 +15,11 @@ on:
       run_id:
         description: "Run id of a green build run on main (the number in its URL)"
         required: true
+      ping:
+        description: "Ping the Tester role: auto (first post of the day), always (a beta worth testing), never"
+        type: choice
+        default: auto
+        options: [auto, always, never]
       dry_run:
         description: "Print the post instead of sending it"
         type: boolean
@@ -65,8 +71,12 @@ jobs:
           run-id: ${{ steps.run.outputs.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Post to Discord
+        id: post
         env:
           DISCORD_TESTBUILD_WEBHOOK: ${{ secrets.DISCORD_TESTBUILD_WEBHOOK }}
+          DISCORD_TESTER_ROLE_ID: ${{ secrets.DISCORD_TESTER_ROLE_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PING: ${{ inputs.ping || 'auto' }}
           BUILD_DIR: build-artifact
           BUILD_NUMBER: ${{ steps.run.outputs.number }}
           BUILD_SHA: ${{ steps.run.outputs.sha }}
@@ -74,3 +84,11 @@ jobs:
           RUN_URL: ${{ steps.run.outputs.url }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
         run: python3 .github/scripts/testbuild.py
+      # The day's marker: later builds that day post without pinging the testers.
+      - name: Mark today's tester ping
+        if: steps.post.outputs.pinged_day != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: testbuild-pinged-${{ steps.post.outputs.pinged_day }}
+          path: testbuild-pinged.txt
+          retention-days: 2
