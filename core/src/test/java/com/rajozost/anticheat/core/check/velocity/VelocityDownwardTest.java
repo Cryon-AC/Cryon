@@ -134,6 +134,57 @@ class VelocityDownwardTest {
         assertEquals(0, checks.failures(CheckType.VELOCITY_A), raised.toString());
     }
 
+    /**
+     * The velocity may come in either of two ticks: the first in the air with the old motion (0.36 down, close to the
+     * velocity's 0.4 and over a clear column), the second (where the client applied it) landing 0.05 lower. The air
+     * tick alone must not judge it, since the landing tick is the one that tells.
+     */
+    @Test
+    void aFallTakenWhileLandingIsNotJudgedFromTheTickBefore() {
+        start(FLOOR + 0.41D);
+        for (int i = 0; i < 4; i++) {
+            short before = tx--;
+            short after = tx--;
+            ctx.serverTransaction(0, 0, before, false);
+            ctx.serverEntityVelocity(0, 7, 0, -3200, 0);
+            ctx.serverTransaction(0, 0, after, false);
+            ctx.clientTransaction(0, 0, before, true);
+            y -= 0.36D;
+            ctx.clientFlying(0, true, 0.5D, y, 0.5D, true, 0.0F, 0.0F, false);
+            checks.drain(view);
+            ctx.clientTransaction(0, 0, after, true);
+            y = FLOOR;
+            ctx.clientFlying(0, true, 0.5D, y, 0.5D, true, 0.0F, 0.0F, true);
+            checks.drain(view);
+            tick(0.0D);
+            // Back up for the next one, as a teleport would (no velocity in flight).
+            y = FLOOR + 0.41D;
+            tick(0.0D);
+            tick(0.0D);
+        }
+        assertEquals(0, checks.failures(CheckType.VELOCITY_A), raised.toString());
+    }
+
+    @Test
+    void aFallIgnoredInEitherOfTwoAirTicksFails() {
+        start(80.0D);
+        for (int i = 0; i < 4; i++) {
+            short before = tx--;
+            short after = tx--;
+            ctx.serverTransaction(0, 0, before, false);
+            ctx.serverEntityVelocity(0, 7, 0, -3200, 0);
+            ctx.serverTransaction(0, 0, after, false);
+            ctx.clientTransaction(0, 0, before, true);
+            ctx.clientFlying(0, true, 0.5D, y, 0.5D, true, 0.0F, 0.0F, false);
+            checks.drain(view);
+            ctx.clientTransaction(0, 0, after, true);
+            ctx.clientFlying(0, true, 0.5D, y, 0.5D, true, 0.0F, 0.0F, false);
+            checks.drain(view);
+            tick(0.0D);
+        }
+        assertEquals(4, checks.failures(CheckType.VELOCITY_A), raised.toString());
+    }
+
     @Test
     void aBoatUnderTheFallIsNotJudged() {
         start(80.0D);
