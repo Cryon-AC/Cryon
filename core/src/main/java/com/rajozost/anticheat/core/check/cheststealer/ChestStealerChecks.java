@@ -11,7 +11,7 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import java.util.function.Supplier;
 
 /**
- * ChestStealerA and ChestStealerB: container windows emptied faster than a hand can. See
+ * ChestStealerA, B and C: container windows emptied faster than a hand can. See
  * {@code docs/checks/cheststealer.md}.
  *
  * <ul>
@@ -32,26 +32,40 @@ import java.util.function.Supplier;
  *       longest the reaction can have been. At most {@value #PRE_ANSWER_FAST_MS} ms fails like a fast first click; a
  *       longer bound proves nothing and is not judged.</li>
  *   <li><b>ChestStealerB</b> (burst): {@value #BURST_SLOTS} or more shift-clicks ({@code mode 1}) on different slots in
- *       one client tick. A hand moves the mouse between slots; butterfly clicking gives at most two presses in a tick.
- *       The one vanilla burst is shift + double-click ({@code GuiContainer.mouseReleased}: every slot holding the same
- *       item in the same inventory, in one frame, when the second press of a double click on one slot is released).
- *       Two shift-clicks on one slot within {@value #DOUBLE_CLICK_TICKS} ticks therefore excuse the next burst, but
- *       only when every click in it that carries a stack carries the same item: the release moves only slots that
- *       can merge with the stack the first press took ({@code Container.canAddItemToSlot}). A second shift-click on a
- *       slot the first one emptied costs nothing, so without this a stealer could excuse any burst.</li>
+ *       one client tick, besides one double-click release. A hand moves the mouse between slots; butterfly clicking
+ *       gives at most two presses in a tick. The one vanilla burst is the release of a shift double click
+ *       ({@code GuiContainer.mouseReleased}): every slot of the hovered inventory whose stack is the item of the latest
+ *       shift-click ({@code shiftClickedSlot}), in slot order, in one frame. The usual way holds a stack on the cursor:
+ *       the two presses send nothing, the first release shift-clicks the slot once and the second release sends the
+ *       burst, so no click repeats a slot. With an empty cursor both presses shift-click the slot, and the second one
+ *       takes the item again from the slot, so a burst only follows when the first left a stack there. Each click of
+ *       the burst carries the stack it moved, or none where nothing could move ({@code Container.slotClick},
+ *       {@code transferStackInSlot}). At the end of each tick the item on the most different slots, together with
+ *       every slot whose click moved nothing, is therefore taken as the release when it spans two slots or more; the
+ *       tick's other slots are judged as in any tick, so four other items still fail. Decided at the end of the tick,
+ *       so the order of the clicks in it (a frame hitch delivers several presses at once) does not matter. The stack
+ *       a click carries is checked by the server: one that differs from what the click moved there makes the server
+ *       refuse it ({@code S32} not accepted) and drop the window's next clicks until the client answers
+ *       ({@code Container.getCanCraft}); an answer before the refusal is BadPacketsQ. Item ids only: stacks of one id
+ *       with another damage value (potions) count as one item. Traces from before the item records keep the old
+ *       excuse: two shift-clicks on one slot within {@value #DOUBLE_CLICK_TICKS} ticks excuse the next burst.</li>
  *   <li><b>ChestStealerC</b> (rate, provisional, 2026-12-20): more than {@value #RATE_LIMIT} clicks on a new slot
  *       within {@value #RATE_TICKS} client ticks (one second), in any window. Counted are clicks a hand aims with the
  *       mouse: pick up, shift-click, number key and drop key on a slot (modes 0, 1, 2, 4); a click on the slot the
  *       previous one hit is free (butterfly repeats move nothing new), and so are drags (mode 5, one packet per slot
- *       painted) and double-click collects (mode 6). A shift double-click burst ChestStealerB excuses counts as two
- *       clicks. The limit is NoCheatPlus' {@code inventory.fastclick.limit.normal} (15 per second, GPL-3.0, see
- *       {@code CREDITS.md}), which counts every click; this one counts fewer. Counted in client ticks, so lag that
- *       bunches the packets changes nothing. One failure per window (weight 2), the second window is confirmed; a
- *       window closed after 8+ counted clicks without failing removes {@code decay}. Provisional: no legit trace of fast
- *       looting yet. Catches stealers, Refill and InvManager with a start delay and one click per tick (20 per
- *       second), which A and B miss.</li>
+ *       painted) and double-click collects (mode 6). The clicks of a shift double-click release (those ChestStealerB
+ *       excuses) count as two; the tick's other clicks count as usual. The number is NoCheatPlus'
+ *       {@code inventory.fastclick.limit.normal} (15 per second, GPL-3.0, see {@code CREDITS.md}). NCP counts every
+ *       click but only acts once the excess has added up over many seconds, so this check is stricter than NCP: one
+ *       second over the limit fails. Counted in client ticks, so lag that bunches the packets changes nothing. One
+ *       failure per window (weight 2), the second window is confirmed; a window closed after 8+ counted clicks without
+ *       failing removes {@code decay}. Provisional and without alerts: no legit trace of fast looting yet, and a
+ *       butterfly or drag clicker who sweeps the mouse over a full chest may put each press on a new slot, over 15 a
+ *       second. Catches stealers, Refill and InvManager with a start delay and one click per tick (20 per second),
+ *       which A and B miss.</li>
  * </ul>
- * O(1) per packet, no allocation unless it reports.
+ * At most {@value #TICK_CLICKS} steps per click, and {@value #TICK_CLICKS}^2/2 at the end of a tick with a burst; no
+ * allocation unless it reports.
  */
 public final class ChestStealerChecks implements PlayerContext.WindowListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener, PlayerContext.PlaceListener {
@@ -69,12 +83,22 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private static final long MS = 1_000_000L;
     private static final int MODE_SHIFT = 1;
     /** ChestStealerC: most aimed clicks on a new slot in {@link #RATE_TICKS} client ticks (NoCheatPlus' normal limit). */
-    static final int RATE_LIMIT = 15;
+    public static final int RATE_LIMIT = 15;
     static final int RATE_TICKS = 20;
     /** ChestStealerC: a window with this many counted clicks and no failure removes decay. */
     static final int RATE_PASS_CLICKS = 8;
+    /**
+     * Distinct shift-clicked slots of one tick whose stack is kept. A release covers one inventory (54 slots of a
+     * double chest at most), plus the few presses of the tick; a tick with more is judged without excuse. Bounds the
+     * scan per click and {@link #releaseItem} ({@value}^2/2 steps).
+     */
+    static final int TICK_CLICKS = 64;
+    /** {@link #rateItems}: a counted click that is not a shift-click (pick up, number key, drop). */
+    private static final int OTHER_CLICK = Integer.MIN_VALUE + 1;
     private static final int OUTSIDE = -999;
     private static final int NO_STACK = -1;
+    /** {@link #releaseItem}: no release in the tick. */
+    private static final int NO_ITEM_RELEASE = Integer.MIN_VALUE + 2;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -96,15 +120,18 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
 
     // ChestStealerB
     private long tick;
-    private final int[] slots = new int[BURST_SLOTS + 8];
+    /** This tick's distinct shift-clicked slots and the first stack each carried ({@link #NO_STACK} for none). */
+    private final int[] slots = new int[TICK_CLICKS];
+    private final int[] slotItems = new int[TICK_CLICKS];
     private int slotCount;
+    /** More distinct slots this tick than {@link #slots} holds: no excuse. */
+    private boolean slotsOverflowed;
+    /** A shift-click this tick came without its item record (a trace from before 2026-11-23). */
+    private boolean unknownItems;
+    // Old traces only: two shift-clicks on one slot within DOUBLE_CLICK_TICKS excuse the next burst.
     private int lastShiftSlot = OUTSIDE;
     private long lastShiftTick = Long.MIN_VALUE;
-    /** A double click on one slot was seen; its release may send one burst. */
     private boolean doubleClickArmed;
-    /** The item of this tick's shift-clicks that carry a stack ({@link #NO_STACK} for none yet), and whether two differ. */
-    private int burstItem = NO_STACK;
-    private boolean burstMixed;
     private long burstTicksJudged;
 
     // ChestStealerC: counted clicks per client tick over the last RATE_TICKS ticks.
@@ -112,6 +139,10 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private int rateIndex;
     private int rateSum;
     private int rateThisTick;
+    /** The stack each of this tick's counted clicks carried, {@link #OTHER_CLICK} when it was not a shift-click. */
+    private final int[] rateItems = new int[TICK_CLICKS];
+    /** Most counted clicks in any {@value #RATE_TICKS} ticks this session, before a failure. */
+    private int maxRateSum;
     private int rateWindow = Integer.MIN_VALUE;
     private int rateLastSlot = OUTSIDE;
     private int rateWindowClicks;
@@ -192,35 +223,74 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
             openSeq = -1;
             ticksSinceOpen = -1;
         }
-        countRate(player, windowId, slot, mode);
-        if (mode != MODE_SHIFT || slot == OUTSIDE || slot < 0) {
+        boolean shift = mode == MODE_SHIFT && slot != OUTSIDE && slot >= 0;
+        int item = player.clickedItem();
+        countRate(player, windowId, slot, mode, shift ? item : OTHER_CLICK);
+        if (!shift) {
             return;
         }
-        int item = player.clickedItem();
-        if (item != PlayerContext.NO_ITEM && item != NO_STACK) {
-            if (burstItem == NO_STACK) {
-                burstItem = item;
-            } else if (item != burstItem) {
-                burstMixed = true;
+        if (item == PlayerContext.NO_ITEM) {
+            unknownItems = true;
+            if (button == 0 && slot == lastShiftSlot && tick - lastShiftTick <= DOUBLE_CLICK_TICKS) {
+                doubleClickArmed = true;
             }
-        }
-        if (button == 0 && slot == lastShiftSlot && tick - lastShiftTick <= DOUBLE_CLICK_TICKS) {
-            doubleClickArmed = true;
         }
         lastShiftSlot = slot;
         lastShiftTick = tick;
         for (int i = 0; i < slotCount; i++) {
             if (slots[i] == slot) {
+                if (!hasStack(slotItems[i]) && hasStack(item)) {
+                    slotItems[i] = item;
+                }
                 return;
             }
         }
         if (slotCount < slots.length) {
-            slots[slotCount++] = slot;
+            slots[slotCount] = slot;
+            slotItems[slotCount] = item;
+            slotCount++;
+        } else {
+            slotsOverflowed = true;
         }
     }
 
+    /** A click's stack is known and not empty (old traces carry none). */
+    private static boolean hasStack(int item) {
+        return item != PlayerContext.NO_ITEM && item != NO_STACK && item != OTHER_CLICK;
+    }
+
+    /**
+     * ChestStealerB: the item of the tick's release, the one on the most of its {@code count} distinct slots; the
+     * slots whose click moved nothing go with it. {@link #NO_STACK} when only those, {@link #NO_ITEM_RELEASE} when
+     * the release would span fewer than two slots (no burst to excuse). Only in a tick with two or more
+     * shift-clicked slots, at most {@value #TICK_CLICKS}.
+     */
+    private int releaseItem(int count) {
+        int best = 0;
+        int item = NO_STACK;
+        int empty = 0;
+        for (int i = 0; i < count; i++) {
+            int it = slotItems[i];
+            if (!hasStack(it)) {
+                empty++;
+                continue;
+            }
+            int n = 0;
+            for (int j = i; j < count; j++) {
+                if (slotItems[j] == it) {
+                    n++;
+                }
+            }
+            if (n > best) {
+                best = n;
+                item = it;
+            }
+        }
+        return best + empty >= 2 ? item : NO_ITEM_RELEASE;
+    }
+
     /** ChestStealerC: a click a hand aims at a slot it did not hit last. */
-    private void countRate(PlayerContext player, int windowId, int slot, int mode) {
+    private void countRate(PlayerContext player, int windowId, int slot, int mode, int item) {
         if (windowId != rateWindow) {
             endRateWindow();
             rateWindow = windowId;
@@ -229,6 +299,9 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
             return;
         }
         if (slot != rateLastSlot) {
+            if (rateThisTick < rateItems.length) {
+                rateItems[rateThisTick] = item;
+            }
             rateThisTick++;
         }
         rateLastSlot = slot;
@@ -249,8 +322,9 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         rateFailed = false;
     }
 
-    private void judgeRate(PlayerContext player, boolean burstExcused) {
-        int counted = burstExcused ? Math.min(2, rateThisTick) : rateThisTick;
+    /** {@code releaseClicks}: of this tick's counted clicks, those of an excused release (they count as two). */
+    private void judgeRate(PlayerContext player, int releaseClicks) {
+        int counted = rateThisTick - releaseClicks + Math.min(2, releaseClicks);
         rateThisTick = 0;
         rateSum += counted - rateRing[rateIndex];
         rateRing[rateIndex] = counted;
@@ -258,6 +332,9 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         rateWindowClicks += counted;
         if (counted == 0 || rateFailed) {
             return;
+        }
+        if (rateSum > maxRateSum) {
+            maxRateSum = rateSum;
         }
         CheckSettings s = config.get().get(CheckType.CHESTSTEALER_C);
         int limit = RATE_LIMIT + (int) s.margin;
@@ -310,35 +387,64 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         int count = slotCount;
+        int releaseClicks = 0;
+        int released = 0;
+        if (count >= 2 && !slotsOverflowed) {
+            int release = NO_ITEM_RELEASE;
+            if (unknownItems) {
+                if (doubleClickArmed) {
+                    // Old trace: the clicks cannot be told apart, the armed burst is excused whole.
+                    doubleClickArmed = false;
+                    release = PlayerContext.NO_ITEM;
+                }
+            } else {
+                release = releaseItem(count);
+            }
+            if (release != NO_ITEM_RELEASE) {
+                int others = 0;
+                for (int i = 0; i < count; i++) {
+                    if (hasStack(slotItems[i]) && slotItems[i] != release) {
+                        others++;
+                    }
+                }
+                released = count - others;
+                count = others;
+                int kept = Math.min(rateThisTick, rateItems.length);
+                for (int i = 0; i < kept; i++) {
+                    int it = rateItems[i];
+                    if (it != OTHER_CLICK && (!hasStack(it) || it == release)) {
+                        releaseClicks++;
+                    }
+                }
+            }
+        }
         slotCount = 0;
-        boolean mixed = burstMixed;
-        burstItem = NO_STACK;
-        burstMixed = false;
+        slotsOverflowed = false;
+        unknownItems = false;
         if (ticksSinceOpen >= 0 && ++ticksSinceOpen > 200) {
             ticksSinceOpen = -1;
-        }
-        boolean excused = false;
-        if (doubleClickArmed && count >= 2) {
-            doubleClickArmed = false;
-            excused = !mixed;
         }
         tick++;
         if (player.cameraAwayThisTick()) {
             rateThisTick = 0;
+            releaseClicks = 0;
         }
-        judgeRate(player, excused);
+        judgeRate(player, releaseClicks);
         if (count == 0 || player.cameraAwayThisTick()) {
             return;
         }
         CheckSettings s = config.get().get(CheckType.CHESTSTEALER_B);
-        if (!s.enabled || count < 2 || excused) {
+        if (!s.enabled || count < 2) {
             return;
         }
         burstTicksJudged++;
         int limit = BURST_SLOTS + (int) s.margin;
         if (count >= limit) {
-            burst.fail(player, s, sink, count - limit + 1, String.format(
-                    "shift-clicked %d%s different slots in one tick", count, count == slots.length ? "+" : ""));
+            burst.fail(player, s, sink, count - limit + 1, released == 0
+                    ? String.format("shift-clicked %d%s different slots in one tick", count,
+                            count == slots.length ? "+" : "")
+                    : String.format("shift-clicked %d different slots in one tick besides a release of %d", count,
+                            released));
         } else {
             burst.pass(s);
         }
@@ -362,6 +468,14 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
 
     public long burstTicksJudged() {
         return burstTicksJudged;
+    }
+
+    /**
+     * ChestStealerC: most counted clicks in any {@value #RATE_TICKS} ticks, up to the first failure of each window.
+     * For {@code /ac margins}, from sessions that never failed C: the legit maximum, against {@value #RATE_LIMIT}.
+     */
+    public int maxRateSum() {
+        return maxRateSum;
     }
 
     /** ChestStealerC: windows with a failure or with enough counted clicks to pass. */

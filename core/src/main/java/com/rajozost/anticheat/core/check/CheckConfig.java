@@ -327,6 +327,21 @@ public final class CheckConfig {
      * is confirmed; decay per judged legit stop). margin 0: the forward key is proven at the strict tolerance.
      */
     public static final CheckSettings WTAP_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /**
+     * WTapD: margin = locked resets (stop in the hit tick, start no double tap or echo explains) among the last 20 from
+     * which each further one fails (weight 1, threshold 2.5, decay 1 per other reset). Legit worst 7 of 20 on every
+     * bundled trace. 18 (not lower): with overlapping windows over a long session, a hand locking 27 % of its resets
+     * (the highest legit rate, 8 of 30) with lag-1 correlation 0.15 reaches it in 3E-4 of 1,000-reset sessions (about
+     * 20 minutes of fighting); 13 would be reached in 42 %. {@code docs/checks/wtap.md}.
+     */
+    public static final CheckSettings WTAP_D_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 18.0D);
+    /**
+     * WTapE: margin = judged resets in a row at one delay (1+ ticks) from which each further one fails (weight 1,
+     * threshold 2.5, decay 1 per other reset). Longest run on any bundled trace 5; a hand at one delay in 62 % of its
+     * resets (the upper bound for the most regular legit hand, 19 of 41) with lag-1 correlation 0.15 runs 40 in 5E-5
+     * of 1,000-reset sessions. A 20-reset window cannot do it: a hand at 46 % reaches 18 of 20 in 2-12 % of sessions.
+     */
+    public static final CheckSettings WTAP_E_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 40.0D);
 
     /**
      * HitSelectA: margin is the on-time samples (of 20, none early) from which a sample fails; legit maximum 16, so 17
@@ -375,8 +390,12 @@ public final class CheckConfig {
     public static final CheckSettings CHESTSTEALER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /** ChestStealerB: margin adds slots to the 4 that fail; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings CHESTSTEALER_B_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
-    /** ChestStealerC: margin adds clicks to the 15 per second; one failure per window weighs 2, the second is confirmed. */
-    public static final CheckSettings CHESTSTEALER_C_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
+    /**
+     * ChestStealerC: margin adds clicks to the 15 per second; one failure per window weighs 2, the second is confirmed.
+     * Log only (2026-12-21) until legit traces of the fastest looting exist: a 16+ cps clicker who sweeps the mouse
+     * over a full chest can put every press on a new slot.
+     */
+    public static final CheckSettings CHESTSTEALER_C_SETTINGS = new CheckSettings(true, false, 3.5D, 0.5D, 0.0D);
     /** AutoPotA: a use and a slot change/drop in one tick is impossible for vanilla; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings AUTOPOT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
@@ -640,6 +659,10 @@ public final class CheckConfig {
                 return WTAP_B_SETTINGS;
             case WTAP_C:
                 return WTAP_C_SETTINGS;
+            case WTAP_D:
+                return WTAP_D_SETTINGS;
+            case WTAP_E:
+                return WTAP_E_SETTINGS;
             case HITSELECT_A:
                 return HITSELECT_A_SETTINGS;
             case HITSELECT_B:

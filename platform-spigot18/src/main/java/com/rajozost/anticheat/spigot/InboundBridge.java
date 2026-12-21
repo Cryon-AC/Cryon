@@ -262,6 +262,7 @@ final class InboundBridge implements PacketListener {
             }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+            session.noteTeleportAnswers();
             ClientChecks client = session.check(ClientChecks.class);
             if (client != null && client.takeForgeProbe()) {
                 ForgeProbe.send(event.getUser());
