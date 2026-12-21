@@ -459,8 +459,9 @@ final class WallService implements Listener {
                 back.setYaw(here.getYaw());
                 back.setPitch(here.getPitch());
                 player.setFallDistance(0.0F);
+                resyncBlocks(session, player, back.getX(), back.getY(), back.getZ(), now);
                 if (player.teleport(back, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
-                    setbackSent(session, player, back.getX(), back.getY(), back.getZ(), now);
+                    setbackSent(session, now);
                 }
                 session.setSafe(back.getWorld(), back.getX(), back.getY(), back.getZ());
                 return;
@@ -485,8 +486,9 @@ final class WallService implements Listener {
                 player.getLocation(here);
                 to.setYaw(here.getYaw());
                 to.setPitch(here.getPitch());
+                resyncBlocks(session, player, to.getX(), to.getY(), to.getZ(), now);
                 if (player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
-                    setbackSent(session, player, to.getX(), to.getY(), to.getZ(), now);
+                    setbackSent(session, now);
                 }
             }
             return;
@@ -500,10 +502,11 @@ final class WallService implements Listener {
     }
 
     /**
-     * The setback loop limit ({@link com.rajozost.anticheat.core.punish.SetbackGovernor}): false while the client has
-     * not answered {@code mitigation.setback-loop.max-unanswered} setbacks in the window, until it answers a teleport.
-     * Holding back is safe: the 1.8.8 server ignores every move that does not match its last teleport until the client
-     * answers it. Logged once per stall.
+     * The setback loop limit ({@link com.rajozost.anticheat.core.punish.SetbackGovernor}): false once
+     * {@code mitigation.setback-loop.max-unanswered} setbacks in the window are still unprocessed, until the client
+     * processes a teleport (answers it, or moves on with the transaction after it answered). Holding back is safe: the
+     * 1.8.8 server ignores every move that does not match its last teleport until the client answers it. Logged at most
+     * once a minute per player.
      */
     private boolean mayTeleport(Session session, Player player, long now) {
         SetbackRules rules = setbackRules.get();
@@ -512,34 +515,43 @@ final class WallService implements Listener {
                 || now - session.setbackStallLogged >= STALL_LOG_NANOS)) {
             session.setbackStallLogged = now;
             plugin.getLogger().info("Setbacks for " + player.getName() + " paused: " + rules.maxUnanswered
-                    + " sent without a teleport answer (lag or an ignored teleport); they resume at the next answer.");
+                    + " sent and not yet processed by the client (lag or an ignored teleport); they resume once it"
+                    + " processes a teleport.");
         }
         return d == SetbackGovernor.Decision.SEND;
     }
 
     private static final long STALL_LOG_NANOS = 60_000_000_000L;
 
-    /** After a setback teleport went out: counts it for the loop limit and the stats, and resyncs the blocks. */
-    private void setbackSent(Session session, Player player, double x, double y, double z, long now) {
+    /** After a setback teleport went out: counts it for the loop limit and the stats. */
+    private void setbackSent(Session session, long now) {
         session.setbackGovernor.sent(now);
         session.countSetback();
-        if (setbackRules.get().resyncBlocks) {
-            resyncBlocks(player, x, y, z);
-        }
     }
 
     /**
-     * Sends the world's own blocks in the 3x3x3 around the target's feet (the floor layer, the feet and the head-low
-     * layer), so a block the client had out of sync (a ghost block it stood on, a block it broke that the server kept)
-     * cannot cause the next failure and setback. 27 {@code S23} at most, only on a setback; chunks not loaded are
-     * skipped. Main thread.
+     * Sends the world's own blocks in the 3x3x3 around the target's feet again (the floor layer, the feet and the
+     * layer above), right before the setback's {@code S08}, so the client holds them when it handles the teleport: a
+     * block it had out of sync without the server knowing (a ghost block it stood on) cannot cause the next failure
+     * and setback. Each cell is announced to {@link BlockSync#resent} first: where the client already holds the
+     * world's state (settled), the write changes nothing and leaves the block settled, so PredictionA still knows it
+     * (a plain block change would leave it unknown for {@link BlockSync#WINDOW_NANOS} and the ticks after every
+     * setback unjudged). Skipped: chunks not loaded (never loaded for this), ghosts (a block another plugin showed
+     * this client, such as a combat-tag wall: never overwritten) and moving pistons (state 36: the client has no
+     * piston tile entity for it). 27 {@code S23} at most, only on a setback (and {@code mitigation.setback-resync-
+     * blocks}). Main thread; no allocation beyond the packets.
      */
-    @SuppressWarnings("deprecation") // Bukkit 1.8 names blocks by id and data, as the S23 sends them
-    private void resyncBlocks(Player player, double x, double y, double z) {
+    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
+    private void resyncBlocks(Session session, Player player, double x, double y, double z, long now) {
+        if (!setbackRules.get().resyncBlocks) {
+            return;
+        }
+        BlockSync sync = session.blockSync();
         World world = player.getWorld();
         int bx = Location.locToBlock(x);
         int by = Location.locToBlock(y);
         int bz = Location.locToBlock(z);
+        resync.setWorld(world);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 int cx = bx + dx;
@@ -549,20 +561,28 @@ final class WallService implements Listener {
                 }
                 for (int dy = -1; dy <= 1; dy++) {
                     int cy = by + dy;
-                    if (cy < 0 || cy > 255) {
+                    if (cy < 0 || cy > 255 || sync.ghost(cx, cy, cz)) {
                         continue;
                     }
                     Block block = world.getBlockAt(cx, cy, cz);
-                    resync.setWorld(world);
+                    int id = block.getTypeId();
+                    if (id == MOVING_PISTON) {
+                        continue;
+                    }
+                    int data = block.getData() & 0xF;
+                    sync.resent(cx, cy, cz, id << 4 | data, now);
                     resync.setX(cx);
                     resync.setY(cy);
                     resync.setZ(cz);
-                    player.sendBlockChange(resync, block.getType(), block.getData());
+                    player.sendBlockChange(resync, id, (byte) data);
                 }
             }
         }
         resync.setWorld(null);
     }
+
+    /** Block 36, a piston's moving block: only valid with the piston tile entity the server sent with it. */
+    private static final int MOVING_PISTON = 36;
 
     /** Main thread scratch for {@link #resyncBlocks}. */
     private final Location resync = new Location(null, 0, 0, 0);
@@ -579,6 +599,7 @@ final class WallService implements Listener {
         player.getLocation(here);
         Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
                 here.getYaw(), here.getPitch());
+        resyncBlocks(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
         if (!player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
             return;
         }
@@ -588,7 +609,7 @@ final class WallService implements Listener {
         if (mx != 0.0D || my != 0.0D || mz != 0.0D) {
             session.sendSelfVelocity(mx, my, mz);
         }
-        setbackSent(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
+        setbackSent(session, now);
     }
 
     // ---- teleports -------------------------------------------------------------------------------------------------
