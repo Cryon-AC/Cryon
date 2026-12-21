@@ -81,6 +81,8 @@ class LiveLagTest {
         int s08End;
         int setbacksSettled = -1;
         int setbacksEnd = -1;
+        /** {@code /ac info}'s account of the requested setbacks at the end (requested, why some were not sent). */
+        String setbackOutcomes = "?";
         /** Server-side end position and highest y since go (LiveHelper). */
         double[] server;
 
@@ -208,7 +210,8 @@ class LiveLagTest {
         return to;
     }
 
-    private static final Pattern SETBACKS = Pattern.compile("hits cancelled after a confirmed combat check .*setbacks (\\d+)");
+    private static final Pattern SETBACKS = Pattern.compile(
+            "hits cancelled after a confirmed combat check .*setbacks (\\d+)(?: \\((.*)\\))?");
     private static final Pattern LIVEPOS = Pattern.compile(
             "LIVEPOS (\\S+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)");
 
@@ -287,12 +290,14 @@ class LiveLagTest {
             Thread.sleep(2500);
             for (Lagged role : roles) {
                 role.s08Settled = role.bot.teleportsReceived;
-                role.setbacksSettled = setbacks(server, role.name);
+                role.setbacksSettled = setbacks(server, role.name, new String[1]);
             }
             Thread.sleep(5000);
             for (Lagged role : roles) {
                 role.s08End = role.bot.teleportsReceived;
-                role.setbacksEnd = setbacks(server, role.name);
+                String[] outcome = new String[1];
+                role.setbacksEnd = setbacks(server, role.name, outcome);
+                role.setbackOutcomes = outcome[0] == null ? "?" : outcome[0];
             }
             Map<String, double[]> positions = positions(server);
             for (Lagged role : roles) {
@@ -380,6 +385,19 @@ class LiveLagTest {
             }
             report.append("\nFlag på legit-bots fra checks, der ikke sætter tilbage, fejler ikke denne test (de er"
                     + " listet i tabellen); `LiveServerTest` dømmer dem uden lag.\n");
+            report.append("\n<details><summary>Requested setbacks per bot (/ac info)</summary>\n\n");
+            for (Lagged role : roles) {
+                report.append("- ").append(role.name).append(": ").append(role.setbackOutcomes).append('\n');
+            }
+            report.append("\n</details>\n");
+            report.append("\n<details><summary>Server console: warnings and setback notes</summary>\n\n```\n");
+            int shown = 0;
+            for (String line : server.output(0)) {
+                if (!line.contains("[AC] ") && CONSOLE.matcher(line).find() && shown++ < 200) {
+                    report.append(line.replaceAll("\u00a7.", "")).append('\n');
+                }
+            }
+            report.append("```\n</details>\n");
             report.append("\n<details><summary>/ac perf over the play time</summary>\n\n```\n");
             for (String line : perf) {
                 report.append(line).append('\n');
@@ -391,6 +409,12 @@ class LiveLagTest {
             }
             report.append("```\n</details>\n");
             Files.write(dir.resolve("live-lag-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+            // The bots behind the problems, for CI to show their traces.
+            Set<String> failed = new LinkedHashSet<>();
+            for (String p : problems) {
+                failed.add(p.substring(0, Math.max(0, p.indexOf(':'))));
+            }
+            Files.write(dir.resolve("lag-failed.txt"), String.join("\n", failed).getBytes(StandardCharsets.UTF_8));
             System.out.println(report);
         } finally {
             for (Lagged role : roles) {
@@ -455,18 +479,28 @@ class LiveLagTest {
         }
     }
 
-    /** The plugin's setback count for one player ({@code /ac info}), -1 if it did not answer. */
-    static int setbacks(TestServer server, String name) throws IOException, InterruptedException {
+    /**
+     * The plugin's setback count for one player ({@code /ac info}), -1 if it did not answer; {@code outcome[0]} gets
+     * its account of the requested setbacks.
+     */
+    static int setbacks(TestServer server, String name, String[] outcome) throws IOException, InterruptedException {
         int from = server.lines();
         server.command("ac info " + name);
         try {
             int at = server.waitFor(SETBACKS, 10, from);
             Matcher m = SETBACKS.matcher(server.output(at).get(0));
-            return m.find() ? Integer.parseInt(m.group(1)) : -1;
+            if (!m.find()) {
+                return -1;
+            }
+            outcome[0] = m.group(2);
+            return Integer.parseInt(m.group(1));
         } catch (IOException e) {
             return -1;
         }
     }
+
+    /** Console lines worth reading next to the report: warnings, errors and the plugin's own notes, not alerts. */
+    static final Pattern CONSOLE = Pattern.compile("WARN|ERROR|SEVERE|Setbacks for|moved (wrongly|too quickly)");
 
     /** Every player's server-side position and highest y since {@code livepos reset}: name to x, y, z, max y. */
     static Map<String, double[]> positions(TestServer server) throws IOException, InterruptedException {

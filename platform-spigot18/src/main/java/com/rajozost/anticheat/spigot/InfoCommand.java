@@ -127,7 +127,7 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.GRAY + " punishment: VL this session (confirmed/ban-vl) "
                 + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
                 + session.mitigatedAttacks() + ", by the CPS cap " + session.cpsCappedAttacks() + ", setbacks "
-                + session.setbacks());
+                + session.setbacks() + " (" + session.setbackOutcomes() + ")");
         BanRules rules = checks.banRules();
         BanTracker tracker = checks.banTracker(ctx.uuid());
         StringBuilder ban = new StringBuilder(" auto-ban " + (checks.autoBan() ? "on" : "off") + ", "

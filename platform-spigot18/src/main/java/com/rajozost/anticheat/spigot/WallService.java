@@ -454,7 +454,9 @@ final class WallService implements Listener {
             if (!player.isDead() && !player.isInsideVehicle()
                     && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
                 session.takeSetback(); // the usual setback would only reach where the blink ended
+                session.setbackRequests++;
                 if (!mayTeleport(session, player, now)) {
+                    session.setbackHeld++;
                     return;
                 }
                 player.getLocation(here);
@@ -462,35 +464,50 @@ final class WallService implements Listener {
                 back.setPitch(here.getPitch());
                 player.setFallDistance(0.0F);
                 resyncBlocks(session, player, back.getX(), back.getY(), back.getZ(), now);
-                if (player.teleport(back, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+                if (SetbackTeleport.send(player, back, here)) {
                     setbackSent(session, now);
+                    // Where the server put the player (another plugin may have redirected the teleport).
+                    session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
+                } else {
+                    session.setbackCancelled++;
                 }
-                session.setSafe(back.getWorld(), back.getX(), back.getY(), back.getZ());
                 return;
             }
         }
         if (session.takeSetback()) {
+            session.setbackRequests++;
+            if (player.isDead() || player.isInsideVehicle() || player.hasPermission(CheckService.BYPASS_PERMISSION)) {
+                session.setbackExempt++;
+                return;
+            }
             PredictionChecks prediction = session.check(PredictionChecks.class);
             if (prediction != null && prediction.holdsSetback()) {
                 // PredictionA's target: where the closest 1.8.9 input ends the first failed tick, with its motion.
                 // Taken once; until the client answers it, more failures (its held-back ticks) send nothing. Held
                 // back by the loop limit, the target stays held (until an answer or SETBACK_HOLD_TICKS).
-                if (!player.isDead() && !player.isInsideVehicle()
-                        && !player.hasPermission(CheckService.BYPASS_PERMISSION)
-                        && mayTeleport(session, player, now) && prediction.takeSetbackTarget(setbackTarget)) {
+                if (!mayTeleport(session, player, now)) {
+                    session.setbackHeld++;
+                } else if (!prediction.takeSetbackTarget(setbackTarget)) {
+                    session.setbackInFlight++;
+                } else {
                     predictionSetback(session, player, now);
                 }
                 return;
             }
             Location to = new Location(null, 0, 0, 0);
-            if (!player.isDead() && !player.isInsideVehicle() && session.safe(player.getWorld(), to)
-                    && !player.hasPermission(CheckService.BYPASS_PERMISSION) && mayTeleport(session, player, now)) {
+            if (!session.safe(player.getWorld(), to)) {
+                session.setbackNoSafe++;
+            } else if (!mayTeleport(session, player, now)) {
+                session.setbackHeld++;
+            } else {
                 player.getLocation(here);
                 to.setYaw(here.getYaw());
                 to.setPitch(here.getPitch());
                 resyncBlocks(session, player, to.getX(), to.getY(), to.getZ(), now);
-                if (player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+                if (SetbackTeleport.send(player, to, here)) {
                     setbackSent(session, now);
+                } else {
+                    session.setbackCancelled++;
                 }
             }
             return;
@@ -607,7 +624,9 @@ final class WallService implements Listener {
         Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
                 here.getYaw(), here.getPitch());
         resyncBlocks(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
-        if (!player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+        if (!SetbackTeleport.send(player, to, here)) {
+            // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
+            session.setbackCancelled++;
             return;
         }
         double mx = setbackTarget[3];

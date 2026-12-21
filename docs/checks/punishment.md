@@ -98,7 +98,16 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 - One reused `Location` per tick; a setback allocates one.
 - `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
   1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure
-  while its own `setback-vl` is 1; a higher value replaces first-fail for PredictionA.
+  while its own `setback-vl` is 1; a higher value replaces first-fail for PredictionA. Blink (A-F, with
+  `mitigation.blink-setback`) sends back to the stall's start on every failure while its `setback-vl` is 1, and from
+  the n-th confirmed violation with a higher value (`Punishments.setsBack`/`blinkSetsBack`, `SetbackRulesTest`).
+- Another plugin's `PlayerTeleportEvent` listener: a cancelled setback is not counted and records nothing (no safe
+  position, no loop-limit entry); PredictionA lets its target go after 2 s without an answer. A redirected one records
+  where the server put the player (the Blink setback's new safe position), not the target (`SetbackTeleport`,
+  `SetbackTeleportTest`). The block resync before it stays: it wrote the world's own state of settled or desynced
+  blocks (ghosts are skipped), which is right for the client whether or not the teleport followed.
+- `/ac info <player>` shows the setbacks sent and where the requested ones went (loop limit, no safe position yet,
+  PredictionA's target in flight, cancelled by a plugin, exempt: dead, riding or bypass).
 - Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
   processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
   most once a minute. Processed = answered, or passed: the client answered the transaction after it without the
