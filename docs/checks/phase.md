@@ -1,16 +1,21 @@
-# PhaseA, PhaseB
+# PhaseA, PhaseB, PhaseC, PhaseD
 
 Code: `core/.../check/phase/PhaseChecks` (positions queued on the network thread, judged on the main thread by
 `WallService` through `BukkitBlockView`, the same block view WallA uses). Native 1.8.x clients only. New check: alerts,
 `violations.log` and setback on (`mitigate: true`), no ban (`ban-vl: 0`) until live play has measured it.
 
 Idea borrowed (not code) from collision-based anticheats such as Grim: replay the client's own collision rule instead of
-guessing limits. The implementation is our own and only models 1.8.9 `Entity.moveEntity` against full cubes.
+guessing limits. The implementation is our own and models 1.8.9 `Entity.moveEntity`: PhaseA/B against full cubes
+(WallA's view), PhaseC/D against every collision shape (PredictionA's world and `BlockShapes`). Grim's `Phase` is the
+"into" rule (our PhaseA/PhaseC); it has no "through in one tick" rule and skips 1.8 chests and anvils, where PhaseC
+counts the part every shared-bounds variant holds.
 
 | Check | Fails | Targets |
 |---|---|---|
 | PhaseA | a sent position whose box overlaps a full cube (by more than 1E-7 + `margin`) that the box at the last sent position did not overlap at all | Phase/NoClip into walls and floors, NCP-style creeping in small steps, VClip/HClip that ends inside a block |
 | PhaseB | one tick's move where every 1.8.9 path (y, x, z, or a step up to 0.6) sweeps a full cube that neither end touches | VClip down through a floor, HClip through a wall, "skip" phases that jump over a block in one packet |
+| PhaseC | as PhaseA, for every collision box of a block the client certainly has (doors, trapdoors, gates, fences, walls, panes, iron bars, slabs, stairs, snow, chests, ...) | NoClip and micro-steps into thin and partial blocks, door and gate glitches |
+| PhaseD | as PhaseB, for every collision box | HClip through a door, pane, iron bars or a fence; Blink (positions withheld) through them |
 
 ## Model (1.8.9 client)
 
@@ -48,6 +53,31 @@ at the lift that clears the cell layer at the feet (the lifts in between only sw
 fails the path unless the box at either end overlaps it. All paths blocked: fail. Moves sweeping more than 4096 cells
 are not judged (no 1.8 move is that long).
 
+## PhaseC and PhaseD
+
+The same two rules over every 1.8.9 collision box, read from the world PredictionA predicts in
+(`BukkitPredictionWorld`, the same `BlockSync` rules: a block counts only in a state the client certainly has). A cell
+that is unknown, one of two states (a door the client may have toggled itself, a block it may have dug) or a shape
+`BlockShapes` cannot know exactly (a moving piston) is left out. Fences, walls and gates reach 0.5 above their cell,
+so the cells under the box are read too. A cell WallA's view counts as a full wall is PhaseA's (no second alert). Chests
+and anvils: a 1.8 client collides with the shape of the last one it ray-traced, so only the box every variant shares
+counts (chest 1/16 in from each side, 0.875 high; anvil 1/8 in on both axes). PhaseD's step is tried at the lowest lift
+and at the top of each box that blocks it at the feet, up to 0.6 (a lift between two of them sweeps the same boxes or
+more). 1.7 clients (ViaRewind) are judged by PhaseA/B only.
+
+## Step only on the ground (PhaseB, PhaseD)
+
+`moveEntity` steps only when the player was on the ground before the move or lands in it
+(`onGround || d1 != y && d1 < 0`). The on-ground of the last flying packet and of this one say exactly that; after a
+teleport answer (which always says false) it counts as on the ground. Before 2026-12-21 the step was tried in the air
+too: a jump next to a fence let a clip over its top pass.
+
+## One cheat, one alert
+
+A move Phase fails is Phase's alert: PredictionA fails the same sent position quietly (`SubCheck.failQuietly`, the
+buffer still moves) instead of raising a second alert. Phase's setback stands. WallService drains Phase before
+PredictionA, and PredictionA judges three ticks behind, so the position is always judged by Phase first.
+
 ## Setback
 
 A failure adds 2.5 to the buffer and the threshold is 2.5, so every failure is confirmed and (with `mitigation.setback`)
@@ -60,6 +90,10 @@ Until the own entity id is known (`S01`), while a teleport is unanswered, while 
 (no clip), and for 2 s after the player was in bed (the client puts itself on the bed; its box may reach into a low
 ceiling). Creative is judged (it collides like survival).
 
+A claimed position outside the world (|x| or |z| beyond 30,000,000, |y| beyond 1,000,000, or not finite; CrasherD's
+bounds) is neither judged nor taken as the reference: the next position inside the world is judged against the last
+one, so it cannot be used to skip a wall. From 2026-12-21 (#187): before, such a position could loop the main thread.
+
 ## Known false positives
 
 None known. Possible in theory:
@@ -67,6 +101,22 @@ None known. Possible in theory:
   blocks with NMS directly and sends nothing). `BlockSync` treats any block packet and every Bukkit block event as
   unsettled for 3 s.
 - Via clients are not judged (1.9+ differ in other places; they only get Reach/Hitbox).
+- PhaseC/D: a block a plugin changes with NMS without any packet or event (as above), and the 1.8 shapes `BlockShapes`
+  models (checked against vanilla by the physics oracle, `docs/PHYSICS-ORACLE.md`).
+
+## Measured (2026-12-21)
+
+- Real traces (`PhaseTraceTest`, CI): every corpus and archive trace with blocks, PhaseA-D: 0 failures. With the
+  181 traces of the project folder (`-Dphase.traces=<folder>`): 88 traces with blocks, 43,867 moves judged, 0 failures
+  (legit, cheats and pending alike; no trace in them phased). The test holds a cell written within `BlockSync`'s window
+  (chunk sent, block changed, own dig) as unknown, as the plugin does from the answered transactions.
+- Movement simulator (`MovementSimulationTest.everyPhaseIsCaught`): a legit walk past a row of panes, iron bars, fences,
+  walls, a gate and doors fails nothing; HClip through the thin blocks (0.2-1.5 blocks), HClip on the first position
+  after left-out ones (Blink), HClip through full and thin blocks, NoClip creep (0.001-0.2 per tick) and VClip up through
+  a ceiling (3-4 blocks): every seed that clipped fails Phase. A clip counts only where every 1.8.9 path is blocked
+  (x then z, and on the ground every step lift up to 0.6) by 0.05 or more: a corner shaved within the client's own 0.03
+  left-out slack is no phase.
+- Red team (`phase-*`, `docs/REDTEAM.md`): 0 on every Phase attack.
 
 ## Measured (2026-11-17)
 

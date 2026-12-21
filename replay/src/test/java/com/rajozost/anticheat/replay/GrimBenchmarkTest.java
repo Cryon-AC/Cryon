@@ -134,6 +134,8 @@ class GrimBenchmarkTest {
         final TreeSet<String> oursConfirmed = new TreeSet<>();
         final TreeMap<String, Integer> oursCounts = new TreeMap<>();
         long oursFirstConfirmed = -1;
+        /** First reported failure (confirmed or not) in a compared family: staff see every one in chat. */
+        long oursFirstReport = -1;
         GrimReference grim;
         GrimReference grimExperimental;
 
@@ -172,6 +174,7 @@ class GrimBenchmarkTest {
         int oursFlagged;
         int grimFlagged;
         final List<Double> oursTimes = new ArrayList<>();
+        final List<Double> oursFirstFlagTimes = new ArrayList<>();
         final List<Double> grimTimes = new ArrayList<>();
         int legit;
         int oursFalseAlerts;
@@ -273,6 +276,9 @@ class GrimBenchmarkTest {
                 }
                 r.oursCounts.merge(v.check.id(), 1, Integer::sum);
                 r.oursFlagged.add(fam);
+                if (r.oursFirstReport < 0) {
+                    r.oursFirstReport = r.grim.lastNanos;
+                }
                 if (v.confirmed) {
                     r.oursConfirmed.add(fam);
                     if (r.oursFirstConfirmed < 0) {
@@ -359,6 +365,7 @@ class GrimBenchmarkTest {
             s.grimFlagged += r.grim.flags.isEmpty() ? 0 : 1;
             if (ours) {
                 s.oursTimes.add(r.seconds(r.oursFirstConfirmed));
+                s.oursFirstFlagTimes.add(r.seconds(r.oursFirstReport));
             }
             if (grim) {
                 s.grimTimes.add(r.seconds(r.grim.firstAlertNanos));
@@ -566,16 +573,20 @@ class GrimBenchmarkTest {
                 runs.size(), legit, cheat, skipped, as17, traceSeconds, seconds));
         md.append("Fanget: Cryon = bekræftet violation, Grim = punishment-gruppen når sin `[alert]`-grænse "
                 + "(standard-`punishments.yml`). Tid: sekunder fra tracens start til det. Falske: legit-traces med "
-                + "alert (med et hvilket som helst flag i parentes).\n\n");
-        md.append("| Familie | Grim har | Cheat-traces | Cryon fanget | Grim fanget | Cryon median tid | Grim median tid "
-                + "| Legit | Cryon falske | Grim falske | Vinder |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+                + "alert (med et hvilket som helst flag i parentes). Cryon første flag: median tid til den første "
+                + "rapporterede fejl i familien på de fangede traces (staff ser hver fejl i chatten, som Grims alert; "
+                + "Grim alerter på sin første Reach-violation).\n\n");
+        md.append("| Familie | Grim har | Cheat-traces | Cryon fanget | Grim fanget | Cryon median tid | Cryon første flag "
+                + "| Grim median tid | Legit | Cryon falske | Grim falske | Vinder |\n"
+                + "|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for (Map.Entry<String, Score> e : scores.entrySet()) {
             Score s = e.getValue();
             md.append("| ").append(e.getKey()).append(" | ").append(grimHas(e.getKey())).append(" | ").append(s.cheat)
                     .append(" | ").append(pct(s.oursCaught, s.cheat)).append(s.cheat == 0 ? "" : " · flag " + s.oursFlagged)
                     .append(" | ").append(pct(s.grimCaught, s.cheat)).append(s.cheat == 0 ? "" : " · flag " + s.grimFlagged)
                     .append(s.grimExpCaught != s.grimCaught ? " · eksp. " + s.grimExpCaught : "")
-                    .append(" | ").append(median(s.oursTimes)).append(" | ").append(median(s.grimTimes))
+                    .append(" | ").append(median(s.oursTimes)).append(" | ").append(median(s.oursFirstFlagTimes))
+                    .append(" | ").append(median(s.grimTimes))
                     .append(" | ").append(s.legit)
                     .append(" | ").append(s.oursFalseAlerts).append(" (").append(s.oursFalseFlags).append(")")
                     .append(" | ").append(s.grimFalseAlerts).append(" (").append(s.grimFalseFlags).append(")")
@@ -614,8 +625,8 @@ class GrimBenchmarkTest {
             md.append("| ").append(r.name).append(r.synthetic ? " *" : "").append(" | ").append(r.label).append(" | ")
                     .append(r.family == null ? "-" : r.family).append(" | ")
                     .append(r.oursConfirmed.isEmpty() ? (r.oursFlagged.isEmpty() ? "-" : "flag " + r.oursFlagged)
-                            : "alert " + r.oursConfirmed + String.format(Locale.ROOT, " %.1f s",
-                            r.seconds(r.oursFirstConfirmed)))
+                            : "alert " + r.oursConfirmed + String.format(Locale.ROOT, " %.1f s (flag %.1f s)",
+                            r.seconds(r.oursFirstConfirmed), r.seconds(r.oursFirstReport)))
                     .append(" | ")
                     .append(r.grim.firstAlertNanos >= 0 ? "alert " + r.grim.alertingChecks().keySet()
                             + String.format(Locale.ROOT, " %.1f s", r.seconds(r.grim.firstAlertNanos))

@@ -303,9 +303,12 @@ final class WallService implements Listener {
             boolean frozen = online == null || (bed != Long.MIN_VALUE && now - bed < BED_GRACE_NANOS);
             if (!frozen) {
                 lane.view.use(online.getWorld(), session.blockSync(), now);
+                // PhaseC/D read every collision shape through PredictionA's world (set up again for PredictionA below).
+                session.blockSync().legacyClient(session.context().legacyClient());
+                lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             }
             long p0 = perf == null ? 0L : System.nanoTime();
-            phase.drain(lane.view, frozen);
+            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen);
             if (perf != null) {
                 Perf.detail(perf, PhaseChecks.class, System.nanoTime() - p0);
             }

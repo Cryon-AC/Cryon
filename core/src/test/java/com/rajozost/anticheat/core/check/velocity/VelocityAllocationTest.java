@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Heap the velocity checks allocate per knockback on the network thread and in the drain: a player knocked back
- * every 12 ticks in open air (first tick, ten air ticks after it followed by VelocityC/H, landing), measured as the
+ * every 12 ticks in open air (first tick, ten air ticks after it followed by VelocityC/H/J, landing), measured as the
  * difference between a context with and without {@link VelocityChecks}.
  */
 class VelocityAllocationTest {
@@ -94,8 +94,11 @@ class VelocityAllocationTest {
             ctx.clientTransaction(t + 20 * MS, 0, post, true);
             double mx0 = 0.4D;
             double my0 = 0.36D;
-            boolean ground = false;
+            // The knockback finds the player on the ground (the settling ticks and the last landing).
+            boolean ground = true;
             for (int tick = 0; tick < 12; tick++) {
+                // moveEntityWithHeading: friction from onGround before the move, gravity after it.
+                double friction = ground ? (double) (0.6F * 0.91F) : (double) 0.91F;
                 x += mx0;
                 y += my0;
                 if (y <= 64.0D) {
@@ -105,10 +108,13 @@ class VelocityAllocationTest {
                 } else {
                     ground = false;
                 }
-                mx0 *= ground ? 0.546D : 0.91D;
-                my0 = (my0 - 0.08D) * 0.98D;
+                mx0 *= friction;
+                my0 = (my0 - 0.08D) * (double) 0.98F;
                 if (Math.abs(mx0) < 0.005D) {
                     mx0 = 0.0D;
+                }
+                if (Math.abs(my0) < 0.005D) {
+                    my0 = 0.0D;
                 }
                 ctx.clientFlying(t + 20 * MS, true, x, y, z, true, 0.0F, 0.0F, ground);
                 if (withChecks) {

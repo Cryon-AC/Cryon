@@ -128,6 +128,11 @@ public enum CheckType {
      * it: a jump-reset module, also one that jumps at random in fights so that VelocityE sees early jumps.
      */
     VELOCITY_I("Velocity", "I", "jumped exactly in the knockback tick far more often than a tick early (jump-reset module)"),
+    /**
+     * A tick after a knockback that VelocityC does not follow: its height off the client's own gravity in the air, or
+     * the first air tick after a move from the ground off the floor's friction (delayed and vertical cuts).
+     */
+    VELOCITY_J("Velocity", "J", "knockback cut a tick later where VelocityC does not look (height, or the tick after a ground hit)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
@@ -281,6 +286,10 @@ public enum CheckType {
     PHASE_A("Phase", "A", "moved into a solid block"),
     /** One tick's move that every 1.8.9 path (y, x, z or a step) takes through a solid full cube (VClip/HClip). */
     PHASE_B("Phase", "B", "moved through a solid block"),
+    /** A sent position whose box overlaps any 1.8.9 collision box (door, gate, fence, pane, slab, ...) it did not. */
+    PHASE_C("Phase", "C", "moved into a block's collision shape"),
+    /** One tick's move that every 1.8.9 path takes through any collision box (HClip through a door, pane or fence). */
+    PHASE_D("Phase", "D", "moved through a block's collision shape"),
     /** Two sprint or two sneak actions in one tick; the 1.8.9 client sends at most one of each per tick (NoStop). */
     BADPACKETS_F("BadPackets", "F", "sprint or sneak toggled twice in one tick"),
     /** Sprint resets that stop within a tick of every hit and start the next tick, too often for a hand (WTap). */

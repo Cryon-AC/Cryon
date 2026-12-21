@@ -85,11 +85,11 @@ What it showed:
 
 ## Coarse tracking of far players (2026-12-15)
 
-An entity more than `EntityTracker.COARSE_DISTANCE` (24 blocks, four times the longest reach a check uses) from the
+An entity more than `EntityTracker.COARSE_DISTANCE` (24 blocks until 2026-12-21, now 12: see the 100-player section) from the
 viewer horizontally merges every compatible branch (same update count, steps left and target) into one, however far
 apart, with a radius covering both (`TrackedPlayer.tick(acked, coarse)`). The reconstruction stays complete (sound), so
 nothing it could show is lost; it is only wider. Branches of one kind share target and step, so the extra radius shrinks
-by a third every tick once the entity is within 24 blocks again: walking or running into reach takes dozens of ticks,
+by a third every tick once the entity is within that distance again: walking or running into reach takes dozens of ticks,
 by which time it is far below the merge tolerance (`TrackedPlayerTest.coarseTrackingCoversEveryExactCandidate...`).
 Every reader of branches (Reach/Hitbox, KillAura scans, HitSelect, Wall covers) only looks within about 6 blocks.
 
@@ -230,6 +230,12 @@ What was changed:
   calls a tick per velocity in flight), the eight key directions once per tick, and squared distances with one root
   per result instead of one per direction and input length (bit-identical results); VelocityE counts its window as
   outcomes enter and leave instead of rescanning 50.
+  From 2026-12-21 (VelocityJ, #124): the ticks after a knockback are judged by C, H and J with the same box, which the
+  main thread now asks the view about once per drain instead of up to three times. VelocityJ itself allocates nothing
+  per tick (its judgements are pooled: 0.5 B per knockback in `VelocityAllocationTest`, as before). `CorpusBench`
+  (121 traces, 198,310 ticks per round, two runs each): checks alone 2,781 / 2,929 ns per tick on `main`, 2,942 /
+  2,949 with VelocityJ (the noise between two runs of the same code is larger than the difference); allocation 239-241
+  B per tick on both.
 
 ## Review 2026-12-20 (external review, 100-player target)
 
@@ -290,3 +296,46 @@ Same machine, same load (40 bots, 4 cores, Java 8 server), plain Paper vs. Paper
 the lanes finish their drains. Its parts in that run: drains 1.61 ms, auto-replay blocks 0.46, transactions 0.09,
 other 0.05. What is left is the drains, half of it PredictionA's movement search on the lanes. Flags are unchanged: no
 check code changed (corpus, simulator and live test as before).
+
+## 100 players: profile and what it is made of (2026-12-21, #166)
+
+`ServerLoadTest` with 100 players (20 and 99 visible each, 600 ticks after 200 warm-up, JDK 21, 4 cores), JFR with
+`-XX:+DebugNonSafepoints` for exact lines. Runs vary by about 4 % (packets) and 15 % (main thread) between runs, so
+every number below is from several runs.
+
+| 100 players | Packets (network threads) | Main thread per tick | Heap per player |
+|---|---|---|---|
+| 20 visible each | 8.3-9.0 ms CPU per tick (0.17 core) | 4.8-5.2 ms (10 % of 50 ms) | 495 KB |
+| 99 visible each | 31.1-32.4 ms (0.63 core) | 4.6-5.2 ms | 721 KB |
+
+Where the CPU goes (share of all samples, 20 visible / 99 visible):
+
+1. **Entity tracking** (`TrackedPlayer.tick` → `emit` → `insert`): 44 % / 59 %. Each viewer keeps 25 branches per moving
+   player on average, about 53 successors a tick, and a successor is merged into the nearest one of its group (7 member
+   distances on average). The cost is the model, as measured on 2026-12-11. Three exact changes were measured, and none
+   was faster within the noise, so none is kept:
+   - the largest radius and the smallest update count kept while inserting;
+   - the square root taken only when the squares cannot decide;
+   - groups skipped by their bounding box.
+
+   The golden test (`TrackedPlayerGoldenTest`) and the fingerprints were unchanged in each.
+2. **The test's block world** (`TraceWorld.state`, test code): 17 % / 11 %, and half of the main-thread drain time. Three
+   hash lookups per cell read, where the plugin reads a per-tick array (`BukkitPredictionWorld`). This made the load
+   test overstate the main thread. It is now one map and one lookup with the same answers: main thread 4.98 → 4.27 ms
+   (20 visible) and 4.85 → 4.10 ms (99 visible), mean of 4-5 runs each. Heap per player 495 → 469 KB and 721 → 694 KB
+   (the world stays reachable from PredictionA's view of it). Fingerprints and the corpus are identical.
+3. **PredictionA's movement search** (`MovementPredictor.search`, `PlayerPhysics`): 28 % / 15 %, about half of it the
+   block reads above. The rest is the 45 simulations a tick (`sims.prediction` in `PerfGuardTest`).
+4. **KillAura's trigger scan** (`TriggerCheck.scan`): 2-4 %. It reads every branch of every entity each tick. Not
+   touched (KillAura is out of this work's scope).
+5. **`PlayerContext.entityMoved`** (BacktrackF's per-move listener): 3-5 %, and **`AttackQueue.resolve`** 2.5 %: small
+   per call, but run per move per viewer.
+
+Coarse tracking from 12 blocks instead of 24 (`EntityTracker.COARSE_DISTANCE`, 2026-12-21): packets 8.97 → 5.48 ms
+(-39 %) and 32.4 → 18.3 ms (-43 %), corpus and simulator unchanged. In the 99-visible load test it added one WallE
+flag. That is not a looser cover: `PlayerCovers` builds a cover from every branch's box shrunk by the branch's radius,
+so a coarse view only ever makes covers smaller, and the extra flag is a cover proven for every position the client
+may show (likely a player that, tracked exactly among 99 moving ones, ran out of compatible branches and was
+`degraded`, which is never a cover). The load test's other players are synthetic (the recorded attacker never saw
+them), so a proven cover there is not a legit player's flag. Readers only look within about 6 blocks: an entity coming from 12 blocks has had at least ten exact
+ticks (6 blocks at 0.6 a tick, sprint plus knockback) to shrink its extra radius to under 2 %.

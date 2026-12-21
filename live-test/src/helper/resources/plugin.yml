@@ -5,3 +5,5 @@ description: Live test only - spawn on join, a slow join, respawn at spawn.
 commands:
   livepos:
     description: Live test only - prints every player's server-side position and highest y.
+  livepipe:
+    description: Live test only - prints every player's netty handler names.

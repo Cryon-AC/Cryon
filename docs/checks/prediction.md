@@ -37,7 +37,7 @@ of 1.8.9 with the client's float and double arithmetic:
 | E10 | Pushed out of blocks: at four points 0.21 from the centre, feet + 0.5, a normal cube there or above sets the motion towards the nearest open side to 0.1 (modelled; before 2026-11-19 such ticks were not judged) | `EntityPlayerSP.pushOutOfBlocks` |
 | E11 | In a chunk column the client has not loaded at `((int) posX, (int) posZ)` (an `EmptyChunk`: all air) `motionY` is set to -0.1 (0 at or below y 0) instead of the gravity; columns are followed per client (`BlockSync.column`: chunk data, unloads and new worlds by transaction, since 2026-12-20; before, a column the moves read nowhere else that was not known made the tick uncertain) | `moveEntityWithHeading`, `ChunkProviderClient` |
 | E7 | Jump 0.42 + 0.1 x (amplifier + 1) of Jump Boost; the `S1D` amplifier is a signed byte, so 128-255 jump lower or not at all (the sprint boost still applies); sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
-| E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint (also after a stop that may be the server's echo of its flag byte, `S1C` with the sprint bit off: it clears the flag without `setSprinting`, so the modifier the last tick's sprint left stays, both tried until the next sprint change or `S20`), the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
+| E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint (also after a stop that may be the server's echo of its flag byte, `S1C` with the sprint bit off: it clears the flag without `setSprinting`, so the modifier the last tick's sprint left stays, both tried until the next sprint change or `S20`; likewise after a start that may be its echo with the sprint bit on: the `S1C` sets the flag and the `S20` with the modifier can follow a frame later, reported echoes only), the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
 | E9 | Sine table: vanilla (65536), OptiFine 1.8 Fast Math (4096, half a step in, right angles exact; Badlion, OptiFine) or the newer OptiFine Fast Math (4096, `sin(i * 2pi / 4096)` rounded to 8 decimals, cosine a quarter table on; Lunar). The two likeliest are tried every tick, the third only when they explain nothing and the tick is settled or within 1E-3 | `MathHelper` |
 
 `PlayerPhysicsTest` checks known values: sprint 0.2806 and walk 0.21585 per tick, the jump arc (0.42, 0.3332, ... and
@@ -451,6 +451,24 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   is air and the player in it sinks at 0.1 (`MissingChunkTest`), one whose data or unload is in flight is unknown.
   Before the first new world a session saw (a reload) and after 2,048 unloads in one ping, missing columns are
   unknown.
+  Issue #174 (2026-12-21, LiveLagTest at 300 ms: PredictionA "Fly, off 0.07644" three ticks after a teleport 3,300
+  blocks away, the client sinking at 0.098 in a chunk not received yet) came from replay only. Live, a column whose
+  data is in flight makes all its cells unknown (`BlockSync.clientState` -1 until the data is answered), so those
+  ticks are not judged: 0 such flags in the live `traceFlag` records of 3 lag runs, while every replayed trace flagged
+  after the join and the far teleport. Traces had no chunk packets and the replay world took every column as loaded.
+  From 2026-12-21 traces carry the columns the platform follows (`traceChunk`: load, section update, unload, new
+  world, followed or not), and the replay world answers like `BlockSync.column` (`TraceWorldTest`); a column a trace
+  never names was loaded before it started. Older traces keep every column loaded. A trace and each replay keyframe
+  start with the columns as `BlockSync` stands (`traceColumns`, marked where the client had answered them), since
+  the join's own new world goes out before a trace starts. `MissingChunkTest` pins the live side: a column in flight
+  is not judged, sinking or falling. Measured on one `LiveLagTest` run (29 bots, 100-300 ms), the same traces
+  replayed without and with the chunk records: legit bots 55 PredictionA flags (16 confirmed) on 21 traces against 2
+  (0 confirmed, the #173 sprint echo, fixed separately), every cheat's confirmed flags the same or within the
+  teleport window (LagGlide6 73 to 70), and the replay now matches the live counts (LagGlide6 71, LagVeloHitter6 2).
+  Open (strictness, not a false positive): the join's `S01` is written before the checks attach, so `BlockSync` does
+  not follow that new world (`clear()` without a sequence) and a column the server has not sent since stays unknown
+  for the whole session until the next respawn, never empty. The teleport in #174 landed in such a column (its chunk
+  went out 0.84 s after the teleport): those ticks are not judged, so a hover there is not caught either.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the
@@ -562,6 +580,19 @@ off. Without the echo stop in `ClientSpeed` the same run fails 54 times on stone
 forward key, the live false flag from a Punch bow fight): the release's
 echo (sprint bit off, no `S20` since the server's sprint did not change) reached the client after its next START and a
 tap in that tick stopped the sprint with the modifier kept.
+
+Sprint echoes under lag (#173, `SprintEchoLagTest`): the server echoes every sprint change it processes (`C0B`, or a
+sprinting hit that stops its sprint) with the flag byte (`S1C`) and then the movement speed (`S20`) in one tracker tick,
+and with jitter the client can process the two in different frames. A fighter that stopped its sprint with its hit and
+does not hold the sprint key is started by the `S1C` (sprint on) and moves one tick without the modifier; one that
+holds the key can be stopped by the `S1C` (sprint off) and move with it. Simulated at 0-7 ticks delay and 0-3 ticks
+jitter per packet (96 runs of 800 ticks, a hit every 6-14 ticks, the sprint key back 0-8 ticks after it): before the
+fix PredictionA failed `Slow, off 0.02940` (the live false flag, `LiveLagTest` at 300 ms: `Slow, off 0.03000` a few
+ticks after a hit, around a `START_SPRINTING`) and SpeedC `x1.27 of walking`; now 0 failures, while a client that moves
+with the sprint modifier after its hits fails both. Only reported echoes count (live and traces since 2026-12-19).
+`LiveLagTest` (29 bots, 100-300 ms with jitter and 2 % loss): before, 3 runs gave the two 300 ms legit fighters
+PredictionA 3 and SpeedC 2 false failures (each PredictionA one a setback); with the fix, 2 runs, none, and no legit
+setback.
 
 After a server setback (`serverSetbacksFlagNothing`: the same server refusing a move as Paper's "moved wrongly" does,
 back to the last accepted position or halfway there; stone, ice, a 3x3 room, terrain, sneaking on terrain and shapes,

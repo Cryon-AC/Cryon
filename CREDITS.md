@@ -22,7 +22,7 @@ the plugin jar and exist only so `GrimBenchmarkTest` ([docs/GRIM-BENCHMARK.md](d
 against Grim on the same inputs.
 
 Licenses verified on 2026-12-11 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus
-(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
+(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), Adventure and examination (MIT, checked 2026-12-21), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
 two source files carry no copyright header of their own, so ours names the GrimAC contributors.
 
 ## Ideas (no code copied)
@@ -38,7 +38,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | PredictionA setback | `SetbackTeleportUtil` | Teleport to a position the prediction accepts and keep the player's velocity. Ours: the target is where the closest 1.8.9 input ends the first failed tick, its motion is resent as `S12` right after the `S08`, and the answer tick is judged with an unknown on-ground so a setback never lends a jump. |
 | PredictionA, several pending velocities | `KnockbackHandler`/`ExplosionHandler` (first maybe-handled and newest knockback) | The idea that a velocity whose transaction may or may not be answered is a set of possibilities to try, not a reason to skip the tick. Ours tries every prefix of the pending velocities in write order (`S12` sets, `S27` adds), merges prefixes that leave the same motion, and requires the newest once the transaction after it is answered (#88). No code copied. |
 | PredictionA, 1.8 edge cases | `predictionengine/`, `utils/nmsutil/`, `CollisionData`, `UncertaintyHandler.isNearGlitchyBlock` | Checklist only, no code copied: every case where Grim treats 1.7/1.8 clients differently was compared with our engine (`docs/checks/prediction.md`). Grim's note that 1.8 chests and anvils have "glitched" boxes led to the shared-bounds model; Grim gives slack near them, ours tries the exact variants the client can hold. |
-| FlyA, PhaseA, SpeedA-C | Prediction and collision checks | Replay the client's own vertical physics and collision rule instead of fixed limits. Own models. |
+| FlyA, PhaseA-D, SpeedA-C | Prediction and collision checks | Replay the client's own vertical physics and collision rule instead of fixed limits (Grim's `Phase`: a box may not enter a collision box it was not in). Own models. |
 | ReachA/B, HitboxA/B | Transaction-based entity tracking, `block-impossible-hits` | Track other players as the client saw them using transaction answers; cancel hits that are impossible. Own geometry, stricter (both eye positions, every candidate position). |
 | VelocityA-F, KnockbackDelayA/B (`OutboundBridge`) | `KnockbackHandler` ("wrap velocity between two transactions") | A transaction written right before the player's own `S12` (same flush) and one right after it, so the velocity sits between two answers with nothing else between them. Own checks on top. |
 | BacktrackA-D, FakeLag, Blink | Transaction-based latency handling, transaction timeout | Latency from transaction answers; only a client that stops answering for a long time is judged as such. Own checks for held/delayed streams, which Grim does not have. |
@@ -133,11 +133,12 @@ client for readers. Minecraft is a trademark of Mojang/Microsoft; this project i
 The behaviour of newer clients (1.9-26.1, `docs/CLIENT-1.9.md`) was read from Mojang's own client jars, decompiled
 for reading only (Vineflower); no Minecraft code is in this project.
 
-## Dependencies (not bundled)
+## Dependencies
 
 | Library | License | Use |
 |---|---|---|
-| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access; installed as its own plugin. |
+| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access. Shaded into the plugin jar unchanged, relocated to `com.rajozost.anticheat.libs.packetevents` (as Grim does), so servers need no separate plugin and another plugin's PacketEvents never meets ours. |
+| [Adventure](https://github.com/KyoriPowered/adventure) 4.26.1, [examination](https://github.com/KyoriPowered/examination) 1.3.0 | MIT | PacketEvents' text and NBT types. Shaded unchanged, relocated to `com.rajozost.anticheat.libs.kyori`; their license texts ship in the jar under `META-INF/licenses/`. |
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
 | BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
 | JUnit 5 | EPL-2.0 | Tests only. |

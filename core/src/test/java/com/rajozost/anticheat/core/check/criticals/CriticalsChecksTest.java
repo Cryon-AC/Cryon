@@ -125,6 +125,110 @@ class CriticalsChecksTest {
     }
 
     @Test
+    void evidenceExpiresBeforeTheNinthTickEvenWhenItContainsAnAttack() {
+        walk(20);
+        flying(true, 64, true); // A: no change in position
+        walk(8);
+        attack();
+        walk(1);
+        assertEquals(0, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(1, checks.unattached(CheckType.CRITICALS_A));
+    }
+
+    @Test
+    void evidenceIsInclusiveAtEightTicksInBothDirections() {
+        walk(20);
+        flying(true, 64, true);
+        walk(7);
+        attack();
+        walk(1); // eight after the evidence
+        assertEquals(1, checks.failures(CheckType.CRITICALS_A));
+        walk(20);
+        attack();
+        walk(8);
+        flying(true, 64, true); // eight after the attack
+        walk(9);
+        assertEquals(2, checks.failures(CheckType.CRITICALS_A));
+    }
+
+    @Test
+    void freshBDoesNotExtendAOrPreventItsDecay() {
+        walk(20);
+        attack();
+        flying(true, 64, true);
+        walk(20);
+        flying(true, 64, true); // A, out of combat
+        walk(5);
+        flying(true, 64.0625D, false);
+        flying(true, 64, false); // B, seven ticks after A
+        walk(1);
+        attack();
+        walk(1);
+        assertEquals(1, checks.failures(CheckType.CRITICALS_B));
+        assertEquals(1, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(1, checks.unattached(CheckType.CRITICALS_A));
+        assertEquals(2.0D - CheckConfig.defaultSettings(CheckType.CRITICALS_A).decay,
+                checks.buffer(CheckType.CRITICALS_A), 1.0E-12D);
+    }
+
+    @Test
+    void evidenceEitherSideOfOneAttackCannotConfirmItTwice() {
+        walk(20);
+        flying(true, 64, true);
+        attack();
+        walk(1);
+        flying(true, 64, true);
+        walk(9);
+        assertEquals(1, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(0, checks.violations(CheckType.CRITICALS_A));
+    }
+
+    @Test
+    void waitingEvidenceStillPrefersTheNextAttack() {
+        walk(20);
+        attack();
+        walk(1);
+        flying(true, 64, true);
+        walk(7);
+        assertEquals(0, checks.failures(CheckType.CRITICALS_A));
+        attack();
+        walk(1);
+        assertEquals(1, checks.failures(CheckType.CRITICALS_A));
+        walk(9);
+        assertEquals(1, checks.failures(CheckType.CRITICALS_A));
+    }
+
+    @Test
+    void twoClicksInOneTickShareOneMovementReport() {
+        walk(20);
+        attack();
+        attack();
+        flying(true, 64, true);
+        walk(9);
+        assertEquals(1, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(0, checks.violations(CheckType.CRITICALS_A));
+    }
+
+    @Test
+    void forcedPositionWhileStandingStillPassesOnBothClientVersions() {
+        for (int protocol : new int[]{4, 5, 47}) {
+            PlayerContext player = new PlayerContext(UUID.randomUUID(), "p");
+            player.clientVersion(0L, protocol);
+            CriticalsChecks c = new CriticalsChecks(CheckConfig::defaults, v -> { });
+            player.addListeners(c);
+            for (int i = 0; i <= 60; i++) {
+                long t = (i + 1) * TICK;
+                if (i % 20 == 0 && i > 0) {
+                    player.clientSwing(t - 1);
+                    player.clientAttack(t - 1, TARGET);
+                }
+                player.clientFlying(t, i % 20 == 0, 0, 64, 0, false, 0, 0, true);
+            }
+            assertEquals(0, c.failures(CheckType.CRITICALS_A), "protocol " + protocol);
+        }
+    }
+
+    @Test
     void sameEvidenceWithoutAttackIsNotJudged() {
         walk(20);
         x += 0.2D;

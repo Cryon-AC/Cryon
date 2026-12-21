@@ -78,7 +78,7 @@ Everything below that depends on the platform is written as "if X, then Y". Ever
 
 Rule: all of these sit behind a `platform` adapter. Detection code never imports Bukkit, NMS or library types.
 
-**Decision:** PacketEvents 2.x as a separate plugin dependency (the owner delegated technical choices). ProtocolLib stays installed for the other plugins; both coexist on the same Netty pipeline (Grim runs this way) **[verify handler order on build 445]**. Reason: typed per-version wrappers, lower overhead than ProtocolLib's reflection wrappers, and it is the library whose 1.8 transaction handling is battle-tested.
+**Decision (2026-12-21: shaded and relocated into the plugin jar, as Grim does; see docs/LIVE-TEST.md, "Shaded PacketEvents"; originally:)** PacketEvents 2.x as a separate plugin dependency (the owner delegated technical choices). ProtocolLib stays installed for the other plugins; both coexist on the same Netty pipeline (Grim runs this way) **[verify handler order on build 445]**. Reason: typed per-version wrappers, lower overhead than ProtocolLib's reflection wrappers, and it is the library whose 1.8 transaction handling is battle-tested.
 
 ### 2.6 Installed-plugin compatibility
 

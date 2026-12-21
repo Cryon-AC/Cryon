@@ -113,6 +113,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * ticks.
      */
     static final int BLINKB_MIN_PROVEN_ANSWERS = 2;
+    /** A frame can run at most 10 catch-up ticks. Allow two frames already in progress around the proof,
+     * two rounding ticks, and 25 ticks/s (more than vanilla's 20) for all server time since the proof was sent. */
+    static final int BLINKB_FRAME_ALLOWANCE = 22;
+    static final long BLINKB_PROOF_TICK_NANOS = 40_000_000L;
     /**
      * BlinkB: the proof must come at least this long into the stall (was 1 s from 2026-11-09 to 2026-11-16). A client
      * that only hitched cannot pass at any length: it handles the transactions queued during the freeze at the start of
@@ -863,6 +867,20 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             repeatedLong = longStallStart >= 0
                     && blinkStart - longStallStart <= BLINKF_WINDOW_SECONDS * 1_000_000_000L;
             longStallStart = blinkStart;
+        }
+        // An answer in the silence proves the player's uplink was not blocked up to that response. The
+        // response was written before every flying packet in the burst (TCP order), and no earlier than the
+        // server sent its request. Even if the game froze, two in-progress/catch-up frames and all time
+        // from that send until the final burst packet arrived cannot produce more than this many vanilla ticks.
+        long sinceProof = Math.max(0L, lastFlying - blinkProofSent);
+        long possibleTicks = BLINKB_FRAME_ALLOWANCE + sinceProof / BLINKB_PROOF_TICK_NANOS;
+        boolean beyondCatchup = paused < TICK_NANOS && blinkTicks > possibleTicks;
+        if (stalled >= BLINKB_MIN_STALL_MS * MS && fullBurst && blinkProofSent >= 0
+                && blinkProofSent - blinkStart >= BLINKB_MIN_PROOF_MS * MS && beyondCatchup) {
+            blinkFailure(player, CheckType.BLINK_B, 4, stalled, String.format(
+                    "%.0fms without ticks with an answer in the silence; %d burst ticks exceed conservative catch-up bound %d",
+                    stalled / 1e6, blinkTicks, possibleTicks));
+            return;
         }
         if (stalled >= BLINKB_MIN_STALL_MS * MS && fullBurst && blinkProofSent >= 0
                 && blinkProofSent - blinkStart >= BLINKB_MIN_PROOF_MS * MS && onTimeB && blinkProven >= BLINKB_MIN_PROVEN_ANSWERS) {

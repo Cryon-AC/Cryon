@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -553,5 +555,40 @@ class PhaseChecksTest {
         c[0].y = 61.0D;
         sim.tick(c[0]);
         assertEquals(1, sim.failures(CheckType.PHASE_B));
+    }
+
+    /**
+     * A claimed position outside the world (beyond the 30,000,000 border, beyond +-1,000,000 in y, or not finite) is
+     * not judged and leaves the reference where it was. Before, block cells were taken as saturated ints and the main
+     * thread looped forever (only reachable with CrasherD off, which drops such packets).
+     */
+    @Test
+    void aPositionOutsideTheWorldIsNotJudgedAndNeverHangs() {
+        double[] values = {3.0E9D, -3.0E9D, 1.0E300D, -1.0E300D, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY,
+                Double.NaN, 2.1475E9D, 3.1E7D, -3.1E7D};
+        for (int axis = 0; axis < 3; axis++) {
+            for (double v : values) {
+                final int a = axis;
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                    Client[] c = new Client[1];
+                    Sim sim = floor(c);
+                    if (a == 0) {
+                        c[0].x = v;
+                    } else if (a == 1) {
+                        c[0].y = v;
+                    } else {
+                        c[0].z = v;
+                    }
+                    sim.tick(c[0]);
+                    assertEquals(0, sim.flags.size(), "axis " + a + " at " + v + ": " + sim.flags);
+                    // The reference stayed on the floor: a vclip through it right after is still caught.
+                    c[0].x = 0.5D;
+                    c[0].y = 61.0D;
+                    c[0].z = 0.5D;
+                    sim.tick(c[0]);
+                    assertEquals(1, sim.failures(CheckType.PHASE_B), "axis " + a + " at " + v);
+                }, "axis " + axis + " at " + v);
+            }
+        }
     }
 }

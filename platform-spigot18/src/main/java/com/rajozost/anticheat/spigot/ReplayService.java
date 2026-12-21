@@ -162,9 +162,13 @@ final class ReplayService {
         // The window before a trigger is 2-3 segments.
         long segment = TimeUnit.SECONDS.toNanos(s.beforeSeconds) / (SEGMENTS - 1);
         String name = session.context().name();
-        return new ReplayRecorder(session.context(), c -> save(name, c), segment,
+        ReplayRecorder r = new ReplayRecorder(session.context(), c -> save(name, c), segment,
                 TimeUnit.SECONDS.toNanos(s.afterSeconds), TimeUnit.SECONDS.toNanos(s.activeCooldownSeconds()),
                 s.maxKbPerPlayer * 1024 / SEGMENTS);
+        // The chunk columns as BlockSync follows them, so a clip replays PredictionA's world like the plugin's.
+        r.keyframeExtra((w, nanos) -> session.blockSync().traceColumns(w, nanos,
+                session.context().latency().ackedSequence()));
+        return r;
     }
 
     /**

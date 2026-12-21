@@ -57,7 +57,7 @@ class LiveLagTest {
      * other check on a legit bot is listed in the table; {@code LiveServerTest} judges those without lag.
      */
     static final Pattern SETBACK_CHECKS = Pattern.compile(
-            "TimerA|Speed[AB]|Fly[AB]|Phase[AB]|PredictionA|NoSlowA|InventoryWalkA|Blink[B-F]");
+            "TimerA|Speed[AB]|Fly[AB]|Phase[A-D]|PredictionA|NoSlowA|InventoryWalkA|Blink[B-F]");
 
     /**
      * Known gaps, each open in its own issue: shown in the report, not failing the run. Remove an entry as soon as its
@@ -76,15 +76,9 @@ class LiveLagTest {
         }
     }
 
-    static final List<Known> KNOWN = Arrays.asList(
-            new Known("Lag(Velo|Twin)Hitter6|LagFighter[246]",
-                    "legit, (set back \\d+ times while playing|flagged by setback checks \\{PredictionA=\\d+\\})",
-                    "#173: sprint-sized PredictionA failure on a legit fighter under lag; its first failure sets"
-                            + " back"));
-
-    /** PredictionA's failure of #173: the sprint modifier's share of the ground speed, nothing else. */
-    static final Pattern SPRINT_SIZED = Pattern.compile(
-            "PredictionA count=\\d+ .*magnitude=0\\.0(29\\d|30\\d) .* Slow, off ");
+    // #172 (anti-knockback undone one tick per round trip) and #173 (sprint-sized PredictionA failure on a legit
+    // fighter) were removed with their fixes.
+    static final List<Known> KNOWN = Arrays.asList();
 
     private static final int GROUND = 4;
 
@@ -426,7 +420,7 @@ class LiveLagTest {
                 }
                 List<String> knownHere = new ArrayList<>();
                 for (String m : mine) {
-                    String why = known(role, m, v, playSetbacks);
+                    String why = known(role, m);
                     if (why != null) {
                         knownHere.add(m);
                         knownProblems.add(role.name + ": " + m + " (" + why + ")");
@@ -608,31 +602,12 @@ class LiveLagTest {
         }
     }
 
-    /**
-     * Why a problem is known ({@link #KNOWN}), or null. A legit bot's PredictionA problems are #173's only when every
-     * PredictionA failure in its violations is sprint-sized ({@link #SPRINT_SIZED}), it has at least one, and it was
-     * set back at most once per failure (each first failure sets back once).
-     */
-    static String known(Lagged role, String problem, Violations v, int playSetbacks) {
+    /** Why a problem is known ({@link #KNOWN}), or null. */
+    static String known(Lagged role, String problem) {
         for (Known k : KNOWN) {
-            if (!k.bot.matcher(role.name).matches() || !k.problem.matcher(problem).matches()) {
-                continue;
+            if (k.bot.matcher(role.name).matches() && k.problem.matcher(problem).matches()) {
+                return k.why;
             }
-            if (role.legit) {
-                int failures = 0;
-                for (Violations.Entry e : v.of(role.name)) {
-                    if (e.check.equals("PredictionA")) {
-                        if (!SPRINT_SIZED.matcher(e.line).find()) {
-                            return null;
-                        }
-                        failures++;
-                    }
-                }
-                if (failures == 0 || playSetbacks > failures) {
-                    return null;
-                }
-            }
-            return k.why;
         }
         return null;
     }

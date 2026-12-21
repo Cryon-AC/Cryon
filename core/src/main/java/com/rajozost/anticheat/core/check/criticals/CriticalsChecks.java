@@ -144,10 +144,18 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     private double groundZ;
     private long unansweredBefore;
     private long answersBefore;
-    private long evidenceTick = Long.MIN_VALUE / 2;
-    private final boolean[] evidence = new boolean[4];
-    private String evidenceDetail;
-    private final long[] unattached = new long[4];
+
+    // A, B and D have independent eight-tick windows. A burst is dated by its last report.
+    private static final class Evidence {
+        long tick;
+        String detail;
+        boolean counted;
+        long unattached;
+    }
+
+    private final Evidence[] evidence = {new Evidence(), new Evidence(), null, new Evidence()};
+    private int pending;
+    private long lastJudgedAttack = Long.MIN_VALUE / 2;
 
     // D.
     private long lastFlyingNanos = Long.MIN_VALUE;
@@ -174,6 +182,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     private int phaseTicks;
     private boolean phaseAttacked;
     private boolean phaseUsable;
+    private final double[] sorted = new double[PHASES];
     private final double[] air = new double[PHASES];
     private int airCount;
     private int airNext;
@@ -202,6 +211,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tick++;
+        if (pending != 0) {
+            expireEvidence(player);
+        }
         boolean attacked = player.attacksThisTick() > 0;
         if (attacked) {
             lastAttackTick = tick;
@@ -258,30 +270,21 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         }
         double margin = config.get().get(CheckType.CRITICALS_D).margin;
         boolean judged = false;
-        String detail = null;
+        boolean split = false;
+        boolean silent = false;
+        long next = attackNanos != Long.MIN_VALUE ? Math.min(attackNanos, nanos) : nanos;
         if (attackNanos != Long.MIN_VALUE && (attackNanos - previous) / 1e6 >= AFTER_TICK_MS) {
             judged = true;
-            double split = (nanos - attackNanos) / 1e6;
-            if (answerNanos > attackNanos) {
-                detail = String.format("answered the server between an attack and its tick (%.0f ms apart)", split);
-            } else if (split >= SPLIT_MS + margin) {
-                detail = String.format("attack sent %.0f ms ahead of its tick", split);
-            }
+            split = answerNanos > attackNanos || (nanos - attackNanos) / 1e6 >= SPLIT_MS + margin;
         }
         if (silentNanos != Long.MIN_VALUE) {
             judged = true;
-            // The first packet of the next tick: its attack, or the flying packet.
-            long next = attackNanos != Long.MIN_VALUE ? Math.min(attackNanos, nanos) : nanos;
-            double silent = (next - silentNanos) / 1e6;
-            if (detail == null && silent >= SILENT_MS + margin) {
-                detail = String.format("answered %.0f ms after its last tick, then sent no tick for %.0f ms",
-                        (silentNanos - previous) / 1e6, silent);
-            }
+            silent = (next - silentNanos) / 1e6 >= SILENT_MS + margin;
         }
         if (!judged) {
             return;
         }
-        boolean held = detail != null;
+        boolean held = split || silent;
         if (!air) {
             groundHeld += (held ? 1 : 0) - (groundWindow[groundNextD] ? 1 : 0);
             groundWindow[groundNextD] = held;
@@ -302,6 +305,17 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         lastHeldRatio = airRate / groundRate;
         maxHeldRatio = Double.isNaN(maxHeldRatio) ? lastHeldRatio : Math.max(maxHeldRatio, lastHeldRatio);
         if (airRate >= MIN_AIR_RATE && lastHeldRatio >= HELD_RATIO) {
+            // Lost packets often split a tick. Format diagnostics only when the rates support evidence.
+            String detail;
+            if (split) {
+                double ms = (nanos - attackNanos) / 1e6;
+                detail = answerNanos > attackNanos
+                        ? String.format("answered the server between an attack and its tick (%.0f ms apart)", ms)
+                        : String.format("attack sent %.0f ms ahead of its tick", ms);
+            } else {
+                detail = String.format("answered %.0f ms after its last tick, then sent no tick for %.0f ms",
+                        (silentNanos - previous) / 1e6, (next - silentNanos) / 1e6);
+            }
             evidence(D, String.format("%s; held in %.0f%% of %d ticks in the air, %.0f%% on the ground", detail,
                     airRate * 100.0D, airTicksD, groundRate * 100.0D));
         }
@@ -350,53 +364,51 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
                 groundZ = z;
             }
         }
-        judgeEvidence(player, attacked);
+        if (attacked) {
+            judgeEvidence(player);
+        }
     }
 
     private void evidence(int i, String detail) {
-        evidenceTick = tick;
-        if (!evidence[i]) {
-            evidence[i] = true;
-            evidenceDetail = evidenceDetail == null ? detail : evidenceDetail + "; " + detail;
+        Evidence e = evidence[i];
+        if (e.detail == null) {
+            pending++;
+        }
+        e.tick = tick;
+        e.detail = detail;
+    }
+
+    /** Resolve old reports before this tick can refresh them or replace the preceding attack. */
+    private void expireEvidence(PlayerContext player) {
+        for (int i : EVIDENCE) {
+            Evidence e = evidence[i];
+            if (e.detail != null && tick - e.tick > ATTACK_WINDOW_TICKS) {
+                if (e.tick - lastJudgedAttack > ATTACK_WINDOW_TICKS) {
+                    e.unattached++;
+                } else if (!e.counted) {
+                    judge(player, i, 2.0D, 1.0D, e.detail);
+                    e.counted = true;
+                }
+                e.detail = null;
+                pending--;
+            }
         }
     }
 
-    /**
-     * Evidence counts once, for the next attack, or for an attack before it when none follows within the window.
-     * Cheat packets come before the attack they are for; the window also covers a delayed attack.
-     */
-    private void judgeEvidence(PlayerContext player, boolean attacked) {
-        boolean open = evidence[A] || evidence[B] || evidence[D];
-        if (!open) {
-            if (attacked) {
-                for (int i : EVIDENCE) {
-                    decay(i);
-                }
-            }
-            return;
-        }
-        boolean expired = tick - evidenceTick > ATTACK_WINDOW_TICKS;
-        if (!attacked && !expired) {
-            return;
-        }
-        if (attacked || evidenceTick - lastAttackTick <= ATTACK_WINDOW_TICKS) {
-            for (int i : EVIDENCE) {
-                if (evidence[i]) {
-                    judge(player, i, 2.0D, 1.0D, evidenceDetail);
-                }
-            }
-        } else {
-            // Out of combat: not a critical. Kept for diagnostics only.
-            for (int i : EVIDENCE) {
-                if (evidence[i]) {
-                    unattached[i]++;
-                }
+    /** Prefer the next attack. An attack can fail each check only once, including reports after it. */
+    private void judgeEvidence(PlayerContext player) {
+        lastJudgedAttack = tick;
+        for (int i : EVIDENCE) {
+            Evidence e = evidence[i];
+            e.counted = e.detail != null;
+            if (e.counted) {
+                judge(player, i, 2.0D, 1.0D, e.detail);
+                e.detail = null;
+            } else {
+                decay(i);
             }
         }
-        evidence[A] = false;
-        evidence[B] = false;
-        evidence[D] = false;
-        evidenceDetail = null;
+        pending = 0;
     }
 
     private static double horizontal(double dx, double dz) {
@@ -517,9 +529,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         return Math.min(MAX_RATIO, Math.max(0.0D, ms / (ticks * TICK_MS)));
     }
 
-    private static double median(double[] values, int count) {
-        double[] sorted = Arrays.copyOf(values, count);
-        Arrays.sort(sorted);
+    private double median(double[] values, int count) {
+        System.arraycopy(values, 0, sorted, 0, count);
+        Arrays.sort(sorted, 0, count);
         return count % 2 == 1 ? sorted[count / 2] : (sorted[count / 2 - 1] + sorted[count / 2]) / 2.0D;
     }
 
@@ -567,7 +579,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     /** CriticalsA/B/D evidence with no attack near it (not judged). */
     public long unattached(CheckType type) {
         int i = index(type);
-        return i == C ? 0 : unattached[i];
+        return i == C ? 0 : evidence[i].unattached;
     }
 
     /** Air phases with an attack measured by CriticalsC. */

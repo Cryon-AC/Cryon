@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
 import java.util.Random;
@@ -108,6 +110,16 @@ public final class MovementSimulation {
     public double velocityChance = 1.0D;
     public boolean velocityGroundOnly;
     public boolean velocitySneakTap;
+    /** Velocity cheat: the share above only when the knockback finds the client in the air. */
+    public boolean velocityAirOnly;
+    /**
+     * Velocity cheat, delayed (Vape "Ticks", Drip "Delay", hurt-time modes): the knockback tick takes the whole
+     * knockback, and the share above is taken off the motion at the start of the tick this many ticks after it (0: in
+     * the knockback tick, as the packet arrives), for {@link #velocityCutTicks} ticks in a row; the vertical share only
+     * while the motion still rises.
+     */
+    public int velocityDelayTicks;
+    public int velocityCutTicks = 1;
     /** Knockback Delay: holds the {@code S12} and everything after it this long, on this share of the knockbacks. */
     public double kbHoldMs;
     public double kbHoldChance = 1.0D;
@@ -176,6 +188,9 @@ public final class MovementSimulation {
     private double srvMotionY;
     private double srvMotionZ;
     private boolean phantomNow;
+    private boolean delayedCut;
+    /** Ticks a delayed cut was applied in. */
+    public int delayedCuts;
     /** Ticks between two hits on the client: {@link #hitMin} plus up to {@link #hitRange} (a duel: about 12-24). */
     public int hitMin = 80;
     public int hitRange = 120;
@@ -216,6 +231,28 @@ public final class MovementSimulation {
     private boolean wallLast;
     /** Bursts sent. */
     public int bursts;
+    /**
+     * Phase cheats: a row of thin blocks (panes, iron bars, fences, walls, a fence gate, doors) across the open ground
+     * north of the spawn. Off: the world is as before.
+     */
+    public boolean thinWalls;
+    /** HClip: on a tick after a block stopped it, moves this far along the look through it, to a clear end (0: never). */
+    public double clip;
+    /** HClip only through shapes that are not full cubes (panes, bars, fences, gates, doors). */
+    public boolean clipThin;
+    /** HClip only on the first position after left-out ones (Blink: the positions in between withheld). */
+    public boolean clipAfterOmitted;
+    /** NoClip creep: on a tick a block stopped the move, this much further into it (0: never). */
+    public double creep;
+    /**
+     * VClip: a stone ceiling over the spawn (y 66), and on the ground under it, this far straight up through it to a
+     * clear end, once a run (0: never; no ceiling).
+     */
+    public double vclip;
+    /** Clips (HClip, VClip) and creeps sent. */
+    public int clips;
+    private final BoxList clipBoxes = new BoxList();
+    private boolean vclipped;
     private boolean omittedLast;
     /** NoFall cheat: once per fall of over 3 blocks one tick is sent look-only with on-ground (a packet NoFall). */
     public boolean noFallOmit;
@@ -371,6 +408,97 @@ public final class MovementSimulation {
         }
     }
 
+    /** The {@link #thinWalls} row: z = 4, x -7..7, two high, one kind per column (the doors closed, both halves). */
+    private void thinRow() {
+        int[] kinds = {102, 101, 85, 113, 139, 107, 64, 160, 102, 101, 85, 139, 71, 107, 102};
+        for (int x = -7; x <= 7; x++) {
+            int id = kinds[x + 7];
+            if (id == 64 || id == 71) {
+                set(x, 64, 4, id << 4 | 1);
+                set(x, 65, 4, id << 4 | 8);
+            } else if (id == 107) {
+                set(x, 64, 4, id << 4);
+            } else {
+                set(x, 64, 4, id << 4);
+                set(x, 65, 4, id << 4);
+            }
+        }
+    }
+
+    /** True if the player's box at {@code x, y, z} overlaps no collision box (strictly, as the client collides). */
+    private boolean boxClear(double x, double y, double z) {
+        return !boxHits(x, y, z, false);
+    }
+
+    /**
+     * True if the box at {@code x, y, z} overlaps a collision box (only of a non-full block if {@code thin}); with
+     * {@code deep}, by at least 0.05 on every axis (a pass through it, not a shaved corner).
+     */
+    private boolean boxHits(double x, double y, double z, boolean thin) {
+        return boxHits(x, y, z, thin, 0.0D);
+    }
+
+    private boolean boxHits(double x, double y, double z, boolean thin, double deep) {
+        double h = 0.30000001192092896D;
+        double minX = x - h;
+        double maxX = x + h;
+        double maxY = y + 1.7999999523162842D;
+        double minZ = z - h;
+        double maxZ = z + h;
+        for (int bx = fl(minX); bx <= fl(maxX); bx++) {
+            for (int by = fl(y) - 1; by <= fl(maxY); by++) {
+                for (int bz = fl(minZ); bz <= fl(maxZ); bz++) {
+                    int st = world.state(bx, by, bz);
+                    if (st <= 0 || thin && BlockShapes.fullCube(st >>> 4)) {
+                        continue;
+                    }
+                    clipBoxes.clear();
+                    BlockShapes.collect(world, bx, by, bz, minX, y, minZ, maxX, maxY, maxZ, clipBoxes);
+                    for (int k = 0; k < clipBoxes.size(); k++) {
+                        if (Math.min(maxX, clipBoxes.maxX(k)) - Math.max(minX, clipBoxes.minX(k)) >= deep
+                                && Math.min(maxY, clipBoxes.maxY(k)) - Math.max(y, clipBoxes.minY(k)) >= deep
+                                && Math.min(maxZ, clipBoxes.maxZ(k)) - Math.max(minZ, clipBoxes.minZ(k)) >= deep) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True if a box on the straight line between the two positions (not at either end) goes at least 0.05 into a
+     * collision box on every axis: through it, not past a corner within the client's own 0.03 left-out slack.
+     */
+    private boolean lineHits(double x0, double y0, double z0, double x1, double y1, double z1, boolean thin) {
+        for (int k = 1; k < 40; k++) {
+            double f = k / 40.0D;
+            if (boxHits(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, z0 + (z1 - z0) * f, thin, 0.05D)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True if every way {@code moveEntity} could take the box from {@code x, y, z} to {@code nx, y, nz} in one tick
+     * goes through a collision box (by 0.05 or more): x then z, and on the ground each step lift up to 0.6.
+     */
+    private boolean blocked(double x, double y, double z, double nx, double nz, boolean ground) {
+        for (int k = 0; k <= (ground ? 12 : 0); k++) {
+            double h = k * 0.05D;
+            boolean hit = k > 0 && (lineHits(x, y, z, x, y + h, z, clipThin) || boxHits(x, y + h, z, clipThin, 0.05D))
+                    || lineHits(x, y + h, z, nx, y + h, z, clipThin) || boxHits(nx, y + h, z, clipThin, 0.05D)
+                    || lineHits(nx, y + h, z, nx, y + h, nz, clipThin) || boxHits(nx, y + h, nz, clipThin, 0.05D)
+                    || k > 0 && lineHits(nx, y + h, nz, nx, y, nz, clipThin);
+            if (!hit) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Sets the motion cheats' change to the motion before the move ({@link PlayerPhysics#corrX}), from a dry run. */
     private void motionCheat(PlayerPhysics p, int forward, int strafe, boolean jump, boolean sneak, boolean slowed) {
         boolean h = motionBranch != 0 && motionScale != 1.0D;
@@ -449,6 +577,16 @@ public final class MovementSimulation {
             sink.serverAbilities(nanos, ALLOW, 0.05F, 0.1F);
             clientAllow = true;
             srvAllow = true;
+        }
+        if (thinWalls) {
+            thinRow();
+        }
+        if (vclip > 0.0D) {
+            for (int x = -2; x <= 2; x++) {
+                for (int z = -2; z <= 2; z++) {
+                    set(x, 66, z, STONE);
+                }
+            }
         }
         // Two cells of the stone around the world too: a large knockback reaches it.
         for (int x = -SIZE - 2; x < SIZE + 2; x++) {
@@ -572,7 +710,11 @@ public final class MovementSimulation {
                     holdDecided = false;
                     boolean cut = (velocityHorizontal != 1.0D || velocityVertical != 1.0D)
                             && (velocityChance >= 1.0D || cr.nextDouble() < velocityChance)
-                            && (!velocityGroundOnly || p.onGround);
+                            && (!velocityGroundOnly || p.onGround) && (!velocityAirOnly || !p.onGround);
+                    delayedCut = cut && velocityDelayTicks > 0;
+                    if (delayedCut) {
+                        cut = false;
+                    }
                     p.motionX = qA[qHead] / 8000.0D * (cut ? velocityHorizontal : 1.0D);
                     p.motionY = qB[qHead] / 8000.0D * (cut ? velocityVertical : 1.0D);
                     p.motionZ = qC[qHead] / 8000.0D * (cut ? velocityHorizontal : 1.0D);
@@ -777,6 +919,16 @@ public final class MovementSimulation {
             if (cheat == Cheat.AIRJUMP && keyJump && !p.onGround && p.motionY < -0.1D) {
                 p.motionY = 0.42D;
             }
+            if (delayedCut && sinceKnockback >= velocityDelayTicks
+                    && sinceKnockback < velocityDelayTicks + velocityCutTicks) {
+                // The delayed module: the motion it keeps, set before the tick's move (a pre-update event).
+                p.motionX *= velocityHorizontal;
+                p.motionZ *= velocityHorizontal;
+                if (p.motionY > 0.0D) {
+                    p.motionY *= velocityVertical;
+                }
+                delayedCuts++;
+            }
             if (phantomNow) {
                 phantomNow = false;
                 double a = Math.toRadians(yaw);
@@ -866,6 +1018,36 @@ public final class MovementSimulation {
                     break;
                 default:
                     break;
+            }
+            if (clip > 0.0D && wallLast && (!clipAfterOmitted || omittedLast)) {
+                double a = Math.toRadians(yaw);
+                double nx = p.x - Math.sin(a) * clip;
+                double nz = p.z + Math.cos(a) * clip;
+                if (boxClear(nx, p.y, nz) && blocked(p.x, p.y, p.z, nx, nz, p.onGround)) {
+                    p.x = nx;
+                    p.z = nz;
+                    clips++;
+                }
+            }
+            if (creep > 0.0D && p.collidedHorizontally) {
+                // Into the block that stopped the move: along each axis the client clipped.
+                boolean cx = Math.abs(p.wantedX - (p.x - bx)) > 1.0E-9D;
+                boolean cz = Math.abs(p.wantedZ - (p.z - bz)) > 1.0E-9D;
+                if (cx || cz) {
+                    p.x += cx ? Math.signum(p.wantedX) * creep : 0.0D;
+                    p.z += cz ? Math.signum(p.wantedZ) * creep : 0.0D;
+                    clips++;
+                }
+            }
+            if (vclip > 0.0D && p.onGround && !vclipped && world.state(fl(p.x), fl(p.y) + 2, fl(p.z)) != 0) {
+                double ny = p.y + vclip;
+                if (boxClear(p.x, ny, p.z) && lineHits(p.x, p.y, p.z, p.x, ny, p.z, false)) {
+                    p.y = ny;
+                    p.motionY = 0.0D;
+                    p.onGround = false;
+                    vclipped = true;
+                    clips++;
+                }
             }
             if (burst > 0.0D && omittedLast && (!burstNearWater || nearWater(p)) && (!burstWall || wallLast)) {
                 double a = Math.toRadians(yaw);

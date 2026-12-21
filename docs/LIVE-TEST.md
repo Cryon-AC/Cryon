@@ -1,12 +1,13 @@
 # Live test
 
-A real PaperSpigot 1.8.8 server (build 445, Java 8) with PacketEvents 2.14.0 and the plugin, played by scripted 1.8.9
+A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvents 2.14.0 shaded in), played by scripted 1.8.9
 bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (rigtig server)`) on every push and PR.
 
 ```
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 26 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -134,8 +135,8 @@ Fails when:
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
-#173 (sprint-sized PredictionA failure on a legit fighter under lag). Remove an entry with its fix (#172, the
-anti-knockback bot's push and height, was removed with the setback target that runs the knockback on, 2026-12-21).
+none at the moment. Remove an entry with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, and
+#172, the anti-knockback bot's push and height, were fixed on 2026-12-21).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
@@ -146,3 +147,21 @@ PacketEvents + plugin; server CPU per thread group from `/proc/<pid>/task` over 
 
 Profiling the server: async-profiler (`asprof -d 28 -e itimer -i 1ms -t -o collapsed -f out.txt <pid>`) attached once
 `Perf measurement reset.` is in `perf-on/console.log`, or a flight recording through `live.serverArgs`.
+
+## Shaded PacketEvents (`LivePacketEventsTest`)
+
+PacketEvents is shaded and relocated into the plugin jar: its own instance, its handlers named after the plugin
+(`pe-decoder-anticheat189`, `pe-encoder-anticheat189`). Two servers: the plugin alone, and next to the standalone
+PacketEvents plugin (what another plugin may need). On each, a reach cheat must be flagged and a legit walker not,
+before and after three `/reload`s with nobody online; every connection must carry our handlers exactly once (and the
+standalone's once); no thread may be left behind by the reloads (by name; Bukkit's async scheduler pool and the JDK's keep-alive timer
+come and go on their own). LiveHelper's `livepipe`
+prints each player's netty handler names. Report: `live-packetevents-report.md`.
+
+The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:
+`decompress, pe-decoder-anticheat189, pe-decoder-packetevents, decoder` and
+`compress, pe-encoder-anticheat189, pe-encoder-packetevents, encoder`. Inbound we read each packet before every
+listener of the other instance (as `InboundBridge` at `LOWEST` does on our own); outbound we read the bytes after
+the other instance's listeners changed them (as `OutboundBridge` at `MONITOR`). `HitHoldBridge`'s "after every other
+plugin" holds only for plugins on our instance: a plugin on another PacketEvents sees a held attack when it is
+released.

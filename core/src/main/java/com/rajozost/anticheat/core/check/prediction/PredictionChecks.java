@@ -244,6 +244,22 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private volatile String name;
     private volatile long pingNanos;
     private final SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
+    /** The check that names a move PredictionA also fails (Phase); null: none. Main thread. */
+    private MoveOwner moveOwner;
+
+    /**
+     * A check that reports some moves under its own, more exact name (Phase: into or through a block). PredictionA
+     * fails such a move quietly ({@link SubCheck#failQuietly}): one cheat, one alert; the owner's setback stands.
+     */
+    public interface MoveOwner {
+        /** Main thread: true if the owner failed the sent position {@code x, y, z} (already judged). */
+        boolean owns(double x, double y, double z);
+    }
+
+    /** Main thread (or before the first drain): see {@link MoveOwner}. */
+    public void setMoveOwner(MoveOwner owner) {
+        this.moveOwner = owner;
+    }
     // VelocityD (main thread)
     private final SubCheck velocityD = new SubCheck(CheckType.VELOCITY_D);
     private long kbJudged;
@@ -598,9 +614,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 effectUnsure = true;
             }
         }
-        // A stop may be the server's sprint-off echo, which leaves the sprint modifier on (ClientSpeed, SprintEchoes).
+        // A stop may be the server's sprint-off echo, which leaves the sprint modifier on, and a start its sprint-on
+        // echo, which leaves it off (ClientSpeed, SprintEchoes).
         speed.tick(acked, sprint, lastSprint && !sprint
-                && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked));
+                        && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked),
+                !lastSprint && sprint && echoes.possibleStart(player.selfFlagsReported(), acked, prevTickAcked));
         flight.tick(acked);
         if (flight.speedUnsure() && (flight.mask() & ClientFlight.FLYING) != 0) {
             flags |= FLY_SPEED_UNSURE;
@@ -1846,6 +1864,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
                 predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
                 predictor.groundMismatch() ? ", ground differs" : "");
+        if (t.exact && moveOwner != null && moveOwner.owns(t.x, t.y, t.z)) {
+            predictionA.failQuietly(s, weight);
+            return;
+        }
         predictionA.failWeighted(uuid, name, pingNanos, s, sink, weight, excess, detail);
     }
 

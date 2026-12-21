@@ -30,7 +30,9 @@ and appends the table to the job summary.
   `OutboundBridge` writes them; without it VelocityE/I could place almost no knockback); the server's knockback
   (`kbHorizontal` / `kbVertical` / `kbVerticalLimit`, `kbFromFront`, `kbSprintShare`), burning (`fireEvery`: fire's
   `S12` with the server's own motion), a Punch bow shot at itself (`selfPunchEvery` / `selfPunchLevel`) and
-  `velocityPhantomJump` (2026-12-20). The simulated world records its stone border too.
+  `velocityPhantomJump` (2026-12-20), `velocityAirOnly` and the delayed cut `velocityDelayTicks` / `velocityCutTicks`
+  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later).
+  The simulated world records its stone border too.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
   positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
@@ -102,6 +104,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
+| Velocity cut one or more ticks after the knockback tick, horizontal or vertical, with and without PredictionA (2026-12-21) | **closed** (0.4 % caught) | | PredictionA, VelocityD; VelocityC/H/J without PredictionA |
 | Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.117 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
 | Aim smoothing at a constant speed (linear), over the frames | **5.5 degrees per tick** (AimM confirms it in 18 of 20 10-minute sessions) | 5.47°/tick, smooth noise | AimM |
 | Aim smoothing along an eased (Bezier) path, over the frames | **0.28 of the angle per tick** (a 4-tick path; 4 of 20 10-minute sessions caught) | | AimM |
@@ -114,7 +117,12 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
 | PingSpoof (keep-alives + transactions) | **closed** (4 ms caught; 94 ms before PingSpoofH, 2026-12-20) | | PingSpoofH |
 | PingSpoof, transactions only | **closed** (4 ms caught; 36 ms before PingSpoofH) | | PingSpoofH |
-| Phase after a stop against a wall (first position after the left-out ones) | **0.66 blocks** (≥ 1.5 before 2026-12-20; caught on 5 new seeds) | burst 0.656 | PredictionA |
+| Phase after a stop against a wall (first position after the left-out ones) | **closed** (every burst the walls allow caught; ≥ 1.5 before 2026-12-20; "0.66" until 2026-12-21 was the shortest burst through a wall, with Phase not judged) | | PhaseA, PredictionA |
+| HClip through panes, iron bars, fences, walls, a gate and doors from a stop (2026-12-21) | **closed** (any clip through caught) | | PhaseD |
+| HClip through thin blocks on the first position after withheld ones (Blink) | **closed** | | PhaseD |
+| HClip through full and thin blocks | **closed** | | PhaseB, PhaseD |
+| NoClip creep into the block that stopped the move (micro-steps) | **closed** (any creep caught) | | PhaseA, PhaseC |
+| VClip up through a ceiling | **closed** (3.003 caught) | | PhaseD |
 | Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
 | Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, FlyA, NoSlowB, SpeedA/C |
@@ -143,6 +151,13 @@ What it means:
   left (one or two ticks slowed by about 7 %).
   A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
   KB plugins) passed VelocityB; now only the jump motion counts as a jump.
+- **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %
+  kept in 1 % steps (with and without PredictionA), and without PredictionA vertical, both, chance, ground only, air
+  only, jump reset with a cut, sneak tap, and cuts 1-10 ticks after the knockback tick (1 or 3 ticks long) at
+  0 / 25 / 50 / 75 / 90 / 95 / 98 % kept: every setting is caught, the vanilla setting raises nothing. Before
+  VelocityJ, without PredictionA a vertical cut after the first tick and a horizontal cut in the first air tick after a
+  ground hit passed every Velocity check. Four attacks keep it that way (`velocity-delay`, `velocity-delay-vertical`,
+  and the same without PredictionA, `-open`).
 - **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
   share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
   check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
@@ -206,6 +221,11 @@ What it means:
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
   position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
   judged); now the ground ceiling catches anything that goes through a whole block.
+- **Phase** (2026-12-21): the movement attacks that go through blocks (`MOVEMENT_PHASE_SCOPE`) run PhaseA-D on the
+  simulated blocks too (full cubes through `TraceBlockView`, every shape through `TraceWorld`). `thinWalls` puts a row
+  of panes, iron bars, fences, walls, a gate and doors across the walk. A clip, creep or burst is measured only where
+  one was sent (`sim.bursts + sim.clips`), and a clip counts only where every 1.8.9 path is blocked by 0.05 or more (x
+  then z, every step lift on the ground): a corner shaved within the client's own 0.03 left-out slack is no phase.
 
 ## False flags under server lag
 

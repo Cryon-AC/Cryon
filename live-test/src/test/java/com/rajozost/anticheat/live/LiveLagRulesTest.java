@@ -1,11 +1,7 @@
 package com.rajozost.anticheat.live;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
@@ -20,26 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class LiveLagRulesTest {
 
-    private static final String UUID = "00000000-0000-3000-8000-000000000000";
-    private static final String SPRINT_1 = "2026-12-21 10:48:33.222 LagVeloHitter6 " + UUID + " PredictionA count=1"
-            + " confirmed=false buffer=1.30 magnitude=0.0300 ping=332.1ms Slow, off 0.03000 (tolerance 0.00001): sent"
-            + " 3103.7277 4.0000 2.4367, predicted 3103.6982 4.0000 2.4425 (keys 1/1) [medium, net lagging now]";
-    private static final String SPRINT_2 = "2026-12-21 10:48:50.292 LagVeloHitter6 " + UUID + " PredictionA count=2"
-            + " confirmed=false buffer=1.30 magnitude=0.0300 ping=350.8ms Slow, off 0.03000 (tolerance 0.00001): sent"
-            + " 3104.2415 4.0000 -1.2580, predicted 3104.2138 4.0000 -1.2695 (keys 1/1) [medium, net lagging now]";
-    private static final String FLY = "2026-12-21 10:48:51.000 LagVeloHitter6 " + UUID + " PredictionA count=3"
-            + " confirmed=true buffer=2.70 magnitude=0.0764 ping=464.0ms Fly, off 0.07644 (tolerance 0.00001): sent"
-            + " 3100.5000 3.7060 0.5000, predicted 3100.5000 3.6296 0.5000 (keys 0/0)";
-
-    @TempDir
-    Path dir;
-
-    private Violations log(String... lines) throws Exception {
-        Path f = dir.resolve("violations.log");
-        Files.write(f, Arrays.asList(lines), StandardCharsets.UTF_8);
-        return Violations.read(f);
-    }
-
     private static LiveLagTest.Lagged bot(String name, boolean legit) {
         return new LiveLagTest.Lagged(name, legit, 0.5D, 0.5D, 0.0F, null, LiveLagTest.PROFILES[2]);
     }
@@ -47,7 +23,7 @@ class LiveLagRulesTest {
     /** Only the checks that set back with the default config: no log-only or non-mitigating ones. */
     @Test
     void setbackChecksAreTheDefaultMitigatingOnes() {
-        for (String c : new String[] {"TimerA", "SpeedA", "SpeedB", "FlyA", "FlyB", "PhaseA", "PhaseB", "PredictionA",
+        for (String c : new String[] {"TimerA", "SpeedA", "SpeedB", "FlyA", "FlyB", "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA",
                 "NoSlowA", "InventoryWalkA", "BlinkB", "BlinkC", "BlinkD", "BlinkE", "BlinkF"}) {
             assertTrue(LiveLagTest.SETBACK_CHECKS.matcher(c).matches(), c);
         }
@@ -57,26 +33,13 @@ class LiveLagRulesTest {
         }
     }
 
-    /**
-     * #173 covers a legit fighter's PredictionA problems only while every PredictionA failure is sprint-sized and there
-     * is at most one setback per failure; anything else (another size, more setbacks, a setback before play, another
-     * bot, another check) still fails the run.
-     */
+    /** #173 is fixed: a legit fighter's setbacks and PredictionA flags under lag fail the run again. */
     @Test
-    void theSprintFalsePositiveIsKnownOnlyAsItWasSeen() throws Exception {
-        Violations sprint = log(SPRINT_1, SPRINT_2);
+    void aLegitFightersSetbackIsNoLongerKnown() {
         LiveLagTest.Lagged hitter = bot("LagVeloHitter6", true);
-        assertTrue(LiveLagTest.known(hitter, "legit, set back 2 times while playing", sprint, 2).startsWith("#173"));
-        assertTrue(LiveLagTest.known(hitter, "legit, flagged by setback checks {PredictionA=2}", sprint, 2)
-                .startsWith("#173"));
-        assertNull(LiveLagTest.known(hitter, "legit, set back 3 times while playing", sprint, 3));
-        assertNull(LiveLagTest.known(hitter, "legit, set back 1 times before play", sprint, 0));
-        assertNull(LiveLagTest.known(hitter, "legit, flagged by setback checks {PredictionA=2, SpeedA=1}", sprint, 2));
-        assertNull(LiveLagTest.known(hitter, "legit, teleported 1 times while playing, neither by a setback nor by a"
-                + " logged server correction", sprint, 2));
-        assertNull(LiveLagTest.known(hitter, "legit, set back 2 times while playing", log(SPRINT_1, FLY), 2));
-        assertNull(LiveLagTest.known(hitter, "legit, set back 1 times while playing", log(), 1));
-        assertNull(LiveLagTest.known(bot("LagWalker6", true), "legit, set back 2 times while playing", sprint, 2));
+        assertNull(LiveLagTest.known(hitter, "legit, set back 1 times while playing"));
+        assertNull(LiveLagTest.known(hitter, "legit, flagged by setback checks {PredictionA=1}"));
+        assertNull(LiveLagTest.known(bot("LagTwinHitter6", true), "legit, set back 2 times while playing"));
     }
 
     /**
@@ -84,12 +47,11 @@ class LiveLagRulesTest {
      * push and height measures fail the run again, like every other problem.
      */
     @Test
-    void theKnockbackPushIsNoLongerKnown() throws Exception {
+    void theKnockbackPushIsNoLongerKnown() {
         LiveLagTest.Lagged velo = bot("LagVelocity6", false);
-        Violations none = log();
-        assertNull(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9", none, 86));
-        assertNull(LiveLagTest.known(velo, "the server held it at y 7.267, its twin at most 6.231", none, 88));
-        assertNull(LiveLagTest.known(velo, "cheat never set back", none, 0));
+        assertNull(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9"));
+        assertNull(LiveLagTest.known(velo, "the server held it at y 7.267, its twin at most 6.231"));
+        assertNull(LiveLagTest.known(velo, "cheat never set back"));
     }
 
     /** A loop repeats: a cheat may get one late setback (a check's memory), never two; a legit bot none. */

@@ -118,6 +118,8 @@ public final class BanRules {
             case STEP_B:
             case PHASE_A:
             case PHASE_B:
+            case PHASE_C:
+            case PHASE_D:
             case PREDICTION_A:
             case VELOCITY_D:
             case JUMP_A:
@@ -214,6 +216,7 @@ public final class BanRules {
             case VELOCITY_G:
             case VELOCITY_H:
             case VELOCITY_I:
+            case VELOCITY_J:
             case KNOCKBACK_DELAY_C:
             case KNOCKBACK_DELAY_D:
             case KNOCKBACK_DELAY_E:

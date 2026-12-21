@@ -2,11 +2,13 @@ name: AntiCheat189
 version: ${version}
 main: com.rajozost.anticheat.spigot.AntiCheatPlugin
 description: Server-authoritative combat anti-cheat for 1.8.9 clients.
-depend: [packetevents]
+# PacketEvents is shaded in. Load after the plugins it hooks into (as the standalone PacketEvents does), and after a
+# standalone PacketEvents, if another plugin needs one, so the order of the two on each connection is fixed.
+softdepend: [ViaVersion, ViaBackwards, ViaRewind, ProtocolLib, ProtocolSupport, Geyser-Spigot, packetevents]
 commands:
   ac:
     description: Anti-cheat control and diagnostics.
-    usage: /ac [menu|checks|toggle|alerts|reload|version|info|debug|trace|lookup|profile|alts|replays|test|probe|preset|banwave|discord|perf|margins|net|telemetry|upload] [check|player]
+    usage: /ac help [command]
     permission: anticheat.admin
   cryon:
     description: Send the last minutes of your own trace to the server's staff (testers).
