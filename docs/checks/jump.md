@@ -1,13 +1,12 @@
-# JumpA, JumpB
+# JumpA
 
-Code: `core/.../check/prediction/PredictionChecks` (`jumpTick`, `jumpB`), using PredictionA's prediction
-(`MovementPredictor.groundJump`). Native 1.8.x clients only (1.7.10 and 1.9+ have the same rule, see below). New
-checks: alerts and `violations.log` only (`mitigate: false`, `ban-vl: 0`).
+Code: `core/.../check/prediction/PredictionChecks` (`jumpTick`, `judgeJump`), using PredictionA's prediction
+(`MovementPredictor.groundJump`). Native 1.8.x clients only (1.7.10 and 1.9+ have the same rule, see below). Alerts and
+`violations.log` only (`mitigate: false`, `ban-vl: 0`).
 
 | Check | Fails | Targets |
 |---|---|---|
-| JumpA | the 17th and every later jump in a row made in the first tick after landing, less than 10 ticks after the jump before | NoJumpDelay |
-| JumpB | the 17th and every later jump 3 or fewer ticks after the one before, in a run only a jump that waited on the ground ends | NoJumpDelay, also between open-ground jumps |
+| JumpA | the 17th and every later jump 3 or fewer ticks after the one before, in a run only a jump that waited on the ground ends | NoJumpDelay |
 
 ## The 1.8.9 rule
 
@@ -27,7 +26,7 @@ the key up in one of the 2 ticks between and down again, which a hand mashing sp
 (`legit-jumpspam-ceiling-01`: 57 of 76, at most 16 in a row). In water and lava the key does show (0.04 up per tick),
 but the jump there is not a ground jump.
 
-## JumpB
+## How JumpA judges
 
 At each proven ground jump with the last proven jump known (a teleport or an unknown tick forgets it):
 
@@ -39,12 +38,12 @@ At each proven ground jump with the last proven jump known (a teleport or an unk
   the air), or one 4-9 ticks after the last right at landing (a higher ceiling, a block up: a hand re-presses within
   200-450 ms at ease, so those are not counted at all).
 
-So the difference from JumpA: JumpA ends its run at every open-ground jump, so NoJumpDelay that hits a head-hitter in
-bursts of under 17 jumps between open ground never failed it. JumpB keeps the run over open ground, teleports and
-unknown ticks, and only counts the cycles a hand struggles with (JumpA also counts 4-9 tick cycles, where a player
-tapping space up a staircase can jump on every step).
+Until 2026-12-21 JumpA counted jumps in the first tick after landing at any cycle under 10 and ended its run at every
+other jump, open-ground jumps included: NoJumpDelay that hit head-hitters in bursts of under 17 jumps with open ground
+between never failed it, and a player tapping space up a staircase (9-tick cycles) could. Now the run survives open
+ground, teleports and unknown ticks, and only the cycles a hand struggles with count.
 
-### Measured (JumpB)
+## Measured
 
 | Trace | Within 3 | Waited | Longest run | Failed | Flags |
 |---|---|---|---|---|---|
@@ -54,12 +53,12 @@ tapping space up a staircase can jump on every step).
 | `nojumpdelay-ceiling-01` | 119 | 1 | 82 | 87 | 85 |
 | Every other corpus trace | 0 | | 0 | 0 | 0 |
 
-Simulator (`MovementSimulationTest.noJumpDelayUnderACeilingIsJumpB`, `MovementSimulation.ceiling`/`holdJump`/
+Simulator (`MovementSimulationTest.noJumpDelayOverHeadHittersIsJumpA`, `MovementSimulation.ceiling`/`holdJump`/
 `noJumpDelay`): head-hitters 2 blocks wide with 20 open blocks between, jump key held, 6,000 ticks, seeds 21-24.
-Vanilla key: 0 flags on every seed. NoJumpDelay with a delay of 0-3 ticks: JumpB on every seed (15-64 flags); JumpA
-missed seed 22 at every delay and flagged 2-17 on the others. With 6 open blocks between: JumpB 24-184, JumpA 23-90.
+Vanilla key: 0 flags on every seed. NoJumpDelay with a delay of 0-3 ticks: flagged on every seed (15-64 flags); the
+old JumpA missed seed 22 at every delay and flagged 2-17 on the others. With 6 open blocks between: 24-184 (old: 23-90).
 
-### Red team (`nojumpdelay`, `nojumpdelay-random`, scope: Jump)
+## Red team (`nojumpdelay`, `nojumpdelay-random`, scope: Jump)
 
 - Fixed delay: caught at 7 ticks saved and more (the cap at 0-3: every jump right at landing under a 2-block ceiling).
   The hole is a delay of 4 (6 ticks saved): the jump then waits a tick on the ground, which is what a hand that
@@ -70,26 +69,15 @@ missed seed 22 at every delay and flagged 2-17 on the others. With 6 open blocks
 ## Other versions
 
 1.7.10 and 1.9-1.21 use the same rule (`jumpTicks`/`noJumpDelay` 10, cleared with the key up, jump only on the ground
-at 0), so JumpB needs no version branch. It judges what PredictionA proves: 1.9+ clients are judged once PredictionA
+at 0), so JumpA needs no version branch. It judges what PredictionA proves: 1.9+ clients are judged once PredictionA
 runs their version branch (#212).
 
-## What counts (JumpA)
+## What counts
 
 Only jumps the prediction proved: the chosen input jumped off the ground, the tick ended within 1E-5 of the sent
 position (a jump is 0.42 up, or the ceiling's distance), and no block in it was unknown. So a slime bounce, knockback,
-a step or a liquid never counts. A jump that waited a tick, or came 10 or more ticks after the last one, ends the
-streak and takes `decay` (1) off the buffer. A teleport or an unknown tick ends the streak. `margin` adds instant jumps
-in a row that still pass.
-
-## Measured (JumpA)
-
-| Trace | Jumps proven | Instant | Longest streak | Failed | Flags |
-|---|---|---|---|---|---|
-| `legit-jumpspam-ceiling-01` (space tapped as fast as possible under a 2-block ceiling) | 77 | 57 | 16 | 0 | 0 |
-| `nojumpdelay-ceiling-01` (NoJumpDelay, same ceiling) | 121 | 119 | 82 | 87 | 85 |
-| Every other corpus trace | | 0 | 0 | 0 | 0 |
-
-Asserted in `PredictionTraceTest` on every build.
+a step or a liquid never counts. `margin` adds jumps in a row that still pass. Asserted in `PredictionTraceTest` on
+every build.
 
 ## Known risks
 

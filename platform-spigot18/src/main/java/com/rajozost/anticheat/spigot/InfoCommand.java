@@ -505,14 +505,10 @@ final class InfoCommand {
                     prediction.trig() == 0 ? "" : prediction.trig() == 1 ? ", Fast Math" : ", new Fast Math",
                     prediction.failures(), prediction.violations(), prediction.buffer(), prediction.maxOffset(),
                     prediction.setbackTargets(), prediction.projectedTargets()));
-            sender.sendMessage(ChatColor.WHITE + String.format(" Jump %d jumps proven, %d instant, longest streak %d; "
+            sender.sendMessage(ChatColor.WHITE + String.format(" Jump %d jumps proven, %d within 3 ticks, %d waited, longest run %d; "
                             + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),
-                    prediction.instantJumps(), prediction.longestJumpStreak(), prediction.jumpFailures(),
-                    prediction.jumpViolations(), prediction.jumpBuffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(" JumpB %d jumps within 3 ticks, %d waited, longest run %d; "
-                            + "%d failed / %d flags (buffer %.2f)", prediction.shortJumps(), prediction.waitedJumps(),
-                    prediction.longestJumpBStreak(), prediction.jumpBFailures(), prediction.jumpBViolations(),
-                    prediction.jumpBBuffer()));
+                    prediction.shortJumps(), prediction.waitedJumps(), prediction.longestJumpStreak(),
+                    prediction.jumpFailures(), prediction.jumpViolations(), prediction.jumpBuffer()));
             sender.sendMessage(ChatColor.WHITE + String.format(" FastLadderA %d climbing ticks judged, highest legit rise "
                             + "%.4f; %d failed / %d flags", prediction.ladderJudged(), prediction.ladderMaxPassed(),
                     prediction.ladderFailures(), prediction.ladderViolations()));

@@ -70,16 +70,17 @@ class MovementSimulationTest {
     /**
      * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 20 open blocks between, the jump key held): the
      * vanilla key waits 10 ticks between jumps and is never flagged; a module that jumps at the first tick on the ground
-     * (delay 0-3) is JumpB on every seed, though the open-ground jumps between keep JumpA's runs short (seed 22: no
-     * JumpA). A delay of 4 or more waits on the ground like a hand re-pressing late (docs/checks/jump.md).
+     * (delay 0-3) is JumpA on every seed: the open-ground jumps between leave its run alone (before 2026-12-21 they
+     * ended it, and seed 22 passed). A delay of 4 or more waits on the ground like a hand re-pressing late
+     * (docs/checks/jump.md).
      */
     @Test
-    void noJumpDelayUnderACeilingIsJumpB() {
+    void noJumpDelayOverHeadHittersIsJumpA() {
         for (long seed = 21; seed <= 24; seed++) {
             Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
                 headHitters(sim);
             });
-            assertTrue(!legit.containsKey(CheckType.JUMP_A) && !legit.containsKey(CheckType.JUMP_B),
+            assertTrue(!legit.containsKey(CheckType.JUMP_A),
                     "held key under a ceiling, seed " + seed + ": " + legit);
             for (int delay = 0; delay <= 3; delay++) {
                 int d = delay;
@@ -87,8 +88,8 @@ class MovementSimulationTest {
                     headHitters(sim);
                     sim.noJumpDelay = d;
                 });
-                assertTrue(cheat.getOrDefault(CheckType.JUMP_B, 0) > 0, "NoJumpDelay " + d + ", seed " + seed
-                        + " not JumpB: " + cheat);
+                assertTrue(cheat.getOrDefault(CheckType.JUMP_A, 0) > 0, "NoJumpDelay " + d + ", seed " + seed
+                        + " not JumpA: " + cheat);
             }
         }
     }
