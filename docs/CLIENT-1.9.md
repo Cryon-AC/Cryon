@@ -134,18 +134,10 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block (a box over cells of different friction is not judged) |
 | Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)` (`DoubleIndexMath`) |
 
-Not modelled, so not judged (the tick is uncertain, the prediction follows the client):
-
-- Blocks other than air, full cubes, blocks without a box, slabs, carpet, ice, packed ice, barrier, and stairs up to
-  1.12.2 (`ModernBlocks` makes every other block unknown): liquids, cobweb, ladders, vines, slime, soul sand,
-  farmland, snow layers, fences, walls, panes, doors, trapdoors, beds, chests and other shaped blocks, pistons.
-- Flight, the push out of blocks, a 1.14+ crouching or crawling pose under a block (the box would be lower), the
-  1.14-1.18.1 corner clip, an unknown fall distance next to an edge (1.16.2+).
-- Entity pushing: 1.9+ clients push themselves away from players and mobs (`LivingEntity.pushEntities`; 1.8.9 never
-  does). A tick whose box may meet one (`PredictionWorld.pushFree`, Bukkit: every living entity but armor stands,
-  grown by a margin for the client's copy) is not judged.
-- An item may be in use the server does not see (the off hand, the shield ViaVersion shows for a sword): both are
-  tried.
+World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
+uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
+prediction follows the client. An item may be in use the server does not see (the off hand, the shield ViaVersion
+shows for a sword): both are tried.
 
 Skipped idle ticks (1.9-1.21.1, and 1.21.2+ before ViaVersion 5.13): a tick without a packet moved less than the move
 threshold from the last sent position, kept the rotation and the on-ground. The translator's idle fillers are dropped
@@ -163,7 +155,7 @@ KillAuraH, GroundSpoofA/B with the NoFall debt, CriticalsE, FastLadderA, WTapC) 
 have. Only flags: `punish()` skips the Prediction family for 1.9+ (no setback target is held, no ban).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
-by its own release's code over full cubes, slabs, stairs, ice, carpet and low ceilings, sending packets as 1.9+ does
+by its own release's code over blocks the branches model, sending packets as 1.9+ does
 (idle ticks send nothing; the timing bound one higher now and then), 8 seeds x 2,500 ticks each: 0 PredictionA and 0
 VelocityD failures, 43-66 % of the ticks strict. Refused knockback (all, or 40 % of it horizontally), 1 % ground speed
 and sprint air acceleration without sprinting are each caught on 1.12.2, 1.14, 1.18.2, 1.21 and 1.21.5 (100+ failures
@@ -251,10 +243,7 @@ Measured:
   with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at
   `low + 1` that may be longer is a possible outlier); not built.
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
-  it off, the 1.9+ push rules are not modelled separately from 1.8's. PredictionA does not judge a 1.9+ tick near a
-  player or mob either way.
-- PredictionA for 1.9+ models only the blocks listed above; next to any other block (fences, ladders, water, stairs on
-  1.13+) a 1.9+ client is not judged. Each one added needs its shape and effect per release, as Grim has them.
+  it off, the 1.9+ push rules are not modelled separately from 1.8's.
 
 - A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server
   does not know the world here, so such a hit is judged with the standing eye. Rare; it can only fail a hit on a
