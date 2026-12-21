@@ -230,6 +230,12 @@ What was changed:
   calls a tick per velocity in flight), the eight key directions once per tick, and squared distances with one root
   per result instead of one per direction and input length (bit-identical results); VelocityE counts its window as
   outcomes enter and leave instead of rescanning 50.
+  From 2026-12-21 (VelocityJ, #124): the ticks after a knockback are judged by C, H and J with the same box, which the
+  main thread now asks the view about once per drain instead of up to three times. VelocityJ itself allocates nothing
+  per tick (its judgements are pooled: 0.5 B per knockback in `VelocityAllocationTest`, as before). `CorpusBench`
+  (121 traces, 198,310 ticks per round, two runs each): checks alone 2,781 / 2,929 ns per tick on `main`, 2,942 /
+  2,949 with VelocityJ (the noise between two runs of the same code is larger than the difference); allocation 239-241
+  B per tick on both.
 
 ## Review 2026-12-20 (external review, 100-player target)
 

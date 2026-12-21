@@ -157,7 +157,9 @@ class CorpusTest {
 
             @Override
             public boolean plainFloor(double x, double y, double z, long acked) {
-                return base.plainFloor(x, y, z, acked);
+                // As BukkitMotionView: the block the friction is read from is not ice, packed ice or slime.
+                return base.plainFloor(x, y, z, acked) && (!blocks.recorded() || !slippery(blocks.state(
+                        (int) Math.floor(x), (int) Math.floor(y) - 1, (int) Math.floor(z))));
             }
 
             @Override
@@ -180,6 +182,15 @@ class CorpusTest {
                 return blocks.recorded() && fullFloor(blocks, a, b, c, d, feetY);
             }
         };
+    }
+
+    /** Ice, packed ice or slime: a friction other than the plain 0.6 (a cell the trace did not record is air). */
+    private static boolean slippery(int state) {
+        if (state == BlockStates.UNKNOWN) {
+            return false;
+        }
+        int id = state >>> 4;
+        return id == 79 || id == 174 || id == 165;
     }
 
     /** Every recorded cell of the layer under the feet in the area is a full cube (a trace without blocks: false). */
