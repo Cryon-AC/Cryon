@@ -149,6 +149,8 @@ Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 
 ## Configuration
 
+See the [complete configuration reference](docs/CONFIG.md) for every shipped setting and its range.
+
 `plugins/AntiCheat189/config.yml` is written on first start and documents every key in comments. Change it and run
 `/ac reload`, or change values in `/ac menu` (which rewrites the file). Checks run with built-in defaults, so the file
 only holds the per-check values you change; a default improved in a later build reaches every value you left alone.
