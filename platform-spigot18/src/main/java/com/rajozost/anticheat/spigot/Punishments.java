@@ -102,6 +102,7 @@ public final class Punishments {
             case AUTOFISH_A:
             case AUTOFISH_B:
             case JUMP_A:
+            case JUMP_B:
             case SPRINT_A:
             case SPRINT_B:
             case SPRINT_C:

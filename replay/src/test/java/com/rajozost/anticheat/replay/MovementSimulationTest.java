@@ -68,6 +68,39 @@ class MovementSimulationTest {
     }
 
     /**
+     * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 20 open blocks between, the jump key held): the
+     * vanilla key waits 10 ticks between jumps and is never flagged; a module that jumps at the first tick on the ground
+     * (delay 0-3) is JumpB on every seed, though the open-ground jumps between keep JumpA's runs short (seed 22: no
+     * JumpA). A delay of 4 or more waits on the ground like a hand re-pressing late (docs/checks/jump.md).
+     */
+    @Test
+    void noJumpDelayUnderACeilingIsJumpB() {
+        for (long seed = 21; seed <= 24; seed++) {
+            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                headHitters(sim);
+            });
+            assertTrue(!legit.containsKey(CheckType.JUMP_A) && !legit.containsKey(CheckType.JUMP_B),
+                    "held key under a ceiling, seed " + seed + ": " + legit);
+            for (int delay = 0; delay <= 3; delay++) {
+                int d = delay;
+                Map<CheckType, Integer> cheat = run(seed, Cheat.NONE, false, sim -> {
+                    headHitters(sim);
+                    sim.noJumpDelay = d;
+                });
+                assertTrue(cheat.getOrDefault(CheckType.JUMP_B, 0) > 0, "NoJumpDelay " + d + ", seed " + seed
+                        + " not JumpB: " + cheat);
+            }
+        }
+    }
+
+    private static void headHitters(MovementSimulation sim) {
+        sim.ceiling = true;
+        sim.ceilingStripe = 2;
+        sim.ceilingGap = 20;
+        sim.holdJump = true;
+    }
+
+    /**
      * Sprint while sneaking (red team 2026-12-20): the client keeps reporting the sprint while it sneaks and moves at
      * sprint speed with the sneak's 0.3 input. PredictionA tried the reported sprint, and SprintA skips sneaking ticks, so
      * every movement check passed it; SprintC proves no input at walk speed ends there.

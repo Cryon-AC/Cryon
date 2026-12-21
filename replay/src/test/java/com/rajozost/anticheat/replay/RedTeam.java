@@ -1292,6 +1292,21 @@ final class RedTeam {
                     sim.motionBranch = MovementSimulation.MOTION_JUMP;
                     sim.motionScale = x[0];
                 }));
+        // NoJumpDelay with the jump key held over head-hitters (2-block ceilings 2 wide, 6 open between): the held key's
+        // jumpTicks capped at 10 - saved before every tick, or drawn per jump from (9 - saved) to 9. Judged by the Jump
+        // family alone (JUMP_SCOPE).
+        list.add(jumpCheat("nojumpdelay", "NoJumpDelay: hop før 10 ticks under loft", "ticks sparet pr. hop",
+                new Param("saved", 0.0, 10.0, false), 1.0, x -> Math.floor(x[0]), (sim, x) -> {
+                    headHitters(sim);
+                    sim.noJumpDelay = x[0] < 1.0 ? -1 : 10 - (int) Math.floor(x[0]);
+                }));
+        list.add(jumpCheat("nojumpdelay-random", "NoJumpDelay: tilfældig forsinkelse op til 9 ticks",
+                "ticks sparet pr. hop i snit", new Param("saved", 0.0, 9.0, false), 1.0,
+                x -> 10.0 - ((9.0 - Math.floor(x[0])) + 9.0) / 2.0, (sim, x) -> {
+                    headHitters(sim);
+                    sim.noJumpDelay = 9 - (int) Math.floor(x[0]);
+                    sim.noJumpDelayMax = 9;
+                }));
         list.add(motionCheat("sneak-motion", "Sneak i højere fart (motion)", "% hurtigere",
                 new Param("speed", 1.0, 3.4, false), 0.002, x -> (x[0] - 1.0) * 100.0, (sim, x) -> {
                     sim.motionBranch = MovementSimulation.MOTION_SNEAK;
@@ -1633,6 +1648,37 @@ final class RedTeam {
         a.floorSlack = 0;
         a.prediction = true;
         return a;
+    }
+
+    /**
+     * The Jump family alone: an earlier jump is a move vanilla makes too (a re-press in the air), so no other check is
+     * meant to see it, and their own edge cases in this world (ladders under a ceiling) would hide the jump checks'.
+     */
+    static final String[] JUMP_SCOPE = {"Jump"};
+
+    /** A {@link MovementSimulation} jump-timing cheat with one setting, judged by {@link #JUMP_SCOPE}. */
+    private static Attack jumpCheat(String id, String cheat, String unit, Param p, double resolution,
+                                    ToDoubleFunction<double[]> advantage,
+                                    BiConsumer<MovementSimulation, double[]> tweak) {
+        Attack a = new Attack(id, cheat, unit, new Param[]{p}, new double[]{p.min}, new double[]{resolution},
+                advantage, JUMP_SCOPE, SEEDS, (x, seed, sink) -> {
+            MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
+            tweak.accept(sim, x);
+            sim.run();
+            return null;
+        });
+        a.floor = true;
+        a.floorSlack = 0;
+        a.prediction = true;
+        return a;
+    }
+
+    /** Head-hitters: 2-block ceilings in stripes 2 wide with 6 open blocks between, the jump key held. */
+    private static void headHitters(MovementSimulation sim) {
+        sim.ceiling = true;
+        sim.ceilingStripe = 2;
+        sim.ceilingGap = 6;
+        sim.holdJump = true;
     }
 
     /** {@link MovementSimulation#branch}: the move in one branch scaled, from 1 (vanilla) to {@code max}. */

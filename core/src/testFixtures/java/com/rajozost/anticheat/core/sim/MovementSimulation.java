@@ -254,6 +254,22 @@ public final class MovementSimulation {
     private final BoxList clipBoxes = new BoxList();
     private boolean vclipped;
     private boolean omittedLast;
+    /** A stone ceiling two blocks over every open floor at y 64 (head-hitters everywhere). */
+    public boolean ceiling;
+    /** With {@link #ceiling}: only over stripes this many blocks wide (along x; 0: everywhere)... */
+    public int ceilingStripe;
+    /** ...with this many open blocks between them. */
+    public int ceilingGap;
+    /** Holds the jump key in every tick a screen or pause does not release it. */
+    public boolean holdJump;
+    /**
+     * NoJumpDelay: the held key jumps again at most this many ticks after the last jump ({@code jumpTicks} capped
+     * before every tick; 0 or 1: at the first tick on the ground; -1: vanilla).
+     */
+    public int noJumpDelay = -1;
+    /** NoJumpDelay with a random delay: each jump draws the next cap from {@link #noJumpDelay} to this. */
+    public int noJumpDelayMax = -1;
+    private int jumpCap;
     /** NoFall cheat: once per fall of over 3 blocks one tick is sent look-only with on-ground (a packet NoFall). */
     public boolean noFallOmit;
     /** Spoofed falls (noFallOmit). */
@@ -588,6 +604,18 @@ public final class MovementSimulation {
                 }
             }
         }
+        if (ceiling) {
+            for (int x = -SIZE + 1; x < SIZE - 1; x++) {
+                for (int z = -SIZE + 1; z < SIZE - 1; z++) {
+                    if ((ceilingStripe == 0 || Math.floorMod(x, ceilingStripe + ceilingGap) < ceilingStripe)
+                            && world.state(x, 63, z) != 0 && world.state(x, 64, z) == 0 && world.state(x, 65, z) == 0
+                            && world.state(x, 66, z) == 0) {
+                        set(x, 66, z, STONE);
+                    }
+                }
+            }
+        }
+        jumpCap = noJumpDelay;
         // Two cells of the stone around the world too: a large knockback reaches it.
         for (int x = -SIZE - 2; x < SIZE + 2; x++) {
             for (int z = -SIZE - 2; z < SIZE + 2; z++) {
@@ -767,7 +795,7 @@ public final class MovementSimulation {
             boolean screen = screenLeft > 0;
             int keyForward = forward;
             int keyStrafe = strafe;
-            boolean keyJump = jump;
+            boolean keyJump = jump || holdJump;
             if (resetNow) {
                 // The module: W, sprint and a jump in the knockback tick.
                 keyForward = 1;
@@ -945,7 +973,14 @@ public final class MovementSimulation {
                 }
             }
             motionCheat(p, keyForward, keyStrafe, keyJump, keySneak, slowed);
+            if (noJumpDelay >= 0 && p.jumpTicks > jumpCap) {
+                p.jumpTicks = jumpCap;
+            }
             p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+            if (noJumpDelay >= 0 && p.jumpTicks == 10) {
+                jumpCap = noJumpDelayMax > noJumpDelay ? noJumpDelay + cr.nextInt(noJumpDelayMax - noJumpDelay + 1)
+                        : noJumpDelay;
+            }
             p.corrX = 0.0D;
             p.corrY = 0.0D;
             p.corrZ = 0.0D;

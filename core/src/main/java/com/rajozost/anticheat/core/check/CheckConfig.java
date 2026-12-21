@@ -138,6 +138,12 @@ public final class CheckConfig {
      * instant jumps in a row that still pass. See {@code docs/checks/jump.md}.
      */
     public static final CheckSettings JUMP_SETTINGS = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
+    /**
+     * JumpB: every jump within 3 ticks past 16 in a row adds 1, a jump that waited on the ground takes 1 off; jumps the
+     * delay never touched leave the run alone; confirmed at 3. margin: more such jumps in a row that still pass. See
+     * {@code docs/checks/jump.md}.
+     */
+    public static final CheckSettings JUMP_B_SETTINGS = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
 
     /**
      * SprintA: exact (a sprinting tick no forward input explains, or sprinting with food 6 or less): a failure adds 1,
@@ -574,6 +580,8 @@ public final class CheckConfig {
                 return PREDICTION_SETTINGS;
             case JUMP_A:
                 return JUMP_SETTINGS;
+            case JUMP_B:
+                return JUMP_B_SETTINGS;
             case SPRINT_A:
             case SPRINT_B:
             case SPRINT_C:

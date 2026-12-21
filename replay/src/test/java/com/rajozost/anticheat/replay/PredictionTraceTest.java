@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Measures PredictionA on real traces: how many ticks it judges, how far the legit ones are from the prediction and
  * what it fails. Traces without blocks run in a world inferred from where the player stood (see {@link TraceWorld}), so
  * their failures near walls are the world's, not the client's. PredictionA only prints. JumpA, which counts only jumps
- * the prediction proved, is asserted: no failure on a legit trace, raised on every trace that expects it. GroundSpoof
+ * the prediction proved, and JumpB are asserted: no failure on a legit trace, raised on every trace that expects it. GroundSpoof
  * (on-ground against the prediction), SprintA, SprintB and NoSlowB are asserted: no failure on a legit trace. Extra traces:
  * the system property {@code prediction.traces} names a folder of {@code .actrace} files.
  */
@@ -124,6 +124,9 @@ class PredictionTraceTest {
         System.out.println(String.format("JUMP %-52s %-6s jumps %4d instant %4d longest %3d failed %3d flags %3d", name,
                 label, prediction.groundJumps(), prediction.instantJumps(), prediction.longestJumpStreak(),
                 prediction.jumpFailures(), prediction.jumpViolations()));
+        System.out.println(String.format("JMPB %-52s %-6s within 3 %4d waited %4d longest %3d failed %3d flags %3d", name,
+                label, prediction.shortJumps(), prediction.waitedJumps(), prediction.longestJumpBStreak(),
+                prediction.jumpBFailures(), prediction.jumpBViolations()));
         System.out.println(String.format("MFIX %-52s %-6s key changes %5d fit %5d most of 16 %2d failed %3d flags %3d",
                 name, label, prediction.moveFix().changes(), prediction.moveFix().fits(),
                 prediction.moveFix().maxWindow(), prediction.moveFixFailures(), prediction.moveFixViolations()));
@@ -151,6 +154,7 @@ class PredictionTraceTest {
             // A critical after a hop the prediction proves illegal: on any world (a miss must be strict).
             assertEquals(0, prediction.criticalsHop().failures(), "CriticalsE failed legit " + name);
             assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);
+            assertEquals(0, prediction.jumpBFailures(), "JumpB failed legit " + name);
             // Exact: a tick surely in use that the prediction reached, but no input with the item's slowdown reaches.
             assertEquals(0, prediction.noSlowFailures(), "NoSlowB failed legit " + name);
             // Exact: a sprinting tick no forward input explains, or sprint with food 6 or less, on any world.
@@ -169,6 +173,9 @@ class PredictionTraceTest {
         }
         if (expected.contains("JumpA")) {
             assertTrue(prediction.jumpViolations() > 0, "JumpA not raised on " + name);
+        }
+        if (expected.contains("JumpB")) {
+            assertTrue(prediction.jumpBViolations() > 0, "JumpB not raised on " + name);
         }
     }
 }

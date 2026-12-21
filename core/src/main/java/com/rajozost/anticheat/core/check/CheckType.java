@@ -540,7 +540,12 @@ public enum CheckType {
      * stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs), each by its ray shape.
      */
     WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs"),
-    WALL_E("Wall", "E", "attack aimed through another player");
+    WALL_E("Wall", "E", "attack aimed through another player"),
+    /**
+     * Jumped again within 3 ticks of the last jump (a 2-block ceiling) more often in a row than a hand tapping space
+     * keeps up; jumps where the delay could not matter do not end the run.
+     */
+    JUMP_B("Jump", "B", "jumped again within 3 ticks, every time the delay mattered (NoJumpDelay)");
 
     private final String family;
     private final String letter;

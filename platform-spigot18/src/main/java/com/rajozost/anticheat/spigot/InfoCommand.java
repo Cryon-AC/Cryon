@@ -508,6 +508,10 @@ final class InfoCommand {
                             + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),
                     prediction.instantJumps(), prediction.longestJumpStreak(), prediction.jumpFailures(),
                     prediction.jumpViolations(), prediction.jumpBuffer()));
+            sender.sendMessage(ChatColor.WHITE + String.format(" JumpB %d jumps within 3 ticks, %d waited, longest run %d; "
+                            + "%d failed / %d flags (buffer %.2f)", prediction.shortJumps(), prediction.waitedJumps(),
+                    prediction.longestJumpBStreak(), prediction.jumpBFailures(), prediction.jumpBViolations(),
+                    prediction.jumpBBuffer()));
             sender.sendMessage(ChatColor.WHITE + String.format(" FastLadderA %d climbing ticks judged, highest legit rise "
                             + "%.4f; %d failed / %d flags", prediction.ladderJudged(), prediction.ladderMaxPassed(),
                     prediction.ladderFailures(), prediction.ladderViolations()));
