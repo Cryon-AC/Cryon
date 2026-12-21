@@ -124,8 +124,10 @@ Fails when:
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is pushed less than half as far
   as its twin (when the twin moved more than 3 blocks);
-- any bot gets a setback or an `S08` between the two counts (a setback loop), loses its connection, or the plugin logs
-  an error.
+- between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
+  a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
+  timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
+  logs an error.
 
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
