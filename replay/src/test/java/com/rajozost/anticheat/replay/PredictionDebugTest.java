@@ -69,7 +69,7 @@ class PredictionDebugTest {
                 }
             }));
         }
-        System.out.println("DBG jumps " + prediction.groundJumps() + " instant " + prediction.instantJumps()
+        System.out.println("DBG jumps " + prediction.groundJumps() + " within 3 " + prediction.shortJumps()
                 + " longest streak " + prediction.longestJumpStreak() + " judged " + prediction.judged());
     }
 }

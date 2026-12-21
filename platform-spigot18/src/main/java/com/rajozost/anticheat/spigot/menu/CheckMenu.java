@@ -1697,8 +1697,8 @@ public final class CheckMenu implements Listener {
                 + "a sprint with Blindness.");
         CHECK_TEXT.put(CheckType.SPRINT_C, "Moved at sprint speed while sneaking (1.8.9 stops the sprint when "
                 + "sneaking).");
-        CHECK_TEXT.put(CheckType.JUMP_A, "Jumped in the first tick after landing more than 20 times in a row, within "
-                + "the jump delay (under a ceiling or in corners).");
+        CHECK_TEXT.put(CheckType.JUMP_A, "Jumped again within 3 ticks of the last jump (2-block ceiling) more than 16 "
+                + "times in a row without ever waiting on the ground; open-ground jumps do not end the run.");
         CHECK_TEXT.put(CheckType.STEP_A, "Rose more than 0.6 block in one tick without leaving the ground.");
         CHECK_TEXT.put(CheckType.STEP_B, "Sank faster than gravity in one tick without leaving the ground.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Clicked a block face the eyes were behind.");

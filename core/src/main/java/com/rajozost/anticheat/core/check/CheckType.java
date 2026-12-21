@@ -326,8 +326,11 @@ public enum CheckType {
     BADPACKETS_G("BadPackets", "G", "kept sprinting while blocking with a sword"),
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
     BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open"),
-    /** Jumped again at every landing within the 1.8.9 jump delay, longer than a hand tapping space keeps up. */
-    JUMP_A("Jump", "A", "jumped at every landing without the jump delay (NoJumpDelay)"),
+    /**
+     * Jumped again within 3 ticks of the last jump (a 2-block ceiling) more often in a row than a hand tapping space
+     * keeps up; jumps where the delay could not matter do not end the run.
+     */
+    JUMP_A("Jump", "A", "jumped again within 3 ticks, every time the delay mattered (NoJumpDelay)"),
     /** The client brand (MC|Brand) names a forbidden client. The client's own word: evidence, not proof. */
     CLIENT_A("Client", "A", "brand of a forbidden client"),
     /** The Forge mod list has a forbidden mod. */

@@ -134,8 +134,8 @@ public final class CheckConfig {
     public static final CheckSettings PREDICTION_SETTINGS = new CheckSettings(true, true, 3.0D, 0.02D, 0.0D);
 
     /**
-     * JumpA: every instant jump past 16 in a row adds 1, a jump that waited takes 1 off; confirmed at 3. margin: more
-     * instant jumps in a row that still pass. See {@code docs/checks/jump.md}.
+     * JumpA: every jump within 3 ticks past 16 in a row adds 1, a jump that waited on the ground takes 1 off; jumps the
+     * delay never touched leave the run alone; confirmed at 3. margin: more such jumps in a row that still pass. See {@code docs/checks/jump.md}.
      */
     public static final CheckSettings JUMP_SETTINGS = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
 

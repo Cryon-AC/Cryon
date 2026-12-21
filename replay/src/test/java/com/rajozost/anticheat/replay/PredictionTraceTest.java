@@ -121,8 +121,9 @@ class PredictionTraceTest {
         System.out.println(String.format("VELD %-52s %-6s %s judged %5d failed %3d flags %3d", name, label,
                 world.recorded() ? "blocks" : "infer ", prediction.knockbackJudged(), prediction.knockbackFailures(),
                 prediction.knockbackViolations()));
-        System.out.println(String.format("JUMP %-52s %-6s jumps %4d instant %4d longest %3d failed %3d flags %3d", name,
-                label, prediction.groundJumps(), prediction.instantJumps(), prediction.longestJumpStreak(),
+        System.out.println(String.format("JUMP %-52s %-6s jumps %4d within 3 %4d waited %4d longest %3d failed %3d flags %3d",
+                name, label, prediction.groundJumps(), prediction.shortJumps(), prediction.waitedJumps(),
+                prediction.longestJumpStreak(),
                 prediction.jumpFailures(), prediction.jumpViolations()));
         System.out.println(String.format("MFIX %-52s %-6s key changes %5d fit %5d most of 16 %2d failed %3d flags %3d",
                 name, label, prediction.moveFix().changes(), prediction.moveFix().fits(),
