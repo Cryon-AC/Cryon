@@ -540,6 +540,12 @@ public final class PistonMotion implements BlockStates {
      * moving block without a tile entity, which has no box until the server's end of the move arrives.
      */
     public void echo(PistonMove m) {
+        if (!m.extending && m.sticky && m.blocks() == 0) {
+            // A sticky retract that pulled nothing leaves the head on the client (it runs no neighbour updates);
+            // the server's own update removed it there, and its block change comes with the echo.
+            blockChange(m.x + PistonMove.offsetX(m.facing), m.y + PistonMove.offsetY(m.facing),
+                    m.z + PistonMove.offsetZ(m.facing), 0);
+        }
         for (int i = 0; i < m.cells(); i++) {
             int x = m.cellX(i);
             int y = m.cellY(i);

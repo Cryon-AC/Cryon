@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.movement.PistonMove;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
+
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.util.LongIntMap;
 import com.rajozost.anticheat.core.util.LongObjectMap;
@@ -112,6 +115,16 @@ public final class BlockSync {
     private int pistonCount;
     private int pistonNext;
     private long clientTicks;
+    // Per S24: the move it carries (null if the platform did not find it), when it was written, and the sequences the
+    // server's echo (moving blocks) and end (placed blocks) of it were written after, at the move's cells.
+    private final PistonMove[] pistonMove = new PistonMove[PISTONS];
+    private final long[] pistonNanos = new long[PISTONS];
+    private final long[] pistonEchoMin = new long[PISTONS];
+    private final long[] pistonEchoMax = new long[PISTONS];
+    private final long[] pistonEndMin = new long[PISTONS];
+    private final long[] pistonEndMax = new long[PISTONS];
+    /** Entries with a move written in the last {@link #WINDOW_NANOS} (a block change then looks for its cell). */
+    private int pistonMoves;
     /** {@link #pistonPhase}: no {@code S24} for that piston was sent to this client. */
     public static final int PISTON_NONE = -1;
     /** {@link #pistonPhase}: the client has certainly not handled the {@code S24} yet: it holds the old blocks. */
@@ -356,6 +369,9 @@ public final class BlockSync {
         enqueue(EVENT_BLOCK << 32 | (state & 0xFFFFFFFFL), key);
         if (resendCount > 0 && takeResend(key, state, sequence, nanos, ackedNow)) {
             return;
+        }
+        if (pistonMoves > 0) {
+            pistonBlockSent(x, y, z, state, sequence, nanos);
         }
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
         b[LAST_STATE] = state;
@@ -963,13 +979,111 @@ public final class BlockSync {
      * {@code sequence}: the client moves the blocks itself when it handles it (BlockPistonBase.onBlockEventReceived).
      */
     public synchronized void pistonSent(int x, int y, int z, long sequence) {
+        pistonSent(x, y, z, sequence, null, 0L);
+    }
+
+    /**
+     * As {@link #pistonSent(int, int, int, long)} with the move the {@code S24} carries ({@code null} if not known)
+     * and when it was written: PredictionA plays it ({@link #pistonList}).
+     */
+    public synchronized void pistonSent(int x, int y, int z, long sequence, PistonMove move, long nanos) {
+        if (pistonMove[pistonNext] != null) {
+            pistonMoves--;
+        }
         pistonPos[pistonNext] = blockKey(x, y, z);
         pistonSeq[pistonNext] = sequence;
         pistonHad[pistonNext] = Long.MIN_VALUE;
+        pistonMove[pistonNext] = move;
+        pistonNanos[pistonNext] = nanos;
+        pistonEchoMin[pistonNext] = Long.MAX_VALUE;
+        pistonEchoMax[pistonNext] = Long.MIN_VALUE;
+        pistonEndMin[pistonNext] = Long.MAX_VALUE;
+        pistonEndMax[pistonNext] = Long.MIN_VALUE;
+        if (move != null) {
+            pistonMoves++;
+        }
         pistonNext = (pistonNext + 1) % PISTONS;
         if (pistonCount < PISTONS) {
             pistonCount++;
         }
+    }
+
+    /** A block change for one of a recent move's cells: the server's echo of the move (36) or its end. */
+    private void pistonBlockSent(int x, int y, int z, int state, long sequence, long nanos) {
+        for (int k = 1; k <= pistonCount; k++) {
+            int i = (pistonNext - k + PISTONS) % PISTONS;
+            PistonMove m = pistonMove[i];
+            if (m == null) {
+                continue;
+            }
+            if (nanos - pistonNanos[i] >= WINDOW_NANOS) {
+                pistonMove[i] = null;
+                pistonMoves--;
+                continue;
+            }
+            if (sequence < pistonSeq[i] || m.cellAt(x, y, z) < 0) {
+                continue;
+            }
+            if (state >>> 4 == 36) {
+                pistonEchoMin[i] = Math.min(pistonEchoMin[i], sequence);
+                pistonEchoMax[i] = Math.max(pistonEchoMax[i], sequence);
+            } else {
+                pistonEndMin[i] = Math.min(pistonEndMin[i], sequence);
+                pistonEndMax[i] = Math.max(pistonEndMax[i], sequence);
+            }
+        }
+    }
+
+    /**
+     * The moves PredictionA follows in the tick that had answered {@code ackedSequence} (main thread): the newest
+     * {@code S24} of each piston that carried its move, from the client not having it yet until it certainly handled
+     * the server's end of it, at most {@code max} (oldest first) into {@code moves}; {@code events} gets
+     * {@link PredictionWorld#PISTON_NO}/{@code MAYBE}/{@code YES} for its start, echo and end (3 per move). Never for
+     * a 1.7 client (its pistons follow 1.7.10's code). Returns the number, -1 if more than {@code max}.
+     */
+    public synchronized int pistonList(long ackedSequence, long nowNanos, PistonMove[] moves, int[] events,
+                                       int max) {
+        if (pistonMoves == 0 || legacy) {
+            return 0;
+        }
+        int n = 0;
+        for (int k = pistonCount; k >= 1; k--) {
+            int i = (pistonNext - k + PISTONS) % PISTONS;
+            PistonMove m = pistonMove[i];
+            if (m == null || nowNanos - pistonNanos[i] >= WINDOW_NANOS || newer(i, k)) {
+                continue;
+            }
+            if (ackedSequence > pistonEndMax[i] && pistonEndMax[i] != Long.MIN_VALUE) {
+                continue; // the client certainly holds the placed blocks
+            }
+            if (n == max) {
+                return -1;
+            }
+            moves[n] = m;
+            events[n * 3] = status(ackedSequence, pistonSeq[i], pistonSeq[i]);
+            events[n * 3 + 1] = status(ackedSequence, pistonEchoMin[i], pistonEchoMax[i]);
+            events[n * 3 + 2] = status(ackedSequence, pistonEndMin[i], pistonEndMax[i]);
+            n++;
+        }
+        return n;
+    }
+
+    /** True if an S24 newer than ring entry {@code i} ({@code k} back) is for the same piston. */
+    private boolean newer(int i, int k) {
+        for (int j = k - 1; j >= 1; j--) {
+            if (pistonPos[(pistonNext - j + PISTONS) % PISTONS] == pistonPos[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Written after transactions {@code min..max} ({@link Long#MAX_VALUE}: not yet): handled before the tick? */
+    private static int status(long acked, long min, long max) {
+        if (min == Long.MAX_VALUE || acked < min) {
+            return PredictionWorld.PISTON_NO;
+        }
+        return acked > max ? PredictionWorld.PISTON_YES : PredictionWorld.PISTON_MAYBE;
     }
 
     /** A client tick is about to be predicted (once per tick, before its {@link #pistonPhase} calls). */
@@ -1039,6 +1153,8 @@ public final class BlockSync {
         clearSequence = sequence;
         clearUnloads();
         pistonCount = 0;
+        pistonMoves = 0;
+        java.util.Arrays.fill(pistonMove, null);
         chunks.clear();
         clearBlocks();
         clickCount = 0;

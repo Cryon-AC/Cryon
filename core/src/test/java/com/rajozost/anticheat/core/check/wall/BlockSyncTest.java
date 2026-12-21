@@ -1015,4 +1015,40 @@ class BlockSyncTest {
         sync.blockSent(20, 64, 5, STONE, 9, LATER + 1, 2);
         assertEquals(tracked + 1, sync.trackedBlocks());
     }
+
+    @org.junit.jupiter.api.Test
+    void pistonMovesAreListedWithTheirEvents() {
+        com.rajozost.anticheat.core.movement.PistonMove m = new com.rajozost.anticheat.core.movement.PistonMove(
+                0, 64, 0, 5, true, false, new int[] {1, 64, 0, 1 << 4});
+        long t = 1_000_000_000L;
+        sync.pistonSent(0, 64, 0, 10, m, t);
+        // The echo (moving blocks at the moved block's destination and the head's cell), then the end.
+        sync.blockSent(2, 64, 0, 36 << 4 | 5, 11, t + 50_000_000L, 9);
+        sync.blockSent(1, 64, 0, 36 << 4 | 5, 11, t + 50_000_000L, 9);
+        sync.blockSent(5, 64, 5, 1 << 4, 11, t + 50_000_000L, 9); // not a cell of the move
+        sync.blockSent(2, 64, 0, 1 << 4, 13, t + 150_000_000L, 11);
+        sync.blockSent(1, 64, 0, 34 << 4 | 5, 13, t + 150_000_000L, 11);
+        com.rajozost.anticheat.core.movement.PistonMove[] moves = new com.rajozost.anticheat.core.movement.PistonMove[4];
+        int[] events = new int[12];
+        long now = t + 200_000_000L;
+        assertEquals(1, sync.pistonList(9, now, moves, events, 4));
+        assertEquals(m, moves[0]);
+        assertEquals("000", "" + events[0] + events[1] + events[2]);
+        assertEquals(1, sync.pistonList(10, now, moves, events, 4));
+        assertEquals("100", "" + events[0] + events[1] + events[2]);
+        assertEquals(1, sync.pistonList(11, now, moves, events, 4));
+        assertEquals("210", "" + events[0] + events[1] + events[2]);
+        assertEquals(1, sync.pistonList(13, now, moves, events, 4));
+        assertEquals("221", "" + events[0] + events[1] + events[2]);
+        // The end certainly handled: the client holds the world's blocks.
+        assertEquals(0, sync.pistonList(14, now, moves, events, 4));
+        // A newer S24 for the same piston replaces it; a 1.7 client follows none.
+        sync.pistonSent(0, 64, 0, 20, m, t + 300_000_000L);
+        assertEquals(1, sync.pistonList(14, now, moves, events, 4));
+        sync.legacyClient(true);
+        assertEquals(0, sync.pistonList(14, now, moves, events, 4));
+        sync.legacyClient(false);
+        // Out of the window.
+        assertEquals(0, sync.pistonList(14, t + 300_000_000L + BlockSync.WINDOW_NANOS, moves, events, 4));
+    }
 }
