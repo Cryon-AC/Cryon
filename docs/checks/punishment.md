@@ -114,7 +114,14 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   `SetbackTeleportTest`). The block resync before it stays: it wrote the world's own state of settled or desynced
   blocks (ghosts are skipped), which is right for the client whether or not the teleport followed.
 - `/ac info <player>` shows the setbacks sent and where the requested ones went (loop limit, no safe position yet,
-  PredictionA's target in flight, cancelled by a plugin, exempt: dead, riding or bypass).
+  PredictionA's target in flight, PredictionA's target stale, cancelled by a plugin, exempt: dead, riding or bypass).
+- PredictionA's target never follows one of our other setbacks (to the safe position, or Blink's) that the client has
+  not processed yet (`SetbackFlight`, from the teleport until the client answered or passed that very `S08`). The
+  target comes from the first failure since the last answer, so until then it is from ticks the client sent before
+  it got the other setback: sent after it, the client would land on the other setback (often the ground) and then be
+  put back where it cheated, still on the ground as far as 1.8.9 knows (`onGround` survives an `S08`), so it could
+  jump from there. Seen live under 300 ms (`LiveLagTest`, the glide bot 1.1 blocks above a legit jump's peak). The
+  target lets go with that setback's answer; a failure after it holds a new one.
 - Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
   processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
   most once a minute. Processed = answered, or passed: the client answered the transaction after it without the

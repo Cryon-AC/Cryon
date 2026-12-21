@@ -13,6 +13,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.punish.SetbackFlight;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -205,15 +206,24 @@ public final class Session {
     final SetbackGovernor setbackGovernor = new SetbackGovernor();
     /** Main thread: when a paused setback loop was last logged ({@link WallService}), at most once a minute. */
     long setbackStallLogged = Long.MIN_VALUE;
+    /** Our setbacks to the safe position and Blink's, until the client processed them ({@link #setbackOnItsWay}). */
+    final SetbackFlight setbackFlight = new SetbackFlight();
+    /**
+     * Main thread: {@link #setbackFlight} in flight, read before this tick's drains ({@code WallService.prepare}), so a
+     * setback counted as processed had its answer in the ticks those drains saw.
+     */
+    boolean setbackOnItsWayAtDrain;
     /**
      * Main thread ({@code WallService.guard}, {@code /ac info}): setbacks requested, and of those the ones not sent:
-     * held by the loop limit, no safe position yet, PredictionA's target already in flight, cancelled by another
-     * plugin, or the player was dead, riding or had the bypass permission.
+     * held by the loop limit, no safe position yet, PredictionA's target already in flight, PredictionA's target
+     * stale (from before one of our other setbacks the client has not processed yet), cancelled by another plugin, or
+     * the player was dead, riding or had the bypass permission.
      */
     int setbackRequests;
     int setbackHeld;
     int setbackNoSafe;
     int setbackInFlight;
+    int setbackStale;
     int setbackCancelled;
     int setbackExempt;
     /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
@@ -576,7 +586,22 @@ public final class Session {
         if (processed != seenTeleportAnswers) {
             seenTeleportAnswers = processed;
             setbackGovernor.processed();
+            setbackFlight.processed(processed);
         }
+    }
+
+    /**
+     * Main thread, right after one of our teleports to the safe position (or a Blink setback) went out: in flight
+     * until the client has processed its {@code S08} ({@link SetbackFlight}). The server queued that {@code S08} on the
+     * connection's event loop during the teleport, so this task runs after it was written (and seen by the
+     * context's teleport queue): it is the newest one there. One task per setback.
+     */
+    void setbackOnItsWay() {
+        long serial = setbackFlight.sent();
+        ChannelHelper.runInEventLoop(user.getChannel(), () -> {
+            long processed = context.teleportAnswers() + context.unansweredTeleports();
+            setbackFlight.written(serial, processed + context.pendingTeleports(), processed);
+        });
     }
 
     /** Setbacks done after confirmed movement cheating. */
@@ -587,9 +612,9 @@ public final class Session {
     /** Main thread ({@code /ac info}): where the requested setbacks went. */
     String setbackOutcomes() {
         return "requested " + setbackRequests + "; not sent: loop limit " + setbackHeld + ", no safe position "
-                + setbackNoSafe + ", target in flight " + setbackInFlight + ", cancelled by a plugin "
-                + setbackCancelled + ", exempt " + setbackExempt + "; loop limit reached " + setbackGovernor.stalls()
-                + " times";
+                + setbackNoSafe + ", target in flight " + setbackInFlight + ", target stale " + setbackStale
+                + ", cancelled by a plugin " + setbackCancelled + ", exempt " + setbackExempt
+                + "; loop limit reached " + setbackGovernor.stalls() + " times";
     }
 
     /** Main thread. */
