@@ -2041,6 +2041,12 @@ public final class MovementPredictor {
         }
 
         @Override
+        public boolean movingBoxes(int x, int y, int z, double qMinX, double qMinY, double qMinZ, double qMaxX,
+                                   double qMaxY, double qMaxZ, BoxList out) {
+            return world.movingBoxes(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
+        }
+
+        @Override
         public int state(int x, int y, int z) {
             int s = world.state(x, y, z);
             if (!BlockStates.twoStates(s)) {

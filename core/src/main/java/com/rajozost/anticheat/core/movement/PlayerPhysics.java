@@ -216,6 +216,16 @@ public final class PlayerPhysics {
         }
     }
 
+    /**
+     * {@code Entity.moveEntity} by a piston between two ticks ({@code TileEntityPiston.updatePushedObjects}, after the
+     * player's own move): collisions, the step, the sneak edge, a cobweb's slowdown; a clipped axis stops its motion,
+     * and the on-ground and the block collisions are those of this move. Sets {@link #uncertain} on an unknown block.
+     */
+    public void push(BlockStates w, double dx, double dy, double dz) {
+        legacy = w.legacy();
+        move(w, dx, dy, dz);
+    }
+
     private void jump() {
         motionY = (double) JUMP_MOTION;
         if (jumpBoost != 0) {
@@ -393,12 +403,16 @@ public final class PlayerPhysics {
     private int openSpace(BlockStates w, int bx, int by, int bz) {
         int s = w.state(bx, by, bz);
         int a = w.state(bx, by + 1, bz);
-        if (s == BlockStates.UNKNOWN || a == BlockStates.UNKNOWN || !BlockShapes.known(s >>> 4)
-                || !BlockShapes.known(a >>> 4)) {
+        if (s == BlockStates.UNKNOWN || a == BlockStates.UNKNOWN || !openKnown(s >>> 4) || !openKnown(a >>> 4)) {
             uncertain = true;
             return -1;
         }
-        return BlockShapes.normalCube(s >>> 4) || BlockShapes.normalCube(a >>> 4) ? 0 : 1;
+        return s >>> 4 != 36 && BlockShapes.normalCube(s >>> 4) || a >>> 4 != 36 && BlockShapes.normalCube(a >>> 4) ? 0 : 1;
+    }
+
+    /** A moving piston block (36) is never a normal cube ({@code isFullCube} false), with or without its box. */
+    private static boolean openKnown(int id) {
+        return id == 36 || BlockShapes.known(id);
     }
 
     private float jumpMovementFactor() {

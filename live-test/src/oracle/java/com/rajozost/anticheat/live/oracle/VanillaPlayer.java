@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live.oracle;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.server.AttributeInstance;
 import net.minecraft.server.AttributeModifier;
+import net.minecraft.server.BlockPosition;
 import net.minecraft.server.EntityHuman;
 import net.minecraft.server.EntityLiving;
 import net.minecraft.server.GenericAttributes;
@@ -17,8 +18,8 @@ import java.util.UUID;
  * {@code EntityPlayerSP} that touch movement and are not in the server jar: the keys become the move inputs
  * ({@code MovementInputFromOptions}: sneak x0.3), an item in use x0.2, the sprint (started by the sprint key, kept when
  * it is let go, stopped below 0.8 forward, by a wall or after 600 ticks; food is always full), flying up and down by
- * the keys, and {@code isServerWorld} true so the client player runs its own movement. {@code pushOutOfBlocks} is left
- * out: the scenarios never put the player inside a full cube (the model marks those ticks uncertain).
+ * the keys, {@code pushOutOfBlocks} (a piston can move a full cube into the player), and {@code isServerWorld} true so
+ * the client player runs its own movement.
  */
 final class VanillaPlayer extends EntityHuman {
 
@@ -99,6 +100,13 @@ final class VanillaPlayer extends EntityHuman {
             moveStrafe *= 0.2F;
             moveForward *= 0.2F;
         }
+        // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
+        double w = (double) width * 0.35D;
+        double feet = getBoundingBox().b + 0.5D;
+        pushOutOfBlocks(locX - w, feet, locZ + w);
+        pushOutOfBlocks(locX - w, feet, locZ - w);
+        pushOutOfBlocks(locX + w, feet, locZ - w);
+        pushOutOfBlocks(locX + w, feet, locZ + w);
         // The sprint key (no double tap); the food is full, so only the forward input, an item and a wall decide.
         if (!isSprinting() && moveForward >= 0.8F && !usingItem && sprintKey) {
             setSprinting(true);
@@ -136,6 +144,50 @@ final class VanillaPlayer extends EntityHuman {
             abilities.isFlying = false;
             landedFlying = true;
         }
+    }
+
+    /** {@code EntityPlayerSP.pushOutOfBlocks}. */
+    private void pushOutOfBlocks(double px, double py, double pz) {
+        if (noclip) {
+            return;
+        }
+        BlockPosition pos = new BlockPosition(px, py, pz);
+        double d0 = px - (double) pos.getX();
+        double d1 = pz - (double) pos.getZ();
+        if (!openBlockSpace(pos)) {
+            int side = -1;
+            double d2 = 9999.0D;
+            if (openBlockSpace(pos.west()) && d0 < d2) {
+                d2 = d0;
+                side = 0;
+            }
+            if (openBlockSpace(pos.east()) && 1.0D - d0 < d2) {
+                d2 = 1.0D - d0;
+                side = 1;
+            }
+            if (openBlockSpace(pos.north()) && d1 < d2) {
+                d2 = d1;
+                side = 4;
+            }
+            if (openBlockSpace(pos.south()) && 1.0D - d1 < d2) {
+                side = 5;
+            }
+            float f = 0.1F;
+            if (side == 0) {
+                motX = (double) (-f);
+            } else if (side == 1) {
+                motX = (double) f;
+            } else if (side == 4) {
+                motZ = (double) (-f);
+            } else if (side == 5) {
+                motZ = (double) f;
+            }
+        }
+    }
+
+    /** {@code EntityPlayerSP.isOpenBlockSpace}. */
+    private boolean openBlockSpace(BlockPosition pos) {
+        return !world.getType(pos).getBlock().isOccluding() && !world.getType(pos.up()).getBlock().isOccluding();
     }
 
     /** {@code EntityPlayerSP.updateEntityActionState}: the inputs of this tick. */
