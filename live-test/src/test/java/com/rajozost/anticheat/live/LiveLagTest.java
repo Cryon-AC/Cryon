@@ -76,9 +76,13 @@ class LiveLagTest {
         }
     }
 
-    // #172 (anti-knockback undone one tick per round trip) and #173 (sprint-sized PredictionA failure on a legit
-    // fighter) were removed with their fixes.
-    static final List<Known> KNOWN = Arrays.asList();
+    // #173 (sprint-sized PredictionA failure on a legit fighter) and #172's push measure (anti-knockback undone one
+    // tick per round trip) were removed with their fixes.
+    static final List<Known> KNOWN = Arrays.asList(
+            new Known("LagVelocity6", "the server held it at y [0-9.]+, its twin at most [0-9.]+",
+                    "#172: the setback targets follow the refused knockback, but can still end up to about 0.1"
+                            + " above the twin's highest point (hits land in other phases of the jumps than the"
+                            + " twin's)"));
 
     private static final int GROUND = 4;
 

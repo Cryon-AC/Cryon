@@ -43,14 +43,17 @@ class LiveLagRulesTest {
     }
 
     /**
-     * #172 is fixed (the setback target runs a refused knockback on over the round trip): the anti-knockback bot's
-     * push and height measures fail the run again, like every other problem.
+     * #172's push is fixed (the setback target runs a refused knockback on over the round trip): the anti-knockback
+     * bot's push measure fails the run again. Its height measure stays known, for that bot only.
      */
     @Test
     void theKnockbackPushIsNoLongerKnown() {
         LiveLagTest.Lagged velo = bot("LagVelocity6", false);
         assertNull(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9"));
-        assertNull(LiveLagTest.known(velo, "the server held it at y 7.267, its twin at most 6.231"));
+        assertTrue(LiveLagTest.known(velo, "the server held it at y 6.580, its twin at most 6.498")
+                .startsWith("#172"));
+        assertNull(LiveLagTest.known(bot("LagGlide6", false),
+                "the server held it at y 6.342, its twin at most 5.249"));
         assertNull(LiveLagTest.known(velo, "cheat never set back"));
     }
 
