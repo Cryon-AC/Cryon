@@ -17,7 +17,6 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
-import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
@@ -217,7 +216,6 @@ final class BenchSession {
                 new BlockHitChecks(CFG, out),
                 new HitSelectChecks(CFG, out),
                 new VelocityHitChecks(CFG, out),
-                new CombatScoreChecks(CFG, out),
                 new ShiftChecks(CFG, out),
         };
         for (Object[] group : new Object[][] {all, rest}) {
