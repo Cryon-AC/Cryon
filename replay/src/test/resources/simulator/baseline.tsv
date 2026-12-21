@@ -208,7 +208,7 @@ sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194 LagScoreA=12 TimerA=1
 sim-blink-600	cheat	BlinkD=22
 sim-blink-600-every-8s	cheat	BlinkD=6
 sim-blink-1000	cheat	BlinkA=1 BlinkC=26 BlinkF=27 LagScoreA=14
-sim-blink-2000	cheat	BacktrackE=26 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=14
+sim-blink-2000	cheat	BacktrackE=19 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=14
 sim-blink-vape-300	cheat	BlinkB=28
 sim-timer-1.03	cheat	TimerA=71
 sim-timer-1.1	cheat	TimerA=238

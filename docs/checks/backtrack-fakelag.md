@@ -330,19 +330,23 @@ the hit: legit hits read as held. Two changes:
   the client) and by the last arrival before the silence, and never later than its arrival. Calm packets and a frame
   hitch (a late tick followed by calm ones) keep their arrival. The credit is at most 1 s, so a Blink longer than
   that is still judged by arrival, and clients that skip ticks (`skipsTicks`) are never dated. The date sets the
-  fresh cutoff, `HELD` and `STALLED`; floor and calm jitter stay on arrival.
+  fresh cutoff, `HELD` and `STALLED`; floor and calm jitter stay on arrival. The date only counts while the client's
+  answers vouch for it: one that still holds an answer beyond its window at the date is judged at arrival (a client
+  holding its answers and leaving out ticks would otherwise earn the credit; `HeldAnswersTest`).
 - *A downlink stall counts once.* A stalled downlink holds the client's view as a cheat's would; it cannot be told
   apart, so the hit is still refused by hit validation, but further failures on the same held view (same acked
   sequence at arrival) do not add to the buffer, so one stall never confirms alone.
 
 | `BacktrackWindowSimulationTest` (3 seeds, ~1250 hits each) | Refused before | Now |
 |---|---|---|
-| Backtrack 100 / 150 / 250 / 400 ms, Backtrack on hit | unchanged | unchanged |
-| Backtrack 200 ms on bad wifi | 28 | 10 |
+| Backtrack 100 / 150 / 250 / 400 ms; on a 160 ms line 250 / 400 / 600 ms; on a 300 ms line 300 / 600 ms | 0 / 384 / 943 / 971; 761 / 980 / 946; 778 / 931 | the same |
+| Backtrack 200 ms on bad wifi | 28 | 12 |
 | FakeLag 200 / 300 ms | 340 / 522 | 0 (the hits were sent on a fresh view; FakeLagA-D and BlinkD judge the hold) |
 | Blink 1.5 s all held / on a 160 ms line | 78 / 98 | 0 (same) |
-| Blink 3 s all held (beyond the 1 s credit) | 384 | 479 |
-| legit: bad wifi only while fighting / duels / 300 ms line, 2 % loss | 268 / 34 / 9 | 89 / 19 / 3 |
+| Blink 1.5 s, keep-alives pass / Blink 3 s (beyond the 1 s credit) | 99 / 384 | 99 / 384 |
+| legit: bad wifi only while fighting / duels / 300 ms line, 2 % loss | 268 / 34 / 9 | 155 / 23 / 4 |
+| legit: 160 ms line 3 % loss / bad wifi / fighting from the first second | 5 / 3 / 4 | 3 / 0 / 3 |
+| legit: 5 % loss, 20 fps with bad wifi | 1 / 1 | 0 / 0 |
 | legit: every other line | 0 | 0 |
 
 Packet fuzzer (#63, 300 vanilla seeds): 20 failures on 11 seeds (7 confirmed, 9 on uplink stalls) → 2 failures on 2
@@ -350,7 +354,7 @@ seeds (downlink stalls, 0 confirmed). Live lag test (`LiveLagTest`, 300 ms ± 30
 `LagTwinHitter6` failed 3 times (1 confirmed); its trace is in the archive
 (`live-lag-029_LagTwinHitter6-20261221-144101`) and now fails once, unconfirmed (a downlink stall: the hit came
 before 15 answers in the same burst). Simulator: Vape Backtrack Latency 100 11 → 8 failures, LagRange 300/302 24/5 →
-17/4, Vape FakeLag Dynamic 300 11 → 8, `sim-backtrack-on-hit-300` 185 → 151, `sim-blink-2000` 73 → 26,
+17/4, Vape FakeLag Dynamic 300 11 → 8, `sim-backtrack-on-hit-300` 185 → 151, `sim-blink-2000` 73 → 19,
 `sim-fakelag-300` and `sim-blink-600-every-8s` 176 / 10 → 0 (each still caught by its FakeLag/Blink checks);
 legit `sim-legit-net-300ms-loss` 5 → 1. Corpus 0 legit refused.
 
