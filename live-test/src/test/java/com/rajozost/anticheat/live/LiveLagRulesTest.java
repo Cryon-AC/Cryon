@@ -91,6 +91,30 @@ class LiveLagRulesTest {
         assertNull(LiveLagTest.known(bot("LagSpeed6", false), "pushed 10.5, its legit twin 85.9", none, 1));
     }
 
+    /** A loop repeats: a cheat may get one late setback (a check's memory), never two; a legit bot none. */
+    @Test
+    void aLoopIsMoreThanOneLateSetbackOrAnyOnALegitBot() {
+        LiveLagTest.Lagged timer = bot("LagTimer6", false);
+        timer.setbacksSettled = 54;
+        timer.setbacksEnd = 55;
+        timer.s08Settled = 54;
+        timer.s08End = 55;
+        assertNull(LiveLagTest.loop(timer));
+        timer.setbacksEnd = 56;
+        assertTrue(LiveLagTest.loop(timer).startsWith("setback loop: 2 setbacks"));
+        timer.setbacksEnd = 55;
+        timer.s08End = 56;
+        assertTrue(LiveLagTest.loop(timer).startsWith("setback loop: 1 setbacks and 2 S08"));
+        LiveLagTest.Lagged walker = bot("LagWalker6", true);
+        walker.setbacksSettled = 0;
+        walker.setbacksEnd = 0;
+        walker.s08Settled = 3;
+        walker.s08End = 4;
+        assertTrue(LiveLagTest.loop(walker).startsWith("setback loop: 0 setbacks and 1 S08"));
+        walker.s08End = 3;
+        assertNull(LiveLagTest.loop(walker));
+    }
+
     /** The server's logged corrections, by exact name (LagSpeed2 is not LagSpeed22). */
     @Test
     void correctionsCountTheServersOwnLinesByExactName() {

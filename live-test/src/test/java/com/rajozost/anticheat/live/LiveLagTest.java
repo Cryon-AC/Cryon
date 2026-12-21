@@ -37,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * sets back by default ({@link #SETBACK_CHECKS}). Each movement cheat runs at 300 ms (and Speed at all three) on a
  * course that a legit twin with the same lag and seed runs too: with its setbacks it must end no farther ahead than
  * the twin (or, Phase, on its side of the wall; Velocity, pushed at least half as far as the twin). No setback loops:
- * once the cheats stop, after 2.5 s to settle, no bot gets another setback or teleport in the next 5 s. Positions are
+ * once the cheats stop, after 2.5 s to settle, no legit bot gets a setback or teleport in the next 5 s and no cheat
+ * more than one ({@link #loop}). Positions are
  * the server's (LiveHelper {@code livepos}), setbacks the plugin's ({@code /ac info}) and the bot's own count of
  * {@code S08}. Known gaps with their own issue ({@link #KNOWN}) are reported, not failed. Report:
  * {@code live-test/build/live/live-lag-report.md}. Runs with {@code -Dlive.scenario=lag} (its own CI step).
@@ -273,6 +274,7 @@ class LiveLagTest {
         }
         List<String> problems = new ArrayList<>();
         List<String> knownProblems = new ArrayList<>();
+        List<String> late = new ArrayList<>();
         StringBuilder report = new StringBuilder();
         try (TestServer server = new TestServer(dir.resolve("lag"), cache, java, plugin)) {
             String helper = System.getProperty("live.helper");
@@ -380,10 +382,12 @@ class LiveLagTest {
                 Map<String, Integer> flags = v.byCheck(role.name);
                 List<String> mine = new ArrayList<>();
                 int s08 = role.s08End - role.s08AtGo;
-                if (role.setbacksSettled != role.setbacksEnd || role.s08Settled != role.s08End) {
-                    mine.add(String.format(Locale.ROOT, "setback loop: %d setbacks and %d S08 in the 5 s after the"
-                            + " cheats stopped and settled", role.setbacksEnd - role.setbacksSettled,
-                            role.s08End - role.s08Settled));
+                String loop = loop(role);
+                if (loop != null) {
+                    mine.add(loop);
+                } else if (role.setbacksSettled != role.setbacksEnd || role.s08Settled != role.s08End) {
+                    late.add(role.name + ": " + (role.setbacksEnd - role.setbacksSettled) + " setback, "
+                            + (role.s08End - role.s08Settled) + " S08");
                 }
                 String measured = "";
                 int playSetbacks = role.setbacksEnd - role.setbacksAtGo;
@@ -464,6 +468,9 @@ class LiveLagTest {
                 }
             }
             report.append(anyCorrection ? "" : "ingen").append(".\n");
+            report.append("\nÉn sen setback efter stop (ingen løkke: en løkke gentager sig; fx TimerA's buffer, der"
+                    + " holder en timer-snyder bekræftet ca. et minut): ")
+                    .append(late.isEmpty() ? "ingen" : String.join("; ", late)).append(".\n");
             report.append("\nFlag på legit-bots fra checks, der ikke sætter tilbage, fejler ikke denne test (de er"
                     + " listet i tabellen); `LiveServerTest` dømmer dem uden lag.\n");
             report.append("\n<details><summary>Requested setbacks per bot (/ac info)</summary>\n\n");
@@ -605,6 +612,25 @@ class LiveLagTest {
                 }
             }
             return k.why;
+        }
+        return null;
+    }
+
+    /**
+     * A setback loop, or null: in the 5 s after the cheats stopped and settled, a legit bot gets no setback or S08 at
+     * all, a cheat at most one of each. A loop repeats itself (each setback the cause of the next, a round trip
+     * apart), so it shows as several; a single late one is a check's memory of the cheat: TimerA's buffer (decay 0.002
+     * per tick, cap twice the threshold) keeps a timer cheat confirmed for about a minute after it stops, so one
+     * failure from a lag burst confirms again (seen live: 1.03x, 7.5 s after the stop; its twin had no failure at
+     * all).
+     */
+    static String loop(Lagged role) {
+        int setbacks = role.setbacksEnd - role.setbacksSettled;
+        int s08 = role.s08End - role.s08Settled;
+        int allowed = role.legit ? 0 : 1;
+        if (setbacks > allowed || s08 > allowed) {
+            return String.format(Locale.ROOT, "setback loop: %d setbacks and %d S08 in the 5 s after the cheats"
+                    + " stopped and settled", setbacks, s08);
         }
         return null;
     }
