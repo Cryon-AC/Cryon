@@ -106,7 +106,8 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   A lag storm never turns into a teleport per tick, and holding back is safe: the 1.8.8 server ignores the client's
   moves until it answers its last teleport (`PlayerConnection.checkMovement`).
 - Block resync (`mitigation.setback-resync-blocks`, on): right before each setback's `S08` the 3x3x3 blocks around the
-  target's feet (floor, feet and the layer above) are sent again from the world (27 `S23` at most), so the client holds
+  target's feet (floor, feet and the layer above) are sent again from the world (one `S22` per chunk column the 3x3
+  touches: 1 to 4 packets, 27 blocks at most; the client applies each record as an `S23`), so the client holds
   them when it handles the teleport and a block it had out of sync without the server knowing (a ghost block it stood
   on) cannot cause the next failure. Each cell is announced to `BlockSync.resent` first: where the client already
   holds the world's state, the write changes nothing and the block stays settled, so PredictionA still judges the

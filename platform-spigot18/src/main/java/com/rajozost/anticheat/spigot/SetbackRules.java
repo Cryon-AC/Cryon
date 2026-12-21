@@ -15,7 +15,10 @@ final class SetbackRules {
     static final SetbackRules DEFAULT = new SetbackRules(DEFAULT_MAX_UNANSWERED,
             (long) (DEFAULT_WINDOW_SECONDS * 1e9), true);
 
-    /** At most this many setbacks the client has not answered (any teleport answer counts), then none until one. */
+    /**
+     * At most this many setbacks the client has not processed (answered, or moved on past the transaction after it
+     * without an answer: {@link SetbackGovernor#processed}), then none until it processes one.
+     */
     final int maxUnanswered;
     /** Setbacks older than this no longer count towards {@link #maxUnanswered}; 0 = all since the last answer. */
     final long windowNanos;
@@ -26,6 +29,30 @@ final class SetbackRules {
         this.maxUnanswered = maxUnanswered;
         this.windowNanos = windowNanos;
         this.resyncBlocks = resyncBlocks;
+    }
+
+    /** Most cells of the resync area in one chunk column (all 27 when the 3x3 lies inside one). */
+    static final int MAX_RESYNC_CELLS = 27;
+
+    /**
+     * The resync area's cells inside chunk column {@code chunkX, chunkZ}: the 3x3 columns around block {@code bx, bz},
+     * layers {@code by - 1} to {@code by + 1} within 0..255, as x, y, z triples in {@code xyz} (at least
+     * {@code 3 * MAX_RESYNC_CELLS} long). The columns the area touches are {@code (bx - 1) >> 4} to
+     * {@code (bx + 1) >> 4} and the same for z (1 to 4); together they hold each cell once. Returns the count.
+     */
+    static int resyncCells(int bx, int by, int bz, int chunkX, int chunkZ, int[] xyz) {
+        int n = 0;
+        for (int x = Math.max(bx - 1, chunkX << 4); x <= Math.min(bx + 1, (chunkX << 4) + 15); x++) {
+            for (int z = Math.max(bz - 1, chunkZ << 4); z <= Math.min(bz + 1, (chunkZ << 4) + 15); z++) {
+                for (int y = Math.max(0, by - 1); y <= Math.min(255, by + 1); y++) {
+                    xyz[3 * n] = x;
+                    xyz[3 * n + 1] = y;
+                    xyz[3 * n + 2] = z;
+                    n++;
+                }
+            }
+        }
+        return n;
     }
 
     static SetbackRules read(ConfigurationSection file) {

@@ -13,6 +13,46 @@ import org.junit.jupiter.api.Test;
 
 class SetbackRulesTest {
 
+    /**
+     * The resync's chunk split: around any block, also at chunk corners, on negative coordinates and at the world's
+     * floor and top, the columns {@code (b - 1) >> 4 .. (b + 1) >> 4} hold exactly the 3x3x3 (clipped to 0..255),
+     * each cell once and in its own chunk, in at most 4 packets.
+     */
+    @Test
+    void resyncCellsSplitThe3x3x3ByChunkColumn() {
+        int[] coords = {-33, -32, -31, -17, -16, -15, -1, 0, 1, 14, 15, 16, 17, 31, 32, 1_000_000};
+        int[] heights = {0, 1, 4, 128, 254, 255};
+        int[] xyz = new int[3 * SetbackRules.MAX_RESYNC_CELLS];
+        for (int bx : coords) {
+            for (int bz : coords) {
+                for (int by : heights) {
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    int chunks = 0;
+                    for (int chunkX = (bx - 1) >> 4; chunkX <= (bx + 1) >> 4; chunkX++) {
+                        for (int chunkZ = (bz - 1) >> 4; chunkZ <= (bz + 1) >> 4; chunkZ++) {
+                            int n = SetbackRules.resyncCells(bx, by, bz, chunkX, chunkZ, xyz);
+                            assertTrue(n > 0, "an empty column " + chunkX + "," + chunkZ);
+                            chunks++;
+                            for (int i = 0; i < n; i++) {
+                                int x = xyz[3 * i];
+                                int y = xyz[3 * i + 1];
+                                int z = xyz[3 * i + 2];
+                                assertEquals(chunkX, x >> 4);
+                                assertEquals(chunkZ, z >> 4);
+                                assertTrue(Math.abs(x - bx) <= 1 && Math.abs(z - bz) <= 1 && Math.abs(y - by) <= 1);
+                                assertTrue(y >= 0 && y <= 255);
+                                assertTrue(seen.add(x + "," + y + "," + z), "twice: " + x + "," + y + "," + z);
+                            }
+                        }
+                    }
+                    int layers = Math.min(255, by + 1) - Math.max(0, by - 1) + 1;
+                    assertEquals(9 * layers, seen.size(), bx + "," + by + "," + bz);
+                    assertTrue(chunks >= 1 && chunks <= 4);
+                }
+            }
+        }
+    }
+
     @Test
     void shippedConfigGivesTheDefaults() throws Exception {
         YamlConfiguration file = new YamlConfiguration();

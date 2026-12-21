@@ -4,9 +4,11 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -974,6 +976,18 @@ public final class Session {
             return;
         }
         user.sendPacket(new WrapperPlayServerEntityVelocity(id, new Vector3d(x, y, z)));
+    }
+
+    /**
+     * Main thread (setback resync): one {@code S22} with these blocks of chunk column {@code chunkX, chunkZ}, through
+     * PacketEvents (the outbound bridge sees it as any block change). Before the {@code S08}: both are queued on the
+     * connection's event loop in call order.
+     */
+    void sendBlocks(int chunkX, int chunkZ, WrapperPlayServerMultiBlockChange.EncodedBlock[] blocks) {
+        if (!inWorld) {
+            return;
+        }
+        user.sendPacket(new WrapperPlayServerMultiBlockChange(new Vector3i(chunkX, 0, chunkZ), null, blocks));
     }
 
     /** Network thread: a flying packet arrived. */
