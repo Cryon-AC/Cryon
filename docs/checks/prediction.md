@@ -7,8 +7,9 @@ live play has measured it.
 
 **Setback** (`mitigate`, on from 2026-12-04; toggle per check in `/ac menu`, globally with "Setback on cheating" /
 `mitigation.setback`, and "Setback on first failure" / `mitigation.setback-first-fail`): every failure (or only a
-confirmed one, with setback-first-fail off) teleports the player to where the closest 1.8.9 input ends that tick, and
-the motion that input leaves is sent as `S12` right after the `S08`. Ticks the prediction is unsure of (positions not
+confirmed one, with setback-first-fail off) teleports the player to where the closest 1.8.9 input ends that tick (with
+a knockback under way, run on to where the client gets the setback, #172), and the motion that input leaves is sent as
+`S12` right after the `S08`. Ticks the prediction is unsure of (positions not
 sent, knockback that may not have arrived, blocks not settled on the client, pushing, flight) are not judged, so lag and
 velocity do not set a player back. See "Setback on wrong movement" below.
 
@@ -604,8 +605,8 @@ Before: only a confirmed failure (buffer 3) set back, to the last position on th
 | Part | How |
 |---|---|
 | When | Every PredictionA failure (`mitigation.setback-first-fail: true`), so cheating never gets one tick more than the wait. Needs `mitigation.setback` and `checks.PredictionA.mitigate` (now `true`; an old `false` is migrated once, `migrations.prediction-a-setback`). |
-| Where to | Where the closest 1.8.9 input ends in the failed tick (the engine's `best`). A legit player with those keys would stand there, so the setback takes exactly what the cheat gained, and nothing more. The position is computed through the collisions, so it is never inside a block. |
-| Motion | The input's motion after the move is sent as `S12` right after `S08` (PacketEvents, not `setVelocity`), components below 0.005 as 0. A fall keeps falling; knockback the client refused must be taken. Velocities the prediction has not seen the client take (pending, or written after the last drained tick) are applied to it in order (`S12` sets, `S27` adds), and void after the answer: the `S08` zeroed them, the `S12` carries them (#78; before, a knockback written while a setback was in flight was lost). |
+| Where to | Where the closest 1.8.9 input ends in the failed tick (the engine's `best`). A legit player with those keys would stand there, so the setback takes exactly what the cheat gained, and nothing more. The position is computed through the collisions, so it is never inside a block. From #172: when a knockback is under way (a server velocity refused, cut or taken in the last 10 ticks, or one reaching the client before the setback), the target is where a legit client without keys that took it stands when the client gets the setback; see "Setback along a knockback" below. |
+| Motion | The input's motion after the move is sent as `S12` right after `S08` (PacketEvents, not `setVelocity`), components below 0.005 as 0. A fall keeps falling; knockback the client refused must be taken. Velocities the prediction has not seen the client take (pending, or written after the last drained tick) are applied to it in order (`S12` sets, `S27` adds), and void after the answer: the `S08` zeroed them, the `S12` carries them (#78; before, a knockback written while a setback was in flight was lost). A target that was run on (#172) has applied those the client got before the `S08` in their own tick; the `S12` carries only the rest. |
 | Hold | The target is held from the first failure until the client answers the teleport (at most 40 ticks): the ticks the client managed to send before `S08` are computed from the cheated state and must not move the target. More failures meanwhile send no new teleport. |
 | The answer | The tick after the answer to its own setback is judged (before: never). The position and motion are known; the client's on-ground is its own (a teleport does not touch it): a target on the ground tries both (and a jump), a target in the air only air, so a setback never gives an air jump. From #78 it is judged strictly (tolerance 1E-5) from its first tick: the server set the whole state. Before, the answer started the learning phase (`SETTLED` ticks with 0.01 + slack), so a cheat within that kept its gain every setback, and the next target started from there (low gravity at 1 tick of delay: targets up to 1.40 above the floor, legit 1.25). |
 | Other checks | Speed, Fly, NoSlow, TimerA and others use PredictionA's target while it is held; otherwise the last safe position as before. |
@@ -617,13 +618,63 @@ Simulator (`PredictionSetbackTest`, a server that sets back and a 1.8.9 client w
 | Legit with sprint, jumps, turns and knockback every 3 s, delay 0-5 | 0 failures, 0 setbacks (over 900 judged ticks each) |
 | Speed 1.3x | without setback 12-15 % further than legit; with: 54-70 % of legit (never further) |
 | Fly (glide) and HighJump (+0.3) | no height above a legit jump (HighJump at most the ticks that were under way before the setback) |
-| AntiKB (ignores all `S12`, also the setback's) | is pulled along the knockback arc one tick per setback and cannot walk by itself. Share of the push a client without keys gets, mean over 12 seeds at delay 0/1/2/3/4: 48/49/44/41/32 % (before #78: 48/48/42/46/38 %; the strict answer runs the chain of setbacks on through the knockback's tail); the rest is what the closest legit input (braking with keys) explains |
-| Knockback while a setback is in flight (AntiKB, delay 4-5) | pulled 35-56 % of the legit push (before #78: 0.5 % at delay 4, the `S08` wiped it) |
+| AntiKB (ignores all `S12`, also the setback's) | is set back along the knockback at the client's own time (#172) and cannot walk by itself. Share of the push a client without keys gets, mean over 12 seeds at delay 0-8: 84-85 % with the transaction last, 92-94 % with it first (before #172 one tick per setback, falling with the delay: 48/49/44/38/35/32/43/57/55 %; before #78 at 0-4: 48/48/42/46/38 %); the rest is the legit client walking on while the target has no keys. Never pushed further than the legit client |
+| Knockback while a setback is in flight (AntiKB, delay 4-5) | pulled 73-96 % of the legit push, never more (before #172: 35-55 %; before #78: 0.5 % at delay 4, the `S08` wiped it) |
+| AntiKB standing still, hit every 10 ticks (the live lag test's dummy), delay 0-8 (#172) | pushed 98.8-99.8 % of the legit client's distance, never above or beyond it (before: 18-47 %, and held 28-71 blocks above it: each hit started from a target still on the way up) |
+| Glide, low gravity, speed, high jump, hit every 20 ticks, delay 0-6 (#172) | highest target 0.30 / 0.96 / 0.96 / 1.25 (the knockback's own arc is 0.96, a jump 1.25: the closest input may jump in the knockback's tick); before: 21.1 / 26.2 / 0.99 / 0.42. Never further than the legit client |
 | Speed 1.03x, BHop (+0.1 a jump), low gravity (+0.03 a tick), Step (+0.6 without a block), delay 0-4 (#78) | never further than legit; no setback target above a legit jump |
 
 Traces: 0 PredictionA failures on all legit traces (corpus and the 175 in the project folder), so 0 setbacks. Failures only occur on
 cheat traces and test server replays from before the hidden hits were recorded. Known: a client that ignores `S12` (AntiKB)
 cannot be forced to take the motion, only pulled; VelocityA-D catch it at the same time. Missing a live test with lag and teleports.
+
+## Setback along a knockback (2026-12-21, #172)
+
+Before, the setback target was always the failed tick's end. A client that refused knockback answered the `S08`,
+refused the `S12` after it, failed the next tick and got a target one tick further along the push: one tick of the
+knockback per round trip. A knockback taken while that chain was still on the way up started from there, so frequent
+hits held the client far above where a legit client stands (the live lag test's anti-knockback bot: pushed 10.5 blocks
+against its legit twin's 85.9, and held above it).
+
+Now (`PredictionChecks.hold`, `replayFrom`, `project`; main thread, inside the drain) a held target follows the
+knockback as a legit client without keys that took it would move:
+
+| Part | How |
+|---|---|
+| When | A server velocity left the queue in the last 10 ticks (`KNOCKBACK_TICKS`: refused, cut or taken), or one reaches the client before the setback. The setback's own `S12` counts only when it carries a knockback (folded into it, or the motion of a target that was run on); a target's plain motion does not. Other targets stay the failed tick's end: running them on would credit a movement cheat with ticks it may not have played. |
+| Start | Within 3 ticks of the answer to the last setback: that target (the `S08` cleared the motion; the on-ground flag is the target's, not the client's own, which a teleport keeps). Else, when the client most likely had the velocity before the failed tick: the predicted end of the tick before it (the prediction takes a velocity it *may* have had in the last tick it may still have got it). Else the failed tick's end (`MovementPredictor.copyPredicted`). Starting from the client's own state put the target a tick behind a legit client (a knockback after it then lands on one still in the air: targets above the legit arc) or in the air where a legit client stood (more push than legit). |
+| Velocities | Each in the first tick a legit client most likely had it: the tick it answered the transaction the velocity came with. Written within half a tick after a transaction, a velocity most likely arrives in the same frame as it (the setback's `S12` right after the tick's transaction, a knockback from the world tick); later, with the next one (an attack's knockback, written while the attack packet is handled, before the scheduler's transaction). Velocities the queue already let go of are kept (last 8) so the run applies them too. `S12` sets, `S27` adds. |
+| How far | To the tick before the client gets the `S08`: the ticks it has sent since, plus the round trip in ticks (median transaction ping, rounded; at most 30), at most 40 past the failure. For ticks not yet arrived, a velocity written when `w` ticks had arrived reaches the client by tick `w + round trip`. |
+| How | `PlayerPhysics` against the world as the client saw it, without keys, tick by tick. A tick that touches a block the model does not know ends the run there. The ticks the client already sent are its own (cheated) ones: only their count and transaction answers are used. |
+| Then | The run's position, motion and on-ground are the target; its `S12` carries the velocities the run did not apply. `/ac info` counts these targets ("along a knockback"). |
+
+Measured (simulator, `PredictionSetbackTest`, delay 0-8 ticks, every test in both packet orders: the tick's
+transaction before or after the setback and the knockback):
+
+| Scenario | #172 | Before |
+|---|---|---|
+| AntiKB walking with jumps, hit every 5 s, share of the legit push (12 seeds) | 84-85 % (transaction last), 92-94 % (first) | 32-57 %, falling with the delay |
+| AntiKB standing, hit every 10 ticks (the live lag test's dummy) | 98.8-99.8 %, never above or beyond the legit client | 18-47 %, held 28-71 blocks above it |
+| Knockback while a setback is in flight (delay 4-5) | 73-96 % | 35-55 % |
+| Glide / low gravity / speed / high jump, hit every 20 ticks, highest target | 0.30 / 0.96 / 0.96 / 1.25 (the knockback's arc is 0.96, a jump 1.25: the closest input may jump in the knockback's tick) | 21.1 / 26.2 / 0.99 / 0.42 |
+
+`refusedKnockbackIsUndoneAtTheClientsTime`, `knockbackDuringOtherCheatsStartsWhereALegitClientTakesIt` and
+`antiKnockbackTakesTheKnockbackAnyway` fail before the change. A movement cheat without knockback never gets a target
+run on (`speedGainsNothing`, `movementCheatsEndNoFurtherThanLegit`: 0 such targets, both orders). Legit clients are never
+set back (0 at 0-5 ticks, `legitIsNeverSetBack`, both orders); corpus (242) and simulator (296 traces, 0 problems)
+unchanged: the change is in the target only.
+
+Cost: nothing for a player without a held target (two stores of the predicted end per drained tick into a 4-slot ring;
+no allocation: two `PlayerPhysics` and fixed arrays per player). A target along a knockback runs 3-40 ticks at about
+0.7 µs each. An anti-knockback client hit every 10 ticks and set back every round trip: 10-13 µs per drain against
+5-7 µs on main; a legit client 4-5 µs on both, 0 bytes. `SetbackLoadTest` (100 players, 10 cheating, 2 ticks of delay):
+1.6-2.8 ms per tick, main 1.7-2.1 (same machine, noisy); 0 bytes allocated for legit players. `PerfGuardTest`
+alloc.prediction 3.90 (limit 20.21).
+
+Limits: the run has no keys, so a client set back every round trip keeps a little less of the push than a legit one
+that walks on (0.2-16 % above). Which frame a velocity arrives in is a guess from write times when it lies between two
+transactions; a wrong guess moves the target a tick early or late along the push. The round trip is estimated from the
+transaction ping, so a jittery one does the same for ticks not yet arrived.
 
 ## Closet bypass modes (2026-12-11)
 

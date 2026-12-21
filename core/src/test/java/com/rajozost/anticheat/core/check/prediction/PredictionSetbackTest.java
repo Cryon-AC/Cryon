@@ -15,7 +15,8 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * PredictionA's setback, played out: a server that sets back on every PredictionA failure (to
@@ -91,6 +92,14 @@ class PredictionSetbackTest {
     int cheatFrom;
     /** The client jumps now and then (else it only stands or runs). */
     boolean jumps = true;
+    /**
+     * The tick's transaction goes out before the setback and the knockback, as on the server for a setback
+     * ({@code Pinger} runs before {@code WallService}) and a knockback from the world tick: their {@code S12} is then
+     * only "maybe" applied in the frame the client answers it, and certain from the next. Without it the transaction
+     * goes last, as after an attack's knockback (written while the attack packet is handled, before the scheduler):
+     * "maybe" a tick before it can arrive. The tests run both.
+     */
+    boolean pingerFirst;
     int setbackCount;
     double maxY;
     /** Main-thread cost of PredictionA's drains in this run (the server's side): time, bytes allocated, calls. */
@@ -158,6 +167,9 @@ class PredictionSetbackTest {
 
     /** Server tick: the setback asked for, then the knockback of the scenario, then the transaction. */
     private void serverTick(int i, int knockbackEvery) {
+        if (pingerFirst) {
+            transaction();
+        }
         if (setbackAsked) {
             setbackAsked = false;
             if (setbacks && checks.takeSetbackTarget(target)) {
@@ -180,6 +192,12 @@ class PredictionSetbackTest {
         if (knockbackEvery > 0 && i % knockbackEvery == knockbackEvery / 2) {
             velocity(0.4D, 0.36D, 0.0D);
         }
+        if (!pingerFirst) {
+            transaction();
+        }
+    }
+
+    private void transaction() {
         ctx.serverTransaction(nanos, 0, id, false);
         short sent = id--;
         send(c -> ctx.clientTransaction(nanos, 0, sent, true));
@@ -243,11 +261,13 @@ class PredictionSetbackTest {
         return Math.hypot(client.x - 0.5, client.z - 0.5);
     }
 
-    @Test
-    void legitIsNeverSetBack() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void legitIsNeverSetBack(boolean pingerFirst) {
         for (int d = 0; d <= 5; d++) {
             PredictionSetbackTest t = new PredictionSetbackTest();
             t.delay = d;
+            t.pingerFirst = pingerFirst;
             t.run(1200, 100 + d, 60, false);
             assertEquals(0, t.failures, "delay " + d + ": " + t.firstFailure);
             assertEquals(0, t.setbackCount, "delay " + d);
@@ -255,18 +275,22 @@ class PredictionSetbackTest {
         }
     }
 
-    @Test
-    void speedGainsNothing() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void speedGainsNothing(boolean pingerFirst) {
         for (int d = 0; d <= 4; d++) {
             PredictionSetbackTest legit = new PredictionSetbackTest();
             legit.delay = d;
+            legit.pingerFirst = pingerFirst;
             legit.run(600, 200 + d, 0, false);
             PredictionSetbackTest cheat = new PredictionSetbackTest();
             cheat.delay = d;
+            cheat.pingerFirst = pingerFirst;
             cheat.cheat = Cheat.SPEED;
             cheat.run(600, 200 + d, 0, false);
             PredictionSetbackTest free = new PredictionSetbackTest();
             free.delay = d;
+            free.pingerFirst = pingerFirst;
             free.cheat = Cheat.SPEED;
             free.setbacks = false;
             free.run(600, 200 + d, 0, false);
@@ -279,15 +303,18 @@ class PredictionSetbackTest {
         }
     }
 
-    @Test
-    void flyAndHighJumpGainNoHeight() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void flyAndHighJumpGainNoHeight(boolean pingerFirst) {
         for (Cheat c : new Cheat[]{Cheat.FLY, Cheat.HIGH_JUMP}) {
             for (int d = 0; d <= 4; d++) {
                 PredictionSetbackTest legit = new PredictionSetbackTest();
                 legit.delay = d;
+                legit.pingerFirst = pingerFirst;
                 legit.run(600, 300 + d, 0, false);
                 PredictionSetbackTest cheat = new PredictionSetbackTest();
                 cheat.delay = d;
+                cheat.pingerFirst = pingerFirst;
                 cheat.cheat = c;
                 cheat.run(600, 300 + d, 0, false);
                 assertTrue(cheat.setbackCount > 5, c + " delay " + d + " setbacks " + cheat.setbackCount);
@@ -300,18 +327,22 @@ class PredictionSetbackTest {
         }
     }
 
-    @Test
-    void antiKnockbackTakesTheKnockbackAnyway() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void antiKnockbackTakesTheKnockbackAnyway(boolean pingerFirst) {
         for (int d = 0; d <= 8; d++) {
             PredictionSetbackTest legit = new PredictionSetbackTest();
             legit.delay = d;
+            legit.pingerFirst = pingerFirst;
             legit.run(1000, 400 + d, 100, true);
             PredictionSetbackTest cheat = new PredictionSetbackTest();
             cheat.delay = d;
+            cheat.pingerFirst = pingerFirst;
             cheat.cheat = Cheat.ANTI_KB;
             cheat.run(1000, 400 + d, 100, true);
             PredictionSetbackTest free = new PredictionSetbackTest();
             free.delay = d;
+            free.pingerFirst = pingerFirst;
             free.cheat = Cheat.ANTI_KB;
             free.setbacks = false;
             free.run(1000, 400 + d, 100, true);
@@ -320,10 +351,10 @@ class PredictionSetbackTest {
             double freeX = free.client.x;
             assertTrue(legitX > freeX + 3.0D, "knockback moves a legit client: " + legitX + " vs " + freeX);
             // The setback puts the client where the knockback took it: most of the legit push is kept, at any delay.
-            // Since #172 the target runs the knockback on over the round trip (0.74-0.87 on these seeds at 0-8 ticks);
+            // Since #172 the target runs the knockback on over the round trip (0.79-0.98 on these seeds at 0-8 ticks);
             // before, each round trip pulled it one tick further and the share fell with the delay (0.31 at 4 ticks).
-            // The rest is the closest legit input of each failed tick (braking against the push).
-            assertTrue(cheat.client.x - freeX >= 0.7D * (legitX - freeX), "delay " + d + ": cheat x "
+            // The rest: the target moves without keys over the round trip (the legit client walks on).
+            assertTrue(cheat.client.x - freeX >= 0.75D * (legitX - freeX), "delay " + d + ": cheat x "
                     + cheat.client.x + ", legit " + legitX + ", without setbacks " + freeX);
             assertTrue(cheat.client.x <= legitX + 1E-6, "delay " + d + ": pushed further than legit, " + cheat.client.x
                     + " vs " + legitX);
@@ -334,20 +365,24 @@ class PredictionSetbackTest {
      * #78: every movement cheat this harness can play ends no further and no higher than a legit client with the same
      * keys (net 0 blocks ahead after the setbacks), at 0-4 ticks of delay, and works without setbacks.
      */
-    @Test
-    void movementCheatsEndNoFurtherThanLegit() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void movementCheatsEndNoFurtherThanLegit(boolean pingerFirst) {
         for (Cheat c : new Cheat[]{Cheat.SPEED_SMALL, Cheat.BHOP, Cheat.LOW_GRAVITY, Cheat.STEP}) {
             for (int d = 0; d <= 4; d++) {
                 PredictionSetbackTest legit = new PredictionSetbackTest();
                 legit.delay = d;
+                legit.pingerFirst = pingerFirst;
                 legit.run(600, 500 + d, 0, false);
                 PredictionSetbackTest cheat = new PredictionSetbackTest();
                 cheat.delay = d;
+                cheat.pingerFirst = pingerFirst;
                 cheat.cheat = c;
                 cheat.cheatFrom = 40;
                 cheat.run(600, 500 + d, 0, false);
                 PredictionSetbackTest free = new PredictionSetbackTest();
                 free.delay = d;
+                free.pingerFirst = pingerFirst;
                 free.cheat = c;
                 free.cheatFrom = 40;
                 free.setbacks = false;
@@ -377,22 +412,26 @@ class PredictionSetbackTest {
      * the setbacks, low gravity 61-101 % farther and up to 3.5 blocks high (a jump is 1.25), glide 14-25 % farther. With the resync kept settled
      * (the shipped path, {@code resyncUnknownTicks} 0) the same cheats end no further than legit.
      */
-    @Test
-    void aResyncThatUnsettlesTheBlocksWouldHandTheCheatTicks() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void aResyncThatUnsettlesTheBlocksWouldHandTheCheatTicks(boolean pingerFirst) {
         int gained = 0;
         StringBuilder seen = new StringBuilder();
         for (Cheat c : new Cheat[]{Cheat.SPEED, Cheat.LOW_GRAVITY, Cheat.FLY}) {
             for (int d = 0; d <= 4; d += 2) {
                 PredictionSetbackTest legit = new PredictionSetbackTest();
                 legit.delay = d;
+                legit.pingerFirst = pingerFirst;
                 legit.run(600, 700 + d, 0, false);
                 PredictionSetbackTest settled = new PredictionSetbackTest();
                 settled.delay = d;
+                settled.pingerFirst = pingerFirst;
                 settled.cheat = c;
                 settled.cheatFrom = 40;
                 settled.run(600, 700 + d, 0, false);
                 PredictionSetbackTest unsettled = new PredictionSetbackTest();
                 unsettled.delay = d;
+                unsettled.pingerFirst = pingerFirst;
                 unsettled.cheat = c;
                 unsettled.cheatFrom = 40;
                 unsettled.resyncUnknownTicks = 60;
@@ -420,53 +459,63 @@ class PredictionSetbackTest {
      * it. The S12 after the setback carries it, so an anti-knockback client in a chain of setbacks (each one caused by
      * ignoring the S12 after the last) still has to take every knockback.
      */
-    @Test
-    void knockbackDuringASetbackIsNotLost() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void knockbackDuringASetbackIsNotLost(boolean pingerFirst) {
         for (int d = 4; d <= 5; d++) {
             // Knockback at ticks 50 and 150: the first starts a chain of setbacks that is still running at the second.
             PredictionSetbackTest before = new PredictionSetbackTest();
             before.delay = d;
+            before.pingerFirst = pingerFirst;
             before.cheat = Cheat.ANTI_KB;
             before.run(150, 404, 100, true);
             PredictionSetbackTest after = new PredictionSetbackTest();
             after.delay = d;
+            after.pingerFirst = pingerFirst;
             after.cheat = Cheat.ANTI_KB;
             after.run(240, 404, 100, true);
             PredictionSetbackTest legitBefore = new PredictionSetbackTest();
             legitBefore.delay = d;
+            legitBefore.pingerFirst = pingerFirst;
             legitBefore.run(150, 404, 100, true);
             PredictionSetbackTest legitAfter = new PredictionSetbackTest();
             legitAfter.delay = d;
+            legitAfter.pingerFirst = pingerFirst;
             legitAfter.run(240, 404, 100, true);
             double legitPush = legitAfter.client.x - legitBefore.client.x;
             double cheatPush = after.client.x - before.client.x;
-            // Without the S12 carrying it: 0.01 of 2.19 at 4 ticks.
-            assertTrue(cheatPush >= 0.3D * legitPush, "delay " + d + ": pushed " + cheatPush + ", legit " + legitPush);
+            // Without the S12 carrying it: 0.01 of 2.19 at 4 ticks. Since #172 0.73-0.96.
+            assertTrue(cheatPush >= 0.6D * legitPush, "delay " + d + ": pushed " + cheatPush + ", legit " + legitPush);
+            assertTrue(cheatPush <= legitPush + 1E-6, "delay " + d + ": pushed " + cheatPush + ", legit " + legitPush);
         }
     }
     /**
      * #172: a client that refuses every knockback (no keys, no jumps: the live lag test's dummy) and is hit every 10
      * ticks, at 0-8 ticks of delay (0-400 ms). Before, each setback put it where the first refused tick ended, so each
      * round trip pulled it one tick of the push further, and a hit while that chain was still on the way up started
-     * from there: pushed 18-47 % of a legit client's distance, held 28-71 blocks above it. Now the target runs the
-     * knockback on to where the client gets the setback (71-93 %), never above or beyond where the legit client is.
+     * from there: pushed 18-47 % of a legit client's distance, held 28-71 blocks above it. Now the target is where a
+     * legit client that took the knockback stands when the setback reaches it (98.8-99.8 %, both packet orders), never
+     * above or beyond it.
      */
-    @Test
-    void refusedKnockbackIsUndoneAtTheClientsTime() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void refusedKnockbackIsUndoneAtTheClientsTime(boolean pingerFirst) {
         for (int d = 0; d <= 8; d++) {
             PredictionSetbackTest legit = new PredictionSetbackTest();
             legit.delay = d;
+            legit.pingerFirst = pingerFirst;
             legit.jumps = false;
             legit.run(1000, 600 + d, 10, true);
             PredictionSetbackTest cheat = new PredictionSetbackTest();
             cheat.delay = d;
+            cheat.pingerFirst = pingerFirst;
             cheat.jumps = false;
             cheat.cheat = Cheat.ANTI_KB;
             cheat.run(1000, 600 + d, 10, true);
             double legitPush = legit.client.x - 0.5D;
             double cheatPush = cheat.client.x - 0.5D;
             assertTrue(legitPush > 100.0D, "delay " + d + ": legit pushed " + legitPush);
-            assertTrue(cheatPush >= 0.65D * legitPush, "delay " + d + ": pushed " + cheatPush + ", legit " + legitPush);
+            assertTrue(cheatPush >= 0.95D * legitPush, "delay " + d + ": pushed " + cheatPush + ", legit " + legitPush);
             assertTrue(cheatPush <= legitPush + 1E-6, "delay " + d + ": pushed " + cheatPush + ", legit " + legitPush);
             assertTrue(cheat.maxTargetY <= legit.maxY + 1E-6, "delay " + d + ": target y " + cheat.maxTargetY
                     + ", legit at most " + legit.maxY);
@@ -484,17 +533,20 @@ class PredictionSetbackTest {
      * 1-6 ticks of delay. Now no target is above a legit jump (the closest input may jump in the knockback's tick),
      * and none ends further than the legit client.
      */
-    @Test
-    void knockbackDuringOtherCheatsStartsWhereALegitClientTakesIt() {
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void knockbackDuringOtherCheatsStartsWhereALegitClientTakesIt(boolean pingerFirst) {
         double jumpTop = legitJumpTop();
         for (Cheat c : new Cheat[]{Cheat.FLY, Cheat.LOW_GRAVITY, Cheat.SPEED, Cheat.HIGH_JUMP}) {
             for (int d = 0; d <= 6; d++) {
                 PredictionSetbackTest legit = new PredictionSetbackTest();
                 legit.delay = d;
+                legit.pingerFirst = pingerFirst;
                 legit.jumps = false;
                 legit.run(600, 800 + d, 20, false);
                 PredictionSetbackTest cheat = new PredictionSetbackTest();
                 cheat.delay = d;
+                cheat.pingerFirst = pingerFirst;
                 cheat.jumps = false;
                 cheat.cheat = c;
                 cheat.cheatFrom = 40;

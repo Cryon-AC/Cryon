@@ -153,6 +153,8 @@ public final class PlayerContext implements ConnectionEvents {
     private final WindowState window = new WindowState();
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
+    /** When the last velocity or explosion for this player was written ({@code nanos} of its event). */
+    private long serverMotionNanos = Long.MIN_VALUE;
     /**
      * Teleport answers after which the client's terrain screen is closed ({@link #terrainScreenMayBeOpen()}). The
      * session starts after JoinGame, so the screen may be open until the first answer.
@@ -1433,6 +1435,7 @@ public final class PlayerContext implements ConnectionEvents {
             return;
         }
         serverMotionSeq = latency.sentSequence();
+        serverMotionNanos = nanos;
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
         for (MotionListener listener : listeners.motion) {
             try {
@@ -1446,6 +1449,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
         serverMotionSeq = latency.sentSequence();
+        serverMotionNanos = nanos;
         for (MotionListener listener : listeners.motion) {
             try {
                 listener.onServerExplosion(this, motionX, motionY, motionZ);
@@ -1897,6 +1901,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public long serverMotionSeq() {
         return serverMotionSeq;
+    }
+
+    /**
+     * When the velocity or explosion being dispatched (the last one) was written. Network thread (the writer), like
+     * the listeners that read it.
+     */
+    public long serverMotionNanos() {
+        return serverMotionNanos;
     }
 
     /**
