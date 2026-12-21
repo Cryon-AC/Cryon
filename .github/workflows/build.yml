@@ -246,25 +246,16 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
-      # Temporary (PR #170): the lag scenario's traces of the bots behind a failure, as base64 in the log.
-      - name: Lag-traces for fejlede bots
-        if: failure()
-        run: |
-          f="$GITHUB_WORKSPACE/live-test/build/live/lag-failed.txt"
-          d=live-test/build/live/lag/plugins/AntiCheat189/traces
-          [ -s "$f" ] && [ -d "$d" ] || exit 0
-          cd "$d"
-          files=$(for n in $(cat "$f"); do ls -- *_"$n"-* 2>/dev/null; done)
-          [ -n "$files" ] || exit 0
-          tar czf /tmp/lag-traces.tgz $files
-          ls -la $files
-          echo "LAGTRACES-BEGIN"; base64 -w 0 /tmp/lag-traces.tgz; echo; echo "LAGTRACES-END"
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
         if: always()
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
-        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      # Its own step: a step's summary holds at most 1 MiB, and the report above is close to that on its own.
+      - name: Live-rapport under lag
+        if: always()
+        run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

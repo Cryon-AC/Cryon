@@ -77,9 +77,10 @@ class LiveLagTest {
     }
 
     static final List<Known> KNOWN = Arrays.asList(
-            new Known("LagVelocity6", "pushed [0-9.]+, its legit twin [0-9.]+",
-                    "#172: a refused knockback is undone one tick per round trip (Velocity checks confirm, hits"
-                            + " cancelled)"),
+            new Known("LagVelocity6", "pushed [0-9.]+, its legit twin [0-9.]+"
+                    + "|the server held it at y [0-9.]+, its twin at most [0-9.]+",
+                    "#172: a refused knockback is undone one tick per round trip, and the chain of setbacks can hold"
+                            + " it higher than a legit client (Velocity checks confirm, hits cancelled)"),
             new Known("Lag(Velo|Twin)Hitter6|LagFighter[246]",
                     "legit, (set back \\d+ times while playing|flagged by setback checks \\{PredictionA=\\d+\\})",
                     "#173: sprint-sized PredictionA failure on a legit fighter under lag; its first failure sets"
@@ -323,7 +324,9 @@ class LiveLagTest {
             Thread.sleep(1500);
             List<String> perf = new ArrayList<>();
             for (String line : server.output(perfFrom)) {
-                perf.add(line.replaceAll("\u00a7.", "").replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d INFO\\]: ", ""));
+                if (!line.contains("[AC] ") && !line.contains(" WARN]: ")) { // alerts and warnings of the same 1.5 s
+                    perf.add(line.replaceAll("\u00a7.", "").replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d INFO\\]: ", ""));
+                }
             }
             for (Lagged role : roles) {
                 // Every cheat stops here, also those that are bot flags rather than script hooks.
@@ -491,18 +494,11 @@ class LiveLagTest {
                 report.append(line).append('\n');
             }
             report.append("```\n</details>\n");
-            report.append("\n<details><summary>violations.log</summary>\n\n```\n");
-            for (Violations.Entry e : v.entries) {
-                report.append(e.line).append('\n');
-            }
-            report.append("```\n</details>\n");
+            // The whole log is in the build artifact: here it would outgrow the build summary (1 MiB a step).
+            report.append("\n`violations.log` (").append(v.entries.size())
+                    .append(" lines): artifact `live-test-build<run>`, `lag/plugins/AntiCheat189/violations.log`; the"
+                    + " traces of every bot beside it.\n");
             Files.write(dir.resolve("live-lag-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
-            // The bots behind the problems, for CI to show their traces.
-            Set<String> failed = new LinkedHashSet<>();
-            for (String p : problems) {
-                failed.add(p.substring(0, Math.max(0, p.indexOf(':'))));
-            }
-            Files.write(dir.resolve("lag-failed.txt"), String.join("\n", failed).getBytes(StandardCharsets.UTF_8));
             System.out.println(report);
         } finally {
             for (Lagged role : roles) {
@@ -559,6 +555,12 @@ class LiveLagTest {
                 double theirs = Math.hypot(twin.server[0] - twin.x, twin.server[2] - twin.z);
                 if (theirs > 3.0D && mine < 0.5D * theirs) {
                     problems.add(String.format(Locale.ROOT, "pushed %.1f, its legit twin %.1f", mine, theirs));
+                }
+                // Its setbacks follow the knockback it refused: they must not hold it higher than a legit client
+                // hit the same way.
+                if (s[3] > twin.server[3] + 0.05D) {
+                    problems.add(String.format(Locale.ROOT, "the server held it at y %.3f, its twin at most %.3f",
+                            s[3], twin.server[3]));
                 }
                 return String.format(Locale.ROOT, "pushed %.1f vs twin %.1f", mine, theirs);
             }
