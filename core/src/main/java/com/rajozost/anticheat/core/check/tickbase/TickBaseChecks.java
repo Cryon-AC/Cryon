@@ -22,6 +22,10 @@ import java.util.function.Supplier;
  * answers a transaction the server wrote {@code lead} ms after the earlier answer had already arrived. TCP keeps the
  * client's order, so the client wrote both answers with no tick between them, at least {@code lead} ms apart in real
  * time (answer 1 left before it arrived, transaction 2 was read after it was written), whatever the network did.
+ * Answers that arrive with the burst (less than {@value #BURST_GAP_NANOS} ns before its first flying packet, chained)
+ * do not count for TickBaseA: vanilla answers at the start of the frame that then runs the catch-up ticks, so one
+ * hitched frame between the last answering frame and the burst gives the same pair (packet fuzzer, seeds with a
+ * 300-500 ms hitch during a fight).
  *
  * <p>Fails when such a pause with {@code lead >= }{@value #LEAD_MS} ms (+ {@code margin}) ends in a burst that brings at
  * least {@value #FULL_BURST} of the ticks the pause lasted, and the client attacks in the burst or within
@@ -63,6 +67,11 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     private long lastFlying = NONE;
     private long firstAnswer = Long.MAX_VALUE;
     private long lead;
+    // TickBaseA's proof without the answers of the burst's own frame: leads proven by earlier clusters of answers
+    // (answers less than BURST_GAP apart), the current cluster's best lead, and when its last answer arrived.
+    private long settledLead;
+    private long clusterLead;
+    private long lastAnswer = NONE;
     // Since the last flying packet: the largest answer delay over the floor, and whether the server wrote often enough.
     private long maxExcess;
     private long fastest = -1;
@@ -117,8 +126,16 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         if (excess > maxExcess) {
             maxExcess = excess;
         }
+        if (lastAnswer != NONE && nanos - lastAnswer > BURST_GAP_NANOS) {
+            settledLead = Math.max(settledLead, clusterLead);
+            clusterLead = 0;
+        }
+        lastAnswer = nanos;
         if (firstAnswer != Long.MAX_VALUE && sent - firstAnswer > lead) {
             lead = sent - firstAnswer;
+        }
+        if (firstAnswer != Long.MAX_VALUE && sent - firstAnswer > clusterLead) {
+            clusterLead = sent - firstAnswer;
         }
         if (nanos < firstAnswer) {
             firstAnswer = nanos;
@@ -142,7 +159,11 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
             check.pass(s);
             responsive.pass(config.get().get(CheckType.TICKBASE_B));
         }
-        boolean proofA = lead >= LEAD_MS * MS + Math.round(s.margin * MS);
+        // Vanilla answers at the start of a frame and runs that frame's ticks right after: answers arriving with the
+        // burst are its own frame's, which a single hitched frame also gives, so they do not prove frames ran.
+        long provenA = lastAnswer != NONE && nanos - lastAnswer > BURST_GAP_NANOS ? Math.max(settledLead, clusterLead)
+                : settledLead;
+        boolean proofA = provenA >= LEAD_MS * MS + Math.round(s.margin * MS);
         boolean proofB = !proofA && lead > 0 && writesDense && fastest >= 0 && maxExcess <= RESPONSIVE_EXCESS_MS * MS
                 && lead + fastest >= RESPONSIVE_SPAN_MS * MS
                 + Math.round(config.get().get(CheckType.TICKBASE_B).margin * MS);
@@ -150,7 +171,7 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
             episode = true;
             episodeResponsive = proofB;
             episodeGap = nanos - lastFlying;
-            episodeLead = lead;
+            episodeLead = proofA ? provenA : lead;
             burstStart = nanos;
             lastBurstTick = nanos;
             burstTicks = 1;
@@ -160,6 +181,9 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         lastFlying = nanos;
         firstAnswer = Long.MAX_VALUE;
         lead = 0;
+        settledLead = 0;
+        clusterLead = 0;
+        lastAnswer = NONE;
         maxExcess = 0;
         writesDense = true;
     }
