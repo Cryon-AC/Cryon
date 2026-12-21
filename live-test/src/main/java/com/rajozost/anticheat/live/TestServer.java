@@ -26,9 +26,9 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * A PaperSpigot 1.8.8 server (build 445) with PacketEvents 2.14.0 and the plugin, in its own process: a fresh flat
- * world in offline mode on a free local port. The server and PacketEvents jars are downloaded once into a cache folder
- * and checked against their SHA-256. Console commands go to the process's stdin; its output is kept for the test.
+ * A PaperSpigot 1.8.8 server (build 445) with the plugin (PacketEvents shaded in), in its own process: a fresh flat
+ * world in offline mode on a free local port. The server jar, and the standalone PacketEvents 2.14.0 plugin for
+ * {@link #standalonePacketEvents()}, are downloaded once into a cache folder and checked against their SHA-256. Console commands go to the process's stdin; its output is kept for the test.
  */
 public final class TestServer implements Closeable {
 
@@ -47,6 +47,8 @@ public final class TestServer implements Closeable {
     private final Path plugin;
     /** LiveHelper (spawn on join, a slow join, respawn at spawn), or null. */
     private Path helper;
+    /** Also install the standalone PacketEvents plugin (another plugin's own PacketEvents next to ours). */
+    private boolean standalonePacketEvents;
     private Process process;
     private BufferedWriter stdin;
     private final List<String> output = new ArrayList<>();
@@ -122,6 +124,12 @@ public final class TestServer implements Closeable {
         }
     }
 
+    /** Also installs the standalone PacketEvents plugin, as on a server where another plugin needs it. */
+    public TestServer standalonePacketEvents() {
+        this.standalonePacketEvents = true;
+        return this;
+    }
+
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
     public TestServer helper(Path jar) {
         this.helper = jar;
@@ -139,8 +147,10 @@ public final class TestServer implements Closeable {
         Files.createDirectories(plugins.resolve("bStats"));
         if (plugin != null) {
             // Without the plugin the server is plain Paper (the baseline the platform layer is measured against).
-            Files.copy(packetEvents, plugins.resolve("packetevents-spigot-2.14.0.jar"));
             Files.copy(plugin, plugins.resolve(plugin.getFileName()));
+        }
+        if (standalonePacketEvents) {
+            Files.copy(packetEvents, plugins.resolve("packetevents-spigot-2.14.0.jar"));
         }
         if (helper != null) {
             Files.copy(helper, plugins.resolve(helper.getFileName()));

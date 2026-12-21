@@ -11,7 +11,8 @@ Samarbejde mellem agenterne (roller, labels, claims, review, privacy): `AGENTS.m
 Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå traces, uploads, åbne huller).
 
 ## Byggeramme
-- `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 som eget plugin (`depend: [packetevents]`).
+- `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 shadet og relocated i jaren
+  (`com.rajozost.anticheat.libs.*`, Shadow-plugin; egen instans: `AntiCheatPlugin.onLoad/onEnable/onDisable`).
 - Java 8-bytecode (`options.release = 8`), server på Java 8, CI på JDK 17. Gradle Kotlin DSL, `./gradlew build`.
 - Moduler (`settings.gradle.kts`): `geometry`, `core`, `replay`, `platform-spigot18`, `proxy-protocol`, `platform-proxy`,
   `live-test`.
@@ -148,9 +149,10 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   Timer (`VanillaClientTest`: 0 fejl, 0 flag; en 3 % hurtigere klient skal fanges). Nyt fysik-fund: scenarie i
   `live-test/src/oracle/.../Scenario.java`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
-- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 26 scriptede 1.8.9-bots
+- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
-  med/uden plugin, `-Dlive.scenario=perf`).
+  med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af
+  standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers).
 - `RegistrationConsistencyTest`: fejler ved check-værdier i `config.yml`, en `RETIRED_DEFAULTS` = nuværende standard,
   eller manglende familie i menuen. `CheckFileValuesTest`: gammel lang config (`src/test/resources/migration/`) → nul
   check-værdier.

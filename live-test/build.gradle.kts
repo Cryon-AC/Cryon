@@ -17,7 +17,9 @@ val helperJar = tasks.register<Jar>("helperJar") {
     from(helper.output)
 }
 
-val pluginJar = project(":platform-spigot18").tasks.named<Jar>("jar")
+// The plugin jar is the shaded one (shadowJar), registered when platform-spigot18 is configured.
+evaluationDependsOn(":platform-spigot18")
+val pluginJar = project(":platform-spigot18").tasks.named<Jar>("shadowJar")
 
 tasks.named<Test>("test") {
     // The server is started from the plugin jar this build makes.
