@@ -466,8 +466,8 @@ before any evidence, can still alert in another family.
   when it may have been an idle tick's only packet, lets the entities be a tick on or not (`optionalTick`).
   With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
   then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
-  Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed as 1.9) has all 529 attacks judged, ReachA 245 failed /
-  244 flags, ReachB 240/239 (through the gate: 503 judged, ReachA 214/213). No legit 1.7 or 1.9+ trace yet.
+  Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed as 1.12.2) has all 529 attacks judged, ReachA 244 failed /
+  243 flags, ReachB 239/238 (through the gate: 503 judged, ReachA 214/213). No legit 1.7 or 1.9+ trace yet.
 - Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
   false flags. Block occlusion (hits through walls) is not modelled.
 - Camera: attacks are not judged when the client may have been looking through another entity (`S43`, spectating
