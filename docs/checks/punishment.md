@@ -92,7 +92,14 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 - Safe position: every server tick when the player stands on the ground (the client's onGround), is not flying, not
   riding, and no movement check has failed (confirmed or not) for 1 s. Movement checks are judged in the same tick
   before the position is moved, so a failed movement never becomes safe. An onGround spoof fails FlyB and holds the
-  position.
+  position. Also safe: where the server itself puts the player, on join, respawn and a teleport with a cause (plugin,
+  command naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport with cause
+  `UNKNOWN`: the server's own corrections ("moved wrongly" returns the player to where the server had accepted it,
+  which a cheat may have reached), a redirected `PlayerMoveEvent`, the vanilla `/tp` with coordinates and our own
+  setbacks. Until 2026-12-21 the 1 s test overflowed for a player who had never failed (`now - Long.MIN_VALUE`), so
+  the position was set only after a first failure and a second without one, and a cheat failing from its first tick
+  had none: the checks below never set it back ("no safe position" in `/ac info`). `SetbackRules.failedWithin`,
+  `SetbackRulesTest.neverFailedIsNotFailedLately`.
 - Setback: teleport to the safe position with the player's current yaw/pitch (S08 with absolute coordinates resets the
   client's motion). Only in the same world; without a safe position nothing happens.
 - One reused `Location` per tick; a setback allocates one.
