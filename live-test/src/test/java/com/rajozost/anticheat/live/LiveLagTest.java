@@ -262,11 +262,20 @@ class LiveLagTest {
             }
             Thread.sleep(3000);
             server.command("livepos reset");
+            server.command("ac perf reset");
             for (Lagged role : roles) {
                 role.s08AtGo = role.bot.teleportsReceived;
                 role.bot.go = true;
             }
             Thread.sleep(seconds * 1000L);
+            // The plugin's main-thread cost over the play time, setbacks and their block resyncs included.
+            int perfFrom = server.lines();
+            server.command("ac perf");
+            Thread.sleep(1500);
+            List<String> perf = new ArrayList<>();
+            for (String line : server.output(perfFrom)) {
+                perf.add(line.replaceAll("\u00a7.", "").replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d INFO\\]: ", ""));
+            }
             for (Lagged role : roles) {
                 // Every cheat stops here, also those that are bot flags rather than script hooks.
                 role.bot.go = false;
@@ -371,6 +380,11 @@ class LiveLagTest {
             }
             report.append("\nFlag på legit-bots fra checks, der ikke sætter tilbage, fejler ikke denne test (de er"
                     + " listet i tabellen); `LiveServerTest` dømmer dem uden lag.\n");
+            report.append("\n<details><summary>/ac perf over the play time</summary>\n\n```\n");
+            for (String line : perf) {
+                report.append(line).append('\n');
+            }
+            report.append("```\n</details>\n");
             report.append("\n<details><summary>violations.log</summary>\n\n```\n");
             for (Violations.Entry e : v.entries) {
                 report.append(e.line).append('\n');
