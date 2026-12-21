@@ -19,7 +19,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  */
 final class AttackQueue {
 
-    /** Attacks one client tick may hold; more are dropped ({@link #droppedAttacks()}). */
+    /** Attacks one client tick may hold; more are dropped ({@link #droppedAttacks()}) and the platform cancels them. */
     static final int MAX_PENDING_ATTACKS = 16;
     /** Right clicks with a hit point on a player one client tick may hold; more are not judged. */
     static final int MAX_PENDING_HIT_POINTS = 4;

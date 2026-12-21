@@ -323,8 +323,16 @@ final class InboundBridge implements PacketListener {
                 return;
             }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                long overflow = session.context().droppedAttacks();
                 sink.clientAttack(now, interact.getEntityId());
-                if (checks.shouldCancelAttack(session, now)) {
+                if (session.context().droppedAttacks() != overflow && session.fullChecks()) {
+                    // Beyond the attacks one client tick is judged for (16): no check sees it, so the server never
+                    // applies it. Costs a 1.8.9 client nothing: clicks it buffered over a freeze all go in one tick, at
+                    // the same target, inside its hurt resistance. (1.9+ skip idle flying packets, so a span is not
+                    // one tick there.)
+                    event.setCancelled(true);
+                    session.countCancelledAttack();
+                } else if (checks.shouldCancelAttack(session, now)) {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
                     session.countCancelledAttack();
