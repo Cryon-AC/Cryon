@@ -1395,7 +1395,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("KnockbackDisplace", "Turns yaw away right around the hit to steer knockback.");
         FAMILY_TEXT.put("Criticals", "Critical hits without a real fall: fake packets, slow timer or lag.");
         FAMILY_TEXT.put("FastBreak", "Breaks blocks faster than hardness and tool allow.");
-        FAMILY_TEXT.put("Phase", "Walks into or through full blocks (Phase, NoClip, VClip, HClip).");
+        FAMILY_TEXT.put("Phase", "Walks into or through blocks: full blocks and every collision shape (Phase, NoClip, VClip, HClip, door and fence glitches).");
         FAMILY_TEXT.put("Prediction", "Every tick is run through the 1.8.9 movement code with all possible inputs; "
                 + "the position must be one of them (wrong movement: Speed, Fly, Strafe, Step, Jesus, Spider etc.).");
         FAMILY_TEXT.put("GroundSpoof", "The client lies about onGround: the physics engine proves whether the player stands on the ground "
@@ -1543,6 +1543,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FASTPLACE_A, "Clicked every tick many times in a row (held button: every 4th).");
         CHECK_TEXT.put(CheckType.PHASE_A, "Went into a full block it was not in before (vanilla collision always stops).");
         CHECK_TEXT.put(CheckType.PHASE_B, "Got through a full block in one tick, which no 1.8.9 movement can.");
+        CHECK_TEXT.put(CheckType.PHASE_C, "Went into a door, gate, fence, pane, slab or other block shape it was not in before.");
+        CHECK_TEXT.put(CheckType.PHASE_D, "Got through a door, gate, fence, pane or other block shape in one tick.");
         CHECK_TEXT.put(CheckType.PREDICTION_A, "Stood somewhere no 1.8.9 input can lead to (deviation from the "
                 + "predicted position).");
         CHECK_TEXT.put(CheckType.GROUNDSPOOF_A, "Said \"on ground\" mid-air where the position is exactly a fall "

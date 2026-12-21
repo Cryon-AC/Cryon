@@ -23,7 +23,7 @@ class LiveLagRulesTest {
     /** Only the checks that set back with the default config: no log-only or non-mitigating ones. */
     @Test
     void setbackChecksAreTheDefaultMitigatingOnes() {
-        for (String c : new String[] {"TimerA", "SpeedA", "SpeedB", "FlyA", "FlyB", "PhaseA", "PhaseB", "PredictionA",
+        for (String c : new String[] {"TimerA", "SpeedA", "SpeedB", "FlyA", "FlyB", "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA",
                 "NoSlowA", "InventoryWalkA", "BlinkB", "BlinkC", "BlinkD", "BlinkE", "BlinkF"}) {
             assertTrue(LiveLagTest.SETBACK_CHECKS.matcher(c).matches(), c);
         }

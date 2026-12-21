@@ -135,6 +135,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         oz = floor(l.getZ()) - WINDOW;
         generation++;
         timeDependent = false;
+        // A reader before PredictionA (PhaseC/D, peek) may have left its last tick here: PredictionA's first tick is
+        // always counted.
+        tickNanos = Long.MIN_VALUE;
         haste = Integer.MIN_VALUE;
         aloneKnown = false;
         strider = -1;
@@ -151,6 +154,11 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         if (tickNanos != this.tickNanos) {
             sync.clientTick();
         }
+        peek(ackedSequence, tickNanos);
+    }
+
+    @Override
+    public void peek(long ackedSequence, long tickNanos) {
         if ((!borderRead || tickNanos != this.tickNanos) && borderChanged(tickNanos)) {
             generation++;
         }

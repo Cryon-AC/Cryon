@@ -117,7 +117,12 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
 | PingSpoof (keep-alives + transactions) | **closed** (4 ms caught; 94 ms before PingSpoofH, 2026-12-20) | | PingSpoofH |
 | PingSpoof, transactions only | **closed** (4 ms caught; 36 ms before PingSpoofH) | | PingSpoofH |
-| Phase after a stop against a wall (first position after the left-out ones) | **0.66 blocks** (≥ 1.5 before 2026-12-20; caught on 5 new seeds) | burst 0.656 | PredictionA |
+| Phase after a stop against a wall (first position after the left-out ones) | **closed** (every burst the walls allow caught; ≥ 1.5 before 2026-12-20; "0.66" until 2026-12-21 was the shortest burst through a wall, with Phase not judged) | | PhaseA, PredictionA |
+| HClip through panes, iron bars, fences, walls, a gate and doors from a stop (2026-12-21) | **closed** (any clip through caught) | | PhaseD |
+| HClip through thin blocks on the first position after withheld ones (Blink) | **closed** | | PhaseD |
+| HClip through full and thin blocks | **closed** | | PhaseB, PhaseD |
+| NoClip creep into the block that stopped the move (micro-steps) | **closed** (any creep caught) | | PhaseA, PhaseC |
+| VClip up through a ceiling | **closed** (3.003 caught) | | PhaseD |
 | Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
 | Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, FlyA, NoSlowB, SpeedA/C |
@@ -216,6 +221,11 @@ What it means:
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
   position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
   judged); now the ground ceiling catches anything that goes through a whole block.
+- **Phase** (2026-12-21): the movement attacks that go through blocks (`MOVEMENT_PHASE_SCOPE`) run PhaseA-D on the
+  simulated blocks too (full cubes through `TraceBlockView`, every shape through `TraceWorld`). `thinWalls` puts a row
+  of panes, iron bars, fences, walls, a gate and doors across the walk. A clip, creep or burst is measured only where
+  one was sent (`sim.bursts + sim.clips`), and a clip counts only where every 1.8.9 path is blocked by 0.05 or more (x
+  then z, every step lift on the ground): a corner shaved within the client's own 0.03 left-out slack is no phase.
 
 ## False flags under server lag
 

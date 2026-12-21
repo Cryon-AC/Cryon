@@ -61,6 +61,8 @@ public final class Punishments {
             case STEP_B:
             case PHASE_A:
             case PHASE_B:
+            case PHASE_C:
+            case PHASE_D:
             case PREDICTION_A:
             case NOSLOW_A:
             case INVENTORY_WALK_A:
