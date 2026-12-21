@@ -161,6 +161,19 @@ mitigation:
   # because PredictionA is exact (a legit tick lands within 1e-5) and does not judge ticks it is unsure of (lag,
   # knockback that may not have arrived, unknown blocks, teleports). Off: only a confirmed failure sets back.
   setback-first-fail: true
+  # Setback loop limit: at most max-unanswered setbacks the client has not processed within window-seconds (any
+  # teleport it answers, or moves on from, counts); then none until it processes one, logged at most once a minute.
+  # Holding back is safe: the server ignores the client's moves until it answers the last teleport.
+  # max-unanswered 1-32; window 0 = no expiry.
+  setback-loop:
+    max-unanswered: 3
+    window-seconds: 5
+  # Before every setback, send the 3x3x3 blocks around the target's feet again, so a block the client had out of
+  # sync (a ghost block) cannot cause the next failure. Blocks the client already holds stay known to PredictionA;
+  # blocks another plugin showed the player (ghosts) are never overwritten. Per check, checks.<id>.setback-vl
+  # (default 1) sets back only from that confirmed violation of the check this session on (PredictionA with
+  # setback-first-fail and setback-vl 1: every failure).
+  setback-resync-blocks: true
   # Timer mitigation: a movement packet that is one tick more than real time allows (a TimerA failure)
   # is dropped before the server handles it, so a timer client gets no extra server ticks: no extra movement steps,
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit
@@ -446,4 +459,4 @@ migrations:
   cancel-hits-on: true
   guard-clone-max-clones: true
   anti-esp-names-on: true
-  retired-defaults: 52
+  retired-defaults: 53

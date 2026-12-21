@@ -6,6 +6,7 @@ bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (
 ```
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 26 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -20,11 +21,15 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.fps` | 60 | bot frame rate |
 | `live.perf.bots`, `live.perf.seconds` | 40, 30 | perf scenario: bots (fighter/target pairs 16 blocks apart), measured window |
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
+| `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
-`server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per bot). CI uploads them as artifact
-`live-test-build<run>` and puts both reports in the build summary.
+`live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
+the requested setbacks went, console notes, `/ac perf`; the rest of its violations.log only in the artifact),
+`server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per bot), the same under `lag/` for the
+lag scenario. CI uploads them as artifact `live-test-build<run>` and puts the
+reports in the build summary (the lag report in a step of its own: a step's summary holds at most 1 MiB).
 
 ## Bots (`Bot`)
 
@@ -89,6 +94,48 @@ second time (confirmation needs five in a row). The VeloHitter's fixed 0.6 deg t
 - BadPacketsM at join with a spawn plugin (two `S08` to the same place in one server tick, answered with the same
   `C06`), and BadPacketsD/L when the session missed the spawn plugin's `S08` (it starts in `PlayerJoinEvent`):
   `docs/checks/badpackets.md`. AutoRespawnA on a bot that sent no flying packets while dead (a bot bug).
+
+## Setbacks under lag (`LiveLagTest`, #78)
+
+The same server, plugin and bots, but every bot plays through its own `net/LagProxy`: a TCP relay on 127.0.0.1 that
+holds each read for the one-way delay plus jitter, and 2 % of reads for a retransmission on top (200-400 ms, the Linux
+minimum RTO and up). TCP stays in order: a held read holds everything behind it, so a loss is a stall and then a burst,
+never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
+Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
+
+Bots (29), seeded per role:
+- Legit at each profile, each profile in its own row: a walker (sprint, jump, sneak, inventory), a fighter and its
+  target (knockback both ways), a builder.
+- Courses along +x, each cheat next to a legit twin with the same profile, seed and script but no cheat (`script/Runner`):
+  Speed (1.3 times the move) at all three profiles; Timer (1.05), NoSlow (blocking at full speed) and a glide (no fall
+  after a jump) at 300 ms.
+- At 300 ms: Phase through a 1-block wall (`Cheats.phase`), and anti-knockback (`Cheats.velocity`) against a legit
+  dummy hit by the same kind of fighter.
+
+Run: join through the proxies, teleport, setup, a count, `livepos reset`, play `live.lag.seconds`, then every cheat
+stops (script hooks and bot flags), 2.5 s to settle, a count, 5 s, a second count. Server-side positions and the
+highest y the server held come from the helper plugin's `livepos` (sampled every tick from the reset), setbacks from
+`/ac info` (`setbacks N`, and where the requested ones went), teleports from the bot's own `S08` count, the server's
+own corrections from its console ("<name> moved wrongly!", "moved too quickly!").
+
+Fails when:
+- a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
+  setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
+  not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
+- a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
+  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is pushed less than half as far
+  as its twin (when the twin moved more than 3 blocks) or held more than 0.05 higher than it;
+- between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
+  a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
+  timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
+  logs an error.
+
+Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
+without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
+for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
+#172 (anti-knockback is undone one tick per round trip, and the chain can hold it higher than its twin) and #173 (sprint-sized PredictionA failure on a legit fighter
+under lag). Remove an entry with its fix.
 
 ## Platform CPU (`LivePerfTest`, B4)
 

@@ -241,12 +241,21 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=perf -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test under lag (setbacks, 29 bots, 100-300 ms, jitter, 2 % tab)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
         if: always()
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
         run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      # Its own step: a step's summary holds at most 1 MiB, and the report above is close to that on its own.
+      - name: Live-rapport under lag
+        if: always()
+        run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -258,4 +267,7 @@ jobs:
             live-test/build/live/server/plugins/AntiCheat189/violations.log
             live-test/build/live/server/plugins/AntiCheat189/traces/
             live-test/build/live/perf-on/console.log
+            live-test/build/live/lag/console.log
+            live-test/build/live/lag/plugins/AntiCheat189/violations.log
+            live-test/build/live/lag/plugins/AntiCheat189/traces/
           if-no-files-found: ignore
