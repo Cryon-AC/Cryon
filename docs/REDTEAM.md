@@ -30,7 +30,9 @@ and appends the table to the job summary.
   `OutboundBridge` writes them; without it VelocityE/I could place almost no knockback); the server's knockback
   (`kbHorizontal` / `kbVertical` / `kbVerticalLimit`, `kbFromFront`, `kbSprintShare`), burning (`fireEvery`: fire's
   `S12` with the server's own motion), a Punch bow shot at itself (`selfPunchEvery` / `selfPunchLevel`) and
-  `velocityPhantomJump` (2026-12-20). The simulated world records its stone border too.
+  `velocityPhantomJump` (2026-12-20), `velocityAirOnly` and the delayed cut `velocityDelayTicks` / `velocityCutTicks`
+  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later).
+  The simulated world records its stone border too.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
   positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
@@ -102,6 +104,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
+| Velocity cut one or more ticks after the knockback tick, horizontal or vertical, with and without PredictionA (2026-12-21) | **closed** (0.4 % caught) | | PredictionA, VelocityD; VelocityC/H/J without PredictionA |
 | Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.117 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
 | Aim smoothing at a constant speed (linear), over the frames | **5.5 degrees per tick** (AimM confirms it in 18 of 20 10-minute sessions) | 5.47°/tick, smooth noise | AimM |
 | Aim smoothing along an eased (Bezier) path, over the frames | **0.28 of the angle per tick** (a 4-tick path; 4 of 20 10-minute sessions caught) | | AimM |
@@ -143,6 +146,13 @@ What it means:
   left (one or two ticks slowed by about 7 %).
   A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
   KB plugins) passed VelocityB; now only the jump motion counts as a jump.
+- **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %
+  kept in 1 % steps (with and without PredictionA), and without PredictionA vertical, both, chance, ground only, air
+  only, jump reset with a cut, sneak tap, and cuts 1-10 ticks after the knockback tick (1 or 3 ticks long) at
+  0 / 25 / 50 / 75 / 90 / 95 / 98 % kept: every setting is caught, the vanilla setting raises nothing. Before
+  VelocityJ, without PredictionA a vertical cut after the first tick and a horizontal cut in the first air tick after a
+  ground hit passed every Velocity check. Four attacks keep it that way (`velocity-delay`, `velocity-delay-vertical`,
+  and the same without PredictionA, `-open`).
 - **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
   share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
   check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above

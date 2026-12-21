@@ -384,6 +384,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+        first.traceChunk(nanos, kind, chunkX, chunkZ);
+        second.traceChunk(nanos, kind, chunkX, chunkZ);
+    }
+
+    @Override
     public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
         first.serverAbilities(nanos, flags, flySpeed, walkSpeed);
         second.serverAbilities(nanos, flags, flySpeed, walkSpeed);

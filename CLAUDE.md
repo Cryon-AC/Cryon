@@ -147,6 +147,10 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   alle overflader, tick for tick (1E-9), og som legit 1.8.9-klient end-to-end gennem PredictionA, dens slægtninge og
   Timer (`VanillaClientTest`: 0 fejl, 0 flag; en 3 % hurtigere klient skal fanges). Nyt fysik-fund: scenarie i
   `live-test/src/oracle/.../Scenario.java`.
+- `PacketFuzzTest` (`docs/FUZZ.md`; 24 seeds i `:replay:test`, `./gradlew :replay:fuzz` 300 i eget CI-job): seed-baseret
+  1.8.9-klient (frames, fps-skift, ping, TCP-tab, serverlag, kamp, byg, grav, inventar) gennem alle checks: vanilla = 0
+  flag (undtagen `notModelled` og `KNOWN`, der har et loft pr. 300 seeds og ikke må vokse), chaos (også tabte, dobbelte
+  og byttede pakker) = ingen exception/hænger, hukommelse begrænset. Fejl: `-Dfuzz.seed=<n>`, trace i `replay/build/fuzz/`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
 - Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
@@ -167,6 +171,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.
 - Discord #dev-log (offentlig, engelsk): `.github/workflows/devlog.yml` (dagligt + ved tags), stil og regler i
   `docs/DEVLOG-STYLE.md`. PR-titler på engelsk, eller en `Devlog: <engelsk sætning>`-linje i PR-teksten.
+- Discord test-builds (`.github/workflows/testbuild.yml`, `.github/scripts/testbuild.py`): hvert grønt build af `main`
+  postes med begge jars vedhæftet; webhook kun fra secret `DISCORD_TESTBUILD_WEBHOOK`.
 
 ## Regler
 - 1.8.9-protokol og -fysik som udgangspunkt. 1.7-klienter følger 1.7.10-koden; 1.9+-klienter (Via) følger deres

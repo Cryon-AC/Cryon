@@ -67,6 +67,12 @@ public final class PhaseChecks implements PlayerContext.TickListener {
     /** Moves whose sweep covers more block cells than this are not judged by PhaseB (no 1.8 move is that long). */
     static final int MAX_CELLS = 4096;
     /**
+     * A claimed position beyond these (CrasherD's bounds: the 30,000,000 world border, y within +-1,000,000) or not
+     * finite is not judged and leaves the reference where it was. Block cells there would not fit an int.
+     */
+    static final double MAX_XZ = 3.0E7D;
+    static final double MAX_Y = 1.0E6D;
+    /**
      * Buffer added per failure: the default threshold 2.5, so every failure is confirmed (and sets back) at once. A
      * phase needs only one tick inside the wall; a higher threshold in config.yml asks for more failures.
      */
@@ -242,6 +248,11 @@ public final class PhaseChecks implements PlayerContext.TickListener {
                     continue;
                 }
             }
+            if (!(Math.abs(x) <= MAX_XZ && Math.abs(z) <= MAX_XZ && Math.abs(y) <= MAX_Y)) {
+                // Outside the world (or NaN): neither judged nor a reference. The next position in the world is
+                // judged against the last one, so this cannot skip a wall.
+                continue;
+            }
             if ((flags & START) != 0 || !refValid) {
                 reference(x, y, z);
                 continue;
@@ -413,7 +424,7 @@ public final class PhaseChecks implements PlayerContext.TickListener {
         int y1 = last(sMaxY, t);
         int z0 = first(sMinZ, t);
         int z1 = last(sMaxZ, t);
-        if ((long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > MAX_CELLS) {
+        if (((long) x1 - x0 + 1L) * ((long) y1 - y0 + 1L) * ((long) z1 - z0 + 1L) > MAX_CELLS) {
             // Not judged: counts as clear.
             return true;
         }

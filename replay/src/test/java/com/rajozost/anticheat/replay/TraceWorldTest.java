@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +11,9 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link TraceWorld} keeps one cell map for speed; this pins its answers to the plain three-set model it replaced
@@ -31,6 +34,111 @@ class TraceWorldTest {
         assertEquals(7 << 4, world.state(0, 64, 0), "a later block replaces the earlier one");
         assertEquals(0, world.state(1, 64, 1), "scanned cell is air");
         assertEquals(UNKNOWN, world.state(10, 64, 10), "unscanned cell is unknown");
+    }
+
+    /** #174: the columns as {@code BlockSync.column} tells the plugin, from the trace's chunk records. */
+    @Test
+    void chunkRecordsFollowTheColumnsTheClientHas() {
+        TraceWorld world = new TraceWorld();
+        int stone = 1 << 4;
+        world.block(5, 64, 5, stone);
+        world.at(0L);
+        assertTrue(world.columnLoaded(100, 100), "a trace without chunk records: every column is loaded");
+        assertEquals(stone, world.state(5, 64, 5));
+
+        world.chunk(ConnectionEvents.CHUNK_NEW_WORLD, 0, 0, 3L);
+        world.chunk(ConnectionEvents.CHUNK_LOAD, 0, 0, 4L);
+        world.at(3L);
+        assertTrue(world.columnLoaded(5, 5), "new world not answered yet: the old one may still stand");
+        assertEquals(UNKNOWN, world.state(5, 64, 5));
+        assertEquals(UNKNOWN, world.state(20, 64, 5));
+        world.at(4L);
+        assertTrue(world.columnLoaded(5, 5), "chunk sent, not answered: maybe loaded");
+        assertEquals(UNKNOWN, world.state(5, 64, 5), "in flight: its blocks are not known");
+        assertFalse(world.columnLoaded(20, 5), "never sent in the new world: empty");
+        assertEquals(0, world.state(20, 64, 5));
+        assertFalse(world.columnLoaded(-1, 5), "the column west of 0 is another one");
+        world.at(5L);
+        assertTrue(world.columnLoaded(5, 5));
+        assertEquals(stone, world.state(5, 64, 5), "answered: the trace's blocks");
+
+        world.chunk(ConnectionEvents.CHUNK_UPDATE, 0, 0, 6L);
+        world.at(6L);
+        assertEquals(UNKNOWN, world.state(5, 64, 5), "new sections in flight");
+        world.chunk(ConnectionEvents.CHUNK_UPDATE, 1, 0, 6L);
+        assertFalse(world.columnLoaded(20, 5), "sections for a column it lacks change nothing");
+        world.at(7L);
+        assertEquals(stone, world.state(5, 64, 5));
+
+        world.chunk(ConnectionEvents.CHUNK_UNLOAD, 0, 0, 8L);
+        world.at(8L);
+        assertTrue(world.columnLoaded(5, 5), "unload in flight: maybe still there");
+        assertEquals(UNKNOWN, world.state(5, 64, 5));
+        world.at(9L);
+        assertFalse(world.columnLoaded(5, 5), "unload answered: empty");
+        assertEquals(0, world.state(5, 64, 5));
+    }
+
+    @Test
+    void aTraceStartedMidSessionKeepsTheColumnsItNeverNamesLoaded() {
+        TraceWorld world = new TraceWorld();
+        int stone = 1 << 4;
+        world.block(5, 64, 5, stone);
+        world.block(37, 64, 5, stone);
+        world.chunk(ConnectionEvents.CHUNK_LOAD, 2, 0, 2L);
+        world.chunk(ConnectionEvents.CHUNK_UPDATE, 0, 0, 2L);
+        world.at(2L);
+        assertEquals(UNKNOWN, world.state(37, 64, 5), "sent in the trace, not answered");
+        assertEquals(UNKNOWN, world.state(5, 64, 5), "loaded before the trace, sections in flight");
+        assertTrue(world.columnLoaded(100, 5), "never named: loaded before the trace started");
+        world.at(3L);
+        assertEquals(stone, world.state(37, 64, 5));
+        assertEquals(stone, world.state(5, 64, 5));
+        world.chunk(ConnectionEvents.CHUNK_UNLOAD, 0, 0, 3L);
+        world.at(4L);
+        assertTrue(world.columnLoaded(5, 5), "dropped, but the plugin may not follow unloads: not known");
+        assertEquals(UNKNOWN, world.state(5, 64, 5));
+        assertEquals(stone, world.state(37, 64, 5));
+    }
+
+    /** A trace's start: the columns as the plugin followed them, those the client had answered known at once. */
+    @Test
+    void theColumnsAtATracesStartAreKnownAtOnceWhereAnswered() {
+        TraceWorld world = new TraceWorld();
+        int stone = 1 << 4;
+        world.block(5, 64, 5, stone);
+        world.block(21, 64, 5, stone);
+        int answered = ConnectionEvents.CHUNK_ANSWERED;
+        world.chunk(ConnectionEvents.CHUNK_NEW_WORLD | answered, 0, 0, 0L);
+        world.chunk(ConnectionEvents.CHUNK_LOAD | answered, 0, 0, 0L);
+        world.chunk(ConnectionEvents.CHUNK_LOAD, 1, 0, 0L);
+        world.at(0L);
+        assertEquals(stone, world.state(5, 64, 5), "answered before the trace");
+        assertEquals(UNKNOWN, world.state(21, 64, 5), "in flight at the start");
+        assertFalse(world.columnLoaded(100, 5), "never sent in a followed world: empty");
+        world.at(1L);
+        assertEquals(stone, world.state(21, 64, 5));
+    }
+
+    /** The join is not followed (the checks attach after it): a column not sent since is never known. */
+    @Test
+    void anUnfollowedNewWorldKeepsColumnsNotSentSinceUnknown() {
+        TraceWorld world = new TraceWorld();
+        int stone = 1 << 4;
+        world.block(5, 64, 5, stone);
+        world.chunk(ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED, 0, 0, 0L);
+        world.chunk(ConnectionEvents.CHUNK_LOAD, 0, 0, 1L);
+        world.at(100L);
+        assertEquals(stone, world.state(5, 64, 5), "sent after it and answered");
+        assertTrue(world.columnLoaded(3100, 0), "never sent: maybe loaded, maybe empty");
+        assertEquals(UNKNOWN, world.state(3100, 4, 0));
+        world.chunk(ConnectionEvents.CHUNK_UNLOAD, 0, 0, 101L);
+        world.at(200L);
+        assertTrue(world.columnLoaded(5, 5), "the plugin does not follow unloads then");
+        assertEquals(UNKNOWN, world.state(5, 64, 5));
+        world.chunk(ConnectionEvents.CHUNK_NEW_WORLD, 0, 0, 200L);
+        world.at(201L);
+        assertFalse(world.columnLoaded(3100, 0), "a followed new world, answered: empty");
     }
 
     @Test

@@ -353,7 +353,9 @@ the hit: legit hits read as held. Two changes:
 
 Packet fuzzer (#63, 300 vanilla seeds): 20 failures on 11 seeds (7 confirmed, 9 on uplink stalls) → 10 on 5 seeds
 (5 confirmed): 2 downlink stalls (unconfirmed) and 3 uplink stalls of 598-740 ms at 88-182 ms floors, beyond two
-retransmission timeouts (the fuzzer draws 200-800 ms at any floor). Live lag test (`LiveLagTest`, 300 ms ± 30, 2 % of reads held 200-400 ms, 5 min):
+retransmission timeouts (the fuzzer draws 200-800 ms at any floor); `PacketFuzzTest.KNOWN` allows 5 seeds (was 11).
+After main's CriticalsC/D changes (#82), `fakelag-vape-dynamic300` also loses 4 of its 22 CriticalsD flags with E's
+3 fewer (adaptive strictness); it stays caught by FakeLagB/C. Live lag test (`LiveLagTest`, 300 ms ± 30, 2 % of reads held 200-400 ms, 5 min):
 `LagTwinHitter6` failed 3 times (1 confirmed); its trace is in the archive
 (`live-lag-029_LagTwinHitter6-20261221-144101`) and now fails once, unconfirmed (a downlink stall: the hit came
 before 15 answers in the same burst). Simulator: Vape Backtrack Latency 100 11 → 8 failures, LagRange 300/302 24/5 →
@@ -694,6 +696,21 @@ a full tick of margin.
 
 Known false-positive risks: none measured. In theory: a client whose game keeps running but skips ticks and then
 replays all of them at once (no vanilla 1.8.9 behaviour); a proxy that does not keep the order of one connection.
+
+### BlinkB: proof of an oversized movement release (outgoing audit)
+
+When a transaction or keep-alive answer reaches the server during the silence, TCP order proves every flying packet
+in the later burst was written after the answer. The response could not have been written before the server sent
+its request. Even if a frame was stalled at that point, vanilla can have at most 10 catch-up ticks per frame.
+A conservative bound allows two frames in progress, two rounding ticks, and 25 ticks/s over the entire interval
+from the request's server send time until the last burst packet's server arrival. A full burst larger than that bound
+is another BlinkB proof, excluding server pauses. This is separate from the existing interleaved-transaction proof;
+the check still gives at most one BlinkB failure per release. The necessary evidence is outbound only.
+
+Regression: varying long movement holds with replies passing, at 20/200/300 ms modelled round-trip floors, now
+confirm BlinkB; ordinary frozen frames and a hitch followed by TCP loss remain clean in the small wire model.
+No change to the threshold, decay, mitigation or punishment defaults.
+
 
 ## BlinkC
 
@@ -1234,3 +1251,29 @@ gate back. Two changes bring G back above 80 ms without them:
 | F: drop instead of cap answers over 500 ms; `strata == 0` skips the pass | would hide long holds; nothing to decay while there is no verdict |
 | Performance (sqrt, `String.format` on failure) | negligible: per pair, not per packet; formatting only on a failure. F now compares squared distances |
 
+
+
+## Outgoing coverage audit (#81)
+
+Positive examples from a 120-second `NetworkSimulation` sweep, six deterministic seeds per combination, base RTT
+as listed (each link half of the stated RTT, default jitter). Confirmed in all six seeds at each listed combination, except the separately noted FakeLagC wire regression.
+These are measured examples, not guarantees of detection on a real network or all possible settings. BlinkG is
+incoming and intentionally outside this audit.
+
+| Check | Hold pattern with confirmed evidence | Example hold length | Model RTT (ms) |
+|---|---|---|---|
+| FakeLagA | periodic in combat | 200, 300, 600 ms | 20 |
+| FakeLagB | periodic outgoing | 3000 ms | 20 |
+| FakeLagC | keep-alive answers pass; wire-order regression (3 tested floors) | 1600 ms | 16, 120, 300 |
+| FakeLagD | random combat holds, released on own hit | 300–600 ms | 20, 80, 150, 300 |
+| BlinkA | periodic all outgoing; internal confirmations (log only) | 1500 ms | 80 |
+| BlinkB | periodic with keep-alive passing | 600, 1500, 3000 ms | 20, 80, 150, 300 |
+| BlinkC | repeating all outgoing / keep-alive passing | 1500, 3000 ms | 20, 80, 150, 300 |
+| BlinkD | periodic all outgoing | 600 ms | 20 |
+| BlinkE | periodic all outgoing | 3000 ms | 20, 80, 150, 300 |
+| BlinkF | periodic all outgoing | 1500 ms | 20 |
+
+The `LagNetworkSimulationTest.matrix` includes jitter up to 150 ms, loss, Wi-Fi bursts, frame stalls and high RTT.
+All asserted network profiles remained free of new confirmed flags in the run; raw failures on unchanged checks
+and the deliberately indistinguishable connection profiles are not zero by design. Actual client traces and the
+server network path remain important controls. No incoming Backtrack or Timer changes in this audit.

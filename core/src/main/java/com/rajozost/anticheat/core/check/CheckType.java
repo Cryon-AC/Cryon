@@ -128,6 +128,11 @@ public enum CheckType {
      * it: a jump-reset module, also one that jumps at random in fights so that VelocityE sees early jumps.
      */
     VELOCITY_I("Velocity", "I", "jumped exactly in the knockback tick far more often than a tick early (jump-reset module)"),
+    /**
+     * A tick after a knockback that VelocityC does not follow: its height off the client's own gravity in the air, or
+     * the first air tick after a move from the ground off the floor's friction (delayed and vertical cuts).
+     */
+    VELOCITY_J("Velocity", "J", "knockback cut a tick later where VelocityC does not look (height, or the tick after a ground hit)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),

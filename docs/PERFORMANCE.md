@@ -85,11 +85,11 @@ What it showed:
 
 ## Coarse tracking of far players (2026-12-15)
 
-An entity more than `EntityTracker.COARSE_DISTANCE` (24 blocks, four times the longest reach a check uses) from the
+An entity more than `EntityTracker.COARSE_DISTANCE` (24 blocks until 2026-12-21, now 12: see the 100-player section) from the
 viewer horizontally merges every compatible branch (same update count, steps left and target) into one, however far
 apart, with a radius covering both (`TrackedPlayer.tick(acked, coarse)`). The reconstruction stays complete (sound), so
 nothing it could show is lost; it is only wider. Branches of one kind share target and step, so the extra radius shrinks
-by a third every tick once the entity is within 24 blocks again: walking or running into reach takes dozens of ticks,
+by a third every tick once the entity is within that distance again: walking or running into reach takes dozens of ticks,
 by which time it is far below the merge tolerance (`TrackedPlayerTest.coarseTrackingCoversEveryExactCandidate...`).
 Every reader of branches (Reach/Hitbox, KillAura scans, HitSelect, Wall covers) only looks within about 6 blocks.
 
@@ -230,6 +230,12 @@ What was changed:
   calls a tick per velocity in flight), the eight key directions once per tick, and squared distances with one root
   per result instead of one per direction and input length (bit-identical results); VelocityE counts its window as
   outcomes enter and leave instead of rescanning 50.
+  From 2026-12-21 (VelocityJ, #124): the ticks after a knockback are judged by C, H and J with the same box, which the
+  main thread now asks the view about once per drain instead of up to three times. VelocityJ itself allocates nothing
+  per tick (its judgements are pooled: 0.5 B per knockback in `VelocityAllocationTest`, as before). `CorpusBench`
+  (121 traces, 198,310 ticks per round, two runs each): checks alone 2,781 / 2,929 ns per tick on `main`, 2,942 /
+  2,949 with VelocityJ (the noise between two runs of the same code is larger than the difference); allocation 239-241
+  B per tick on both.
 
 ## Review 2026-12-20 (external review, 100-player target)
 
@@ -325,8 +331,11 @@ Where the CPU goes (share of all samples, 20 visible / 99 visible):
 5. **`PlayerContext.entityMoved`** (BacktrackF's per-move listener): 3-5 %, and **`AttackQueue.resolve`** 2.5 %: small
    per call, but run per move per viewer.
 
-A larger lever, measured and not taken: tracking entities coarsely from 12 blocks instead of 24
-(`EntityTracker.COARSE_DISTANCE`). Packets went 8.97 → 5.48 ms (-39 %) and 32.4 → 18.3 ms (-43 %), and the corpus and
-simulator were unchanged. In the 99-visible load test, though, it added one WallE flag: a player that came in from
-beyond 12 blocks still carried the coarse radius as a cover box. Wall checks read other players' boxes as covers, where
-a larger box means more blocking. It needs the Wall checks to treat a cover's radius as uncertainty, not as box.
+Coarse tracking from 12 blocks instead of 24 (`EntityTracker.COARSE_DISTANCE`, 2026-12-21): packets 8.97 → 5.48 ms
+(-39 %) and 32.4 → 18.3 ms (-43 %), corpus and simulator unchanged. In the 99-visible load test it added one WallE
+flag. That is not a looser cover: `PlayerCovers` builds a cover from every branch's box shrunk by the branch's radius,
+so a coarse view only ever makes covers smaller, and the extra flag is a cover proven for every position the client
+may show (likely a player that, tracked exactly among 99 moving ones, ran out of compatible branches and was
+`degraded`, which is never a cover). The load test's other players are synthetic (the recorded attacker never saw
+them), so a proven cover there is not a legit player's flag. Readers only look within about 6 blocks: an entity coming from 12 blocks has had at least ten exact
+ticks (6 blocks at 0.6 a tick, sprint plus knockback) to shrink its extra radius to under 2 %.

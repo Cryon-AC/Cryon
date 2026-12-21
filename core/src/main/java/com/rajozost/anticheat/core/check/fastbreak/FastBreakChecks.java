@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * after each break) and otherwise adds the block's relative hardness to {@code curBlockDamageMP}; at 1 it sends
  * FINISH. A fresh click sends START from {@code clickMouse} and damages in the same tick, before the flying packet
  * ends it. The damage of a tick uses {@code onGround} from the move of the tick before, Haste ({@code *(1 + 0.2 *
- * level)}) and Mining Fatigue ({@code 0.3^level}, from level 4 {@code 8.1E-4}).
+ * level)}) and the version-specific Mining Fatigue factor.
  *
  * <p>Here each client tick is given the most damage it could have dealt: the platform's {@link BreakSpeed} for the
  * block and the better of the items held at START and FINISH, as on the ground if either of the last two flying
@@ -38,8 +38,8 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     static final int MINING_FATIGUE = 4;
     /** {@code blockHitDelay} set after every break. */
     static final int BREAK_DELAY_TICKS = 5;
-    /** The client sums floats, which may reach 1 a little before the same sum in doubles. */
-    static final double EPSILON = 1e-3D;
+    /** Only for a stronger tool first seen at FINISH, where its float additions cannot be replayed. */
+    private static final double LATE_TOOL_EPSILON = 1e-3D;
     /** Speed beyond vanilla (x1) at which a failure weighs the full 2. */
     private static final double FULL_WEIGHT_AT = 1.0D;
 
@@ -58,7 +58,8 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     private boolean digging;
     private boolean awaitingStart;
     private boolean awaitingFinish;
-    private boolean startSlot;
+    /** Count the tick when it ends or FINISH arrives, after any effect update since the last flying. */
+    private boolean damagePending;
     private int x;
     private int y;
     private int z;
@@ -66,8 +67,11 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     private int itemId;
     /** Damage per tick of the dug block with the START item, on the ground, without effects. */
     private double base;
-    /** Most damage the ticks since START could have dealt, in units of {@link #base}. */
-    private double dealt;
+    private float strength;
+    private boolean harvest;
+    private float progress;
+    /** Sum before hardness, only needed to credit a faster item at FINISH without storing the ticks. */
+    private double totalStrength;
     private int ticks;
     private int delayTicks;
 
@@ -87,16 +91,20 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             digging = !player.gameMode().possibly(GameModeTracker.CREATIVE);
             awaitingStart = digging;
             // Only a fresh click (C0A before START) damages in the START tick.
-            startSlot = slot && player.swungThisTick();
+            damagePending = slot && player.swungThisTick();
             base = Double.NaN;
-            dealt = 0.0D;
+            progress = 0.0F;
+            totalStrength = 0.0D;
             ticks = 0;
             delayTicks = 0;
         } else if (action == ConnectionEvents.DIG_ABORT) {
             digging = false;
             awaitingStart = false;
         } else if (action == ConnectionEvents.DIG_FINISH) {
-            awaitingFinish = digging && !awaitingStart && base > 0.0D && !Double.isInfinite(base);
+            awaitingFinish = digging && !awaitingStart;
+            if (awaitingFinish && damagePending) {
+                damage(player);
+            }
             digging = false;
             awaitingStart = false;
             delay = BREAK_DELAY_TICKS;
@@ -121,8 +129,9 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             if (!(base > 0.0D) || Double.isInfinite(base)) {
                 // Unknown, unbreakable or broken at once: nothing to time.
                 digging = false;
-            } else if (startSlot) {
-                dealt += multiplier();
+            } else {
+                strength = BreakSpeed.effectiveStrength(blockId, itemId, efficiency);
+                harvest = BreakSpeed.canHarvest(blockId, itemId);
             }
         } else if (awaitingFinish) {
             awaitingFinish = false;
@@ -132,19 +141,20 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             double finish = BreakSpeed.damage(blockId, itemId, efficiency);
             if (finish > base) {
                 // A slot change the server applied late: the faster item counts for every tick.
-                dealt *= finish / base;
                 this.itemId = itemId;
+                judge(player, totalStrength / strength * finish, LATE_TOOL_EPSILON);
+            } else {
+                judge(player, progress, 0.0D);
             }
-            judge(player);
         }
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         awaitingFinish = false;
-        long acked = player.latency().ackedSequence();
-        haste.settle(acked);
-        fatigue.settle(acked);
+        if (digging && !awaitingStart && damagePending) {
+            damage(player);
+        }
         groundBefore = ground;
         ground = player.self().onGround();
         // The next tick: the break delay goes first.
@@ -156,9 +166,8 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
         }
         if (digging && !awaitingStart) {
             ticks++;
-            if (slot) {
-                dealt += multiplier();
-            } else {
+            damagePending = slot;
+            if (!slot) {
                 delayTicks++;
             }
         }
@@ -176,42 +185,48 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
         long seq = player.latency().sentSequence();
         if (effectId == HASTE) {
-            haste.set(amplifier + 1, seq);
+            haste.set(amplifier + 1, seq, player.latency().ackedSequence());
         } else if (effectId == MINING_FATIGUE) {
-            fatigue.set(amplifier + 1, seq);
+            fatigue.set(amplifier + 1, seq, player.latency().ackedSequence());
         }
     }
 
-    /** Most damage of one tick relative to {@link #base}. */
-    private double multiplier() {
-        double m = 1.0D + 0.2D * haste.max();
-        switch (fatigue.min()) {
-            case 0:
-                break;
-            case 1:
-                m *= 0.3D;
-                break;
-            case 2:
-                m *= 0.09D;
-                break;
-            case 3:
-                m *= 0.0027D;
-                break;
-            default:
-                m *= 8.1E-4D;
+    /** EntityPlayer.getToolDigEfficiency, then Block.getPlayerRelativeBlockHardness, in client float order. */
+    private void damage(PlayerContext player) {
+        // Both clients process the tick's packets before clicks. An answer before FINISH counts already.
+        long acked = player.latency().ackedSequence();
+        haste.settle(acked);
+        fatigue.settle(acked);
+        float speed = strength * (1.0F + haste.max() * 0.2F);
+        int level = fatigue.min();
+        if (level > 0) {
+            // With a negative 1.7 factor, taking the highest possible Haste would subtract too much.
+            speed *= player.legacyClient() ? Math.max(0.0F, 1.0F - level * 0.2F) : fatigueFactor(level);
         }
-        return ground || groundBefore ? m : m / 5.0D;
+        if (!ground && !groundBefore) {
+            speed /= 5.0F;
+        }
+        totalStrength += speed;
+        progress += BreakSpeed.relativeDamage(blockId, speed, harvest);
     }
 
-    private void judge(PlayerContext player) {
+    private static float fatigueFactor(int level) {
+        switch (level) {
+            case 1: return 0.3F;
+            case 2: return 0.09F;
+            case 3: return 0.0027F;
+            default: return 8.1E-4F;
+        }
+    }
+
+    private void judge(PlayerContext player, double damage, double epsilon) {
         judged++;
         CheckSettings s = config.get().get(CheckType.FASTBREAK_A);
-        double damage = dealt * base;
         double speed = damage > 0.0D ? 1.0D / damage : Double.POSITIVE_INFINITY;
         if (!s.enabled) {
             return;
         }
-        if (damage >= (1.0D - EPSILON) / (1.0D + s.margin)) {
+        if (damage >= (1.0D - epsilon) / (1.0D + s.margin)) {
             a.pass(s);
             return;
         }
@@ -258,7 +273,8 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
         private int low;
         private long seq = -1;
 
-        void set(int newLevel, long sentSeq) {
+        void set(int newLevel, long sentSeq, long acked) {
+            settle(acked);
             int value = Math.max(0, newLevel);
             if (seq < 0) {
                 high = level;

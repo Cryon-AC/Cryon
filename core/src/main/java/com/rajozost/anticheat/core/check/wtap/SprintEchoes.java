@@ -15,7 +15,12 @@ import com.rajozost.anticheat.core.PlayerContext;
  * that may have changed the server's flags while the server may have been sprinting (an attack, a stop, sneaking, an
  * item use or slot change while it may not be), echoed within {@link #GUESS_TRANSACTIONS} transactions after the one
  * written before it, and only if the client was sprinting after it (it held the sprint key, so the hit did not stop it,
- * or it started again before the echo). Network thread only; fixed arrays, no allocation.
+ * or it started again before the echo).
+ *
+ * <p>Echoes with the sprint bit on ({@link #possibleStart}) set the flag the same way: a client that stopped its own
+ * sprint (its hit, a released key) and has not processed the server's sprint-on {@code S20} yet sends
+ * {@code START_SPRINTING} and moves without the sprint modifier. Only reported ones count. Network thread only; fixed
+ * arrays, no allocation.
  */
 public final class SprintEchoes {
 
@@ -32,6 +37,10 @@ public final class SprintEchoes {
     private final long[] echoSeqs = new long[MAX];
     private int echoHead;
     private int echoCount;
+    // Reported sprint-on echoes: the transaction written before each.
+    private final long[] startSeqs = new long[MAX];
+    private int startHead;
+    private int startCount;
 
     // Guessed echoes.
     private final long[] flagSeqs = new long[MAX];
@@ -48,6 +57,15 @@ public final class SprintEchoes {
     /** A reported {@code S1C} flag byte; {@code seq} is the transaction written before it. */
     public void onSelfFlags(int flags, long seq) {
         if ((flags & 8) != 0) {
+            if (startCount > 0 && startSeqs[(startHead + startCount - 1) % MAX] == seq) {
+                return;
+            }
+            if (startCount == MAX) {
+                startHead = (startHead + 1) % MAX;
+                startCount--;
+            }
+            startSeqs[(startHead + startCount) % MAX] = seq;
+            startCount++;
             return;
         }
         if (echoCount > 0 && echoSeqs[(echoHead + echoCount - 1) % MAX] == seq) {
@@ -142,6 +160,23 @@ public final class SprintEchoes {
     }
 
     /**
+     * True if a reported echo with the sprint bit on may have been processed in the tick that just ended (as
+     * {@link #possible}). False without reports: an old trace guesses no starts.
+     */
+    public boolean possibleStart(boolean reported, long acked, long prevAcked) {
+        if (!reported) {
+            return false;
+        }
+        for (int i = 0; i < startCount; i++) {
+            long seq = startSeqs[(startHead + i) % MAX];
+            if (seq <= acked && seq >= prevAcked) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * End of a client tick, after {@link #possible}: arms this tick's flag packets if the client is still sprinting
      * ({@code sprinting}, its last sprint action), and forgets echoes certainly processed before {@code acked}.
      */
@@ -153,6 +188,10 @@ public final class SprintEchoes {
         while (echoCount > 0 && echoSeqs[echoHead] < acked) {
             echoHead = (echoHead + 1) % MAX;
             echoCount--;
+        }
+        while (startCount > 0 && startSeqs[startHead] < acked) {
+            startHead = (startHead + 1) % MAX;
+            startCount--;
         }
         while (flagCount > flagFresh && flagSeqs[flagHead] + GUESS_TRANSACTIONS <= acked) {
             flagHead = (flagHead + 1) % MAX;

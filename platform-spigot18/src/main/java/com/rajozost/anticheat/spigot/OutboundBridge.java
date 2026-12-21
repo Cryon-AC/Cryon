@@ -259,9 +259,10 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {
             // The client builds a new world: none of its chunks survive.
-            newWorld(session);
+            int followed = newWorld(session);
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
+            sink.traceChunk(now, followed, 0, 0);
         } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
             // Status 3 for the own entity: EntityLivingBase.handleStatusUpdate runs onDeath on the client.
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
@@ -313,10 +314,12 @@ final class OutboundBridge implements PacketListener {
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
-            newWorld(session);
+            int followed = newWorld(session);
             WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);
             sink.serverJoinGame(now, join.getEntityId());
             sink.serverGameMode(now, join.getGameMode().getId());
+            // After the join: a trace starts with it.
+            sink.traceChunk(now, followed, 0, 0);
         } else if (type == PacketType.Play.Server.ATTACH_ENTITY) {
             WrapperPlayServerAttachEntity attach = new WrapperPlayServerAttachEntity(event);
             if (!attach.isLeash()) {
@@ -452,14 +455,16 @@ final class OutboundBridge implements PacketListener {
     /**
      * {@code S01}/{@code S07}: the client builds a new world without chunks. Where this session's chunk data and
      * unloads are followed (WallChecks registered), a column sent nothing since is empty on the client once it has
-     * handled this ({@link BlockSync#column}).
+     * handled this ({@link BlockSync#column}). Returns the {@code traceChunk} kind for it, written after the packet's
+     * own record (a trace starts with the join).
      */
-    private static void newWorld(Session session) {
+    private static int newWorld(Session session) {
         if (session.check(WallChecks.class) != null) {
             session.blockSync().clear(session.context().latency().sentSequence());
-        } else {
-            session.blockSync().clear();
+            return ConnectionEvents.CHUNK_NEW_WORLD;
         }
+        session.blockSync().clear();
+        return ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED;
     }
 
     /** {@code state} is the 1.8 network id, {@code id << 4 | data}: a ghost if the world holds another (BlockSync). */
@@ -537,10 +542,13 @@ final class OutboundBridge implements PacketListener {
             if (groundUp && sections == 0) {
                 // How 1.8 unloads a chunk on the client.
                 sync.chunkUnloaded(x, z, sequence, session.context().latency().ackedSequence());
+                session.sink().traceChunk(now, ConnectionEvents.CHUNK_UNLOAD, x, z);
             } else if (groundUp) {
                 sync.chunkLoaded(x, z, sequence, now);
+                session.sink().traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
             } else {
                 sync.chunkUpdated(x, z, sections, sequence, now);
+                session.sink().traceChunk(now, ConnectionEvents.CHUNK_UPDATE, x, z);
             }
         } finally {
             ByteBufHelper.readerIndex(buf, start);
@@ -555,12 +563,14 @@ final class OutboundBridge implements PacketListener {
             ByteBufHelper.readBoolean(buf);
             int count = ByteBufHelper.readVarInt(buf);
             BlockSync sync = session.blockSync();
+            ConnectionEvents sink = session.sink();
             long sequence = session.context().latency().sentSequence();
             for (int i = 0; i < count; i++) {
                 int x = ByteBufHelper.readInt(buf);
                 int z = ByteBufHelper.readInt(buf);
                 ByteBufHelper.readUnsignedShort(buf);
                 sync.chunkLoaded(x, z, sequence, now);
+                sink.traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
             }
         } finally {
             ByteBufHelper.readerIndex(buf, start);
