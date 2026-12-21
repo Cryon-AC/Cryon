@@ -79,8 +79,9 @@ class LiveLagTest {
     static final List<Known> KNOWN = Arrays.asList(
             new Known("LagVelocity6", "pushed [0-9.]+, its legit twin [0-9.]+"
                     + "|the server held it at y [0-9.]+, its twin at most [0-9.]+",
-                    "#172: a refused knockback is undone one tick per round trip, and the chain of setbacks can hold"
-                            + " it higher than a legit client (Velocity checks confirm, hits cancelled)"));
+                    "#172: the setback targets follow the refused knockback (simulator: 84-100 % of the legit push),"
+                            + " but live runs still vary: pushed 18-69 against a twin's 25-65, up to 0.08 above its"
+                            + " highest point (Velocity checks confirm, hits cancelled)"));
 
     private static final int GROUND = 4;
 
