@@ -234,7 +234,7 @@ jobs:
           path: replay/build/fuzz/
           if-no-files-found: ignore
 
-  # A real PaperSpigot 1.8.8 (Java 8) with PacketEvents and the plugin, scripted 1.8.9 bots: legit bots must stay at
+  # A real PaperSpigot 1.8.8 (Java 8) with the plugin (PacketEvents shaded in), scripted 1.8.9 bots: legit bots must stay at
   # 0 flags, every cheat bot must be caught. Then the platform layer's CPU against plain Paper (docs/LIVE-TEST.md).
   live:
     name: Live-test (rigtig server)
@@ -269,12 +269,17 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=packetevents -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
         if: always()
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
-        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md live-test/build/live/live-packetevents-report.md >> "$GITHUB_STEP_SUMMARY" || true
       # Its own step: a step's summary holds at most 1 MiB, and the report above is close to that on its own.
       - name: Live-rapport under lag
         if: always()
@@ -293,4 +298,6 @@ jobs:
             live-test/build/live/lag/console.log
             live-test/build/live/lag/plugins/AntiCheat189/violations.log
             live-test/build/live/lag/plugins/AntiCheat189/traces/
+            live-test/build/live/server-pe-*/console.log
+            live-test/build/live/server-pe-*/plugins/AntiCheat189/violations.log
           if-no-files-found: ignore

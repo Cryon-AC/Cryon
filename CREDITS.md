@@ -22,7 +22,7 @@ the plugin jar and exist only so `GrimBenchmarkTest` ([docs/GRIM-BENCHMARK.md](d
 against Grim on the same inputs.
 
 Licenses verified on 2026-12-11 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus
-(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
+(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), Adventure and examination (MIT, checked 2026-12-21), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
 two source files carry no copyright header of their own, so ours names the GrimAC contributors.
 
 ## Ideas (no code copied)
@@ -133,11 +133,12 @@ client for readers. Minecraft is a trademark of Mojang/Microsoft; this project i
 The behaviour of newer clients (1.9-26.1, `docs/CLIENT-1.9.md`) was read from Mojang's own client jars, decompiled
 for reading only (Vineflower); no Minecraft code is in this project.
 
-## Dependencies (not bundled)
+## Dependencies
 
 | Library | License | Use |
 |---|---|---|
-| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access; installed as its own plugin. |
+| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access. Shaded into the plugin jar unchanged, relocated to `com.rajozost.anticheat.libs.packetevents` (as Grim does), so servers need no separate plugin and another plugin's PacketEvents never meets ours. |
+| [Adventure](https://github.com/KyoriPowered/adventure) 4.26.1, [examination](https://github.com/KyoriPowered/examination) 1.3.0 | MIT | PacketEvents' text and NBT types. Shaded unchanged, relocated to `com.rajozost.anticheat.libs.kyori`; their license texts ship in the jar under `META-INF/licenses/`. |
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
 | BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
 | JUnit 5 | EPL-2.0 | Tests only. |

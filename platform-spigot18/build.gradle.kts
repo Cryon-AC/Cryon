@@ -1,4 +1,8 @@
 // Bukkit plugin for PaperSpigot 1.8.8: PacketEvents -> core bridge, transaction pings, lifecycle, commands.
+plugins {
+    id("com.gradleup.shadow") version "8.3.9"
+}
+
 repositories {
     maven("https://hub.spigotmc.org/nexus/content/repositories/snapshots/")
     maven("https://repo.codemc.io/repository/maven-releases/")
@@ -10,17 +14,32 @@ dependencies {
     "implementation"(project(":proxy-protocol"))
     // Non-transitive: its bungeecord-chat 1.8-SNAPSHOT dependency is no longer published, and nothing here uses it.
     "compileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
-    // Installed on the server as its own plugin (PacketEvents 2.14.0 supports 1.8.8 and Java 8).
-    // Only the API classes are needed to compile; the plugin brings its own runtime dependencies.
-    "compileOnly"("com.github.retrooper:packetevents-api:2.14.0") { isTransitive = false }
+    // Shaded and relocated into the plugin jar (like Grim), so servers need no separate PacketEvents plugin and another
+    // plugin's PacketEvents never meets ours. PacketEvents 2.14.0 supports 1.8.8 and Java 8; it brings Adventure.
+    "implementation"("com.github.retrooper:packetevents-spigot:2.14.0")
 }
 
+// The plugin jar is the shaded one; the plain jar would lack PacketEvents and must never be installed.
 tasks.named<Jar>("jar") {
+    enabled = false
+}
+
+tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
     archiveBaseName.set("AntiCheat189")
-    // Bundle our own modules; Bukkit and PacketEvents are provided by the server.
-    dependsOn(configurations.named("runtimeClasspath"))
-    from(configurations.named("runtimeClasspath").map { cp -> cp.map { if (it.isDirectory) it else zipTree(it) } })
+    archiveClassifier.set("")
+    val shaded = "com.rajozost.anticheat.libs"
+    relocate("com.github.retrooper.packetevents", "$shaded.packetevents.api")
+    relocate("io.github.retrooper.packetevents", "$shaded.packetevents.impl")
+    relocate("net.kyori", "$shaded.kyori")
+    // PacketEvents' own plugin.yml and entry point: the jar has exactly one plugin, ours.
+    exclude("io/github/retrooper/packetevents/PacketEventsPlugin*")
+    exclude("META-INF/maven/**", "META-INF/versions/**", "META-INF/*.kotlin_module")
+    // Ours comes first (project output before dependencies); PacketEvents' plugin.yml is dropped as a duplicate.
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named("assemble") {
+    dependsOn("shadowJar")
 }
 
 tasks.named<ProcessResources>("processResources") {
