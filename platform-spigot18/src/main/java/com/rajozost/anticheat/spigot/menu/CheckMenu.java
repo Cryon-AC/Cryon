@@ -1502,6 +1502,8 @@ public final class CheckMenu implements Listener {
                 + "own click rate allows (the hit cuts 40 % of the knockback: attack-reduce velocity).");
         CHECK_TEXT.put(CheckType.VELOCITY_H, "Shaves a little off the knockback in the air ticks after it, again and "
                 + "again, in a way no key press explains (smooth/AAC-push anti-knockback).");
+        CHECK_TEXT.put(CheckType.VELOCITY_J, "Cuts the knockback a tick later, where VelocityC does not look: lands "
+                + "sooner than its gravity allows, or slows down in the first air tick after a hit on the ground.");
         CHECK_TEXT.put(CheckType.VELOCITY_I, "Jumps in the very tick the knockback lands far more often than a tick "
                 + "before it (jump reset module, also one that hops at random to hide it).");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Clicks faster than the allowed rate.");

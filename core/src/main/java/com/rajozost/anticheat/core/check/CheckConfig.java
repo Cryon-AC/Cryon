@@ -298,6 +298,14 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
+     * VelocityJ fails every tick after a knockback whose height (or first air tick after the ground) does not follow
+     * from the move before it, as VelocityC; each one that follows takes decay off. Margin is the blocks still accepted
+     * beyond the check's own slack (1e-6 for the height, the strongest air input for the first air tick): 0. See
+     * {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+
+    /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
      * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
      */
@@ -622,6 +630,8 @@ public final class CheckConfig {
                 return VELOCITY_H_SETTINGS;
             case VELOCITY_I:
                 return VELOCITY_I_SETTINGS;
+            case VELOCITY_J:
+                return VELOCITY_J_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:

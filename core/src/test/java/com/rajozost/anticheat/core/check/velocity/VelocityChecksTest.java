@@ -71,6 +71,18 @@ class VelocityChecksTest {
     private static MotionView view = OPEN_AIR;
     /** Swing + C02 on an id the server never spawned, sent in every knockback tick (they slow nothing on the client). */
     private static int bogusAttacks;
+    /**
+     * A delayed cut (Vape "Ticks", Drip "Delay", hurt-time modes): the knockback tick takes all of it, then at the start
+     * of the tick {@code delayTicks} later the motion is multiplied by {@code delayHorizontal} / {@code delayVertical}
+     * (the vertical only while it rises), only on knockbacks that found the client on the ground with
+     * {@code delayGroundOnly}. 0: off.
+     */
+    private static int delayTicks;
+    private static double delayHorizontal = 1.0D;
+    private static double delayVertical = 1.0D;
+    private static boolean delayGroundOnly;
+    /** Fewest server ticks between two knockbacks (0: any, as the tests were measured), so the client lands between. */
+    private static int kbMinGap;
 
     static final class Result {
         long judged;
@@ -78,6 +90,8 @@ class VelocityChecksTest {
         long failedB;
         long failedF;
         long failedH;
+        long failedJ;
+        int confirmedJ;
         int confirmedA;
         int confirmedB;
         int confirmedF;
@@ -87,6 +101,10 @@ class VelocityChecksTest {
         long afterJudged;
         long afterCuts;
         int hits;
+        int delayedCuts;
+        /** VelocityJ: ticks followed in height, and first air ticks after the ground followed horizontally. */
+        long verticalJudged;
+        long groundAfterJudged;
         final List<String> details = new ArrayList<>();
     }
 
@@ -147,6 +165,8 @@ class VelocityChecksTest {
                 r.failedF++;
             } else if (v.check == CheckType.VELOCITY_H) {
                 r.failedH++;
+            } else if (v.check == CheckType.VELOCITY_J) {
+                r.failedJ++;
             } else {
                 r.failedB++;
             }
@@ -173,10 +193,16 @@ class VelocityChecksTest {
         wire.add(new Event(0, order[0]++, () -> ctx.serverSpawnPlayer(0, 99, 0, 64 * 32, 0)));
         // Server: a tick every 50 ms with a tick-start transaction; knockback now and then, then a transaction.
         long end = seconds * 1000L * MS;
+        int sinceServerKb = Integer.MAX_VALUE / 2;
         for (long t = MS; t < end; t += 50 * MS) {
             List<double[]> packets = new ArrayList<>();
             packets.add(new double[]{0, txId[0]--});
             int burst = rnd.nextInt(12) == 0 ? 1 + rnd.nextInt(maxBurst) : 0;
+            if (++sinceServerKb < kbMinGap) {
+                burst = 0;
+            } else if (burst > 0) {
+                sinceServerKb = 0;
+            }
             for (int b = 0; b < burst; b++) {
                 double yaw = rnd.nextDouble() * Math.PI * 2;
                 double strength = 0.4D + (rnd.nextBoolean() ? 0.5D : 0.0D);
@@ -223,10 +249,13 @@ class VelocityChecksTest {
         boolean sprinting = false;
         boolean sneaking = false;
         int shaveTicks = 0;
+        int sinceKb = Integer.MAX_VALUE / 2;
+        boolean delayArmed = false;
         for (long ct = 17 * MS; ct < end; ct += 50 * MS) {
             List<Runnable> out = new ArrayList<>();
             boolean kbTick = false;
             float kbYaw = 0;
+            sinceKb++;
             while (next < downlink.size() && downlink.get(next)[0] <= ct) {
                 double[] p = downlink.get(next++);
                 if (p[1] == 0) {
@@ -240,7 +269,17 @@ class VelocityChecksTest {
                     mx = p[2] / 8000.0D * horizontal;
                     my = p[3] / 8000.0D * vertical;
                     mz = p[4] / 8000.0D * horizontal;
+                    sinceKb = 0;
+                    delayArmed = delayTicks > 0 && (!delayGroundOnly || onGround);
                 }
+            }
+            if (delayArmed && sinceKb == delayTicks) {
+                mx *= delayHorizontal;
+                mz *= delayHorizontal;
+                if (my > 0.0D) {
+                    my *= delayVertical;
+                }
+                r.delayedCuts++;
             }
             // ---- one tick (EntityLivingBase.onLivingUpdate, simplified to flat open ground) ----
             if (kbTick) {
@@ -339,6 +378,8 @@ class VelocityChecksTest {
                 mx += s * cos - fw * sin;
                 mz += fw * cos + s * sin;
             }
+            // moveEntityWithHeading picks the friction from onGround before the move (a float product).
+            double friction = onGround ? (double) (0.6F * 0.91F) : (double) 0.91F;
             x += mx;
             z += mz;
             y += my;
@@ -349,10 +390,9 @@ class VelocityChecksTest {
             } else {
                 onGround = false;
             }
-            double friction = onGround ? 0.6D * 0.91D : 0.91D;
             mx *= friction;
             mz *= friction;
-            my = (my - 0.08D) * 0.98D;
+            my = (my - 0.08D) * (double) 0.98F;
             boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ) > 9.0E-4D
                     || ++sinceSent >= 20;
             if (moved) {
@@ -383,6 +423,9 @@ class VelocityChecksTest {
         r.confirmedB = checks.violations(CheckType.VELOCITY_B);
         r.confirmedF = checks.violations(CheckType.VELOCITY_F);
         r.confirmedH = checks.violations(CheckType.VELOCITY_H);
+        r.confirmedJ = checks.violations(CheckType.VELOCITY_J);
+        r.verticalJudged = checks.verticalJudged();
+        r.groundAfterJudged = checks.groundAfterJudged();
         r.confirmedC = checks.violations(CheckType.VELOCITY_C);
         r.afterJudged = checks.afterJudged();
         r.afterCuts = checks.afterCuts();
@@ -396,7 +439,7 @@ class VelocityChecksTest {
             for (long seed = 1; seed <= 30; seed++) {
                 Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1]);
                 assertTrue(r.judged > 100, "too few velocities judged: " + r.judged);
-                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
+                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
                         + r.details);
             }
         }
@@ -509,7 +552,7 @@ class VelocityChecksTest {
         for (int mode : modes) {
             for (long seed = 1; seed <= 20; seed++) {
                 Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
-                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH, "mode " + mode + " seed " + seed + ": " + r.details);
+                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "mode " + mode + " seed " + seed + ": " + r.details);
             }
         }
     }
@@ -526,7 +569,7 @@ class VelocityChecksTest {
                 for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
                     // Up to 8 at once on the worst line: more velocities in flight than the check keeps.
                     Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1], mode, n[0] >= 150 ? 8 : 3);
-                    assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH, "net " + n[0] + "+" + n[1] + " mode " + mode
+                    assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "net " + n[0] + "+" + n[1] + " mode " + mode
                             + " seed " + seed + ": " + r.details);
                 }
             }
@@ -570,5 +613,93 @@ class VelocityChecksTest {
         System.out.printf("FFA no keys horizontal 95%%: %d hits, VelocityB %d / %d, VelocityF %d / %d%n", r.hits,
                 r.failedB, r.confirmedB, r.failedF, r.confirmedF);
         assertTrue(r.confirmedB + r.confirmedF > 0);
+    }
+
+    /**
+     * VelocityJ (2026-12-21): a cut one tick after a knockback that found the client on the ground (a "delay" of one
+     * tick, hurt-time 8 modes), which no Velocity check followed (VelocityC needs the move before it to start in the
+     * air, and every tick after follows from the cut one), and a cut of the height in the air ticks after (only the
+     * first tick's height was judged). Red team: both passed A/B/C/F/H at any share.
+     */
+    @Test
+    void delayedCutsAreConfirmed() {
+        // {delay, horizontal kept, vertical kept, ground hits only}
+        double[][] cuts = {{1, 0.0, 1.0, 1}, {1, 0.5, 1.0, 1}, {1, 0.8, 1.0, 1}, {1, 1.0, 0.5, 0}, {1, 1.0, 0.0, 0},
+                {2, 1.0, 0.5, 0}, {3, 1.0, 0.8, 0}, {1, 0.5, 0.5, 1}};
+        try {
+            kbMinGap = 30;
+            for (double[] c : cuts) {
+                delayTicks = (int) c[0];
+                delayHorizontal = c[1];
+                delayVertical = c[2];
+                delayGroundOnly = c[3] == 1;
+                for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
+                    Result r = simulate(5, 120, 1.0D, 1.0D, 40, 30, mode);
+                    System.out.printf("delay %d keeps %.0f%% horizontal, %.0f%% vertical%s, mode %d: %d cuts, "
+                                    + "VelocityC %d / H %d / J %d confirmed (J %d failed)%n", delayTicks,
+                            delayHorizontal * 100, delayVertical * 100, delayGroundOnly ? " on ground hits" : "",
+                            mode, r.delayedCuts, r.confirmedC, r.confirmedH, r.confirmedJ, r.failedJ);
+                    assertTrue(r.delayedCuts > 15, "too few cuts: " + r.delayedCuts);
+                    assertTrue(r.confirmedJ > 0, "delay " + delayTicks + " " + c[1] + "/" + c[2] + " mode " + mode
+                            + " not confirmed");
+                }
+            }
+        } finally {
+            delayTicks = 0;
+            delayHorizontal = 1.0D;
+            delayVertical = 1.0D;
+            delayGroundOnly = false;
+            kbMinGap = 0;
+        }
+    }
+
+    /** A few percent cut one tick after a ground hit passes VelocityJ's bound (one air input); VelocityH's exact keys. */
+    @Test
+    void smallDelayedCutsOnGroundHitsAreConfirmed() {
+        try {
+            delayTicks = 1;
+            delayGroundOnly = true;
+            kbMinGap = 30;
+            for (double k : new double[]{0.9D, 0.95D, 0.98D}) {
+                delayHorizontal = k;
+                Result r = simulate(13, 240, 1.0D, 1.0D, 40, 30, KEYS_NONE);
+                System.out.printf("delay 1 keeps %.0f%% on ground hits, no keys: %d cuts, VelocityH %d of %d cut, "
+                                + "%d confirmed, J %d confirmed%n", k * 100, r.delayedCuts, r.afterCuts, r.afterJudged,
+                        r.confirmedH, r.confirmedJ);
+                assertTrue(r.confirmedH + r.confirmedJ > 0, "keep " + k + " not confirmed");
+            }
+        } finally {
+            delayTicks = 0;
+            delayHorizontal = 1.0D;
+            delayGroundOnly = false;
+            kbMinGap = 0;
+        }
+    }
+
+    /** The ticks VelocityJ adds are judged on a legit client (and never fail: legitimateClientsNeverFail). */
+    @Test
+    void legitimateTicksAfterAKnockbackAreFollowedInHeight() {
+        long vertical = 0;
+        long ground = 0;
+        try {
+            for (int gap : new int[]{0, 30}) {
+                kbMinGap = gap;
+                for (long seed = 1; seed <= 10; seed++) {
+                    for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
+                        Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
+                        assertEquals(0, r.failedJ + r.failedH, "gap " + gap + " seed " + seed + " mode " + mode + ": "
+                                + r.details);
+                        vertical += r.verticalJudged;
+                        ground += r.groundAfterJudged;
+                    }
+                }
+            }
+        } finally {
+            kbMinGap = 0;
+        }
+        System.out.printf("legit: %d ticks followed in height, %d first air ticks after the ground%n", vertical,
+                ground);
+        assertTrue(vertical > 5000, "too few heights judged: " + vertical);
+        assertTrue(ground > 500, "too few first air ticks judged: " + ground);
     }
 }
