@@ -424,7 +424,13 @@ hypotheses at once; a move whose cells another change touched (two moves in the 
 block that is not a full cube, base or head near the player; a server whose piston event does not tell moved from
 broken blocks (`PistonBlocks`); a tick whose miss depended on the head's shared bounds (`BlockPistonExtension` collides
 with the bounds of the last head ray-traced: the full cube is followed, `PistonMotion.headSensitive` reports when one of
-the 6 plates would answer otherwise); and 1.7 clients (1.7.10's pistons, task of the 1.7 branch).
+the 6 plates would answer otherwise); and, for a 1.7 client, a move it plays differently from the server's list (a
+slime block, a 1.8-only block, anything but a straight row or one pulled block: `PistonMove.legacyExact`).
+
+1.7 clients (2026-12-21, #161) follow 1.7.10's piston code in the same model: a sticky retract that pulls nothing
+clears the head's cell at once, and the pulled-back box of a moving block is not reordered (`PistonMotion`, proven by
+`PistonOracle17Test` against vanilla 1.7.10, `docs/PHYSICS-ORACLE.md`). Simulated 1.7 client (the same test, through
+`LegacyBlocks`): 0 failures, 161 of 165 push ticks judged; one that ignores the pushes fails 104 ticks.
 
 Measured (`PistonPredictionTest`, 20 seeds x 1,500 ticks, four pistons around the player: a push along the floor, a
 sticky floor lift, a sticky row of two blocks, a push down; each fires 3 % of the ticks once its last move ended; packets

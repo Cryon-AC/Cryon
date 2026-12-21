@@ -128,11 +128,35 @@ Results (2026-12-21): 12 seeds x 600 ticks per layout and head variant (30 runs,
 fixed on the way: a plate pulled back past its other side (a head plate of the piston's own facing at the first update)
 is the ordered box `new AxisAlignedBB` makes, not empty.
 
+## 1.7.10 (ViaRewind clients)
+
+`./gradlew :live-test:oracle17Test` (CI: the live-test job). `PrepareVanilla17` downloads Mojang's 1.7.10 server
+(SHA-256 checked) and FML's 1.7.10 `joined.srg`, `methods.csv` and `fields.csv` (SHA-256 checked), writes the MCP names
+into the SRG and renames the jar with SpecialSource; nothing of it is committed. The `oracle17` source set shares
+`Scenario.java` with the 1.8.8 oracle; every 1.8 block is placed as ViaRewind sends it (`LegacyBlocks.map`), and the
+model runs `PlayerPhysics` with `legacy` on. `VanillaPlayer17` ports the 1.7.10 `EntityPlayerSP` movement lines
+(`MovementInputFromOptions`, the sneak `ySize`, `func_145771_j`, the double-tap sprint and the sprint key, flight up and
+down, its own double tap and landing); 1.7's `posY` is the eye, so the feet (`boundingBox.minY`) are compared.
+
+- `PhysicsOracle17Test`: the 28 scenarios without Depth Strider (1.7 has none), 12 seeds x 600 ticks: 0 mismatches,
+  largest position difference 3E-13. The 1.8 model (no `legacy`) and a walk speed 1E-6 off must fail.
+- `PistonOracle17Test`: the ten piston layouts x 3 head bounds in 1.7.10's client world (`onBlockEventReceived` with
+  `isRemote`, `World.updateEntities`), 216,000 ticks, about 13,800 moves, 2,200 pushes: 0 mismatches, 0 uncertain.
+  The slime layout is stained glass on 1.7 (no launch).
+- `VanillaClient17Test`: the same vanilla 1.7.10 movement sent as a 1.7.10 client (protocol 5, the join teleport at
+  the eye ViaRewind sends) through PredictionA, its relatives and Timer: 0 flags at 12 seeds on every scenario; a 3 %
+  faster 1.7 client is flagged on stone, ice, water and a ladder.
+
+Found and fixed (2026-12-21), all as 1.7 branches unless noted: a flying 1.7 client is not sped up by its sprint and
+moves up and down by a fixed 0.15; the liquid exit test measures from the eye (`ySize`); `World.isAnyLiquid` starts a
+block lower on a negative axis; a sticky retract that pulls nothing clears the head itself; a moving block's
+pulled-back box is not reordered (an inverted plate); and for both versions the sneak edge and liquid exit tests now
+ignore boxes the rebuilt player box reaches by no more than `TOUCH` (a client held against a wall over a block edge).
+
 ## Not covered
 
 - Chests and anvils: they collide with the shared bounds of the last one the client ray-traced
   (`BlockStates.sharedBounds`), which depends on rendering; the model tries every variant.
 - In the vanilla client: latency (attributes, effects, velocity and teleports arriving between ticks), knockback,
   items in use, attacks, blocks changing. The simulator and the replay tests cover those.
-- 1.7.10 clients (`legacy`): a 1.7.10 server jar would need its own mappings.
 - Riding, boats and minecarts (not judged by PredictionA).
