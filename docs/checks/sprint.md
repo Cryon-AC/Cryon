@@ -70,14 +70,23 @@ was in use at the same time.
 the same tick is run again at walk speed with every other input (keys, jump, item, sprint hit, velocity, sine tables,
 attribute and effect alternatives, Depth Strider, on-ground, either air-sprint state of the tick before). If none ends
 within the tolerance, SprintC fails. A tick where the move does not depend on the sprint (standing still, a wall) is
-never judged, so a stale server-side sprint flag (respawn, world change) cannot fail it.
+never judged, so a stale server-side sprint flag (respawn, world change) cannot fail it. The result belongs to the tick
+it was found in: `MovementPredictor` clears it first in every tick, so the ticks that relearn the state (unknown ticks
+such as a game-mode change or a pending teleport, flying packets without a position, the new start after them) judge
+nothing, and a tick with two dug blocks tried only all-or-nothing is no proof (as WTapC).
 
-Same buffer as SprintA (a failure adds 1, a passed sprinting-and-sneaking tick subtracts 0.02, confirmed at 3). Alerts
+Same buffer as SprintA (a failure adds 1, a tick the search judged and explained subtracts 0.02, confirmed at 3). Alerts
 only (ban-vl 0, no mitigation).
 
 Measured: simulator (`MovementSimulationTest.sprintWhileSneakingIsSprintC`) 112-181 flags per 5-minute walk with the
 sprint kept while sneaking, 0 PredictionA; legit walks (16 seeds, `legitFailsNothing`) 0. The closest walk-speed move
 ends 0.006-0.009 blocks away per tick (900x the tolerance). Red team `sneak-sprint`: see `docs/REDTEAM.md`.
+`SprintCTest` (client = `PlayerPhysics`, S20 echo after every sprint change): the sprint kept while sneaking fails
+(straight, and sideways with jumps), the vanilla stop in the sneak's own tick, sneaking without a sprint and a respawn
+while sprinting pass with 0 SprintC and 0 PredictionA, and a failure followed by a game-mode change, ticks without a
+position and a new start counts once (`relearningAfterAFailureDoesNotRepeatIt`; the result was read again on the
+relearning tick before #69's review). A client that flips the reported sprint every sneaking tick is caught by
+PredictionA and SprintC (`MovementSimulationTest.sprintToggledWhileSneakingIsCaught`).
 
 ## Measured
 - SprintB, simulator: a client sprinting into walls is caught in 256 of 396 sprint ticks right after a wall bump (the
