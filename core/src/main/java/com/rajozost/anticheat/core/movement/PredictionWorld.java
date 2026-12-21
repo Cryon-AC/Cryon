@@ -26,6 +26,15 @@ public interface PredictionWorld extends BlockStates {
     }
 
     /**
+     * The state the server's own world holds at the block ({@code id << 4 | data}, 0 air, {@link #UNKNOWN} not
+     * loaded), whatever the client may hold. For the Phase glitch guard; {@link #UNKNOWN} where the platform cannot
+     * read it.
+     */
+    default int serverState(int x, int y, int z) {
+        return UNKNOWN;
+    }
+
+    /**
      * True if the player rides or sleeps: the prediction does not follow then. Flight is not part of it: the client's
      * {@code isFlying} comes from its own packets ({@link ClientFlight}) and PredictionA predicts and judges it.
      */
