@@ -61,6 +61,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * (legit-jumpspam trace, 2026-11-17); NoJumpDelay made 82. Strict: exactly the legit maximum.
      */
     static final int JUMP_STREAK = 16;
+    /**
+     * JumpA: ticks after the last short jump in which the run still continues (1.5 s). One open-ground jump between
+     * head-hitters (3 + 13 + 3 ticks from short jump to short jump) keeps it; a longer pause ends it, as a hand that
+     * stopped mashing starts a new run.
+     */
+    static final int JUMP_RUN_GAP = 30;
     /** {@link #groundSpoof}: the client's on-ground is the prediction's (or not judged). */
     public static final int GROUND_OK = 0;
     /** {@link #groundSpoof}: on-ground reported, the position is in the air (GroundSpoofA). */
@@ -288,6 +294,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long landed = NO_JUMP;
     private boolean groundBefore;
     private int jumpStreak;
+    private long lastShortJump = NO_JUMP;
     private int longestJumpStreak;
     private long groundJumps;
     private long shortJumps;
@@ -916,13 +923,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * JumpA, per drained tick. 1.8.9's {@code jumpTicks} lets a held key jump again only {@link #JUMP_DELAY} ticks
      * after the last jump and is cleared with the key up, which is not sent; so a jump sooner proves a re-press, not a
      * cheat. Only jumps the prediction proved count (no input without the jump key ends there), so slime bounces,
-     * knockback and steps never do. A teleport or an unknown tick forgets the last jump, not the run.
+     * knockback and steps never do.
      */
     private void jumpTick(CheckSettings s) {
         drained++;
         MovementPredictor.Tick t = tick;
         if (t.unknown || t.reset) {
             lastJump = NO_JUMP;
+            jumpStreak = 0;
         } else {
             if (groundBefore && lastJump != NO_JUMP && landed == NO_JUMP) {
                 landed = drained;
@@ -943,7 +951,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * {@link #JUMP_STREAK} it fails. A jump that came a tick or more after the first tick it stood on the ground within
      * the delay (a held key, a late press) ends the run. A jump the delay never touched (it landed after the delay ran
      * out: open ground) or one 4-9 ticks after the last right at landing (a re-press a hand makes at ease) says nothing
-     * and leaves the run as it is, so open ground between head-hitters does not reset NoJumpDelay's run.
+     * and leaves the run as it is, so one open-ground jump between head-hitters does not reset NoJumpDelay's run. A
+     * pause of more than {@link #JUMP_RUN_GAP} ticks after the last short jump, a teleport or an unknown tick ends it.
      */
     private void judgeJump(CheckSettings s) {
         if (lastJump == NO_JUMP) {
@@ -952,6 +961,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         long since = drained - lastJump;
         if (since <= JUMP_CYCLE) {
             shortJumps++;
+            if (drained - lastShortJump > JUMP_RUN_GAP) {
+                jumpStreak = 0;
+            }
+            lastShortJump = drained;
             jumpStreak++;
             longestJumpStreak = Math.max(longestJumpStreak, jumpStreak);
             if (jumpStreak > JUMP_STREAK + (int) s.margin) {

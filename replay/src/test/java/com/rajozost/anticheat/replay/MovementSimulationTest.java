@@ -68,11 +68,10 @@ class MovementSimulationTest {
     }
 
     /**
-     * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 20 open blocks between, the jump key held): the
+     * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 6 open blocks between, the jump key held): the
      * vanilla key waits 10 ticks between jumps and is never flagged; a module that jumps at the first tick on the ground
-     * (delay 0-3) is JumpA on every seed: the open-ground jumps between leave its run alone (before 2026-12-21 they
-     * ended it, and seed 22 passed). A delay of 4 or more waits on the ground like a hand re-pressing late
-     * (docs/checks/jump.md).
+     * (delay 0-3) is JumpA on every seed, its run kept over the open-ground jump between stripes. A delay of 4 or more
+     * waits on the ground like a hand re-pressing late (docs/checks/jump.md).
      */
     @Test
     void noJumpDelayOverHeadHittersIsJumpA() {
@@ -94,10 +93,46 @@ class MovementSimulationTest {
         }
     }
 
+    /**
+     * Review of #218: a hand mashing space in short bursts (9 jumps at the first tick on the ground, under 2-block
+     * ceilings) with the key up for a while between, over open ground and the simulation's teleports, must not add up
+     * to a run past 16: a pause longer than JumpA's run gap, a teleport or an unknown tick ends it. A burst of 30 in a
+     * row is flagged (the run itself still counts).
+     */
+    @Test
+    void separatedTapBurstsAreNotOneRun() {
+        for (long seed = 21; seed <= 24; seed++) {
+            for (int gap : new int[]{6, 20}) {
+                int g = gap;
+                Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                    sim.ceiling = true;
+                    sim.ceilingStripe = 2;
+                    sim.ceilingGap = g;
+                    sim.tapBurst = 9;
+                    sim.tapPause = 40;
+                });
+                assertTrue(!legit.containsKey(CheckType.JUMP_A), "bursts of 9, gap " + g + ", seed " + seed + ": "
+                        + legit);
+            }
+            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                sim.ceiling = true;
+                sim.tapBurst = 9;
+                sim.tapPause = 40;
+            });
+            assertTrue(!legit.containsKey(CheckType.JUMP_A), "bursts of 9 under a ceiling, seed " + seed + ": " + legit);
+            Map<CheckType, Integer> burst = run(seed, Cheat.NONE, false, sim -> {
+                sim.ceiling = true;
+                sim.tapBurst = 30;
+                sim.tapPause = 40;
+            });
+            assertTrue(burst.getOrDefault(CheckType.JUMP_A, 0) > 0, "burst of 30, seed " + seed + ": " + burst);
+        }
+    }
+
     private static void headHitters(MovementSimulation sim) {
         sim.ceiling = true;
         sim.ceilingStripe = 2;
-        sim.ceilingGap = 20;
+        sim.ceilingGap = 6;
         sim.holdJump = true;
     }
 

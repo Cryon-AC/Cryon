@@ -270,6 +270,15 @@ public final class MovementSimulation {
     /** NoJumpDelay with a random delay: each jump draws the next cap from {@link #noJumpDelay} to this. */
     public int noJumpDelayMax = -1;
     private int jumpCap;
+    /**
+     * A hand mashing space (0: off): the key up for the one tick after each jump and down again, so every jump comes at
+     * the first tick on the ground; after this many jumps the key stays up for {@link #tapPause} ticks.
+     */
+    public int tapBurst;
+    public int tapPause;
+    private int tapsDone;
+    private int tapPauseLeft;
+    private boolean tapRelease;
     /** NoFall cheat: once per fall of over 3 blocks one tick is sent look-only with on-ground (a packet NoFall). */
     public boolean noFallOmit;
     /** Spoofed falls (noFallOmit). */
@@ -796,6 +805,15 @@ public final class MovementSimulation {
             int keyForward = forward;
             int keyStrafe = strafe;
             boolean keyJump = jump || holdJump;
+            if (tapBurst > 0) {
+                if (tapPauseLeft > 0) {
+                    tapPauseLeft--;
+                    keyJump = false;
+                } else {
+                    keyJump = !tapRelease;
+                    tapRelease = false;
+                }
+            }
             if (resetNow) {
                 // The module: W, sprint and a jump in the knockback tick.
                 keyForward = 1;
@@ -977,6 +995,13 @@ public final class MovementSimulation {
                 p.jumpTicks = jumpCap;
             }
             p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+            if (tapBurst > 0 && p.jumpTicks == 10) {
+                tapRelease = true;
+                if (++tapsDone >= tapBurst) {
+                    tapsDone = 0;
+                    tapPauseLeft = tapPause;
+                }
+            }
             if (noJumpDelay >= 0 && p.jumpTicks == 10) {
                 jumpCap = noJumpDelayMax > noJumpDelay ? noJumpDelay + cr.nextInt(noJumpDelayMax - noJumpDelay + 1)
                         : noJumpDelay;

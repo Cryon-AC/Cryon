@@ -6,7 +6,7 @@ Code: `core/.../check/prediction/PredictionChecks` (`jumpTick`, `judgeJump`), us
 
 | Check | Fails | Targets |
 |---|---|---|
-| JumpA | the 17th and every later jump 3 or fewer ticks after the one before, in a run only a jump that waited on the ground ends | NoJumpDelay |
+| JumpA | the 17th and every later jump 3 or fewer ticks after the one before, in a run that a jump which waited on the ground, a pause of over 1.5 s, a teleport or an unknown tick ends | NoJumpDelay |
 
 ## The 1.8.9 rule
 
@@ -30,18 +30,22 @@ but the jump there is not a ground jump.
 
 At each proven ground jump with the last proven jump known (a teleport or an unknown tick forgets it):
 
-- 3 or fewer ticks after the last: the run grows; past 16 (`JUMP_B_STREAK` + `margin`) each such jump fails, weight 1
-  plus the jumps past 16.
+- 3 or fewer ticks after the last: the run grows; past 16 (`JUMP_STREAK` + `margin`) each such jump fails, weight 1
+  plus the jumps past 16. More than 30 ticks (`JUMP_RUN_GAP`, 1.5 s) after the last such jump, the run starts over:
+  one open-ground jump between head-hitters (3 + 13 + 3 ticks) keeps it, a hand that stopped mashing starts anew.
 - It waited: it came a tick or more after the first tick it stood on the ground, and that tick was within 10 of the
   last jump (a held key waiting out the delay, or a late press). The run ends, `decay` (1) comes off.
+- A teleport or an unknown tick ends the run and forgets the last jump.
 - Anything else says nothing and leaves the run: a jump that landed after the delay ran out (open ground, 12 ticks in
   the air), or one 4-9 ticks after the last right at landing (a higher ceiling, a block up: a hand re-presses within
   200-450 ms at ease, so those are not counted at all).
 
 Until 2026-12-21 JumpA counted jumps in the first tick after landing at any cycle under 10 and ended its run at every
 other jump, open-ground jumps included: NoJumpDelay that hit head-hitters in bursts of under 17 jumps with open ground
-between never failed it, and a player tapping space up a staircase (9-tick cycles) could. Now the run survives open
-ground, teleports and unknown ticks, and only the cycles a hand struggles with count.
+between never failed it, and a player tapping space up a staircase (9-tick cycles) could. Now the run survives one
+open-ground jump, and only the cycles a hand struggles with count. (The first version of #218 kept the run for the
+whole session; review: separate legit bursts under 16 would add up, so a pause of over 1.5 s, a teleport or an
+unknown tick end it.)
 
 ## Measured
 
@@ -53,10 +57,15 @@ ground, teleports and unknown ticks, and only the cycles a hand struggles with c
 | `nojumpdelay-ceiling-01` | 119 | 1 | 82 | 87 | 85 |
 | Every other corpus trace | 0 | | 0 | 0 | 0 |
 
-Simulator (`MovementSimulationTest.noJumpDelayOverHeadHittersIsJumpA`, `MovementSimulation.ceiling`/`holdJump`/
-`noJumpDelay`): head-hitters 2 blocks wide with 20 open blocks between, jump key held, 6,000 ticks, seeds 21-24.
-Vanilla key: 0 flags on every seed. NoJumpDelay with a delay of 0-3 ticks: flagged on every seed (15-64 flags); the
-old JumpA missed seed 22 at every delay and flagged 2-17 on the others. With 6 open blocks between: 24-184 (old: 23-90).
+Simulator (`MovementSimulationTest`, `MovementSimulation.ceiling`/`ceilingStripe`/`ceilingGap`/`holdJump`/
+`noJumpDelay`/`tapBurst`/`tapPause`), 6,000 ticks, seeds 21-24:
+
+- `noJumpDelayOverHeadHittersIsJumpA`: head-hitters 2 blocks wide with 6 open blocks between, key held. Vanilla: 0
+  flags. NoJumpDelay at a delay of 0-3: flagged on every seed (1-94 flags). With 20 open blocks between, seed 22 is
+  missed (as by the old JumpA): the stretches under a ceiling are too short for 17 in a row.
+- `separatedTapBurstsAreNotOneRun`: a perfect hand mashing (every jump at the first tick on the ground) in bursts of 9
+  with the key up 40 ticks between, over head-hitters 6 or 20 blocks apart and under a full ceiling: 0 flags. Bursts of
+  9, 12 and 16 with 10 ticks between over the stripes: 0. A burst of 30 under a full ceiling: flagged on every seed.
 
 ## Red team (`nojumpdelay`, `nojumpdelay-random`, scope: Jump)
 

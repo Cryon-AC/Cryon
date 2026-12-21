@@ -105,7 +105,7 @@ web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
 soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2487 VelocityB 68 VelocityF 48
 noslow-motion	0.000000	% hurtigere	speed 1	5/5	0.195: NoSlowB 1 PredictionA 1280
 air-motion	0.000000	% hurtigere	speed 1	5/5	0.098: FlyA 1 NoSlowA 17 PredictionA 6149 SpeedA 287 SpeedC 19 VelocityD 1 VelocityH 101
-nojumpdelay	6.000000	ticks sparet pr. hop	saved 6.25	5/5	7: JumpA 435
+nojumpdelay	6.000000	ticks sparet pr. hop	saved 6.25	5/5	7: JumpA 123
 nojumpdelay-random	5.500000	ticks sparet pr. hop i snit	saved 9	5/5	-
 jump-motion	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 381 SpeedA 46 SpeedC 6
 sneak-motion	0.000000	% hurtigere	speed 1	5/5	0.117: NoSlowA 14 PredictionA 321 SpeedA 21 SpeedC 4
