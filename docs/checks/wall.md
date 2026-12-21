@@ -145,6 +145,10 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
 
 ## Limitations
 
+- Attacks whose eye box lies more than 7 blocks (creative's 6.0 entity reach + 1) from any target candidate are not
+  judged by WallA, WallC or WallD (2026-12-21, `WallChecks.withinReach`): no hit lands from there (ReachA's attack,
+  refused by hit validation), and before that a far position the client claims made the proofs walk every block
+  layer up to the target on the main thread (packet fuzzer, `docs/FUZZ.md`).
 - Only one layer on a whole-block plane is proven. A target behind a corner, a wall with gaps or a diagonal wall is
   not flagged, nor is a rectangle of more than 64 blocks.
 - Slabs, stairs, panes, fences and blocks without collision are not counted by WallA and WallC (WallD counts them).

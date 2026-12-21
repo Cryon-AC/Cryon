@@ -118,6 +118,41 @@ class WallChecksTest {
         assertTrue(raised.get(1).confirmed);
     }
 
+    /**
+     * An attack from a position far beyond any reach is not judged (ReachA's), and costs no more than a near one: the
+     * proofs walk the block layers between eye and target, which a far claimed position made unbounded on the main
+     * thread (found by the packet fuzzer, docs/FUZZ.md).
+     */
+    @Test
+    void attacksFromBeyondReachAreNotJudgedAndCostBoundedWork() {
+        for (double far : new double[]{-2.9E7, 2.9E7, 1.0E300}) {
+            ctx.clientFlying(now += 50 * MS, true, far, 64, 0.5, true, yaw, 0F, true);
+            ctx.clientSwing(now += MS);
+            ctx.clientAttack(now += MS, TARGET);
+            ctx.clientFlying(now += 50 * MS, true, far, 64, 0.5, true, yaw, 0F, true);
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+                    () -> drain(now + WallChecks.SETTLE_NANOS));
+        }
+        assertEquals(0, checks.judged());
+        assertTrue(raised.isEmpty());
+        // Back in reach, the wall is judged as before.
+        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, yaw, 0F, true);
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void withinReachIsFalseForFarOrNonFiniteCandidates() {
+        double[] eye = {0.0, 65.0, 0.0, 0.1, 65.2, 0.1};
+        assertTrue(WallChecks.withinReach(eye, new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3}}));
+        assertFalse(WallChecks.withinReach(eye, new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3},
+                {30.0, 64.0, -0.3, 30.6, 65.8, 0.3}}));
+        assertFalse(WallChecks.withinReach(eye, new double[][]{{Double.NaN, 64.0, -0.3, 3.6, 65.8, 0.3}}));
+        assertFalse(WallChecks.withinReach(new double[]{1E300, 65, 0, 1E300, 65.2, 0.1},
+                new double[][]{{3.0, 64.0, -0.3, 3.6, 65.8, 0.3}}));
+    }
+
     @Test
     void openLineOfSightPasses() {
         wall = false;
