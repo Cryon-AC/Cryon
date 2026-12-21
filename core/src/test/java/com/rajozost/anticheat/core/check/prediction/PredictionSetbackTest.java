@@ -11,7 +11,9 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +32,37 @@ class PredictionSetbackTest {
     }
 
     private final ClientHasteTest.World world = new ClientHasteTest.World();
+    /**
+     * Ticks a setback leaves the 3x3x3 cells around its target unknown to the prediction (not to the client): what a
+     * block resync written as plain block changes would do ({@code BlockSync} keeps a sent block unknown until the
+     * client answered the transaction after it and {@code WINDOW_NANOS}, 3 s, passed). 0: the resync goes through
+     * {@code BlockSync.resent} and settled blocks stay known.
+     */
+    int resyncUnknownTicks;
+    private int unknownUntil = Integer.MIN_VALUE;
+    private int unknownX;
+    private int unknownY;
+    private int unknownZ;
+    /** The server's view of the world for PredictionA: the client's, but unknown around a resync. */
+    private final PredictionWorld serverWorld = new PredictionWorld() {
+        @Override
+        public int state(int x, int y, int z) {
+            if (tick < unknownUntil && Math.abs(x - unknownX) <= 1 && Math.abs(y - unknownY) <= 1
+                    && Math.abs(z - unknownZ) <= 1) {
+                return BlockStates.UNKNOWN;
+            }
+            return world.state(x, y, z);
+        }
+
+        @Override
+        public void at(long ackedSequence) {
+        }
+
+        @Override
+        public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            return true;
+        }
+    };
     private int failures;
     private String firstFailure;
     private boolean setbackAsked;
@@ -75,7 +108,7 @@ class PredictionSetbackTest {
         ctx.addTickListener((pc, n) -> {
             long a0 = ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId());
             long t0 = System.nanoTime();
-            checks.drain(world);
+            checks.drain(serverWorld);
             drainNanos += System.nanoTime() - t0;
             drainAlloc += ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId()) - a0;
             drains++;
@@ -128,6 +161,12 @@ class PredictionSetbackTest {
             if (setbacks && checks.takeSetbackTarget(target)) {
                 setbackCount++;
                 maxTargetY = Math.max(maxTargetY, target[1]);
+                if (resyncUnknownTicks > 0) {
+                    unknownUntil = tick + delay + resyncUnknownTicks;
+                    unknownX = (int) Math.floor(target[0]);
+                    unknownY = (int) Math.floor(target[1]);
+                    unknownZ = (int) Math.floor(target[2]);
+                }
                 teleport(target[0], target[1], target[2]);
                 // S12 after S08: the client applies the motion the teleport cleared (the anti-KB cheat ignores it
                 // too, as it ignores every S12 for itself).
@@ -323,6 +362,52 @@ class PredictionSetbackTest {
                         + cheat.maxTargetY + " legit " + legit.maxY);
             }
         }
+    }
+
+    /**
+     * #78, why the setback's block resync announces every cell to {@code BlockSync.resent}: written as plain block
+     * changes, the 27 blocks around the target stay unknown to the prediction for 3 s, every tick there touches an
+     * unknown block, is not judged and relearns its motion, so the client plays on from the setback with the cheat.
+     * Measured (600 ticks, delay 0/2/4), unsettled against settled: Speed 1.3 goes 27-65 % farther with 50-67 % of
+     * the setbacks, low gravity 61-101 % farther and up to 3.5 blocks high (a jump is 1.25), glide 14-25 % farther. With the resync kept settled
+     * (the shipped path, {@code resyncUnknownTicks} 0) the same cheats end no further than legit.
+     */
+    @Test
+    void aResyncThatUnsettlesTheBlocksWouldHandTheCheatTicks() {
+        int gained = 0;
+        StringBuilder seen = new StringBuilder();
+        for (Cheat c : new Cheat[]{Cheat.SPEED, Cheat.LOW_GRAVITY, Cheat.FLY}) {
+            for (int d = 0; d <= 4; d += 2) {
+                PredictionSetbackTest legit = new PredictionSetbackTest();
+                legit.delay = d;
+                legit.run(600, 700 + d, 0, false);
+                PredictionSetbackTest settled = new PredictionSetbackTest();
+                settled.delay = d;
+                settled.cheat = c;
+                settled.cheatFrom = 40;
+                settled.run(600, 700 + d, 0, false);
+                PredictionSetbackTest unsettled = new PredictionSetbackTest();
+                unsettled.delay = d;
+                unsettled.cheat = c;
+                unsettled.cheatFrom = 40;
+                unsettled.resyncUnknownTicks = 60;
+                unsettled.run(600, 700 + d, 0, false);
+                assertTrue(settled.distance() <= legit.distance() + 1E-6, c + " delay " + d + ": settled resync "
+                        + settled.distance() + " legit " + legit.distance());
+                assertTrue(settled.maxTargetY <= legit.maxY + 1E-6, c + " delay " + d + ": settled target y "
+                        + settled.maxTargetY + " legit " + legit.maxY);
+                // Fewer setbacks for the same cheat and farther on: ticks the check could not judge.
+                if (unsettled.distance() > settled.distance() + 1.0D && unsettled.setbackCount < settled.setbackCount) {
+                    gained++;
+                }
+                seen.append(String.format(java.util.Locale.ROOT,
+                        "%s d%d: legit %.2f / y %.3f, settled %.2f / %d setbacks, unsettled %.2f / y %.3f / %d setbacks%n",
+                        c, d, legit.distance(), legit.maxY, settled.distance(), settled.setbackCount,
+                        unsettled.distance(), unsettled.maxY, unsettled.setbackCount));
+            }
+        }
+        System.out.print(seen);
+        assertEquals(9, gained, "an unsettling resync gains in only " + gained + " of 9 runs:\n" + seen);
     }
 
     /**

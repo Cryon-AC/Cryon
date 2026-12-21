@@ -164,7 +164,7 @@ public final class Punishments {
     /**
      * {@code checks.<id>.setback-vl}: the confirmed violation of a {@link Kind#SETBACK} check (counted this session)
      * from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail} sets back
-     * on every failure regardless.
+     * on every failure while its own value is 1; a higher one replaces first-fail for it.
      */
     public int setbackVl(CheckType type) {
         return setbackVl[type.ordinal()];
