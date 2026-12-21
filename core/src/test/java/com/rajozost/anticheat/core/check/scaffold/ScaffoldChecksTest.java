@@ -302,6 +302,21 @@ class ScaffoldChecksTest {
     }
 
     @Test
+    void eyeInsideTheClickedBlockIsNotJudgedB() {
+        // Legit trace (tunnel mining, suffocating): the head was inside the clicked block, the pick leaves it through
+        // the north face, and the reported position was up to 0.03 old.
+        px = 0.3;
+        pz = 0.69;
+        for (int i = 0; i < 4; i++) {
+            flying(180.0F, 0.0F);
+            click(0, 65, 0, 2, 0.45, 65.7, 0.0); // 0.15 beside the straight-ahead exit point
+            flying(180.0F, 0.0F);
+        }
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_B));
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_A));
+    }
+
+    @Test
     void sameCellOfASmallerShapeIsNotJudged() {
         // Live trace 2026-12-20: standing still and clicking the west face of a ladder (x 14/16 of its block) over and
         // over. Measured on the cube's plane at x = 1 the old look missed the cell by 0.48.
