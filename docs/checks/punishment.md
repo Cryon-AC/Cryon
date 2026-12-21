@@ -97,14 +97,23 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   client's motion). Only in the same world; without a safe position nothing happens.
 - One reused `Location` per tick; a setback allocates one.
 - `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
-  1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure.
+  1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure
+  while its own `setback-vl` is 1; a higher value replaces first-fail for PredictionA.
 - Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
-  answered within `window-seconds` (5); then none until it answers a teleport (any, also a server one), logged at most
-  once a minute. A lag storm never turns into a teleport per tick, and holding back is safe: the 1.8.8 server ignores
-  the client's moves until it answers its last teleport (`PlayerConnection.checkMovement`).
-- Block resync (`mitigation.setback-resync-blocks`, on): after each setback the 3x3x3 blocks around the target's feet are
-  sent again from the world (27 `S23` at most, loaded chunks only), so a block the client had out of sync cannot cause
-  the next failure.
+  processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
+  most once a minute. Processed = answered, or passed: the client answered the transaction after it without the
+  answer's shape (`TeleportQueue` counts it unanswered), so a client that skips the answer cannot stop the setbacks.
+  A lag storm never turns into a teleport per tick, and holding back is safe: the 1.8.8 server ignores the client's
+  moves until it answers its last teleport (`PlayerConnection.checkMovement`).
+- Block resync (`mitigation.setback-resync-blocks`, on): right before each setback's `S08` the 3x3x3 blocks around the
+  target's feet (floor, feet and the layer above) are sent again from the world (27 `S23` at most), so the client holds
+  them when it handles the teleport and a block it had out of sync without the server knowing (a ghost block it stood
+  on) cannot cause the next failure. Each cell is announced to `BlockSync.resent` first: where the client already
+  holds the world's state, the write changes nothing and the block stays settled, so PredictionA still judges the
+  ticks after the setback (a plain block change would leave the 27 blocks unknown for 3 s, and an unknown block makes
+  a tick unjudged and its motion relearned: the setback would hand the cheat free ticks). Skipped: unloaded chunks,
+  ghosts (a block another plugin showed this player, such as a combat-tag wall, is never overwritten) and moving
+  pistons (block 36 is only valid with the piston's tile entity).
 
 ## Known false positives and testing
 

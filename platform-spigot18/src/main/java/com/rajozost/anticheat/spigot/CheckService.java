@@ -1738,11 +1738,13 @@ public final class CheckService implements ViolationSink {
         }
         Punishments p = punishments;
         // PredictionA is exact (a legit tick lands within 1E-5; unsure ticks are not judged), so with
-        // setback-first-fail every failure sets back, before the cheat gains a second tick. Otherwise from the
-        // check's setback-vl-th confirmed violation this session (1 = every one; this one is counted below).
+        // setback-first-fail every failure sets back, before the cheat gains a second tick, unless the owner gave it
+        // a setback-vl of its own. Otherwise from the check's setback-vl-th confirmed violation this session (1 =
+        // every one; this one is counted below).
         if (kind == Punishments.Kind.SETBACK && setback && !blinkBack && p.mitigate(v.check) && (v.confirmed
                 && session.confirmed(v.check) + 1 >= p.setbackVl(v.check)
-                || setbackFirstFail && v.check == CheckType.PREDICTION_A)) {
+                || setbackFirstFail && v.check == CheckType.PREDICTION_A
+                && p.setbackVl(v.check) == Punishments.DEFAULT_SETBACK_VL)) {
             session.requestSetback();
         }
         if (v.confirmed) {
