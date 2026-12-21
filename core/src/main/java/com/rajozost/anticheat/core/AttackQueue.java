@@ -232,8 +232,11 @@ final class AttackQueue {
         AttackResult.Status evaluatedStatus = null;
         for (int i = 0; i < pendingCount; i++) {
             AttackResult r = attackResult;
-            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
-            double reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
+            long freshSeq = pendingFreshSeq[i];
+            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0. A game-mode change
+            // a client answering within the window would have processed counts as processed (review 2026-12-21: one
+            // that held its answers kept creative reach or the spectator exemption for as long as it held them).
+            double reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy, freshSeq)
                     ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
             r.targetId = pendingTargets[i];
             r.serial = pendingSerials[i];
@@ -245,7 +248,6 @@ final class AttackQueue {
                 target = mobs.get(pendingTargets[i]);
                 r.mob = target != null;
             }
-            long freshSeq = pendingFreshSeq[i];
             if (target == null) {
                 r.status = AttackResult.Status.UNKNOWN_TARGET;
             } else if (!target.spawnedOnClient(latency.ackedSequence())) {
@@ -301,7 +303,7 @@ final class AttackQueue {
                 }
             }
             r.reachLimit = reachLimit;
-            r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
+            r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy, freshSeq);
             r.swung = pendingSwung[i];
             r.afterEntityAction = pendingAfterAction[i];
             r.ackedSequenceAtArrival = pendingAcked[i];
