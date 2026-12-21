@@ -173,6 +173,46 @@ jobs:
           cat replay/build/server-load.txt || true
           { echo '### Belastningstest (ServerLoadTest)'; echo '```'; cat replay/build/server-load.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
+  # JMH budget (docs/PERFORMANCE.md, "JMH"): the hot paths (packet path, PredictionA, reach/hitbox, backtrack and lag
+  # history, WallA/C, KillAura, entity tracking) may not get more than 10 % slower relative to the bare context, or
+  # allocate more than 10 % more, than the base commit measured on the same runner (without one: allocation against
+  # replay/src/jmh/resources/jmh-budget.properties).
+  jmh:
+    name: JMH-budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      # Time ratios and allocation differ between machines and JDK builds (docs/PERFORMANCE.md), so the base commit is
+      # measured first on this runner and the head is checked against it. A base without the benchmarks (or a manual
+      # run) is checked against the committed file, allocation only.
+      - name: JMH base
+        id: base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null \
+              && git cat-file -e "$BASE:replay/src/jmh/java/com/rajozost/anticheat/replay/BenchMain.java" 2>/dev/null; then
+            git worktree add "$RUNNER_TEMP/base" "$BASE"
+            (cd "$RUNNER_TEMP/base" && ./gradlew :replay:jmhBudget --no-daemon -Pbudget=update \
+              -Pbudget.file="$RUNNER_TEMP/jmh-base.properties")
+            echo "args=-Pbudget.file=$RUNNER_TEMP/jmh-base.properties" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=-Pbudget.time=report" >> "$GITHUB_OUTPUT"
+          fi
+      - run: ./gradlew :replay:jmhBudget --no-daemon ${{ steps.base.outputs.args }}
+      - name: JMH-rapport
+        if: always()
+        run: |
+          cat replay/build/jmh-budget.txt || true
+          { echo '### JMH-budget'; echo '```'; cat replay/build/jmh-budget.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+
   # Automatic red team (docs/REDTEAM.md): the strongest undetected setting per cheat; fails when a hole grows.
   redteam:
     name: Red team (hulkort)
