@@ -43,6 +43,8 @@ public final class TrackedPlayer {
     public static final int MAX_BRANCHES = 32;
     /** Branches closer than this are merged (the radius absorbs the difference). */
     public static final double MERGE_DISTANCE = 1.0e-3D;
+    /** Rounding room of a ball whose centre {@link #enclose} moved. */
+    private static final double ENCLOSE_SLACK = 1.0e-9D;
     private static final int QUEUE_CAPACITY = 256;
     /**
      * Arrays start this small and double up to {@link #QUEUE_CAPACITY} / {@link #MAX_BRANCHES} only when a busy or
@@ -432,8 +434,8 @@ public final class TrackedPlayer {
      * The client may have run more ticks since the last simulated one than are about to be simulated (more ticks
      * without a flying packet than {@link EntityTracker#skippedTicks} follows one by one). Each of them only moved the
      * entity towards a target: a branch's own, or that of an update processed by {@code ackedHi} at the latest. So the
-     * client shows it inside the box of every branch (with its radius) and every such target, and every branch's
-     * radius grows to that box's diagonal: each branch then stands for anywhere in the box. The ticks simulated next
+     * client shows it inside the box of every branch (with its radius) and every such target, and every branch whose
+     * skip clock allows them becomes the ball around that box: it then stands for anywhere in the box. The ticks simulated next
      * (optional ones over the range of acknowledged sequences, then the real one) apply every update count and shrink
      * the radius as the interpolation does; a client that took more steps towards a target is nearer to it, and the
      * target is in the ball. O(branches + queue), no allocation.
@@ -482,12 +484,19 @@ public final class TrackedPlayer {
         double dx = maxX - minX;
         double dy = maxY - minY;
         double dz = maxZ - minZ;
-        double diagonal = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double cx = (minX + maxX) * 0.5D;
+        double cy = (minY + maxY) * 0.5D;
+        double cz = (minZ + maxZ) * 0.5D;
+        // The ball around the box: rounding room as for a moved centre (enclose).
+        double radius = 0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz) + ENCLOSE_SLACK;
         for (int b = 0; b < branchCount; b++) {
             int o = b * STRIDE;
             if (state[o + CLOCK] <= beyond) {
-                state[o + R] = Math.max(state[o + R], diagonal);
-                maxRadius = Math.max(maxRadius, diagonal);
+                state[o + X] = cx;
+                state[o + Y] = cy;
+                state[o + Z] = cz;
+                state[o + R] = radius;
+                maxRadius = Math.max(maxRadius, radius);
             }
         }
     }
@@ -681,7 +690,7 @@ public final class TrackedPlayer {
         }
         if (into >= 0) {
             int io = into * STRIDE;
-            ns[io + R] = Math.max(ns[io + R], intoDistance + r);
+            enclose(ns, io, px, py, pz, r, intoDistance);
             ns[io + CLOCK] = Math.min(ns[io + CLOCK], clock);
             return;
         }
@@ -722,25 +731,47 @@ public final class TrackedPlayer {
     }
 
     /**
-     * Merges every merge group of {@code next} into its first member, whose radius grows to cover the others (they
-     * share update count, steps left and target, so it shrinks as they step on together). Leaves one branch per group,
-     * in group order. No allocation.
+     * Grows the ball of the branch at {@code o} to the smallest ball holding it and the ball of radius {@code r} around
+     * ({@code x}, {@code y}, {@code z}), {@code d} from its centre: the centre moves towards the other ball. Both balls
+     * share update count, steps left and target, so every point of the new ball steps on alike.
+     */
+    private static void enclose(double[] s, int o, double x, double y, double z, double r, double d) {
+        double own = s[o + R];
+        if (d + r <= own) {
+            return;
+        }
+        if (d + own <= r) {
+            s[o + X] = x;
+            s[o + Y] = y;
+            s[o + Z] = z;
+            s[o + R] = r;
+            return;
+        }
+        double radius = 0.5D * (d + own + r);
+        double f = (radius - own) / d;
+        s[o + X] += (x - s[o + X]) * f;
+        s[o + Y] += (y - s[o + Y]) * f;
+        s[o + Z] += (z - s[o + Z]) * f;
+        // The moved centre is rounded: the slack keeps both balls inside.
+        s[o + R] = radius + ENCLOSE_SLACK;
+    }
+
+    /**
+     * Merges every merge group of {@code next} into its first member, whose ball grows to the smallest one holding it
+     * and each other member in turn ({@link #enclose}; they share update count, steps left and target, so it shrinks as
+     * they step on together). Leaves one branch per group, in group order. No allocation.
      */
     private static void compact(Generation next) {
         double[] ns = next.state;
         for (int g = 0; g < next.groups; g++) {
             int h = next.head[g] * STRIDE;
-            double r = ns[h + R];
             double clock = ns[h + CLOCK];
             for (int m = next.link[next.head[g]]; m >= 0; m = next.link[m]) {
                 int mo = m * STRIDE;
-                double dx = ns[mo + X] - ns[h + X];
-                double dy = ns[mo + Y] - ns[h + Y];
-                double dz = ns[mo + Z] - ns[h + Z];
-                r = Math.max(r, Math.sqrt(dx * dx + dy * dy + dz * dz) + ns[mo + R]);
+                enclose(ns, h, ns[mo + X], ns[mo + Y], ns[mo + Z], ns[mo + R], distance(ns, h, mo));
                 clock = Math.min(clock, ns[mo + CLOCK]);
             }
-            next.groupR[g] = r;
+            next.groupR[g] = ns[h + R];
             ns[h + CLOCK] = clock;
         }
         // A group is made with its first member, so head[g] >= g: moving the heads down in group order overwrites

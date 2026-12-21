@@ -317,8 +317,9 @@ class AttackGeometrySimulationTest {
      * ({@code IdleSkips}): the view follows a tick per packet and most hits beyond 3.0 are caught. Walking moves too
      * little to prove it: the skipped ticks stay optional, each branch only as many as the time between its packets
      * allows ({@code SkippedTicks}). Measured (2026-12-21, 4 networks up to 300 ms and 120 ms of jitter, 3 seeds):
-     * sprinting 63/51/34 % at 3.3 and 80/69/45 % at 3.6, walking 62/34/12 % and 80/59/29 % (no gap / every 20 / every
-     * 5 ticks); before 2026-12-21 every hit after such a gap was dropped (0 %).
+     * sprinting 66/57/40 % at 3.3 and 82/74/55 % at 3.6, walking 66/43/20 % and 82/66/42 % (no gap / every 20 / every
+     * 5 ticks); before 2026-12-21 every hit after such a gap was dropped (0 %). Grim's 1.9+ rules on the same streams:
+     * 30/29/22, 51/49/40, 34/28/17 and 53/48/40 % ({@code GrimViaComparisonTest}).
      */
     @Test
     void reachCheatLeavingOutTicksIsStillCaught() {
@@ -327,7 +328,7 @@ class AttackGeometrySimulationTest {
         double[] reaches = {3.3, 3.6};
         int[] gaps = {0, 20, 5};
         // Lowest share caught, by movement (sprint, walk), reach and gap.
-        double[][][] floors = {{{0.60, 0.48, 0.31}, {0.77, 0.66, 0.42}}, {{0.59, 0.31, 0.09}, {0.77, 0.56, 0.26}}};
+        double[][][] floors = {{{0.63, 0.54, 0.37}, {0.79, 0.71, 0.52}}, {{0.63, 0.40, 0.17}, {0.79, 0.63, 0.39}}};
         for (int m = 0; m < accels.length; m++) {
             for (int r = 0; r < reaches.length; r++) {
                 for (int g = 0; g < gaps.length; g++) {

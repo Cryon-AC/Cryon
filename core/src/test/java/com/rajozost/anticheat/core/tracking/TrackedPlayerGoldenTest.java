@@ -20,9 +20,10 @@ class TrackedPlayerGoldenTest {
      * where a teleport near only some of the positions a merged branch stands for splits it instead of losing tracking,
      * a branch whose every position stays at such a teleport keeps its radius, and a full generation is compacted
      * (merge groups, then branches with the same update count) before tracking is lost. Degraded ticks in these
-     * scenarios: 111317 before, 3684 after.
+     * scenarios: 111317 before, 3684 after. Then merged balls became the smallest ball holding both (the centre moves)
+     * instead of growing around the first member.
      */
-    private static final long EXPECTED = 0x5d567298d3a19fbbL;
+    private static final long EXPECTED = 0x02aa1abfadb61ef0L;
 
     private static final double[] FRESH = new double[4 * 64];
 
