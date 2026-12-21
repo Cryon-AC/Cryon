@@ -28,7 +28,11 @@ public final class AttackResult {
          * (NaN while a vehicle or another camera may be involved). ReachB judges it, nothing else.
          */
         DEGRADED,
-        /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */
+        /**
+         * The attacker or the target may be riding a vehicle: its position comes from the vehicle. Only
+         * {@link #minPointDistance} is set (since 2026-12-21): the gap between every eye and every box the vehicles'
+         * tracked positions allow ({@code RidingReach}), NaN when a vehicle is not tracked. ReachB judges it, nothing else.
+         */
         VEHICLE,
         /**
          * Beyond the attacks one span holds, from a client that skips idle ticks: judged when it arrives, before the

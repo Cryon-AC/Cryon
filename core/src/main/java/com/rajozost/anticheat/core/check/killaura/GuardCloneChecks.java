@@ -94,6 +94,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private final SubCheck check = new SubCheck(CheckType.KILLAURA_L);
     private final PlayerCovers covers = new PlayerCovers();
     private final Aabb box = new Aabb();
+    private long beyondReachHits;
     private final Vec3 look = new Vec3();
     private final double[] place = new double[3];
     private final double[] angles = new double[ANGLE_TICKS];
@@ -381,9 +382,56 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
      * behind a player on every line of sight (no vanilla client sends it), behind-attacker mode, or no model. False
      * otherwise: the platform gives the hit to the guard, so a legit player who catches the clone peeking out never
      * loses a hit. The verdict reaches {@link Writer#hitJudged}; for a hit with some line of sight open, at the flying
-     * packet that ends its tick, which brings the look it was aimed with.
+     * packet that ends its tick, which brings the look it was aimed with. A hit on a clone beyond reach (ReachB, on
+     * every box the client can show it in) is dropped too: the guard never takes it (review 2026-12-21: such a hit
+     * went to the guard unjudged, as the combat checks never see clone hits).
      */
     public boolean cloneAttacked(PlayerContext player, long nanos) {
+        boolean drop = judgeCloneHit(player, nanos);
+        if (!drop && model != null && beyondReach(player)) {
+            beyondReachHits++;
+            return true;
+        }
+        return drop;
+    }
+
+    /**
+     * True if every eye the client may have picked with (its reported position before this tick, both eye heights while
+     * the sneak state is uncertain) is beyond reach plus ReachB's margin of every box the client can show the clone in.
+     * False whenever that is not sure: no position, a teleport, riding, spectator mode, or ReachB disabled.
+     */
+    private boolean beyondReach(PlayerContext player) {
+        CheckSettings reach = config.get().get(CheckType.REACH_B);
+        SelfState self = player.self();
+        boolean legacy = player.legacyClient();
+        if (!reach.enabled || !self.hasPosition() || player.pendingTeleports() > 0 || player.selfPossiblyRiding()
+                || player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
+            return false;
+        }
+        double limit = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy)
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        double slack = (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + AttackGeometry.reachSlack;
+        double lowEye = self.eyeHeightUncertain() || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING
+                : SelfState.EYE_HEIGHT;
+        double highEye = self.eyeHeightUncertain() || !self.sneaking() ? SelfState.EYE_HEIGHT
+                : SelfState.EYE_HEIGHT_SNEAKING;
+        double ex = self.baseX();
+        double ez = self.baseZ();
+        double eyLow = self.baseY() + lowEye;
+        double eyHigh = self.baseY() + highEye;
+        for (int c = 0; c < model.branchCount(); c++) {
+            model.branchBox(c, box).expand(model.branchRadius(c) + BORDER + AttackGeometry.NUMERIC_SLACK);
+            double gx = Math.max(0.0D, Math.max(box.minX - ex, ex - box.maxX));
+            double gy = Math.max(0.0D, Math.max(box.minY - eyHigh, eyLow - box.maxY));
+            double gz = Math.max(0.0D, Math.max(box.minZ - ez, ez - box.maxZ));
+            if (Math.sqrt(gx * gx + gy * gy + gz * gz) - slack - limit <= reach.margin) {
+                return false;
+            }
+        }
+        return model.branchCount() > 0;
+    }
+
+    private boolean judgeCloneHit(PlayerContext player, long nanos) {
         hits++;
         hitsThisClone++;
         CheckSettings s = config.get().get(CheckType.KILLAURA_L);
@@ -679,6 +727,11 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     }
 
     // ---- counters ---------------------------------------------------------------------------------------------------
+
+    /** Hits on a clone dropped because every box the client can show it in was beyond reach. */
+    public long beyondReachHits() {
+        return beyondReachHits;
+    }
 
     public long clones() {
         return clones;

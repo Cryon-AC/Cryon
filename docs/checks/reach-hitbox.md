@@ -134,6 +134,33 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   own margins, and a hit either refuses fails one of them; STALLED refusing unjudgeable attacks of a client that
   stopped answering for a second is the rule's purpose.
 
+## Third review: riding, mob cap, game-mode windows (2026-12-21)
+
+- **Riding.** Attacks of or on a rider (`VEHICLE`) were allowed unjudged. A 1.8.8 server sends a rider no positions
+  of its own: the client puts it at its vehicle's position plus the vehicle's mount offset and the rider's own
+  (`EntityPlayer` -0.35; most vehicles 0.75 of their height, spiders 0.5, a horse up to 0.7 forward and 0.15 up while
+  rearing). `RidingReach` judges ReachB from the box of every eye the client can have (on foot from its own position
+  while the mount may not be processed, on each possible vehicle's tracked box plus seat and eye height) to the box of
+  every hitbox the target can show (its own branches while it may be on foot, its vehicle's box plus seat otherwise).
+  The riding tracker keeps the vehicle id and the previous state until the client certainly processed a change. A
+  dismount puts the rider on its vehicle's top (`Entity.mount(null)`), so the model's box of that rider is grown over
+  it until its own updates catch up (`TrackedPlayer.seatWithin`). Vehicles whose position or seat the model does not
+  have stay unjudged (NaN). `RidingReachTest` (11 cases), facts from the decompiled 1.8.8 server.
+- **Game-mode windows.** Creative reach and the spectator exemption lasted until the client's answers proved the change
+  processed, so a client that held its answers kept them for as long as it held. A change a client answering within
+  the window (the fresh-view floor) would have processed now counts as processed (`GameModeTracker.possiblyAtPick`
+  with the fresh sequence). `HeldAnswersTest`.
+- **Mob cap.** Mobs spawned while 96 were already tracked were unknown targets (allowed unjudged). They are now kept as
+  the box of every server position they were sent at (`MobHulls`, 1,024 per player, ~70 bytes each): a mob's client
+  position only moves towards its latest position, so it stays in that box. ReachB judges hits on them like a degraded
+  target, and a mob gets the full model back with its box once there is room. `MobHullsTest`. The box only grows, so
+  a mob that wanders far while outside the full model is judged ever more leniently (never falsely).
+- **Guard clones.** A hit on a guard's clone that was not proven hidden went to the guard without a reach check. It is
+  now dropped when every box the clone can show is beyond reach (KillAuraL, `docs/checks/killaura.md`).
+- Checked and not changed: degradation needs a client that answers no transaction for many ticks (each burst is
+  bracketed by two, and compatible branches merge at the cap; `LegitLagBranchesTest` runs a jittering client with
+  split bursts against a running target: no loss); the fresh view's unknown window is capped at 1 s, not 2.
+
 ## Uncertainty per hit (2026-12-08)
 
 Every hit is already judged on its own possible distance with margin 0: the target from the transaction-bracketed
@@ -287,7 +314,8 @@ the skeleton uses the wither skeleton's 0.72 x 2.535. Tracked: creeper, skeleton
 enderman, cave spider, silverfish, blaze, witch, endermite, pig, sheep, cow, chicken, wolf, mooshroom, snow golem,
 ocelot, iron golem, horse, rabbit, villager. Not tracked: slime and magma cube (size from metadata), giant, ender
 dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
-(`S0E`). At most 96 mobs per player are tracked (`PlayerContext.MAX_MOBS`); beyond that new ones are not judged.
+(`S0E`). At most 96 mobs per player get the full model (`PlayerContext.MAX_MOBS`); beyond that new ones are kept
+as the box of their server positions (ReachB only, up to 1,024; see the third review above).
 Via clients (1.7, 1.9+) do not track mobs: 1.9+ gives some mobs other boxes (villager 1.95 high).
 
 Not judged for mobs: HitboxC (aim interpretations, players only) and the arrival-time cancel. BacktrackE judges
@@ -321,8 +349,8 @@ for every client view of the target (branch), the distance from the eye of the l
 1e-5 for the float hit point. The click fails when the smallest is beyond 3.0 (6.0 if the client may be in creative).
 An INTERACT without INTERACT_AT directly before it has no hit point and is judged on the nearest point of the grown
 box. The INTERACT that follows its INTERACT_AT is not judged again. Players and tracked mobs (`MobSizes`); skipped
-like ReachB: unknown or untracked target, target not yet on the client, pending teleport, degraded tracking, riding,
-spectator. Native 1.8 clients only.
+unknown or untracked target, target not yet on the client, pending teleport, degraded tracking, riding, spectator.
+Native 1.8 clients only.
 
 Magnitude = blocks beyond reach, weight 1-2 like ReachA (full at 0.25), threshold 2.5, decay 0.05: the second click
 beyond reach is confirmed. Alerts only, ban-vl 0.
@@ -475,8 +503,5 @@ before any evidence, can still alert in another family.
   clicks aim from the other entity's eyes.
 - After a teleport that turns the player, the first tick still aims with the head yaw from before it (T6), so that
   rotation is an extra candidate for that tick.
-- Riding: attacks are not judged while the attacker or the target may be riding a vehicle (`S1B`, status `VEHICLE`),
-  because the rider's position then comes from a vehicle the model does not track. Grim exempts the same cases.
-  Known gap (external review, 2026-12-20): a client that withholds the answer to an unmount keeps `VEHICLE` (and so
-  every hit unjudged) while it holds, up to 1 s beyond its floor (then `STALLED` refuses every unjudged hit); the
-  riding tracker has no vehicle id or position to judge from yet. Rare in PvP (needs a vehicle or horse nearby).
+- Riding: attacks of or on a rider are judged by ReachB only (status `VEHICLE`, the box of every place the vehicles
+  can put the riders; third review above). Not judged (NaN) where the model has no position or seat for the vehicle.
