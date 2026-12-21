@@ -6,6 +6,13 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -99,6 +106,71 @@ class RegistrationConsistencyTest {
             }
         }
         none("menu", problems);
+    }
+
+    /** Gradle runs this from the module; IDEs may run it from the repository root. */
+    private static Path root() {
+        Path here = Paths.get("").toAbsolutePath();
+        while (here != null && !Files.isRegularFile(here.resolve("STATUS.md"))) {
+            here = here.getParent();
+        }
+        assertTrue(here != null, "Repository STATUS.md not found");
+        return here;
+    }
+
+    @Test
+    void everyCheckHasStatusRow() throws Exception {
+        Set<String> rows = new TreeSet<>();
+        Pattern range = Pattern.compile("([A-Za-z]+)([A-Z])-([A-Z])");
+        for (String line : Files.readAllLines(root().resolve("STATUS.md"), StandardCharsets.UTF_8)) {
+            if (!line.startsWith("|")) continue;
+            int end = line.indexOf('|', 1);
+            if (end < 0) continue;
+            String cell = line.substring(1, end).trim();
+            Matcher m = range.matcher(cell);
+            if (m.matches()) {
+                for (char c = m.group(2).charAt(0); c <= m.group(3).charAt(0); c++) {
+                    rows.add(m.group(1) + c);
+                }
+            } else {
+                rows.add(cell);
+            }
+        }
+        List<String> problems = new ArrayList<>();
+        for (CheckType t : CheckType.values()) {
+            if (!rows.contains(t.id())) problems.add(t.id());
+        }
+        none("STATUS.md missing check rows", problems);
+    }
+
+    private static String docFamily(String family) {
+        switch (family) {
+            case "Reach": case "Hitbox": return "reach-hitbox";
+            case "Backtrack": case "FakeLag": case "Blink": return "backtrack-fakelag";
+            case "KnockbackDelay": return "knockback-delay";
+            case "KnockbackDisplace": return "knockback-displace";
+            case "InvMove": case "InventoryWalk": case "AutoArmor": case "Inventory": return "inventory";
+            default: return family.toLowerCase(Locale.ROOT);
+        }
+    }
+
+    @Test
+    void everyCheckIsMentionedInItsFamilyDocumentation() throws Exception {
+        Path directory = root().resolve("docs/checks");
+        Map<String, String> docs = new java.util.HashMap<>();
+        List<String> problems = new ArrayList<>();
+        for (CheckType t : CheckType.values()) {
+            String file = docFamily(t.family()) + ".md";
+            if (!docs.containsKey(file)) {
+                Path path = directory.resolve(file);
+                docs.put(file, Files.isRegularFile(path)
+                        ? new String(Files.readAllBytes(path), StandardCharsets.UTF_8) : "");
+            }
+            if (!Pattern.compile("\\b" + Pattern.quote(t.id()) + "\\b").matcher(docs.get(file)).find()) {
+                problems.add(t.id() + ": " + file);
+            }
+        }
+        none("docs/checks missing check IDs", problems);
     }
 
     @SuppressWarnings("unchecked")
