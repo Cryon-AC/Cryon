@@ -636,6 +636,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         return frozenPitch.longestRun();
     }
 
+    /** AimO: the step learnt from every pitch change while the calm one was unknown, or 0 (research). */
+    public double frozenPitchFallbackStep() {
+        return frozenPitch.fallbackStep();
+    }
+
     /** AimO: the yaw turned on the tracking ticks of that run, in degrees (research). */
     public double longestFrozenPitchRunYaw() {
         return frozenPitch.longestRunYaw();

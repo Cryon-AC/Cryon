@@ -370,8 +370,9 @@ public final class CheckConfig {
     public static final CheckSettings AIM_M_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.15D);
     /**
      * AimO: margin is the tracking ticks with a frozen pitch in one fight run that fail (12, again at 24, 36, ...;
-     * legit at most 6). A failure weighs 2, a judged run (3+ tracking ticks) that passed takes 0.02: a second failure
-     * within 75 passed runs, or 24 tracking ticks in one run, is confirmed.
+     * legit at most 6), raised to 80 per degree of mouse step at high sensitivity (50 at 200 %). A failure weighs 2, a
+     * judged run (3+ tracking ticks) that passed takes 0.02: a second failure within 75 passed runs, or twice the limit
+     * in one run, is confirmed.
      */
     public static final CheckSettings AIM_O_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 12.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);

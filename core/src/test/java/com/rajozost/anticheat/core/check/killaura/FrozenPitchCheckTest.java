@@ -143,6 +143,23 @@ class FrozenPitchCheckTest {
     }
 
     @Test
+    void aFightWithoutCalmTurnsLearnsTheStepFromItsOwnPitchChanges() {
+        // Fights only (no calm pitch change): the hand's pitch changes between the frozen runs teach the step.
+        java.util.Random r = new java.util.Random(5);
+        for (int i = 0; i < 48; i++) {
+            int dy = r.nextInt(13) - 6;
+            strafe(1, () -> {
+                yaw = bearing(1.0D);
+                pitch = (float) ((double) pitch - (double) ((float) (dy == 0 ? 1 : dy) * F1) * 0.15D);
+            });
+        }
+        assertEquals(0.0D, checks.mouseStep(), "no calm step");
+        assertEquals(0.15D, checks.frozenPitchFallbackStep(), 1e-6D);
+        strafe(25, () -> yaw = bearing(1.0D));
+        assertEquals(1, failures(), "24 tracking ticks with the fight's own step");
+    }
+
+    @Test
     void onePitchStepEvery11TicksNeverFails() {
         // 10 frozen ticks between the steps, with a learnt step of 0.15 degrees (limit 12).
         calmMouse();
@@ -247,9 +264,41 @@ class FrozenPitchCheckTest {
     void legitimateClientsNeverFail() {
         List<Profile> all = new ArrayList<>(KillAuraChecksTest.legitProfiles());
         all.addAll(CorrectionTest.lowFps());
-        for (float sensitivity : new float[]{0.0F, 0.1F, 1.0F}) {
+        for (float sensitivity : new float[]{0.0F, 0.1F, 0.7F, 0.8F, 0.9F, 1.0F}) {
             Profile p = new Profile().named("sensitivity " + sensitivity);
             p.sensitivity = sensitivity;
+            all.add(p);
+        }
+        // 200 %: the coarsest step, where a hand's vertical wobble most often stays under one count.
+        for (int i = 0; i < 7; i++) {
+            Profile p = new Profile();
+            p.sensitivity = 1.0F;
+            switch (i) {
+                case 0:
+                    p.named("200 %, cinematic in fights").cinematicInFightPerSecond = 0.3;
+                    break;
+                case 1:
+                    p.named("200 %, OptiFine zoom").zoomPerSecond = 0.3;
+                    break;
+                case 2:
+                    p.named("200 %, zoom scaling the mouse").scaledZoomPerSecond = 0.3;
+                    break;
+                case 3:
+                    p.named("200 %, 400 fps").fps = 400;
+                    break;
+                case 4:
+                    p.named("200 %, 20 fps").fps = 20;
+                    break;
+                case 5:
+                    p.named("200 %, 250 ms, 80 ms jitter").pingMs = 250;
+                    p.jitterMs = 80;
+                    break;
+                default:
+                    p.named("200 %, fights of 30-60 s").fightMinMs = 30_000;
+                    p.fightMaxMs = 60_000;
+                    p.durationMs = 300_000;
+                    break;
+            }
             all.add(p);
         }
         StringBuilder out = new StringBuilder(String.format(

@@ -1,4 +1,4 @@
-# AimA-AimM (aim heuristics, AimAssist, GCD fix, one-frame turns and smoothing without momentum)
+# AimA-AimO (aim heuristics, AimAssist, GCD fix, one-frame turns, smoothing without momentum, frozen pitch)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -456,6 +456,68 @@ the hitbox instead of the centre (its error to the centre is not what it correct
 **Known risk:** a player whose hand has no momentum in fights at all and corrects fast (none of 51 traces comes within
 0.35 of the limit); clients under 20 FPS are judged only in stretches with a frame before every tick (the simulated
 hand at 15-18 FPS stays under 0.06).
+
+## AimO: the yaw tracks the target while the pitch stays frozen (2026-12-21, #123)
+
+Code: `FrozenPitchCheck`, run by `KillAuraChecks`; unit tests `FrozenPitchCheckTest`; research tool
+`AimFrozenPitchStatsTest` (`-Daimfrozen=<dirs>`). `AimN` is reserved for #80.
+
+**Idea.** An aim assist that turns only the yaw (a horizontal pull while the hand is off the mouse) can play its turns
+out as whole mouse counts, so KillAuraD, AimK and AimL see a mouse, and with a little noise AimD/AimH/AimI/AimM pass it
+too (red team without AimO: 0.195 of the angle per tick unflagged). What it cannot fake without extra work is the hand's
+vertical axis: a hand that follows a player across the screen moves the mouse along a wobbling, slanted line, and the
+1.8.9 client applies every vertical count to the pitch (`EntityRenderer.updateCameraAndRender`, `Entity.setAngles`).
+So a long run of ticks in which the yaw follows the attacked player while the pitch is the exact same float is the tell.
+
+**Rule.** A run: consecutive ticks in a fight (an attack on the same player within 20 ticks) whose pitch is the exact
+float of the tick before and not clamped at +-90 (a hand pushing past straight up or down leaves the pitch there). A
+tick of the run *tracks* when the player's horizontal bearing from the eye (1-6 blocks away, client view, first branch)
+moved by at least 0.25 degree, the yaw turned the same way, and the yaw now lies inside the player's box seen from the
+eye (`atan(0.4 / distance)` of the bearing). A tick whose yaw turned and ended off the box (or with the target out of
+range) is *off*. Every *limit* tracking ticks of one run with at most half as many off ticks fail. A server rotation,
+riding, spectator, an unknown look, another target, the end of the fight or any pitch change ends the run; ticks
+without a yaw turn neither count nor end it. A run with 3+ tracking ticks that never failed passes. A failure weighs 2,
+threshold 3.5, decay 0.02: a second failure (two failed runs, or 2 x limit tracking ticks in one run) confirms. Alerts
+only, ban-vl 0, no mitigation.
+
+**Limit and the mouse step.** `margin` (12) tracking ticks, or 80 ticks per degree of mouse step when that is more. A
+coarse step (high sensitivity, one count up to 0.61 degrees at 200 %) leaves a hand's small vertical wobble under one
+count for longer: the first version with a flat limit of 12 failed the simulated legit hand at 200 % (3 of 40 sessions,
+longest run 17). The step is KillAuraD's calm step, raised to the run's smallest yaw turn (whole counts, so never below
+the real step) up to twice the calm step and 0.6144: a step learnt as half the real one, or before a sensitivity change,
+cannot lower the limit much. While no calm step is known (a session that starts with a fight), AimO learns one from
+every pitch change of the player, fights included (`MouseStep`, re-fitted every 32nd change once known); while neither
+is known the limit is 97 (`MouseStep.MAX_STEP`). Limits with a one-count turn in the run: 12 at 100 % sensitivity or
+below, 17 at 120 %, 31 at 160 %, 50 at 200 %; up to twice that when the run's smallest turn is 2+ counts.
+
+**Measured (2026-12-21).**
+
+| Traces | Most tracking ticks in one frozen-pitch run | AimO |
+|---|---|---|
+| All 180 corpus and archive traces (legit, pending and every cheat trace: all with a hand on the mouse; 15-340 ms, loss, bad wifi) | 6 (`legit-highping-200ms-25min`, ~200 ms), then 5 (Charli's velocity test) | 0 failures |
+| `legit-highping-200ms-25min`: 140 ticks with a frozen pitch while the yaw swings 2,679 degrees (pure sideways mouse moves while circling a player at 0.2-1.8 blocks) | 6 tracking; the swings are off the box | 0 |
+| Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`, `killaura-aimassist-lag75`): moves the pitch too | 1, 1, 3 | 0 (not this check's) |
+| `KillAuraSimulation` legit hand, every profile of `KillAuraChecksTest`, 8-25 FPS with stutters, sensitivity 0-200 %, 200 % with cinematic camera, OptiFine zoom, a zoom that scales the mouse, 20/400 FPS, 250 ms with 80 ms jitter and 30-60 s fights, 10 seeds each | 12 at 200 % (2-minute sessions), 20 at 200 % in 30-60 s fights; 5-9 at 100 % | 0 failures |
+| `AimSensitivityTest` (legit hand, 10 sensitivities x 7 frame rates/camera modes, 3-minute fights, 3 seeds) | | 0 failures |
+| `KillAuraSimulation` yaw-only assist (`smoothYawOnly`), share 0.2-1.0, noise 0-2 degrees, GCD fix / one frame / spread over the frames, 100 % sensitivity, 5 seeds | 49-84 | confirmed 5/5 every setting, 35-105 s (fights of 2-6 s every 4-10 s) |
+| Same with noise 1 at 120 % / 160 % / 200 % sensitivity (10 seeds, 2 minutes) | 17-73 | confirmed 8-10/10 / 8-9/10 / 3/10 (share 0.2) to 9/10 (share 1.0) |
+
+Red team `aim-assist-yaw-only` (new): 0.195 -> 0.016 of the angle per tick (at 0.031 AimD catches the noiseless
+assist; with noise AimO catches it from there up). The other aim rows are unchanged.
+
+**Cost.** Per fight tick one `atan2`, one `atan`, one square root and three `IEEEremainder`; no allocation after
+construction. Replaying the 121 corpus traces (201,186 ticks, Xeon 2.3 GHz, JDK 21, timer cost subtracted): about 45 ns
+per tick with a known calm step, about 100 ns while it learns its own step from the pitch changes; 0 bytes per tick.
+`PerfGuardTest` `alloc.checks` 240.5 B/tick on this branch against 246.4 on `main` (noise; AimO allocates nothing).
+
+**Not caught.** An assist that also moves the pitch (any vertical count ends the run: that is the other aim checks'
+job, and #80's); an assist that only pulls while the target is under 1 or over 6 blocks away; a yaw that follows the
+target from outside its box; at 120-200 % sensitivity runs shorter than the higher limit.
+
+**Known risk.** A mouse with angle snapping (or a player who moves the mouse purely sideways) who also tracks a
+strafing player for 12+ ticks at 100 % sensitivity or below: the one such player in the corpus (`legit-highping-200ms-
+25min`, 36 % of fight turns with a frozen pitch) never tracked for more than 6. Wanted: the Drip Lite AimAssist trace
+(Cryon-data) and legit traces at 150-200 % sensitivity and with angle snapping.
 
 ## Red team: smoothing shapes and sensitivity (2026-12-20, issue #43)
 

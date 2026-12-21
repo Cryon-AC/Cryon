@@ -468,8 +468,8 @@ public enum CheckType {
      */
     AIM_M("Aim", "M", "aim closed a share of the angle to the target each tick without a hand's momentum (smoothing)"),
     /**
-     * Yaw-only aim assist: in one fight the yaw follows the attacked player on 12 ticks (per failure) while the pitch
-     * stays the exact same float; legit at most 6.
+     * Yaw-only aim assist: in one fight the yaw follows the attacked player on 12 ticks (per failure; more at high
+     * sensitivity) while the pitch stays the exact same float; legit at most 6.
      */
     AIM_O("Aim", "O", "aim followed the target with the yaw only while the pitch stayed frozen (aim assist)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),

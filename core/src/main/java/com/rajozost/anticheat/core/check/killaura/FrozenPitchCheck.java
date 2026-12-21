@@ -21,15 +21,17 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  * from the eye ({@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks away, client view, first branch) moved by at least
  * {@value #MIN_BEARING} degrees since the tick before, the yaw turned the same way, and the yaw now lies inside the
  * player's box seen from the eye ({@code atan(0.4 / distance)} of the bearing). A tick whose yaw turned and ended off
- * the box, or with the target out of range, is <b>off</b> target. Every {@code margin} tracking ticks of one run with at
- * most half as many off-target ticks fail. A server rotation, riding, spectator, an unknown look, another target, the
- * end of the fight or any pitch change ends the run; a run with {@value #JUDGED} or more tracking ticks that never
- * failed passes. No allocation; one {@code atan2}, one {@code atan} and one square root per fight tick.
+ * the box, or with the target out of range, is <b>off</b> target. Every <i>limit</i> tracking ticks of one run with at
+ * most half as many off-target ticks fail; the limit is {@code margin}, or {@value #TICKS_PER_STEP_DEGREE} ticks per
+ * degree of mouse step when that is more (see {@link #limit}). A server rotation, riding, spectator, an unknown look,
+ * another target, the end of the fight or any pitch change ends the run; ticks without a yaw turn neither count nor end
+ * it; a run with {@value #JUDGED} or more tracking ticks that never failed passes. No allocation after construction;
+ * one {@code atan2}, one {@code atan} and one square root per fight tick.
  *
- * <p>Measured 2026-12-21 on the 189 corpus and archive traces (every one of them with a human hand on the mouse): at
+ * <p>Measured 2026-12-21 on the 180 corpus and archive traces (every one of them with a human hand on the mouse): at
  * most 6 tracking ticks in one run. One legit player (~200 ms, 25 min) swings the yaw for 140 ticks with a frozen pitch
- * (pure sideways mouse moves while circling a player at 0.2-1.8 blocks); its yaw is off the box on almost every turn
- * (at most 10 tracking ticks against 95 off within 2 box widths). See {@code docs/checks/aim.md}.
+ * (pure sideways mouse moves while circling a player at 0.2-1.8 blocks); its yaw is off the box on almost every turn.
+ * The simulated hand at 200 % sensitivity reaches 20 (limit 50 there). See {@code docs/checks/aim.md}.
  */
 final class FrozenPitchCheck {
 
@@ -52,8 +54,17 @@ final class FrozenPitchCheck {
     static final double TICKS_PER_STEP_DEGREE = 80.0D;
     /** The mouse step at 200 % sensitivity, the largest the options slider allows ({@code 0.15 * 0.8^3 * 8}). */
     static final double SLIDER_MAX_STEP = 0.6144D;
+    /** Once {@link #anyStep} knows a step it is re-fitted every this many pitch changes, not every eighth. */
+    static final int REFIT = 32;
 
     private final SubCheck check = new SubCheck(CheckType.AIM_O);
+    /**
+     * The step learnt from every pitch change, fights included, while the calm one is unknown (a trace or session that
+     * starts with a fight). A hand's pitch changes are whole counts in a fight too; a camera that is not the mouse alone
+     * (cinematic, zoom, an aimbot's pitch) fits no step and leaves the largest one in place.
+     */
+    private final MouseStep anyStep = new MouseStep();
+    private int anySamples;
 
     private long tick;
     private long lastAttackTick = Long.MIN_VALUE / 2;
@@ -84,6 +95,12 @@ final class FrozenPitchCheck {
     void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, double step,
                 ViolationSink sink) {
         tick++;
+        if (!s.enabled) {
+            endRun(s);
+            havePrev = false;
+            haveBearing = false;
+            return;
+        }
         if (attacked >= 0) {
             if (attacked != target) {
                 endRun(s);
@@ -99,6 +116,16 @@ final class FrozenPitchCheck {
         boolean frozen = usable && havePrev && pitch == prevPitch && pitch > -90.0F && pitch < 90.0F
                 && tick - lastAttackTick <= COMBAT_TICKS;
         double dYaw = Math.IEEEremainder((double) yaw - (double) prevYaw, 360.0D);
+        if (step <= 0.0D && usable && havePrev && Math.abs(pitch) < 90.0D - RotationCheck.CLAMP_GUARD
+                && Math.abs(prevPitch) < 90.0D - RotationCheck.CLAMP_GUARD) {
+            double dPitch = Math.abs((double) pitch - (double) prevPitch);
+            if (dPitch > 2.0D * MouseStep.PITCH_TOLERANCE) {
+                anyStep.add(dPitch);
+                if (!anyStep.known() || ++anySamples % REFIT == 0) {
+                    anyStep.update();
+                }
+            }
+        }
         havePrev = usable;
         prevYaw = yaw;
         prevPitch = pitch;
@@ -149,7 +176,7 @@ final class FrozenPitchCheck {
             longestRunYaw = yawPath;
         }
         int limit = limit(s, step);
-        if (s.enabled && tracked >= (failedInRun + 1) * limit && 2 * off <= tracked) {
+        if (tracked >= (failedInRun + 1) * limit && 2 * off <= tracked) {
             failedInRun++;
             check.failWeighted(player, s, sink, WEIGHT, tracked, String.format(
                     "yaw followed the target for %d ticks (%.0f degrees of its motion) with the pitch frozen at %.4f"
@@ -161,9 +188,11 @@ final class FrozenPitchCheck {
      * Tracking ticks per failure: {@code margin}, or {@value #TICKS_PER_STEP_DEGREE} per degree of the step when more.
      * The step is the learnt one, raised to the run's smallest turn (whole counts, so never below the real step) up to
      * twice the learnt step and {@link #SLIDER_MAX_STEP}: a learnt step that is half the real one, or one learnt before
-     * a sensitivity change, cannot lower the limit much. While no step is learnt: the largest {@link MouseStep} knows.
+     * a sensitivity change, cannot lower the limit much. While no calm step is learnt, the one from every pitch change;
+     * while neither is: the largest {@link MouseStep} knows.
      */
-    private int limit(CheckSettings s, double learnt) {
+    private int limit(CheckSettings s, double calm) {
+        double learnt = calm > 0.0D ? calm : anyStep.step();
         double step = learnt > 0.0D
                 ? Math.max(learnt, Math.min(minTurn, Math.min(2.0D * learnt, SLIDER_MAX_STEP)))
                 : MouseStep.MAX_STEP;
@@ -197,6 +226,11 @@ final class FrozenPitchCheck {
     /** The yaw turned on the tracking ticks of the longest run, in degrees (research). */
     double longestRunYaw() {
         return longestRunYaw;
+    }
+
+    /** The step learnt from every pitch change while the calm one was unknown, or 0 (research). */
+    double fallbackStep() {
+        return anyStep.step();
     }
 
     /** The most tracking ticks seen in one run (research). */
