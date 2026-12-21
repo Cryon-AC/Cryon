@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.history.HistoryStore;
 import com.rajozost.anticheat.core.history.PlayerHistory;
+import com.rajozost.anticheat.spigot.ChatTheme;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.HistoryText;
 import com.rajozost.anticheat.spigot.Punishments;
@@ -47,15 +48,15 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J). Every page has a red top row with a book (or
- * the family icon) explaining the page and a grey bottom row with the back arrow. Main page: detections, info,
- * settings, players (stored history, also offline; loaded off the main thread by {@code HistoryService}).
- * Detections: one icon per category (Combat, Movement, Lag, Spiller) plus bulk actions for all checks; a category
- * page has one icon per family (planned families greyed out). A family
- * page has a column per sub-check (info with sensitivity and ban-VL, enabled, alerts, mitigation). Settings hold hit
- * cancelling, setbacks, auto-ban, the ban command and the alert cooldown; Anti-ESP has one toggle per shield option. Runs
- * on the main thread only and never touches check state: every change goes through {@link CheckService}, which saves
- * {@code config.yml} and swaps the config.
+ * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J), in Cryon's blue theme: light-blue glass top
+ * row, white glass bottom row with the back button (cyan glass) first, page turning (blue glass) and the page's help
+ * last; icons spaced out between them, names in Cryon blue. Main page: detections, players (stored history, also
+ * offline; loaded off the main thread by {@code HistoryService}), settings, info. Detections: one icon per category
+ * (Combat, Movement, Lag, Player); a category page has one icon per family. A family page has a column per sub-check:
+ * the check itself (green/red, click on/off, strictness and ban VL), alerts and mitigation. Settings: one icon per
+ * group (Combat, Setbacks, Alerts, Punishment) and Strictness for all checks at once; Anti-ESP has one toggle per
+ * shield option. Runs on the main thread only and never touches check state: every change goes through
+ * {@link CheckService}, which saves {@code config.yml} and swaps the config.
  */
 public final class CheckMenu implements Listener {
 
@@ -126,13 +127,15 @@ public final class CheckMenu implements Listener {
 
     // ---- pages ----------------------------------------------------------------------------------------------------
 
-    private enum Kind { MAIN, DETECTIONS, CATEGORY, BULK, FAMILY, SETTINGS, SHIELD, PLAYERS, PLAYER }
+    private enum Kind { MAIN, DETECTIONS, CATEGORY, BULK, FAMILY, SETTINGS, SECTION, SHIELD, PLAYERS, PLAYER }
 
     private static final class Page implements InventoryHolder {
         final Kind kind;
         final String family;
         /** CATEGORY: the category shown. */
         final Category category;
+        /** SECTION: the settings group shown. */
+        Section section;
         Inventory inventory;
         /** PLAYERS: most recently flagged players, null while loading. */
         List<HistoryStore.Summary> players;
@@ -274,13 +277,14 @@ public final class CheckMenu implements Listener {
         return result;
     }
 
-    // Shared frame: red top row with the page's book at 4, grey bottom row with the back arrow in the last slot.
-    private static final int BOOK = 4;
+    // Shared frame: light-blue glass top row, white glass bottom row with the back button (cyan glass) in its first
+    // slot, page turning (blue glass) beside the middle and the page's help in its last slot. Icons sit spaced out
+    // between them.
 
     private static final int MAIN_DETECTIONS = 19;
-    private static final int MAIN_INFO = 22;
-    private static final int MAIN_SETTINGS = 25;
-    private static final int DETECTIONS_BULK = 31;
+    private static final int MAIN_PLAYERS = 21;
+    private static final int MAIN_SETTINGS = 23;
+    private static final int MAIN_INFO = 25;
 
     private static final int BULK_STRICT = 10;
     private static final int BULK_NORMAL = 12;
@@ -316,7 +320,6 @@ public final class CheckMenu implements Listener {
 
     private static final int SHIELD_FIRST = 19;
 
-    private static final int MAIN_PLAYERS = 31;
     private static final int PLAYERS_FIRST = 9;
     private static final int PLAYERS_COUNT = 36;
     private static final int PLAYERS_SEARCH = 49;
@@ -325,36 +328,38 @@ public final class CheckMenu implements Listener {
     private static final int PLAYER_SLOTS = 18;
 
     private void show(Player player, Page page) {
-        int size = page.kind == Kind.FAMILY || page.kind == Kind.PLAYERS
-                || page.kind == Kind.PLAYER ? 54 : 45;
+        int size = page.kind == Kind.PLAYERS || page.kind == Kind.PLAYER ? 54 : 45;
         String title;
         switch (page.kind) {
             case MAIN:
-                title = "AntiCheat";
+                title = title(null);
                 break;
             case DETECTIONS:
-                title = "AntiCheat: Detections";
+                title = title("Detections");
                 break;
             case CATEGORY:
-                title = "AntiCheat: " + page.category.name;
+                title = title(page.category.name);
                 break;
             case BULK:
-                title = "AntiCheat: All detections";
+                title = title("All detections");
                 break;
             case SETTINGS:
-                title = "AntiCheat: Settings";
+                title = title("Settings");
+                break;
+            case SECTION:
+                title = title(page.section.name);
                 break;
             case SHIELD:
-                title = "AntiCheat: Anti-ESP";
+                title = title("Anti-ESP");
                 break;
             case PLAYERS:
-                title = "AntiCheat: Players";
+                title = title("Players");
                 break;
             case PLAYER:
-                title = "AntiCheat: " + page.history.name();
+                title = title(page.history.name());
                 break;
             default:
-                title = "AntiCheat: " + page.family;
+                title = title(page.family);
                 break;
         }
         page.inventory = Bukkit.createInventory(page, size, title);
@@ -367,11 +372,11 @@ public final class CheckMenu implements Listener {
         inv.clear();
         int size = inv.getSize();
         for (int i = 0; i < 9; i++) {
-            inv.setItem(i, pane(14));
-            inv.setItem(size - 9 + i, pane(8));
+            inv.setItem(i, pane(3));
+            inv.setItem(size - 9 + i, pane(0));
         }
         if (page.kind != Kind.MAIN) {
-            inv.setItem(size - 1, button(Material.ARROW, 0, "Back", null, "Click to go back"));
+            inv.setItem(size - 9, nav(9, "Back", "Click to go back"));
         }
         switch (page.kind) {
             case MAIN:
@@ -398,15 +403,16 @@ public final class CheckMenu implements Listener {
             case PLAYER:
                 renderPlayer(inv, page.history);
                 break;
+            case SECTION:
+                renderSection(inv, page.section);
+                break;
             default:
-                renderSettings(inv);
+                renderSettingsHub(inv);
                 break;
         }
     }
 
     private void renderMain(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "AntiCheat", "Server-side anticheat for 1.8.9. Pick a category"
-                + " below. All changes are saved to config.yml at once.", null));
         int on = 0;
         long failed = 0;
         long confirmed = 0;
@@ -416,7 +422,7 @@ public final class CheckMenu implements Listener {
             confirmed += checks.confirmedCount(type);
         }
         inv.setItem(MAIN_DETECTIONS, button(Material.FEATHER, 0, "Detections", "List of all detections with"
-                + " on/off, alerts and sensitivity.", "Click to open",
+                + " on/off, alerts and strictness.", "Click to open",
                 stat("Active checks", on + "/" + CheckType.values().length)));
         long minutes = (System.currentTimeMillis() - startedAt) / 60000L;
         inv.setItem(MAIN_INFO, button(Material.BOOKSHELF, 0, "Information", "About this server and anticheat.", null,
@@ -428,16 +434,16 @@ public final class CheckMenu implements Listener {
                 stat("Active checks", on + "/" + CheckType.values().length),
                 stat("Failed", String.valueOf(failed)),
                 stat("Confirmed", String.valueOf(confirmed))));
-        inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Settings", "Auto-ban,"
-                + " ban command, alert cooldown and cancelling impossible hits.", "Click to open",
-                stat("Auto-ban", onOff(checks.autoBan()))));
+        inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Settings", "Combat, setbacks, alerts,"
+                + " punishment and strictness for all checks. Changes are saved to config.yml at once.",
+                "Click to open", stat("Auto-ban", onOff(checks.autoBan()))));
         inv.setItem(MAIN_PLAYERS, button(Material.SKULL_ITEM, 3, "Players", "What players have been flagged for,"
                 + " also while offline. Kept for " + checks.history().retentionDays() + " days.",
                 "Click to open"));
     }
 
     private void renderPlayers(Inventory inv, Page page) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Players", "The most recently flagged players, newest first. Click"
+        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "Players", "The most recently flagged players, newest first. Click"
                 + " a player for checks and latest flags. Same as /ac lookup <player>.", null));
         inv.setItem(PLAYERS_SEARCH, button(Material.COMPASS, 0, "Search", "Look up a player by name.",
                 "Click: type the name in chat"));
@@ -465,10 +471,10 @@ public final class CheckMenu implements Listener {
 
     private void renderPlayer(Inventory inv, PlayerHistory h) {
         boolean online = Bukkit.getPlayer(h.player) != null;
-        inv.setItem(BOOK, item(Material.SKULL_ITEM, 3, ChatColor.RED.toString() + ChatColor.BOLD + h.name(), lore(
+        inv.setItem(inv.getSize() - 1, item(Material.SKULL_ITEM, 3, ChatColor.RED.toString() + ChatColor.BOLD + h.name(), lore(
                 null, null,
                 stat("Status", online ? ChatColor.GREEN + "online" : ChatColor.GRAY + "offline"),
-                ChatColor.DARK_GRAY + h.player.toString(),
+                ChatColor.GRAY + h.player.toString(),
                 stat("First flag", HistoryText.date(h.firstMillis())),
                 stat("Latest flag", HistoryText.date(h.lastMillis())),
                 stat("Failed", String.valueOf(h.failed())),
@@ -509,7 +515,7 @@ public final class CheckMenu implements Listener {
     }
 
     private void renderDetections(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Detections", "All detections split into categories. Green status"
+        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "Detections", "All detections split into categories. Green status"
                 + " is fully on, yellow partly, red off.", null));
         CheckConfig cfg = checks.config();
         for (Category category : CATEGORIES) {
@@ -519,7 +525,7 @@ public final class CheckMenu implements Listener {
             for (Tile tile : category.tiles.values()) {
                 List<CheckType> types = families.get(tile.family);
                 if (tile.planned != null || types == null) {
-                    extra.add(ChatColor.DARK_GRAY + tile.family);
+                    extra.add(ChatColor.GRAY + tile.family);
                     continue;
                 }
                 int familyOn = 0;
@@ -540,17 +546,15 @@ public final class CheckMenu implements Listener {
             inv.setItem(category.slot, glow(button(category.icon, category.data, category.name, category.text, null,
                     extra.toArray(new String[0])), on > 0));
         }
-        inv.setItem(DETECTIONS_BULK, button(Material.REDSTONE_COMPARATOR, 0, "All detections", "Change sensitivity"
-                + " for all checks at once, turn all on/off or reset to default.", "Click to open"));
     }
 
     private void renderCategory(Inventory inv, Category category) {
-        inv.setItem(BOOK, button(category.icon, category.data, category.name, category.text, null));
+        inv.setItem(inv.getSize() - 1, button(category.icon, category.data, category.name, category.text, null));
         CheckConfig cfg = checks.config();
         for (Map.Entry<Integer, Tile> e : category.tiles.entrySet()) {
             Tile tile = e.getValue();
             if (tile.planned != null) {
-                inv.setItem(e.getKey(), item(tile.icon, tile.data, ChatColor.DARK_GRAY.toString() + ChatColor.BOLD
+                inv.setItem(e.getKey(), item(tile.icon, tile.data, ChatColor.GRAY.toString() + ChatColor.BOLD
                         + tile.family.toUpperCase(), lore(tile.planned, null, ChatColor.GRAY + "Not made yet")));
                 continue;
             }
@@ -587,8 +591,8 @@ public final class CheckMenu implements Listener {
     }
 
     private void renderBulk(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "All detections", "Actions here affect all "
-                + CheckType.values().length + " checks. Sensitivity changes threshold and decay, not margin."
+        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "All detections", "Actions here affect all "
+                + CheckType.values().length + " checks. Strictness changes threshold and decay, not margin."
                 + " Default is the strict value from the release.", null));
         inv.setItem(BULK_STRICT, presetButton(Preset.STRICT, 14));
         inv.setItem(BULK_NORMAL, presetButton(Preset.DEFAULT, 4));
@@ -624,8 +628,8 @@ public final class CheckMenu implements Listener {
 
     /** Sub-checks per family page and the bottom-row slots that turn its pages. */
     private static final int FAMILY_PER_PAGE = 9;
-    private static final int FAMILY_PREVIOUS = 45;
-    private static final int FAMILY_NEXT = 52;
+    private static final int FAMILY_PREVIOUS = 39;
+    private static final int FAMILY_NEXT = 41;
 
     /** The sub-checks on this family page. */
     private List<CheckType> familyPage(Page page) {
@@ -639,17 +643,16 @@ public final class CheckMenu implements Listener {
         List<CheckType> all = families.get(family);
         List<CheckType> types = familyPage(page);
         CheckConfig cfg = checks.config();
-        inv.setItem(BOOK, button(familyIcon(family), 0, family, familyText(family), null));
+        inv.setItem(inv.getSize() - 1, button(familyIcon(family), 0, family, familyText(family), null));
         int pages = (all.size() + FAMILY_PER_PAGE - 1) / FAMILY_PER_PAGE;
         int current = page.offset / FAMILY_PER_PAGE + 1;
         if (current > 1) {
-            inv.setItem(FAMILY_PREVIOUS, button(Material.ARROW, 0, "Previous page", "Page " + (current - 1) + " of "
-                    + pages + ": " + all.get(page.offset - FAMILY_PER_PAGE).id() + " ...", "Click to turn the page"));
+            inv.setItem(FAMILY_PREVIOUS, nav(11, "Previous page", "Page " + (current - 1) + " of " + pages + ": "
+                    + all.get(page.offset - FAMILY_PER_PAGE).id() + " ..."));
         }
         if (current < pages) {
-            inv.setItem(FAMILY_NEXT, glow(button(Material.ARROW, 0, "Next page", "Page " + (current + 1) + " of "
-                    + pages + ": " + all.get(page.offset + FAMILY_PER_PAGE).id() + " ...", "Click to turn the page"),
-                    true));
+            inv.setItem(FAMILY_NEXT, nav(11, "Next page", "Page " + (current + 1) + " of " + pages + ": "
+                    + all.get(page.offset + FAMILY_PER_PAGE).id() + " ..."));
         }
         int[] columns = columns(types.size());
         for (int i = 0; i < columns.length; i++) {
@@ -657,9 +660,11 @@ public final class CheckMenu implements Listener {
             CheckSettings s = cfg.get(type);
             Preset preset = Preset.of(type, s);
             Preset next = Preset.next(type, s);
-            inv.setItem(9 + columns[i], glow(button(Material.PAPER, 0, type.id(), description(type), null,
-                    stat("Sensitivity", preset != null ? preset.label
-                            : sameSettings(s, ClaudeConfig.settings(type)) ? ClaudeConfig.NAME : "Custom"),
+            inv.setItem(9 + columns[i], glow(button(Material.STAINED_CLAY, s.enabled ? 5 : 14, type.id(),
+                    description(type), null,
+                    stat("Status", onOff(s.enabled)),
+                    stat("Strictness", strictness(preset) + ChatColor.WHITE + " " + (preset != null ? preset.label
+                            : sameSettings(s, ClaudeConfig.settings(type)) ? ClaudeConfig.NAME : "Custom")),
                     stat("Threshold", num(s.threshold)),
                     stat("Decay", num(s.decay)),
                     stat("Margin", num(s.margin)),
@@ -667,17 +672,17 @@ public final class CheckMenu implements Listener {
                     stat("Ban-point", num(checks.banRules().weight(type))),
                     ChatColor.GRAY + "Since start: " + counts(type),
                     "",
-                    bullet("Shift-click: sensitivity " + next.label),
+                    bullet("Click: turn " + (s.enabled ? "off" : "on")),
+                    bullet("Shift-click: strictness " + next.label),
                     bullet("Right-click: ban VL " + banVl(nextBanVl(checks.banRules().banVl(type))))), s.enabled));
-            inv.setItem(18 + columns[i], toggle("Active", s.enabled, type.id()));
-            inv.setItem(27 + columns[i], toggle("Alerts", s.alerts, type.id()));
+            inv.setItem(18 + columns[i], toggle("Alerts", s.alerts, type.id()));
             Punishments.Kind kind = Punishments.kind(type);
             if (kind == Punishments.Kind.NONE) {
-                inv.setItem(36 + columns[i], button(Material.INK_SACK, 8, "Mitigation", "Nothing to cancel for"
-                        + " this check; only alerts and auto-ban.", null, ChatColor.DARK_GRAY + type.id()));
+                inv.setItem(27 + columns[i], button(Material.INK_SACK, 8, "Mitigation", "Nothing to cancel for"
+                        + " this check; only alerts and auto-ban.", null, ChatColor.GRAY + type.id()));
             } else {
                 boolean on = checks.punishments().mitigate(type);
-                inv.setItem(36 + columns[i], glow(button(Material.INK_SACK, on ? 10 : 8,
+                inv.setItem(27 + columns[i], glow(button(Material.INK_SACK, on ? 10 : 1,
                         kind == Punishments.Kind.HITS ? "Cancel hits"
                                 : kind == Punishments.Kind.FALL_DAMAGE ? "Give fall damage" : "Setback",
                         kind == Punishments.Kind.HITS ? "On confirmed cheating, the player's hits are dropped for "
@@ -686,73 +691,70 @@ public final class CheckMenu implements Listener {
                                 + " 1.8.9 would deal for the real fall, once the physics engine sees the landing."
                                 : "On confirmed cheating, the player is set back to the last safe position.",
                         "Click to turn " + (on ? "off" : "on"), stat("Status", onOff(on)),
-                        ChatColor.DARK_GRAY + type.id()), on));
+                        ChatColor.GRAY + type.id()), on));
             }
         }
     }
 
-    private void renderSettings(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Settings", "With auto-ban on, a player is banned when a"
-                + " check reaches its ban VL (simple) or the point score reaches the limit (advanced). The counters are kept across"
-                + " rejoins until the player has gone without flags for " + checks.banRules().memoryMinutes + " min."
-                + " Mitigation only acts on confirmed cheating.", null));
+    /** Every setting's item by its SETTINGS_* id; a section page places its own. */
+    private void renderSettings(Map<Integer, ItemStack> out) {
         boolean mitigateHits = checks.cancelHits();
-        inv.setItem(SETTINGS_MITIGATE_HITS, glow(button(Material.INK_SACK, mitigateHits ? 10 : 8,
+        out.put(SETTINGS_MITIGATE_HITS, glow(button(Material.INK_SACK, mitigateHits ? 10 : 1,
                 "Cancel hits on cheating", "When a combat check (Reach, KillAura, Velocity ...) confirms cheating, the"
                         + " player's hits are dropped for " + checks.cancelHitsMillis() + " ms. Can be turned off per check.",
                 "Click to turn " + (mitigateHits ? "off" : "on"), stat("Status", onOff(mitigateHits))),
                 mitigateHits));
         boolean setback = checks.setback();
-        inv.setItem(SETTINGS_SETBACK, glow(button(Material.INK_SACK, setback ? 10 : 8, "Setback on cheating",
+        out.put(SETTINGS_SETBACK, glow(button(Material.INK_SACK, setback ? 10 : 1, "Setback on cheating",
                 "When PredictionA, Speed, Fly, NoSlow, TimerA, InventoryWalk or Blink confirms cheating, the"
                         + " player is set back (PredictionA: where 1.8.9 would have moved them; otherwise the last"
                         + " position on the ground without failures). Can be turned off per check.",
                 "Click to turn " + (setback ? "off" : "on"), stat("Status", onOff(setback))), setback));
         boolean first = checks.setbackFirstFail();
-        inv.setItem(SETTINGS_SETBACK_FIRST, glow(button(Material.FEATHER, 0, "Setback on first failure",
+        out.put(SETTINGS_SETBACK_FIRST, glow(button(Material.FEATHER, 0, "Setback on first failure",
                 "PredictionA sets back on every failure, not only once confirmed: the player ends up where"
                         + " 1.8.9 would have moved them and keeps their velocity (fall, knockback). Requires"
                         + " Setback on cheating and PredictionA's setback.",
                 "Click to turn " + (first ? "off" : "on"), stat("Status", onOff(first))), first));
         boolean blinkBack = checks.blinkSetback();
-        inv.setItem(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport back on Blink",
+        out.put(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport back on Blink",
                 "Every time BlinkB-F flags, the player is set back to where the blink started,"
                         + " so the blink does not move them. Frozen and lagging clients are not flagged.",
                 "Click to turn " + (blinkBack ? "off" : "on"), stat("Status", onOff(blinkBack))), blinkBack));
         long hitsMs = checks.cancelHitsMillis();
-        inv.setItem(SETTINGS_CANCEL_HITS_MS, button(Material.WATCH, 0, "Hit cancelling", "How long hits"
+        out.put(SETTINGS_CANCEL_HITS_MS, button(Material.WATCH, 0, "Hit cancelling", "How long hits"
                         + " are dropped after a confirmed combat check.",
                 "Click: " + nextCancelHits(hitsMs) + " ms", stat("Now", hitsMs + " ms")));
         boolean cancelHits = checks.cancelImpossibleHits();
-        inv.setItem(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 8, "Cancel impossible hits",
+        out.put(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 1, "Cancel impossible hits",
                 "Drops a hit when even the closest point on the target was out of reach (requires ReachB), or when"
                         + " the client held it back during a blink (requires BlinkB).",
                 "Click to turn " + (cancelHits ? "off" : "on"), stat("Status", onOff(cancelHits))), cancelHits));
         boolean validate = checks.validateHits();
-        inv.setItem(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Server decides hits",
+        out.put(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Server decides hits",
                 "Every hit is held until the client's tick ends and recomputed on the server: only hits where the aim"
                         + " hits the hitbox within 3.0 blocks get through. Reach and Hitboxes deal no damage, and hits"
                         + " through full blocks (WallA/WallC) are cancelled.",
                 "Click to turn " + (validate ? "off" : "on"), stat("Status", onOff(validate))), validate));
         boolean laggedHits = checks.cancelLaggedHits();
-        inv.setItem(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 8,
+        out.put(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 1,
                 "Cancel lag hits", "Drops a hit from a player with confirmed Backtrack or FakeLag while"
                         + " the client is holding packets back right now. Never hits a legit player with a lag spike.",
                 "Click to turn " + (laggedHits ? "off" : "on"), stat("Status", onOff(laggedHits))), laggedHits));
         boolean timerDrop = checks.timerDrop();
-        inv.setItem(SETTINGS_TIMER_DROP, glow(button(Material.WATCH, 0, "Timer: drop extra packets",
+        out.put(SETTINGS_TIMER_DROP, glow(button(Material.WATCH, 0, "Timer: drop extra packets",
                 "Movement packets beyond 20 per second (TimerA) are thrown away before the server sees them, so timer gives"
                         + " no extra speed, faster eating or bow. Lag spikes are never hit.",
                 "Click to turn " + (timerDrop ? "off" : "on"), stat("Status", onOff(timerDrop))), timerDrop));
         boolean probe = checks.velocityProbe();
-        inv.setItem(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity probe",
+        out.put(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity probe",
                 "Every ~" + checks.velocityProbeIntervalSeconds() + " seconds a player out of combat gets a small"
                         + " push upwards (about 0.2 block). VelocityA judges it as knockback, so AntiKB is caught without combat."
                         + " Players may feel a small hop.",
                 "Click to turn " + (probe ? "off" : "on"), stat("Status", onOff(probe))), probe));
         boolean replay = checks.replayEnabled();
         boolean testMode = checks.testMode();
-        inv.setItem(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay on flag",
+        out.put(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay on flag",
                 "When someone flags confirmed, the time before and after is saved as a trace in replays/. See them with"
                         + " /ac replays. Test mode: every flag from every player (also unconfirmed) is saved in"
                         + " replays/test/ (/ac test).",
@@ -761,7 +763,7 @@ public final class CheckMenu implements Listener {
                 bullet("Right-click: test mode " + (testMode ? "off" : "on"))), replay || testMode));
         boolean cpsCap = checks.cpsCap();
         int cps = checks.cpsCapLimit();
-        inv.setItem(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS limit", "Hits above " + cps
+        out.put(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS limit", "Hits above " + cps
                         + " clicks per second do not count, and the player is told in chat. 1.8 clients only.",
                 null, stat("Status", onOff(cpsCap)), stat("Limit", cps + " CPS"), "",
                 bullet("Click: turn " + (cpsCap ? "off" : "on")),
@@ -770,7 +772,7 @@ public final class CheckMenu implements Listener {
         boolean autoBan = checks.autoBan();
         BanRules rules = checks.banRules();
         boolean advanced = rules.mode == BanRules.Mode.ADVANCED;
-        inv.setItem(SETTINGS_BAN_MODE, glow(button(advanced ? Material.DIAMOND : Material.IRON_INGOT, 0,
+        out.put(SETTINGS_BAN_MODE, glow(button(advanced ? Material.DIAMOND : Material.IRON_INGOT, 0,
                 "Auto-ban: " + (advanced ? "Advanced" : "Simple"), advanced
                         ? "Every confirmed check gives points (ban points per check), points halve every "
                         + num(rules.halfLifeMinutes) + " min, several different checks give a bonus. Ban at "
@@ -779,15 +781,15 @@ public final class CheckMenu implements Listener {
                 "Click: " + (advanced ? "Simple" : "Advanced"), stat("Now", advanced ? "Advanced" : "Simple")),
                 advanced));
         boolean flags = rules.countFlags;
-        inv.setItem(SETTINGS_COUNT_FLAGS, glow(button(Material.INK_SACK, flags ? 10 : 8, "Simple: count all flags",
+        out.put(SETTINGS_COUNT_FLAGS, glow(button(Material.INK_SACK, flags ? 10 : 1, "Simple: count all flags",
                 "On: ban VL counts every flag (every alert). Off: only confirmed (red !). Simple mode only.",
                 "Click to turn " + (flags ? "off" : "on"), stat("Status", onOff(flags))), flags));
-        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Ban automatically"
+        out.put(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 1, "Auto-ban", "Ban automatically"
                         + " (simple: ban VL per check; advanced: points). Players with anticheat.bypass are never banned.",
                 "Click to turn " + (autoBan ? "off" : "on"), stat("Status", onOff(autoBan))), autoBan));
         long banMinutes = checks.banMinutes();
         long[] steps = checks.escalation();
-        inv.setItem(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban length", steps.length > 0
+        out.put(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban length", steps.length > 0
                         ? "Escalation is set in config.yml (punishment.escalation): " + escalationText(steps)
                         + ". This length is only used without escalation."
                         : "How long an auto-ban lasts. Afterwards the player can join again. Permanent uses"
@@ -798,16 +800,16 @@ public final class CheckMenu implements Listener {
         for (String line : wrap(checks.banCommand(), WIDTH)) {
             command.add(ChatColor.WHITE + line);
         }
-        command.add(ChatColor.DARK_GRAY + "{player} = name, {check} = check ID,");
-        command.add(ChatColor.DARK_GRAY + "{vl} = VL, {detail} = evidence (e.g. reach)");
+        command.add(ChatColor.GRAY + "{player} = name, {check} = check ID,");
+        command.add(ChatColor.GRAY + "{vl} = VL, {detail} = evidence (e.g. reach)");
         command.add("");
         command.add(bullet("Click: type a new command in chat"));
         command.add(bullet("Right-click: reset to default"));
-        inv.setItem(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban command", "Run from the console"
+        out.put(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban command", "Run from the console"
                 + " on a permanent auto-ban (ban length permanent).", null, command.toArray(new String[0])));
         boolean wave = checks.banWaveEnabled();
         int queued = checks.banWave().size();
-        inv.setItem(SETTINGS_BAN_WAVE, glow(button(Material.TNT, 0, "Ban waves", "Auto-bans are queued and"
+        out.put(SETTINGS_BAN_WAVE, glow(button(Material.TNT, 0, "Ban waves", "Auto-bans are queued and"
                         + " run together at the next wave (fixed interval + random delay), so the cheater cannot"
                         + " see which check caught them. The queue is kept across restarts. See /ac banwave.", null,
                 stat("Status", onOff(wave)), stat("Queued", String.valueOf(queued)),
@@ -817,19 +819,152 @@ public final class CheckMenu implements Listener {
                 bullet("Shift-click: run wave now (" + queued + ")")), wave));
         boolean discordOn = checks.discordEnabled();
         boolean discordOk = checks.discordActive();
-        inv.setItem(SETTINGS_DISCORD, glow(button(Material.SIGN, 0, "Discord webhook", "Alerts (batched into one"
+        out.put(SETTINGS_DISCORD, glow(button(Material.SIGN, 0, "Discord webhook", "Alerts (batched into one"
                         + " message at a time) and bans are sent to a Discord channel. The URL is set in config.yml"
                         + " (discord.webhook-url). Test with /ac discord test.",
                 "Click to turn " + (discordOn ? "off" : "on"), stat("Status", onOff(discordOn)),
                 stat("Webhook", discordOk ? "ok" : checks.discordHasUrl() ? "error" : "missing")), discordOn));
         long cooldown = checks.alertCooldownMillis();
-        inv.setItem(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert cooldown", "Shortest time between two"
+        out.put(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert cooldown", "Shortest time between two"
                         + " chat alerts for the same player and check. Everything is still logged.",
                 "Click: " + nextCooldown(cooldown) + " ms", stat("Now", cooldown + " ms")));
     }
 
+    /** Settings hub: one icon per section and the strictness page for all checks, spaced over the middle row. */
+    private static final int HUB_STRICTNESS = 26;
+
+    /** A group on the settings page, with its settings (SETTINGS_* ids) in the order they are shown. */
+    private enum Section {
+        COMBAT("Combat", Material.IRON_SWORD, 18, "What happens to hits: the server's own hit check, cancelling"
+                + " hits from cheaters, the CPS limit and the knockback probe.", SETTINGS_VALIDATE_HITS,
+                SETTINGS_CANCEL_HITS, SETTINGS_CANCEL_LAGGED_HITS, SETTINGS_MITIGATE_HITS, SETTINGS_CANCEL_HITS_MS,
+                SETTINGS_CPS_CAP, SETTINGS_VELOCITY_PROBE),
+        SETBACKS("Setbacks", Material.FEATHER, 20, "Pulling cheaters back: setbacks for movement cheats, Blink and"
+                + " Timer.", SETTINGS_SETBACK, SETTINGS_SETBACK_FIRST, SETTINGS_BLINK_SETBACK, SETTINGS_TIMER_DROP),
+        ALERTS("Alerts", Material.PAPER, 22, "Who hears about a flag and when: chat cooldown, Discord and"
+                + " replays. Every flag is always written to violations.log.", SETTINGS_COOLDOWN, SETTINGS_DISCORD,
+                SETTINGS_REPLAY),
+        PUNISHMENT("Punishment", Material.IRON_AXE, 24, "Auto-ban, ban length, ban command and ban waves. With"
+                + " auto-ban on, a player is banned when a check reaches its ban VL (simple) or the points reach the"
+                + " limit (advanced).", SETTINGS_AUTOBAN, SETTINGS_BAN_MODE, SETTINGS_COUNT_FLAGS,
+                SETTINGS_BAN_MINUTES, SETTINGS_BAN_COMMAND, SETTINGS_BAN_WAVE);
+
+        final String name;
+        final Material icon;
+        final int hubSlot;
+        final String text;
+        final int[] settings;
+        /** Slot of each setting: up to four spaced in the middle row, more split over rows 1 and 3. */
+        final int[] slots;
+
+        Section(String name, Material icon, int hubSlot, String text, int... settings) {
+            this.name = name;
+            this.icon = icon;
+            this.hubSlot = hubSlot;
+            this.text = text;
+            this.settings = settings;
+            this.slots = new int[settings.length];
+            int n = settings.length;
+            if (n <= 4) {
+                int[] cols = columns(n);
+                for (int i = 0; i < n; i++) {
+                    slots[i] = 18 + cols[i];
+                }
+            } else {
+                int top = (n + 1) / 2;
+                int[] first = columns(top);
+                int[] second = columns(n - top);
+                for (int i = 0; i < top; i++) {
+                    slots[i] = 9 + first[i];
+                }
+                for (int i = 0; i < n - top; i++) {
+                    slots[top + i] = 27 + second[i];
+                }
+            }
+        }
+
+        /** The SETTINGS_* id at this slot, or -1. */
+        int settingAt(int slot) {
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == slot) {
+                    return settings[i];
+                }
+            }
+            return -1;
+        }
+    }
+
+    private void renderSettingsHub(Inventory inv) {
+        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, "Settings", "Pick a group. Changes are saved to"
+                + " config.yml at once.", null));
+        Map<Integer, ItemStack> all = new HashMap<>();
+        renderSettings(all);
+        for (Section section : Section.values()) {
+            List<String> extra = new ArrayList<>();
+            int on = 0;
+            int toggles = 0;
+            for (int id : section.settings) {
+                ItemMeta meta = all.get(id).getItemMeta();
+                String name = ChatColor.stripColor(meta.getDisplayName());
+                String status = null;
+                String now = null;
+                for (String line : meta.getLore()) {
+                    String plain = ChatColor.stripColor(line);
+                    if (status == null && plain.startsWith("Status: ")) {
+                        status = plain.substring(8);
+                    } else if (now == null && plain.startsWith("Now: ")) {
+                        now = plain.substring(5);
+                    }
+                }
+                if (status != null) {
+                    toggles++;
+                    boolean active = status.startsWith("ON");
+                    on += active ? 1 : 0;
+                    extra.add((active ? ChatColor.GREEN : ChatColor.RED) + "\u25cf " + ChatColor.WHITE + name);
+                } else {
+                    extra.add(ChatColor.AQUA + "\u25cf " + ChatColor.WHITE + name + (now == null ? ""
+                            : ChatColor.GRAY + ": " + ChatColor.WHITE + now));
+                }
+            }
+            inv.setItem(section.hubSlot, glow(button(section.icon, 0, section.name, section.text, "Click to open",
+                    extra.toArray(new String[0])), on > 0 && toggles > 0));
+        }
+        int strict = 0;
+        for (CheckType type : CheckType.values()) {
+            strict += Preset.of(type, checks.config().get(type)) == Preset.STRICT ? 1 : 0;
+        }
+        inv.setItem(HUB_STRICTNESS, button(Material.DIAMOND, 0, "Strictness", "Strictness for all checks at once,"
+                + " all checks or alerts on/off, " + ClaudeConfig.NAME + " and reset to default. Single checks are"
+                + " set under Detections.", "Click to open",
+                stat("Strict", strict + "/" + CheckType.values().length + " checks")));
+    }
+
+    private void renderSection(Inventory inv, Section section) {
+        inv.setItem(inv.getSize() - 1, button(section.icon, 0, section.name, section.text, null));
+        Map<Integer, ItemStack> all = new HashMap<>();
+        renderSettings(all);
+        for (int i = 0; i < section.settings.length; i++) {
+            inv.setItem(section.slots[i], all.get(section.settings[i]));
+        }
+    }
+
+    private void clickSettingsHub(Player player, int slot) {
+        if (slot == HUB_STRICTNESS) {
+            later(() -> show(player, new Page(Kind.BULK, null)));
+            return;
+        }
+        for (Section section : Section.values()) {
+            if (section.hubSlot == slot) {
+                Page page = new Page(Kind.SECTION, null);
+                page.section = section;
+                later(() -> show(player, page));
+                return;
+            }
+        }
+    }
+
     private void renderShield(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, SHIELD_TILE, "The server sends fake or empty values about"
+        inv.setItem(inv.getSize() - 1, button(Material.BOOK, 0, SHIELD_TILE, "The server sends fake or empty values about"
                 + " other players, so ESP cheats cannot read them.", null));
         ShieldOption[] options = ShieldOption.values();
         for (int i = 0; i < options.length && i < 7; i++) {
@@ -837,7 +972,7 @@ public final class CheckMenu implements Listener {
             boolean on = checks.shield().get(option);
             List<String> extra = new ArrayList<>();
             extra.add(stat("Status", onOff(on)));
-            extra.add(ChatColor.DARK_GRAY + "anti-esp." + option.key() + " (default " + (option.defaultValue()
+            extra.add(ChatColor.GRAY + "anti-esp." + option.key() + " (default " + (option.defaultValue()
                     ? "on" : "off") + ")");
             if (option == ShieldOption.NAMES) {
                 extra.add(ChatColor.RED + "Applies to players who join afterwards.");
@@ -846,7 +981,7 @@ public final class CheckMenu implements Listener {
             }
             extra.add("");
             extra.add(bullet("Click to turn " + (on ? "off" : "on")));
-            inv.setItem(SHIELD_FIRST + i, glow(button(Material.INK_SACK, on ? 10 : 8, shieldName(option),
+            inv.setItem(SHIELD_FIRST + i, glow(button(Material.INK_SACK, on ? 10 : 1, shieldName(option),
                     shieldText(option), null, extra.toArray(new String[0])), on));
         }
     }
@@ -872,7 +1007,7 @@ public final class CheckMenu implements Listener {
             return;
         }
         Page page = (Page) top.getHolder();
-        if (page.kind != Kind.MAIN && slot == top.getSize() - 1) {
+        if (page.kind != Kind.MAIN && slot == top.getSize() - 9) {
             if (page.kind == Kind.PLAYERS) {
                 later(() -> show(player, new Page(Kind.MAIN, null)));
             } else if (page.kind == Kind.PLAYER) {
@@ -882,7 +1017,8 @@ public final class CheckMenu implements Listener {
                 later(() -> show(player, category == null ? new Page(Kind.DETECTIONS, null)
                         : new Page(Kind.CATEGORY, null, category)));
             } else {
-                Kind parent = page.kind == Kind.DETECTIONS || page.kind == Kind.SETTINGS ? Kind.MAIN : Kind.DETECTIONS;
+                Kind parent = page.kind == Kind.DETECTIONS || page.kind == Kind.SETTINGS ? Kind.MAIN
+                        : page.kind == Kind.SECTION || page.kind == Kind.BULK ? Kind.SETTINGS : Kind.DETECTIONS;
                 later(() -> show(player, new Page(parent, null)));
             }
             return;
@@ -911,8 +1047,14 @@ public final class CheckMenu implements Listener {
                 break;
             case PLAYER:
                 break;
+            case SECTION:
+                int setting = page.section.settingAt(slot);
+                if (setting >= 0) {
+                    clickSettings(player, setting, event.getClick());
+                }
+                break;
             default:
-                clickSettings(player, slot, event.getClick());
+                clickSettingsHub(player, slot);
                 break;
         }
         render(page);
@@ -953,8 +1095,8 @@ public final class CheckMenu implements Listener {
                 return;
             }
             if (h == null) {
-                player.sendMessage(prefix() + "No detections saved for " + ChatColor.WHITE + nameOrUuid
-                        + ChatColor.GRAY + ".");
+                player.sendMessage(prefix() + "No detections saved for " + ChatColor.AQUA + nameOrUuid
+                        + ChatColor.WHITE + ".");
                 return;
             }
             Page page = new Page(Kind.PLAYER, null);
@@ -968,8 +1110,8 @@ public final class CheckMenu implements Listener {
             awaitingLookup.add(player.getUniqueId());
             awaitingBanCommand.remove(player.getUniqueId());
             later(player::closeInventory);
-            player.sendMessage(prefix() + "Type the player's name in chat, or " + ChatColor.WHITE + "cancel"
-                    + ChatColor.GRAY + ".");
+            player.sendMessage(prefix() + "Type the player's name in chat, or " + ChatColor.AQUA + "cancel"
+                    + ChatColor.WHITE + ".");
             return;
         }
         int index = slot - PLAYERS_FIRST;
@@ -981,10 +1123,6 @@ public final class CheckMenu implements Listener {
     }
 
     private void clickDetections(Player player, int slot, ClickType click) {
-        if (slot == DETECTIONS_BULK) {
-            later(() -> show(player, new Page(Kind.BULK, null)));
-            return;
-        }
         for (Category category : CATEGORIES) {
             if (category.slot != slot) {
                 continue;
@@ -1060,7 +1198,7 @@ public final class CheckMenu implements Listener {
                 for (CheckType type : CheckType.values()) {
                     changed.put(type, preset.apply(type, checks.config().get(type)));
                 }
-                message = "All checks now have sensitivity " + ChatColor.WHITE + preset.label;
+                message = "All checks now have strictness " + ChatColor.AQUA + preset.label;
                 break;
             case BULK_ALL_ON:
             case BULK_ALL_OFF:
@@ -1085,7 +1223,7 @@ public final class CheckMenu implements Listener {
                 }
                 checks.applyClaudeConfig(player.getName());
                 player.sendMessage(prefix() + ClaudeConfig.NAME + " is applied. Auto-ban is "
-                        + onOff(checks.autoBan()) + ChatColor.GRAY + ".");
+                        + onOff(checks.autoBan()) + ChatColor.WHITE + ".");
                 return;
             case BULK_RESET:
                 if (!click.isShiftClick()) {
@@ -1116,7 +1254,7 @@ public final class CheckMenu implements Listener {
             page.offset += FAMILY_PER_PAGE;
             return;
         }
-        if (slot >= 45) {
+        if (slot >= 36) {
             return;
         }
         List<CheckType> types = familyPage(page);
@@ -1137,24 +1275,23 @@ public final class CheckMenu implements Listener {
                 if (click.isRightClick() && !click.isShiftClick()) {
                     int vl = nextBanVl(checks.banRules().banVl(type));
                     checks.setBanVl(type, vl, player.getName());
-                    player.sendMessage(prefix() + type.id() + " ban-VL " + ChatColor.WHITE + banVl(vl));
+                    player.sendMessage(prefix() + type.id() + " ban-VL " + ChatColor.AQUA + banVl(vl));
                 } else if (click.isShiftClick()) {
                     Preset next = Preset.next(type, s);
                     checks.update(type, next.apply(type, s), player.getName());
-                    player.sendMessage(prefix() + type.id() + " sensitivity " + ChatColor.WHITE + next.label
-                            + ChatColor.GRAY + " (threshold " + num(next.threshold) + ", decay "
+                    player.sendMessage(prefix() + type.id() + " strictness " + ChatColor.AQUA + next.label
+                            + ChatColor.WHITE + " (threshold " + num(next.threshold) + ", decay "
                             + num(next.decay(type)) + ")");
+                } else {
+                    checks.setEnabled(type, !s.enabled, player.getName());
+                    player.sendMessage(prefix() + type.id() + " is now " + onOff(!s.enabled));
                 }
                 break;
             case 2:
-                checks.setEnabled(type, !s.enabled, player.getName());
-                player.sendMessage(prefix() + type.id() + " is now " + onOff(!s.enabled));
-                break;
-            case 3:
                 checks.setAlerts(type, !s.alerts, player.getName());
                 player.sendMessage(prefix() + type.id() + " alerts " + onOff(!s.alerts));
                 break;
-            case 4:
+            case 3:
                 if (Punishments.kind(type) != Punishments.Kind.NONE) {
                     boolean mitigate = !checks.punishments().mitigate(type);
                     checks.setMitigate(type, mitigate, player.getName());
@@ -1176,7 +1313,7 @@ public final class CheckMenu implements Listener {
         boolean value = !checks.shield().get(option);
         checks.setShield(option, value, player.getName());
         player.sendMessage(prefix() + "Anti-ESP " + shieldName(option) + " " + onOff(value)
-                + (option == ShieldOption.NAMES ? ChatColor.GRAY + " (for players who join from now on)" : ""));
+                + (option == ShieldOption.NAMES ? ChatColor.WHITE + " (for players who join from now on)" : ""));
     }
 
     private void clickSettings(Player player, int slot, ClickType click) {
@@ -1221,7 +1358,7 @@ public final class CheckMenu implements Listener {
                 if (click.isShiftClick() || click.isRightClick()) {
                     int cps = checks.cpsCapLimit() + (click.isShiftClick() ? -1 : 1);
                     checks.setCpsCapLimit(cps, player.getName());
-                    player.sendMessage(prefix() + "CPS limit " + ChatColor.WHITE + checks.cpsCapLimit() + " CPS");
+                    player.sendMessage(prefix() + "CPS limit " + ChatColor.AQUA + checks.cpsCapLimit() + " CPS");
                 } else {
                     boolean cap = !checks.cpsCap();
                     checks.setCpsCap(cap, player.getName());
@@ -1232,7 +1369,7 @@ public final class CheckMenu implements Listener {
                 BanRules.Mode mode = checks.banRules().mode == BanRules.Mode.ADVANCED ? BanRules.Mode.SIMPLE
                         : BanRules.Mode.ADVANCED;
                 checks.setBanMode(mode, player.getName());
-                player.sendMessage(prefix() + "Auto-ban mode " + ChatColor.WHITE
+                player.sendMessage(prefix() + "Auto-ban mode " + ChatColor.AQUA
                         + (mode == BanRules.Mode.ADVANCED ? "advanced" : "simple"));
                 break;
             case SETTINGS_COUNT_FLAGS:
@@ -1268,12 +1405,12 @@ public final class CheckMenu implements Listener {
             case SETTINGS_CANCEL_HITS_MS:
                 long ms = nextCancelHits(checks.cancelHitsMillis());
                 checks.setCancelHitsMillis(ms, player.getName());
-                player.sendMessage(prefix() + "Hit cancelling " + ChatColor.WHITE + ms + " ms");
+                player.sendMessage(prefix() + "Hit cancelling " + ChatColor.AQUA + ms + " ms");
                 break;
             case SETTINGS_BAN_COMMAND:
                 if (click.isRightClick()) {
                     checks.setBanCommand(CheckService.DEFAULT_BAN_COMMAND, player.getName());
-                    player.sendMessage(prefix() + "Ban command reset to: " + ChatColor.WHITE
+                    player.sendMessage(prefix() + "Ban command reset to: " + ChatColor.AQUA
                             + CheckService.DEFAULT_BAN_COMMAND);
                     break;
                 }
@@ -1281,14 +1418,14 @@ public final class CheckMenu implements Listener {
                 awaitingLookup.remove(player.getUniqueId());
                 later(player::closeInventory);
                 player.sendMessage(prefix() + "Type the new ban command in chat (without /), or "
-                        + ChatColor.WHITE + "cancel" + ChatColor.GRAY + ".");
+                        + ChatColor.AQUA + "cancel" + ChatColor.WHITE + ".");
                 player.sendMessage(prefix() + "{player} = player name, {check} = check IDs. Now: "
-                        + ChatColor.WHITE + checks.banCommand());
+                        + ChatColor.AQUA + checks.banCommand());
                 break;
             case SETTINGS_BAN_MINUTES:
                 long minutes = nextBanMinutes(checks.banMinutes());
                 checks.setBanMinutes(minutes, player.getName());
-                player.sendMessage(prefix() + "Ban length " + ChatColor.WHITE + banLength(minutes));
+                player.sendMessage(prefix() + "Ban length " + ChatColor.AQUA + banLength(minutes));
                 break;
             case SETTINGS_BAN_WAVE:
                 if (click.isShiftClick()) {
@@ -1313,7 +1450,7 @@ public final class CheckMenu implements Listener {
             case SETTINGS_COOLDOWN:
                 long next = nextCooldown(checks.alertCooldownMillis());
                 checks.setAlertCooldownMillis(next, player.getName());
-                player.sendMessage(prefix() + "Alert cooldown " + ChatColor.WHITE + next + " ms");
+                player.sendMessage(prefix() + "Alert cooldown " + ChatColor.AQUA + next + " ms");
                 break;
             default:
                 break;
@@ -1358,9 +1495,11 @@ public final class CheckMenu implements Listener {
                         + " characters. Unchanged.");
             } else {
                 checks.setBanCommand(command, player.getName());
-                player.sendMessage(prefix() + "Ban command set to: " + ChatColor.WHITE + command);
+                player.sendMessage(prefix() + "Ban command set to: " + ChatColor.AQUA + command);
             }
-            show(player, new Page(Kind.SETTINGS, null));
+            Page punishment = new Page(Kind.SECTION, null);
+            punishment.section = Section.PUNISHMENT;
+            show(player, punishment);
         });
     }
 
@@ -1849,8 +1988,8 @@ public final class CheckMenu implements Listener {
     }
 
     private static ItemStack toggle(String what, boolean on, String id) {
-        return glow(button(Material.INK_SACK, on ? 10 : 8, what, null, "Click to turn " + (on ? "off" : "on"),
-                stat("Status", onOff(on)), ChatColor.DARK_GRAY + id), on);
+        return glow(button(Material.INK_SACK, on ? 10 : 1, what, null, "Click to turn " + (on ? "off" : "on"),
+                stat("Status", onOff(on)), ChatColor.GRAY + id), on);
     }
 
     /** Enchantment glint on items that are on; the enchantment itself is hidden by the item flags. */
@@ -1868,14 +2007,25 @@ public final class CheckMenu implements Listener {
         return item(Material.STAINED_GLASS_PANE, color, " ", new ArrayList<String>());
     }
 
+    /** Navigation in the bottom row: a glass block (cyan back, blue page turning). */
+    private static ItemStack nav(int color, String name, String text) {
+        return item(Material.STAINED_GLASS, color, ChatColor.DARK_AQUA.toString() + ChatColor.BOLD + name,
+                lore(text, null));
+    }
+
+    /** Inventory title: Cryon, then the page (at most 32 characters in 1.8). */
+    private static String title(String page) {
+        String title = ChatColor.DARK_AQUA + "Cryon" + (page == null ? "" : ChatColor.DARK_GRAY + " \u00bb " + page);
+        return title.length() > 32 ? title.substring(0, 32) : title;
+    }
+
     /**
-     * Item in the menu style: bold red upper-case name, white description, extra lines, then "• action".
+     * Item in the menu style: bold Cryon-blue name, grey description, extra lines, then "» action".
      * {@code text} and {@code action} may be null.
      */
     private static ItemStack button(Material material, int data, String name, String text, String action,
                                     String... extra) {
-        return item(material, data, ChatColor.RED.toString() + ChatColor.BOLD + name.toUpperCase(),
-                lore(text, action, extra));
+        return item(material, data, ChatColor.AQUA.toString() + ChatColor.BOLD + name, lore(text, action, extra));
     }
 
     private static List<String> lore(String text, String action, String... extra) {
@@ -1883,7 +2033,7 @@ public final class CheckMenu implements Listener {
         if (text != null) {
             lore.add("");
             for (String line : wrap(text, WIDTH)) {
-                lore.add(ChatColor.WHITE + line);
+                lore.add(ChatColor.GRAY + line);
             }
         }
         if (extra.length > 0) {
@@ -1898,7 +2048,7 @@ public final class CheckMenu implements Listener {
     }
 
     private static String bullet(String action) {
-        return ChatColor.GRAY + "• " + ChatColor.WHITE + action;
+        return ChatColor.DARK_AQUA + "\u00bb " + ChatColor.AQUA + action;
     }
 
     private static String stat(String label, String value) {
@@ -1915,6 +2065,21 @@ public final class CheckMenu implements Listener {
         return stack;
     }
 
+    /** Strictness as four blocks: all four for Strict, one for Lenient, none for hand-edited values. */
+    private static String strictness(Preset preset) {
+        int level = preset == null ? 0 : Preset.values().length - preset.ordinal();
+        ChatColor color = level >= 4 ? ChatColor.RED : level == 3 ? ChatColor.GOLD : level == 2 ? ChatColor.YELLOW
+                : ChatColor.GREEN;
+        StringBuilder b = new StringBuilder().append(color);
+        for (int i = 0; i < 4; i++) {
+            if (i == level) {
+                b.append(ChatColor.GRAY);
+            }
+            b.append('\u25a0');
+        }
+        return b.toString();
+    }
+
     private static String onOff(boolean on) {
         return on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF";
     }
@@ -1924,7 +2089,7 @@ public final class CheckMenu implements Listener {
     }
 
     private static String prefix() {
-        return ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY;
+        return ChatTheme.PREFIX;
     }
 
     private static List<String> wrap(String text, int width) {

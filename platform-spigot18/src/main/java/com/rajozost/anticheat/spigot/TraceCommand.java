@@ -69,10 +69,10 @@ final class TraceCommand {
         // Not online: the trace starts with the player's next join (login teleport, chunks, first ticks).
         String key = name.toLowerCase(Locale.ROOT);
         if (armedTraces.remove(key) != null) {
-            sender.sendMessage(ChatColor.GRAY + "Trace on join cancelled for " + name);
+            sender.sendMessage(ChatColor.WHITE + "Trace on join cancelled for " + name);
         } else {
             armedTraces.put(key, sender);
-            sender.sendMessage(ChatColor.GRAY + name + " is not online: the trace starts when " + name
+            sender.sendMessage(ChatColor.WHITE + name + " is not online: the trace starts when " + name
                     + " joins. Stop it with /ac trace " + name + ".");
         }
     }
@@ -122,7 +122,7 @@ final class TraceCommand {
                     openFiles.remove(id, fileName);
                 }
             });
-            sender.sendMessage(ChatColor.GRAY + "Trace stopped for " + session.context().name()
+            sender.sendMessage(ChatColor.WHITE + "Trace stopped for " + session.context().name()
                     + (stats == null ? "" : ": " + stats.summary()));
             return;
         }
@@ -222,7 +222,7 @@ final class TraceCommand {
             } else {
                 Bukkit.getScheduler().runTask(plugin, this::startBlockTask);
             }
-            sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());
+            sender.sendMessage(ChatColor.WHITE + "Tracing " + session.context().name() + " to " + file.getName());
         } catch (IOException e) {
             sender.sendMessage(ChatColor.RED + "Cannot start trace: " + e.getMessage());
         }

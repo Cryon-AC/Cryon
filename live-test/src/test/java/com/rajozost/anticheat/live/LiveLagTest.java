@@ -319,7 +319,7 @@ class LiveLagTest {
             Thread.sleep(1500);
             List<String> perf = new ArrayList<>();
             for (String line : server.output(perfFrom)) {
-                if (!line.contains("[AC] ") && !line.contains(" WARN]: ")) { // alerts and warnings of the same 1.5 s
+                if (!line.contains("[Cryon] ") && !line.contains(" WARN]: ")) { // alerts and warnings of the same 1.5 s
                     perf.add(line.replaceAll("\u00a7.", "").replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d INFO\\]: ", ""));
                 }
             }
@@ -499,7 +499,7 @@ class LiveLagTest {
             report.append("\n<details><summary>Server console: warnings and setback notes</summary>\n\n```\n");
             int shown = 0;
             for (String line : server.output(0)) {
-                if (!line.contains("[AC] ") && CONSOLE.matcher(line).find() && shown++ < 200) {
+                if (!line.contains("[Cryon] ") && CONSOLE.matcher(line).find() && shown++ < 200) {
                     report.append(line.replaceAll("\u00a7.", "")).append('\n');
                 }
             }

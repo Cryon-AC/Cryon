@@ -374,7 +374,7 @@ final class FishBaitService implements Listener {
 
     /** Main thread: the result line for a forced bait. */
     private static void tell(CommandSender staff, String name, String result) {
-        staff.sendMessage(org.bukkit.ChatColor.GRAY + "[AC] AutoFish bait on " + name + ": " + result);
+        staff.sendMessage(ChatTheme.PREFIX + "AutoFish bait on " + name + ": " + result);
     }
 
     /**
