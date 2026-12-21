@@ -319,8 +319,13 @@ PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), 
 (`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura` and `TrackedPlayerBench` against
 `replay/src/jmh/resources/jmh-budget.properties`, per Java major version. The build fails if a time rises more than
 10 % or an allocation more than 10 % + 2 B. Time is compared as a ratio to `family=none` measured in the same run, so
-the runner's speed cancels out; allocation is compared as measured (it was identical to the tenth of a byte between
-runs). Over budget, everything is measured once more and the better run counts. Between three runs on one machine
+the runner's speed cancels out; allocation is measured in separate short forks with escape analysis off
+(`-XX:-DoEscapeAnalysis`) and compared as measured. With escape analysis on, what C2 removes depends on compile order:
+`family=all` measured 369-438 B per tick between runs of the same code on one machine (the first CI run failed on it
+at 438 against a container's 385). With it off, the figure is every allocation the code makes (`all` 496 B, `none`
+332 B on main e0382b4) and identical to the tenth of a byte across runs and CPU counts, so an allocation failure is a
+new allocation, even one C2 might hide on some runs. Over its time budget, everything is measured once more and the
+better run counts. Between three runs on one machine
 the time ratios moved by up to 7 % (`Lag` 1.04-1.14), so a time failure close to 10 % should be rerun before it is
 believed; allocation failures are real. Every row includes the base (about 1.5 µs per tick), so the time budget
 catches a family that becomes about 150 ns per tick dearer, not 10 % of a family that costs 50 ns. After a

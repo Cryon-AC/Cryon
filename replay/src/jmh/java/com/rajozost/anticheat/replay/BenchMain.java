@@ -8,6 +8,7 @@ import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
 import org.openjdk.jmh.runner.options.CommandLineOptions;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
+import org.openjdk.jmh.runner.options.TimeValue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,10 +36,12 @@ import java.util.TreeMap;
  * <p>Budget ({@code -Dbudget=check} or {@code update}, task {@code :replay:jmhBudget}): the hot paths in
  * {@link #BUDGET} against {@code src/jmh/resources/jmh-budget.properties}, per Java major version. Time is compared
  * as a ratio to {@code ReplayBench family=none} measured in the same run (the context alone: trace decoding,
- * PlayerContext, entity tracking), so a faster or slower machine moves both; allocation is compared as measured
- * (bytes per tick or per op). The run fails if either rises more than {@link #TOLERANCE} (allocation: plus
- * {@link #ALLOC_SLACK} bytes, as a 1.5 B/tick figure moves by a few tenths with JIT decisions). A benchmark over budget
- * is measured once more before it fails, so one noisy iteration does not fail CI. A Java version or benchmark without
+ * PlayerContext, entity tracking), so a faster or slower machine moves both. Allocation is measured in separate forks
+ * with escape analysis off ({@link #ALLOC_JVM_ARGS}): with it on, what C2 scalar-replaces depends on compile order,
+ * and {@code family=all} measured 369-438 B per tick between runs of the same code on one machine; with it off, the
+ * figure is every allocation the code makes and identical to the tenth of a byte across runs and CPU counts. The run
+ * fails if either rises more than {@link #TOLERANCE} (allocation: plus {@link #ALLOC_SLACK} bytes). A benchmark over
+ * its time budget is measured once more before it fails, so one noisy iteration does not fail CI. A Java version or benchmark without
  * a value is only reported. {@code update} writes the measured values for the running Java version.
  */
 public final class BenchMain {
@@ -47,6 +50,8 @@ public final class BenchMain {
     static final double TOLERANCE = 0.10D;
     /** Allocation noise allowed on top of {@link #TOLERANCE}, in bytes. */
     static final double ALLOC_SLACK = 2.0D;
+    /** JVM flags of the allocation forks: every allocation the code makes counts, whatever C2 would remove. */
+    static final String ALLOC_JVM_ARGS = "-XX:-DoEscapeAnalysis";
     static final String BUDGET_FILE = "src/jmh/resources/jmh-budget.properties";
     static final String CALIBRATION = "ReplayBench.replay family=none set=legit";
 
@@ -75,6 +80,13 @@ public final class BenchMain {
         for (String[] b : BUDGET) {
             measured.putAll(measure(budgetOptions(b[0], b[1], args)));
         }
+        Map<String, Double> alloc = new HashMap<>();
+        for (String[] b : BUDGET) {
+            for (Map.Entry<String, double[]> e : measure(allocOptions(b[0], b[1], args)).entrySet()) {
+                alloc.put(e.getKey(), e.getValue()[1]);
+            }
+        }
+        withAlloc(measured, alloc);
         String java = javaMajor();
         Path file = Paths.get(BUDGET_FILE);
         Properties stored = new Properties();
@@ -97,6 +109,7 @@ public final class BenchMain {
         List<String> over = over(measured, stored, java);
         if (!over.isEmpty()) {
             // Measure the benchmarks over budget (and the calibration) once more; keep the better of the two runs.
+            // Allocation is exact (see ALLOC_JVM_ARGS), so only time is measured again.
             System.out.println("Over budget, measuring again: " + over);
             Map<String, double[]> again = new LinkedHashMap<>();
             for (String[] b : BUDGET) {
@@ -109,7 +122,7 @@ public final class BenchMain {
                     measured.put(e.getKey(), second);
                 }
             }
-            // Calibration from the second run only if the ratios came from it: keep both runs' rows consistent.
+            withAlloc(measured, alloc);
             over = over(measured, stored, java);
         }
         String text = report(measured, stored);
@@ -128,6 +141,20 @@ public final class BenchMain {
             b.param(kv[0], kv[1].split(","));
         }
         return b;
+    }
+
+    /** One short fork per benchmark with {@link #ALLOC_JVM_ARGS}: its allocation does not vary between runs. */
+    private static ChainedOptionsBuilder allocOptions(String bench, String params, String[] args) throws Exception {
+        return budgetOptions(bench, params, args).forks(1).warmupIterations(1).warmupTime(TimeValue.seconds(1))
+                .measurementIterations(1).measurementTime(TimeValue.seconds(2)).jvmArgsAppend(ALLOC_JVM_ARGS);
+    }
+
+    /** Puts the allocation forks' bytes into the time runs' rows. */
+    private static void withAlloc(Map<String, double[]> measured, Map<String, Double> alloc) {
+        for (Map.Entry<String, double[]> e : measured.entrySet()) {
+            Double a = alloc.get(e.getKey());
+            e.setValue(new double[] {e.getValue()[0], a == null ? Double.NaN : a});
+        }
     }
 
     /** Runs {@code opts}; returns per benchmark id {time ns per tick or op, bytes per tick or op}. */
@@ -218,7 +245,8 @@ public final class BenchMain {
     private static void storeSorted(Properties p, Path file) throws IOException {
         StringBuilder out = new StringBuilder();
         out.append("# JMH budget (BenchMain): time as a ratio to ReplayBench family=none, alloc in bytes per client\n");
-        out.append("# tick (ReplayBench) or per op. Per Java major version. Update after a deliberate change:\n");
+        out.append("# tick (ReplayBench) or per op, measured with " + ALLOC_JVM_ARGS + ". Per Java major version.\n");
+        out.append("# Update after a deliberate change:\n");
         out.append("# ./gradlew :replay:jmhBudget -Pbudget=update (and commit this file).\n");
         for (Map.Entry<String, String> e : new TreeMap<>(asMap(p)).entrySet()) {
             out.append(e.getKey().replace(" ", "\\ ").replace("=", "\\=")).append('=').append(e.getValue()).append('\n');
