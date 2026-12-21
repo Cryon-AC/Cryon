@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -128,6 +129,13 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private int teleportHold;
     /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
     private final ClientSpeed clientSpeed = new ClientSpeed();
+    /**
+     * The server's reported echoes of the own flag byte: they set the sprint flag without the modifier (ClientSpeed).
+     * Not guessed where the stream does not report them (old traces).
+     */
+    private final SprintEchoes echoes = new SprintEchoes();
+    private boolean lastSprint;
+    private long prevTickAcked = -1;
 
     private boolean hasPrev;
     private double prevX;
@@ -201,6 +209,11 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         clientSpeed.attributes(player.latency().sentSequence(), base, uuidMost, uuidLeast, amounts, operations);
     }
 
+    @Override
+    public void onServerSelfFlags(PlayerContext player, int flags) {
+        echoes.onSelfFlags(flags, player.latency().sentSequence());
+    }
+
     private void respawned(PlayerContext player) {
         clientSpeed.respawns(player.respawns(), player.respawnsOnly(), player.lastRespawnSeq(),
                 player.latency().sentSequence());
@@ -211,7 +224,16 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         respawned(player);
-        clientSpeed.tick(acked, self.sprinting());
+        boolean sprint = self.sprinting();
+        boolean reported = player.selfFlagsReported();
+        // A stop may be the server's sprint-off echo, which leaves the sprint modifier on, and a start its sprint-on
+        // echo, which leaves it off.
+        clientSpeed.tick(acked, sprint,
+                reported && lastSprint && !sprint && echoes.possible(true, acked, prevTickAcked),
+                reported && !lastSprint && sprint && echoes.possibleStart(true, acked, prevTickAcked));
+        echoes.tickEnd(sprint, acked);
+        lastSprint = sprint;
+        prevTickAcked = acked;
 
         // A velocity or explosion the client may have applied sets the motion of this tick and the next.
         boolean motion = false;

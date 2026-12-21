@@ -193,6 +193,16 @@ public final class ClientSpeed {
      * ({@link #sprintEither}).
      */
     public void tick(long acked, boolean sprinting, boolean echoMayStop) {
+        tick(acked, sprinting, echoMayStop, false);
+    }
+
+    /**
+     * As {@link #tick(long, boolean, boolean)}; {@code echoMayStart}: the server's echo of the own flag byte with the
+     * sprint bit on may have been processed in this tick. A start reported then may be that echo, which sets the flag
+     * without {@code setSprinting}: the client keeps the modifier the last tick left (none after its own stop, as
+     * long as the server's sprint-on S20 has not arrived), so both values are possible ({@link #sprintEither}).
+     */
+    public void tick(long acked, boolean sprinting, boolean echoMayStop, boolean echoMayStart) {
         this.acked = acked;
         while (size > 0 && pSeq[head] < acked) {
             promoteFirst();
@@ -206,6 +216,9 @@ public final class ClientSpeed {
             // start, or a flag set by an earlier echo) none.
             own = false;
             serverSprint = true;
+        } else if (echoMayStart && !lastSprinting && sprinting) {
+            own = false;
+            serverSprint = false;
         } else if (!own && sprinting != lastSprinting) {
             if (entity && sprinting) {
                 // Maybe the copied flag announced: the next change is the client's own.
