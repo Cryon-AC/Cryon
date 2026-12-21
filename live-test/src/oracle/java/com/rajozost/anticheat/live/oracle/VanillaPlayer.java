@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live.oracle;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.server.AttributeInstance;
 import net.minecraft.server.AttributeModifier;
+import net.minecraft.server.BlockPosition;
 import net.minecraft.server.EntityHuman;
 import net.minecraft.server.EntityLiving;
 import net.minecraft.server.GenericAttributes;
@@ -17,8 +18,8 @@ import java.util.UUID;
  * {@code EntityPlayerSP} that touch movement and are not in the server jar: the keys become the move inputs
  * ({@code MovementInputFromOptions}: sneak x0.3), an item in use x0.2, the sprint (started by the sprint key, kept when
  * it is let go, stopped below 0.8 forward, by a wall or after 600 ticks; food is always full), flying up and down by
- * the keys, and {@code isServerWorld} true so the client player runs its own movement. {@code pushOutOfBlocks} is left
- * out: the scenarios never put the player inside a full cube (the model marks those ticks uncertain).
+ * the keys, {@code pushOutOfBlocks} (a server setback can leave the box an ulp inside a wall, which the next move then
+ * ignores), and {@code isServerWorld} true so the client player runs its own movement.
  */
 final class VanillaPlayer extends EntityHuman {
 
@@ -83,6 +84,54 @@ final class VanillaPlayer extends EntityHuman {
         return true;
     }
 
+    /**
+     * {@code EntityPlayerSP.pushOutOfBlocks}: inside a normal cube (or under one), the motion towards the nearest
+     * open neighbour becomes 0.1.
+     */
+    private void pushOutOfBlocks(double x, double y, double z) {
+        BlockPosition pos = new BlockPosition(x, y, z);
+        double dx = x - (double) pos.getX();
+        double dz = z - (double) pos.getZ();
+        if (open(pos)) {
+            return;
+        }
+        int side = -1;
+        double nearest = 9999.0D;
+        if (open(pos.west()) && dx < nearest) {
+            nearest = dx;
+            side = 0;
+        }
+        if (open(pos.east()) && 1.0D - dx < nearest) {
+            nearest = 1.0D - dx;
+            side = 1;
+        }
+        if (open(pos.north()) && dz < nearest) {
+            nearest = dz;
+            side = 4;
+        }
+        if (open(pos.south()) && 1.0D - dz < nearest) {
+            side = 5;
+        }
+        float f = 0.1F;
+        if (side == 0) {
+            motX = (double) (-f);
+        }
+        if (side == 1) {
+            motX = (double) f;
+        }
+        if (side == 4) {
+            motZ = (double) (-f);
+        }
+        if (side == 5) {
+            motZ = (double) f;
+        }
+    }
+
+    /** {@code EntityPlayerSP.isOpenBlockSpace}: neither the cell nor the one above is a normal cube. */
+    private boolean open(BlockPosition pos) {
+        return !world.getType(pos).getBlock().isOccluding() && !world.getType(pos.up()).getBlock().isOccluding();
+    }
+
     /** {@code EntityPlayerSP.onLivingUpdate} (Spigot's mapping names {@code onLivingUpdate} this way). */
     @Override
     public void recalcPosition() {
@@ -99,6 +148,12 @@ final class VanillaPlayer extends EntityHuman {
             moveStrafe *= 0.2F;
             moveForward *= 0.2F;
         }
+        double push = (double) width * 0.35D;
+        double feet = getBoundingBox().b + 0.5D;
+        pushOutOfBlocks(locX - push, feet, locZ + push);
+        pushOutOfBlocks(locX - push, feet, locZ - push);
+        pushOutOfBlocks(locX + push, feet, locZ - push);
+        pushOutOfBlocks(locX + push, feet, locZ + push);
         // The sprint key (no double tap); the food is full, so only the forward input, an item and a wall decide.
         if (!isSprinting() && moveForward >= 0.8F && !usingItem && sprintKey) {
             setSprinting(true);
@@ -175,6 +230,18 @@ final class VanillaPlayer extends EntityHuman {
         if (sprintModifier) {
             speed.b(SPRINT_MODIFIER);
         }
+    }
+
+    /**
+     * {@code NetHandlerPlayClient.handlePlayerPosLook} with absolute coordinates: the position and rotation set
+     * ({@code setPositionAndRotation}, the rotation % 360), the motion cleared; {@code onGround} and the last reported
+     * position and look ({@code EntityPlayerSP.onUpdateWalkingPlayer}'s) stay.
+     */
+    void serverTeleport(double x, double y, double z, float yaw, float pitch) {
+        setLocation(x, y, z, yaw, pitch);
+        motX = 0.0D;
+        motY = 0.0D;
+        motZ = 0.0D;
     }
 
     /** The client holds the sprint modifier ({@code EntityLivingBase.sprintingSpeedBoostModifier}). */

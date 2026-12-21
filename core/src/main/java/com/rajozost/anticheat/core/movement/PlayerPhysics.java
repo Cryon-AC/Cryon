@@ -93,6 +93,12 @@ public final class PlayerPhysics {
      * steps down by the full height, no step while sneaking in the air ({@code ySize} gate).
      */
     public boolean legacy;
+    /**
+     * The box is the client's own to the ulp: a teleport rebuilt it from this position ({@code setPosition}, +- 0.3F),
+     * so a wall it overlaps by an ulp is one {@code calculateXOffset}/{@code calculateZOffset} ignore: compared
+     * without {@link #TOUCH} on the horizontal axes (the vertical extent is the sent y itself).
+     */
+    public boolean exactBox;
     /** Added to the motion right before the move: the predictor's correction to the position the client sent. */
     public double corrX;
     public double corrY;
@@ -135,6 +141,7 @@ public final class PlayerPhysics {
         ceilingHeld = o.ceilingHeld;
         trig = o.trig;
         legacy = o.legacy;
+        exactBox = o.exactBox;
         corrX = o.corrX;
         corrY = o.corrY;
         corrZ = o.corrZ;
@@ -819,8 +826,9 @@ public final class PlayerPhysics {
 
     private double yOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        if (maxX > boxes.minX(i) + TOUCH && minX < boxes.maxX(i) - TOUCH
-                && maxZ > boxes.minZ(i) + TOUCH && minZ < boxes.maxZ(i) - TOUCH) {
+        double h = exactBox ? 0.0D : TOUCH;
+        if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h
+                && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
             if (d > 0.0D && maxY <= boxes.minY(i) + TOUCH) {
                 double e = boxes.minY(i) - maxY;
                 if (e < d) {
@@ -838,14 +846,15 @@ public final class PlayerPhysics {
 
     private double xOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
+        double h = exactBox ? 0.0D : TOUCH;
         if (maxY > boxes.minY(i) + TOUCH && minY < boxes.maxY(i) - TOUCH
-                && maxZ > boxes.minZ(i) + TOUCH && minZ < boxes.maxZ(i) - TOUCH) {
-            if (d > 0.0D && maxX <= boxes.minX(i) + TOUCH) {
+                && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
+            if (d > 0.0D && maxX <= boxes.minX(i) + h) {
                 double e = boxes.minX(i) - maxX;
                 if (e < d) {
                     d = e;
                 }
-            } else if (d < 0.0D && minX >= boxes.maxX(i) - TOUCH) {
+            } else if (d < 0.0D && minX >= boxes.maxX(i) - h) {
                 double e = boxes.maxX(i) - minX;
                 if (e > d) {
                     d = e;
@@ -857,14 +866,15 @@ public final class PlayerPhysics {
 
     private double zOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        if (maxX > boxes.minX(i) + TOUCH && minX < boxes.maxX(i) - TOUCH
+        double h = exactBox ? 0.0D : TOUCH;
+        if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h
                 && maxY > boxes.minY(i) + TOUCH && minY < boxes.maxY(i) - TOUCH) {
-            if (d > 0.0D && maxZ <= boxes.minZ(i) + TOUCH) {
+            if (d > 0.0D && maxZ <= boxes.minZ(i) + h) {
                 double e = boxes.minZ(i) - maxZ;
                 if (e < d) {
                     d = e;
                 }
-            } else if (d < 0.0D && minZ >= boxes.maxZ(i) - TOUCH) {
+            } else if (d < 0.0D && minZ >= boxes.maxZ(i) - h) {
                 double e = boxes.maxZ(i) - minZ;
                 if (e > d) {
                     d = e;

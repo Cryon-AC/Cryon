@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import net.minecraft.server.AxisAlignedBB;
 import net.minecraft.server.DispenserRegistry;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,6 +69,7 @@ class VanillaClientTest {
     private static final List<Result> RESULTS = Collections.synchronizedList(new ArrayList<>());
     private static final List<Result> BOOSTED = Collections.synchronizedList(new ArrayList<>());
     private static final List<Result> ECHOES = Collections.synchronizedList(new ArrayList<>());
+    private static final List<Result> SETBACKS = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeAll
     static void bootstrap() {
@@ -119,6 +121,8 @@ class VanillaClientTest {
         long landings;
         /** Ticks the client moved with the sprint modifier and its sprint flag off (a server echo cleared it). */
         long kept;
+        /** Server setbacks ({@code S08}) the client answered. */
+        long setbacks;
         double maxOffset;
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
@@ -155,7 +159,22 @@ class VanillaClientTest {
             ctx.addItemUseListener(prediction);
             ctx.addFlagListener(prediction);
             ctx.addHealthListener(prediction);
-            ctx.addTickListener((p, n) -> prediction.drain(world));
+            ctx.addTickListener((p, n) -> {
+                prediction.drain(world);
+                if (DEBUG) {
+                    try {
+                        java.lang.reflect.Field pf = PredictionChecks.class.getDeclaredField("predictor");
+                        pf.setAccessible(true);
+                        com.rajozost.anticheat.core.movement.MovementPredictor mp =
+                                (com.rajozost.anticheat.core.movement.MovementPredictor) pf.get(prediction);
+                        recent.append(String.format(Locale.ROOT, "    P%d judged=%b strict=%b off=%.5f tol=%.5f keys %d/%d pred %.5f %.5f %.5f self %.5f %.5f exact=%b%n",
+                                tick[0] - 3, mp.judged(), mp.strict(), mp.offset(), mp.tolerance(), mp.forward(), mp.strafe(),
+                                mp.predictedX(), mp.predictedY(), mp.predictedZ(), p.self().x(), p.self().z(), p.self().positionExact()));
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
 
             ctx.serverJoinGame(nanos, SELF);
             ctx.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
@@ -263,7 +282,7 @@ class VanillaClientTest {
                 .map(n -> DynamicTest.dynamicTest(n, () -> {
                     Result r = new Result(n + " (server echoes, bow taps)");
                     for (int seed = 0; seed < SEEDS; seed++) {
-                        runWithServer(scenario(n), seed, r);
+                        runWithServer(scenario(n), seed, r, false);
                     }
                     ECHOES.add(r);
                     if (!r.flags.isEmpty() || r.failures > 0) {
@@ -279,15 +298,45 @@ class VanillaClientTest {
                 }));
     }
 
+    /**
+     * As {@link #serverEchoesFlagNothing}, and the server now and then refuses a move as 1.8.8's "moved wrongly" does:
+     * an absolute {@code S08} back to the last position it accepted, moves ignored until the answer. The client clears
+     * its motion and answers with a {@code C06} that leaves its last reported position and look alone
+     * ({@code handlePlayerPosLook}), so its next tick sends what changed since the tick before the setback.
+     */
+    @TestFactory
+    Stream<DynamicTest> serverSetbacksFlagNothing() {
+        return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes-sneak", "pillars-sneak", "slime")
+                .filter(n -> ONLY.isEmpty() || n.equals(ONLY))
+                .map(n -> DynamicTest.dynamicTest(n, () -> {
+                    Result r = new Result(n + " (server setbacks)");
+                    for (int seed = 0; seed < SEEDS; seed++) {
+                        runWithServer(scenario(n), seed, r, true);
+                    }
+                    SETBACKS.add(r);
+                    if (!r.flags.isEmpty() || r.failures > 0) {
+                        fail(n + " flagged " + r.flags + " (PredictionA failures " + r.failures + " of "
+                                + r.judged + " judged): " + r.details);
+                    }
+                    if (r.setbacks == 0) {
+                        fail(n + ": the server never set the client back");
+                    }
+                    if (r.judged * 2 < r.ticks) {
+                        fail(n + ": only " + r.judged + " of " + r.ticks + " ticks judged");
+                    }
+                }));
+    }
+
     static Scenario scenario(String name) {
         return Scenario.all().stream().filter(x -> x.name.equals(name)).findFirst()
                 .orElseThrow(IllegalStateException::new);
     }
 
-    /** Client-bound packets of {@link #runWithServer}: {@code {kind, value}}. */
+    /** Client-bound packets of {@link #runWithServer}: {@code {kind, values...}}. */
     private static final int S32 = 0;
     private static final int S1C = 1;
     private static final int S20 = 2;
+    private static final int S08 = 3;
     private static final int BOW = 261;
 
     /** The server's player in {@link #runWithServer}: its flags and what it last sent. */
@@ -298,13 +347,36 @@ class VanillaClientTest {
         int echoed;
         boolean speedSprint;
         short nextId = -2;
+        /** The server tick running. */
+        int tick;
+        /** The position it last accepted, the look it last got; a teleport not answered yet and its target. */
+        double ax;
+        double ay;
+        double az;
+        float yaw;
+        float pitch;
+        boolean awaiting;
+        double tx;
+        double ty;
+        double tz;
+        int setbackIn;
+
+        /** {@code PlayerConnection}: a flying packet at the teleport's position ends the wait. */
+        void answer(double x, double y, double z) {
+            if (awaiting && x == tx && y == ty && z == tz) {
+                awaiting = false;
+                ax = x;
+                ay = y;
+                az = z;
+            }
+        }
 
         int flags() {
             return (sneak ? 2 : 0) | (sprint ? 8 : 0) | (using ? 16 : 0);
         }
     }
 
-    static void runWithServer(Scenario s, int seed, Result result) {
+    static void runWithServer(Scenario s, int seed, Result result, boolean setbacks) {
         Random r = new Random(s.name.hashCode() * 31L + seed + 7919L);
         VanillaWorld vw = new VanillaWorld();
         PhysicsOracleTest.States states = new PhysicsOracleTest.States();
@@ -319,7 +391,11 @@ class VanillaClientTest {
         PlayerContext ctx = judge.ctx;
         start += TICK / 2;
         Server srv = new Server();
-        Map<Integer, List<int[]>> toClient = new HashMap<>();
+        srv.ax = v.locX;
+        srv.ay = v.locY;
+        srv.az = v.locZ;
+        srv.setbackIn = 10 + r.nextInt(40);
+        Map<Integer, List<double[]>> toClient = new HashMap<>();
         Map<Integer, List<LongConsumer>> toServer = new HashMap<>();
 
         double lastX = 0.0D;
@@ -340,13 +416,29 @@ class VanillaClientTest {
                 List<LongConsumer> out = new ArrayList<>();
                 // Minecraft.runGameLoop: the packets that came, before the tick.
                 StringBuilder got = new StringBuilder();
-                for (int[] p : toClient.getOrDefault(t, Collections.emptyList())) {
+                for (double[] p : toClient.getOrDefault(t, Collections.emptyList())) {
                     if (p[0] == S32) {
                         short id = (short) p[1];
                         out.add(n -> ctx.clientTransaction(n, 0, id, true));
                     } else if (p[0] == S1C) {
-                        v.serverFlags(p[1]);
-                        got.append(" S1C ").append(p[1]);
+                        v.serverFlags((int) p[1]);
+                        got.append(" S1C ").append((int) p[1]);
+                    } else if (p[0] == S08) {
+                        // handlePlayerPosLook answers at once, from the packet handler (not a tick).
+                        v.serverTeleport(p[1], p[2], p[3], (float) p[4], (float) p[5]);
+                        double ax = v.locX;
+                        double ay = v.getBoundingBox().b;
+                        double az = v.locZ;
+                        float ayaw = v.yaw;
+                        float apitch = v.pitch;
+                        out.add(n -> {
+                            ctx.clientFlying(n, true, ax, ay, az, true, ayaw, apitch, false);
+                            srv.answer(ax, ay, az);
+                        });
+                        got.append(String.format(Locale.ROOT, " S08 %.5f %.5f %.5f", p[1], p[2], p[3]));
+                        if (t < TICKS) {
+                            result.setbacks++;
+                        }
                     } else {
                         v.serverMovementSpeed(p[1] != 0);
                         got.append(" S20 ").append(p[1] != 0 ? "sprint" : "walk");
@@ -430,6 +522,41 @@ class VanillaClientTest {
                 out.add(n -> {
                     judge.tick[0] = t;
                     ctx.clientFlying(n, moved, x, y, z, rotated, yaw, pitch, ground);
+                    if (rotated) {
+                        srv.yaw = yaw;
+                        srv.pitch = pitch;
+                    }
+                    if (!moved || srv.awaiting) {
+                        return;
+                    }
+                    if (setbacks && --srv.setbackIn <= 0) {
+                        // PlayerConnection: "moved wrongly", back to the last accepted position (its rotation % 360);
+                        // or, on a level move, halfway there, as a setback to a predicted position lands (PredictionA's
+                        // own): within a move of where the client was, so its next tick may end within 0.03 of it.
+                        srv.setbackIn = 10 + r.nextInt(40);
+                        boolean half = y == srv.ay && r.nextBoolean();
+                        double sx = half ? (srv.ax + x) * 0.5D : srv.ax;
+                        double sz = half ? (srv.az + z) * 0.5D : srv.az;
+                        if (half && !vw.getCubes(v, new AxisAlignedBB(sx - 0.3D, y, sz - 0.3D, sx + 0.3D, y + 1.8D,
+                                sz + 0.3D)).isEmpty()) {
+                            // Not into a block: the model pushes out of one, VanillaPlayer does not.
+                            sx = srv.ax;
+                            sz = srv.az;
+                        }
+                        float sy = srv.yaw % 360.0F;
+                        float sp = srv.pitch % 360.0F;
+                        ctx.serverPlayerPosLook(n, sx, srv.ay, sz, sy, sp, 0);
+                        toClient.computeIfAbsent(srv.tick + down, k -> new ArrayList<>())
+                                .add(new double[] {S08, sx, srv.ay, sz, sy, sp});
+                        srv.awaiting = true;
+                        srv.tx = sx;
+                        srv.ty = srv.ay;
+                        srv.tz = sz;
+                    } else {
+                        srv.ax = x;
+                        srv.ay = y;
+                        srv.az = z;
+                    }
                 });
                 positionTicks++;
                 if (moved) {
@@ -449,21 +576,22 @@ class VanillaClientTest {
             }
             // The server's tick: what came (netty), its transaction, then the tracker's echo and attributes.
             long n = start + (i + 1) * TICK;
+            srv.tick = i;
             for (LongConsumer c : toServer.getOrDefault(i, Collections.emptyList())) {
                 c.accept(n);
                 n += 1_000L;
             }
             toServer.remove(i);
             n = start + (i + 1) * TICK + TICK / 2;
-            List<int[]> back = toClient.computeIfAbsent(i + down, k -> new ArrayList<>());
+            List<double[]> back = toClient.computeIfAbsent(i + down, k -> new ArrayList<>());
             short id = srv.nextId--;
             ctx.serverTransaction(n, 0, id, false);
-            back.add(new int[] {S32, id});
+            back.add(new double[] {S32, id});
             int flags = srv.flags();
             if (flags != srv.echoed) {
                 srv.echoed = flags;
                 ctx.serverSelfFlags(n, flags);
-                back.add(new int[] {S1C, flags});
+                back.add(new double[] {S1C, flags});
             }
             if (srv.sprint != srv.speedSprint) {
                 srv.speedSprint = srv.sprint;
@@ -471,7 +599,7 @@ class VanillaClientTest {
                         srv.sprint ? new long[] {SPRINT_LEAST} : new long[0],
                         srv.sprint ? new double[] {0.30000001192092896D} : new double[0],
                         srv.sprint ? new int[] {2} : new int[0]);
-                back.add(new int[] {S20, srv.sprint ? 1 : 0});
+                back.add(new double[] {S20, srv.sprint ? 1 : 0});
             }
         }
         judge.count(result);
@@ -625,8 +753,19 @@ class VanillaClientTest {
                         r.judged, r.strict, r.kept, r.failures, r.flags.isEmpty() ? "none" : r.flags));
             }
         }
+        if (!SETBACKS.isEmpty()) {
+            md.append(String.format(Locale.ROOT, "%nThe same server setting the client back now and then (%d seeds):%n%n",
+                    SEEDS))
+                    .append("| Scenario | Ticks | Judged | Strict | Setbacks answered | PredictionA failures | Flags |\n"
+                            + "|---|---:|---:|---:|---:|---:|---|\n");
+            for (Result r : SETBACKS) {
+                md.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %s |%n", r.name, r.ticks,
+                        r.judged, r.strict, r.setbacks, r.failures, r.flags.isEmpty() ? "none" : r.flags));
+            }
+        }
         List<Result> detailed = new ArrayList<>(byName.values());
         detailed.addAll(ECHOES);
+        detailed.addAll(SETBACKS);
         for (Result r : detailed) {
             if (!r.details.isEmpty()) {
                 md.append("\n## ").append(r.name).append("\n\n");
