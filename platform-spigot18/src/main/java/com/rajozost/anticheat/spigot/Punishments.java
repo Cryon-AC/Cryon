@@ -170,6 +170,33 @@ public final class Punishments {
         return setbackVl[type.ordinal()];
     }
 
+    /**
+     * Whether a violation of a {@link Kind#SETBACK} check asks for the usual setback (mitigation on for the check):
+     * from its {@code setback-vl}-th confirmed violation this session ({@code confirmedBefore} counts the ones before
+     * this one), or, for PredictionA with {@code firstFail} while its own value is 1, on every failure.
+     */
+    public boolean setsBack(CheckType type, boolean confirmed, int confirmedBefore, boolean firstFail) {
+        if (!mitigate(type)) {
+            return false;
+        }
+        int vl = setbackVl(type);
+        return confirmed && confirmedBefore + 1 >= vl
+                || firstFail && type == CheckType.PREDICTION_A && vl == DEFAULT_SETBACK_VL;
+    }
+
+    /**
+     * Whether a Blink failure sends the player back to where its held stall began (mitigation on for the check): on
+     * every failure while the check's {@code setback-vl} is 1 (each one already passed BlinkB's proof or BlinkC/D's
+     * repeated length), from its {@code setback-vl}-th confirmed violation otherwise, as {@link #setsBack}.
+     */
+    public boolean blinkSetsBack(CheckType type, boolean confirmed, int confirmedBefore) {
+        if (!mitigate(type)) {
+            return false;
+        }
+        int vl = setbackVl(type);
+        return vl == DEFAULT_SETBACK_VL || confirmed && confirmedBefore + 1 >= vl;
+    }
+
     public Punishments withSetbackVl(CheckType type, int value) {
         int[] next = setbackVl.clone();
         next[type.ordinal()] = Math.max(1, value);

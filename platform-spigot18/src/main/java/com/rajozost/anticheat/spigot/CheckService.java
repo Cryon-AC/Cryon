@@ -1726,25 +1726,24 @@ public final class CheckService implements ViolationSink {
         if (kind == Punishments.Kind.SETBACK) {
             session.markMoveFail(now);
         }
+        Punishments p = punishments;
         // Blink: every failure (each one already passed BlinkB's proof or BlinkC/D's repeated length) sends the player
-        // back to where the held stall began, so the blink gains nothing. The usual setback would only reach the last
+        // back to where the held stall began, so the blink gains nothing, unless the owner gave the check a
+        // setback-vl of its own (then from that confirmed violation). The usual setback would only reach the last
         // safe position, which the burst of held ticks has already moved on to.
         // BlinkG (Blink In) holds the server's packets, not the player's movement: nothing to set back; its confirmed
         // violations cancel hits instead.
-        boolean blinkBack = blinkSetback && v.check.family().equals("Blink") && v.check != CheckType.BLINK_G
-                && punishments.mitigate(v.check);
+        boolean blink = blinkSetback && v.check.family().equals("Blink") && v.check != CheckType.BLINK_G;
+        boolean blinkBack = blink && p.blinkSetsBack(v.check, v.confirmed, session.confirmed(v.check));
         if (blinkBack) {
             session.requestBlinkSetback();
         }
-        Punishments p = punishments;
         // PredictionA is exact (a legit tick lands within 1E-5; unsure ticks are not judged), so with
         // setback-first-fail every failure sets back, before the cheat gains a second tick, unless the owner gave it
         // a setback-vl of its own. Otherwise from the check's setback-vl-th confirmed violation this session (1 =
-        // every one; this one is counted below).
-        if (kind == Punishments.Kind.SETBACK && setback && !blinkBack && p.mitigate(v.check) && (v.confirmed
-                && session.confirmed(v.check) + 1 >= p.setbackVl(v.check)
-                || setbackFirstFail && v.check == CheckType.PREDICTION_A
-                && p.setbackVl(v.check) == Punishments.DEFAULT_SETBACK_VL)) {
+        // every one; this one is counted below). A Blink check below its setback-vl sets back neither way.
+        if (kind == Punishments.Kind.SETBACK && setback && !blink
+                && p.setsBack(v.check, v.confirmed, session.confirmed(v.check), setbackFirstFail)) {
             session.requestSetback();
         }
         if (v.confirmed) {

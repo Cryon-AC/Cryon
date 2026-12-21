@@ -205,6 +205,17 @@ public final class Session {
     final SetbackGovernor setbackGovernor = new SetbackGovernor();
     /** Main thread: when a paused setback loop was last logged ({@link WallService}), at most once a minute. */
     long setbackStallLogged = Long.MIN_VALUE;
+    /**
+     * Main thread ({@code WallService.guard}, {@code /ac info}): setbacks requested, and of those the ones not sent:
+     * held by the loop limit, no safe position yet, PredictionA's target already in flight, cancelled by another
+     * plugin, or the player was dead, riding or had the bypass permission.
+     */
+    int setbackRequests;
+    int setbackHeld;
+    int setbackNoSafe;
+    int setbackInFlight;
+    int setbackCancelled;
+    int setbackExempt;
     /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
     private long seenTeleportAnswers;
     // Last position no movement check failed at (main thread only; safeWorld null until the first one).
@@ -570,6 +581,14 @@ public final class Session {
     /** Setbacks done after confirmed movement cheating. */
     public int setbacks() {
         return setbacks.get();
+    }
+
+    /** Main thread ({@code /ac info}): where the requested setbacks went. */
+    String setbackOutcomes() {
+        return "requested " + setbackRequests + "; not sent: loop limit " + setbackHeld + ", no safe position "
+                + setbackNoSafe + ", target in flight " + setbackInFlight + ", cancelled by a plugin "
+                + setbackCancelled + ", exempt " + setbackExempt + "; loop limit reached " + setbackGovernor.stalls()
+                + " times";
     }
 
     /** Main thread. */
