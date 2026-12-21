@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
+import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
@@ -518,12 +519,34 @@ final class RedTeam {
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
-        a.generator.write(x, seed, new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+        a.generator.write(x, seed, new ConnectionEventsTee(ctx, a.scope == BUILD_SCOPE ? ownPlacements(world)
+                : new NoOpConnectionEvents() {
+                    @Override
+                    public void traceBlock(long nanos, int bx, int by, int bz, int state) {
+                        world.block(bx, by, bz, state);
+                    }
+                }));
+    }
+
+    /**
+     * The world's blocks for a simulation that places its own (as {@code BukkitPredictionWorld} with {@code BlockSync}
+     * knows them): air before the click, the block or air until the client answered the first transaction written
+     * after it ({@link TraceWorld#placement}), then the block.
+     */
+    static ConnectionEvents ownPlacements(TraceWorld world) {
+        return new NoOpConnectionEvents() {
+            private long written;
+
+            @Override
+            public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+                written++;
+            }
+
             @Override
             public void traceBlock(long nanos, int bx, int by, int bz, int state) {
-                world.block(bx, by, bz, state);
+                world.placement(bx, by, bz, state, nanos, written + 1);
             }
-        }));
+        };
     }
 
     static byte[] trace(String name, java.util.function.Consumer<ConnectionEvents> gen) {
@@ -1139,7 +1162,93 @@ final class RedTeam {
                 MovementSimulation.BRANCH_WEB, 5.0, 2));
         list.add(branchCheat("soulsand-speed-omit", "NoSlow på soul sand med hver anden position udeladt",
                 MovementSimulation.BRANCH_SOUL_SAND, 3.0, 2));
+        // Scaffold modules on the bridging simulator: the human sprints forward with the camera ahead, the module
+        // turns to the block behind at most turnSpeed degrees per tick and back to the camera (SNAP at 360), aiming at
+        // a random point of the face. Measured: the blocks it placed per minute (a module too slow to turn places none).
+        list.add(scaffold("scaffold-silent", "Scaffold, silent rotationer: drejer til blokken og tilbage til kameraet",
+                new Param[]{new Param("turnSpeed", 0, 360, true), new Param("steer", 0.0, 0.5, false)},
+                new double[]{5, 0.01}, (sim, x) -> {
+                    sim.rotations = BridgeSimulation.Rotations.SMOOTH;
+                    sim.turnSpeed = x[0];
+                    sim.steer = x[1];
+                }));
+        list.add(scaffold("scaffold-telly", "Telly-scaffold: sprint-hop frem, drejer først fra 2. tick i luften",
+                new Param[]{new Param("turnSpeed", 0, 360, true)}, new double[]{5}, (sim, x) -> {
+                    sim.rotations = BridgeSimulation.Rotations.SMOOTH;
+                    sim.turnSpeed = x[0];
+                    sim.tellyTicks = 2;
+                }));
+        list.add(scaffold("scaffold-keepy", "Keep-Y scaffold: sprint-hop, broen holdes i samme højde",
+                new Param[]{new Param("turnSpeed", 0, 360, true)}, new double[]{5}, (sim, x) -> {
+                    sim.rotations = BridgeSimulation.Rotations.SMOOTH;
+                    sim.turnSpeed = x[0];
+                    sim.keepY = true;
+                }));
+        list.add(scaffold("scaffold-gcd", "Scaffold med GCD-fix: drejer i hele musetrin af spillerens sensitivity",
+                new Param[]{new Param("turnSpeed", 0, 360, true)}, new double[]{5}, (sim, x) -> {
+                    sim.rotations = BridgeSimulation.Rotations.SMOOTH;
+                    sim.turnSpeed = x[0];
+                    sim.gcdFix = true;
+                }));
+        list.add(scaffold("scaffold-keeprot", "Scaffold med keep rotation: bliver vendt mod broen, movefix på tasterne",
+                new Param[]{new Param("turnSpeed", 0, 360, true)}, new double[]{5}, (sim, x) -> {
+                    sim.rotations = BridgeSimulation.Rotations.KEEP;
+                    sim.turnSpeed = x[0];
+                }));
+        // Eagle: the human's backwards bridge with the sneak pressed by the module exactly at the edge, on a share of
+        // the edges (statistical only: a hand that sneaks late does the same now and then).
+        Attack eagle = new Attack("scaffold-eagle", "Eagle: sneak trykket præcis ved kanten (baglæns bro)",
+                "% af kanterne timet af modulet", new Param[]{new Param("share", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.02}, x -> x[0] * 100.0, BUILD_SCOPE, SEEDS, (x, seed, sink) -> {
+                    BridgeSimulation sim = new BridgeSimulation(seed, BRIDGE_TICKS, BridgeSimulation.Technique.NINJA,
+                            sink);
+                    sim.eagleShare = x[0];
+                    sim.run();
+                    return null;
+                });
+        eagle.prediction = true;
+        list.add(eagle);
+        Attack tower = new Attack("tower-motion", "Tower: hopper igen fra den lige lagte blok (motion tower)",
+                "% af blokkene med ekstra hop", new Param[]{new Param("chance", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.01}, x -> x[0] * 100.0, BUILD_SCOPE, SEEDS, (x, seed, sink) -> {
+                    BridgeSimulation sim = new BridgeSimulation(seed, BRIDGE_TICKS, BridgeSimulation.Technique.TOWER,
+                            sink);
+                    sim.towerMotionChance = x[0];
+                    sim.run();
+                    return null;
+                });
+        tower.prediction = true;
+        list.add(tower);
         return list;
+    }
+
+    /** Ticks of one bridging run in the red team (2.5 minutes). */
+    static final int BRIDGE_TICKS = 3_000;
+
+    /**
+     * A scaffold module on {@link BridgeSimulation} ({@code SCAFFOLD}): the vanilla setting (turn speed 0) is a human
+     * bridging backwards by hand (ninja). The advantage is measured: the blocks the module placed per minute, the
+     * fewest of the seeds.
+     */
+    private static Attack scaffold(String id, String cheat, Param[] params, double[] resolution,
+                                   BiConsumer<BridgeSimulation, double[]> knobs) {
+        Attack a = new Attack(id, cheat, "placeringer/min", params, new double[params.length], resolution,
+                x -> x[0], BUILD_SCOPE, SEEDS, (x, seed, sink) -> {
+                    if (x[0] <= 0.0D) {
+                        new BridgeSimulation(seed, BRIDGE_TICKS, BridgeSimulation.Technique.NINJA, sink).run();
+                        return null;
+                    }
+                    BridgeSimulation sim = new BridgeSimulation(seed, BRIDGE_TICKS,
+                            BridgeSimulation.Technique.SCAFFOLD, sink);
+                    sim.aim = BridgeSimulation.Aim.RANDOM;
+                    knobs.accept(sim, x);
+                    sim.run();
+                    double perMinute = sim.placed * 1200.0D / BRIDGE_TICKS;
+                    return new double[]{perMinute, perMinute, 0.0D};
+                });
+        a.effectUnit = "placeringer/min";
+        a.prediction = true;
+        return measured(a);
     }
 
     /** A legit player on a 20 ms line while the server lags as {@code tweak} sets. */

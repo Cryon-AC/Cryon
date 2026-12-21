@@ -49,6 +49,9 @@ import java.util.function.Supplier;
  *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more, for the second
  *       time in a row (aim computed to a fixed point of the block: centre, corner, edge; one repeat is chance). Only
  *       clicks on the cube's face (cursor 0 or 16 along its axis): a smaller shape's face lies elsewhere.</li>
+ *   <li><b>ScaffoldI</b>: the look came back bit for bit to a look it had at most {@value #RETURN_WINDOW} ticks
+ *       before, after turning at least {@value #RETURN_YAW_MIN} degrees in yaw and {@value #RETURN_PITCH_MIN} in pitch
+ *       away for a block click (silent rotations that hand the camera's own look back; D sees only 1-tick turns).</li>
  * </ul>
  * Slack: 0.03 when the last flying packet omitted the position, plus 0.01 for float rounding and non-vanilla trig.
  * Judged in the flying packet that ends the click's tick (its rotation is needed); nothing is judged while the
@@ -65,15 +68,16 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
     private static final double MAX_EXPANSION = 3.0D;
-    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
+    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
             CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G,
-            CheckType.SCAFFOLD_H};
+            CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I};
     private static final int D = 3;
     private static final int E = 4;
     private static final int F = 5;
     private static final int G = 6;
     private static final int H = 7;
+    private static final int I = 8;
     /** ScaffoldH: a failure weighs this much (exact: the second within the decay is confirmed). */
     static final double H_WEIGHT = 2.0D;
     /** Farmland: a full cell for collision, but its pick box is 15/16 high. */
@@ -97,7 +101,13 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private static final int SNAP_WAIT = MAX_PLATEAU + 1;
     /** Ticks before the click that are read: the held look may start at t-3, after a turn and one calm tick. */
     private static final int SNAP_BACK = MAX_PLATEAU + 2;
-    private static final int RING = 16;
+    private static final int RING = 32;
+    /** ScaffoldI: the excursion turned at least this far (yaw, degrees) from the look it returned to; margin adds. */
+    public static final double RETURN_YAW_MIN = 30.0D;
+    /** ScaffoldI: ... and at least this far in pitch (degrees); margin adds. */
+    public static final double RETURN_PITCH_MIN = 10.0D;
+    /** ScaffoldI: the look before the click lies at most this many ticks before the return (less than RING). */
+    static final int RETURN_WINDOW = 30;
     /** ScaffoldE: the previous click's look from this eye misses this click's 1/16 cell by at least this (blocks). */
     public static final double ANCHOR_SHIFT = 3.0D / 16.0D;
     /** ScaffoldE: clicks further apart than this (ticks) start a new chain. */
@@ -141,6 +151,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private final float[] ringYaw = new float[RING];
     private final float[] ringPitch = new float[RING];
     private final boolean[] ringBlind = new boolean[RING];
+    /** ScaffoldI: a block click in this tick that no return has covered yet. */
+    private final boolean[] ringClick = new boolean[RING];
+    /** ScaffoldI: the last tick with a block click (a return is looked for while it lies in the window). */
+    private long lastClickTick = Long.MIN_VALUE / 2;
+    private long returnsJudged;
     private final long[] snapTicks = new long[MAX_PENDING];
     private int snapCount;
 
@@ -243,6 +258,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         int n = pending;
         pending = 0;
         pendingFace = -1;
+        judgeReturn(player, now, n > 0 && !ringBlind[slot]);
         if (n == 0 || player.cameraAwayThisTick()) {
             return;
         }
@@ -344,6 +360,90 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         }
         double dp = ringPitch[j] - ringPitch[i];
         return Math.sqrt(dy * dy + dp * dp);
+    }
+
+    // ---- ScaffoldI: the exact look back after the click ---------------------------------------------------------
+
+    /**
+     * At the first tick of a new look, looks back up to {@link #RETURN_WINDOW} ticks for the nearest tick with the
+     * same yaw and pitch, bit for bit. If the look turned at least {@link #RETURN_YAW_MIN} degrees in yaw and
+     * {@link #RETURN_PITCH_MIN} in pitch away from it in between, and a block click came in between (up to the
+     * return's own tick, whose {@code C08} arrived before the flying packet that returned), the client went
+     * back to exactly the look it left: silent rotations that hand the camera's own look back after the click. A hand
+     * that turns away and back moves the mouse by another count of steps in at least one axis (and a float sum of
+     * the steps there and back is not always the start again). A click no return covered within the window passes.
+     * O({@value #RETURN_WINDOW}) on a tick that changed the look while a click lies in the window, no allocation.
+     */
+    private void judgeReturn(PlayerContext player, long now, boolean click) {
+        int slot = (int) (now & (RING - 1));
+        ringClick[slot] = click;
+        if (click) {
+            lastClickTick = now;
+        }
+        long expired = now - RETURN_WINDOW;
+        if (expired >= 1 && ringClick[(int) (expired & (RING - 1))]) {
+            // The look before this click would now lie beyond the window: no return covers it any more.
+            ringClick[(int) (expired & (RING - 1))] = false;
+            returnsJudged++;
+            pass(I, config.get().get(CheckType.SCAFFOLD_I));
+        }
+        if (now < 2 || ringBlind[slot] || now - lastClickTick >= RETURN_WINDOW) {
+            return;
+        }
+        float yaw = ringYaw[slot];
+        float pitch = ringPitch[slot];
+        int prev = (int) ((now - 1) & (RING - 1));
+        if (ringYaw[prev] == yaw && ringPitch[prev] == pitch) {
+            return;
+        }
+        // A click in this tick counts: its C08 came before the flying packet that returned (a module that places
+        // after its turned flying packet).
+        boolean clicked = click;
+        long home = -1L;
+        long first = Math.max(1L, now - RETURN_WINDOW);
+        for (long j = now - 1; j >= first; j--) {
+            int q = (int) (j & (RING - 1));
+            if (ringBlind[q]) {
+                return;
+            }
+            if (ringYaw[q] == yaw && ringPitch[q] == pitch) {
+                home = j;
+                break;
+            }
+            clicked |= ringClick[q];
+        }
+        if (home < 0L || !clicked) {
+            return;
+        }
+        // Rare from here on (an exact return over a click): how far the excursion turned.
+        double devYaw = 0.0D;
+        double devPitch = 0.0D;
+        for (long j = home + 1; j < now; j++) {
+            int q = (int) (j & (RING - 1));
+            double dy = (double) ringYaw[q] - yaw;
+            if (dy >= 180.0D || dy < -180.0D) {
+                dy -= 360.0D * Math.floor((dy + 180.0D) / 360.0D);
+            }
+            devYaw = Math.max(devYaw, Math.abs(dy));
+            devPitch = Math.max(devPitch, Math.abs(ringPitch[q] - pitch));
+        }
+        CheckSettings s = config.get().get(CheckType.SCAFFOLD_I);
+        if (devYaw < RETURN_YAW_MIN + s.margin || devPitch < RETURN_PITCH_MIN + s.margin) {
+            return;
+        }
+        int covered = 0;
+        for (long k = home + 1; k <= now; k++) {
+            int c = (int) (k & (RING - 1));
+            covered += ringClick[c] ? 1 : 0;
+            ringClick[c] = false;
+        }
+        returnsJudged += covered;
+        if (!s.enabled) {
+            return;
+        }
+        fail(player, I, s, 0.0D, 1.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d block click(s) and "
+                + "came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f)", devYaw, devPitch, covered,
+                now - home, yaw, pitch));
     }
 
     // ---- ScaffoldG: the same turn for every click ------------------------------------------------------------------
@@ -767,12 +867,17 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     public static boolean judges(CheckType type) {
         return type == CheckType.SCAFFOLD_A || type == CheckType.SCAFFOLD_B || type == CheckType.SCAFFOLD_C
                 || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E || type == CheckType.SCAFFOLD_F
-                || type == CheckType.SCAFFOLD_G || type == CheckType.SCAFFOLD_H;
+                || type == CheckType.SCAFFOLD_G || type == CheckType.SCAFFOLD_H || type == CheckType.SCAFFOLD_I;
     }
 
     /** Block clicks judged. */
     public long judged() {
         return judged;
+    }
+
+    /** ScaffoldI: block clicks whose excursion was decided (an exact return covered them or the window passed). */
+    public long returnsJudged() {
+        return returnsJudged;
     }
 
     /** ScaffoldD: click ticks whose looks around them were judged. */

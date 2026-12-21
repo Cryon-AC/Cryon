@@ -233,6 +233,11 @@ public enum CheckType {
     /** Block clicks in a row whose ticks turned the look by the same yaw and pitch change, 2+ degrees each (rotations). */
     SCAFFOLD_G("Scaffold", "G", "turned by the same angle for every block click"),
     SCAFFOLD_H("Scaffold", "H", "clicked a point that is not on the face it named"),
+    /**
+     * The look came back bit for bit to the one it had before turning 30+ degrees (yaw) and 10+ (pitch) away for a
+     * block click: silent rotations that hand the camera's own look back.
+     */
+    SCAFFOLD_I("Scaffold", "I", "came back to the exact look it had before turning to the block"),
     /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
     INTERACT_A("Interact", "A", "used or dug a block through a wall"),
     /** A block click or dig whose every line of sight from the eye enters another player's box first. */

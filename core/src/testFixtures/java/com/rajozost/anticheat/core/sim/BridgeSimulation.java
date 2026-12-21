@@ -103,6 +103,8 @@ public final class BridgeSimulation {
     public int tellyTicks;
     /** Eagle: the human's bridge (NINJA/SPEED) with the sneak pressed exactly while the cell under the player is air. */
     public boolean eagle;
+    /** Eagle on this share of the edges (drawn again at each placement); the hand times the others. */
+    public double eagleShare;
     /** The module picks the keys for the turned look so the player still moves where the camera points. */
     public boolean movefix = true;
     /** The module sprints: 0 no, 1 as vanilla allows (forward key, no sneak), 2 always (keep sprint). */
@@ -115,6 +117,8 @@ public final class BridgeSimulation {
     public int placeEvery = 1;
     /** Tower module: a jump again from the block just placed (motion tower). */
     public boolean towerMotion;
+    /** Tower module: the jump again from the block just placed on this share of the placements. */
+    public double towerMotionChance;
 
     /** Research: one line per tick (null: none). */
     public java.io.PrintStream debug;
@@ -132,6 +136,10 @@ public final class BridgeSimulation {
     private final boolean holdButton;
     private final boolean mouseDelayFix;
     private final double pitchBase;
+    /** Telly: the share of the way to the look the hand covers per tick when it turns around (0.4-0.65). */
+    private final double flickShare;
+    /** Telly: the jump key held through the jump (else let go in the air and pressed again on landing). */
+    private final boolean holdJump;
 
     // ---- world ---------------------------------------------------------------------------------------------------
     private final LongIntMap blocks = new LongIntMap();
@@ -155,6 +163,8 @@ public final class BridgeSimulation {
         this.holdButton = r.nextBoolean();
         this.mouseDelayFix = r.nextInt(3) == 0;
         this.pitchBase = 80.0D + r.nextDouble() * 4.0D;
+        this.flickShare = 0.4D + r.nextDouble() * 0.25D;
+        this.holdJump = r.nextBoolean();
     }
 
     private static long key(int x, int y, int z) {
@@ -290,16 +300,31 @@ public final class BridgeSimulation {
      * The frames between two ticks: the hand moves the camera {@code share} of the way to the target per tick (a
      * flick slows as it arrives), with tremor, in whole counts per frame.
      */
+    /** Sub-count hand movement the mouse has not reported yet (the sensor keeps the remainder). */
+    private double accYaw;
+    private double accPitch;
+
+    /**
+     * One tick of the hand toward a look: per frame a share of the remaining way at this tick's speed (it varies by
+     * about 15 % from tick to tick, a little more in one axis than the other) plus tremor; the mouse reports whole
+     * counts and keeps the rest for the next frame.
+     */
     private void hand(double wantYaw, double wantPitch, double share, double tremorDeg) {
         int frames = Math.max(1, (int) Math.round(fps / 20.0D + r.nextGaussian() * 0.5D));
         double perFrame = 1.0D - Math.pow(1.0D - Math.min(0.999D, share), 1.0D / frames);
         double s = step();
+        double gain = Math.max(0.3D, 1.0D + r.nextGaussian() * 0.15D);
+        double gainPitch = gain * Math.max(0.3D, 1.0D + r.nextGaussian() * 0.1D);
         for (int k = 0; k < frames; k++) {
             double ey = wrap(wantYaw - camYaw);
             double ep = wantPitch - camPitch;
-            double my = ey * perFrame + r.nextGaussian() * tremorDeg / Math.sqrt(frames);
-            double mp = ep * perFrame + r.nextGaussian() * tremorDeg / Math.sqrt(frames);
-            mouseCounts((int) Math.round(my / s), (int) Math.round(mp / s));
+            accYaw += (ey * perFrame * gain + r.nextGaussian() * tremorDeg / Math.sqrt(frames)) / s;
+            accPitch += (ep * perFrame * gainPitch + r.nextGaussian() * tremorDeg / Math.sqrt(frames)) / s;
+            int cx = (int) accYaw;
+            int cy = (int) accPitch;
+            accYaw -= cx;
+            accPitch -= cy;
+            mouseCounts(cx, cy);
         }
     }
 
@@ -312,6 +337,20 @@ public final class BridgeSimulation {
         }
         return d;
     }
+
+    /**
+     * The yaw a human aims along the bridge: at a point two blocks past the last block on the bridge's centre line, so
+     * a sideways drift is steered back.
+     */
+    private double lineYaw(PlayerPhysics p) {
+        double tx = lastX + 0.5D + DX[dir] * 2.0D;
+        double tz = lastZ + 0.5D + DZ[dir] * 2.0D;
+        double yaw = Math.toDegrees(Math.atan2(tz - p.z, tx - p.x)) - 90.0D;
+        return camYaw + wrap(yaw - camYaw);
+    }
+
+    /** The face of a block that points along direction {@code dir} (5 east, 3 south, 4 west, 2 north). */
+    private static final int[] OUTWARD_FACE = {5, 3, 4, 2};
 
     /** The yaw looking along direction {@code dir} (0 +x, 1 +z, 2 -x, 3 -z). */
     private static double yawOf(int dir) {
@@ -468,14 +507,25 @@ public final class BridgeSimulation {
         long lastArrival = nanos;
         long stallUntil = 0;
         // Human state.
-        double stance = r.nextGaussian() * 6.0D;
+        double stance = r.nextGaussian() * 2.0D;
         double sneakAt = -0.2D;
         int unsneakAfter = 2;
         int sinceStepPlace = -1;
         int pressIn = -1;
+        boolean eagleEdge = eagleShare > 0.0D && mr.nextDouble() < eagleShare;
+        // Backward bridging: a hand stuck at the edge with no face in the crosshair looks steeper until it has one.
+        double pitchAdj = 0.0D;
+        int stuck = 0;
+        boolean lastValid = false;
         int airTicks = 0;
         boolean turned = false;
+        boolean turnDone = false;
         boolean jumped = false;
+        boolean jumpKey = false;
+        int jumpWait = -1;
+        int turnAt = 1 + r.nextInt(2);
+        double aimYawErr = 0.0D;
+        double aimPitchErr = 0.0D;
         // Module state.
         boolean override = false;
         float srvYaw = camYaw;
@@ -544,14 +594,20 @@ public final class BridgeSimulation {
             switch (technique) {
                 case NINJA:
                 case SPEED: {
-                    double wantYaw = yawOf((dir + 2) % 4) + stance;
-                    hand(wantYaw, pitchBase + r.nextGaussian() * 0.3D, 0.25D, 0.15D);
+                    double wantYaw = lineYaw(p) + 180.0D + stance;
+                    stuck = lastValid ? 0 : sneak && edge > 0.1D ? stuck + 1 : stuck;
+                    if (stuck > 3) {
+                        // The top face in the crosshair: look steeper; nothing (the ray passes under): flatter.
+                        pitchAdj = pickHit && pickFace == 1 ? Math.min(pitchAdj + 0.4D, 6.0D)
+                                : Math.max(pitchAdj - 0.4D, -6.0D);
+                    }
+                    hand(wantYaw, pitchBase + pitchAdj + r.nextGaussian() * 0.3D, 0.25D, 0.15D);
                     forward = -1;
                     boolean speed = technique == Technique.SPEED;
                     if (sinceStepPlace >= 0) {
                         sinceStepPlace++;
                     }
-                    if (eagle) {
+                    if (eagle || eagleEdge) {
                         // The module: sneak exactly while the cell under the player (last position) is air.
                         sneak = underAir;
                     } else if (!sneak) {
@@ -573,31 +629,60 @@ public final class BridgeSimulation {
                     airTicks = air ? airTicks + 1 : 0;
                     if (!air) {
                         jumped = false;
+                        turned = false;
+                        turnDone = false;
                     }
-                    if (air && jumped && !turned && airTicks >= 1 && airTicks < 4) {
+                    // Around after the jump, once the body is past the end of the bridge; forward again before landing.
+                    if (air && jumped && !turned && !turnDone && airTicks >= turnAt && edge > 0.0D) {
                         turned = true;
+                        turnDone = true;
                     }
-                    if (air && turned && (p.motionY < -0.3D || airTicks > 9)) {
+                    // Forward again once the bridge reaches past the body (the face is then out of sight), or late in
+                    // the fall.
+                    if (turned && (edge < -0.1D || p.motionY < -0.45D)) {
                         turned = false;
                     }
-                    if (!air) {
-                        turned = false;
+                    double wantYaw;
+                    double wantPitch;
+                    if (turned) {
+                        // The crosshair on the outward face of the last block.
+                        double eye = p.y + EYE;
+                        double fx = lastX + 0.5D + DX[dir] * 0.5D - p.x;
+                        double fy = LEVEL + 0.5D - eye;
+                        double fz = lastZ + 0.5D + DZ[dir] * 0.5D - p.z;
+                        wantYaw = camYaw + wrap(Math.toDegrees(Math.atan2(fz, fx)) - 90.0D - camYaw) + aimYawErr;
+                        wantPitch = -Math.toDegrees(Math.atan2(fy, Math.sqrt(fx * fx + fz * fz))) + aimPitchErr;
+                    } else {
+                        wantYaw = lineYaw(p) + stance;
+                        wantPitch = 20.0D;
+                        aimYawErr = r.nextGaussian() * 2.0D;
+                        aimPitchErr = r.nextGaussian() * 2.0D;
                     }
-                    double wantYaw = yawOf(turned ? (dir + 2) % 4 : dir) + stance;
-                    double wantPitch = turned ? 76.0D : 20.0D;
-                    hand(wantYaw, wantPitch, Double.parseDouble(System.getProperty("bridge.share", turned ? "0.75" : "0.6")), 0.4D);
+                    hand(wantYaw, wantPitch, turned || camPitch > 30.0F ? flickShare : 0.5D, 0.3D);
                     forward = 1;
                     wantSprint = true;
-                    // Jump at the edge of the bridge.
-                    jump = p.onGround && edge > -0.4D;
-                    jumped |= jump;
+                    // The jump key: pressed at the edge of the bridge (a reaction of 0-2 ticks after landing when it
+                    // was let go), held through the jump by some players.
+                    boolean atEdge = edge > -0.35D;
+                    if (!jumpKey && p.onGround && atEdge) {
+                        jumpWait = jumpWait < 0 ? r.nextInt(3) : jumpWait - 1;
+                        jumpKey = jumpWait == 0;
+                    } else if (jumpKey && air && !holdJump) {
+                        jumpKey = false;
+                        jumpWait = -1;
+                    } else if (jumpKey && !atEdge && p.onGround) {
+                        jumpKey = false;
+                        jumpWait = -1;
+                    }
+                    jump = jumpKey;
+                    jumped |= jump && p.onGround;
                     held = false;
                     break;
                 }
                 case TOWER: {
                     hand(camYaw, 89.0D + r.nextDouble() * 2.0D, 0.5D, 0.1D);
                     jump = true;
-                    held = holdButton && !towerMotion;
+                    held = holdButton && !towerMotion && towerMotionChance <= 0.0D;
                     break;
                 }
                 default: {
@@ -712,10 +797,14 @@ public final class BridgeSimulation {
                 double eyeY = p.y + (sentSneak ? EYE_SNEAK : EYE);
                 pick(p.x, eyeY, p.z, mouseDelayFix ? camYaw : prevSentYaw, camPitch);
                 boolean valid = validPick(p);
+                lastValid = valid;
                 if (technique == Technique.TELLY) {
-                    if (turned && valid) {
+                    // Clicks while the crosshair is on the face that extends the bridge; now and then one at nothing.
+                    boolean onFace = valid && pickX == lastX && pickY == LEVEL && pickZ == lastZ
+                            && pickFace == OUTWARD_FACE[dir];
+                    if (turned && onFace) {
                         presses = r.nextInt(3) == 0 ? 0 : 1;
-                    } else if (r.nextInt(12) == 0) {
+                    } else if (!valid && r.nextInt(12) == 0) {
                         presses = 1;
                     }
                 } else if (!held) {
@@ -740,7 +829,9 @@ public final class BridgeSimulation {
                 if (placedNow) {
                     pressIn = -1;
                     sinceStepPlace = 0;
-                    if (technique == Technique.TOWER && towerMotion) {
+                    eagleEdge = eagleShare > 0.0D && mr.nextDouble() < eagleShare;
+                    if (technique == Technique.TOWER
+                            && (towerMotion || towerMotionChance > 0.0D && mr.nextDouble() < towerMotionChance)) {
                         // Motion tower: up again at once from the block just placed.
                         p.motionY = 0.42D;
                     }
@@ -889,6 +980,9 @@ public final class BridgeSimulation {
             long k = key(nx, ny, nz);
             written.put(k, 1, 0);
             sink.traceBlock(at, nx, ny, nz, WOOL);
+            if (debug != null) {
+                debug.printf(java.util.Locale.ROOT, "P %d %d %d on %d %d %d face %d%n", nx, ny, nz, pickX, pickY, pickZ, pickFace);
+            }
             placed++;
             if (!p.onGround) {
                 airPlacements++;

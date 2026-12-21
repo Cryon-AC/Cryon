@@ -417,6 +417,9 @@ public final class CheckConfig {
     /** ScaffoldH: exact (the hit point lies on the named face of a full cube), a failure weighs 2; the second is
      *  confirmed. */
     public static final CheckSettings SCAFFOLD_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /** ScaffoldI: an exact return weighs 1, a click no return covered removes 0.25; the fifth return in a row is
+     *  confirmed. */
+    public static final CheckSettings SCAFFOLD_I_SETTINGS = new CheckSettings(true, true, 4.5D, 0.25D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
     /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
@@ -714,6 +717,8 @@ public final class CheckConfig {
                 return SCAFFOLD_G_SETTINGS;
             case SCAFFOLD_H:
                 return SCAFFOLD_H_SETTINGS;
+            case SCAFFOLD_I:
+                return SCAFFOLD_I_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
             case AUTORESPAWN_A:

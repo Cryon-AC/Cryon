@@ -13,8 +13,8 @@ import java.util.Locale;
 /** Research: bit-exact returns of the look after an excursion, as if every tick had a block click. */
 class ExactReturnStatsTest {
 
-    static final float[][] LIMITS = {{2, 2}, {5, 5}, {10, 5}, {20, 10}, {45, 15}};
-    static final int[] WINDOWS = {3, 10, 20, 40};
+    static final float[][] LIMITS = {{2, 2}, {10, 5}, {20, 10}, {45, 15}, {30, 0}, {45, 0}, {90, 0}, {30, 5}, {45, 5}, {0, 20}, {0, 30}};
+    static final int[] WINDOWS = {10, 20, 30, 40};
 
     @Test
     @EnabledIfSystemProperty(named = "exactreturn", matches = ".+")
@@ -93,7 +93,7 @@ class ExactReturnStatsTest {
                         }
                         if (found) {
                             hits[a][b]++;
-                            if (a == 0 && b == WINDOWS.length - 1) {
+                            if (a == Integer.getInteger("exactreturn.event", 0) && b == WINDOWS.length - 1) {
                                 StringBuilder seq = new StringBuilder();
                                 for (int j = k + 1; j >= 0; j--) {
                                     if (t - j < 0) continue;
