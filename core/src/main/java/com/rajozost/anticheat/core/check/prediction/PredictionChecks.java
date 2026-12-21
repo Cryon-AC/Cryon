@@ -13,12 +13,14 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
+import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -196,6 +198,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final float[] qFlySpeed = new float[MAX_QUEUED];
     /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
     private final int[] qHaste = new int[MAX_QUEUED];
+    /** {@link MovementPredictor.Tick#ghosts} of each queued tick. */
+    private final int[] qGhosts = new int[MAX_QUEUED];
     // Haste (network thread): the level the client certainly has, and one sent it may not have processed yet.
     private int hasteLevel;
     private int hastePending;
@@ -224,6 +228,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** The connection's latency tracker, for {@link LatencyTracker#sentSequence} on the main thread. */
     private volatile LatencyTracker latency;
     private final LegacyBlocks legacyWorld = new LegacyBlocks();
+    /**
+     * The client's protocol. A 1.9+ client (ViaVersion) is predicted by its release's movement code
+     * ({@link PlayerPhysics} version branches) in {@link #modernWorld}; only PredictionA and VelocityD judge it.
+     */
+    private volatile int protocol = Protocols.V1_8;
+    private final ModernBlocks modernWorld = new ModernBlocks();
+    /** A check that does not run (the 1.8.9-only checks for a 1.9+ client). */
+    private static final CheckSettings OFF = new CheckSettings(false, false, 10.0D, 0.0D, 0.0D);
+    /** Network thread: translator idle packets since the last tick of a client that skips idle ticks. */
+    private int fillers;
     private final MovementPredictor.Tick tick = new MovementPredictor.Tick();
     private final long[] pSeq = new long[MAX_VELOCITIES];
     private final long[] pArrive = new long[MAX_VELOCITIES];
@@ -556,6 +570,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         legacy = player.legacyClient();
+        protocol = player.protocol();
+        int ghosts = 0;
+        if (player.skipsTicks()) {
+            if (player.tickStatusOnly()) {
+                // The translator's idle packet (ViaVersion on a proxy, or with nms-player-ticking off), not a tick of
+                // the client: it may have run an idle tick then, which the next tick tries (MovementPredictor ghosts).
+                fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
+                return;
+            }
+            ghosts = Math.min(fillers + player.skippedBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            fillers = 0;
+        }
         latency = player.latency();
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
@@ -679,8 +705,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             windowArmed = false;
         }
         windowOpenLast = windowOpen;
-        int item = itemPossible ? 2 : 0;
-        if (itemPossible && surelyUsing(player, acked)) {
+        // 1.9+: an item may be in use the server does not see (the off hand, a shield the translator shows): both.
+        boolean modern = Protocols.newerThan18(protocol);
+        int item = itemPossible || modern ? 2 : 0;
+        if (itemPossible && !modern && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
         }
         sureSlot = player.heldSlot();
@@ -731,6 +759,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 hasteSeq = -1;
             }
             qHaste[i] = hasteSeq >= 0 ? Math.max(hasteLevel, hastePending) : hasteLevel;
+            qGhosts[i] = ghosts;
             written++;
         }
     }
@@ -746,7 +775,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     /** Main thread: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
     public void drain(PredictionWorld serverWorld) {
-        PredictionWorld world = legacy ? legacyWorld.of(serverWorld) : serverWorld;
+        int version = protocol;
+        boolean modern = Protocols.newerThan18(version);
+        PredictionWorld world = legacy ? legacyWorld.of(serverWorld)
+                : modern ? modernWorld.of(serverWorld, version) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
@@ -762,6 +794,23 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings invWalk = config.get().get(CheckType.INVENTORY_WALK_C);
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
+        if (modern) {
+            // 1.9+: PredictionA and VelocityD only. The rest read 1.8.9 rules the version branches do not have
+            // (sprint and food rules, item and window proofs, fall damage, the ladder climb).
+            jumpSettings = OFF;
+            groundA = OFF;
+            groundB = OFF;
+            ground = false;
+            sprintSettings = OFF;
+            sprintB = OFF;
+            sprintC = OFF;
+            fix = OFF;
+            critE = OFF;
+            noSlowB = OFF;
+            invWalk = OFF;
+            fastLadder = OFF;
+            wtapC = OFF;
+        }
         stopOn = wtapC.enabled;
         if (sbHeld && !sbTaken) {
             // Ticks that arrived since the last drain move the target on before this drain's ticks take their
@@ -1333,6 +1382,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         world.clientHaste(qHaste[i] - 1);
         world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
+        t.protocol = world.protocol();
+        t.ghosts = qGhosts[i];
         hungry = (flags & HUNGRY) != 0;
         fight = (flags & FIGHT) != 0;
         blindStart = (flags & BLIND_START) != 0;
@@ -1421,6 +1472,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             double pz = Double.isNaN(aloneX) ? t.z : aloneZ;
             if (!world.alone(Math.min(px, t.x) - h, Math.min(py, t.y) - v, Math.min(pz, t.z) - h,
                     Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + v, Math.max(pz, t.z) + h)) {
+                t.noJudge = true;
+            }
+            // 1.9+ pushes itself away from the players and mobs its box meets (LivingEntity.pushEntities), within
+            // the threshold a left-out position may have strayed by.
+            double m = PlayerPhysics.HALF_WIDTH + Protocols.movementThreshold(t.protocol);
+            if (Protocols.newerThan18(t.protocol) && !world.pushFree(Math.min(px, t.x) - m, Math.min(py, t.y) - m,
+                    Math.min(pz, t.z) - m, Math.max(px, t.x) + m, Math.max(py, t.y) + PlayerPhysics.HEIGHT + m,
+                    Math.max(pz, t.z) + m)) {
                 t.noJudge = true;
             }
         }
@@ -1855,7 +1914,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private void fail(CheckSettings s, double excess) {
-        hold();
+        if (!Protocols.newerThan18(tick.protocol)) {
+            // 1.9+ only flags (its version branches are new): no setback target.
+            hold();
+        }
         maxOffset = Math.max(maxOffset, predictor.offset());
         double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
         MovementPredictor.Tick t = tick;
@@ -2391,6 +2453,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     public long failures() {
         return predictionA.failures();
+    }
+
+    /** Ticks that were judged from the end of idle ticks the client may have skipped (1.9+). */
+    public long ghostTicks() {
+        return predictor.ghostTicks();
     }
 
     public long judged() {
