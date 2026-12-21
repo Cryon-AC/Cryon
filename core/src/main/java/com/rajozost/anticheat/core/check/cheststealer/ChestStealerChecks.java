@@ -118,6 +118,8 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private boolean rateFailed;
     private long rateWindowsJudged;
 
+    private long rightFirst;
+
     public ChestStealerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -176,7 +178,11 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
         if (windowId == window && window > 0) {
-            if (ticksSinceOpen >= 0) {
+            if (mode == 0 && button == 1) {
+                // A right click: the opening right click repeated (spam-clicking a chest, crate or menu block) lands
+                // in the new screen at once. Stealers take items with left or shift clicks.
+                rightFirst++;
+            } else if (ticksSinceOpen >= 0) {
                 judgeReaction(player, ticksSinceOpen, nanos - openNanos);
             } else if (openSeq >= 0) {
                 judgeBeforeAnswer(player, nanos);
@@ -344,6 +350,11 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         return type == CheckType.CHESTSTEALER_A || type == CheckType.CHESTSTEALER_B
                 || type == CheckType.CHESTSTEALER_C;
     }
+    /** ChestStealerA: windows whose first click was a right click (not judged). */
+    public long rightFirstClicks() {
+        return rightFirst;
+    }
+
 
     public long windowsJudged() {
         return windowsJudged;

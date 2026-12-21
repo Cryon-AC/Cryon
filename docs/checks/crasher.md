@@ -31,6 +31,9 @@ Slot -1 (2026-12-20): `GuiContainer.mouseReleased` with a stack on the cursor ov
 slot -1 in mode 0 (mode 1 with shift), button 0-1. It failed CrasherB in a legit trace (player inventory, mode 0,
 button 0); the 1.8.8 server ignores it (`slotClick` returns at a negative slot, CraftBukkit makes it a window-border
 click). Now allowed in modes 0 and 1 with button 0-1 only.
+Mode 3 at -999 (2026-12-21): `GuiContainer.mouseClicked` sends a pick-block (middle) click before it looks at the slot,
+so a middle click outside the window is mode 3 at -999. CraftBukkit treats -999 as nothing in mode 3; allowed. Mode 3
+at -1 still fails (CraftBukkit looks slot -1 up there).
 Measured: every window click in all traces (modes 1/0, 2/1, 2/2, 4/0, 4/1; slots 5-42) passes.
 
 ## CrasherC: books, signs and plugin messages

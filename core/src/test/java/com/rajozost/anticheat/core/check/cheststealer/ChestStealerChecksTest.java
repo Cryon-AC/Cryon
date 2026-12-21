@@ -109,6 +109,26 @@ class ChestStealerChecksTest {
     }
 
     @Test
+    void rightClickSpamIntoTheOpenedWindowIsNotJudged() {
+        // Spam-right-clicking a crate or menu block: the next right click lands in the new screen at once.
+        for (int i = 0; i < 5; i++) {
+            ctx.clientBlockPlace(t, 2);
+            ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+            ctx.serverOpenWindow(t, window);
+            transaction();
+            tick();
+            answer();
+            ctx.clientWindowClick(t, window, 13, 1, 0);
+            tick();
+            shift(0); // not the first click any more
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_A), raised.toString());
+        assertEquals(5, checks.rightFirstClicks());
+    }
+
+    @Test
     void npcAndCommandMenusAreNotJudged() {
         // An NPC menu (C02 interact, no block click) or a command: the server opens it at once, the player clicks.
         for (int i = 0; i < 5; i++) {
