@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * next to the standalone PacketEvents plugin (what another plugin, e.g. an older Grim setup, brings). On each: a reach
  * cheat must be flagged and a legit walker not; every connection carries our handlers exactly once (and the
  * standalone's once, when it is there); then three {@code /reload}s with nobody online must leave no extra handlers
- * and no extra threads, and a reach cheat joining afterwards must be flagged again. {@code -Dlive.scenario=packetevents};
+ * and no extra threads (by name, beyond Bukkit's async pool and the JDK's keep-alive timer), and a reach cheat
+ * joining afterwards must be flagged again. {@code -Dlive.scenario=packetevents};
  * report {@code live-test/build/live/live-packetevents-report.md}.
  */
 class LivePacketEventsTest {
@@ -33,8 +34,11 @@ class LivePacketEventsTest {
     private static final int GROUND = 4;
     private static final String OURS = "anticheat189";
     private static final String[] HANDLERS = {"pe-decoder-", "pe-encoder-"};
-    /** Threads a reload may add for good (Paper's own async pool can grow by a worker or two). */
-    private static final int THREAD_SLACK = 3;
+    /**
+     * Threads that come and go on their own and are no leak: Bukkit's async scheduler pool (cached, a worker lives
+     * 60 s idle) and the JDK's HTTP keep-alive timer. Every other thread a reload leaves behind is a leak.
+     */
+    private static final Pattern TRANSIENT = Pattern.compile("Craft Scheduler.*|Keep-Alive-Time.*");
 
     @Test
     void packetEvents() throws Exception {
@@ -93,18 +97,23 @@ class LivePacketEventsTest {
         }
         Thread.sleep(2500);
         // ---- three reloads with nobody online ----
-        long before = threads(server);
-        long after = before;
+        List<String> namesBefore = names(server);
+        long before = namesBefore.size();
+        List<String> leaked = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             int from = server.lines();
             server.command("reload");
             server.waitFor(Pattern.compile("Reload complete"), 120, from);
             Thread.sleep(3000);
-            after = threads(server);
-            report.append(String.format(Locale.ROOT, "- Reload %d: %d tråde (før: %d)%n", i + 1, after, before));
+            List<String> now = names(server);
+            List<String> extra = added(namesBefore, now);
+            report.append(String.format(Locale.ROOT, "- Reload %d: %d tråde (før: %d), nye: %s%n", i + 1, now.size(),
+                    before, extra));
+            extra.removeIf(n -> TRANSIENT.matcher(n).matches());
+            leaked = extra;
         }
-        if (after > before + THREAD_SLACK) {
-            problems.add("threads grew over 3 reloads: " + before + " -> " + after);
+        if (!leaked.isEmpty()) {
+            problems.add("threads left behind by 3 reloads: " + leaked);
         }
         // violations.log is closed on disable: everything before the reloads is in it now.
         Map<String, Integer> first = Violations.read(log).byCheck("Reach1");
@@ -220,14 +229,32 @@ class LivePacketEventsTest {
         }
     }
 
-    /** The server process's thread count (Linux /proc), or -1 elsewhere. */
-    private static long threads(TestServer server) throws IOException {
+    /** The server process's thread names (Linux /proc, cut to 15 characters by the kernel), sorted. */
+    static List<String> names(TestServer server) throws IOException {
         Path tasks = Paths.get("/proc", Long.toString(server.pid()), "task");
+        List<String> out = new ArrayList<>();
         if (!Files.isDirectory(tasks)) {
-            return -1L;
+            return out;
         }
         try (java.util.stream.Stream<Path> s = Files.list(tasks)) {
-            return s.count();
+            for (Path t : (Iterable<Path>) s::iterator) {
+                try {
+                    out.add(new String(Files.readAllBytes(t.resolve("comm")), StandardCharsets.UTF_8).trim());
+                } catch (IOException gone) {
+                    // the thread ended while listing
+                }
+            }
         }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** Names in {@code after} beyond those in {@code before} (a multiset difference). */
+    static List<String> added(List<String> before, List<String> after) {
+        List<String> rest = new ArrayList<>(after);
+        for (String b : before) {
+            rest.remove(b);
+        }
+        return rest;
     }
 }

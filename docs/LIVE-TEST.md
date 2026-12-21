@@ -154,7 +154,8 @@ PacketEvents is shaded and relocated into the plugin jar: its own instance, its 
 (`pe-decoder-anticheat189`, `pe-encoder-anticheat189`). Two servers: the plugin alone, and next to the standalone
 PacketEvents plugin (what another plugin may need). On each, a reach cheat must be flagged and a legit walker not,
 before and after three `/reload`s with nobody online; every connection must carry our handlers exactly once (and the
-standalone's once); the server's thread count may not grow by more than 3 over the reloads. LiveHelper's `livepipe`
+standalone's once); no thread may be left behind by the reloads (by name; Bukkit's async scheduler pool and the JDK's keep-alive timer
+come and go on their own). LiveHelper's `livepipe`
 prints each player's netty handler names. Report: `live-packetevents-report.md`.
 
 The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:
