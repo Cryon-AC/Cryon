@@ -66,6 +66,11 @@ public final class PistonMotion implements BlockStates {
     public boolean uncertain;
     /** Pushes and slime launches that reached the player since {@link #reset}. */
     public int pushes;
+    /**
+     * Set when a push or a collision with a moving head depended on {@link #headBounds} (another of its values would
+     * have answered otherwise). Not copied by {@link #copyFrom}; the caller clears it.
+     */
+    public boolean headSensitive;
 
     /** Forgets every move: the client's world is {@code world} again. */
     public void reset(BlockStates world) {
@@ -75,6 +80,12 @@ public final class PistonMotion implements BlockStates {
         uncertain = false;
         pushes = 0;
         headBounds = HEAD_FULL;
+        headSensitive = false;
+    }
+
+    /** The world this overlay wraps (the moves stay). */
+    public void wrap(BlockStates world) {
+        this.world = world;
     }
 
     /** Copies another overlay's moves (same wrapped world), so a hypothesis can be branched without allocation. */
@@ -104,6 +115,38 @@ public final class PistonMotion implements BlockStates {
         headBounds = o.headBounds;
         uncertain = o.uncertain;
         pushes = o.pushes;
+        headSensitive = false;
+    }
+
+    /** True if both hold the same moves at the same progress and the same changed cells (in the same order). */
+    public boolean sameAs(PistonMotion o) {
+        if (cells != o.cells || uncertain != o.uncertain) {
+            return false;
+        }
+        for (int i = 0; i < cells; i++) {
+            if (cx[i] != o.cx[i] || cy[i] != o.cy[i] || cz[i] != o.cz[i] || cs[i] != o.cs[i]) {
+                return false;
+            }
+        }
+        int j = 0;
+        for (int i = 0; i < moving; i++) {
+            if (!tAlive[i]) {
+                continue;
+            }
+            while (j < o.moving && !o.tAlive[j]) {
+                j++;
+            }
+            if (j == o.moving || tx[i] != o.tx[j] || ty[i] != o.ty[j] || tz[i] != o.tz[j] || tState[i] != o.tState[j]
+                    || tFacing[i] != o.tFacing[j] || tExtending[i] != o.tExtending[j]
+                    || tProgress[i] != o.tProgress[j] || tLast[i] != o.tLast[j]) {
+                return false;
+            }
+            j++;
+        }
+        while (j < o.moving && !o.tAlive[j]) {
+            j++;
+        }
+        return j == o.moving;
     }
 
     /** True while a moving block is left (its tile entity has not placed the block yet). */
@@ -156,6 +199,9 @@ public final class PistonMotion implements BlockStates {
         int oz = PistonMove.offsetZ(m.facing);
         if (!extending) {
             set(m.x + ox, m.y + oy, m.z + oz, 0);
+        }
+        for (int i = m.brokenBlocks() - 1; i >= 0; i--) {
+            set(m.brokenX(i), m.brokenY(i), m.brokenZ(i), 0);
         }
         int dx = extending ? ox : -ox;
         int dy = extending ? oy : -oy;
@@ -261,6 +307,10 @@ public final class PistonMotion implements BlockStates {
         double pMaxZ = p.z + PlayerPhysics.HALF_WIDTH;
         boolean holds = pMaxX > b[0] && pMinX < b[3] && pMaxY > b[1] && pMinY < b[4] && pMaxZ > b[2]
                 && pMinZ < b[5];
+        if (tState[t] >>> 4 == 34 && !headSensitive
+                && headDiffers(t, f, pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, true, holds)) {
+            headSensitive = true;
+        }
         if (!holds) {
             return;
         }
@@ -394,11 +444,52 @@ public final class PistonMotion implements BlockStates {
         if (box == UNKNOWN_BOX) {
             return false;
         }
-        if (box == A_BOX && b[3] > qMinX && b[0] < qMaxX && b[4] > qMinY && b[1] < qMaxY && b[5] > qMinZ
-                && b[2] < qMaxZ) {
+        boolean hit = box == A_BOX && b[3] > qMinX && b[0] < qMaxX && b[4] > qMinY && b[1] < qMaxY
+                && b[5] > qMinZ && b[2] < qMaxZ;
+        if (hit) {
             out.add(b[0], b[1], b[2], b[3], b[4], b[5]);
         }
+        if (tState[t] >>> 4 == 34 && !headSensitive
+                && headDiffers(t, f, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, false, hit)) {
+            headSensitive = true;
+        }
         return true;
+    }
+
+    private final double[] other = new double[6];
+
+    /**
+     * True if another of the head's bounds ({@link #headBounds}) would give another answer: for a push whether the box
+     * holds the player's ({@code push}), for a collision query whether a box reaches into the query and which one.
+     */
+    private boolean headDiffers(int t, float f, double minX, double minY, double minZ, double maxX, double maxY,
+                                double maxZ, boolean push, boolean hit) {
+        int keep = headBounds;
+        double[] b = scratch;
+        double b0 = b[0];
+        double b1 = b[1];
+        double b2 = b[2];
+        double b3 = b[3];
+        double b4 = b[4];
+        double b5 = b[5];
+        double[] o = other;
+        boolean differs = false;
+        for (int v = HEAD_FULL; v <= 5 && !differs; v++) {
+            if (v == keep) {
+                continue;
+            }
+            headBounds = v;
+            box(t, f, o);
+            boolean h = maxX > o[0] && minX < o[3] && maxY > o[1] && minY < o[4] && maxZ > o[2] && minZ < o[5];
+            if (h != hit) {
+                differs = true;
+            } else if (!push && h && (o[0] != b0 || o[1] != b1 || o[2] != b2 || o[3] != b3 || o[4] != b4
+                    || o[5] != b5)) {
+                differs = true;
+            }
+        }
+        headBounds = keep;
+        return differs;
     }
 
     @Override
@@ -441,6 +532,33 @@ public final class PistonMotion implements BlockStates {
             }
         }
         set(x, y, z, state);
+    }
+
+    /**
+     * The client handles the server's echo of the move ({@code S23} with the moving block it set at each of the move's
+     * cells): a cell whose own tile entity is still moving is unchanged; one the tile entity already placed becomes a
+     * moving block without a tile entity, which has no box until the server's end of the move arrives.
+     */
+    public void echo(PistonMove m) {
+        for (int i = 0; i < m.cells(); i++) {
+            int x = m.cellX(i);
+            int y = m.cellY(i);
+            int z = m.cellZ(i);
+            if (find(x, y, z) < 0 && state(x, y, z) >>> 4 != 36) {
+                set(x, y, z, m.movingState(i));
+            }
+        }
+    }
+
+    /**
+     * The client handles the server's end of the move ({@code S23} with the placed block at each of the move's cells):
+     * a tile entity still moving there is removed without its last push ({@code Chunk.setBlockState} on the client),
+     * and the cell holds the placed block.
+     */
+    public void placed(PistonMove m) {
+        for (int i = 0; i < m.cells(); i++) {
+            blockChange(m.cellX(i), m.cellY(i), m.cellZ(i), m.finalState(i));
+        }
     }
 
     /** True if a move changed this cell. */
@@ -536,5 +654,17 @@ public final class PistonMotion implements BlockStates {
         cz[cells] = z;
         cs[cells] = state;
         cells++;
+    }
+
+    /** Tests: the moving blocks. */
+    String describe() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < moving; i++) {
+            if (tAlive[i]) {
+                b.append(' ').append(tx[i]).append(',').append(ty[i]).append(',').append(tz[i]).append(':')
+                        .append(tState[i] >>> 4).append(tExtending[i] ? " ext " : " ret ").append(tProgress[i]);
+            }
+        }
+        return b.toString();
     }
 }

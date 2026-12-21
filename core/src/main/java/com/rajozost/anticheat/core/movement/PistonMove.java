@@ -19,13 +19,22 @@ public final class PistonMove {
     public final boolean sticky;
     /** {@code x, y, z, state} of every moved block before the move ({@code id << 4 | meta}), helper order. */
     private final int[] moved;
+    /** {@code x, y, z} of every block the move breaks (pushed into a plant, a torch, ...), helper order. */
+    private final int[] broken;
 
     public PistonMove(int x, int y, int z, int facing, boolean extending, boolean sticky, int[] moved) {
+        this(x, y, z, facing, extending, sticky, moved, new int[0]);
+    }
+
+    public PistonMove(int x, int y, int z, int facing, boolean extending, boolean sticky, int[] moved, int[] broken) {
         if (facing < 0 || facing > 5) {
             throw new IllegalArgumentException("facing " + facing);
         }
         if (moved.length % 4 != 0 || moved.length / 4 > MAX_BLOCKS) {
             throw new IllegalArgumentException("moved blocks " + moved.length / 4.0D);
+        }
+        if (broken.length % 3 != 0 || broken.length / 3 > MAX_BLOCKS) {
+            throw new IllegalArgumentException("broken blocks " + broken.length / 3.0D);
         }
         this.x = x;
         this.y = y;
@@ -34,6 +43,64 @@ public final class PistonMove {
         this.extending = extending;
         this.sticky = sticky;
         this.moved = moved.clone();
+        this.broken = broken.clone();
+    }
+
+    public int brokenBlocks() {
+        return broken.length / 3;
+    }
+
+    public int brokenX(int i) {
+        return broken[i * 3];
+    }
+
+    public int brokenY(int i) {
+        return broken[i * 3 + 1];
+    }
+
+    public int brokenZ(int i) {
+        return broken[i * 3 + 2];
+    }
+
+    /**
+     * Cells that hold a moving block while the move runs, each with its own {@code TileEntityPiston}: every moved
+     * block's destination, then the head's cell (extend) or the base (retract). The server's block changes for these
+     * cells are its echo of the move (a moving block) and its end (the placed block).
+     */
+    public int cells() {
+        return blocks() + 1;
+    }
+
+    public int cellX(int i) {
+        return i < blocks() ? blockX(i) + (extending ? 1 : -1) * offsetX(facing) : extending ? x + offsetX(facing) : x;
+    }
+
+    public int cellY(int i) {
+        return i < blocks() ? blockY(i) + (extending ? 1 : -1) * offsetY(facing) : extending ? y + offsetY(facing) : y;
+    }
+
+    public int cellZ(int i) {
+        return i < blocks() ? blockZ(i) + (extending ? 1 : -1) * offsetZ(facing) : extending ? z + offsetZ(facing) : z;
+    }
+
+    /** The moving block the server sets at cell {@code i} ({@code BlockPistonMoving}: facing, 8 sticky for its own). */
+    public int movingState(int i) {
+        return 36 << 4 | facing | (i == blocks() && sticky ? 8 : 0);
+    }
+
+    /** The block cell {@code i} holds once the move has ended. */
+    public int finalState(int i) {
+        return i < blocks() ? blockState(i) : extending ? headState() : baseState();
+    }
+
+    /** The index of the cell at {@code x, y, z} ({@link #cells}), -1 if none. */
+    public int cellAt(int x, int y, int z) {
+        for (int i = cells() - 1; i >= 0; i--) {
+            if (cellX(i) == x && cellY(i) == y && cellZ(i) == z) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     public int blocks() {
