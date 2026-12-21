@@ -35,6 +35,15 @@ public final class SubCheck {
         return checks;
     }
 
+    /**
+     * Adds a failure's weight, capped at twice the threshold. A NaN weight (a NaN magnitude, or 0/0 in a check's own
+     * math) counts as a full failure (2, the most {@link #fail} gives): added as is it would make the buffer NaN for the
+     * rest of the session, and a NaN buffer never reaches the threshold.
+     */
+    private void add(CheckSettings s, double weight) {
+        buffer = Math.min(2.0D * s.threshold, buffer + (weight == weight ? weight : 2.0D));
+    }
+
     public void pass(CheckSettings s) {
         buffer = Math.max(0.0D, buffer - s.decay);
     }
@@ -69,7 +78,7 @@ public final class SubCheck {
     public void failWeighted(UUID player, String name, long pingNanos, CheckSettings s, ViolationSink sink,
                              double weight, double magnitude, String detail) {
         failures++;
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
+        add(s, weight);
         boolean confirmed = buffer >= s.threshold;
         if (confirmed) {
             violations++;
@@ -85,7 +94,7 @@ public final class SubCheck {
      */
     public boolean failQuietly(CheckSettings s, double weight) {
         failures++;
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
+        add(s, weight);
         if (buffer >= s.threshold) {
             quietConfirmations++;
             return true;
@@ -101,7 +110,7 @@ public final class SubCheck {
     public Violation failDeferred(PlayerContext player, CheckSettings s, double weight, double magnitude,
                                   String detail) {
         failures++;
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
+        add(s, weight);
         return new Violation(type, player.uuid(), player.name(), (int) failures, buffer >= s.threshold, buffer,
                 magnitude, detail, player.latency().medianRttNanos());
     }

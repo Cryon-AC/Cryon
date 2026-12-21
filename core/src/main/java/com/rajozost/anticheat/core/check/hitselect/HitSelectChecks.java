@@ -91,6 +91,8 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private boolean anyNear;
     private double scanX;
     private double scanY;
+    /** The other sneak state's eye while the eye height is uncertain, else {@link #scanY}. */
+    private double scanOtherY;
     private double scanZ;
     private long scanAcked;
 
@@ -220,7 +222,8 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             return;
         }
         scanX = player.self().x();
-        scanY = player.self().y() + (player.self().sneaking() ? 1.54D : 1.62D);
+        scanY = player.self().eyeY();
+        scanOtherY = player.self().otherEyeY();
         scanZ = player.self().z();
         scanAcked = player.latency().ackedSequence();
         anyNear = false;
@@ -242,7 +245,12 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             }
             box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
             box.expand(Aabb.COLLISION_BORDER);
-            if (Intersections.pointDistance(scanX, scanY, scanZ, box) + target.branchRadius(b) > REACH) {
+            // Certainly within reach from either eye the client may have had.
+            double d = Intersections.pointDistance(scanX, scanY, scanZ, box);
+            if (scanOtherY != scanY) {
+                d = Math.max(d, Intersections.pointDistance(scanX, scanOtherY, scanZ, box));
+            }
+            if (d + target.branchRadius(b) > REACH) {
                 return;
             }
         }
@@ -320,12 +328,17 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             return false;
         }
         double ex = player.self().x();
-        double ey = player.self().y() + (player.self().sneaking() ? 1.54D : 1.62D);
+        double ey = player.self().eyeY();
+        double oy = player.self().otherEyeY();
         double ez = player.self().z();
         for (int b = 0; b < target.branchCount(); b++) {
             box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
             box.expand(Aabb.COLLISION_BORDER);
-            if (Intersections.pointDistance(ex, ey, ez, box) + target.branchRadius(b) > REACH) {
+            double d = Intersections.pointDistance(ex, ey, ez, box);
+            if (oy != ey) {
+                d = Math.max(d, Intersections.pointDistance(ex, oy, ez, box));
+            }
+            if (d + target.branchRadius(b) > REACH) {
                 return false;
             }
         }

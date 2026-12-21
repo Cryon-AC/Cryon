@@ -108,6 +108,19 @@ final class InboundBridge implements PacketListener {
 
     @Override
     public void onUserLogin(UserLoginEvent event) {
+        Object joined = event.getPlayer();
+        if (joined instanceof org.bukkit.entity.Player) {
+            // PacketEvents fills the profile when LOGIN_SUCCESS is encoded or from its own join listener; either can
+            // come after this event (#206). The session's context takes its identity once, now: the same values.
+            org.bukkit.entity.Player p = (org.bukkit.entity.Player) joined;
+            com.github.retrooper.packetevents.protocol.player.UserProfile profile = event.getUser().getProfile();
+            if (profile.getUUID() == null) {
+                profile.setUUID(p.getUniqueId());
+            }
+            if (profile.getName() == null) {
+                profile.setName(p.getName());
+            }
+        }
         Session session = sessions.create(event.getUser());
         // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
         // player's own entity id (VelocityA/B judge only the player's own S12) or game mode (a creative player would be
@@ -246,8 +259,8 @@ final class InboundBridge implements PacketListener {
             boolean hasLook = flying.hasRotationChanged();
             if (crasher != null && crasher.onFlying(session.context(), hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
                     loc.getYaw(), loc.getPitch())) {
-                // CrasherD: not a number or outside the world; kept out of the checks' models either way.
-                if (checks.punishments().mitigate(CheckType.CRASHER_D)) {
+                // CrasherD: not a number or outside the world; kept out of the checks' models either way (also off).
+                if (checks.punishments().mitigate(CheckType.CRASHER_D) && crasher.numbersOn()) {
                     event.setCancelled(true);
                 }
                 return;
@@ -323,8 +336,16 @@ final class InboundBridge implements PacketListener {
                 return;
             }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                long overflow = session.context().droppedAttacks();
                 sink.clientAttack(now, interact.getEntityId());
-                if (checks.shouldCancelAttack(session, now)) {
+                if (session.context().droppedAttacks() != overflow && session.fullChecks()) {
+                    // Beyond the attacks one client tick is judged for (16): no check sees it, so the server never
+                    // applies it. Costs a 1.8.9 client nothing: clicks it buffered over a freeze all go in one tick, at
+                    // the same target, inside its hurt resistance. (1.9+ skip idle flying packets, so a span is not
+                    // one tick there.)
+                    event.setCancelled(true);
+                    session.countCancelledAttack();
+                } else if (checks.shouldCancelAttack(session, now)) {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
                     session.countCancelledAttack();

@@ -21,7 +21,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  */
 final class AttackQueue {
 
-    /** Attacks one client tick may hold; more are dropped ({@link #droppedAttacks()}). */
+    /** Attacks one client tick may hold; more are dropped ({@link #droppedAttacks()}) and the platform cancels them. */
     static final int MAX_PENDING_ATTACKS = 16;
     /** Right clicks with a hit point on a player one client tick may hold; more are not judged. */
     static final int MAX_PENDING_HIT_POINTS = 4;
@@ -76,6 +76,7 @@ final class AttackQueue {
     private final float[] hitPoints = new float[MAX_PENDING_HIT_POINTS * 3];
     private int hitCount;
     private long droppedAttacks;
+    private long unaimedAttacks;
     /** Attacks seen so far. */
     private long attackSerial;
     /** {@link #attackSerial} when the pending attacks were last resolved or discarded. */
@@ -117,10 +118,17 @@ final class AttackQueue {
         uplink.onPacket(nanos);
     }
 
-    /** Queues the attack that just arrived ({@link #onArrival}) until the flying packet that ends its tick. */
+    /**
+     * Queues the attack that just arrived ({@link #onArrival}) until the flying packet that ends its tick. One the full
+     * queue cannot hold is dropped, unless the client skips idle ticks: then {@link #judgeUnaimed} judges it.
+     */
     void enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, long teleportAnswers) {
         if (pendingCount == MAX_PENDING_ATTACKS) {
-            droppedAttacks++;
+            if (owner.skipsTicks()) {
+                judgeUnaimed(nanos, entityId, swung, afterEntityAction, teleportAnswers);
+            } else {
+                droppedAttacks++;
+            }
             return;
         }
         pendingTargets[pendingCount] = entityId;
@@ -351,41 +359,109 @@ final class AttackQueue {
                         self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), pendingFresh, offset, fresh,
                         target.halfWidth(), target.height());
             }
-            java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
-                    Perf.detail();
-            // A mob's attack is UNKNOWN_TARGET (as before mobs were tracked) to every listener that does not judge mobs.
-            boolean mobAttack = r.mob;
-            AttackResult.Status mobStatus = r.status;
-            if (perf == null) {
-                for (AttackListener listener : listeners.attack) {
-                    try {
-                        if (mobAttack) {
-                            r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
-                        }
-                        listener.onAttack(owner, r);
-                    } catch (Throwable failure) {
-                        ListenerFailures.failed(listener, failure);
-                    }
-                }
-            } else {
-                for (AttackListener listener : listeners.attack) {
-                    try {
-                        if (mobAttack) {
-                            r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
-                        }
-                        long t0 = System.nanoTime();
-                        listener.onAttack(owner, r);
-                        Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
-                    } catch (Throwable failure) {
-                        ListenerFailures.failed(listener, failure);
-                    }
-                }
-            }
+            dispatch(r);
         }
         pendingCount = 0;
         attacksSettledThrough = attackSerial;
         if (hitCount > 0) {
             resolveHitPoints(curYaw, curPitch);
+        }
+    }
+
+    /** True if the next attack would not fit the queue ({@link #MAX_PENDING_ATTACKS}). */
+    boolean full() {
+        return pendingCount == MAX_PENDING_ATTACKS;
+    }
+
+    /**
+     * Judges an attack the full queue cannot hold, of a client that skips idle ticks: a span until its next flying
+     * packet may be many ticks, so it may hold more attacks than a tick does, and the rotation of the attack's tick is
+     * only known when that packet comes. So it is judged now, on the nearest point in any direction
+     * ({@link AttackResult.Status#UNAIMED}, ReachB), against the client's view with the ticks it may have skipped
+     * since its last flying packet (the caller covers them first, {@code PlayerContext.coverSkippedTicks}). Never
+     * dropped: a cheat could otherwise send sixteen attacks and then an impossible one.
+     */
+    private void judgeUnaimed(long nanos, int entityId, boolean swung, boolean afterEntityAction,
+                              long teleportAnswers) {
+        unaimedAttacks++;
+        AttackResult r = attackResult;
+        r.reset();
+        boolean legacy = owner.legacyClient();
+        TrackedPlayer target = entities.get(entityId);
+        r.mob = false;
+        if (target == null) {
+            target = mobs.get(entityId);
+            r.mob = target != null;
+        }
+        if (target != null) {
+            calmJitter.onAttack(nanos);
+        }
+        r.reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        pose();
+        if (target == null) {
+            r.status = AttackResult.Status.UNKNOWN_TARGET;
+        } else if (!target.spawnedOnClient(latency.ackedSequence())) {
+            r.status = AttackResult.Status.NOT_ON_CLIENT;
+        } else if (!self.hasPosition() || !self.hasLook() || owner.pendingTeleports() > 0
+                || owner.teleportedAfterPick(teleportAnswers)) {
+            r.status = AttackResult.Status.NO_ATTACKER_STATE;
+        } else if (owner.anyRiding(entityId)) {
+            r.status = AttackResult.Status.VEHICLE;
+        } else if (owner.cameraAwayThisTick()) {
+            r.status = AttackResult.Status.CAMERA;
+        } else if (target.degraded()) {
+            r.status = AttackResult.Status.DEGRADED;
+            r.minPointDistance = geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(),
+                    self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target);
+        } else {
+            r.status = AttackResult.Status.UNAIMED;
+            r.minPointDistance = geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(),
+                    self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target);
+        }
+        r.targetId = entityId;
+        r.serial = attackSerial;
+        r.arrivalNanos = nanos;
+        r.clientTick = self.tick();
+        r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
+        r.swung = swung;
+        r.afterEntityAction = afterEntityAction;
+        r.ackedSequenceAtArrival = latency.ackedSequence();
+        r.teleportAnswersAtArrival = teleportAnswers;
+        dispatch(r);
+    }
+
+    /** Hands {@code r} to every attack listener (a mob's attack as UNKNOWN_TARGET to those that do not judge mobs). */
+    private void dispatch(AttackResult r) {
+        java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
+                Perf.detail();
+        // A mob's attack is UNKNOWN_TARGET (as before mobs were tracked) to every listener that does not judge mobs.
+        boolean mobAttack = r.mob;
+        AttackResult.Status mobStatus = r.status;
+        if (perf == null) {
+            for (AttackListener listener : listeners.attack) {
+                try {
+                    if (mobAttack) {
+                        r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                    }
+                    listener.onAttack(owner, r);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
+            }
+        } else {
+            for (AttackListener listener : listeners.attack) {
+                try {
+                    if (mobAttack) {
+                        r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                    }
+                    long t0 = System.nanoTime();
+                    listener.onAttack(owner, r);
+                    Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
+            }
         }
     }
 
@@ -572,5 +648,10 @@ final class AttackQueue {
 
     long droppedAttacks() {
         return droppedAttacks;
+    }
+
+    /** Attacks judged by {@link #judgeUnaimed}. */
+    long unaimedAttacks() {
+        return unaimedAttacks;
     }
 }

@@ -47,7 +47,9 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   status-only flying packet from a 50 ms task when it runs on a proxy (or with `nms-player-ticking: false`); on a
   Bukkit server with the default it ticks the player directly, which no packet shows. So for these releases the eye is
   never taken as exact (always within the move threshold), an attack may have been aimed with the previous tick's
-  whole rotation (a tick with no flying packet after it), and Reach/Hitbox sit behind `SteadyTickGate`.
+  whole rotation (a tick with no flying packet after it), and the entity model follows the ticks they may have run
+  without a packet (`SkippedTicks`, `IdleSkips`, `docs/checks/reach-hitbox.md`), so every attack is judged. A vanilla
+  client skips a tick only while it moves less than the threshold, and sends a position at least every 20 ticks.
 - **1.21.2+ end every tick** with `CLIENT_TICK_END` (`Minecraft.tick`, after the level tick). ViaVersion 5.13.0
   (2026-12-11, #5108, `MovementTracker.endClientTick`) turns it into a status-only flying packet when the tick sent no
   movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on). One flying packet per

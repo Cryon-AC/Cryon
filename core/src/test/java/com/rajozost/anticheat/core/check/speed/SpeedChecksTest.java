@@ -110,6 +110,14 @@ class SpeedChecksTest {
      * 0.05 or to 0) without touching the motion.
      */
     static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs, boolean roof) {
+        return simulate(seed, seconds, client, downMs, jitterMs, roof, false);
+    }
+
+    /** {@code explosions}: an S27 on about one tick in 40 (its own random stream), so two often share a round trip. */
+    static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs, boolean roof,
+                           boolean explosions) {
+        Random ex = new Random(seed * 31 + 7);
+        List<double[]> booms = new ArrayList<>();
         double ceiling = GROUND + (seed % 2 == 1 ? 0.0D : 0.2D);
         Random rnd = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
@@ -170,6 +178,15 @@ class SpeedChecksTest {
                 wire.add(new Event(sent, order[0]++, () -> ctx.serverMovementSpeed(sent, 0.10000000149011612D, most,
                         least, amounts, ops)));
             }
+            double[] boom = null;
+            if (explosions && ex.nextInt(40) == 0) {
+                float bx = (float) (ex.nextGaussian() * 0.5D);
+                float by = (float) (0.2D + ex.nextDouble() * 0.4D);
+                float bz = (float) (ex.nextGaussian() * 0.5D);
+                boom = new double[]{bx, by, bz};
+                wire.add(new Event(sent, order[0]++, () -> ctx.serverExplosion(sent, bx, by, bz)));
+            }
+            booms.add(boom);
             downlink.add(new long[]{arrive, id});
             knockback.add(kb);
             speedAt.add(effect);
@@ -206,6 +223,13 @@ class SpeedChecksTest {
                     mx = kb[0];
                     my = kb[1];
                     mz = kb[2];
+                }
+                double[] boom = booms.get(next);
+                if (boom != null) {
+                    // NetHandlerPlayClient.handleExplosion adds the S27's motion.
+                    mx += boom[0];
+                    my += boom[1];
+                    mz += boom[2];
                 }
                 if (speedAt.get(next) >= 0) {
                     level = speedAt.get(next);
@@ -395,6 +419,15 @@ class SpeedChecksTest {
             d = d < 0.05D && d >= -0.05D ? 0.0D : d - Math.signum(d) * 0.05D;
         }
         return d;
+    }
+
+    @Test
+    void explosionsWithinOneRoundTripNeverFail() {
+        for (long seed = 1; seed <= 12; seed++) {
+            Result r = simulate(seed, 60, Client.VANILLA, 150, 40, false, true);
+            assertEquals(0, r.failed[0] + r.failed[1] + r.failed[2], "seed " + seed + ": " + r.details);
+            assertTrue(r.judged > 0);
+        }
     }
 
     @Test

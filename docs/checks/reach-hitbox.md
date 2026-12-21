@@ -153,7 +153,8 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
 - **Mob cap.** Mobs spawned while 96 were already tracked were unknown targets (allowed unjudged). They are now kept as
   the box of every server position they were sent at (`MobHulls`, 1,024 per player, ~70 bytes each): a mob's client
   position only moves towards its latest position, so it stays in that box. ReachB judges hits on them like a degraded
-  target, and a mob gets the full model back with its box once there is room. `MobHullsTest`.
+  target, and a mob gets the full model back with its box once there is room. `MobHullsTest`. The box only grows, so
+  a mob that wanders far while outside the full model is judged ever more leniently (never falsely).
 - **Guard clones.** A hit on a guard's clone that was not proven hidden went to the guard without a reach check. It is
   now dropped when every box the clone can show is beyond reach (KillAuraL, `docs/checks/killaura.md`).
 - Checked and not changed: degradation needs a client that answers no transaction for many ticks (each burst is
@@ -455,17 +456,46 @@ before any evidence, can still alert in another family.
   sprint, the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
   table index, an omitted position within 0.0002 from 1.18.2, and a sneaking target 1.5 high from 1.14 (once its flag
   is certainly processed). 1.9-1.21.1 skip idle ticks: their eye is never
-  exact, the previous tick's whole rotation is a further look, and an attack is judged only behind `SteadyTickGate`
-  (a flying packet for each of the last 20 ticks; the entity model advances one tick per flying packet). 1.21.2+ end
-  every tick with a flying packet when ViaVersion 5.13+ on this server turns `CLIENT_TICK_END` into one, and are then
-  judged without the gate and with an exact eye; with an older ViaVersion (or on the proxy) like 1.9-1.21.1.
+  exact, the previous tick's whole rotation is a further look, and every attack is judged (from 2026-12-21; before,
+  `SteadyTickGate` dropped every attack after a tick without a flying packet, so leaving out one packet a second hid
+  every hit). 1.21.2+ end every tick with a flying packet when ViaVersion 5.13+ on this server turns
+  `CLIENT_TICK_END` into one, and are then judged with one tick per packet and an exact eye; with an older ViaVersion
+  (or on the proxy) like 1.9-1.21.1. How the entity model follows ticks without a packet:
+  - **How many** (`SkippedTicks`): a flying packet's arrival minus 50 ms per packet since gives a clock that a
+    skipped tick moves on by 50 ms and a delay by the delay. Over the last 20 packets, the most ticks the client can
+    have skipped is how far the clock moved on beyond the earliest of them, plus 20 ms slack (measured: simulated
+    networks up to 200 ms of jitter fail nothing down to 0). Timing alone cannot tell a skip from a delay that grew,
+    so this is an upper bound.
+  - **Which views**: the skipped ticks are optional entity ticks over the acknowledged sequences since the last
+    packet (each branch both ticked and not), at most 5 one by one; beyond, the branches whose clock allows it become
+    the ball around every position and target they can reach. Each branch has a skip clock: it may take a skipped
+    tick only if the time since the packets its ticks were counted against allows one more, so a delay is never
+    counted twice and a branch that already took the deficit cannot take it again.
+  - **Moving proves no skip** (`IdleSkips`): a vanilla client skips a tick only while it moves less than the
+    threshold from the last position it sent, so the tick after starts nearly at rest. If a packet's horizontal move
+    from the last sent position is more than the threshold, the carried velocity (0.06), one tick of input (the
+    speed attribute × 0.98, × 1.3 while it may sprint), a sprint jump (0.2, only if it may have jumped), water flow
+    (0.02) and 0.0708 per entity close enough to push, no tick was skipped. Only while nothing but its own movement
+    moved it (not riding or flying, every velocity, explosion and teleport processed before the last sent position).
+    Not sound for a piston pushing an idle player right after a skipped tick.
+  - **Beyond 16 attacks** before the next flying packet (`UNAIMED`): judged when they arrive, on the nearest point in
+    any direction (ReachB only), after the entities took the ticks the client may have skipped.
+  - Merged branches are the smallest ball holding both (the centre moves), also for 1.8 clients.
+  Measured (2026-12-21, `AttackGeometrySimulationTest`, `GrimViaComparisonTest`): legit 1.12.2/1.18.2/1.21.4 clients
+  running, stopping and standing still over six networks (up to 300 ms, 200 ms jitter, stalls): 0 of 42142 judged
+  attacks fail (20 of 42162 wait for a later packet); the legit corpus replayed as a skipping 1.21 client: no attack is
+  farther than with one tick per packet (`ViaTraceTest`). Red team, a 1.12.2 reach cheat that leaves out a flying
+  packet every 20 or every 5 ticks while it runs (4 networks): hits beyond 3.0 found for sprinting 66/57/40 % at 3.3
+  and 82/74/55 % at 3.6 (no gap / every 20 / every 5), walking 66/43/20 % and 82/66/42 %; Grim's 1.9+ rules on the
+  same streams 30/29/22, 51/49/40, 34/28/17 and 53/48/40 %. Known holes: a walking cheat that leaves out packets
+  moves too little for the proof, so its view stays a range of ticks; attacks beyond 16 in one span are only judged
+  for reach, not for aim (a cheat could aim them anywhere).
   ViaVersion's rotation packet before a 1.21+ use-item packet judges the tick's pending attacks with its rotation and,
   when it may have been an idle tick's only packet, lets the entities be a tick on or not (`optionalTick`).
   With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
   then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
-  Foxtrotplayer trace (1.9+ client, 2026-10-26) passes 503 of 529 attacks through the gate, ReachA 214 failed /
-  213 flags (max ray 4.76), ReachB 210/209. No legit 1.7 or 1.9+ trace yet; the legit 1.8 corpus through the gate
-  fails nothing.
+  Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed as 1.12.2) has all 529 attacks judged, ReachA 244 failed /
+  243 flags, ReachB 239/238 (through the gate: 503 judged, ReachA 214/213). No legit 1.7 or 1.9+ trace yet.
 - Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
   false flags. Block occlusion (hits through walls) is not modelled.
 - Camera: attacks are not judged when the client may have been looking through another entity (`S43`, spectating

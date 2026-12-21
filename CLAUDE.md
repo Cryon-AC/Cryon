@@ -4,7 +4,8 @@ Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer og Velocity (sidste to som
 versionsgrene, kun flag; `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`), med versionens egen
 geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra dekompilerede klienter i
-`docs/CLIENT-1.9.md`). GPL-3.0.
+`docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og `IdleSkips` (hvert angreb
+dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/Cryon-Proxy;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
@@ -50,7 +51,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - Single writer: alle `ConnectionEvents`-kald på forbindelsens netty-tråd i wire-rækkefølge. Andre tråde må kun læse
   felter dokumenteret som sikre (atomic/volatile). `SubCheck` er ikke trådsikker.
 - Checks, der kræver verdenen: fang data på netty-tråden, dom i `drain(...)` på main-tråden, mens main venter på
-  `ParallelDrain` (verden ændrer sig ikke; scratch pr. lane, ingen allokering).
+  `ParallelDrain` (verden ændrer sig ikke; scratch pr. lane, ingen allokering). Entity-scans i lanes kun via
+  `P/EntityScans` (Spigots entity-lister tåler ikke to samtidige læsere, #144).
 - Al main-tråd-arbejde tælles i `/ac perf` (`C/perf/Perf.Part`): per-tick-arbejde via `MainTick.add`, andre
   Bukkit-opgaver via `MainTick.timed(Part, Runnable)`. Ny main-tråd-opgave: brug en af dem.
 - `ViolationSink.onViolation` kaldes på netty-tråden og må ikke blokere. `CheckService.onViolation` → alerts,
@@ -181,7 +183,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Discord #dev-log (offentlig, engelsk): `.github/workflows/devlog.yml` (dagligt + ved tags), stil og regler i
   `docs/DEVLOG-STYLE.md`. PR-titler på engelsk, eller en `Devlog: <engelsk sætning>`-linje i PR-teksten.
 - Discord test-builds (`.github/workflows/testbuild.yml`, `.github/scripts/testbuild.py`): hvert grønt build af `main`
-  postes med begge jars vedhæftet; webhook kun fra secret `DISCORD_TESTBUILD_WEBHOOK`.
+  postes med begge jars vedhæftet; webhook kun fra secret `DISCORD_TESTBUILD_WEBHOOK`. Rolle-ping: Tester
+  (`DISCORD_TESTER_ROLE_ID`) højst første opslag pr. dag (manuelt `ping=always` til betaer), Dev Log
+  (`DISCORD_DEVLOG_ROLE_ID`) ved hvert dev-log-opslag.
 
 ## Regler
 - 1.8.9-protokol og -fysik som udgangspunkt. 1.7-klienter følger 1.7.10-koden; 1.9+-klienter (Via) følger deres

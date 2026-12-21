@@ -206,6 +206,14 @@ def last_post():
         return None
 
 
+def role_ping(env_name):
+    """(content, allowed_mentions) that ping exactly the role whose ID is in env_name, or no ping when it is unset."""
+    role = os.environ.get(env_name, "").strip()
+    if not role.isdigit():
+        return None, {"parse": []}
+    return "<@&%s>" % role, {"parse": [], "roles": [role]}
+
+
 def mark_posted():
     with open("devlog-posted.txt", "w") as f:
         f.write("posted\n")
@@ -252,6 +260,11 @@ def send(text):
     embeds[-1]["footer"] = {"text": "Cryon", "icon_url": LOGO}
     payloads = [{"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []},
                  "embeds": embeds[i:i + 10]} for i in range(0, len(embeds), 10)]
+    # One ping per post (the first message), only the Dev Log role.
+    content, mentions = role_ping("DISCORD_DEVLOG_ROLE_ID")
+    if content:
+        payloads[0]["content"] = content
+        payloads[0]["allowed_mentions"] = mentions
     if dry_run():
         print("[dry run] payload not sent:")
         for p in payloads:

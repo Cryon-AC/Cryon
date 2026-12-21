@@ -487,6 +487,7 @@ public enum CheckType {
      * hand's momentum (least-squares share minus momentum over 300 fight ticks above 0.15; legit at most -0.20).
      */
     AIM_M("Aim", "M", "aim closed a share of the angle to the target each tick without a hand's momentum (smoothing)"),
+    AIM_N("Aim", "N", "combat mouse acceleration distribution differs from calm turns"),
     /**
      * Yaw-only aim assist: in one fight the yaw follows the attacked player on 12 ticks (per failure; more at high
      * sensitivity) while the pitch stays the exact same float; legit at most 6.
