@@ -254,6 +254,7 @@ class PhysicsOracle17Test {
         p.inWeb = v.inWeb();
         p.jumpTicks = v.jumpTicks();
         p.inWater = v.inWater();
+        p.ySize = v.ySize;
     }
 
     static String state(VanillaPlayer17 v) {

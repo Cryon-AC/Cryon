@@ -854,10 +854,22 @@ public final class PlayerPhysics {
         }
     }
 
+    /**
+     * {@code getCollidingBoundingBoxes(...).isEmpty()} for a box offset from the player's: boxes that reach into it by
+     * no more than {@link #TOUCH} do not count. The client's box ends exactly on a block it was clipped to; rebuilt
+     * from the position it can reach an ulp into that block (a player held against a wall over the edge of the block
+     * below would otherwise find it under the box and not be held by sneaking).
+     */
     private boolean empty(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
                           double maxZ) {
         collide(w, minX, minY, minZ, maxX, maxY, maxZ);
-        return boxes.size() == 0;
+        for (int i = 0; i < boxes.size(); i++) {
+            if (maxX > boxes.minX(i) + TOUCH && minX < boxes.maxX(i) - TOUCH && maxY > boxes.minY(i) + TOUCH
+                    && minY < boxes.maxY(i) - TOUCH && maxZ > boxes.minZ(i) + TOUCH && minZ < boxes.maxZ(i) - TOUCH) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /*
@@ -1236,8 +1248,7 @@ public final class PlayerPhysics {
         double maxX = bMaxX + dx;
         double maxY = bMaxY + dy;
         double maxZ = bMaxZ + dz;
-        collide(w, minX, minY, minZ, maxX, maxY, maxZ);
-        if (boxes.size() > 0) {
+        if (!empty(w, minX, minY, minZ, maxX, maxY, maxZ)) {
             return false;
         }
         // World.isAnyLiquid: floor(min) to floor(max), inclusive. 1.7.10 starts one block lower on each axis whose

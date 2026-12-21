@@ -186,6 +186,10 @@ public final class PistonMotion implements BlockStates {
                 finish(t);
             } else if (m.blocks() > 0) {
                 doMove(m, false);
+            } else if (world.legacy()) {
+                // 1.7.10's sticky retract without a pulled block sets the head's cell to air itself (1.8 leaves the
+                // head until the server's block change).
+                set(m.x + ox, m.y + oy, m.z + oz, 0);
             }
         } else {
             set(m.x + ox, m.y + oy, m.z + oz, 0);
@@ -413,6 +417,17 @@ public final class PistonMotion implements BlockStates {
             minZ -= (double) ((float) oz * f);
         } else {
             maxZ -= (double) ((float) oz * f);
+        }
+        if (world.legacy()) {
+            // 1.7.10 pulls the pooled box's fields back in place: a plate pulled past its other side stays inverted
+            // (min above max), and every intersection test then reads it as it is.
+            out[0] = minX;
+            out[1] = minY;
+            out[2] = minZ;
+            out[3] = maxX;
+            out[4] = maxY;
+            out[5] = maxZ;
+            return A_BOX;
         }
         // new AxisAlignedBB(...) orders each pair: a plate pulled back past its other side turns around.
         out[0] = Math.min(minX, maxX);

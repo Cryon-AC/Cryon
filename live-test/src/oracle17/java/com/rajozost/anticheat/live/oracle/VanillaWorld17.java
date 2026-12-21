@@ -1,10 +1,12 @@
 package com.rajozost.anticheat.live.oracle;
 
 import net.minecraft.block.Block;
+import net.minecraft.command.IEntitySelector;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.init.Blocks;
 import net.minecraft.profiler.Profiler;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IProgressUpdate;
 import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.World;
@@ -17,6 +19,7 @@ import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraft.world.storage.ISaveHandler;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -157,6 +160,23 @@ final class VanillaWorld17 extends World {
             public void saveExtraData() {
             }
         };
+    }
+
+    /**
+     * The one entity {@code getEntitiesWithinAABBExcludingEntity} finds (the oracle's player is not in the chunk's
+     * entity lists): what a {@code TileEntityPiston} pushes. Vanilla's test: the entity's box intersects the query,
+     * the asking entity excluded.
+     */
+    Entity pushable;
+
+    @Override
+    public List getEntitiesWithinAABBExcludingEntity(Entity except, AxisAlignedBB box, IEntitySelector selector) {
+        List<Entity> out = new ArrayList<>(1);
+        if (pushable != null && pushable != except && pushable.boundingBox.intersectsWith(box)
+                && (selector == null || selector.isEntityApplicable(pushable))) {
+            out.add(pushable);
+        }
+        return out;
     }
 
     @Override
