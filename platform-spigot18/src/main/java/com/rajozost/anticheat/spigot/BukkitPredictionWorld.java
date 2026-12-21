@@ -373,6 +373,19 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         return contains == 0 && borderInside == ClientBorder.INSIDE ? 1 : -1;
     }
 
+    @Override
+    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
+    public int serverState(int x, int y, int z) {
+        if (y < 0 || y > 255) {
+            return 0;
+        }
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+            return UNKNOWN;
+        }
+        int id = world.getBlockTypeIdAt(x, y, z);
+        return BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
+    }
+
     @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private int read(int x, int y, int z) {
         int wall = borderCell(x, z);
