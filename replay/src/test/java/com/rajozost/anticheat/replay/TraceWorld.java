@@ -12,17 +12,25 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
  */
 final class TraceWorld implements PredictionWorld {
 
-    // Primitive maps: a lookup allocates nothing, so PerfGuardTest measures PredictionA's allocation, not the world's.
-    private final LongIntMap blocks = new LongIntMap();
-    private final LongIntMap covered = new LongIntMap();
-    private final LongIntMap unknown = new LongIntMap();
+    // A primitive map: a lookup allocates nothing, so PerfGuardTest measures PredictionA's allocation, not the world's.
+    // One map and one lookup per read (the plugin's prediction world reads a per-tick array; three lookups here were
+    // half of the load test's main-thread drain time, 2026-12-21). Per cell: a block's state (never negative), or
+    // COVERED_AIR (air inside the scanned area), or FLAGGED (an inferred cell that is not known); a cell not in the map
+    // is unknown. Blocks are never removed, and a cell is only flagged when it holds no block, so the order of writes
+    // needs nothing more.
+    private final LongIntMap cells = new LongIntMap();
+    private static final int COVERED_AIR = -2;
+    private static final int FLAGGED = -3;
     private boolean recorded;
     /** The boots' Depth Strider level if known (a test's server-side world), else -1 as in a trace. */
     int depthStrider = -1;
 
     void block(int x, int y, int z, int state) {
+        if (state < 0) {
+            throw new IllegalArgumentException("block state " + state);
+        }
         recorded = true;
-        blocks.put(key(x, y, z), state);
+        cells.put(key(x, y, z), state);
     }
 
     boolean recorded() {
@@ -38,7 +46,7 @@ final class TraceWorld implements PredictionWorld {
             for (int i = -3; i <= 3; i++) {
                 for (int j = -2; j <= 3; j++) {
                     for (int k = -3; k <= 3; k++) {
-                        covered.put(key(bx + i, by + j, bz + k), 1);
+                        cover(key(bx + i, by + j, bz + k));
                     }
                 }
             }
@@ -47,7 +55,7 @@ final class TraceWorld implements PredictionWorld {
         for (int i = -2; i <= 2; i++) {
             for (int j = -1; j <= 3; j++) {
                 for (int k = -2; k <= 2; k++) {
-                    covered.put(key(bx + i, by + j, bz + k), 1);
+                    cover(key(bx + i, by + j, bz + k));
                 }
             }
         }
@@ -66,17 +74,15 @@ final class TraceWorld implements PredictionWorld {
                 long under = key(cx, by - 1, cz);
                 long at = key(cx, by, cz);
                 if (one && frac == 0.0D) {
-                    blocks.put(under, 1 << 4);
-                    unknown.remove(under);
+                    cells.put(under, 1 << 4);
                 } else if (one && frac == 0.5D) {
-                    blocks.put(at, 44 << 4);
-                    unknown.remove(at);
+                    cells.put(at, 44 << 4);
                 } else {
-                    if (!blocks.containsKey(at)) {
-                        unknown.put(at, 1);
+                    if (cells.get(at, FLAGGED) < 0) {
+                        cells.put(at, FLAGGED);
                     }
-                    if (!blocks.containsKey(under)) {
-                        unknown.put(under, 1);
+                    if (cells.get(under, FLAGGED) < 0) {
+                        cells.put(under, FLAGGED);
                     }
                 }
             }
@@ -85,15 +91,15 @@ final class TraceWorld implements PredictionWorld {
 
     @Override
     public int state(int x, int y, int z) {
-        long k = key(x, y, z);
-        int s = blocks.get(k, Integer.MIN_VALUE);
-        if (s != Integer.MIN_VALUE) {
-            return s;
+        int s = cells.get(key(x, y, z), UNKNOWN);
+        return s >= 0 ? s : s == COVERED_AIR ? 0 : UNKNOWN;
+    }
+
+    /** A cell inside the scanned area: air unless a block or a flag is already there. */
+    private void cover(long k) {
+        if (cells.get(k, UNKNOWN) == UNKNOWN) {
+            cells.put(k, COVERED_AIR);
         }
-        if (unknown.containsKey(k) || !covered.containsKey(k)) {
-            return UNKNOWN;
-        }
-        return 0;
     }
 
     @Override
