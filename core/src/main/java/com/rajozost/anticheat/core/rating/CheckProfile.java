@@ -56,7 +56,7 @@ public final class CheckProfile {
         clear(0.05D, CheckType.NOSLOW_A, CheckType.NOSLOW_B, CheckType.SPEED_A, CheckType.SPEED_B);
         clear(45.0D, CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B);
         clear(1.0D, CheckType.FASTBREAK_A, CheckType.SCAFFOLD_C, CheckType.VELOCITY_D, CheckType.LAGSCORE_A,
-                CheckType.COMBATSCORE_A, CheckType.SHIFT_A);
+                CheckType.SHIFT_A);
         clear(0.5D, CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B);
         clear(25.0D, CheckType.CRITICALS_C);
         clear(140.0D, CheckType.PINGSPOOF_C);

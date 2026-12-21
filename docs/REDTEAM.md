@@ -118,6 +118,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Phase after a stop against a wall (first position after the left-out ones) | **0.66 blocks** (≥ 1.5 before 2026-12-20; caught on 5 new seeds) | burst 0.656 | PredictionA |
 | Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
+| Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, FlyA, NoSlowB, SpeedA/C |
+| Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before SprintC) | share 0.02 | SprintC, NoSlowA |
 | Burst after standing still | **closed** (0.009 caught) | | PredictionA |
 
 What it means:
@@ -179,6 +181,13 @@ What it means:
   fresh view.
 - **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
   mouse counts** are closed to rounding.
+- **Movement as motion** (ai:claude-2, 2026-12-20, `motionCheat`): `MovementSimulation.motionBranch`/`motionScale`,
+  `fallSlow`, `jumpExtra`, `wallClimb`, `waterLift`, `sneakSprint` and `itemSprint` change the motion right before the
+  move (`PlayerPhysics.corrX/Y/Z`), as a cheat that sets the motion does, so the collisions and the friction after it
+  stay the client's. These attacks count every movement family (`MOVEMENT_FULL_SCOPE`: Fly, Speed, Step, Phase,
+  NoSlow, Sprint, Jump, FastLadder, InventoryWalk besides MOVEMENT_SCOPE), over the vanilla walk's floor (the replay has
+  plain floors, so SpeedA/NoSlowA see the simulator's ice and slime as speed). Every one is closed except the sprint
+  kept while sneaking, which passed every check at any share until SprintC (`docs/checks/sprint.md`).
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
   position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
   judged); now the ground ceiling catches anything that goes through a whole block.

@@ -182,6 +182,17 @@ public final class ClientSpeed {
      * them puts its own sprint modifier back (setSprinting).
      */
     public void tick(long acked, boolean sprinting) {
+        tick(acked, sprinting, false);
+    }
+
+    /**
+     * As {@link #tick(long, boolean)}; {@code echoMayStop}: the server's echo of the own flag byte ({@code S1C}, sprint
+     * bit off) may have been processed in this tick. A stop reported then may be that echo, which clears the sprint
+     * flag without {@code setSprinting} (the {@code DataWatcher} byte): the client keeps the modifier
+     * the last tick's sprint left until it calls setSprinting again or processes an S20, so both values are possible
+     * ({@link #sprintEither}).
+     */
+    public void tick(long acked, boolean sprinting, boolean echoMayStop) {
         this.acked = acked;
         while (size > 0 && pSeq[head] < acked) {
             promoteFirst();
@@ -190,7 +201,12 @@ public final class ClientSpeed {
             speedLevel = pendingSpeed;
             pendingSpeed = -1;
         }
-        if (!own && sprinting != lastSprinting) {
+        if (echoMayStop && lastSprinting && !sprinting) {
+            // The modifier the last tick's sprint left, or (a snapshot promoted now but processed after that tick's
+            // start, or a flag set by an earlier echo) none.
+            own = false;
+            serverSprint = true;
+        } else if (!own && sprinting != lastSprinting) {
             if (entity && sprinting) {
                 // Maybe the copied flag announced: the next change is the client's own.
                 entity = false;

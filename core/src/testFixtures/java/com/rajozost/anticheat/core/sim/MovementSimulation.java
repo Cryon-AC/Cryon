@@ -224,6 +224,47 @@ public final class MovementSimulation {
     private double fallFrom = Double.NaN;
     private boolean fallSpoofed;
     private final int[] cells = new int[(2 * SIZE) * (2 * SIZE) * (MAX_Y - MIN_Y + 1)];
+    /**
+     * Motion cheat (red team, ai:claude-2): where {@link #motionBranch} applies at the tick's start, the motion right
+     * before the move is scaled by {@link #motionScale} (horizontal; vertical for {@code MOTION_LADDER}), as a cheat
+     * that sets the motion does: the move, the collisions and the friction after it stay the 1.8.9 client's.
+     */
+    public int motionBranch;
+    public double motionScale = 1.0D;
+    /** Ticks the motion cheat applied in. */
+    public int motionTicks;
+    /** An item in use (sword block, food, bow): NoSlow. */
+    public static final int MOTION_USING = 1;
+    /** In the air from start to end (not in a liquid, a web or on a ladder): AirSpeed/Strafe. */
+    public static final int MOTION_AIR = 2;
+    /** The tick the jump starts on the ground: a bhop boost. */
+    public static final int MOTION_JUMP = 3;
+    /** Sneaking on the ground: a sneak speed. */
+    public static final int MOTION_SNEAK = 4;
+    /** Glide: the downward motion right before the move in the air shortened by this share (0: vanilla). */
+    public double fallSlow;
+    /** HighJump: added to the motion of the jump tick (0: vanilla). */
+    public double jumpExtra;
+    /** Spider: pressed into a wall (not on a ladder) with a key held, the motion up is at least this (0: vanilla). */
+    public double wallClimb;
+    /** Jesus/Dolphin: added upwards to the motion in water each tick (0: vanilla). */
+    public double waterLift;
+    /** Sprint while sneaking: the share of sneaking ticks with W held where the sprint stays on (0: vanilla). */
+    public double sneakSprint;
+    /** Sprint while using an item: the share of ticks with W held and the item in use where the sprint stays on. */
+    public double itemSprint;
+    /** Ticks with the item in use and the sprint kept on (itemSprint). */
+    public int itemSprintTicks;
+    /** Sprint while sneaking, toggled: the sprint reported on and off every tick, the modifier kept (red team). */
+    public boolean sneakSprintToggle;
+    private boolean toggling;
+    /** Ticks of sneakSprintToggle. */
+    public int toggleTicks;
+    /** Ticks sneaking with the sprint kept on (sneakSprint). */
+    public int sneakSprintTicks;
+    /** Ticks a vertical motion cheat applied in. */
+    public int verticalTicks;
+    private final PlayerPhysics dry = new PlayerPhysics();
 
     public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
         this(seed, ticks, cheat, false, sink);
@@ -327,6 +368,55 @@ public final class MovementSimulation {
                     set(x, 65, z, STONE);
                 }
             }
+        }
+    }
+
+    /** Sets the motion cheats' change to the motion before the move ({@link PlayerPhysics#corrX}), from a dry run. */
+    private void motionCheat(PlayerPhysics p, int forward, int strafe, boolean jump, boolean sneak, boolean slowed) {
+        boolean h = motionBranch != 0 && motionScale != 1.0D;
+        if (!h && fallSlow == 0.0D && jumpExtra == 0.0D && wallClimb == 0.0D && waterLift == 0.0D) {
+            return;
+        }
+        boolean wasGround = p.onGround;
+        boolean wasWall = p.collidedHorizontally;
+        boolean liquid = p.inWater || p.inLava || p.inWeb || p.onLadder;
+        dry.copyFrom(p);
+        dry.tick(world, forward, strafe, jump, slowed);
+        double wx = dry.wantedX;
+        double wy = dry.wantedY;
+        double wz = dry.wantedZ;
+        boolean jumped = wasGround && wy > 0.4D && !liquid;
+        if (h) {
+            boolean in;
+            switch (motionBranch) {
+                case MOTION_USING: in = slowed; break;
+                case MOTION_AIR: in = !wasGround && !dry.onGround && !liquid && !dry.inWater && !dry.onLadder; break;
+                case MOTION_JUMP: in = jumped; break;
+                case MOTION_SNEAK: in = wasGround && sneak; break;
+                default: in = false;
+            }
+            if (in) {
+                motionTicks++;
+                p.corrX = wx * (motionScale - 1.0D);
+                p.corrZ = wz * (motionScale - 1.0D);
+            }
+        }
+        double cy = 0.0D;
+        if (fallSlow > 0.0D && !wasGround && !liquid && !dry.inWater && wy < 0.0D) {
+            cy = -wy * fallSlow;
+        }
+        if (jumpExtra > 0.0D && jumped) {
+            cy = jumpExtra;
+        }
+        if (wallClimb > 0.0D && wasWall && !liquid && (forward != 0 || strafe != 0) && wy < wallClimb) {
+            cy = wallClimb - wy;
+        }
+        if (waterLift > 0.0D && p.inWater) {
+            cy = waterLift;
+        }
+        if (cy != 0.0D) {
+            verticalTicks++;
+            p.corrY = cy;
         }
     }
 
@@ -475,7 +565,7 @@ public final class MovementSimulation {
                     clientAllow = (qA[qHead] & ALLOW) != 0;
                 } else if (qKind[qHead] == KIND_S20) {
                     // NetHandlerPlayClient.handleEntityProperties: the modifiers become the server's, sprint included.
-                    modSprint = qA[qHead] == 1;
+                    modSprint = qA[qHead] == 1 || toggling;
                     modAmp = qB[qHead];
                     modSlow = qC[qHead];
                 } else if (cheat != Cheat.VELOCITY) {
@@ -618,6 +708,26 @@ public final class MovementSimulation {
             }
             boolean sprint = cheat == Cheat.OMNI_SPRINT ? (keyForward != 0 || keyStrafe != 0) && !keySneak
                     : keyForward > 0 && !keySneak && !wall && !slowed && fed;
+            if (sneakSprint > 0.0D && keySneak && keyForward > 0 && !wall && !slowed && fed && p.sprinting
+                    && cr.nextDouble() < sneakSprint) {
+                sprint = true;
+                sneakSprintTicks++;
+            }
+            if (sneakSprintToggle && keySneak && keyForward > 0 && !wall && !slowed && fed
+                    && (p.sprinting || toggling)) {
+                // Reports the sprint on and off every tick while sneaking and keeps the modifier: the S20 echo of each
+                // change leaves the client's modifier open to either value for the server.
+                toggling = true;
+                sprint = !p.sprinting;
+                toggleTicks++;
+            } else {
+                toggling = false;
+            }
+            if (itemSprint > 0.0D && slowed && keyForward > 0 && !keySneak && !wall && fed && p.sprinting
+                    && cr.nextDouble() < itemSprint) {
+                sprint = true;
+                itemSprintTicks++;
+            }
             if (cheat == Cheat.NO_STOP && sprint) {
                 if (noStopOff > 0) {
                     noStopOff--;
@@ -652,6 +762,9 @@ public final class MovementSimulation {
                 // EntityLivingBase.setSprinting adds or removes the sprint modifier only on a change.
                 modSprint = sprint;
             }
+            if (toggling) {
+                modSprint = true;
+            }
             p.moveSpeed = moveSpeed();
             // jumpTicks carries over: holding the jump key waits 10 ticks between jumps (EntityLivingBase.onLivingUpdate).
             double bx = p.x;
@@ -679,7 +792,11 @@ public final class MovementSimulation {
                     phantomRemoved += 1.0D - Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ) / h;
                 }
             }
+            motionCheat(p, keyForward, keyStrafe, keyJump, keySneak, slowed);
             p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+            p.corrX = 0.0D;
+            p.corrY = 0.0D;
+            p.corrZ = 0.0D;
             if (resetNow && p.y - by > 0.41D) {
                 jumpResets++;
             }

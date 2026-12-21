@@ -123,6 +123,7 @@ public final class BanRules {
             case JUMP_A:
             case SPRINT_A:
             case SPRINT_B:
+            case SPRINT_C:
             case KILLAURA_H:
             case KILLAURA_I:
             case KILLAURA_J:

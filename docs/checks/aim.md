@@ -54,8 +54,7 @@ drops it.
 
 **Rule.** Of the last **150** judged approaches, at most **4** cross through: failure (the window starts over).
 Otherwise each approach passes. Buffer as AimA-E (a failure weighs 2, threshold 3.5): a second failure within 25
-approaches of the refilled window is confirmed. The count of the full window feeds CombatScoreA (22 = nothing, 4 =
-full).
+approaches of the refilled window is confirmed.
 
 **Why 150 and half a half-width (2026-12-19).** Live false positive: alfa (legit) "crossed through the target in only
 1 of 30 slow approaches (legit: at least 2)". The old rule (past the far edge, at most 1 of 30) rested on 15 legit
@@ -80,7 +79,7 @@ A fight gives 30-55 slow approaches a minute, so AimF judges after 3-5 minutes o
 adaptive-style assist within 5-10 minutes; a fast assist (angle 25) is left to KillAuraI/AutoClicker. The corpus
 AimAssist traces are 36-43 approaches long, so AimF no longer judges them (simulator: AimF 1 -> 0 on Vape AimAssist
 adaptive/angle 25 and KillAura low angle 180 ms, and on alfa's/Charli's Drip velocity, lagrange and backtrack traces,
-the Vape KeepSprint 0.65 live2 and Hitbox lag75 traces). CombatScoreA lost the aim evidence on the same traces
+the Vape KeepSprint 0.65 live2 and Hitbox lag75 traces). CombatScoreA (removed 2026-12-21) lost the aim evidence on the same traces
 (alfa velocity h0 delay3 24 -> 11, Charli test3 23 -> 10, lagrange 15 -> 3). 0 legit failures before and after.
 Wanted: 10+ minutes of fighting with Vape AimAssist (own clicks) and the same player legit (AA1/AA2 in
 `/mnt/project-files/traces/AIMASSIST-TRACES.md`).
