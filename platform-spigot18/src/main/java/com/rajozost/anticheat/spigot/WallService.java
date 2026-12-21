@@ -62,12 +62,14 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 
 /**
  * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
@@ -538,8 +540,10 @@ final class WallService implements Listener {
      * (a plain block change would leave it unknown for {@link BlockSync#WINDOW_NANOS} and the ticks after every
      * setback unjudged). Skipped: chunks not loaded (never loaded for this), ghosts (a block another plugin showed
      * this client, such as a combat-tag wall: never overwritten) and moving pistons (state 36: the client has no
-     * piston tile entity for it). 27 {@code S23} at most, only on a setback (and {@code mitigation.setback-resync-
-     * blocks}). Main thread; no allocation beyond the packets.
+     * piston tile entity for it). Batched: one {@code S22} per chunk column the 3x3 touches (1 to 4, 27 blocks at
+     * most), written through PacketEvents like the setback's {@code S12}; the 1.8.9 client applies each record as
+     * it would an {@code S23}. Only on a setback (and {@code mitigation.setback-resync-blocks}). Main thread; no
+     * allocation beyond the packets.
      */
     @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private void resyncBlocks(Session session, Player player, double x, double y, double z, long now) {
@@ -551,17 +555,18 @@ final class WallService implements Listener {
         int bx = Location.locToBlock(x);
         int by = Location.locToBlock(y);
         int bz = Location.locToBlock(z);
-        resync.setWorld(world);
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                int cx = bx + dx;
-                int cz = bz + dz;
-                if (!world.isChunkLoaded(cx >> 4, cz >> 4)) {
+        for (int chunkX = (bx - 1) >> 4; chunkX <= (bx + 1) >> 4; chunkX++) {
+            for (int chunkZ = (bz - 1) >> 4; chunkZ <= (bz + 1) >> 4; chunkZ++) {
+                if (!world.isChunkLoaded(chunkX, chunkZ)) {
                     continue;
                 }
-                for (int dy = -1; dy <= 1; dy++) {
-                    int cy = by + dy;
-                    if (cy < 0 || cy > 255 || sync.ghost(cx, cy, cz)) {
+                int cells = SetbackRules.resyncCells(bx, by, bz, chunkX, chunkZ, resyncCells);
+                int n = 0;
+                for (int i = 0; i < cells; i++) {
+                    int cx = resyncCells[3 * i];
+                    int cy = resyncCells[3 * i + 1];
+                    int cz = resyncCells[3 * i + 2];
+                    if (sync.ghost(cx, cy, cz)) {
                         continue;
                     }
                     Block block = world.getBlockAt(cx, cy, cz);
@@ -569,23 +574,25 @@ final class WallService implements Listener {
                     if (id == MOVING_PISTON) {
                         continue;
                     }
-                    int data = block.getData() & 0xF;
-                    sync.resent(cx, cy, cz, id << 4 | data, now);
-                    resync.setX(cx);
-                    resync.setY(cy);
-                    resync.setZ(cz);
-                    player.sendBlockChange(resync, id, (byte) data);
+                    int state = id << 4 | block.getData() & 0xF;
+                    sync.resent(cx, cy, cz, state, now);
+                    resync[n++] = new WrapperPlayServerMultiBlockChange.EncodedBlock(state, cx, cy, cz);
+                }
+                if (n > 0) {
+                    session.sendBlocks(chunkX, chunkZ, Arrays.copyOf(resync, n));
+                    Arrays.fill(resync, 0, n, null);
                 }
             }
         }
-        resync.setWorld(null);
     }
 
     /** Block 36, a piston's moving block: only valid with the piston tile entity the server sent with it. */
     private static final int MOVING_PISTON = 36;
 
-    /** Main thread scratch for {@link #resyncBlocks}. */
-    private final Location resync = new Location(null, 0, 0, 0);
+    /** Main thread scratch for {@link #resyncBlocks}: one chunk column's cells, as triples and as records. */
+    private final int[] resyncCells = new int[3 * SetbackRules.MAX_RESYNC_CELLS];
+    private final WrapperPlayServerMultiBlockChange.EncodedBlock[] resync =
+            new WrapperPlayServerMultiBlockChange.EncodedBlock[SetbackRules.MAX_RESYNC_CELLS];
 
     /** x, y, z, motion x, y, z of a PredictionA setback (main thread). */
     private final double[] setbackTarget = new double[6];
