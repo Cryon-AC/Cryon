@@ -83,6 +83,13 @@ class VelocityChecksTest {
     private static boolean delayGroundOnly;
     /** Fewest server ticks between two knockbacks (0: any, as the tests were measured), so the client lands between. */
     private static int kbMinGap;
+    /**
+     * 0: a 1.8.9 client. Otherwise a client of that protocol through ViaVersion: its motion cutoff (0.003, from 1.21.5
+     * the horizontal one by length), and it skips idle ticks: nothing is sent in a tick that moved at most its move
+     * threshold from the last sent position, kept its rotation and its ground (a position every 20 ticks anyway). The
+     * yaw then stays put in half of the ticks and the keys are let go of in a third, so such ticks happen.
+     */
+    private static int clientProtocol;
 
     static final class Result {
         long judged;
@@ -102,6 +109,8 @@ class VelocityChecksTest {
         long afterCuts;
         int hits;
         int delayedCuts;
+        /** Ticks a 1.9+ client sent nothing for (idle). */
+        int skipped;
         /** VelocityJ: ticks followed in height, and first air ticks after the ground followed horizontally. */
         long verticalJudged;
         long groundAfterJudged;
@@ -153,6 +162,13 @@ class VelocityChecksTest {
                            int kbKeys, int maxBurst, double shave) {
         Random rnd = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        if (clientProtocol != 0) {
+            ctx.clientVersion(0, clientProtocol);
+        }
+        boolean modern = clientProtocol != 0;
+        double cutoff = modern ? 0.003D : 0.005D;
+        boolean cutByLength = clientProtocol >= 770;
+        double moveSq = clientProtocol >= 758 ? 2.0E-4D * 2.0E-4D : 9.0E-4D;
         Result r = new Result();
         VelocityChecks checks = new VelocityChecks(CheckConfig::defaults, v -> {
             if (v.check == CheckType.VELOCITY_E || v.check == CheckType.VELOCITY_I) {
@@ -245,6 +261,8 @@ class VelocityChecksTest {
         double lastZ = z;
         int sinceSent = 0;
         float yaw = 0;
+        float sentYaw = Float.NaN;
+        boolean sentGround = true;
         int next = 0;
         boolean sprinting = false;
         boolean sneaking = false;
@@ -291,7 +309,9 @@ class VelocityChecksTest {
                     mz *= shave;
                 }
             }
-            yaw += (float) (rnd.nextGaussian() * 20);
+            if (!modern || rnd.nextBoolean()) {
+                yaw += (float) (rnd.nextGaussian() * 20);
+            }
             if (kbTick && kbKeys != KEYS_RANDOM) {
                 // Facing the attacker: the knockback points backwards, along a key direction (within a few degrees).
                 yaw = kbYaw + (float) (rnd.nextGaussian() * 4);
@@ -303,6 +323,11 @@ class VelocityChecksTest {
             }
             int forward = rnd.nextInt(3) - 1;
             int strafe = rnd.nextInt(3) - 1;
+            if (modern && rnd.nextInt(3) == 0) {
+                // Hands off the keys more often, so idle ticks (sent as nothing) come up.
+                forward = 0;
+                strafe = 0;
+            }
             sprinting = forward == 1 && !sneaking && rnd.nextInt(4) != 0;
             boolean forceJump = false;
             boolean phantom = false;
@@ -343,14 +368,21 @@ class VelocityChecksTest {
                     sprinting = false;
                 }
             }
-            if (Math.abs(mx) < 0.005D) {
-                mx = 0;
+            if (cutByLength) {
+                if (mx * mx + mz * mz < cutoff * cutoff) {
+                    mx = 0;
+                    mz = 0;
+                }
+            } else {
+                if (Math.abs(mx) < cutoff) {
+                    mx = 0;
+                }
+                if (Math.abs(mz) < cutoff) {
+                    mz = 0;
+                }
             }
-            if (Math.abs(my) < 0.005D) {
+            if (Math.abs(my) < cutoff) {
                 my = 0;
-            }
-            if (Math.abs(mz) < 0.005D) {
-                mz = 0;
             }
             float f = yaw * (float) Math.PI / 180.0F;
             double sin = VanillaMath.sin(f);
@@ -393,7 +425,7 @@ class VelocityChecksTest {
             mx *= friction;
             mz *= friction;
             my = (my - 0.08D) * (double) 0.98F;
-            boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ) > 9.0E-4D
+            boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ) > moveSq
                     || ++sinceSent >= 20;
             if (moved) {
                 lastX = x;
@@ -406,7 +438,17 @@ class VelocityChecksTest {
             double fz = z;
             float fyaw = yaw;
             boolean g = onGround;
-            out.add(() -> ctx.clientFlying(0, moved, fx, fy, fz, true, fyaw, 0, g));
+            if (!modern) {
+                out.add(() -> ctx.clientFlying(0, moved, fx, fy, fz, true, fyaw, 0, g));
+            } else if (moved || yaw != sentYaw || g != sentGround) {
+                // LocalPlayer.sendPosition: position and/or rotation, or only the ground when it changed.
+                boolean look = yaw != sentYaw;
+                sentYaw = yaw;
+                sentGround = g;
+                out.add(() -> ctx.clientFlying(0, moved, fx, fy, fz, look, fyaw, 0, g));
+            } else {
+                r.skipped++;
+            }
             // Uplink: one jittery delay for the whole frame, never overtaking earlier packets.
             long arrive = Math.max(lastUp, ct + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
             lastUp = arrive;
@@ -442,6 +484,48 @@ class VelocityChecksTest {
                 assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
                         + r.details);
             }
+        }
+    }
+
+    /**
+     * 1.9+ clients through ViaVersion (version branches): 1.12.2 (cutoff 0.003, threshold 0.03), 1.18.2 (threshold
+     * 0.0002) and 1.21.5 (horizontal cutoff by length), all skipping idle ticks. Legit ones never fail; anti-knockback is
+     * confirmed as for 1.8.
+     */
+    @Test
+    void modernClientsAreJudgedOnTheirOwnRules() {
+        int[][] networks = {{10, 0}, {40, 30}, {100, 120}, {150, 250}};
+        try {
+            for (int protocol : new int[]{340, 758, 770}) {
+                clientProtocol = protocol;
+                for (int[] n : networks) {
+                    for (long seed = 1; seed <= 10; seed++) {
+                        Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1]);
+                        if (seed == 1) {
+                            System.out.printf("protocol %d net %d+%d: %d of 2400 ticks skipped, %d judged%n", protocol,
+                                    n[0], n[1], r.skipped, r.judged);
+                        }
+                        assertTrue(r.judged > 50, "too few velocities judged: " + r.judged);
+                        assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "protocol "
+                                + protocol + " net " + n[0] + "+" + n[1] + " seed " + seed + ": " + r.details);
+                    }
+                }
+                double[][] cheats = {{0.0D, 0.0D}, {0.5D, 1.0D}, {0.8D, 1.0D}, {1.0D, 0.5D}};
+                for (double[] c : cheats) {
+                    Result r = simulate(3, 60, c[0], c[1], 40, 30);
+                    System.out.printf("protocol %d, horizontal %.0f%% vertical %.0f%%: %d hits, VelocityA %d / %d, "
+                                    + "VelocityB %d / %d%n", protocol, c[0] * 100, c[1] * 100, r.hits, r.failedA,
+                            r.confirmedA, r.failedB, r.confirmedB);
+                    if (c[0] <= 0.8D) {
+                        assertTrue(r.confirmedB > 0, protocol + ": horizontal " + c[0] + " not confirmed");
+                    }
+                    if (c[1] <= 0.5D) {
+                        assertTrue(r.confirmedA > 0, protocol + ": vertical " + c[1] + " not confirmed");
+                    }
+                }
+            }
+        } finally {
+            clientProtocol = 0;
         }
     }
 

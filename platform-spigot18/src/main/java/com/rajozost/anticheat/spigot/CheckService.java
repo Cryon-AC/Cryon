@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateViaCombat;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -1381,15 +1382,18 @@ public final class CheckService implements ViolationSink {
             // 1.9+ clients (ViaVersion) get Reach/Hitbox with their release's geometry (AttackGeometry.setVersion:
             // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks, so the gate drops attacks after a
             // tick without flying; 1.21.2+ end every tick with one when ViaVersion 5.13+ turns CLIENT_TICK_END into
-            // one, as 1.8 does (PlayerContext.clientTickEnd), and then Timer judges them too (only flags).
+            // one, as 1.8 does (PlayerContext.clientTickEnd).
+            // Timer and Velocity judge every 1.9+ client as version branches of the same checks (their release's
+            // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
             // The rest of the model (swing order, clicks, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
-            if (!session.context().skipsTicks()) {
-                session.register(new TimerChecks(cfg, sink));
-            }
+            session.register(new TimerChecks(cfg, sink));
+            // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
+            session.register(new VelocityChecks(cfg, sink));
+            session.register(new VelocityHitChecks(cfg, sink));
             if (session.context().skipsTicks()) {
                 SteadyTickGate gate = new SteadyTickGate(checks);
                 session.context().addAttackListener(gate);
@@ -1725,6 +1729,9 @@ public final class CheckService implements ViolationSink {
      * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per player).
      */
     private void punish(Session session, Violation v) {
+        if (viaFlagOnly(session, v.check)) {
+            return;
+        }
         Punishments.Kind kind = Punishments.kind(v.check);
         long now = System.nanoTime();
         if (kind == Punishments.Kind.SETBACK) {
@@ -1771,6 +1778,18 @@ public final class CheckService implements ViolationSink {
         if (verdict != null) {
             bans.ban(v, verdict, tracker.bans());
         }
+    }
+
+    /**
+     * Timer and Velocity on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version
+     * branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
+     */
+    static boolean viaFlagOnly(Session session, CheckType check) {
+        if (!Protocols.newerThan18(session.protocol())) {
+            return false;
+        }
+        String family = check.family();
+        return family.equals("Timer") || family.equals("Velocity");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
