@@ -35,6 +35,7 @@ final class AttackQueue {
     private final GameModeTracker gameMode;
     private final ContextListeners listeners;
     private final AttackGeometry geometry = new AttackGeometry();
+    private final RidingReach ridingReach;
     private final AttackResult attackResult = new AttackResult();
     private final CalmJitter calmJitter = new CalmJitter();
     private final UplinkClock uplink = new UplinkClock();
@@ -84,6 +85,7 @@ final class AttackQueue {
         this.mobs = mobs;
         this.gameMode = gameMode;
         this.listeners = listeners;
+        this.ridingReach = new RidingReach(owner, self, entities, mobs, geometry);
     }
 
     /** A {@code C02} attack arrived: numbers it and dates it ({@link UplinkClock}). */
@@ -266,7 +268,9 @@ final class AttackQueue {
                 // answering within the window would let it is held back (its C06 with the transactions after it).
                 r.status = AttackResult.Status.HELD;
             } else if (owner.anyRiding(pendingTargets[i])) {
+                // Judged by ReachB on where the vehicles put the riders (NaN: not boundable, not judged).
                 r.status = AttackResult.Status.VEHICLE;
+                r.minPointDistance = ridingReach.distance(pendingTargets[i], target);
             } else if (owner.cameraAwayThisTick()) {
                 r.status = AttackResult.Status.CAMERA;
             } else if (target == evaluated) {
@@ -435,12 +439,15 @@ final class AttackQueue {
         boolean legacy = owner.legacyClient();
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
                 || owner.teleportedAfterPick(owner.teleportAnswers())
-                || owner.anyRiding(entityId) || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
+                || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         pose();
+        if (owner.anyRiding(entityId)) {
+            return ridingReach.distance(entityId, target) - limit;
+        }
         if (target.degraded()) {
             return geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                     self.sneaking(), self.eyeHeightUncertain(), target) - limit;
@@ -497,6 +504,11 @@ final class AttackQueue {
                 : geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                 self.sneaking(), self.eyeHeightUncertain(), target);
         return distance - limit;
+    }
+
+    /** Where a dismount puts a rider of {@code vehicleId} ({@link RidingReach#dismountBox}); false if not tracked. */
+    boolean dismountBox(int vehicleId, double[] out) {
+        return ridingReach.dismountBox(vehicleId, out);
     }
 
     long attackSerial() {

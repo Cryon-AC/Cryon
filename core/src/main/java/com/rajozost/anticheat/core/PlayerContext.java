@@ -75,6 +75,7 @@ public final class PlayerContext implements ConnectionEvents {
     /** The world border as the client has it at each tick (S44), for the prediction world. */
     private final ClientBorder border = new ClientBorder();
     private final RidingTracker riding = new RidingTracker();
+    private final double[] dismountScratch = new double[6];
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
     /** The player whose pick a click of the next tick is tested against ({@link #probePick}), or -1. */
@@ -1425,7 +1426,20 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
-        riding.onAttach(entityId, vehicleId != -1, latency.sentSequence());
+        int from = riding.vehicle(entityId);
+        if (vehicleId == -1 && from != -1) {
+            // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
+            // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
+            // until its next updates are interpolated.
+            TrackedPlayer rider = entities.get(entityId);
+            if (rider == null) {
+                rider = mobs.get(entityId);
+            }
+            if (rider != null && attacks.dismountBox(from, dismountScratch)) {
+                rider.seatWithin(dismountScratch);
+            }
+        }
+        riding.onAttach(entityId, vehicleId, latency.sentSequence());
     }
 
     @Override

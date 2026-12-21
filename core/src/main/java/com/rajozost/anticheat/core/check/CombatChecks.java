@@ -141,16 +141,19 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             }
             return;
         }
-        if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
-            // Lost updates: only ReachB, on the box of every position the client can show. A coarse bound, so a hit
-            // within it says nothing and leaves the buffer as it is.
+        if ((a.status == AttackResult.Status.DEGRADED || a.status == AttackResult.Status.VEHICLE)
+                && !a.spectatorPossible) {
+            // Lost updates, or a rider (placed by its vehicle): only ReachB, on the box of every position the client can
+            // show. A coarse bound, so a hit within it says nothing and leaves the buffer as it is. NaN: not judged.
             double excess = a.minPointDistance - a.reachLimit;
             CheckConfig cfg = config.get();
             if (excess > cfg.get(CheckType.REACH_B).margin) {
                 // Beyond reach on every position: only longer reach explains it, unless a hit point named the cheat.
                 judge(player, cfg, CheckType.REACH_B, excess, a, attribution.attackOwner(true), String.format(
-                        "nearest point %.3f > %.1f on every position the client can show (its view lost updates)",
-                        a.minPointDistance, a.reachLimit));
+                        a.status == AttackResult.Status.VEHICLE
+                                ? "nearest point %.3f > %.1f wherever the vehicles put the riders"
+                                : "nearest point %.3f > %.1f on every position the client can show (its view lost "
+                                + "updates)", a.minPointDistance, a.reachLimit));
             }
             return;
         }
