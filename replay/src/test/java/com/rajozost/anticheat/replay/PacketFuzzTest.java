@@ -88,8 +88,8 @@ class PacketFuzzTest {
     static {
         KNOWN.put("BacktrackA", new Known(2, "#131: a steady 10-20 fps in a fight with jitter; answers wait up to a "
                 + "frame while the ticks still look smooth"));
-        KNOWN.put("BacktrackE", new Known(11, "#132: a TCP stall (lost segment) in a fight; an uplink stall is read as "
-                + "a held view, a downlink stall is one"));
+        KNOWN.put("BacktrackE", new Known(5, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
+                + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
                 + "from TCP retransmission (STATUS.md)"));
         KNOWN.put("CriticalsC", new Known(2, "#82: low frame rates; flying packets on the frame grid stretch the "

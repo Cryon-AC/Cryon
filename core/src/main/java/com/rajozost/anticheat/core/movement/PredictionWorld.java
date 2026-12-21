@@ -18,6 +18,14 @@ public interface PredictionWorld extends BlockStates {
     }
 
     /**
+     * As {@link #at(long, long)} for a reader that is not PredictionA (PhaseC/D): the tick is not counted as a
+     * predicted one ({@code BlockSync.clientTick}).
+     */
+    default void peek(long ackedSequence, long tickNanos) {
+        at(ackedSequence, tickNanos);
+    }
+
+    /**
      * True if the player rides or sleeps: the prediction does not follow then. Flight is not part of it: the client's
      * {@code isFlying} comes from its own packets ({@link ClientFlight}) and PredictionA predicts and judges it.
      */

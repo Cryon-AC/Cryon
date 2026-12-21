@@ -715,6 +715,7 @@ public final class PlayerContext implements ConnectionEvents {
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            attacks.onTick(nanos);
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
@@ -1066,6 +1067,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientKeepAlive(long nanos, long id) {
+        attacks.onUplinkPacket(nanos);
         long rtt = latency.onKeepAliveAck(id, nanos);
         if (rtt >= 0) {
             for (KeepAliveListener listener : listeners.keepAlive) {

@@ -291,6 +291,10 @@ public enum CheckType {
     PHASE_A("Phase", "A", "moved into a solid block"),
     /** One tick's move that every 1.8.9 path (y, x, z or a step) takes through a solid full cube (VClip/HClip). */
     PHASE_B("Phase", "B", "moved through a solid block"),
+    /** A sent position whose box overlaps any 1.8.9 collision box (door, gate, fence, pane, slab, ...) it did not. */
+    PHASE_C("Phase", "C", "moved into a block's collision shape"),
+    /** One tick's move that every 1.8.9 path takes through any collision box (HClip through a door, pane or fence). */
+    PHASE_D("Phase", "D", "moved through a block's collision shape"),
     /** Two sprint or two sneak actions in one tick; the 1.8.9 client sends at most one of each per tick (NoStop). */
     BADPACKETS_F("BadPackets", "F", "sprint or sneak toggled twice in one tick"),
     /** Sprint resets that stop within a tick of every hit and start the next tick, too often for a hand (WTap). */

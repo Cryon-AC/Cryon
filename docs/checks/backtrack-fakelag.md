@@ -319,6 +319,50 @@ an id the server never spawned. Corpus: 0 legit hits refused (238 traces); `Simu
 (`self.x/y/z`) while the rest of the hit uses the client's `lastReportedPos` (`SelfState.baseX/Y/Z`: a teleport answer
 does not move it). After a small setback the two differ; both now use the base.
 
+**TCP stalls at high ping (2026-12-21, #132).** A lost segment holds everything behind it until the retransmission
+(200-400 ms at a 300 ms line). On the uplink, the attack then arrives late in a burst with the ticks before it, and
+its arrival put the fresh cutoff (`arrival - floor - window`) past positions the client had seen when it really sent
+the hit: legit hits read as held. Two changes:
+
+- *Uplink bursts are dated by the client's tick clock* (`C/latency/UplinkClock`, used by `AttackQueue`). After 100 ms+
+  of silence, packets less than 10 ms apart are a burst; a tick in it is dated 50 ms after the previous tick's date,
+  bounded below by every burst answer's write time + floor (it cannot have been sent before the transaction reached
+  the client) and by the last arrival before the silence, and never later than its arrival. Calm packets and a frame
+  hitch (a late tick followed by calm ones) keep their arrival. Only a silence a TCP retransmission explains is
+  dated: at most twice (floor + 200 ms, Linux's minimum retransmission timeout), a lost segment and its lost
+  retransmission, and at most 1 s. A longer silence (a Blink, a freeze) keeps its arrival, as before: at a 20 ms floor
+  that is 440 ms, so the red team's Slinky blink stays at 456 ms (without the limit it grew to 653 ms). Clients that
+  skip ticks (`skipsTicks`) are never dated. The date sets the
+  fresh cutoff, `HELD` and `STALLED`; floor and calm jitter stay on arrival. The date only counts while the client's
+  answers vouch for it: one that still holds an answer beyond its window at the date is judged at arrival (a client
+  holding its answers and leaving out ticks would otherwise earn the credit; `HeldAnswersTest`).
+- *A downlink stall counts once.* A stalled downlink holds the client's view as a cheat's would; it cannot be told
+  apart, so the hit is still refused by hit validation, but further failures on the same held view (same acked
+  sequence at arrival) do not add to the buffer, so one stall never confirms alone.
+
+| `BacktrackWindowSimulationTest` (3 seeds, ~1250 hits each) | Refused before | Now |
+|---|---|---|
+| Backtrack 100 / 150 / 250 / 400 ms; on a 160 ms line 250 / 400 / 600 ms; on a 300 ms line 300 / 600 ms | 0 / 384 / 943 / 971; 761 / 980 / 946; 778 / 931 | the same |
+| Backtrack 200 ms on bad wifi | 28 | 12 |
+| FakeLag 200 / 300 ms | 340 / 522 | 0 (the hits were sent on a fresh view; FakeLagA-D and BlinkD judge the hold) |
+| Blink 1.5 s all held / keep-alives pass / on a 160 ms line, Blink 3 s (beyond a retransmission) | 78 / 99 / 98, 384 | the same |
+| legit: bad wifi only while fighting / duels / 300 ms line, 2 % loss | 268 / 34 / 9 | 192 / 23 / 4 |
+| legit: 160 ms line 3 % loss / bad wifi / fighting from the first second | 5 / 3 / 4 | 3 / 0 / 3 |
+| legit: 5 % loss, 20 fps with bad wifi | 1 / 1 | 0 / 0 |
+| legit: every other line | 0 | 0 |
+
+Packet fuzzer (#63, 300 vanilla seeds): 20 failures on 11 seeds (7 confirmed, 9 on uplink stalls) → 10 on 5 seeds
+(5 confirmed): 2 downlink stalls (unconfirmed) and 3 uplink stalls of 598-740 ms at 88-182 ms floors, beyond two
+retransmission timeouts (the fuzzer draws 200-800 ms at any floor); `PacketFuzzTest.KNOWN` allows 5 seeds (was 11).
+After main's CriticalsC/D changes (#82), `fakelag-vape-dynamic300` also loses 4 of its 22 CriticalsD flags with E's
+3 fewer (adaptive strictness); it stays caught by FakeLagB/C. Live lag test (`LiveLagTest`, 300 ms ± 30, 2 % of reads held 200-400 ms, 5 min):
+`LagTwinHitter6` failed 3 times (1 confirmed); its trace is in the archive
+(`live-lag-029_LagTwinHitter6-20261221-144101`) and now fails once, unconfirmed (a downlink stall: the hit came
+before 15 answers in the same burst). Simulator: Vape Backtrack Latency 100 11 → 8 failures, LagRange 300/302 24/5 →
+17/4, Vape FakeLag Dynamic 300 11 → 8, `sim-backtrack-on-hit-300` 185 → 151, `sim-blink-2000` 73 → 69,
+`sim-blink-600-every-8s` 10 → 9, `sim-fakelag-300` 176 → 0 (still caught by FakeLagA and BlinkD);
+legit `sim-legit-net-300ms-loss` 5 → 1. Corpus 0 legit refused.
+
 ## FakeLagB
 
 Drip LagRange holds the client's own packets for its Delay and flushes them, again and again, whenever a player is
@@ -1009,6 +1053,11 @@ every lag cheat caught before is caught again.
   retransmission timeout plus the floor, and legit traces have them up to 345 ms on normal servers and 517-607 ms on a
   small test server. Caught when it is released by the player's hit (FakeLagD) or repeats its length (BlinkD).
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
+- **Uplink credit (BacktrackE, 2026-12-21).** A tick in an uplink burst is dated by the client's tick clock, so a
+  client that sends fewer ticks than time passed during a hold gets its hit dated up to the silence (at most twice
+  floor + 200 ms) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
+  a cheat that drops ticks to earn the credit still has to hold its uplink, which FakeLagA-D and the Blink checks
+  judge on their own.
 
 ## Selective Backtrack (target moves only, 2026-12-11)
 
@@ -1070,6 +1119,26 @@ turn (`smart-backtrack-twin-150ms`) 138 ms. Now a chain is kept for each of the 
 of theirs updates it, a pair is made only on the current target's move): 45-52 ms. Corpus 0 legit; on the real
 cheat traces F keeps its confirmations (Vape Latency 100 2 → 3 failures, others ±1). Known risk: a downlink whose delay really follows the target's movement, e.g. a server that sends far
 more for a player moving away; none of the traces shows it.
+
+**High ping and TCP stalls (2026-12-21, #176).** A legit hitter at 300 ms with TCP stalls (`LiveLagTest`
+`LagTwinHitter6`, 2 % of reads held 200-400 ms) failed at t 4.0 / 64 ms after 403 pairs. Two causes:
+
+- *Direction from a frozen player.* "Farther" compared the target's distance to where the player was at each move.
+  An uplink stall freezes the player's reported position while it chases its target, so the target read as moving
+  away exactly while the player's answers were held with the stall. Both distances are now measured from where the
+  player is now (the target's chain keeps its last position, not its distance), so the player's own movement cannot
+  label a move. A Backtrack's hold follows the target's move, which is unchanged.
+- *Answers of one stall are not independent.* A stall delivers its held answers together with one shared delay;
+  counted as separate pairs they ran the t up by chance over a long fight. Answers less than
+  5 ms apart (`CLUSTER_MS`) now form one cluster, and the variance is cluster-robust (sum of each cluster's
+  squared deviation from the stratum mean, per stratum). A Backtrack's answers that wait for different moves are
+  separate clusters, so its t is kept.
+
+Over the corpus, archive and two live lag runs (24 bots each, 60 s and 5 min): legit 0 failures (lag hitters at most
+t 2.4, before 4.9). Cheat traces: Vape Backtrack Latency 100 2 → 9 failures, 0-100 7 → 6, the simulator's smart
+Backtrack 20/80/150 ms 5/5/3 unchanged. Lost: Drip LagRange 100/300 (2/2) and Vape HitFlick + Blink (4). Those hold
+the *uplink* (their expected checks, FakeLagA/B and BlinkD/KnockbackDisplace, still catch them); F caught them by the
+frozen-position artefact that also flagged the legit hitter. O(1) per answer and move, no allocation.
 
 ## BacktrackG: a small step in fight after fight (2026-12-19)
 

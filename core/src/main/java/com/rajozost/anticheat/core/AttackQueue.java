@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.HitPointResult;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -36,6 +37,9 @@ final class AttackQueue {
     private final AttackGeometry geometry = new AttackGeometry();
     private final AttackResult attackResult = new AttackResult();
     private final CalmJitter calmJitter = new CalmJitter();
+    private final UplinkClock uplink = new UplinkClock();
+    /** The attack that just arrived ({@link #onArrival}), dated by {@link #uplink}. */
+    private long arrivalDated;
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -82,14 +86,28 @@ final class AttackQueue {
         this.listeners = listeners;
     }
 
-    /** A {@code C02} attack arrived: numbers it. */
+    /** A {@code C02} attack arrived: numbers it and dates it ({@link UplinkClock}). */
     void onArrival(long nanos) {
         attackSerial++;
+        long dated = uplink.onPacketInTick(nanos);
+        // Only a client that ends every tick with a flying packet keeps the tick clock.
+        arrivalDated = owner.skipsTicks() ? nanos : dated;
     }
 
     /** An own transaction was answered with this round trip. */
     void onAnswer(long rttNanos, long nanos) {
         calmJitter.onAnswer(rttNanos, nanos);
+        uplink.onAnswer(nanos, nanos - rttNanos, latency.floorNanos(nanos));
+    }
+
+    /** A flying packet ended a client tick. */
+    void onTick(long nanos) {
+        uplink.onTick(nanos);
+    }
+
+    /** A keep-alive answer arrived: the uplink is not silent. */
+    void onUplinkPacket(long nanos) {
+        uplink.onPacket(nanos);
     }
 
     /** Queues the attack that just arrived ({@link #onArrival}) until the flying packet that ends its tick. */
@@ -105,13 +123,14 @@ final class AttackQueue {
         pendingAcked[pendingCount] = latency.ackedSequence();
         pendingAnswers[pendingCount] = teleportAnswers;
         pendingSerials[pendingCount] = attackSerial;
-        pendingStalled[pendingCount] = owner.answersStalled(nanos);
         // Only an attack on something the client was sent makes a second a fighting one: an attack on an id the server
         // never spawned for it (the server ignores it) would keep every second "fighting" and the calm jitter unknown.
         if (entities.get(entityId) != null || mobs.get(entityId) != null) {
             calmJitter.onAttack(nanos);
         }
-        freshView(nanos, entityId, pendingCount);
+        // Dated by the uplink clock: a hit that waited in an uplink stall was aimed with the view it had when sent.
+        long dated = freshView(nanos, Math.min(nanos, arrivalDated), entityId, pendingCount);
+        pendingStalled[pendingCount] = owner.answersStalled(dated);
         pendingCount++;
     }
 
@@ -136,10 +155,13 @@ final class AttackQueue {
     }
 
     /**
-     * Records how far the client's view was held back when attack {@code slot} arrived, and where a client with the
-     * connection's floor round trip would have shown the target (see {@link AttackResult#freshRayDistance}).
+     * Records how far the client's view was held back when attack {@code slot} arrived at {@code nanos} (dated
+     * {@code dated}, see {@link UplinkClock}), and where a client with the connection's floor round trip would have
+     * shown the target (see {@link AttackResult#freshRayDistance}). Returns the date the attack is judged at: its
+     * arrival when the client held an answer beyond its window even at {@code dated}, as nothing in the burst then
+     * shows that it was sent early (a client that holds its answers and leaves out ticks would earn the credit).
      */
-    private void freshView(long nanos, int entityId, int slot) {
+    private long freshView(long nanos, long dated, int entityId, int slot) {
         pendingFreshCount[slot] = 0;
         pendingWindow[slot] = -1;
         pendingFreshSeq[slot] = -1;
@@ -147,9 +169,8 @@ final class AttackQueue {
         pendingFloor[slot] = floor;
         if (floor < 0) {
             pendingHeld[slot] = -1;
-            return;
+            return nanos;
         }
-        pendingHeld[slot] = Math.max(0L, latency.oldestPendingAgeNanos(nanos) - floor - TICK_NANOS);
         long calm = calmJitter.allowanceNanos(nanos, floor);
         long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
                 ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
@@ -160,7 +181,11 @@ final class AttackQueue {
                             * PlayerContext.highFloorUnknownWindowPerFloor))
                     : (long) (floor * PlayerContext.highFloorWindowPerFloor));
         }
-        long cutoff = nanos - floor - window;
+        if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
+            dated = nanos;
+        }
+        pendingHeld[slot] = Math.max(0L, latency.oldestPendingAgeNanos(dated) - floor - TICK_NANOS);
+        long cutoff = dated - floor - window;
         long acked = latency.ackedSequence();
         long freshSeq = latency.sequenceSentBy(cutoff);
         pendingFreshSeq[slot] = freshSeq;
@@ -169,15 +194,16 @@ final class AttackQueue {
             target = mobs.get(entityId);
         }
         if (target == null || target.degraded()) {
-            return;
+            return dated;
         }
         pendingWindow[slot] = window;
         if (freshSeq <= acked) {
-            return;
+            return dated;
         }
         long oldSeq = latency.sequenceSentBy(cutoff - PlayerContext.interpolationNanos);
         pendingFreshCount[slot] = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
                 slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
+        return dated;
     }
 
     /** The client's release and whether each of its ticks ends with a flying packet ({@link AttackGeometry#setVersion}). */

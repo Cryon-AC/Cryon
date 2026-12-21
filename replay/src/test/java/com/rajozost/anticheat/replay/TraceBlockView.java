@@ -86,7 +86,8 @@ final class TraceBlockView implements BlockView {
         return state >= 0 && settled(x, y, z) ? state : -1;
     }
 
-    private boolean settled(int x, int y, int z) {
+    /** True if the cell was recorded and not written for {@link BlockSync#WINDOW_NANOS}. */
+    boolean settled(int x, int y, int z) {
         int ms = written.get(key(x, y, z), Integer.MIN_VALUE);
         return ms != Integer.MIN_VALUE && (now - origin) / 1_000_000L - ms >= BlockSync.WINDOW_NANOS / 1_000_000L;
     }
