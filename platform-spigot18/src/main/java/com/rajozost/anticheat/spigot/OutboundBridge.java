@@ -259,9 +259,10 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {
             // The client builds a new world: none of its chunks survive.
-            newWorld(session, now);
+            int followed = newWorld(session);
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
+            sink.traceChunk(now, followed, 0, 0);
         } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
             // Status 3 for the own entity: EntityLivingBase.handleStatusUpdate runs onDeath on the client.
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
@@ -313,10 +314,12 @@ final class OutboundBridge implements PacketListener {
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
-            newWorld(session, now);
+            int followed = newWorld(session);
             WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);
             sink.serverJoinGame(now, join.getEntityId());
             sink.serverGameMode(now, join.getGameMode().getId());
+            // After the join: a trace starts with it.
+            sink.traceChunk(now, followed, 0, 0);
         } else if (type == PacketType.Play.Server.ATTACH_ENTITY) {
             WrapperPlayServerAttachEntity attach = new WrapperPlayServerAttachEntity(event);
             if (!attach.isLeash()) {
@@ -452,15 +455,16 @@ final class OutboundBridge implements PacketListener {
     /**
      * {@code S01}/{@code S07}: the client builds a new world without chunks. Where this session's chunk data and
      * unloads are followed (WallChecks registered), a column sent nothing since is empty on the client once it has
-     * handled this ({@link BlockSync#column}).
+     * handled this ({@link BlockSync#column}). Returns the {@code traceChunk} kind for it, written after the packet's
+     * own record (a trace starts with the join).
      */
-    private static void newWorld(Session session, long now) {
+    private static int newWorld(Session session) {
         if (session.check(WallChecks.class) != null) {
             session.blockSync().clear(session.context().latency().sentSequence());
-            session.sink().traceChunk(now, ConnectionEvents.CHUNK_NEW_WORLD, 0, 0);
-        } else {
-            session.blockSync().clear();
+            return ConnectionEvents.CHUNK_NEW_WORLD;
         }
+        session.blockSync().clear();
+        return ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED;
     }
 
     /** {@code state} is the 1.8 network id, {@code id << 4 | data}: a ghost if the world holds another (BlockSync). */

@@ -15,8 +15,10 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
  * <p>A trace from 2026-12-21 on also carries the chunk columns the platform follows ({@code traceChunk}, see
  * {@link #chunk}): as in the plugin's prediction world ({@code BukkitPredictionWorld} with {@code BlockSync#column}), a
  * column the client has certainly dropped or never got is empty (air, the player sinks), and one sent or dropped but
- * not yet answered holds unknown cells (the tick is not judged). A column the trace never names was loaded before it
- * started, unless the trace saw a new client world.
+ * not yet answered holds unknown cells (the tick is not judged), as does every column not sent since a new world the
+ * platform did not follow (the join, before the checks were attached). A trace starts with the columns as they stood
+ * ({@code BlockSync.traceColumns}); in one without that start a column it never names was loaded before it started,
+ * and one it drops is not known (the plugin follows unloads only after a followed new world).
  */
 final class TraceWorld implements PredictionWorld {
 
@@ -38,8 +40,12 @@ final class TraceWorld implements PredictionWorld {
     private LongIntMap loads = new LongIntMap();
     private LongIntMap unloads = new LongIntMap();
     private boolean chunksReported;
-    /** The sequence of the last new client world, -1 if the trace saw none. */
-    private long newWorld = -1L;
+    /**
+     * The sequence of the last new client world: {@link #NO_WORLD} if the trace saw none, MAX_VALUE if the platform did
+     * not follow it.
+     */
+    private long newWorld = NO_WORLD;
+    private static final long NO_WORLD = Long.MIN_VALUE;
     private long acked;
     private long columnKey = Long.MIN_VALUE;
     private int columnState;
@@ -52,22 +58,27 @@ final class TraceWorld implements PredictionWorld {
         chunksReported = true;
         columnKey = Long.MIN_VALUE;
         long key = (long) chunkX << 32 | (chunkZ & 0xFFFFFFFFL);
-        int sequence = (int) sentSequence;
+        // Written at the trace's start and already handled: known from its first tick.
+        boolean answered = (kind & ConnectionEvents.CHUNK_ANSWERED) != 0;
+        kind &= ~ConnectionEvents.CHUNK_ANSWERED;
+        int sequence = answered ? -1 : (int) sentSequence;
         if (kind == ConnectionEvents.CHUNK_LOAD) {
             unloads.remove(key);
             loads.put(key, sequence);
         } else if (kind == ConnectionEvents.CHUNK_UPDATE) {
             // The client may still be handling the new sections: the column is not known until it answers.
-            if (loads.containsKey(key) || newWorld < 0L && !unloads.containsKey(key)) {
+            if (loads.containsKey(key) || newWorld == NO_WORLD && !unloads.containsKey(key)) {
                 loads.put(key, sequence);
             }
         } else if (kind == ConnectionEvents.CHUNK_UNLOAD) {
             loads.remove(key);
-            unloads.put(key, sequence);
-        } else if (kind == ConnectionEvents.CHUNK_NEW_WORLD) {
+            if (newWorld != Long.MAX_VALUE) {
+                unloads.put(key, sequence);
+            }
+        } else if (kind == ConnectionEvents.CHUNK_NEW_WORLD || kind == ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED) {
             loads = new LongIntMap();
             unloads = new LongIntMap();
-            newWorld = sentSequence;
+            newWorld = kind == ConnectionEvents.CHUNK_NEW_WORLD ? sequence : Long.MAX_VALUE;
         }
     }
 
@@ -78,16 +89,17 @@ final class TraceWorld implements PredictionWorld {
             return columnState;
         }
         int load = loads.get(key, NONE);
-        int unload = load == NONE ? unloads.get(key, NONE) : NONE;
         int state;
         if (load != NONE) {
             state = load < acked ? BlockSync.COLUMN_LOADED : BlockSync.COLUMN_UNKNOWN;
-        } else if (unload != NONE) {
-            state = unload < acked ? BlockSync.COLUMN_EMPTY : BlockSync.COLUMN_UNKNOWN;
-        } else if (newWorld < 0L) {
-            state = BlockSync.COLUMN_LOADED;
+        } else if (newWorld == NO_WORLD) {
+            // A trace without the columns at its start: loaded if it never names one, not known once it drops it.
+            state = unloads.containsKey(key) ? BlockSync.COLUMN_UNKNOWN : BlockSync.COLUMN_LOADED;
+        } else if (newWorld == Long.MAX_VALUE || newWorld >= acked) {
+            state = BlockSync.COLUMN_UNKNOWN;
         } else {
-            state = newWorld < acked ? BlockSync.COLUMN_EMPTY : BlockSync.COLUMN_UNKNOWN;
+            int unload = unloads.get(key, NONE);
+            state = unload == NONE || unload < acked ? BlockSync.COLUMN_EMPTY : BlockSync.COLUMN_UNKNOWN;
         }
         columnKey = key;
         columnState = state;

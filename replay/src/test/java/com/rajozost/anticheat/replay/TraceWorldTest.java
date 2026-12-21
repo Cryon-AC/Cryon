@@ -96,8 +96,49 @@ class TraceWorldTest {
         assertEquals(stone, world.state(5, 64, 5));
         world.chunk(ConnectionEvents.CHUNK_UNLOAD, 0, 0, 3L);
         world.at(4L);
-        assertFalse(world.columnLoaded(5, 5));
-        assertTrue(world.columnLoaded(37, 5));
+        assertTrue(world.columnLoaded(5, 5), "dropped, but the plugin may not follow unloads: not known");
+        assertEquals(UNKNOWN, world.state(5, 64, 5));
+        assertEquals(stone, world.state(37, 64, 5));
+    }
+
+    /** A trace's start: the columns as the plugin followed them, those the client had answered known at once. */
+    @Test
+    void theColumnsAtATracesStartAreKnownAtOnceWhereAnswered() {
+        TraceWorld world = new TraceWorld();
+        int stone = 1 << 4;
+        world.block(5, 64, 5, stone);
+        world.block(21, 64, 5, stone);
+        int answered = ConnectionEvents.CHUNK_ANSWERED;
+        world.chunk(ConnectionEvents.CHUNK_NEW_WORLD | answered, 0, 0, 0L);
+        world.chunk(ConnectionEvents.CHUNK_LOAD | answered, 0, 0, 0L);
+        world.chunk(ConnectionEvents.CHUNK_LOAD, 1, 0, 0L);
+        world.at(0L);
+        assertEquals(stone, world.state(5, 64, 5), "answered before the trace");
+        assertEquals(UNKNOWN, world.state(21, 64, 5), "in flight at the start");
+        assertFalse(world.columnLoaded(100, 5), "never sent in a followed world: empty");
+        world.at(1L);
+        assertEquals(stone, world.state(21, 64, 5));
+    }
+
+    /** The join is not followed (the checks attach after it): a column not sent since is never known. */
+    @Test
+    void anUnfollowedNewWorldKeepsColumnsNotSentSinceUnknown() {
+        TraceWorld world = new TraceWorld();
+        int stone = 1 << 4;
+        world.block(5, 64, 5, stone);
+        world.chunk(ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED, 0, 0, 0L);
+        world.chunk(ConnectionEvents.CHUNK_LOAD, 0, 0, 1L);
+        world.at(100L);
+        assertEquals(stone, world.state(5, 64, 5), "sent after it and answered");
+        assertTrue(world.columnLoaded(3100, 0), "never sent: maybe loaded, maybe empty");
+        assertEquals(UNKNOWN, world.state(3100, 4, 0));
+        world.chunk(ConnectionEvents.CHUNK_UNLOAD, 0, 0, 101L);
+        world.at(200L);
+        assertTrue(world.columnLoaded(5, 5), "the plugin does not follow unloads then");
+        assertEquals(UNKNOWN, world.state(5, 64, 5));
+        world.chunk(ConnectionEvents.CHUNK_NEW_WORLD, 0, 0, 200L);
+        world.at(201L);
+        assertFalse(world.columnLoaded(3100, 0), "a followed new world, answered: empty");
     }
 
     @Test

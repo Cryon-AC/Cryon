@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.util.LongIntMap;
 import com.rajozost.anticheat.core.util.LongObjectMap;
@@ -310,6 +311,38 @@ public final class BlockSync {
         }
         long[] u = unloads.isEmpty() ? null : unloads.get(key);
         return u == null || u[0] < ackedSequence ? COLUMN_EMPTY : COLUMN_UNKNOWN;
+    }
+
+    /**
+     * The columns as followed here, for a trace or replay segment that starts now ({@code traceChunk}): the new world
+     * (followed or not), a load per column with chunk data and an unload per unload kept, each with
+     * {@link ConnectionEvents#CHUNK_ANSWERED} where the client has answered past it. Netty thread, at a trace's start
+     * or a keyframe; allocates nothing.
+     */
+    public synchronized void traceColumns(ConnectionEvents w, long nanos, long ackedSequence) {
+        w.traceChunk(nanos, clearSequence == Long.MAX_VALUE ? ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED
+                : answered(ConnectionEvents.CHUNK_NEW_WORLD, clearSequence, ackedSequence), 0, 0);
+        traceColumns(w, nanos, ackedSequence, chunks, ConnectionEvents.CHUNK_LOAD);
+        traceColumns(w, nanos, ackedSequence, unloads, ConnectionEvents.CHUNK_UNLOAD);
+    }
+
+    private static void traceColumns(ConnectionEvents w, long nanos, long acked, LongObjectMap<long[]> map,
+            int kind) {
+        long[] zero = map.zeroValue();
+        if (zero != null) {
+            w.traceChunk(nanos, answered(kind, zero[0], acked), 0, 0);
+        }
+        for (int i = 0, cap = map.capacity(); i < cap; i++) {
+            long[] c = map.valueAt(i);
+            if (c != null) {
+                long key = map.keyAt(i);
+                w.traceChunk(nanos, answered(kind, c[0], acked), (int) (key >> 32), (int) key);
+            }
+        }
+    }
+
+    private static int answered(int kind, long sequence, long acked) {
+        return sequence < acked ? kind | ConnectionEvents.CHUNK_ANSWERED : kind;
     }
 
     private void pruneUnloads(long ackedNow) {
