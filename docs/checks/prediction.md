@@ -36,7 +36,7 @@ of 1.8.9 with the client's float and double arithmetic:
 | E10 | Pushed out of blocks: at four points 0.21 from the centre, feet + 0.5, a normal cube there or above sets the motion towards the nearest open side to 0.1 (modelled; before 2026-11-19 such ticks were not judged) | `EntityPlayerSP.pushOutOfBlocks` |
 | E11 | In a chunk column the client has not loaded at `((int) posX, (int) posZ)` (an `EmptyChunk`: all air) `motionY` is set to -0.1 (0 at or below y 0) instead of the gravity; columns are followed per client (`BlockSync.column`: chunk data, unloads and new worlds by transaction, since 2026-12-20; before, a column the moves read nowhere else that was not known made the tick uncertain) | `moveEntityWithHeading`, `ChunkProviderClient` |
 | E7 | Jump 0.42 + 0.1 x (amplifier + 1) of Jump Boost; the `S1D` amplifier is a signed byte, so 128-255 jump lower or not at all (the sprint boost still applies); sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
-| E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint (also after a stop that may be the server's echo of its flag byte, `S1C` with the sprint bit off: it clears the flag without `setSprinting`, so the modifier the last tick's sprint left stays, both tried until the next sprint change or `S20`), the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
+| E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint (also after a stop that may be the server's echo of its flag byte, `S1C` with the sprint bit off: it clears the flag without `setSprinting`, so the modifier the last tick's sprint left stays, both tried until the next sprint change or `S20`; likewise after a start that may be its echo with the sprint bit on: the `S1C` sets the flag and the `S20` with the modifier can follow a frame later, reported echoes only), the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
 | E9 | Sine table: vanilla (65536), OptiFine 1.8 Fast Math (4096, half a step in, right angles exact; Badlion, OptiFine) or the newer OptiFine Fast Math (4096, `sin(i * 2pi / 4096)` rounded to 8 decimals, cosine a quarter table on; Lunar). The two likeliest are tried every tick, the third only when they explain nothing and the tick is settled or within 1E-3 | `MathHelper` |
 
 `PlayerPhysicsTest` checks known values: sprint 0.2806 and walk 0.21585 per tick, the jump arc (0.42, 0.3332, ... and
@@ -561,6 +561,19 @@ off. Without the echo stop in `ClientSpeed` the same run fails 54 times on stone
 forward key, the live false flag from a Punch bow fight): the release's
 echo (sprint bit off, no `S20` since the server's sprint did not change) reached the client after its next START and a
 tap in that tick stopped the sprint with the modifier kept.
+
+Sprint echoes under lag (#173, `SprintEchoLagTest`): the server echoes every sprint change it processes (`C0B`, or a
+sprinting hit that stops its sprint) with the flag byte (`S1C`) and then the movement speed (`S20`) in one tracker tick,
+and with jitter the client can process the two in different frames. A fighter that stopped its sprint with its hit and
+does not hold the sprint key is started by the `S1C` (sprint on) and moves one tick without the modifier; one that
+holds the key can be stopped by the `S1C` (sprint off) and move with it. Simulated at 0-7 ticks delay and 0-3 ticks
+jitter per packet (96 runs of 800 ticks, a hit every 6-14 ticks, the sprint key back 0-8 ticks after it): before the
+fix PredictionA failed `Slow, off 0.02940` (the live false flag, `LiveLagTest` at 300 ms: `Slow, off 0.03000` a few
+ticks after a hit, around a `START_SPRINTING`) and SpeedC `x1.27 of walking`; now 0 failures, while a client that moves
+with the sprint modifier after its hits fails both. Only reported echoes count (live and traces since 2026-12-19).
+`LiveLagTest` (29 bots, 100-300 ms with jitter and 2 % loss): before, 3 runs gave the two 300 ms legit fighters
+PredictionA 3 and SpeedC 2 false failures (each PredictionA one a setback); with the fix, 2 runs, none, and no legit
+setback.
 
 After a server setback (`serverSetbacksFlagNothing`: the same server refusing a move as Paper's "moved wrongly" does,
 back to the last accepted position or halfway there; stone, ice, a 3x3 room, terrain, sneaking on terrain and shapes,

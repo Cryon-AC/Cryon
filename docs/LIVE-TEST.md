@@ -134,8 +134,8 @@ Fails when:
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
-#172 (anti-knockback is undone one tick per round trip, and the chain can hold it higher than its twin) and #173 (sprint-sized PredictionA failure on a legit fighter
-under lag). Remove an entry with its fix.
+#172 (anti-knockback is undone one tick per round trip, and the chain can hold it higher than its twin). Remove an entry
+with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
