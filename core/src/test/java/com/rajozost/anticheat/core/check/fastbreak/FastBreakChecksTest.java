@@ -241,6 +241,136 @@ class FastBreakChecksTest {
     }
 
     @Test
+    void handAndEveryPickaxeTierUseClientFloatTicks() {
+        // Independent tick counts. At 150 additions 1F/1.5F/100F is still below 1F.
+        int[] tools = {HAND, WOODEN_PICKAXE, 274, IRON_PICKAXE, DIAMOND_PICKAXE, 285};
+        int[] damageTicks = {151, 23, 12, 8, 6, 4};
+        for (int i = 0; i < tools.length; i++) {
+            mine(STONE, tools[i], 0, DELAY, damageTicks[i], false);
+            mine(STONE, tools[i], 0, DELAY, damageTicks[i], true);
+        }
+        assertEquals(12, checks.judged());
+        assertEquals(0, checks.failures());
+        for (int i = 0; i < tools.length; i++) {
+            mine(STONE, tools[i], 0, DELAY, damageTicks[i] - 1, false);
+        }
+        assertEquals(6, checks.failures());
+    }
+
+    @Test
+    void hasteAndEfficiencyOnInstantAndTimedBlocks() {
+        ctx.serverEntityEffect(nanos, 1, FastBreakChecks.HASTE, 1);
+        sync();
+        // Stone at Efficiency V + Haste II breaks on START. The client sends no FINISH or five-tick delay.
+        for (int x = 0; x < 5; x++) {
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+            ctx.digTarget(nanos, x, 64, 0, STONE, DIAMOND_PICKAXE, 5);
+            tick(true);
+        }
+        assertEquals(0, checks.judged());
+        // (8 + 26) * 1.4F / 50 / 30 on obsidian takes 32 damage ticks.
+        mine(OBSIDIAN, DIAMOND_PICKAXE, 5, 0, 32, false);
+        mine(OBSIDIAN, DIAMOND_PICKAXE, 5, DELAY, 32, true);
+        assertEquals(2, checks.judged());
+        assertEquals(0, checks.failures());
+        mine(OBSIDIAN, DIAMOND_PICKAXE, 5, DELAY, 31, true);
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void hasteCanArriveAfterFlyingBeforeTheLastDamageTick() {
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, 1, 64, 0, STONE, IRON_PICKAXE, 0);
+        ticks(7);
+        // Six normal ticks, then Haste III applied before the seventh tick's click.
+        ctx.serverEntityEffect(nanos, 1, FastBreakChecks.HASTE, 2);
+        sync();
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(nanos, 1, 64, 0, STONE, IRON_PICKAXE, 0);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void hasteRemovalBetweenFlyingAndFinishNeedsAnAck() {
+        for (int i = 0; i < 2; i++) {
+            ctx.serverEntityEffect(nanos, 1, FastBreakChecks.HASTE, 2);
+            sync();
+            ticks(DELAY);
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+            ctx.digTarget(nanos, i, 64, 0, STONE, IRON_PICKAXE, 0);
+            ticks(5);
+            // 4 ticks at 1.6 times normal, then a tick needing Haste to reach 1.
+            ctx.serverRemoveEntityEffect(nanos, 1, FastBreakChecks.HASTE);
+            if (i == 1) {
+                sync();
+            }
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+            ctx.digTarget(nanos, i, 64, 0, STONE, IRON_PICKAXE, 0);
+            assertEquals(i, checks.failures());
+            tick(true);
+        }
+    }
+
+    @Test
+    void highLegacyFatigueCannotSubtractEarlierProgressUnderUncertainHaste() {
+        ctx.clientVersion(nanos, 4);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, 1, 64, 0, STONE, IRON_PICKAXE, 0);
+        ticks(8); // seven normal damage ticks
+        ctx.serverEntityEffect(nanos, 1, FastBreakChecks.MINING_FATIGUE, 5);
+        sync();
+        ctx.serverEntityEffect(nanos, 1, FastBreakChecks.HASTE, 9); // not necessarily applied
+        tick(true);
+        ctx.serverRemoveEntityEffect(nanos, 1, FastBreakChecks.MINING_FATIGUE);
+        ctx.serverRemoveEntityEffect(nanos, 1, FastBreakChecks.HASTE);
+        sync();
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(nanos, 1, 64, 0, STONE, IRON_PICKAXE, 0);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void underwaterTimesWithAndWithoutAquaAffinityPass() {
+        // DigTarget has no water or helmet field. The model must accept both legit times.
+        mine(STONE, IRON_PICKAXE, 0, DELAY, 38, false);
+        mine(STONE, IRON_PICKAXE, 0, DELAY, 8, false);
+        assertEquals(2, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void fatigueFollowsTheClientVersion() {
+        ctx.serverEntityEffect(nanos, 1, FastBreakChecks.MINING_FATIGUE, 0);
+        sync();
+        // 1.8.9: 6 * 0.3F / 1.5F / 30. 1.7.10: 6 * (1 - 0.2F) / 1.5F / 30.
+        mine(STONE, IRON_PICKAXE, 0, DELAY, 25, false);
+        assertEquals(0, checks.failures());
+        mine(STONE, IRON_PICKAXE, 0, DELAY, 24, false);
+        assertEquals(1, checks.failures());
+        ctx.clientVersion(nanos, 5);
+        mine(STONE, IRON_PICKAXE, 0, DELAY, 10, false);
+        assertEquals(1, checks.failures());
+        mine(STONE, IRON_PICKAXE, 0, DELAY, 9, false);
+        assertEquals(2, checks.failures());
+    }
+
+    @Test
+    void creativeStartsDoNotCountAsTimedBreaks() {
+        ctx.serverGameMode(nanos, ConnectionEvents.GAME_MODE_CREATIVE);
+        sync();
+        for (int i = 0; i < 10; i++) {
+            ctx.clientSwing(nanos);
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+            ctx.digTarget(nanos, i, 64, 0, STONE, HAND, 0);
+            tick(true);
+        }
+        assertEquals(0, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
     void fastMineHighSettingFails() {
         // Speed 2x, break delay 0 ms.
         mineFastMine(STONE, IRON_PICKAXE, 0, 2.0D, 0, 10);

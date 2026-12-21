@@ -1135,6 +1135,36 @@ final class RedTeam {
                     hcf(sim);
                     sim.velocityHorizontal = x[0];
                 }));
+        // Delayed cuts (Vape "Ticks", Drip "Delay", hurt-time modes, 2026-12-21): the knockback tick in full, the motion
+        // cut at the start of the next tick. VelocityC follows only ticks whose move before started in the air, and
+        // nothing followed the height, so on ground hits and vertically this passed every Velocity check at any share
+        // (PredictionA caught it). "-open": the Velocity checks alone, as for a client PredictionA does not judge.
+        list.add(velocity("velocity-delay", "Velocity: vandret skåret i ticket efter knockback-ticket (Delay 1)",
+                "% af bevægelsen fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
+                new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityDelayTicks = 1;
+                }));
+        list.add(velocity("velocity-delay-vertical", "Velocity: lodret løft skåret i ticket efter knockback-ticket",
+                "% af løftet fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
+                new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityVertical = x[0];
+                    sim.velocityDelayTicks = 1;
+                }));
+        list.add(open(velocity("velocity-delay-ground-open", "Velocity uden PredictionA: vandret skåret i ticket efter "
+                        + "et slag på jorden", "% af bevægelsen fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)},
+                new double[]{1.0}, new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityDelayTicks = 1;
+                    sim.velocityGroundOnly = true;
+                })));
+        list.add(open(velocity("velocity-delay-vertical-open", "Velocity uden PredictionA: lodret løft skåret i "
+                        + "ticket efter knockback-ticket", "% af løftet fjernet",
+                new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0}, new double[]{0.005},
+                x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityVertical = x[0];
+                    sim.velocityDelayTicks = 1;
+                })));
         // PredictionA after a left-out position (an external review's findings, 2026-12-20).
         list.add(movementCheat("phase-after-stop", "Phase: gennem væggen fra første position efter et stop mod den",
                 "blokke frem", new Param("burst", 0.0, 1.5, false), 0.01, sim -> sim.burstWall = true,
@@ -1506,6 +1536,15 @@ final class RedTeam {
         a.floor = true;
         a.floorSlack = 0;
         a.prediction = true;
+        return a;
+    }
+
+    /**
+     * Without PredictionA and the checks on its prediction: what the Velocity checks alone catch, as for a client the
+     * movement engine does not judge.
+     */
+    private static Attack open(Attack a) {
+        a.prediction = false;
         return a;
     }
 

@@ -150,4 +150,23 @@ class AutoRespawnChecksTest {
         player.clientStatus(now, ConnectionEvents.STATUS_OPEN_INVENTORY);
         assertEquals(0, checks.judged());
     }
+    @Test
+    void repeatedRespawnRequestOnlyJudgesOneDeath() {
+        die();
+        ticks(AutoRespawnChecks.BUTTON_TICKS);
+        respawn();
+        player.clientStatus(now, ConnectionEvents.STATUS_PERFORM_RESPAWN);
+        assertEquals(1, checks.judged());
+        assertTrue(violations.isEmpty());
+    }
+
+    @Test
+    void longDeathScreenNeverCountsAsRapidRespawn() {
+        die();
+        ticks(200);
+        respawn();
+        assertEquals(1, checks.judged());
+        assertEquals(200, checks.fewestTicks());
+        assertTrue(violations.isEmpty());
+    }
 }

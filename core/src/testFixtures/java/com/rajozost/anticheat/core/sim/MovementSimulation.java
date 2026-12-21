@@ -110,6 +110,16 @@ public final class MovementSimulation {
     public double velocityChance = 1.0D;
     public boolean velocityGroundOnly;
     public boolean velocitySneakTap;
+    /** Velocity cheat: the share above only when the knockback finds the client in the air. */
+    public boolean velocityAirOnly;
+    /**
+     * Velocity cheat, delayed (Vape "Ticks", Drip "Delay", hurt-time modes): the knockback tick takes the whole
+     * knockback, and the share above is taken off the motion at the start of the tick this many ticks after it (0: in
+     * the knockback tick, as the packet arrives), for {@link #velocityCutTicks} ticks in a row; the vertical share only
+     * while the motion still rises.
+     */
+    public int velocityDelayTicks;
+    public int velocityCutTicks = 1;
     /** Knockback Delay: holds the {@code S12} and everything after it this long, on this share of the knockbacks. */
     public double kbHoldMs;
     public double kbHoldChance = 1.0D;
@@ -178,6 +188,9 @@ public final class MovementSimulation {
     private double srvMotionY;
     private double srvMotionZ;
     private boolean phantomNow;
+    private boolean delayedCut;
+    /** Ticks a delayed cut was applied in. */
+    public int delayedCuts;
     /** Ticks between two hits on the client: {@link #hitMin} plus up to {@link #hitRange} (a duel: about 12-24). */
     public int hitMin = 80;
     public int hitRange = 120;
@@ -697,7 +710,11 @@ public final class MovementSimulation {
                     holdDecided = false;
                     boolean cut = (velocityHorizontal != 1.0D || velocityVertical != 1.0D)
                             && (velocityChance >= 1.0D || cr.nextDouble() < velocityChance)
-                            && (!velocityGroundOnly || p.onGround);
+                            && (!velocityGroundOnly || p.onGround) && (!velocityAirOnly || !p.onGround);
+                    delayedCut = cut && velocityDelayTicks > 0;
+                    if (delayedCut) {
+                        cut = false;
+                    }
                     p.motionX = qA[qHead] / 8000.0D * (cut ? velocityHorizontal : 1.0D);
                     p.motionY = qB[qHead] / 8000.0D * (cut ? velocityVertical : 1.0D);
                     p.motionZ = qC[qHead] / 8000.0D * (cut ? velocityHorizontal : 1.0D);
@@ -901,6 +918,16 @@ public final class MovementSimulation {
             }
             if (cheat == Cheat.AIRJUMP && keyJump && !p.onGround && p.motionY < -0.1D) {
                 p.motionY = 0.42D;
+            }
+            if (delayedCut && sinceKnockback >= velocityDelayTicks
+                    && sinceKnockback < velocityDelayTicks + velocityCutTicks) {
+                // The delayed module: the motion it keeps, set before the tick's move (a pre-update event).
+                p.motionX *= velocityHorizontal;
+                p.motionZ *= velocityHorizontal;
+                if (p.motionY > 0.0D) {
+                    p.motionY *= velocityVertical;
+                }
+                delayedCuts++;
             }
             if (phantomNow) {
                 phantomNow = false;

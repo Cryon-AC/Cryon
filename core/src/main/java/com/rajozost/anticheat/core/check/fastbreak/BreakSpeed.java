@@ -260,11 +260,20 @@ public final class BreakSpeed {
         if (hardness <= 0.0F) {
             return Double.POSITIVE_INFINITY;
         }
+        return relativeDamage(blockId, effectiveStrength(blockId, itemId, efficiency), canHarvest(blockId, itemId));
+    }
+
+    /** The caller already checked the block. The client applies Efficiency before effects and hardness. */
+    static float effectiveStrength(int blockId, int itemId, int efficiency) {
         float f = strength(blockId, itemId);
         if (f > 1.0F && efficiency > 0) {
             f += (float) (efficiency * efficiency + 1);
         }
-        return f / hardness / (canHarvest(blockId, itemId) ? 30.0F : 100.0F);
+        return f;
+    }
+
+    static float relativeDamage(int blockId, float speed, boolean harvest) {
+        return speed / HARDNESS[blockId] / (harvest ? 30.0F : 100.0F);
     }
 
     /** {@code ItemStack.getStrVsBlock}: the item's speed against the block, 1 for a hand or a non-tool. */

@@ -593,9 +593,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 effectUnsure = true;
             }
         }
-        // A stop may be the server's sprint-off echo, which leaves the sprint modifier on (ClientSpeed, SprintEchoes).
+        // A stop may be the server's sprint-off echo, which leaves the sprint modifier on, and a start its sprint-on
+        // echo, which leaves it off (ClientSpeed, SprintEchoes).
         speed.tick(acked, sprint, lastSprint && !sprint
-                && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked));
+                        && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked),
+                !lastSprint && sprint && echoes.possibleStart(player.selfFlagsReported(), acked, prevTickAcked));
         flight.tick(acked);
         if (flight.speedUnsure() && (flight.mask() & ClientFlight.FLYING) != 0) {
             flags |= FLY_SPEED_UNSURE;

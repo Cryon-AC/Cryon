@@ -1,5 +1,6 @@
 # AntiCheat189 configuration. Change values here and run /ac reload, or change them in game with /ac menu.
 # Changes made in game rewrite this file; only this header comment is kept.
+# Complete configuration reference: docs/CONFIG.md in the repository.
 #
 # Checks: every check already runs with its built-in defaults (the strictest the trace corpus allows), so this
 # file only holds what you change. Add a check under `checks:` with just the keys you want to differ, e.g.

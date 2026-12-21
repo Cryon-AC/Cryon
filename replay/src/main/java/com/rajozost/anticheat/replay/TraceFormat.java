@@ -141,6 +141,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_WORLD_BORDER = 70;
 
+    /**
+     * Trace-only record (not a packet): {@code byte kind, int chunkX, int chunkZ}, a chunk column loaded, unloaded or
+     * a new client world (from 2026-12-21). See {@code ConnectionEvents.traceChunk}.
+     */
+    public static final byte TRACE_CHUNK = 71;
+
     private TraceFormat() {
     }
 }

@@ -147,6 +147,25 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final double AFTER_EPSILON = 1.0e-4D;
     /** Most distinct input lengths per key class ({@link #magnitudes}). */
     static final int MAX_MAGNITUDES = 24;
+    /**
+     * {@code EntityLivingBase.moveEntityWithHeading} on a plain floor: {@code slipperiness * 0.91F} as a float, applied
+     * after a move that started on the ground (VelocityJ, VelocityH).
+     */
+    static final double GROUND_FRICTION = (double) (0.6F * 0.91F);
+    /** {@code moveEntityWithHeading}: {@code motionY -= 0.08D; motionY *= 0.9800000190734863D} after every move. */
+    static final double GRAVITY = 0.08D;
+    static final double DRAG = (double) 0.98F;
+    /**
+     * VelocityJ: blocks a vertical move in the air may be off the client's own gravity with all three positions sent
+     * (double arithmetic on both sides; FlyA measured 1.3e-14 on every trace).
+     */
+    static final double VERTICAL_EPSILON = 1.0e-6D;
+    /**
+     * In a chunk the client has not loaded the motion is -0.1 before the drag ({@code moveEntityWithHeading}): accepted
+     * for this many ticks after a teleport or respawn, as FlyA does.
+     */
+    static final double UNLOADED_MOTION = -0.1D * DRAG;
+    static final int UNLOADED_TICKS = 200;
     /** {@code EntityLivingBase.moveEntityWithHeading}: 0.16277136 / (0.6 * 0.91)^3 on a plain floor, as floats. */
     static final float PLAIN_FLOOR_FACTOR;
 
@@ -182,6 +201,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private final double[] sweepBoxX = new double[6];
     private final double[] sweepBoxZ = new double[6];
     private final double[] afterBox = new double[6];
+    /** Main thread: the last box {@link #clearBox} asked the view about in this drain, and its answer. */
+    private final double[] clearBox = new double[6];
+    private MotionView clearView;
+    private long clearAcked;
+    private boolean clearCached;
+    private boolean clearResult;
     /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
     private final ClientSpeed clientSpeed = new ClientSpeed();
     private final Effect jump = new Effect();
@@ -206,7 +231,29 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private double ppZ;
     private boolean ppExact;
     private boolean ppOnGround = true;
+    /** The height and exactness one tick before {@code pp} (VelocityJ: did that move go up?). */
+    private double pppY;
+    private boolean pppExact;
+    /** Ticks since the last teleport answer or respawn (VelocityJ: an unloaded chunk). */
+    private int sinceReset;
+    private int lastRespawns = -1;
     private int afterKnockback;
+    /**
+     * VelocityJ: motionY of the last velocity the client applied (network thread). The tick it applied in moves up by
+     * exactly this unless something stopped or raised it (a ceiling, a step up onto a slab or stair).
+     */
+    private double launchY = Double.NaN;
+    /** VelocityJ: the last height judged and the one the client's gravity gives (network thread scratch). */
+    private double verticalDy;
+    private double verticalExpected;
+    /** VelocityJ: ticks followed vertically, and first air ticks after a ground knockback followed horizontally. */
+    private long verticalJudged;
+    private long groundAfterJudged;
+    /** VelocityJ on the main thread: the knockback being judged, whether any tick of it was, and whether it failed. */
+    private long jKb = -1;
+    private boolean jKbJudged;
+    private boolean jKbDone;
+    private long jCuts;
     // VelocityE (network thread): knockbacks waiting for their tick, the outcomes of the last ones, jump ticks.
     private final long[] resetSeq = new long[MAX_PENDING];
     private final long[] resetTick = new long[MAX_PENDING];
@@ -271,7 +318,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private long knockbackNo;
     private final Buffer[] buffers = {new Buffer(CheckType.VELOCITY_A), new Buffer(CheckType.VELOCITY_B),
             new Buffer(CheckType.VELOCITY_C), new Buffer(CheckType.VELOCITY_E), new Buffer(CheckType.VELOCITY_F),
-            new Buffer(CheckType.VELOCITY_H), new Buffer(CheckType.VELOCITY_I)};
+            new Buffer(CheckType.VELOCITY_H), new Buffer(CheckType.VELOCITY_I), new Buffer(CheckType.VELOCITY_J)};
     private long judged;
     // /ac profile: settled horizontal knockbacks and the summed share of each the client moved.
     private long knockbacks;
@@ -404,10 +451,20 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             lostTo = -1;
         }
         boolean applicable = pendingSize > 0 && pending[pendingHead].seq <= acked;
+        if (player.teleportAnswers() != prevTeleportAnswers || player.respawns() != lastRespawns) {
+            sinceReset = 0;
+            lastRespawns = player.respawns();
+        } else if (sinceReset < UNLOADED_TICKS) {
+            sinceReset++;
+        }
         // moveEntityWithHeading picks friction and input from onGround before the move: the previous tick's move
         // used the state reported the tick before it, this tick's input the previous state.
-        if (usable && !applicable && afterKnockback > 0 && prevUsable && !ppOnGround && !prevOnGround) {
-            follow(player, self, acked, attacks);
+        if (usable && !applicable && afterKnockback > 0 && prevUsable) {
+            if (!ppOnGround && !prevOnGround) {
+                follow(player, self, acked, attacks);
+            } else {
+                followAfterGround(player, self, acked, attacks);
+            }
         }
         if (afterKnockback > 0) {
             afterKnockback--;
@@ -431,6 +488,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         jumpResets(player, self, acked, usable);
         prevUsable = usable;
+        pppY = ppY;
+        pppExact = ppExact;
         ppX = prevX;
         ppY = prevY;
         ppZ = prevZ;
@@ -447,8 +506,19 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         prevTeleportAnswers = player.teleportAnswers();
     }
 
-    /** VelocityC: this airborne tick's displacement must follow from the previous one. */
+    /**
+     * VelocityC and VelocityH: this airborne tick's displacement must follow from the previous one; VelocityJ: so must
+     * its height.
+     */
     private void follow(PlayerContext player, SelfState self, long acked, int attacks) {
+        double[] box = afterBox(self);
+        int ticksAfter = AFTER_TICKS - afterKnockback + 1;
+        double dyPrev = prevY - ppY;
+        // The knockback tick's height is its motion unless a ceiling stopped it short of the velocity (VelocityA's to
+        // judge, and the box is not clear). In the air nothing steps up, so a higher move is followed as it is.
+        if (ticksAfter > 1 || dyPrev >= launchY - EPSILON) {
+            offerVertical(player, self, acked, dyPrev, box, ticksAfter);
+        }
         double px = prevX - ppX;
         double pz = prevZ - ppZ;
         if (Math.sqrt(px * px + pz * pz) * AIR_FRICTION < MIN_HORIZONTAL) {
@@ -469,15 +539,6 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double miss = best - AIR_ACCEL - unreported - EPSILON;
         double expected = Math.sqrt(px * px + pz * pz) * AIR_FRICTION;
         double kept = Math.sqrt(dx * dx + dz * dz);
-        double margin = HALF_WIDTH + 0.05D;
-        double[] box = afterBox;
-        box[0] = Math.min(ppX, Math.min(prevX, self.x())) - margin;
-        box[1] = Math.min(ppY, Math.min(prevY, self.y())) + INSET;
-        box[2] = Math.min(ppZ, Math.min(prevZ, self.z())) - margin;
-        box[3] = Math.max(ppX, Math.max(prevX, self.x())) + margin;
-        box[4] = Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D;
-        box[5] = Math.max(ppZ, Math.max(prevZ, self.z())) + margin;
-        int ticksAfter = AFTER_TICKS - afterKnockback + 1;
         Judgement c = judgement(player, CheckType.VELOCITY_C, miss, acked);
         c.box(box);
         c.d0 = kept;
@@ -488,26 +549,213 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         if (unreported > 0.0D) {
             return;
         }
-        // VelocityH: the same tick with only the air input lengths the keys give, all three positions sent.
+        offerExact(player, self, acked, attacks, AIR_FRICTION, box, ticksAfter, false);
+    }
+
+    /**
+     * VelocityJ and VelocityH: an air tick whose previous move started on the ground (the first one after a knockback
+     * that found the player standing, or after a jump in the ticks after). That move's motion was multiplied by the
+     * floor's friction (0.546 on a plain floor, {@code moveEntityWithHeading} picks it from onGround before the move),
+     * not the air's 0.91, so VelocityC leaves the tick out; and every tick after it follows from it, so a cut in exactly
+     * this tick (a velocity "delay" of one tick on a ground hit) was seen by no Velocity check before 2026-12-21.
+     * Also the vertical move of a tick VelocityC leaves out because the packet claimed the ground after a move up.
+     */
+    private void followAfterGround(PlayerContext player, SelfState self, long acked, int attacks) {
+        double dyPrev = prevY - ppY;
+        int ticksAfter = AFTER_TICKS - afterKnockback + 1;
+        // A move up that started on the ground is a known motion when it is a launch: the knockback in its own tick or
+        // a jump. Anything else up to 0.6 may be a step up onto a slab or stair (Entity.moveEntity then zeroes
+        // motionY), and a step up from a walk keeps onGround (it asked for a move down).
+        boolean launched = prevExact && ppExact && dyPrev > 0.0D && launched(dyPrev, ticksAfter);
+        // Any other rise from the ground is followed only where the blocks prove nothing was there to step onto: the
+        // box clear and the floor under it full cubes (a trace without blocks proves nothing).
+        boolean stepRise = !launched && !prevOnGround && ppOnGround && dyPrev > 0.0D;
+        // onGround needs a move that asked to go down (Entity.moveEntity: isCollidedVertically && y < 0), so after a
+        // launch the packet's ground is not the client's.
+        boolean prevAir = !prevOnGround || launched;
+        if (!prevAir) {
+            return;
+        }
+        double[] box = afterBox(self);
+        // The previous move's height is its motion only if nothing stopped or raised it.
+        double vMiss = launched || stepRise ? verticalMiss(self, dyPrev) : Double.NaN;
+        // The previous move started on the ground only if the move into it did not go up (a spoofed onGround).
+        boolean ppGround = ppOnGround && !(ppExact && pppExact && ppY - pppY > 0.0D);
+        double px = prevX - ppX;
+        double pz = prevZ - ppZ;
+        double h = Math.sqrt(px * px + pz * pz);
+        if (!ppGround || h * GROUND_FRICTION < MIN_HORIZONTAL) {
+            if (!Double.isNaN(vMiss)) {
+                offerJ(player, acked, Double.NaN, vMiss, box, ticksAfter, attacks, false, Double.NaN, Double.NaN,
+                        stepRise);
+            }
+            return;
+        }
+        double unreported = (ppExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                + 2.0D * (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                + (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS);
+        double dx = self.x() - prevX;
+        double dz = self.z() - prevZ;
+        double best = Double.MAX_VALUE;
+        double scale = GROUND_FRICTION;
+        for (int k = 0; k <= Math.min(attacks, MAX_ATTACK_SLOWDOWNS); k++, scale *= 0.6D) {
+            double rx = dx - zeroSmall(px * scale);
+            double rz = dz - zeroSmall(pz * scale);
+            best = Math.min(best, Math.sqrt(rx * rx + rz * rz));
+        }
+        double hMiss = best - AIR_ACCEL - unreported - EPSILON;
+        offerJ(player, acked, hMiss, vMiss, box, ticksAfter, attacks, true, Math.sqrt(dx * dx + dz * dz),
+                h * GROUND_FRICTION, stepRise);
+        if (unreported > 0.0D) {
+            return;
+        }
+        offerExact(player, self, acked, attacks, GROUND_FRICTION, box, ticksAfter, true);
+    }
+
+    /**
+     * The previous move started on the ground at {@code pp}: the floor there gives the friction (plain), and a sneaking
+     * move may have been stopped at an edge with its motion kept ({@code Entity.moveEntity} clamps x/z, not the
+     * motion), so then the layer under the feet must be full wherever the box went (no edge).
+     */
+    private void groundFloor(Judgement j, double[] box) {
+        j.floor(ppX, ppY, ppZ, ppExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS);
+        j.sneakFloor = prevSneaking;
+        if (prevSneaking) {
+            j.sneakMinX = box[0];
+            j.sneakMinZ = box[2];
+            j.sneakMaxX = box[3];
+            j.sneakMaxZ = box[5];
+        }
+    }
+
+    /** The space the player swept in the last two moves, for the ticks after a knockback. */
+    private double[] afterBox(SelfState self) {
+        double margin = HALF_WIDTH + 0.05D;
+        double[] box = afterBox;
+        box[0] = Math.min(ppX, Math.min(prevX, self.x())) - margin;
+        box[1] = Math.min(ppY, Math.min(prevY, self.y())) + INSET;
+        box[2] = Math.min(ppZ, Math.min(prevZ, self.z())) - margin;
+        box[3] = Math.max(ppX, Math.max(prevX, self.x())) + margin;
+        box[4] = Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D;
+        box[5] = Math.max(ppZ, Math.max(prevZ, self.z())) + margin;
+        return box;
+    }
+
+    /**
+     * VelocityH: the tick with only the air input lengths the keys give, all three positions sent; {@code friction}
+     * is the one the previous move used ({@code ground}: a plain floor, checked on the main thread).
+     */
+    private void offerExact(PlayerContext player, SelfState self, long acked, int attacks, double friction,
+                            double[] box, int ticksAfter, boolean ground) {
+        double px = prevX - ppX;
+        double pz = prevZ - ppZ;
+        double dx = self.x() - prevX;
+        double dz = self.z() - prevZ;
         magnitudes(false, self.sneaking() || prevSneaking);
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
         double exact = Double.MAX_VALUE;
-        scale = AIR_FRICTION;
+        double scale = friction;
         for (int k = 0; k <= Math.min(attacks, MAX_ATTACK_SLOWDOWNS); k++, scale *= 0.6D) {
             exact = Math.min(exact, inputMiss(dx - zeroSmall(px * scale), dz - zeroSmall(pz * scale), sin, cos,
                     magnitudes, magnitudeCount));
         }
         Judgement h = judgement(player, CheckType.VELOCITY_H, exact - AFTER_EPSILON, acked);
         h.box(box);
+        if (ground) {
+            groundFloor(h, box);
+        }
         h.knockback = knockbackNo;
-        h.d0 = kept;
-        h.d1 = expected;
+        h.d0 = Math.sqrt(dx * dx + dz * dz);
+        h.d1 = Math.sqrt(px * px + pz * pz) * friction;
         h.d2 = exact;
         h.i0 = ticksAfter;
         h.i1 = attacks;
         offer(h);
+    }
+
+    /**
+     * VelocityJ: {@code dy} is exactly a launch, the motion a move up from the ground asked for: the velocity in its
+     * own tick ({@code ticksAfter == 1}) or a jump of a level the client may have.
+     */
+    private boolean launched(double dy, int ticksAfter) {
+        if (ticksAfter == 1) {
+            // What VelocityA lets pass in the knockback tick, short of a rise above the velocity (a step up): a move
+            // shaved inside its slack must not take the next ticks out of the check.
+            return (dy >= launchY - EPSILON && dy <= launchY + VERTICAL_EPSILON)
+                    || jumpReplaced(dy, EPSILON, jump.max());
+        }
+        // Later a jump is the only launch (the knockback's lift ended at the landing).
+        return jumpReplaced(dy, VERTICAL_EPSILON, jump.max());
+    }
+
+    /** VelocityJ for a tick VelocityC follows: its height alone. */
+    private void offerVertical(PlayerContext player, SelfState self, long acked, double dyPrev, double[] box,
+                               int ticksAfter) {
+        double vMiss = verticalMiss(self, dyPrev);
+        if (!Double.isNaN(vMiss)) {
+            offerJ(player, acked, Double.NaN, vMiss, box, ticksAfter, 0, false, Double.NaN, Double.NaN, false);
+        }
+    }
+
+    /**
+     * VelocityJ: how far this tick's height is from the client's own gravity after the previous move, which started
+     * in the air or went up (NaN with a position left out). In the air the motion is {@code (dy - 0.08) * 0.98},
+     * zeroed under 0.005, and moves the player by exactly that while nothing stops it; a floor only stops a move down
+     * (landing short of it is fine, below it is not).
+     */
+    private double verticalMiss(SelfState self, double dyPrev) {
+        if (!prevExact || !ppExact || !self.positionExact()) {
+            return Double.NaN;
+        }
+        double dy = self.y() - prevY;
+        double expected = zeroSmall((dyPrev - GRAVITY) * DRAG);
+        double miss = heightMiss(dy, expected, self.onGround());
+        if (sinceReset < UNLOADED_TICKS) {
+            miss = Math.min(miss, heightMiss(dy, UNLOADED_MOTION, self.onGround()));
+        }
+        verticalDy = dy;
+        verticalExpected = expected;
+        return miss;
+    }
+
+    private static double heightMiss(double dy, double expected, boolean landed) {
+        return (landed ? expected - dy : Math.abs(dy - expected)) - VERTICAL_EPSILON;
+    }
+
+    /**
+     * Queues a VelocityJ verdict: {@code hMiss} (the first air tick after a ground start, needing a plain floor where
+     * the last move began; {@code kept} of {@code expected}) and {@code vMiss} (the height), NaN when not judged.
+     */
+    private void offerJ(PlayerContext player, long acked, double hMiss, double vMiss, double[] box, int ticksAfter,
+                        int attacks, boolean ground, double kept, double expected, boolean stepRise) {
+        Judgement j = judgement(player, CheckType.VELOCITY_J,
+                Math.max(Double.isNaN(hMiss) ? -1.0D : hMiss, Double.isNaN(vMiss) ? -1.0D : vMiss), acked);
+        j.box(box);
+        if (ground) {
+            groundFloor(j, box);
+        }
+        j.knockback = knockbackNo;
+        j.hMiss = hMiss;
+        j.vMiss = vMiss;
+        if (stepRise) {
+            j.stepFloor = true;
+            j.floorY = ppY;
+            j.sneakMinX = box[0];
+            j.sneakMinZ = box[2];
+            j.sneakMaxX = box[3];
+            j.sneakMaxZ = box[5];
+        }
+        j.d0 = kept;
+        j.d1 = expected;
+        if (!Double.isNaN(vMiss)) {
+            j.d2 = verticalDy;
+            j.d3 = verticalExpected;
+        }
+        j.i0 = ticksAfter;
+        j.i1 = attacks;
+        offer(j);
     }
 
     /**
@@ -820,6 +1068,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         if (last == null) {
             return;
         }
+        launchY = last.vy;
         // Velocities the client has certainly applied by now are settled: passed, replaced or failed.
         while (pendingSize > 0 && pending[pendingHead].seq < acked) {
             Pending p = pollPending();
@@ -1113,6 +1362,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         j.i0 = 0;
         j.i1 = 0;
         j.i2 = 0;
+        j.d3 = Double.NaN;
+        j.hMiss = Double.NaN;
+        j.vMiss = Double.NaN;
+        j.floorX = Double.NaN;
+        j.sneakFloor = false;
+        j.stepFloor = false;
         return j;
     }
 
@@ -1164,6 +1419,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     /** Judges the queued velocities against the blocks around the player. Main thread (or the replay thread). */
     public void drain(MotionView view) {
         CheckConfig cfg = config.get();
+        clearCached = false;
         Judgement j;
         while ((j = queue.poll()) != null) {
             judgeQueued(view, cfg, j);
@@ -1191,6 +1447,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         judged++;
         if (j.type == CheckType.VELOCITY_H) {
             afterCut(view, j, s);
+            return;
+        }
+        if (j.type == CheckType.VELOCITY_J) {
+            afterJ(view, j, s, b);
             return;
         }
         if (j.type == CheckType.VELOCITY_E || j.type == CheckType.VELOCITY_I) {
@@ -1229,7 +1489,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 return;
             }
             miss = m;
-        } else if (!clear(view, j.box, 0, j.acked)) {
+        } else if (!clearBox(view, j)) {
             // A block may explain it: neither pass nor fail.
             return;
         }
@@ -1326,14 +1586,58 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             afterKbJudged = false;
             afterKbDone = false;
         }
-        if (afterKbDone || !clear(view, j.box, 0, j.acked)
-                || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])) {
+        if (afterKbDone || !clearBox(view, j)
+                || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5]) || !j.plainFloor(view)) {
             return;
         }
         afterKbJudged = true;
         if (!j.passed && j.magnitude > s.margin) {
             afterKbDone = true;
             recordAfter(true, j, j.magnitude, s);
+        }
+    }
+
+    /**
+     * VelocityJ: a knockback with a tick whose height (or first air tick after the ground) does not follow fails once,
+     * when no block or boat could have touched the player in the two moves (the horizontal part only on a plain floor
+     * without an edge for a sneaking move); one judged without such a tick takes decay off once.
+     */
+    private void afterJ(MotionView view, Judgement j, CheckSettings s, Buffer b) {
+        if (j.knockback != jKb) {
+            if (jKbJudged && !jKbDone) {
+                b.pass(s);
+            }
+            jKb = j.knockback;
+            jKbJudged = false;
+            jKbDone = false;
+        }
+        if (jKbDone || !clearBox(view, j)
+                || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])) {
+            return;
+        }
+        if (!Double.isNaN(j.hMiss) && !j.plainFloor(view)) {
+            j.hMiss = Double.NaN;
+        }
+        if (!Double.isNaN(j.vMiss) && j.stepFloor
+                && !view.solidFloor(j.sneakMinX, j.sneakMinZ, j.sneakMaxX, j.sneakMaxZ, j.floorY, j.acked)) {
+            j.vMiss = Double.NaN;
+        }
+        if (Double.isNaN(j.hMiss) && Double.isNaN(j.vMiss)) {
+            return;
+        }
+        if (!Double.isNaN(j.hMiss)) {
+            groundAfterJudged++;
+        }
+        if (!Double.isNaN(j.vMiss)) {
+            verticalJudged++;
+        }
+        double miss = Math.max(Double.isNaN(j.hMiss) ? -1.0D : j.hMiss, Double.isNaN(j.vMiss) ? -1.0D : j.vMiss);
+        jKbJudged = true;
+        if (miss > s.margin) {
+            // Once per knockback: its other ticks would only repeat the cut (and their passes would hide it).
+            jKbDone = true;
+            jCuts++;
+            b.fail(j, miss, s, sink);
         }
     }
 
@@ -1373,6 +1677,25 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
     private static boolean clear(MotionView view, double[] box, int at, long acked) {
         return view.clear(box[at], box[at + 1], box[at + 2], box[at + 3], box[at + 4], box[at + 5], acked);
+    }
+
+    /**
+     * {@link #clear} for a judgement's own box, asked once per drain: VelocityC, H and J judge the same tick with the
+     * same box, and the blocks do not change while the main thread drains. Main thread.
+     */
+    private boolean clearBox(MotionView view, Judgement j) {
+        double[] b = j.box;
+        double[] c = clearBox;
+        if (clearCached && view == clearView && j.acked == clearAcked && b[0] == c[0] && b[1] == c[1] && b[2] == c[2]
+                && b[3] == c[3] && b[4] == c[4] && b[5] == c[5]) {
+            return clearResult;
+        }
+        clearResult = clear(view, b, 0, j.acked);
+        System.arraycopy(b, 0, c, 0, 6);
+        clearView = view;
+        clearAcked = j.acked;
+        clearCached = true;
+        return clearResult;
     }
 
     public boolean hasQueued() {
@@ -1424,11 +1747,25 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         return afterCuts;
     }
 
+    /** VelocityJ: air ticks after a knockback whose height was followed, and first air ticks after a ground start. */
+    public long verticalJudged() {
+        return verticalJudged;
+    }
+
+    public long groundAfterJudged() {
+        return groundAfterJudged;
+    }
+
+    /** VelocityJ: knockbacks with a tick that did not follow. */
+    public long jCuts() {
+        return jCuts;
+    }
+
     /** VelocityA, B, C, E and F (VelocityD is the movement engine's: PredictionChecks). */
     public static boolean judges(CheckType type) {
         return type == CheckType.VELOCITY_A || type == CheckType.VELOCITY_B || type == CheckType.VELOCITY_C
                 || type == CheckType.VELOCITY_E || type == CheckType.VELOCITY_F || type == CheckType.VELOCITY_H
-                || type == CheckType.VELOCITY_I;
+                || type == CheckType.VELOCITY_I || type == CheckType.VELOCITY_J;
     }
 
     /** VelocityI: lowest log10 chance seen (0 before one), and the ground ticks counted in its window. */
@@ -1470,6 +1807,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         if (type == CheckType.VELOCITY_I) {
             return 6;
+        }
+        if (type == CheckType.VELOCITY_J) {
+            return 7;
         }
         throw new IllegalArgumentException(type.id() + " is not a velocity check");
     }
@@ -1630,12 +1970,54 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double d0;
         double d1;
         double d2;
+        double d3;
         int i0;
         int i1;
         int i2;
+        /** VelocityJ: the horizontal and vertical parts (NaN: not judged). */
+        double hMiss;
+        double vMiss;
+        /** VelocityH/J: where the floor's friction was read (NaN: the move began in the air). */
+        double floorX;
+        double floorY;
+        double floorZ;
+        /** VelocityJ: how far the real position may lie from {@code floorX, floorZ} (a left-out position). */
+        double floorSlack;
+        /** VelocityH/J: the move from the floor was sneaking, so no edge may lie under where the box went. */
+        boolean sneakFloor;
+        /** VelocityJ: a rise from the ground that was not a launch, followed only over a proven full floor. */
+        boolean stepFloor;
+        double sneakMinX;
+        double sneakMinZ;
+        double sneakMaxX;
+        double sneakMaxZ;
 
         void box(double[] from) {
             System.arraycopy(from, 0, box, 0, 6);
+        }
+
+        void floor(double x, double y, double z, double slack) {
+            floorX = x;
+            floorY = y;
+            floorZ = z;
+            floorSlack = slack;
+        }
+
+        /**
+         * The floor the friction came from is the plain 0.6 one, and a sneaking move from it had no edge to stop at (or
+         * the move began in the air). With a left-out position every block it may have stood on must be plain.
+         */
+        boolean plainFloor(MotionView view) {
+            if (Double.isNaN(floorX)) {
+                return true;
+            }
+            if (!view.plainFloor(floorX - floorSlack, floorY, floorZ - floorSlack, acked)
+                    || floorSlack > 0.0D && (!view.plainFloor(floorX + floorSlack, floorY, floorZ - floorSlack, acked)
+                    || !view.plainFloor(floorX - floorSlack, floorY, floorZ + floorSlack, acked)
+                    || !view.plainFloor(floorX + floorSlack, floorY, floorZ + floorSlack, acked))) {
+                return false;
+            }
+            return !sneakFloor || view.solidFloor(sneakMinX, sneakMinZ, sneakMaxX, sneakMaxZ, floorY, acked);
         }
 
         String detail() {
@@ -1654,6 +2036,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             if (type == CheckType.VELOCITY_H) {
                 return String.format("moved %.4f in the air where %.4f follows, %.4f off every key input (%d ticks "
                         + "after knockback, %d attacks)", d0, d1, d2, i0, i1);
+            }
+            if (type == CheckType.VELOCITY_J) {
+                if (!Double.isNaN(vMiss) && (Double.isNaN(hMiss) || vMiss >= hMiss)) {
+                    return String.format("moved %+.4f up in the air where its gravity gives %+.4f (%d ticks after "
+                            + "knockback)", d2, d3, i0);
+                }
+                return String.format("moved %.3f in the first air tick where %.3f follows from the ground (%.0f%%, %d "
+                        + "ticks after knockback, %d attacks)", d0, d1, 100.0D * d0 / d1, i0, i1);
             }
             if (type == CheckType.VELOCITY_E) {
                 return passed ? null : String.format("jump reset in %d of the last %d knockbacks on the ground, %d "

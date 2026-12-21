@@ -299,13 +299,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         return t;
     }
 
-    private static final String USAGE = "/ac info|debug|trace <player>, /ac probe <player> autofish [variant]|killaura|velocity, "
-            + "/ac lookup <player> [entries], /ac alts <player>, "
-            + "/ac profile <player>, /ac margins [reset], /ac checks, "
-            + "/ac replays [player|keep <nr>], /ac view <replay nr>|trace <nr>, /ac test [on|off|list [player]|zip|clear], "
-            + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
-            + "/ac banwave [run|cancel <player>|add <player> [reason]|clear|on|off], /ac discord [test|on|off], "
-            + "/ac perf [reset|detail [seconds]], /ac net [player], /ac telemetry, /ac upload [now]";
     private static final int LOOKUP_DEFAULT = 10;
     private static final int PERF_DETAIL_DEFAULT = 30;
     private static final int PERF_DETAIL_MAX = 300;
@@ -446,11 +439,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             if (sender instanceof Player) {
                 menu.open((Player) sender);
             } else {
-                sender.sendMessage(ChatColor.GRAY + USAGE);
+                showHelp(sender, null);
             }
             return true;
         }
-        switch (args[0].toLowerCase()) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "help":
+                showHelp(sender, args.length > 1 ? args[1] : null);
+                return true;
             case "checks":
                 listChecks(sender);
                 return true;
@@ -545,8 +541,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             default:
                 break;
         }
-        if (args.length < 2) {
-            sender.sendMessage(ChatColor.GRAY + USAGE);
+        StaffCommands.Entry entry = StaffCommands.entry(args[0]);
+        if (entry == null || args.length < 2) {
+            showHelp(sender, args[0]);
             return true;
         }
         Player target = Bukkit.getPlayerExact(args[1]);
@@ -559,7 +556,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.RED + "No anti-cheat session for " + args[1]);
             return true;
         }
-        switch (args[0].toLowerCase()) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
             case "info":
                 info.show(sender, session);
                 return true;
@@ -573,84 +570,121 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 probe(sender, target, session, args);
                 return true;
             default:
-                sender.sendMessage(ChatColor.GRAY + USAGE);
+                showHelp(sender, null);
                 return true;
+        }
+    }
+
+    private static void showHelp(CommandSender sender, String command) {
+        if (command != null) {
+            StaffCommands.Entry entry = StaffCommands.entry(command);
+            if (entry == null) {
+                sender.sendMessage(ChatColor.RED + "Unknown command. Use /ac help.");
+            } else {
+                sender.sendMessage(ChatColor.GOLD + "/ac " + entry.usage + ChatColor.GRAY + " — " + entry.description);
+            }
+            return;
+        }
+        sender.sendMessage(ChatColor.GOLD + "Cryon staff commands" + ChatColor.GRAY + " (/ac help <command>)");
+        for (StaffCommands.Entry entry : StaffCommands.Entry.values()) {
+            if (sender instanceof Player || !entry.playerOnly) {
+                sender.sendMessage(ChatColor.WHITE + "/ac " + entry.usage + ChatColor.GRAY + " — " + entry.description);
+            }
         }
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 2 && args[0].equalsIgnoreCase("preset")) {
-            return java.util.Collections.singletonList(ClaudeConfig.NAME);
+        if (!sender.hasPermission("anticheat.admin")) {
+            return java.util.Collections.emptyList();
         }
-        if (args.length == 2 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))) {
-            return startingWith(args[1], java.util.Arrays.asList("run", "cancel", "add", "clear", "on", "off"));
+        List<String> fixed = StaffCommands.fixed(args, sender instanceof Player);
+        if (fixed != null) {
+            return fixed;
         }
-        if (args.length == 3 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))
-                && args[1].equalsIgnoreCase("cancel")) {
+        StaffCommands.Entry entry = StaffCommands.entry(args[0]);
+        if (entry == StaffCommands.Entry.BANWAVE && args.length == 3 && args[1].equalsIgnoreCase("cancel")) {
             List<String> queued = new ArrayList<>();
             for (BanWave.Entry e : checks.banWave().entries()) {
                 queued.add(e.name);
             }
-            return startingWith(args[2], queued);
+            return StaffCommands.matching(args[2], queued);
         }
-        if (args.length == 3 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))
-                && args[1].equalsIgnoreCase("add")) {
-            return null;
-        }
-        if (args.length == 2 && args[0].equalsIgnoreCase("margins")) {
-            return startingWith(args[1], java.util.Collections.singletonList("reset"));
-        }
-        if (args.length == 2 && args[0].equalsIgnoreCase("upload")) {
-            return startingWith(args[1], java.util.Collections.singletonList("now"));
-        }
-        if (args.length == 2 && args[0].equalsIgnoreCase("perf")) {
-            return startingWith(args[1], java.util.Arrays.asList("reset", "detail"));
-        }
-        if (args.length == 2 && args[0].equalsIgnoreCase("view")) {
+        if ((entry == StaffCommands.Entry.VIEW && args.length == 2)
+                || (entry == StaffCommands.Entry.REPLAYS && args.length == 3
+                && (args[1].equalsIgnoreCase("keep") || args[1].equalsIgnoreCase("gem")))) {
+            String prefix = args[args.length - 1];
             List<String> numbers = new ArrayList<>();
-            numbers.add("trace");
+            if (entry == StaffCommands.Entry.VIEW && "trace".startsWith(prefix.toLowerCase(Locale.ROOT))) {
+                numbers.add("trace");
+            }
             for (File f : replays.list(null)) {
-                if (numbers.size() > 20) {
+                if (numbers.size() >= 20) {
                     break;
                 }
-                numbers.add(String.valueOf(ReplayService.number(f.getName())));
+                String nr = String.valueOf(ReplayService.number(f.getName()));
+                if (nr.startsWith(prefix) && !numbers.contains(nr)) {
+                    numbers.add(nr);
+                }
             }
-            return startingWith(args[1], numbers);
+            return numbers;
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("test")) {
-            return startingWith(args[1], java.util.Arrays.asList("on", "off", "list", "zip", "clear"));
+        if (entry == StaffCommands.Entry.VIEW && args.length == 3 && args[1].equalsIgnoreCase("trace")) {
+            // Inspect at most a bounded number of directory entries on this explicit staff command request.
+            List<String> numbers = new ArrayList<>();
+            try (java.nio.file.DirectoryStream<java.nio.file.Path> files =
+                         java.nio.file.Files.newDirectoryStream(traceDir.toPath(), "*.actrace")) {
+                int examined = 0;
+                for (java.nio.file.Path f : files) {
+                    if (examined++ >= 1000 || numbers.size() >= 20) {
+                        break;
+                    }
+                    int number = ReplayService.number(f.getFileName().toString());
+                    String nr = String.valueOf(number);
+                    if (number >= 0 && nr.startsWith(args[2]) && !numbers.contains(nr)) {
+                        numbers.add(nr);
+                    }
+                }
+            } catch (IOException ignored) {
+                // No readable traces: a number can still be entered manually.
+            }
+            return numbers;
         }
-        if (args.length == 3 && args[0].equalsIgnoreCase("probe")) {
-            return startingWith(args[2], PROBES);
+        if (entry == StaffCommands.Entry.PROBE && args.length == 3) {
+            return StaffCommands.matching(args[2], PROBES);
         }
-        if (args.length == 4 && args[0].equalsIgnoreCase("probe") && args[2].equalsIgnoreCase("autofish")) {
+        if (entry == StaffCommands.Entry.PROBE && args.length == 4 && args[2].equalsIgnoreCase("autofish")) {
             List<String> variants = new ArrayList<>(FishBaitService.Variant.ids());
             variants.add(0, "levels");
-            return startingWith(args[3], variants);
+            return StaffCommands.matching(args[3], variants);
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
-            return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));
-        }
-        if (args.length != 2 || !(args[0].equalsIgnoreCase("lookup") || args[0].equalsIgnoreCase("profile"))) {
-            return null; // Bukkit's default: online player names.
-        }
-        String prefix = args[1].toLowerCase(Locale.ROOT);
-        List<String> out = new ArrayList<>();
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            if (p.getName().toLowerCase(Locale.ROOT).startsWith(prefix)) {
-                out.add(p.getName());
+        if (args.length == 2 && (entry == StaffCommands.Entry.LOOKUP || entry == StaffCommands.Entry.PROFILE)) {
+            String prefix = args[1].toLowerCase(Locale.ROOT);
+            List<String> out = new ArrayList<>();
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getName().toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                    out.add(p.getName());
+                }
             }
-        }
-        for (String name : checks.history().names()) {
-            if (out.size() >= 50) {
-                break;
+            for (String name : checks.history().names()) {
+                if (out.size() >= 50) {
+                    break;
+                }
+                if (name.toLowerCase(Locale.ROOT).startsWith(prefix) && !out.contains(name)) {
+                    out.add(name);
+                }
             }
-            if (name.toLowerCase(Locale.ROOT).startsWith(prefix) && !out.contains(name)) {
-                out.add(name);
-            }
+            return out;
         }
-        return out;
+        if (entry == StaffCommands.Entry.REPLAYS && args.length == 2) {
+            List<String> options = new ArrayList<>();
+            options.add("keep");
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                options.add(p.getName());
+            }
+            return StaffCommands.matching(args[1], options);
+        }
+        return StaffCommands.playerArgument(args) ? null : java.util.Collections.emptyList();
     }
 
     /** {@code /ac telemetry}: today's counts so far, the checks with the most flags first. */
@@ -761,16 +795,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     : "; no server list ping before join";
             sender.sendMessage(ChatColor.WHITE + " " + session.context().name() + p + ": " + path + rtt + listPing);
         }
-    }
-
-    private static List<String> startingWith(String prefix, List<String> options) {
-        List<String> out = new ArrayList<>();
-        for (String o : options) {
-            if (o.toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT))) {
-                out.add(o);
-            }
-        }
-        return out;
     }
 
     /**

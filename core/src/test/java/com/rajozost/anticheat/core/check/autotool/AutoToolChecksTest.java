@@ -104,4 +104,22 @@ class AutoToolChecksTest {
         }
         assertEquals(0, raised.size());
     }
+    @Test
+    void switchRecencyIncludesBoundaryButNotOlderSwitches() {
+        dig(AutoToolChecks.RECENT_TICKS, PICKAXE);
+        assertEquals(1, checks.judged());
+        dig(AutoToolChecks.RECENT_TICKS + 1, PICKAXE);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void earlierToolSelectionResetsStreak() {
+        dig(0, PICKAXE);
+        dig(1, PICKAXE);
+        dig(0, PICKAXE);
+        assertEquals(3, checks.judged());
+        assertEquals(1, checks.longestStreak());
+        assertEquals(0, checks.failures());
+    }
 }
