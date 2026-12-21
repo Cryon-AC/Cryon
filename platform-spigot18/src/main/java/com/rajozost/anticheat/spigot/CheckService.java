@@ -9,7 +9,6 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
@@ -1393,8 +1392,9 @@ public final class CheckService implements ViolationSink {
         session.register(new CrasherChecks(cfg, sink));
         if (!session.fullChecks()) {
             // 1.9+ clients (ViaVersion) get Reach/Hitbox with their release's geometry (AttackGeometry.setVersion:
-            // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks, so the gate drops attacks after a
-            // tick without flying; 1.21.2+ end every tick with one when ViaVersion 5.13+ turns CLIENT_TICK_END into
+            // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks: the entity model follows the ticks
+            // they may have run without a flying packet as optional ticks (PlayerContext.coverSkippedTicks), so every
+            // attack is judged; 1.21.2+ end every tick with one when ViaVersion 5.13+ turns CLIENT_TICK_END into
             // one, as 1.8 does (PlayerContext.clientTickEnd).
             // Timer and Velocity judge every 1.9+ client as version branches of the same checks (their release's
             // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
@@ -1407,13 +1407,7 @@ public final class CheckService implements ViolationSink {
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
-            if (session.context().skipsTicks()) {
-                SteadyTickGate gate = new SteadyTickGate(checks);
-                session.context().addAttackListener(gate);
-                session.context().addTickListener(gate);
-            } else {
-                session.context().addAttackListener(checks);
-            }
+            session.context().addAttackListener(checks);
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.

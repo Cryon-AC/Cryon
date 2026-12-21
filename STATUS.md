@@ -245,11 +245,15 @@ KnockbackDelayD #124), 300 chaos connections may not throw or hang, and long run
 trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the version is also known with
 ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each release's own geometry (border, eye
 heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);
-1.9-1.21.1 behind `SteadyTickGate`, 1.21.2+ without it when ViaVersion 5.13+ on the server ends their ticks with a
-flying packet. From 2026-12-21 (#182) every 1.9+ client also gets TimerA/B/C and VelocityA-C, E-J as version
-branches (motion cutoff, 1.21.5 horizontal cutoff, 1.14 axis order, 1.16.2 sneak edges in the air; skipped idle ticks
-judged only where the fall proves adjacent ticks, `TickGaps`), only flags (no tick dropping, setback or ban). Real
-1.12.2 trace: 0 Timer/Velocity failures; synthetic 1.12.2/1.18.2/1.21.5: 0 legit, AntiKB confirmed. Sneaking targets are 1.5 high for
+1.21.2+ with one tick per flying packet when ViaVersion 5.13+ on the server ends their ticks with one. From
+2026-12-21 every attack of 1.9-1.21.1 (which skip idle ticks) is judged: the entity model takes the ticks they may have
+run without a packet (`SkippedTicks`, `IdleSkips`; before, `SteadyTickGate` dropped every hit after such a tick). Red
+team (reach cheat leaving out packets): 20-82 % of hits beyond 3.0 found against Grim's 1.9+ rules' 17-53 %, 0 legit
+failures in simulated 1.12.2/1.18.2/1.21.4 clients. From 2026-12-21 (#182) every 1.9+ client also gets TimerA/B/C and
+VelocityA-C, E-J as version branches (motion cutoff, 1.21.5 horizontal cutoff, 1.14 axis order, 1.16.2 sneak edges in
+the air; skipped idle ticks judged only where the fall proves adjacent ticks, `TickGaps`), only flags (no tick
+dropping, setback or ban). Real 1.12.2 trace: 0 Timer/Velocity failures; synthetic 1.12.2/1.18.2/1.21.5: 0 legit,
+AntiKB confirmed. Sneaking targets are 1.5 high for
 1.14+. ViaVersion's rotation packet before a 1.21+ use-item packet is not a tick (attacks before it take its rotation,
 entities may be a tick on). Version branches for the other checks follow in phases (packet order and clicks, movement, live test per
 version); 1.21.x first.

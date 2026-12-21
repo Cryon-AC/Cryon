@@ -31,6 +31,12 @@ public final class AttackResult {
         /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */
         VEHICLE,
         /**
+         * Beyond the attacks one span holds, from a client that skips idle ticks: judged when it arrives, before the
+         * rotation of its tick is known. Only {@link #minPointDistance} is set (the nearest point in any direction):
+         * ReachB judges it, nothing else.
+         */
+        UNAIMED,
+        /**
          * The client acts on server packets it has not acknowledged although a client answering within the fresh view's
          * window would have (since 2026-12-20, review): it attacks a target whose spawn it has not answered, or while an
          * S08 it has not answered waits. Its acknowledgements say nothing about its view, so only the fresh view
@@ -168,7 +174,8 @@ public final class AttackResult {
                 && freshRayDistance > reachLimit;
     }
 
-    void reset() {
+    /** Back to an attack not yet evaluated: {@link Status#OK}, no geometry, no fresh view. */
+    public void reset() {
         status = Status.OK;
         minRayDistance = Double.POSITIVE_INFINITY;
         vanillaRayDistance = Double.POSITIVE_INFINITY;

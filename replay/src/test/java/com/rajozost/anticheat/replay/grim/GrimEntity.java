@@ -8,7 +8,8 @@ import com.rajozost.anticheat.geometry.Aabb;
  * ({@code TrackerData}, fixed point), and the client's possible positions as {@code LegacyEntityInterpolation} with
  * two {@code ReachInterpolationData} (the old packet location, until the transaction after the move proves the client
  * has it, and the new one). Living entities interpolate over 3 steps; a 1.8 client ticks reliably, so the low and high
- * bounds both advance by one per flying packet.
+ * bounds both advance by one per flying packet. For a client that may skip ticks (1.9+) a new interpolation starts with
+ * its high bound at the last step, and every tick that is not reliable puts it there again.
  */
 final class GrimEntity {
 
@@ -63,7 +64,10 @@ final class GrimEntity {
             return out;
         }
 
-        void tickMovement(boolean incrementLowBound) {
+        void tickMovement(boolean incrementLowBound, boolean tickingReliably) {
+            if (!tickingReliably) {
+                high = steps;
+            }
             if (incrementLowBound) {
                 low = Math.min(low + 1, steps);
             }
@@ -106,8 +110,11 @@ final class GrimEntity {
         newLocation = new Interpolation(scratch, x, y, z, 3);
     }
 
-    /** {@code onFirstTransaction} / {@code LegacyEntityInterpolation.begin}, with the server position already set. */
-    void begin(boolean relative, int packetX, int packetY, int packetZ) {
+    /**
+     * {@code onFirstTransaction} / {@code LegacyEntityInterpolation.begin}, with the server position already set;
+     * {@code unreliableTicking} as {@code ReachInterpolationData}'s constructor ({@code canSkipTicks}, not riding).
+     */
+    void begin(boolean relative, int packetX, int packetY, int packetZ, boolean unreliableTicking) {
         if (relative) {
             fixedX += packetX;
             fixedY += packetY;
@@ -123,6 +130,9 @@ final class GrimEntity {
         oldLocation = newLocation;
         oldLocation.combined(scratch);
         newLocation = new Interpolation(scratch, x, y, z, 3);
+        if (unreliableTicking) {
+            newLocation.high = newLocation.steps;
+        }
         // Before 1.16.2 a non-relative teleport this close does not move the entity on the client.
         if (!relative) {
             newLocation.combined(scratch);
@@ -146,11 +156,11 @@ final class GrimEntity {
         oldLocation = null;
     }
 
-    /** {@code onMovement(tickingReliably = true)}. */
-    void tick() {
-        newLocation.tickMovement(oldLocation == null);
+    /** {@code onMovement}. */
+    void tick(boolean tickingReliably) {
+        newLocation.tickMovement(oldLocation == null, tickingReliably);
         if (oldLocation != null) {
-            oldLocation.tickMovement(true);
+            oldLocation.tickMovement(true, tickingReliably);
             newLocation.widenStart(oldLocation.combined(scratch));
         }
     }

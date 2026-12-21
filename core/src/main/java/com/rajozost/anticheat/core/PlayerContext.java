@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
@@ -13,8 +14,11 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
+import com.rajozost.anticheat.core.tracking.IdleSkips;
+import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.UUID;
 
@@ -172,6 +176,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link #clientUseRotation} packets that may have been the only flying packet of their tick. */
     private long useTicks;
     private boolean tickEnd;
+    /** Ticks a client that skips idle ticks may have run without a flying packet ({@link #coverSkippedTicks}). */
+    private final SkippedTicks skippedTicks = new SkippedTicks();
+    /** Acknowledged sequence at the last simulated entity tick: where a skipped tick since then can start. */
+    private long ackedAtEntityTick;
+    /** Acknowledged sequence when the last flying packet with a position came. */
+    private long ackedAtLastPosition = Long.MIN_VALUE;
+    /** Movement-speed attribute of the server's last {@code S20} and of the one before ({@link IdleSkips}). */
+    private double moveAttribute = ClientSpeed.DEFAULT_BASE;
+    private double moveAttributeBefore = ClientSpeed.DEFAULT_BASE;
     private boolean selfFlagsReported;
     /**
      * {@code PlayerControllerMP.isHittingBlock}: set by a START, cleared by ABORT and FINISH. clickBlock leaves it as it
@@ -707,6 +720,16 @@ public final class PlayerContext implements ConnectionEvents {
         if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
+            if (skipsTicks()) {
+                // Ticks run since the previous flying packet without one of their own come before this tick's
+                // mouse-over, so before its clicks and attacks are resolved.
+                int skipped = skippedTicks.bound(nanos);
+                if (skipped > 0 && hasPos && movedTooFarForSkip(x, y, z)) {
+                    skipped = 0;
+                }
+                coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
+                skippedTicks.record(nanos);
+            }
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
             // A 1.9+ client sends a status-only packet only when its ground changed; one that did not change it was
@@ -721,6 +744,11 @@ public final class PlayerContext implements ConnectionEvents {
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
             mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
+            ackedAtEntityTick = latency.ackedSequence();
+            if (skipsTicks()) {
+                entities.settleClock(skippedTicks.now(), skippedTicks.floor());
+                mobs.settleClock(skippedTicks.now(), skippedTicks.floor());
+            }
         }
         if (!teleportAnswer) {
             // Where the tick starts: World.isInsideBorder reads the position before the move.
@@ -728,6 +756,9 @@ public final class PlayerContext implements ConnectionEvents {
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
+        if (hasPos) {
+            ackedAtLastPosition = latency.ackedSequence();
+        }
         swingArmed = false;
         if (!teleportAnswer) {
             swungInTick = swungThisTick;
@@ -856,6 +887,11 @@ public final class PlayerContext implements ConnectionEvents {
         if (!swung) {
             // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
+        }
+        if (skipsTicks() && attacks.full()) {
+            // Judged now, beyond what the span holds (AttackQueue.judgeUnaimed): the entities first take the ticks the
+            // client may have run since its last flying packet, as at a use; the next one counts this span again.
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
         attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
     }
@@ -1147,6 +1183,10 @@ public final class PlayerContext implements ConnectionEvents {
         // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
         // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
         cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
+        if (skipsTicks()) {
+            // Not an anchor (it may not end a tick); the next flying packet counts this span again.
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+        }
         attacks.resolve(yaw, pitch);
         if (yaw == self.yaw() && pitch == self.pitch()) {
             // The rotation last sent: the tick may move nothing, and then ViaVersion sends no other flying packet
@@ -1154,9 +1194,66 @@ public final class PlayerContext implements ConnectionEvents {
             useTicks++;
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
-            entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
-            mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+            if (skipsTicks()) {
+                // A tick without a flying packet of its own if it is one: it counts against the skip clocks.
+                double allowance = skippedTicks.allowance(nanos);
+                entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
+                mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
+            } else {
+                entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+                mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+            }
         }
+    }
+
+    /**
+     * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
+     * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
+     * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
+     * explosion, teleport, death, respawn) processed before the last position it sent.
+     */
+    private boolean movedTooFarForSkip(double x, double y, double z) {
+        if (!self.hasPosition() || !selfCertainlyNotRiding() || possiblyMayFly()
+                || serverMotionSeq >= ackedAtLastPosition) {
+            return false;
+        }
+        double dx = x - self.x();
+        double dz = z - self.z();
+        // A 1.14+ client's box is 1.5 high crouching and 0.6 crawling.
+        boolean mayJump = IdleSkips.mayHaveJumped(self.y(), y - self.y(), POSE_HEIGHTS,
+                protocol >= Protocols.V1_14 ? POSE_HEIGHTS.length : 1);
+        // Entities close enough to push the player: boxes overlapping, the client's view lagging the server's.
+        int pushers = entities.near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG) + mobs.near(x, z, Aabb.PLAYER_HALF_WIDTH,
+                PUSH_LAG);
+        // The sprint action of a tick comes right before its flying packet: not sprinting now, the tick walked.
+        boolean maySprint = !self.sprintKnown() || self.sprinting();
+        double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
+                Math.max(moveAttribute, moveAttributeBefore), maySprint, mayJump, pushers);
+        return dx * dx + dz * dz > most * most;
+    }
+
+    private static final double[] POSE_HEIGHTS = {(double) 1.8F, (double) 1.5F, (double) 0.6F};
+    /**
+     * How far the client may show an entity from where the server has it, for pushing: its interpolation lag (a
+     * sprinting player's view trails the latest position by about 0.6) and the moves still in flight to the client.
+     */
+    private static final double PUSH_LAG = 1.0D;
+
+    /**
+     * The client may have run up to {@code count} ticks without a flying packet since the last simulated entity tick
+     * ({@link SkippedTicks}): the entities follow them as optional ticks over the acknowledged sequences since then, so
+     * an attack after a gap is judged against every view such ticks can have given, never dropped.
+     */
+    private void coverSkippedTicks(int count, double allowance) {
+        if (count <= 0) {
+            return;
+        }
+        long acked = latency.ackedSequence();
+        double viewerX = self.hasPosition() ? self.x() : Double.NaN;
+        double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
+        long from = Math.min(ackedAtEntityTick, acked);
+        entities.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
+        mobs.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
     }
 
     /**
@@ -1477,6 +1574,8 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
+        moveAttributeBefore = moveAttribute;
+        moveAttribute = IdleSkips.attributeValue(base, amounts, operations);
         for (MotionListener listener : listeners.motion) {
             try {
                 listener.onServerMovementSpeed(this, base, uuidMost, uuidLeast, amounts, operations);
@@ -1991,9 +2090,14 @@ public final class PlayerContext implements ConnectionEvents {
         return lastAttackPointExcess;
     }
 
-    /** Attacks dropped because more than 16 arrived in one client tick. */
+    /** Attacks dropped because more than 16 arrived in one client tick (a client that skips ticks has them judged). */
     public long droppedAttacks() {
         return attacks.droppedAttacks();
+    }
+
+    /** Attacks of a tick-skipping client judged on arrival, beyond what its span holds ({@code UNAIMED}). */
+    public long unaimedAttacks() {
+        return attacks.unaimedAttacks();
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 
@@ -10,38 +11,43 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class LateViaCombatTest {
 
-    private static final long TICK = 50_000_000L;
+    private static final class Counter implements AttackListener, PlayerContext.TickListener {
+        int attacks;
+        int ticks;
+
+        @Override
+        public void onAttack(PlayerContext player, AttackResult attack) {
+            attacks++;
+        }
+
+        @Override
+        public void onClientTick(PlayerContext player, long nanos) {
+            ticks++;
+        }
+    }
 
     /**
-     * Idle while the client counts as 1.8; once the proxy names 1.9+, attacks of a client that may skip idle ticks go
-     * through only after 20 steady ticks (the gate), and straight through once each tick ends with a flying packet.
+     * Idle while the client counts as 1.8; once the proxy names 1.9+, every attack and tick goes through, also for a
+     * client that may skip idle ticks (the entity model covers its skipped ticks, nothing is dropped).
      */
     @Test
-    void routesOnlyMisjudgedClientsByTheirRelease() {
+    void routesOnlyMisjudgedClients() {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         boolean[] active = new boolean[1];
-        int[] judged = new int[1];
-        LateViaCombat route = new LateViaCombat(() -> active[0], (p, a) -> judged[0]++);
+        Counter judged = new Counter();
+        LateViaCombat route = new LateViaCombat(() -> active[0], judged);
         AttackResult attack = new AttackResult();
 
-        attack.arrivalNanos = TICK;
         route.onAttack(ctx, attack);
-        assertEquals(0, judged[0]);
+        route.onClientTick(ctx, 0L);
+        assertEquals(0, judged.attacks);
+        assertEquals(0, judged.ticks);
 
         active[0] = true;
         ctx.clientVersion(0, 769);
         route.onAttack(ctx, attack);
-        assertEquals(0, judged[0], "the proxy's ViaVersion is not known to end ticks: 20 steady ticks first");
-        for (int i = 1; i <= 20; i++) {
-            route.onClientTick(ctx, i * TICK);
-        }
-        attack.arrivalNanos = 20 * TICK + TICK / 2;
-        route.onAttack(ctx, attack);
-        assertEquals(1, judged[0]);
-
-        ctx.clientTickEnd(0);
-        attack.arrivalNanos = 40 * TICK;
-        route.onAttack(ctx, attack);
-        assertEquals(2, judged[0], "each tick ends with a flying packet: no gate");
+        route.onClientTick(ctx, 0L);
+        assertEquals(1, judged.attacks, "a client that may skip ticks is judged at once");
+        assertEquals(1, judged.ticks);
     }
 }
