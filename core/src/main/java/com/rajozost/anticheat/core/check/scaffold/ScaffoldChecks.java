@@ -32,7 +32,8 @@ import java.util.function.Supplier;
  *       (tall grass, sugar cane at head height), where the ray starts inside it.</li>
  *   <li><b>ScaffoldB</b>: no ray from either eye height along any candidate rotation (yaw of the previous or this tick,
  *       pitch of this or the previous tick) passes through the hit point. Scaffold and place modules that click
- *       without turning, or turn a tick late. Skipped when the server set the rotation since the last tick.</li>
+ *       without turning, or turn a tick late. Skipped when the server set the rotation since the last tick, and
+ *       while the eye may be inside the clicked block.</li>
  *   <li><b>ScaffoldC</b>: the hit point is farther from the eye than the block reach (BlockReach, far place).</li>
  *   <li><b>ScaffoldD</b>: around the click the look turned at least {@value #SNAP_MIN} degrees to a look held 1 to 3
  *       ticks and turned back as far the next tick (silent rotations that face the block only for the click).
@@ -598,14 +599,19 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         return Math.min(miss, MAX_EXPANSION);
     }
 
+    /** The eye (either height) may be inside the clicked block's cube, {@code sl} grown. */
+    private boolean eyeInBlock(int i, double sl) {
+        return eyeX[i] > blockX[i] - sl && eyeX[i] < blockX[i] + 1 + sl
+                && eyeZ[i] > blockZ[i] - sl && eyeZ[i] < blockZ[i] + 1 + sl
+                && eyeBaseY[i] + eyeHigh[i] > blockY[i] - sl && eyeBaseY[i] + eyeLow[i] < blockY[i] + 1 + sl;
+    }
+
     /** ScaffoldA: how far the eye is behind the clicked face's plane, or 0. */
     private void judgeFace(PlayerContext player, int i, CheckSettings s) {
         double low = eyeBaseY[i] + eyeLow[i];
         double high = eyeBaseY[i] + eyeHigh[i];
         double sl = slack[i] + s.margin;
-        if (eyeX[i] > blockX[i] - sl && eyeX[i] < blockX[i] + 1 + sl
-                && eyeZ[i] > blockZ[i] - sl && eyeZ[i] < blockZ[i] + 1 + sl
-                && high > blockY[i] - sl && low < blockY[i] + 1 + sl) {
+        if (eyeInBlock(i, sl)) {
             // The eye may be inside the clicked block: the ray then starts inside it and leaves through any face.
             pass(0, s);
             return;
@@ -642,6 +648,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
 
     /** ScaffoldB: no candidate ray passes through the hit point. */
     private boolean judgeRay(PlayerContext player, int i, float curYaw, float curPitch, CheckSettings s) {
+        if (eyeInBlock(i, slack[i] + s.margin)) {
+            // Head inside the clicked block (suffocating, glitched into a wall): the pick starts inside it, where a
+            // position off by the omitted-move radius moves the exit point along the face. Not judged.
+            return false;
+        }
         grown.copyFrom(cube).expand(slack[i] + s.margin);
         yaws[0] = prevYaw[i];
         yaws[1] = curYaw;

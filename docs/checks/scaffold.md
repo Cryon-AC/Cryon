@@ -85,6 +85,12 @@ So a human who flick-places three blocks in a row can fail it: a known risk unti
 **Not caught.** A Scaffold that keeps its rotation while on (no return) or turns over 2+ ticks. Keep-rotation while
 moving forward and sprinting is SprintA (OmniSprint); without sprint the server cannot tell it from walking backwards.
 
+**Fixed 2026-12-21 (ScaffoldB, legit tunnel-mining trace).** With the head inside the clicked block (suffocating in a
+tunnel wall) the pick starts inside the block and leaves through the clicked face; with the position up to 0.03 old
+the exit point moves along the face, and two clicks failed ScaffoldB by 0.01-0.03. ScaffoldB now skips a click while
+the eye may be inside the clicked block, as ScaffoldA already did. A scaffold module never clicks the block its head
+is in, so nothing is lost.
+
 ## ScaffoldE: the same point of every new block (2026-12-08)
 
 Aim computed to the block hits a fixed point of it: the face centre, a corner, the nearest edge. Each click with a
