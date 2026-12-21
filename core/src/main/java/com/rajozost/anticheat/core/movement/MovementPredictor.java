@@ -298,6 +298,8 @@ public final class MovementPredictor {
     private boolean omniSprint;
     private double sprintOffset;
     // SprintC: the last tick reported sprinting and sneaking, and no input without the sprint ends within the tolerance.
+    // All three are reset first in every tick, so a tick that returns early (unknown, a new start) leaves them clear.
+    private boolean sneakSprintChecked;
     private boolean sneakSprint;
     private double sneakSprintOffset;
     // NoSlowB: the last tick was surely in use, and no input with the item's slowdown ends within the tolerance.
@@ -362,6 +364,9 @@ public final class MovementPredictor {
         double clipBefore = wallCertainClip;
         wallCertain = false;
         wallSprint = false;
+        sneakSprintChecked = false;
+        sneakSprint = false;
+        sneakSprintOffset = 0.0D;
         keysCertain = false;
         boolean freeBefore = wallFree;
         wallFree = false;
@@ -630,12 +635,13 @@ public final class MovementPredictor {
                 sprintOffset = forward;
             }
         }
-        sneakSprint = false;
         if (judged && strict && t.exact && t.sprinting && t.sneaking && !t.speedEither && bestScore <= tolerance
-                && !mayFly) {
+                && !mayFly && !mixedDigs) {
             // SprintC: MovementInputFromOptions scales a sneaking player's input by 0.3, so moveForward < 0.8 and
             // EntityPlayerSP.onLivingUpdate stops the sprint before the move (and never starts it). A tick reported
             // sprinting and sneaking moved at walk speed; only when no input without the sprint explains it as well.
+            // Two dug blocks of which one may be broken were only tried all-or-nothing: no proof then (as WTapC).
+            sneakSprintChecked = true;
             double walk = notSprinting(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
             if (walk > tolerance) {
                 sneakSprint = true;
@@ -1217,7 +1223,7 @@ public final class MovementPredictor {
         double min = Double.MAX_VALUE;
         boolean ground = start.onGround;
         int strider = start.depthStrider;
-        boolean eff = effAlt;
+        int eff = effCombo;
         boolean sprinting = start.sprinting;
         boolean airSprinting = start.airSprinting;
         start.sprinting = false;
@@ -1227,21 +1233,24 @@ public final class MovementPredictor {
             for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
                 start.onGround = g == 0 ? stateGround
                         : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
-                for (int v = 0; v <= (t.velAlt ? 2 : 1); v++) {
+                for (int v = 0; v <= 1 + t.velAlts; v++) {
                     boolean vel = v >= 1;
                     if (vel ? t.velocity == 0 : t.velocity == 2) {
                         continue;
                     }
-                    alt = v == 2;
+                    velCand = vel ? v - 1 : 0;
                     for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
                         for (int m = 0; m <= 2; m++) {
                             for (int a = 0; a <= 1; a++) {
                                 start.airSprinting = a == 0 ? airSprinting : !airSprinting;
                                 for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                                     boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                                    for (int e = 0; e <= (t.effectAlt ? 1 : 0); e++) {
-                                        effAlt = e == 1;
+                                    for (int e = 0; e < effects(t); e++) {
+                                        effCombo = e;
                                         for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                            if (j == 0 && e != 0 && jumpOnly(t, e)) {
+                                                continue;
+                                            }
                                             for (int keys = 0; keys < 9; keys++) {
                                                 run(w, t, trial, vel, k, m, false, item, j == 1, keys);
                                                 double dx = t.x - trial.x;
@@ -1266,8 +1275,8 @@ public final class MovementPredictor {
         start.depthStrider = strider;
         start.sprinting = sprinting;
         start.airSprinting = airSprinting;
-        effAlt = eff;
-        alt = false;
+        effCombo = eff;
+        velCand = 0;
         return min;
     }
 
@@ -1907,6 +1916,14 @@ public final class MovementPredictor {
     /** With {@link #wallSprint}: how much of the wanted horizontal move the wall took. */
     public double wallClip() {
         return wallClip;
+    }
+
+    /**
+     * SprintC: the search ran in the last tick (judged, strict, exact, within the tolerance, reported sprinting and
+     * sneaking, the speed attribute known). False after any tick that returned early: nothing carries over.
+     */
+    public boolean sneakSprintChecked() {
+        return sneakSprintChecked;
     }
 
     /**

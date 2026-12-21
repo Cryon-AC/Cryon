@@ -726,8 +726,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             holdTick();
             ladderTick(world, fastLadder);
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled
-                    && !wtapC.enabled) {
+                    && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled
+                    && !invWalk.enabled && !wtapC.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -1175,6 +1175,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private final SubCheck sprintC = new SubCheck(CheckType.SPRINT_C);
+    private long sneakSprintJudged;
 
     /**
      * SprintC: {@code MovementInputFromOptions} scales a sneaking player's input by 0.3, so {@code moveForward < 0.8}
@@ -1184,22 +1185,25 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      */
     private void sprintCTick(CheckSettings s) {
         MovementPredictor.Tick t = tick;
-        if (t.unknown) {
+        // Only a tick the search ran on in this very tick and that stayed judged: the predictor clears the result
+        // first in every tick, so a tick that relearns the state (after an unknown tick, a new start) judges nothing.
+        if (t.unknown || !predictor.sneakSprintChecked() || !predictor.judged()) {
             return;
         }
-        if (!predictor.sneakSprint()) {
-            if (t.sprinting && t.sneaking && predictor.judged()) {
-                sprintC.pass(s);
-            }
-            return;
-        }
+        sneakSprintJudged++;
         double amount = predictor.sneakSprintOffset();
-        if (amount <= predictor.tolerance() + s.margin) {
+        if (!predictor.sneakSprint() || amount <= predictor.tolerance() + s.margin) {
+            sprintC.pass(s);
             return;
         }
         String detail = String.format("sprinting while sneaking at %.4f %.4f %.4f; the closest move without the sprint "
                 + "ends %.5f away (tolerance %.5f)", t.x, t.y, t.z, amount, predictor.tolerance());
         sprintC.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
+    }
+
+    /** SprintC: ticks the search judged (reported sprinting and sneaking, strict, the speed attribute known). */
+    public long sprintCJudged() {
+        return sneakSprintJudged;
     }
 
     public long sprintCFailures() {

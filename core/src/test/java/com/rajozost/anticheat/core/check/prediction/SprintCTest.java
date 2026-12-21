@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 
 import org.junit.jupiter.api.Test;
 
@@ -133,6 +134,18 @@ class SprintCTest {
         }
     }
 
+    /**
+     * A tick standing still: the flying packet carries no position (the client sends one only after a move of 0.03 or
+     * 20 ticks without one).
+     */
+    private void idle() {
+        transaction();
+        p.airSprinting = p.sprinting;
+        p.tick(world, 0, 0, false, false);
+        ctx.clientFlying(nanos, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, p.onGround);
+        nanos += 50_000_000L;
+    }
+
     /** Lets the lookahead drain the last ticks. */
     private void settle() {
         for (int i = 0; i < 8; i++) {
@@ -227,6 +240,40 @@ class SprintCTest {
         settle();
         assertEquals(0, details.size(), details.toString());
         assertTrue(checks.judged() - judged > 40, "the sneaking ticks after the respawn were not judged");
+        assertEquals(0, predictionFailures);
+    }
+
+    /**
+     * A failure is not repeated by the ticks that relearn the state after it: the unknown ticks of a game-mode change
+     * right after the failed tick, the ticks without a position and the new start after it judge nothing, and the
+     * next failure counts once again (review of #69: the result of an earlier tick was read on unjudged ticks).
+     */
+    @Test
+    void relearningAfterAFailureDoesNotRepeatIt() {
+        for (int i = 0; i < 20; i++) {
+            tick(1, 0, true, false, false);
+        }
+        tick(1, 0, true, true, false);
+        ctx.serverGameMode(nanos, GameModeTracker.CREATIVE);
+        for (int i = 0; i < 20; i++) {
+            tick(0, 0, false, false, false);
+        }
+        ctx.serverGameMode(nanos, GameModeTracker.SURVIVAL);
+        tick(0, 0, false, false, false);
+        for (int i = 0; i < 3; i++) {
+            idle();
+        }
+        long judged = checks.judged();
+        for (int i = 0; i < 40; i++) {
+            tick(1, 0, i >= 10, false, false);
+        }
+        long relearned = checks.judged() - judged;
+        tick(1, 0, true, true, false);
+        tick(1, 0, false, false, false);
+        settle();
+        assertEquals(2, checks.sprintCFailures(), "each sprint kept while sneaking fails once, the relearning never");
+        assertEquals(2, checks.sprintCJudged());
+        assertTrue(relearned > 20, "relearned " + relearned);
         assertEquals(0, predictionFailures);
     }
 }
