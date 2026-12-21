@@ -343,6 +343,20 @@ final class Scenario {
                 }
             }
         }).keys(0.6, 0.2, 0.2, 0.0).radius(0.5));
+        s.add(new Scenario("room", 0.5, 64, 0.5, (b, r) -> {
+            // A 3x3 room: the player is against a wall most of the time (a server setback there rebuilds the box
+            // from the position, an ulp inside the wall about two times in five).
+            for (int x = -2; x <= 2; x++) {
+                for (int z = -2; z <= 2; z++) {
+                    b.put(x, 63, z, 1, 0);
+                    if (x == -2 || x == 2 || z == -2 || z == 2) {
+                        for (int k = 0; k < 3; k++) {
+                            b.put(x, 64 + k, z, 1, 0);
+                        }
+                    }
+                }
+            }
+        }).keys(0.3, 0.15, 0.5, 0.05).radius(1.5));
         s.add(new Scenario("terrain",0.5, 67, 0.5, terrain()).keys(0.3, 0.1, 0.5, 0.05));
         s.add(new Scenario("terrain-sneak", 0.5, 67, 0.5, terrain()).keys(0.2, 0.7, 0.3, 0.05));
         s.add(new Scenario("pillars-sneak", 0.5, 67, 0.5, both(floor(1, 0, 60, 12), (b, r) -> {

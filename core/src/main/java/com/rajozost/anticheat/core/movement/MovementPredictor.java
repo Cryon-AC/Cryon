@@ -101,6 +101,14 @@ public final class MovementPredictor {
         public double resetY;
         public double resetZ;
         /**
+         * With {@link #reset}: the position the client last reported in a tick before the teleport. Its answer
+         * ({@code C06} from {@code handlePlayerPosLook}) leaves {@code EntityPlayerSP.lastReportedPos} alone, so a
+         * position omitted after it is within 0.03 of this one, not of the teleport's.
+         */
+        public double resetSentX;
+        public double resetSentY;
+        public double resetSentZ;
+        /**
          * With {@link #reset}, the answer to the check's own setback: {@link #SETBACK_AIR} (the target was in the air:
          * the start is in the air, whatever the client reports, so a setback never gives a jump) or
          * {@link #SETBACK_GROUND} (on the ground: the client's flag may be either, both are tried, the jump with
@@ -396,9 +404,9 @@ public final class MovementPredictor {
             state.motionZ = 0.0D;
             state.inWeb = false;
             state.onGround = false;
-            sentX = t.resetX;
-            sentY = t.resetY;
-            sentZ = t.resetZ;
+            sentX = t.resetSentX;
+            sentY = t.resetSentY;
+            sentZ = t.resetSentZ;
             posSlack = 0.0D;
             motionSlack = t.resetMotionZero ? 0.0D : MAX_SLACK;
             // The answer to the check's own setback starts from a state the server set itself: the position (S08),
@@ -965,6 +973,8 @@ public final class MovementPredictor {
         start.flySpeed = t.flySpeed;
         start.flying = flyFirst;
         start.jumpTicks = 0;
+        // Right after a teleport the client's box is the one setPosition rebuilt from the position (PlayerPhysics).
+        start.exactBox = t.reset;
         start.corrX = 0.0D;
         start.corrY = 0.0D;
         start.corrZ = 0.0D;

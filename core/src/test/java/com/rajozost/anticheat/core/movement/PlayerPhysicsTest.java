@@ -112,6 +112,27 @@ class PlayerPhysicsTest {
         assertEquals(49.30000001192092D, q.z, 1e-9);
     }
 
+    /**
+     * Right after a teleport the box is the client's own rebuild from the position ({@code setPosition}, +- 0.3F): an
+     * ulp inside the wall, which the move then ignores and walks into (a server setback against a wall).
+     */
+    @Test
+    void wallIsIgnoredByBoxATeleportRebuiltAnUlpInsideIt() {
+        World w = new World().put(-1334, 64, 51, 82, 0).put(-1334, 65, 51, 82, 0)
+                .put(-1334, 64, 48, 159, 9).put(-1334, 65, 48, 159, 9);
+        PlayerPhysics p = standing(-1333.5943027749652D, 64, 50.69999998807908D);
+        p.exactBox = true;
+        p.motionX = 0.03429D;
+        p.yaw = -112.32F;
+        p.tick(w, 0, -1, false, false);
+        assertTrue(p.z > 50.70001D, "z " + p.z);
+        PlayerPhysics q = standing(-1333.6491816047287D, 64, 49.30000001192092D);
+        q.exactBox = true;
+        q.yaw = 180.0F;
+        q.tick(w, 1, 0, false, false);
+        assertTrue(q.z < 49.29999D, "z " + q.z);
+    }
+
     @Test
     void stepsUpSlabAndNotFullBlock() {
         World w = new World().put(0, 64, 2, 44, 0);

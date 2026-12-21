@@ -178,6 +178,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] qRX = new double[MAX_QUEUED];
     private final double[] qRY = new double[MAX_QUEUED];
     private final double[] qRZ = new double[MAX_QUEUED];
+    private final double[] qRSX = new double[MAX_QUEUED];
+    private final double[] qRSY = new double[MAX_QUEUED];
+    private final double[] qRSZ = new double[MAX_QUEUED];
     private final float[] qYaw = new float[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
@@ -663,6 +666,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 qRX[i] = player.teleportAnswerX();
                 qRY[i] = player.teleportAnswerY();
                 qRZ[i] = player.teleportAnswerZ();
+                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState).
+                qRSX[i] = self.baseX();
+                qRSY[i] = self.baseY();
+                qRSZ[i] = self.baseZ();
             }
             qX[i] = self.x();
             qY[i] = self.y();
@@ -1268,6 +1275,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.resetX = qRX[i];
         t.resetY = qRY[i];
         t.resetZ = qRZ[i];
+        t.resetSentX = qRSX[i];
+        t.resetSentY = qRSY[i];
+        t.resetSentZ = qRSZ[i];
         t.exact = (flags & EXACT) != 0;
         t.x = qX[i];
         t.y = qY[i];
