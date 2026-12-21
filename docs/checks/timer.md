@@ -48,8 +48,10 @@ costs exactly the time it gives back.
 
 **TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 0.5 ms leak (a
 client up to 1% slow is tolerated: clock drift). Progress counts at most 150 ms per tick, so a gap with no ticks at
-all (death screen, world loading, a frozen window) adds at most two ticks' worth. The balance starts at, and never
-goes below, −250 ms. The check judges the lowest balance over the last 150 ms of arrival time: when the clock jumps
+all (death screen, world loading, a frozen window) adds at most two ticks' worth. A tick that follows time with the
+camera on another entity (`S43`, spectator mode) gains at most one tick's worth: the client ran its ticks there
+without sending them (M1), so only that tick is proven (2026-12-21). The balance starts at, and never goes below,
+−250 ms. The check judges the lowest balance over the last 150 ms of arrival time: when the clock jumps
 and the ticks the client ran meanwhile arrive in the same moment, the spike is gone before it counts, while a slow
 client stays up.
 
@@ -84,6 +86,15 @@ client's floor falls by its speed-up (1% = 9 ms per second).
 - Lead = carried + anchor − lowest offset over the last 3 s − how much the lowest round trip fell below its own
   anchor (same rules). A shorter uplink (congestion clearing) lowers both floors, so it is not a lead; a timer lowers
   only the offset. What an epoch proved (never below 0) is carried into the next one.
+- The round trip may only be forgiven as far as the offsets fell with it, plus the spread allowance below
+  (2026-12-21): a shorter downlink, or answers held and released, lower only the round trip, and the anchor's round
+  trip is lowered to match, so that fall is not kept as credit for the rest of the session. The cut is taken with the
+  floor including the newest tick, which was sent after the newest answer.
+- Pairing (2026-12-21): the lead is judged at a tick with a new answer, from the floor of the ticks before it against
+  the round trip of that answer, which was sent after them (TCP keeps the order). A tick without a new answer is not
+  judged; it passes with the next judged tick, so the buffer still decays once per tick whatever the answer cadence
+  (`timerCBufferDecaysPerTickWhateverTheAnswerCadence`: 300 clean ticks take 0.6 off at 60 and at 4 fps alike). Judged against the answer before it, a tick could be up to a tick ahead of the round trip's fall when a
+  congested uplink cleared at once.
 - Fails when the lead exceeds `margin` (20 ms) plus 0.3x the uplink spread (average offset above the floor, 10 s), at
   most +60 ms; a client adding jitter on purpose buys at most that. Each failure counts one extra tick (−50 ms), so
   every extra tick fails once. Ticks TimerA already failed are not counted at all: TimerC reports only what TimerA
@@ -374,6 +385,54 @@ once, at margin 5 two legit traces fail (`legit-drop4-delta002` 14, oracle micro
 Regression: `catchUpEndsWithItsFrame` (a freeze, one tick, the next transaction answered, then 10 ticks: 0 failures
 before, at least 7 now).
 
+**Audit 2026-12-21 (lag spikes, server lag, alt-tab, 1.8.9 flying rules).** All three checks against the
+simulator (`TimerSimulation`, 3-5 seeds of 3-10 min, client clocks 1.0 and ±0.05 %) and the red team. Clean without a
+change:
+- Very low frame rates, 1-12 fps steady and uneven, at 1, 20 and 150 ms: 0 failures, largest TimerC lead −10 ms
+  (`veryLowFpsIsNotATimer`, 1-7 fps).
+- Server pauses (a stop-the-world GC: nothing written or read for 0.1-3 s, every 2-10 s) at 20 and 150 ms: 0
+  failures (`serverPausesAreNotATimer`, 0.3-3 s). Server lag spikes, uplink and downlink stalls, long freezes,
+  tabbing out and back, steady low fps with hitches: the existing tests, unchanged.
+- The 1.8.9 flying rules (one flying packet per tick M1, the teleport answer is no tick M4, at most 10 catch-up ticks
+  per frame and the timer dip after a freeze M6) were already modelled, except the camera (fix 1).
+
+Fixed:
+1. Spectator camera (TimerB). With the camera on another entity (`S43`) the client runs its ticks but sends no
+   flying packet (M1), and it keeps answering transactions. TimerB credited the clock's whole progress across the
+   silent time (up to 150 ms a tick) and then missed the ticks: the camera away for 100 ms every 6 s at 40 ms failed
+   192 legit ticks in 5 x 5 min, every 1.5 s about 1,640. The tick after such time now gains at most one tick: 0
+   failures for 100-1500 ms every 1.5-6 s, and a 5 % slow timer between windows of 100-500 ms still fails TimerB
+   after 6.4-7.6 s (`cameraOnAnotherEntityIsNotASlowTimer`). A window over 800 ms is a tick gap like a freeze and
+   grants the freeze allowance.
+2. A round trip that fell alone (TimerC). A downlink that was slower for a while (a download on the same line) and
+   recovered lowers only the round trip, and that fall stayed forgiven for the rest of the session: downlink +300 ms
+   for 15 s, then a timer from 36 s at 150 ms: no TimerC failure, first alert by TimerA after 41.1 / 21.1 / 10.9 s at
+   0.5 / 1 / 2 %. Now the anchor's round trip is cut to what the offsets fell plus the spread allowance: a 1 % timer
+   after downlinks +150 to +600 ms at 20 and 150 ms is caught by TimerC after 4.5-7.0 s, and the recovered line alone
+   (downlink or uplink) is clean (`recoveredDownlinkDoesNotHideATimerFromTimerC`).
+3. Pairing (TimerC). An uplink 150-1000 ms slower for 15 s that then clears at once (the queue drains, the queued
+   ticks and answers arrive together) failed 1-5 legit ticks in 5 x 3 min at 150 ms (0 at 20 ms), and with fix 2
+   alone up to 21, because the cut then hit a round trip that was ahead of the offsets for a moment. With the pairing
+   above (judge against the next answer, cut against the newest tick): 0 failures at 20 and 150 ms, uplink and
+   downlink, +150 to +1000 ms.
+
+Effect on the tables above: the largest legit TimerC lead fell (300 ± 200 ms 38.7 -> 33.4 ms, death screens 7.2 ->
+5.2 ms, the rest within 1 ms). The first alert of TimerA/C at 0.5-1 % comes up to 1.2 s later on jittered profiles,
+since a lead that only showed through a stale round trip no longer counts (150 ± 80 ms 1 % 5.8 -> 6.9 s, downlink
+stalls 0.5 % 9.8 -> 12.3 s); confirmations move by at most 0.5 s, except 300 ± 200 ms 0.5 % 57.8 -> 45.8 s. Real traces (corpus, both
+presets): legit unchanged at 0; `fakelag-vape-dynamic300` TimerC 2 -> 4 failures, `fakelag-drip-static200` 1 -> 0,
+`timer-vape-1.01-200ms` unchanged (TimerA 11, TimerC 3); `TimerTraceTest` unchanged.
+Red team: `timer` 0.078 % unchanged, new `timer-150ms` (150 ± 15 ms) 0.078 %; the timer after a recovered downlink
+gained 0.156 % before and is caught at every setting now (BacktrackE also flags a downlink change from about 200 ms).
+Corpus and simulator baseline unchanged. Cost: no allocation; per tick one more sliding-window read and two compares
+(`PerfGuardTest`, JDK 21: `alloc.checks` 240.2 -> 239.1 B per tick, the same within noise; `cpu.ratio` 59.1 ->
+59.2; `TimerChecks.onClientTick` about 0.9-1.2 µs per tick before and after).
+
+Margins re-measured (#66): TimerA's 50 ms is the floor of a 10 fps client on a LAN (the live test's tabbed-out bot
+failed 0.04 ms beyond it before the 1 ms timing tolerance); TimerC's 20 ms is close to the largest legit lead with a
+frame-rate change (tabbing out: 16 ms); TimerB's calm 30 ms is what is left of the full margin outside freezes (the
+external review measured the full one as needed for 30 s after a freeze). None can be tightened on today's evidence.
+
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 
 Intave-style: every tick that fails TimerA (one tick more than the client's real time allows; the tick TimerA already
@@ -415,6 +474,10 @@ tick while standing still: 0 failures). Only flags: their ticks are not dropped 
   the clock lower bound, but it has not been measured on a loaded server.
 - TimerB judges clients below ~7 fps leniently and does not detect a client that stops ticking entirely.
 - Each freeze also hands TimerB up to 1 s of allowance (spent no faster than the vanilla dip could use it) and
-  restores the full margin for 30 s, so a slow timer right after a freeze is detected later.
+  restores the full margin for 30 s, so a slow timer right after a freeze is detected later. The same holds after
+  the camera was on another entity for over 800 ms.
+- Freezes together with extreme uplink jitter: a client freezing for 1.0-1.4 s every 20 s behind uniform uplink jitter
+  of 300-400 ms (150 ms ping) fails TimerC 3-4 times in 15 x 10 min (2-3 before the 2026-12-21 audit) and TimerB 3
+  times at 400 ms: the 3 s floors right after a gap are too noisy with jitter that wide. No real trace shows it.
 - Movement gained by the extra ticks is not undone by the drop alone: the next accepted packet carries the whole
   position, so the server applies it. A confirmed TimerA sets back (`mitigation.setback`).
