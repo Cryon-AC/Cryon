@@ -22,6 +22,18 @@ with no tick in between, and in real time at least `lead` apart (answer 1 left b
 read after it was written), whatever the network did. A frozen game cannot give that proof: it answers everything in
 its first frame after the freeze, then runs its catch-up ticks.
 
+**Not the burst's own frame (2026-12-21).** Vanilla answers at the start of a frame and runs that frame's ticks right
+after (P1). One frame that hitches 300-500 ms after an answering frame without a tick (none due yet) therefore gives
+the same pair: answer 1 from the frame before the hitch, answer 2 to a transaction written during the hitch, from the
+frame that then runs the catch-up ticks, with a click queued during the hitch. The packet fuzzer (`docs/FUZZ.md`)
+produced exactly that in 16 of 300 vanilla seeds on `main` (20 flags, some confirmed). TickBaseA now counts only leads whose later answer arrived more
+than `BURST_GAP` (10 ms, chained over answers that arrive together) before the burst's first flying packet. A real
+TickBase pause keeps answering from its running frames, so its proof comes from the frames before the burst; the
+burst frame's own answers add at most one server tick of lead, which the red team search did not lose
+(`holes.tsv` unchanged). TickBaseB is unchanged (its prompt rule already excludes a hitch). Test:
+`TickBaseChecksTest.oneHitchedFrameIsNotProof` (fails without the change); fuzzer 0 of 1,300 vanilla seeds after
+(with frame-rate changes, hitches, TCP stalls and server lag).
+
 ## Measured (2026-11-19)
 
 All 145 project traces + 113 corpus traces (256 replayed): **0 failures**. Pauses with proof ≥ 100 ms exist in legit
