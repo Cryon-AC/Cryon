@@ -102,7 +102,10 @@ class PredictionSetbackTest {
     boolean pingerFirst;
     int setbackCount;
     double maxY;
-    /** Main-thread cost of PredictionA's drains in this run (the server's side): time, bytes allocated, calls. */
+    /**
+     * Main-thread cost of PredictionA's drains in this run (the server's side): this thread's CPU time (not wall time:
+     * the other test forks share the CPU, and wall time counts their turns too), bytes allocated, calls.
+     */
     long drainNanos;
     long drainAlloc;
     long drains;
@@ -118,9 +121,9 @@ class PredictionSetbackTest {
         ctx.addHealthListener(checks);
         ctx.addTickListener((pc, n) -> {
             long a0 = ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId());
-            long t0 = System.nanoTime();
+            long t0 = ALLOC.getCurrentThreadCpuTime();
             checks.drain(serverWorld);
-            drainNanos += System.nanoTime() - t0;
+            drainNanos += ALLOC.getCurrentThreadCpuTime() - t0;
             drainAlloc += ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId()) - a0;
             drains++;
         });
