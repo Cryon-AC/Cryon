@@ -11,7 +11,8 @@ import org.junit.jupiter.api.Test;
  * #78 load: 100 players for 60 s at 2 ticks of delay, 10 of them cheating (speed, low gravity, anti-knockback, BHop,
  * step) and set back on every failure, against the same 100 all legit. Measures PredictionA's main-thread drains (the
  * server's cost: prediction, setback target, the strict answer) per server tick and the bytes they allocate. The
- * Bukkit teleport and the block resync are not in it (a setback costs one teleport and at most 27 {@code S23}).
+ * Bukkit teleport and the block resync are not in it (a setback costs one teleport and one {@code S22} per chunk
+ * column the 3x3x3 touches, 1 to 4 with 27 blocks at most; LiveLagTest's {@code /ac perf} has them on a real server).
  */
 class SetbackLoadTest {
 
