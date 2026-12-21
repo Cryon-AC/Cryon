@@ -111,6 +111,8 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 
 ## Commands
 
+See [staff command help](docs/COMMANDS.md), also available as `/ac help`.
+
 Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 
 | Command | What it does |
