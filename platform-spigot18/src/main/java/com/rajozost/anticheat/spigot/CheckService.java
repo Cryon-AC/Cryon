@@ -881,9 +881,8 @@ public final class CheckService implements ViolationSink {
         session.countCpsCappedAttack();
         if (session.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {
             UUID id = context.uuid();
-            String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                    + ChatColor.RED + "Your hits do not count above " + limit + " CPS" + ChatColor.GRAY
-                    + " - click below " + limit + " CPS.";
+            String message = ChatTheme.PREFIX + ChatColor.RED + "Your hits do not count above " + limit + " CPS"
+                    + ChatColor.WHITE + " - click below " + limit + " CPS.";
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) {
@@ -1618,9 +1617,9 @@ public final class CheckService implements ViolationSink {
         }
         if (risen > 0 && ratingAlerts) {
             String reasons = rating.breakdown(now, ratingHalfLifeNanos);
-            String text = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                    + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " is now rated " + ratingColor(percent)
-                    + percent + "% " + ChatColor.GRAY + "(" + CheatRating.verdict(percent) + "): " + reasons
+            String text = ChatTheme.PREFIX + ChatColor.AQUA + v.playerName + ChatColor.WHITE + " is now rated "
+                    + ratingColor(percent) + percent + "% " + ChatColor.WHITE + "(" + CheatRating.verdict(percent) + "): "
+                    + reasons
                     + (link == null || link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | net "
                     + link.label);
             broadcast(text);
@@ -1638,11 +1637,10 @@ public final class CheckService implements ViolationSink {
         }
         last[i] = now;
         StringBuilder m = new StringBuilder(160);
-        m.append(ChatColor.DARK_GRAY).append('[').append(ChatColor.RED).append("AC").append(ChatColor.DARK_GRAY)
-                .append("] ").append(ChatColor.WHITE).append(v.playerName).append(ChatColor.GRAY).append(" failed ")
-                .append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id()).append(ChatColor.GRAY)
-                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
-                .append(test ? ChatColor.DARK_GRAY + " [test]" : "").append(' ')
+        m.append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName).append(ChatColor.WHITE)
+                .append(" failed ").append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id())
+                .append(ChatColor.WHITE).append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
+                .append(test ? ChatColor.GRAY + " [test]" : "").append(' ')
                 .append(severityColor(severity)).append(severity.label);
         if (timer) {
             m.append(String.format(Locale.ROOT, " %.2fx", speed));
@@ -1650,8 +1648,8 @@ public final class CheckService implements ViolationSink {
         if (severity == Severity.BORDER) {
             m.append(" (possible measurement error)");
         }
-        m.append(ChatColor.DARK_GRAY).append(" (").append(ChatColor.GRAY).append(v.detail).append(ChatColor.DARK_GRAY)
-                .append(") ").append(ChatColor.GRAY).append("ping ")
+        m.append(ChatColor.GRAY).append(" (").append(ChatColor.WHITE).append(v.detail).append(ChatColor.GRAY)
+                .append(") ").append(ChatColor.WHITE).append("ping ")
                 .append(v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
         if (lat != null && lat.smoothedRttNanos() >= 0) {
             m.append(" \u00b1").append(Math.round(lat.jitterNanos() / 1e6));
@@ -1669,8 +1667,8 @@ public final class CheckService implements ViolationSink {
             }
         }
         // How likely this flag is real, then the player's combined rating.
-        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(trust)).append("flag ").append(trust)
-                .append("% certain").append(ChatColor.DARK_GRAY).append(", player ").append(ratingColor(percent))
+        m.append(ChatColor.GRAY).append(" | ").append(ratingColor(trust)).append("flag ").append(trust)
+                .append("% certain").append(ChatColor.WHITE).append(", player ").append(ratingColor(percent))
                 .append(percent).append('%');
         String text = m.toString();
         broadcast(text);
@@ -1715,7 +1713,7 @@ public final class CheckService implements ViolationSink {
             case LOW:
                 return ChatColor.YELLOW;
             default:
-                return ChatColor.DARK_GRAY;
+                return ChatColor.GRAY;
         }
     }
 

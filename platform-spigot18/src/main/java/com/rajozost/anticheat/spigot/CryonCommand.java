@@ -31,7 +31,7 @@ final class CryonCommand implements CommandExecutor, TabCompleter {
         }
         if (!sender.hasPermission(Permissions.ADMIN)) {
             sender.sendMessage(sender.hasPermission(Permissions.REPORT)
-                    ? ChatColor.GRAY + "Usage: /" + label + " report [reason]"
+                    ? ChatColor.WHITE + "Usage: /" + label + " report [reason]"
                     : ChatColor.RED + "You do not have permission to use this command.");
             return true;
         }

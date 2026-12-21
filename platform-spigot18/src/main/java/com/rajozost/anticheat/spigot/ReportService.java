@@ -51,8 +51,7 @@ import java.util.zip.GZIPOutputStream;
 final class ReportService implements CommandExecutor, TabCompleter, Listener {
 
     static final String PERMISSION = Permissions.REPORT;
-    private static final String PREFIX = ChatColor.DARK_GRAY + "[" + ChatColor.AQUA + "Cryon" + ChatColor.DARK_GRAY
-            + "] " + ChatColor.GRAY;
+    private static final String PREFIX = ChatTheme.PREFIX;
     private static final int SEGMENTS = ReplayRecorder.SEGMENTS;
     private static final int MAX_REASON = 120;
     private static final int MAX_BLOCK_PLAYERS = 16;

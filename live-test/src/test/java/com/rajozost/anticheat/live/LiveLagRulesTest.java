@@ -88,7 +88,7 @@ class LiveLagRulesTest {
                 "[10:48:22 WARN]: LagPhase6 moved wrongly!",
                 "[10:48:22 WARN]: LagPhase6 moved wrongly!",
                 "[10:48:23 WARN]: LagSpeed22 moved too quickly! 9.1,0.0,0.0 (9.1, 0.0, 0.0)",
-                "[10:48:23 INFO]: [AC] LagPhase6 failed PhaseA x3",
+                "[10:48:23 INFO]: [Cryon] LagPhase6 failed PhaseA x3",
                 "[10:48:24 WARN]: LagSpeed2 moved too quickly! 9.1,0.0,0.0 (9.1, 0.0, 0.0)");
         assertEquals(2, LiveLagTest.corrections(lines, "LagPhase6"));
         assertEquals(1, LiveLagTest.corrections(lines, "LagSpeed2"));
