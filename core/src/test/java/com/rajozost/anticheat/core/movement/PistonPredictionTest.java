@@ -67,6 +67,13 @@ class PistonPredictionTest {
     /** A grid of states (air outside what was set). */
     static final class Grid implements BlockStates {
         final Map<Long, Integer> cells = new HashMap<>();
+        /** The client's world of a 1.7 client (ViaRewind). */
+        boolean legacy;
+
+        @Override
+        public boolean legacy() {
+            return legacy;
+        }
 
         void set(int x, int y, int z, int s) {
             cells.put(key(x, y, z), s);
@@ -78,9 +85,28 @@ class PistonPredictionTest {
             return s == null ? 0 : s;
         }
 
+        /** {@code g} seen with this grid's version. */
+        BlockStates legacy(Grid g) {
+            if (!legacy) {
+                return g;
+            }
+            return new BlockStates() {
+                @Override
+                public int state(int x, int y, int z) {
+                    return g.state(x, y, z);
+                }
+
+                @Override
+                public boolean legacy() {
+                    return true;
+                }
+            };
+        }
+
         Grid copy() {
             Grid g = new Grid();
             g.cells.putAll(cells);
+            g.legacy = legacy;
             return g;
         }
     }
@@ -175,6 +201,11 @@ class PistonPredictionTest {
     }
 
     static Outcome run(long seed, int ticks, Client kind) {
+        return run(seed, ticks, kind, false);
+    }
+
+    /** {@code legacy}: a 1.7.10 client, predicted through {@link LegacyBlocks} over the server's world. */
+    static Outcome run(long seed, int ticks, Client kind, boolean legacy) {
         Random r = new Random(seed);
         Grid initial = new Grid();
         for (int x = -RADIUS; x <= RADIUS; x++) {
@@ -202,7 +233,9 @@ class PistonPredictionTest {
         }
         Grid real = initial.copy();
         ServerWorld server = new ServerWorld(real);
+        PredictionWorld judged = legacy ? new LegacyBlocks().of(server) : server;
         Grid clientBase = initial.copy();
+        clientBase.legacy = legacy;
         PistonMotion client = new PistonMotion();
         client.reset(clientBase);
 
@@ -287,7 +320,7 @@ class PistonPredictionTest {
             }
             jump = r.nextDouble() < 0.05;
             p.yaw = yaw;
-            BlockStates seen = kind == Client.NO_MOVING_BLOCKS ? server.real : client;
+            BlockStates seen = kind == Client.NO_MOVING_BLOCKS ? clientBase.legacy(real) : client;
             p.tick(seen, forward, strafe, jump, false);
             boolean uncertain = p.uncertain;
 
@@ -306,7 +339,7 @@ class PistonPredictionTest {
             t.attacks = 0;
             server.at(acked);
             long t0 = System.nanoTime();
-            predictor.tick(server, t);
+            predictor.tick(judged, t);
             long spent = System.nanoTime() - t0;
             if (server.pistonMoves() > 0) {
                 out.pistonNanos += spent;
@@ -470,9 +503,31 @@ class PistonPredictionTest {
 
     @Test
     void legitClientThroughPistonsIsJudgedAndPasses() {
+        legit(false);
+    }
+
+    /** The same for a 1.7.10 client: its pistons follow 1.7.10's code (PistonMotion's 1.7 branch). */
+    @Test
+    void legit17ClientThroughPistonsIsJudgedAndPasses() {
+        legit(true);
+    }
+
+    @Test
+    void client17ThatIgnoresPushesFails() {
+        long failed = 0;
+        long pushes = 0;
+        for (long seed = 1; seed <= 20; seed++) {
+            failed += run(seed, 1500, Client.NO_PUSH, true).failed;
+            pushes += run(seed, 1500, Client.LEGIT, true).pushTicks;
+        }
+        System.out.printf("1.7 no push: %d failed ticks, the legit client had %d push ticks%n", failed, pushes);
+        assertTrue(failed * 2 >= pushes, "failed " + failed + " against " + pushes + " legit push ticks");
+    }
+
+    private static void legit(boolean legacy) {
         Outcome sum = new Outcome();
         for (long seed = 1; seed <= 20; seed++) {
-            Outcome o = run(seed, 1500, Client.LEGIT);
+            Outcome o = run(seed, 1500, Client.LEGIT, legacy);
             sum.judged += o.judged;
             sum.failed += o.failed;
             sum.pushTicks += o.pushTicks;
@@ -492,7 +547,7 @@ class PistonPredictionTest {
                 sum.first = o.first;
             }
         }
-        System.out.printf("legit: %d moves, %d push ticks, %d judged (%d push ticks judged), %d failed, %d not judged "
+        System.out.printf((legacy ? "1.7 " : "") + "legit: %d moves, %d push ticks, %d judged (%d push ticks judged), %d failed, %d not judged "
                         + "with a move listed, max legit offset %.3g%n", sum.moves, sum.pushTicks, sum.judged,
                 sum.pushJudged, sum.failed, sum.notJudgedNearPistons, sum.maxLegitOffset);
         System.out.println("not judged with a move listed: " + sum.reasons);

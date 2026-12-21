@@ -190,10 +190,19 @@ public final class PistonMotion implements BlockStates {
                 // 1.7.10's sticky retract without a pulled block sets the head's cell to air itself (1.8 leaves the
                 // head until the server's block change).
                 set(m.x + ox, m.y + oy, m.z + oz, 0);
+                if (state(px, py, pz) != 0) {
+                    // A block the server did not pull may be one the 1.7 client pulls (a barrier it sees as glass).
+                    uncertain = true;
+                }
             }
         } else {
             set(m.x + ox, m.y + oy, m.z + oz, 0);
         }
+    }
+
+    /** A moved block's state as the client holds it: as ViaRewind maps it for a 1.7 client. */
+    private int client(int state) {
+        return world.legacy() ? LegacyBlocks.map(state) : state;
     }
 
     /** {@code BlockPistonBase.doMove}: the helper's blocks, last first, become moving blocks one cell along. */
@@ -216,7 +225,7 @@ public final class PistonMotion implements BlockStates {
             int bz = m.blockZ(i);
             set(bx, by, bz, 0);
             set(bx + dx, by + dy, bz + dz, 36 << 4 | m.facing);
-            add(bx + dx, by + dy, bz + dz, m.blockState(i), m.facing, extending);
+            add(bx + dx, by + dy, bz + dz, client(m.blockState(i)), m.facing, extending);
         }
         if (extending) {
             set(m.x + ox, m.y + oy, m.z + oz, 36 << 4 | m.facing | (m.sticky ? 8 : 0));
@@ -578,7 +587,7 @@ public final class PistonMotion implements BlockStates {
      */
     public void placed(PistonMove m) {
         for (int i = 0; i < m.cells(); i++) {
-            blockChange(m.cellX(i), m.cellY(i), m.cellZ(i), m.finalState(i));
+            blockChange(m.cellX(i), m.cellY(i), m.cellZ(i), client(m.finalState(i)));
         }
     }
 

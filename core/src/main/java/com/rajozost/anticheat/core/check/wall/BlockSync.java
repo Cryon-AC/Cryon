@@ -1038,12 +1038,13 @@ public final class BlockSync {
      * The moves PredictionA follows in the tick that had answered {@code ackedSequence} (main thread): the newest
      * {@code S24} of each piston that carried its move, from the client not having it yet until it certainly handled
      * the server's end of it, at most {@code max} (oldest first) into {@code moves}; {@code events} gets
-     * {@link PredictionWorld#PISTON_NO}/{@code MAYBE}/{@code YES} for its start, echo and end (3 per move). Never for
-     * a 1.7 client (its pistons follow 1.7.10's code). Returns the number, -1 if more than {@code max}.
+     * {@link PredictionWorld#PISTON_NO}/{@code MAYBE}/{@code YES} for its start, echo and end (3 per move). For a 1.7
+     * client, a move it plays differently ({@link PistonMove#legacyExact}) is left out (its cells stay unknown).
+     * Returns the number, -1 if more than {@code max}.
      */
     public synchronized int pistonList(long ackedSequence, long nowNanos, PistonMove[] moves, int[] events,
                                        int max) {
-        if (pistonMoves == 0 || legacy) {
+        if (pistonMoves == 0) {
             return 0;
         }
         int n = 0;
@@ -1055,6 +1056,11 @@ public final class BlockSync {
             }
             if (ackedSequence > pistonEndMax[i] && pistonEndMax[i] != Long.MIN_VALUE) {
                 continue; // the client certainly holds the placed blocks
+            }
+            if (legacy && !m.legacyExact) {
+                // A move a 1.7 client plays differently from the server's list: not followed, its cells stay
+                // unknown to the prediction.
+                continue;
             }
             if (n == max) {
                 return -1;

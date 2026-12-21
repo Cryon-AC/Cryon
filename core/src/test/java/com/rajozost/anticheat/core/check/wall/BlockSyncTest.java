@@ -1042,13 +1042,19 @@ class BlockSyncTest {
         assertEquals("221", "" + events[0] + events[1] + events[2]);
         // The end certainly handled: the client holds the world's blocks.
         assertEquals(0, sync.pistonList(14, now, moves, events, 4));
-        // A newer S24 for the same piston replaces it; a 1.7 client follows none.
+        // A newer S24 for the same piston replaces it; a 1.7 client follows it too (a straight row).
         sync.pistonSent(0, 64, 0, 20, m, t + 300_000_000L);
         assertEquals(1, sync.pistonList(14, now, moves, events, 4));
         sync.legacyClient(true);
-        assertEquals(0, sync.pistonList(14, now, moves, events, 4));
+        assertEquals(1, sync.pistonList(14, now, moves, events, 4));
+        // A slime block pushed: 1.7 sees stained glass that pulls nothing along, so its move is left out.
+        com.rajozost.anticheat.core.movement.PistonMove slime = new com.rajozost.anticheat.core.movement.PistonMove(
+                0, 64, 0, 5, true, false, new int[] {1, 64, 0, 165 << 4, 1, 65, 0, 1 << 4});
+        sync.pistonSent(0, 64, 0, 30, slime, t + 300_000_000L);
+        assertEquals(0, sync.pistonList(14, now + 100_000_000L, moves, events, 4));
         sync.legacyClient(false);
+        assertEquals(1, sync.pistonList(14, now + 100_000_000L, moves, events, 4));
         // Out of the window.
-        assertEquals(0, sync.pistonList(14, t + 300_000_000L + BlockSync.WINDOW_NANOS, moves, events, 4));
+        assertEquals(0, sync.pistonList(14, t + 400_000_000L + BlockSync.WINDOW_NANOS, moves, events, 4));
     }
 }

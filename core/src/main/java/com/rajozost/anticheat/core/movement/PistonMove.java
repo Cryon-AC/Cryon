@@ -44,6 +44,52 @@ public final class PistonMove {
         this.sticky = sticky;
         this.moved = moved.clone();
         this.broken = broken.clone();
+        this.legacyExact = legacyExact();
+    }
+
+    /**
+     * True if a 1.7.10 client (ViaRewind) moves the same blocks itself ({@code BlockPistonBase.tryExtend} and the
+     * sticky pull of {@code onBlockEventReceived} in its own world): an extend of a straight row in front of the head
+     * that breaks at most the one block past its end, a retract that pulls nothing or the one block two in front, and
+     * no block 1.7 shows as another (ids 165-197: the slime block, which pulls its neighbours on 1.8 and is stained
+     * glass on 1.7, and the 1.8 blocks ViaRewind replaces).
+     */
+    public final boolean legacyExact;
+
+    private boolean legacyExact() {
+        int n = blocks();
+        int ox = offsetX(facing);
+        int oy = offsetY(facing);
+        int oz = offsetZ(facing);
+        for (int i = 0; i < n; i++) {
+            int id = blockState(i) >>> 4;
+            if (id >= 165 && id <= 197) {
+                return false;
+            }
+        }
+        if (!extending) {
+            if (brokenBlocks() > 0) {
+                return false;
+            }
+            return n == 0 || sticky && n == 1 && blockX(0) == x + 2 * ox && blockY(0) == y + 2 * oy
+                    && blockZ(0) == z + 2 * oz;
+        }
+        long seen = 0L;
+        for (int i = 0; i < n; i++) {
+            int dx = blockX(i) - x;
+            int dy = blockY(i) - y;
+            int dz = blockZ(i) - z;
+            int k = dx * ox + dy * oy + dz * oz;
+            if (k < 1 || k > n || dx != k * ox || dy != k * oy || dz != k * oz || (seen & 1L << k) != 0) {
+                return false;
+            }
+            seen |= 1L << k;
+        }
+        if (brokenBlocks() > 1) {
+            return false;
+        }
+        return brokenBlocks() == 0 || brokenX(0) == x + (n + 1) * ox && brokenY(0) == y + (n + 1) * oy
+                && brokenZ(0) == z + (n + 1) * oz;
     }
 
     public int brokenBlocks() {
