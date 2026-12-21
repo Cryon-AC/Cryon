@@ -51,7 +51,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - Single writer: alle `ConnectionEvents`-kald på forbindelsens netty-tråd i wire-rækkefølge. Andre tråde må kun læse
   felter dokumenteret som sikre (atomic/volatile). `SubCheck` er ikke trådsikker.
 - Checks, der kræver verdenen: fang data på netty-tråden, dom i `drain(...)` på main-tråden, mens main venter på
-  `ParallelDrain` (verden ændrer sig ikke; scratch pr. lane, ingen allokering).
+  `ParallelDrain` (verden ændrer sig ikke; scratch pr. lane, ingen allokering). Entity-scans i lanes kun via
+  `P/EntityScans` (Spigots entity-lister tåler ikke to samtidige læsere, #144).
 - Al main-tråd-arbejde tælles i `/ac perf` (`C/perf/Perf.Part`): per-tick-arbejde via `MainTick.add`, andre
   Bukkit-opgaver via `MainTick.timed(Part, Runnable)`. Ny main-tråd-opgave: brug en af dem.
 - `ViolationSink.onViolation` kaldes på netty-tråden og må ikke blokere. `CheckService.onViolation` → alerts,

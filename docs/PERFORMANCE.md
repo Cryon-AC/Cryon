@@ -149,6 +149,16 @@ Per thread a lane holds its own block/motion/prediction views; the shared state 
 piston cells) is only written by the main thread between runs. `drain-threads: auto` is half the cores, at most 3;
 `0` turns it off.
 
+Entity scans are the exception to "reads are safe" (#144, 2026-12-21): Spigot 1.8.8 keeps each chunk section's
+entities in `UnsafeList`, whose iterators are pooled per list, so two lanes scanning the same chunk could share one
+iterator (`Drain failed: NoSuchElementException` in the live test, which skipped that player's drain for the tick).
+The lanes' three scans (PredictionA's boats and minecarts near the player, the motion view's `alone` and
+`unsupported`) go through `EntityScans`, which lets one lane scan at a time; the result is a fresh list, read without
+the lock. `EntityScansTest` runs the prediction and motion views on 4 lanes against a world that counts overlapping
+scans (1,187 of 1,200 overlapped before, 0 after) and fails if any other plugin code scans entities outside it.
+Cost: one uncontended monitor per scan (tens of ns); the scans themselves are unchanged, only no longer overlapped,
+and run at most once per player and drain for PredictionA plus once per motion judgment that reaches the entity test.
+
 `ServerLoadTest` drains through the same pool (`-Dload.drainThreads`, default auto) and reports both the CPU of the
 drains and what the main thread waits. The flags' fingerprint is per player and folded in player order, so it is the
 same with 0 and 3 threads (checked: `a251e94f7e514df4` / `26c6ceeb773d432e` both ways).
