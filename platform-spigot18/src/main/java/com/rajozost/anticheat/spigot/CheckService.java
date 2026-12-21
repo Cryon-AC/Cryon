@@ -389,7 +389,7 @@ public final class CheckService implements ViolationSink {
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.SHIFT_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
-            CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
+            CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.PREDICTION_A,
             CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.CRITICALS_E, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_C, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
@@ -1455,10 +1455,13 @@ public final class CheckService implements ViolationSink {
         // Judged on the main thread by WallService, which checks the blocks around and under the player.
         session.register(new FlyChecks(cfg, sink));
         // Judged on the main thread by WallService, which reads the full cubes the client had settled on.
-        session.register(new PhaseChecks(cfg, sink));
+        PhaseChecks phase = new PhaseChecks(cfg, sink);
+        session.register(phase);
         // Every tick predicted with the 1.8.9 movement code on the main thread by WallService, against the server's
         // blocks; the network thread only records the tick's facts.
         PredictionChecks prediction = new PredictionChecks(cfg, sink);
+        // A move Phase fails (drained first by WallService) is Phase's alert; PredictionA buffers it quietly.
+        prediction.setMoveOwner(phase);
         // NoFall: a fall with a GroundSpoofA failure owes the damage 1.8.9 deals for the real fall, at the predicted
         // landing (main thread, from WallService's drain). Given as fall distance, so the server deals it itself on the
         // next on-ground packet with every vanilla rule (Feather Falling, Jump Boost, slime, the FALL damage event).

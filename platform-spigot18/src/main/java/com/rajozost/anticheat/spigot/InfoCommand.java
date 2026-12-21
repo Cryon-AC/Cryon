@@ -483,6 +483,11 @@ final class InfoCommand {
                     phase.violations(CheckType.PHASE_A), phase.buffer(CheckType.PHASE_A),
                     phase.failures(CheckType.PHASE_B), phase.violations(CheckType.PHASE_B),
                     phase.buffer(CheckType.PHASE_B)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" PhaseC %d failed / %d flags (buffer %.2f). PhaseD %d "
+                            + "failed / %d flags (buffer %.2f)", phase.failures(CheckType.PHASE_C),
+                    phase.violations(CheckType.PHASE_C), phase.buffer(CheckType.PHASE_C),
+                    phase.failures(CheckType.PHASE_D), phase.violations(CheckType.PHASE_D),
+                    phase.buffer(CheckType.PHASE_D)));
         }
         PredictionChecks prediction = session.check(PredictionChecks.class);
         if (prediction != null) {

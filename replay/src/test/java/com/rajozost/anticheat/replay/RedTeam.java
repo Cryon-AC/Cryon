@@ -162,6 +162,10 @@ final class RedTeam {
                 return String.format(Locale.ROOT, "længste slag %.3f over 3,0, snit %.3f, %.0f %% af slagene over 3,0",
                         holdMaxMs, holdMeanMs, heldShare * 100.0D);
             }
+            if ("blokke".equals(effectUnit)) {
+                return String.format(Locale.ROOT, "laveste %.3f %s, snit %.3f %s", holdReachedMs, effectUnit,
+                        holdMeanMs, effectUnit);
+            }
             if (effectUnit != null) {
                 return String.format(Locale.ROOT, "laveste %.0f %s, snit %.0f %s", holdReachedMs, effectUnit,
                         holdMeanMs, effectUnit);
@@ -458,7 +462,7 @@ final class RedTeam {
         evaluations++;
         Eval e = new Eval(x.clone(), a.advantage.applyAsDouble(x));
         e.effectUnit = a.effectUnit;
-        e.reach = a.unit.startsWith("blokke");
+        e.reach = a.unit.startsWith("blokke") && a.effectUnit == null;
         TreeMap<String, Integer> floor = a.floor ? (seeds == a.seeds ? floorSearch : floorConfirm) : null;
         if (a.floor) {
             all = true;
@@ -518,10 +522,28 @@ final class RedTeam {
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
+        // PhaseA/B on the same blocks, through the view WallA reads in the corpus (only settled full cubes).
+        com.rajozost.anticheat.core.check.phase.PhaseChecks phase =
+                new com.rajozost.anticheat.core.check.phase.PhaseChecks(() -> cfg, v -> {
+                    for (String family : a.scope) {
+                        if (v.check.family().equals(family)) {
+                            counts.merge(v.check.id(), 1, Integer::sum);
+                            return;
+                        }
+                    }
+                });
+        TraceBlockView view = new TraceBlockView(world);
+        ctx.addTickListener(phase);
+        prediction.setMoveOwner(phase);
+        ctx.addTickListener((p, nanos) -> {
+            view.at(nanos);
+            phase.drain(view, world, false);
+        });
         a.generator.write(x, seed, new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
             @Override
             public void traceBlock(long nanos, int bx, int by, int bz, int state) {
                 world.block(bx, by, bz, state);
+                view.written(nanos, bx, by, bz);
             }
         }));
     }
@@ -582,6 +604,8 @@ final class RedTeam {
     static final int SEED_COUNT = SEEDS.length;
     /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
+    /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
+    static final String[] MOVEMENT_PHASE_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Phase"};
     /** Every movement family, for the motion cheats: a hole must pass FlyA, SpeedA/B, StepA/B, NoSlowA, SprintA/B too. */
     static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Fly", "Speed",
             "Step", "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
@@ -1114,7 +1138,28 @@ final class RedTeam {
         // PredictionA after a left-out position (an external review's findings, 2026-12-20).
         list.add(movementCheat("phase-after-stop", "Phase: gennem væggen fra første position efter et stop mod den",
                 "blokke frem", new Param("burst", 0.0, 1.5, false), 0.01, sim -> sim.burstWall = true,
-                (sim, x) -> sim.burst = x[0]));
+                (sim, x) -> sim.burst = x[0], MOVEMENT_PHASE_SCOPE, true));
+        // Phase through thin and partial blocks (panes, iron bars, fences, walls, a gate, doors in a row), 2026-12-21.
+        list.add(movementCheat("phase-hclip-thin", "HClip: gennem pane/jernstænger/fence/dør fra et stop mod den",
+                "blokke frem", new Param("clip", 0.0, 1.5, false), 0.01, sim -> {
+                    sim.thinWalls = true;
+                    sim.clipThin = true;
+                }, (sim, x) -> sim.clip = x[0], MOVEMENT_PHASE_SCOPE, true));
+        list.add(movementCheat("phase-hclip-blink", "HClip med tilbageholdte positioner (Blink) gennem tynde blokke",
+                "blokke frem", new Param("clip", 0.0, 1.5, false), 0.01, sim -> {
+                    sim.thinWalls = true;
+                    sim.clipThin = true;
+                    sim.clipAfterOmitted = true;
+                }, (sim, x) -> sim.clip = x[0], MOVEMENT_PHASE_SCOPE, true));
+        list.add(movementCheat("phase-hclip-wall", "HClip gennem hele blokke og tynde blokke fra et stop",
+                "blokke frem", new Param("clip", 0.0, 1.5, false), 0.01, sim -> sim.thinWalls = true,
+                (sim, x) -> sim.clip = x[0], MOVEMENT_PHASE_SCOPE, true));
+        list.add(movementCheat("phase-creep", "NoClip: micro-steps ind i blokken, der stoppede bevægelsen",
+                "blokke ind pr. tick", new Param("creep", 0.0, 0.3, false), 0.0005, sim -> sim.thinWalls = true,
+                (sim, x) -> sim.creep = x[0], MOVEMENT_PHASE_SCOPE, true));
+        list.add(movementCheat("phase-vclip", "VClip op gennem loftet", "blokke op",
+                new Param("vclip", 0.0, 4.0, false), 0.01, sim -> { }, (sim, x) -> sim.vclip = x[0],
+                MOVEMENT_PHASE_SCOPE, true));
         list.add(movementCheat("burst-after-stop", "Ryk frem fra første position efter stilstand (hvert 12. tick)",
                 "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> sim.pauseEvery = 12,
                 (sim, x) -> sim.burst = x[0]));
@@ -1370,15 +1415,27 @@ final class RedTeam {
     private static Attack movementCheat(String id, String cheat, String unit, Param p, double resolution,
                                         java.util.function.Consumer<MovementSimulation> setup,
                                         BiConsumer<MovementSimulation, double[]> tweak) {
+        return movementCheat(id, cheat, unit, p, resolution, setup, tweak, MOVEMENT_SCOPE, false);
+    }
+
+    private static Attack movementCheat(String id, String cheat, String unit, Param p, double resolution,
+                                        java.util.function.Consumer<MovementSimulation> setup,
+                                        BiConsumer<MovementSimulation, double[]> tweak, String[] scope,
+                                        boolean measuredBursts) {
         boolean factor = p.min == 1.0;
         Attack a = new Attack(id, cheat, unit, new Param[]{p}, new double[]{p.min}, new double[]{resolution},
-                x -> factor ? (x[0] - 1.0) * 100.0 : x[0], MOVEMENT_SCOPE, SEEDS, (x, seed, sink) -> {
+                x -> factor ? (x[0] - 1.0) * 100.0 : x[0], scope, SEEDS, (x, seed, sink) -> {
             MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
             setup.accept(sim);
             tweak.accept(sim, x);
             sim.run();
-            return null;
+            // A burst or clip the geometry never allowed is no advantage: only the seeds that sent one count.
+            return measuredBursts && sim.bursts + sim.clips > 0 ? new double[]{x[0], x[0], 1.0D} : null;
         });
+        if (measuredBursts) {
+            a.measured = true;
+            a.effectUnit = "blokke";
+        }
         // As velocity: the vanilla walk raises VelocityC now and then.
         a.floor = true;
         a.floorSlack = 0;

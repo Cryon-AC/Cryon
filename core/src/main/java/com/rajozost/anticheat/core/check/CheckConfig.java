@@ -549,6 +549,8 @@ public final class CheckConfig {
                 return LAG_SETTINGS;
             case PHASE_A:
             case PHASE_B:
+            case PHASE_C:
+            case PHASE_D:
                 return PHASE_SETTINGS;
             case PREDICTION_A:
                 return PREDICTION_SETTINGS;

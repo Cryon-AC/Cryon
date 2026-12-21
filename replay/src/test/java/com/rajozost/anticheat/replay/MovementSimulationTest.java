@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
@@ -114,6 +115,59 @@ class MovementSimulationTest {
     }
 
     /**
+     * Phase through thin and partial blocks (panes, iron bars, fences, walls, a gate, doors), and NoClip and VClip:
+     * every seed that sent a clip, at every length, fails a Phase check, and a legit walk past the same blocks fails
+     * none. (Without setbacks a clip right after a caught one moves from the held reference, so clips and failures are
+     * not one to one.)
+     */
+    @Test
+    void everyPhaseIsCaught() {
+        for (long seed = 11; seed <= 13; seed++) {
+            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> sim.thinWalls = true);
+            assertTrue(phase(legit) == 0, "legit walk past thin blocks, seed " + seed + ": " + legit);
+        }
+        String[] modes = {"thin", "blink", "wall", "creep", "vclip"};
+        double[][] lengths = {{0.2, 0.4, 0.7, 1.0, 1.5}, {0.2, 0.4, 0.7, 1.0, 1.5}, {0.2, 0.4, 0.7, 1.0, 1.5},
+                {0.001, 0.01, 0.05, 0.2}, {3.0, 3.5, 4.0}};
+        for (int m = 0; m < modes.length; m++) {
+            String mode = modes[m];
+            int clips = 0;
+            int caught = 0;
+            for (double len : lengths[m]) {
+                for (long seed = 11; seed <= 13; seed++) {
+                    MovementSimulation[] held = new MovementSimulation[1];
+                    Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> {
+                        held[0] = sim;
+                        sim.thinWalls = !mode.equals("vclip");
+                        sim.clipThin = mode.equals("thin") || mode.equals("blink");
+                        sim.clipAfterOmitted = mode.equals("blink");
+                        if (mode.equals("creep")) {
+                            sim.creep = len;
+                        } else if (mode.equals("vclip")) {
+                            sim.vclip = len;
+                        } else {
+                            sim.clip = len;
+                        }
+                    });
+                    clips += held[0].clips;
+                    caught += phase(flags);
+                    // Without setbacks a clip right after a caught one starts from the held reference: count the
+                    // seed, and the clips against the failures over every seed.
+                    assertTrue(held[0].clips == 0 || phase(flags) > 0, mode + " " + len + " seed " + seed + ": "
+                            + held[0].clips + " clips, flags " + flags);
+                }
+            }
+            assertTrue(clips > 0, mode + ": no clip was ever sent");
+            System.out.println("PHASE " + mode + " clips " + clips + " Phase failures " + caught);
+        }
+    }
+
+    private static int phase(Map<CheckType, Integer> flags) {
+        return flags.getOrDefault(CheckType.PHASE_A, 0) + flags.getOrDefault(CheckType.PHASE_B, 0)
+                + flags.getOrDefault(CheckType.PHASE_C, 0) + flags.getOrDefault(CheckType.PHASE_D, 0);
+    }
+
+    /**
      * A lobby with a double-jump plugin (flight allowed on the ground, every double jump cancelled and launched): the
      * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 VelocityD, SprintA/B and
      * GroundSpoofA/B skipped every tick the server allowed flight and 5 s after).
@@ -185,10 +239,20 @@ class MovementSimulationTest {
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
+        // PhaseA-D on the same blocks: full cubes through WallA's view, every shape through PredictionA's world.
+        PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
+        TraceBlockView view = new TraceBlockView(world);
+        ctx.addTickListener(phase);
+        prediction.setMoveOwner(phase);
+        ctx.addTickListener((p, nanos) -> {
+            view.at(nanos);
+            phase.drain(view, world, false);
+        });
         MovementSimulation sim = new MovementSimulation(seed, TICKS, cheat, hub, new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
             @Override
             public void traceBlock(long nanos, int x, int y, int z, int state) {
                 world.block(x, y, z, state);
+                view.written(nanos, x, y, z);
             }
         }));
         tweak.accept(sim);

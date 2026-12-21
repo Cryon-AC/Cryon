@@ -239,6 +239,22 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private volatile String name;
     private volatile long pingNanos;
     private final SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
+    /** The check that names a move PredictionA also fails (Phase); null: none. Main thread. */
+    private MoveOwner moveOwner;
+
+    /**
+     * A check that reports some moves under its own, more exact name (Phase: into or through a block). PredictionA
+     * fails such a move quietly ({@link SubCheck#failQuietly}): one cheat, one alert; the owner's setback stands.
+     */
+    public interface MoveOwner {
+        /** Main thread: true if the owner failed the sent position {@code x, y, z} (already judged). */
+        boolean owns(double x, double y, double z);
+    }
+
+    /** Main thread (or before the first drain): see {@link MoveOwner}. */
+    public void setMoveOwner(MoveOwner owner) {
+        this.moveOwner = owner;
+    }
     // VelocityD (main thread)
     private final SubCheck velocityD = new SubCheck(CheckType.VELOCITY_D);
     private long kbJudged;
@@ -1759,6 +1775,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
                 predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
                 predictor.groundMismatch() ? ", ground differs" : "");
+        if (t.exact && moveOwner != null && moveOwner.owns(t.x, t.y, t.z)) {
+            predictionA.failQuietly(s, weight);
+            return;
+        }
         predictionA.failWeighted(uuid, name, pingNanos, s, sink, weight, excess, detail);
     }
 
