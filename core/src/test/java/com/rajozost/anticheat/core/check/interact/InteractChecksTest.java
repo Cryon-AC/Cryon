@@ -141,6 +141,25 @@ class InteractChecksTest {
         assertEquals(1, checks.failures(CheckType.INTERACT_A));
     }
 
+    /**
+     * A dig or click on a block far from the eye (block coordinates come from the packet, up to the world border) is
+     * judged with bounded work: the wall search tries only the layers nearest the eye. Before, it walked every block
+     * layer up to the target on the main thread (about 2.9E7 here; the drain never finished). WallChecks' own reach
+     * gate does not cover this path.
+     */
+    @Test
+    void farBlockCostsBoundedWork() {
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            lookAt(4.5, 64.5, 0.5);
+            dig(29_000_000, 64, 0);
+            clickWest(-29_000_000, 64, 0, 64.5, 0.5);
+            drain();
+        });
+        assertEquals(2, checks.wallJudged());
+        // The wall at x = 2 is still found in front of the eye for the dig to the east; nothing stops the click west.
+        assertEquals(1, checks.failures(CheckType.INTERACT_A));
+    }
+
     // ---- InteractB ----
 
     /** Spawns another player at (x, 64, z), certainly processed by the client. */
