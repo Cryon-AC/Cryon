@@ -662,6 +662,34 @@ class LagChecksTest {
     }
 
     @Test
+    void provenLongMovementQueueCannotBeACatchupFrame() {
+        // Transaction replies go through during the hold; no proof depends on delayed answers in the release.
+        for (long ping : new long[]{10, 100, 150}) {
+            Wire w = probed(ping, ping);
+            w.varying(w.tickBlinks, 5_000, 6_000, new long[]{2_400, 2_900, 2_200}, 6);
+            assertTrue(w.run(45_000).violations(CheckType.BLINK_B) > 0, "ping " + ping);
+        }
+    }
+
+    @Test
+    void provenSilenceWithOnlyVanillaCatchupTicksIsNotBlinkB() {
+        for (long ping : new long[]{10, 100, 150}) {
+            Wire w = frozen(ping, true, 5_000, 6_000, new long[]{2_400, 2_900, 2_200}, 6);
+            assertEquals(0, w.run(45_000).failures(CheckType.BLINK_B), "ping " + ping);
+        }
+    }
+
+    @Test
+    void provenHitchThenLongTcpStallKeepsEnoughTimeForTheBurst() {
+        // Unlike a client queue, the TCP stall that follows the hitch can accumulate normally generated ticks.
+        for (long ping : new long[]{10, 100, 150}) {
+            Wire w = frozen(ping, true, 5_000, 6_000, new long[]{800}, 6);
+            w.holds(w.outboundHolds, 5_800, 6_000, 2_400, 6, false);
+            assertEquals(0, w.run(45_000).failures(CheckType.BLINK_B), "ping " + ping);
+        }
+    }
+
+    @Test
     void ticksThatNeverComeAreNotBlinkB() {
         // Dead, or standing in a chunk the client has not loaded: no ticks, answers go on, no burst afterwards.
         Wire w = probed(8, 8);

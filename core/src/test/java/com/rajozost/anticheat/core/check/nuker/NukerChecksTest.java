@@ -205,4 +205,44 @@ class NukerChecksTest {
         assertTrue(raised.get(raised.size() - 1).confirmed);
         assertEquals(3, checks.airJudged());
     }
+    @Test
+    void distinctBlockBoundaryAndPerTickReset() {
+        dig(ConnectionEvents.DIG_START, 0, 64, 0);
+        dig(ConnectionEvents.DIG_FINISH, 0, 64, 0);
+        dig(ConnectionEvents.DIG_ABORT, 1, 64, 0);
+        tick();
+        assertEquals(0, count(CheckType.NUKER_A));
+        assertEquals(1, checks.judgedTicks());
+        dig(ConnectionEvents.DIG_START, 0, 64, 0);
+        dig(ConnectionEvents.DIG_START, 1, 64, 0);
+        tick();
+        assertEquals(1, count(CheckType.NUKER_A));
+        dig(ConnectionEvents.DIG_START, 1, 64, 0);
+        tick();
+        assertEquals(1, count(CheckType.NUKER_A));
+        assertEquals(3, checks.judgedTicks());
+    }
+
+    @Test
+    void emptyAndAbortOnlyTicksAreNotJudged() {
+        for (int i = 0; i < 10; i++) {
+            dig(ConnectionEvents.DIG_ABORT, i, 64, 0);
+            tick();
+            tick();
+        }
+        assertEquals(0, checks.judgedTicks());
+        assertEquals(0, count(CheckType.NUKER_A));
+    }
+
+    @Test
+    void repeatedSamePositionDoesNotIncreaseBlockCountInCreative() {
+        ctx.serverGameMode(t, 1);
+        for (int i = 0; i < 20; i++) {
+            dig(ConnectionEvents.DIG_START, i, 64, 0);
+            dig(ConnectionEvents.DIG_START, i, 64, 0);
+            tick();
+        }
+        assertEquals(20, checks.judgedTicks());
+        assertEquals(0, count(CheckType.NUKER_A));
+    }
 }

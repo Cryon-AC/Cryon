@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.movement;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -77,7 +78,22 @@ class MissingChunkTest {
         assertEquals(-0.1 * DRAG, p.motionY, 1e-12);
     }
 
+    /**
+     * The column at block x 16..31 sent but not answered yet ({@code BlockSync.column} unknown): the plugin's world
+     * calls it loaded and every cell in it unknown ({@code BlockSync.clientState} -1).
+     */
+    private static final BlockStates IN_FLIGHT = new BlockStates() {
+        @Override
+        public int state(int x, int y, int z) {
+            return x >> 4 == 1 ? UNKNOWN : 0;
+        }
+    };
+
     private static int[] fall(double startX, boolean hover, boolean gravity) {
+        return fall(startX, hover, gravity, WORLD);
+    }
+
+    private static int[] fall(double startX, boolean hover, boolean gravity, BlockStates server) {
         PlayerPhysics p = new PlayerPhysics();
         p.x = startX;
         p.y = 80.0;
@@ -108,7 +124,7 @@ class MissingChunkTest {
             t.sneaking = false;
             t.itemUse = 0;
             t.attacks = 0;
-            predictor.tick(WORLD, t);
+            predictor.tick(server, t);
             if (predictor.judged()) {
                 judged++;
                 if (predictor.offset() > predictor.tolerance()) {
@@ -124,6 +140,13 @@ class MissingChunkTest {
         int[] r = fall(20.5, false, false);
         assertTrue(r[0] > 30, "judged " + r[0]);
         assertEquals(0, r[1]);
+    }
+
+    /** #174: a column whose data is in flight may be empty or loaded on the client; its ticks are not judged. */
+    @Test
+    void aColumnInFlightIsNotJudged() {
+        assertArrayEquals(new int[] {0, 0}, fall(20.5, false, false, IN_FLIGHT), "sink");
+        assertArrayEquals(new int[] {0, 0}, fall(20.5, false, true, IN_FLIGHT), "gravity");
     }
 
     @Test

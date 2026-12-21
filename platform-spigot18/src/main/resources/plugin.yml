@@ -8,7 +8,7 @@ softdepend: [ViaVersion, ViaBackwards, ViaRewind, ProtocolLib, ProtocolSupport, 
 commands:
   ac:
     description: Anti-cheat control and diagnostics.
-    usage: /ac [menu|checks|toggle|alerts|reload|version|info|debug|trace|lookup|profile|alts|replays|test|probe|preset|banwave|discord|perf|margins|net|telemetry|upload] [check|player]
+    usage: /ac help [command]
     permission: anticheat.admin
   cryon:
     description: Send the last minutes of your own trace to the server's staff (testers).

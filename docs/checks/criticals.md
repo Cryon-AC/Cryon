@@ -1,8 +1,9 @@
 # Criticals: CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE
 
 Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener); CriticalsE in
-`core/.../check/criticals/CriticalsHop`, fed by PredictionA's engine (`PredictionChecks.drain`, main thread). Native 1.8.x clients only. New
-checks: alerts and `violations.log` only, nothing is punished.
+`core/.../check/criticals/CriticalsHop`, fed by PredictionA's engine (`PredictionChecks.drain`, main thread).
+[1.7 clients via ViaRewind](../CLIENT-1.7.md) use the same position send rule as 1.8.9.
+New checks only send alerts and write to `violations.log`.
 
 A 1.8.9 server gives a critical hit when the attacker is not on the ground and has a fall distance above 0, both taken
 from the attacker's own movement packets. Criticals cheats fake that state.
@@ -33,9 +34,11 @@ stays at the teleport height with `onGround=false`. The tick after a teleport an
 
 ## Attack window
 
-A and B fail only when an attack is at most 8 ticks from the evidence (Slinky "maximum delay" 300 ms is 6 ticks). All
-evidence for one attack counts once per check; weight 2, so the second critical confirms (threshold 2.5). An attack
-without evidence removes `decay` (0.05). Evidence without an attack is only counted for `/ac info` ("out of combat").
+A, B and D each keep their own evidence for up to 8 ticks, inclusive. A burst is dated by its last report. The next
+attack in that window takes priority. If none follows, the report may still count for the preceding attack within
+8 ticks. A check can fail only once per attack tick, even with multiple clicks or reports on both sides of the attack.
+Each failure adds 2, so the second critical confirms (threshold 2.5). An attack without evidence for that check removes
+`decay` (0.05). Evidence outside combat is only counted for `/ac info` ("out of combat").
 
 ## CriticalsC: slower ticks on the way down while fighting
 

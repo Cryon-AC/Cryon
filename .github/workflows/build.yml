@@ -211,6 +211,29 @@ jobs:
           name: grim-benchmark-build${{ github.run_number }}
           path: replay/build/grim-benchmark/
 
+  # Seed-based packet fuzzer (docs/FUZZ.md): vanilla 1.8.9 streams may flag nothing, chaos may throw nothing,
+  # long chaos runs may not grow the per-player state. A failing seed reproduces with -Dfuzz.seed=<n>.
+  fuzz:
+    name: Pakke-fuzzer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :replay:fuzz --no-daemon
+      - name: Fuzz-rapport
+        if: always()
+        run: cat replay/build/fuzz-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-build${{ github.run_number }}
+          path: replay/build/fuzz/
+          if-no-files-found: ignore
+
   # A real PaperSpigot 1.8.8 (Java 8) with the plugin (PacketEvents shaded in), scripted 1.8.9 bots: legit bots must stay at
   # 0 flags, every cheat bot must be caught. Then the platform layer's CPU against plain Paper (docs/LIVE-TEST.md).
   live:

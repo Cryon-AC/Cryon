@@ -100,11 +100,12 @@ public final class EntityTracker {
     }
 
     /**
-     * Horizontal distance beyond which an entity is tracked coarsely ({@link TrackedPlayer#tick(long, boolean)}): four
-     * times the longest reach any check uses, so an entity walking or running into reach has spent dozens of exact
-     * ticks shrinking its radius to nothing first.
+     * Horizontal distance beyond which an entity is tracked coarsely ({@link TrackedPlayer#tick(long, boolean)}): twice
+     * the longest reach any check uses, so an entity walking, running or knocked into reach has spent at least ten exact
+     * ticks shrinking its extra radius by a third each, to under 2 % of it, before any reader looks at it. Wall covers
+     * shrink by the radius, so a coarse view only ever proves less (docs/PERFORMANCE.md).
      */
-    public static final double COARSE_DISTANCE = 24.0D;
+    public static final double COARSE_DISTANCE = 12.0D;
 
     /** Advances every tracked player by one client tick and forgets the ones the client has certainly removed. */
     public void tick(long ackedSeq) {

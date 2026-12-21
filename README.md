@@ -114,6 +114,8 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 
 ## Commands
 
+See [staff command help](docs/COMMANDS.md), also available as `/ac help`.
+
 Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 
 | Command | What it does |
@@ -151,6 +153,8 @@ Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 | `anticheat.lasthit` | false | Marks a guard for KillAuraL's clone (`guard-clone.guard-permissions`). |
 
 ## Configuration
+
+See the [complete configuration reference](docs/CONFIG.md) for every shipped setting and its range.
 
 `plugins/AntiCheat189/config.yml` is written on first start and documents every key in comments. Change it and run
 `/ac reload`, or change values in `/ac menu` (which rewrites the file). Checks run with built-in defaults, so the file

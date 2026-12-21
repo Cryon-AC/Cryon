@@ -213,6 +213,8 @@ final class TraceCommand {
                 if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
                     writer.serverGameMode(now, ctx.gameMode().latest());
                 }
+                // The chunk columns as BlockSync follows them (the join's new world is written before this starts).
+                session.blockSync().traceColumns(writer, now, ctx.latency().ackedSequence());
                 session.setTraceSink(new ConnectionEventsTee(writer, counts));
             });
             if (Bukkit.isPrimaryThread()) {

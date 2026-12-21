@@ -59,6 +59,11 @@ class PredictionDebugTest {
                 }
 
                 @Override
+                public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+                    world.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+                }
+
+                @Override
                 public void clientHeldItemChange(long nanos, int slot) {
                     System.out.println("DBG slot " + slot + " at tick " + tick[0]);
                 }

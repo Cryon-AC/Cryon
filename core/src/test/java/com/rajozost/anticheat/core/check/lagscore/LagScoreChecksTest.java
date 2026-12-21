@@ -92,4 +92,27 @@ class LagScoreChecksTest {
         assertFalse(LagScoreChecks.counts(CheckType.LAGSCORE_A));
         assertTrue(LagScoreChecks.counts(CheckType.PINGSPOOF_G));
     }
+    @Test
+    void violationsBeforeFirstTickDoNotSeedEvidence() {
+        fail(CheckType.BACKTRACK_A, 100.0D);
+        at(10);
+        fail(CheckType.FAKELAG_B, 100.0D);
+        assertEquals(0, score.failures());
+    }
+
+    @Test
+    void cooldownAllowsExactlyFiveSecondsAndLevelsAreCapped() {
+        at(10);
+        fail(CheckType.FAKELAG_B, 100.0D);
+        fail(CheckType.BACKTRACK_E, 100.0D);
+        assertEquals(2.0D, score.maxScore(), 1e-12);
+        assertEquals(1, score.failures());
+        at(14);
+        fail(CheckType.BACKTRACK_E, 100.0D);
+        assertEquals(1, score.failures());
+        at(15);
+        fail(CheckType.FAKELAG_B, 100.0D);
+        assertEquals(2, score.failures());
+        assertEquals(2.0D, score.maxScore(), 1e-12);
+    }
 }

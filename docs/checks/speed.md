@@ -47,6 +47,9 @@ Fails when the input is more than `margin` (default 0, only `EPSILON` = 1e-4) be
 A tick the client reported not sprinting must fit the walking input: on the ground this tick's sprint actions, in the
 air the previous tick's (jumpMovementFactor is set after the move), no sprint-jump boost. Details and measurements in
 `wtap.md`. 0 failures on every legit trace and 160 simulator runs; a simulated NoStop client is confirmed.
+The walking speed is the attribute the client holds (`ClientSpeed`): a stop reported while the server's echo of the
+flag byte with the sprint bit off may have been processed (reported `S1C`, as PredictionA) may be that echo, which
+clears the flag and keeps the sprint modifier until the client sets sprint itself or processes an `S20` (#173).
 
 ## SpeedB: input in a direction no keys give
 
@@ -135,6 +138,11 @@ death: from the transaction before `S19` status 3 / `S06` health 0 until one aft
   against a block right above the head (the jump boost was only allowed when the position rose), and SpeedA/SpeedC
   `moved 0.030, vanilla at most 0.000 + 0.0260 input (air)` on the tick after a sneak at a block edge (the clipped
   move was taken as the motion). Traces `legit-sneak-ceiling-01/-02`.
+
+- 2026-12-21 (fixed, #173): SpeedC `moved with input 0.1300 = x1.30 of walking (ground) while not sprinting` on a legit
+  fighter in `LiveLagTest` at 300 ms (once in each of three runs): the server's `S1C` (sprint off, after the hit that
+  stopped its sprint) reached the client a frame before the `S20`, the client still held the sprint key's modifier.
+  `SprintEchoLagTest` reproduces it (`x1.27`) and passes now.
 
 ## Ideas, not built
 

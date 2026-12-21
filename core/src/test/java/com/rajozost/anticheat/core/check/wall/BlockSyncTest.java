@@ -960,6 +960,31 @@ class BlockSyncTest {
         assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 1000));
     }
 
+    /** #174: a trace starts with the columns as followed here, each marked if the client had answered it. */
+    @Test
+    void theColumnsAreWrittenForATracesStart() {
+        java.util.List<String> written = new java.util.ArrayList<>();
+        com.rajozost.anticheat.core.ConnectionEvents w = (com.rajozost.anticheat.core.ConnectionEvents)
+                java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                        new Class<?>[] {com.rajozost.anticheat.core.ConnectionEvents.class}, (proxy, m, a) -> {
+                            if (m.getName().equals("traceChunk")) {
+                                written.add(a[1] + " " + a[2] + " " + a[3]);
+                            }
+                            return null;
+                        });
+        sync.clear();
+        sync.traceColumns(w, 0L, 5L);
+        assertEquals(java.util.Collections.singletonList("4 0 0"), written, "join not followed");
+        written.clear();
+        sync.clear(10);
+        sync.chunkLoaded(0, 0, 11, 0);
+        sync.chunkLoaded(-3, 7, 14, 0);
+        sync.chunkUnloaded(2, -2, 14, 12);
+        sync.traceColumns(w, 0L, 13L);
+        java.util.Collections.sort(written);
+        assertEquals(java.util.Arrays.asList("0 2 -2", "1 -3 7", "10 0 0", "9 0 0"), written);
+    }
+
     @Test
     void tooManyPendingUnloadsMakeEveryMissingColumnUnknownUntilTheNextWorld() {
         sync.clear(1);

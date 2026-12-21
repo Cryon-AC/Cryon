@@ -94,6 +94,8 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private long lastReachOnlyAttack = Long.MIN_VALUE / 2;
     /** {@link #evaluatedAttacks} at the latest miss whose nearest point was within reach; far in the past if none. */
     private long lastMissAttack = Long.MIN_VALUE / 2;
+    /** The acknowledged sequence at BacktrackE's last failure ({@link #sameHeldView}). */
+    private long heldViewAcked = Long.MIN_VALUE;
 
     /** Hits within reach per interpretation block of HitboxC (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
@@ -128,7 +130,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             // Acknowledgements held back beyond the window (a spawn or a teleport): only the fresh view says what the
             // client can have shown, so only BacktrackE judges.
             double held = HitValidator.backtrackExcess(a);
-            if (held == held) {
+            if (held == held && !sameHeldView(config.get(), held, a)) {
                 judge(player, config.get(), CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, held > 0
                         ? String.format("hit with its answers held %.0fms over the %.0fms floor (window +%.0fms, "
                                 + "%s not answered): %s on the target's positions within the window",
@@ -226,7 +228,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
 
         // BacktrackE: a hit that connects only on the client's held-back view of the target.
         double held = HitValidator.backtrackExcess(a);
-        if (held == held && a.minRayDistance <= a.reachLimit) {
+        if (held == held && a.minRayDistance <= a.reachLimit && !sameHeldView(cfg, held, a)) {
             judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, held > 0 ? String.format(
                     "hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms floor (window +%.0fms), "
                             + "ray %.3f on the held view, %s on its positions within the window",
@@ -234,6 +236,23 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
                     a.minRayDistance, a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
                             : String.format("%.3f", a.freshRayDistance)) : null);
         }
+    }
+
+    /**
+     * BacktrackE judges one held view once: a failing hit while the client has answered nothing since the last
+     * failure's (the same stall or hold) is not judged again (#132). One downlink TCP stall gives a hit per click on a
+     * view exactly as late as a hold's, so it must not confirm alone; a second stall or hold does. The hit itself is
+     * still refused ({@link HitValidator}).
+     */
+    private boolean sameHeldView(CheckConfig cfg, double held, AttackResult a) {
+        if (!(held > cfg.get(CheckType.BACKTRACK_E).margin)) {
+            return false;
+        }
+        if (a.ackedSequenceAtArrival == heldViewAcked) {
+            return true;
+        }
+        heldViewAcked = a.ackedSequenceAtArrival;
+        return false;
     }
 
     /** A recent miss whose nearest point was within reach: no longer ray explains it. */

@@ -85,6 +85,27 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void chunkRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "chunk", uuid, "")) {
+            writer.traceChunk(1L, ConnectionEvents.CHUNK_NEW_WORLD, 0, 0);
+            writer.traceChunk(2L, ConnectionEvents.CHUNK_LOAD, -194, 3);
+            writer.traceChunk(3L, ConnectionEvents.CHUNK_UPDATE, 7, -8);
+            writer.traceChunk(4L, ConnectionEvents.CHUNK_UNLOAD, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+                seen.add(nanos + " " + kind + " " + chunkX + " " + chunkZ);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 2 0 0", "2 1 -194 3", "3 3 7 -8",
+                "4 0 " + Integer.MIN_VALUE + " " + Integer.MAX_VALUE), seen);
+    }
+
+    @Test
     void newClientRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

@@ -23,16 +23,23 @@ import java.util.function.Supplier;
  * delivers in order, a later packet cannot speed up or slow down an earlier one), at any ping and with any jitter.
  *
  * <p>Every transaction written in combat (within 1 s of a hit on the target) is paired with the first move of the
- * last attacked player written after it: farther or closer than the move before (horizontal distance to the player).
- * The move chain is kept for each of the last {@value #TARGETS} attacked players, so hitting two opponents in turn
- * does not restart it (review 2026-12-20: it did on every switch). A move beyond 6 blocks is not paired but keeps
- * the chain's direction: restarting there cost pairs on real traces and cannot make a legit difference anyway.
+ * last attacked player written after it: farther or closer than its position before, both measured from where the
+ * player is now (horizontal distance). That is the comparison the cheat makes (the target's new position against the
+ * one it shows, from its own position). Measuring the position before from where the player was then made the
+ * player's own uplink part of the direction: while a stall froze its reported position, a target that it chased read
+ * as moving away, and the stall's late answers went with it (#176). The move chain is kept for each of the last
+ * {@value #TARGETS} attacked players, so hitting two opponents in turn does not restart it (review 2026-12-20: it
+ * did on every switch). A move beyond 6 blocks is not paired but keeps the chain's direction: restarting there cost
+ * pairs on real traces and cannot make a legit difference anyway.
  * Its answer's delay over the floor (capped at 500 ms) is compared between "next move farther" and "next move closer",
  * separately for the direction of the move before (the target's motion carries on, so the strata keep the current
  * direction out of the comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window
- * of about {@value #WINDOW} pairs. Fails at a combined t of {@value #Z_LIMIT} (+ {@code margin}) with a mean
- * difference of at least {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th pair on; at most once per
- * {@value #FAIL_SPACING} pairs.
+ * of about {@value #WINDOW} pairs. Answers that arrive together ({@value #CLUSTER_MS} ms apart or less: a TCP stall
+ * releasing its backlog, or a client frame answering several at once) share one delay cause, so the variance counts
+ * each such cluster once (cluster-robust): under 2 % TCP stalls a stall's late answers otherwise read as a dozen
+ * independent ones and the t ran up by chance in long fights (#176). Fails at a combined t of {@value #Z_LIMIT}
+ * (+ {@code margin}) with a mean difference of at least {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th
+ * pair on; at most once per {@value #FAIL_SPACING} pairs.
  *
  * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions and {@value #TARGETS} targets.
  */
@@ -56,6 +63,9 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private static final long CAP_NANOS = 500L * MS;
     private static final double LAMBDA = 1.0D - 1.0D / WINDOW;
     private static final byte NONE = -1;
+    /** Answers this close together are one cluster (one delay cause) for the variance. */
+    static final long CLUSTER_MS = 5L;
+    private static final long CLUSTER_NANOS = CLUSTER_MS * MS;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -67,21 +77,30 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private final double[] slotExcess = new double[RING];
     private final byte[] slotPrev = new byte[RING];
     private final byte[] slotNext = new byte[RING];
+    /** The answer cluster of the slot's answer ({@link #cluster} when it arrived). */
+    private final long[] slotCluster = new long[RING];
 
     private int target = -1;
     private long lastAttack = Long.MIN_VALUE;
-    // Per kept target: its id (-1 free), last attack on it, and its move chain (squared distance, direction, the
-    // sequence before its last move).
+    // Per kept target: its id (-1 free), last attack on it, and its move chain (horizontal position, NaN before the
+    // first move; direction; the sequence before its last move).
     private final int[] chainId = new int[TARGETS];
     private final long[] chainAttack = new long[TARGETS];
     private final long[] chainMoveSeq = new long[TARGETS];
     private final byte[] chainDir = new byte[TARGETS];
-    private final double[] chainDistanceSq = new double[TARGETS];
+    private final double[] chainX = new double[TARGETS];
+    private final double[] chainZ = new double[TARGETS];
 
-    // Weighted sums per stratum [previous direction][next direction], direction 0 = farther, 1 = closer.
+    // Weighted sums per stratum [previous direction][next direction], direction 0 = farther, 1 = closer: count, sum,
+    // and the cluster-robust sum of squares (per closed cluster the squared sum of its deviations from the mean).
     private final double[][] n = new double[2][2];
     private final double[][] sum = new double[2][2];
-    private final double[][] sumSq = new double[2][2];
+    private final double[][] clusterSq = new double[2][2];
+    // The open cluster: answers since the last gap over CLUSTER_NANOS; its pairs' count and sum per stratum.
+    private long cluster;
+    private long lastAnswerNanos = Long.MIN_VALUE / 2;
+    private final double[][] openN = new double[2][2];
+    private final double[][] openSum = new double[2][2];
     private long pairs;
     private long lastFailPair = Long.MIN_VALUE / 2;
     private double lastZ;
@@ -91,6 +110,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         this.config = config;
         this.sink = sink;
         java.util.Arrays.fill(slotSeq, -1L);
+        java.util.Arrays.fill(slotCluster, -1L);
         java.util.Arrays.fill(chainId, -1);
     }
 
@@ -131,7 +151,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
             chainId[c] = target;
             chainMoveSeq[c] = -1;
             chainDir[c] = NONE;
-            chainDistanceSq[c] = -1.0D;
+            chainX[c] = Double.NaN;
         }
         chainAttack[c] = lastAttack;
     }
@@ -146,12 +166,21 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         if (t == null) {
             return;
         }
-        double dx = t.serverX() - player.self().x();
-        double dz = t.serverZ() - player.self().z();
-        double distanceSq = dx * dx + dz * dz;
-        double before = chainDistanceSq[c];
-        chainDistanceSq[c] = distanceSq;
-        if (before < 0.0D || distanceSq == before || distanceSq > MAX_DISTANCE_SQ) {
+        double x = t.serverX();
+        double z = t.serverZ();
+        double beforeX = chainX[c];
+        double beforeZ = chainZ[c];
+        chainX[c] = x;
+        chainZ[c] = z;
+        if (beforeX != beforeX || (x == beforeX && z == beforeZ)) {
+            return;
+        }
+        // Both distances from where the player is now (see class comment).
+        double px = player.self().x();
+        double pz = player.self().z();
+        double distanceSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+        double before = (beforeX - px) * (beforeX - px) + (beforeZ - pz) * (beforeZ - pz);
+        if (distanceSq == before || distanceSq > MAX_DISTANCE_SQ) {
             return;
         }
         byte dir = distanceSq < before ? (byte) 1 : (byte) 0;
@@ -168,7 +197,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         for (long seq = Math.max(from + 1, seqBefore - RING + 1); seq <= seqBefore; seq++) {
             int i = (int) (seq & (RING - 1));
             if (slotSeq[i] == seq && slotNext[i] == NONE && slotExcess[i] >= 0.0D) {
-                add(player, prev, dir, slotExcess[i]);
+                add(player, prev, dir, slotExcess[i], slotCluster[i] == cluster);
                 slotNext[i] = dir; // counted
             } else if (slotSeq[i] != seq) {
                 slotSeq[i] = seq;
@@ -186,28 +215,59 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
             return;
         }
         double excess = Math.max(0L, Math.min(CAP_NANOS, rttNanos - floor)) / (double) MS;
+        if (nanos - lastAnswerNanos > CLUSTER_NANOS) {
+            closeCluster();
+        }
+        lastAnswerNanos = nanos;
         int i = (int) (sequence & (RING - 1));
         if (slotSeq[i] == sequence && slotExcess[i] < 0.0D && slotNext[i] != NONE) {
             slotExcess[i] = excess;
-            add(player, slotPrev[i], slotNext[i], excess);
+            slotCluster[i] = cluster;
+            add(player, slotPrev[i], slotNext[i], excess, true);
         } else if (slotSeq[i] != sequence) {
             slotSeq[i] = sequence;
             slotExcess[i] = excess;
+            slotCluster[i] = cluster;
             slotNext[i] = NONE;
         }
     }
 
-    private void add(PlayerContext player, int prev, int next, double x) {
+    /** Ends the open answer cluster: its squared deviation sum per stratum goes into the variance. */
+    private void closeCluster() {
+        cluster++;
+        for (int a = 0; a < 2; a++) {
+            for (int b = 0; b < 2; b++) {
+                if (openN[a][b] > 0.0D) {
+                    double d = openSum[a][b] - openN[a][b] * (sum[a][b] / n[a][b]);
+                    clusterSq[a][b] += d * d;
+                    openN[a][b] = 0.0D;
+                    openSum[a][b] = 0.0D;
+                }
+            }
+        }
+    }
+
+    /**
+     * Adds a pair; {@code open}: its answer belongs to the open cluster (else it counts as a cluster of its own: the
+     * cluster it arrived in is closed).
+     */
+    private void add(PlayerContext player, int prev, int next, double x, boolean open) {
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
                 n[a][b] *= LAMBDA;
                 sum[a][b] *= LAMBDA;
-                sumSq[a][b] *= LAMBDA;
+                clusterSq[a][b] *= LAMBDA;
             }
         }
         n[prev][next] += 1.0D;
         sum[prev][next] += x;
-        sumSq[prev][next] += x * x;
+        if (open) {
+            openN[prev][next] += 1.0D;
+            openSum[prev][next] += x;
+        } else {
+            double d = x - sum[prev][next] / n[prev][next];
+            clusterSq[prev][next] += d * d;
+        }
         pairs++;
         CheckSettings s = config.get().get(CheckType.BACKTRACK_F);
         double tSum = 0.0D;
@@ -221,9 +281,11 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
             }
             double m0 = sum[a][0] / n0;
             double m1 = sum[a][1] / n1;
-            double v0 = Math.max(0.0D, sumSq[a][0] / n0 - m0 * m0);
-            double v1 = Math.max(0.0D, sumSq[a][1] / n1 - m1 * m1);
-            double se = Math.sqrt(v0 / n0 + v1 / n1 + 1.0D);
+            // Variance of each mean from its clusters, the open one included as it stands.
+            double o0 = openSum[a][0] - openN[a][0] * m0;
+            double o1 = openSum[a][1] - openN[a][1] * m1;
+            double se = Math.sqrt((clusterSq[a][0] + o0 * o0) / (n0 * n0) + (clusterSq[a][1] + o1 * o1) / (n1 * n1)
+                    + 1.0D);
             tSum += (m0 - m1) / se;
             diffSum += m0 - m1;
             strata++;

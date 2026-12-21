@@ -23,7 +23,7 @@ import java.util.function.Supplier;
  *
  * <p>FastPlaceA and C count "click ticks": ticks with a block click, or with a face-255 click of an item that does
  * nothing when used (a block, a snowball: {@link ConnectionEvents#USE_NONE}). Air under the crosshair while bridging
- * therefore does not break a run. A second press in one tick (a second block click, or a face-255 click that does not
+ * therefore does not break a run. Cadence is judged after the tick ends. A second press in one tick (a second block click, or a face-255 click that does not
  * directly follow a block click) ends the run: fast clickers do that, a held button cannot. Clicks of a sword, bow or
  * food end the run too (blocking and eating are judged by other checks).
  * <ul>
@@ -66,6 +66,8 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private long lastClickTick = Long.MIN_VALUE;
     /** True while the last C08 of this tick was a block click (its own face-255 follow-up is not a second press). */
     private boolean blockClickLast;
+    /** 0: empty, 1: one placing press, 2: multiple presses or a non-placing use. */
+    private int clickCount;
     private long interval;
     private int run;
     private final int[] longestRuns = new int[4];
@@ -95,16 +97,22 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
             endRun();
             lastClickTick = Long.MIN_VALUE;
             targetTick = Long.MIN_VALUE;
+        } else if (clickCount > 1) {
+            endRun();
+            lastClickTick = Long.MIN_VALUE;
+        } else if (clickCount == 1) {
+            // A second press of this tick may invalidate the evidence, so judge only the complete tick.
+            click(player);
         }
         ticks++;
+        clickCount = 0;
         blockClickLast = false;
     }
 
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         pendingFace = face;
-        judged++;
-        click(player);
+        recordClick();
         blockClickLast = true;
     }
 
@@ -112,22 +120,28 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     public void onItemUse(PlayerContext player, int kind) {
         if (kind != ConnectionEvents.USE_NONE) {
             // A sword, bow or food (or an older trace that does not say): not a placing click.
-            endRun();
-            lastClickTick = Long.MIN_VALUE;
+            clickCount = 2;
+            blockClickLast = false;
             return;
         }
-        if (blockClickLast && lastClickTick == ticks) {
+        if (blockClickLast) {
             // The same rightClickMouse() call: the block click did nothing, so the item was used too.
             blockClickLast = false;
             return;
         }
-        judged++;
-        click(player);
+        recordClick();
         blockClickLast = false;
     }
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+    }
+
+    private void recordClick() {
+        judged++;
+        if (clickCount < 2) {
+            clickCount++;
+        }
     }
 
     private void click(PlayerContext player) {
@@ -137,8 +151,8 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
         }
         long gap = ticks - lastClickTick;
         lastClickTick = ticks;
-        if (gap == 0 || gap > 3) {
-            // A second press in one tick, or a gap a held vanilla button gives too: the run ends.
+        if (gap > 3) {
+            // A gap a held vanilla button gives too: the run ends.
             endRun();
             return;
         }
