@@ -10,7 +10,7 @@ server's sprint flag), so players release W and press it again. Seven checks cov
 | SpeedC | NoStop that sends STOP and keeps the sprint speed | A tick the client reported as "not sprinting" moved with more input than walking. See `speed.md`. |
 | WTapB | NoStop that keeps sprint on and sends START again after hits | The same sprint packet twice in a row (START after START). Exact. |
 | WTapC | NoStop that really stops the sprint a few ticks after the hit but keeps W down (Slinky Sprint Reset "NoStop") | A `STOP_SPRINTING` in a tick that the movement prediction proves ran with the forward key down, with no hit, wall, sneak, item, hunger, sprint timer or server echo to stop it. Exact. |
-| WTapA | WTap modules that really stop for one tick | 6 of the last 10 resets after a sprint hit stopped at most 1 tick after the hit and started again the tick after. |
+| WTapA | WTap modules that really stop for one tick | 12 of the last 16 resets after a sprint hit stopped in the hit tick and started again the tick after (a start the server's echo may explain is not judged unless a stop 1+ ticks after a hit proved the sprint key). |
 | WTapD | WTap modules that stop in the hit tick and start 1-3 ticks later (random hold) | 18 of the last 20 resets after a sprinting hit on a player stopped in the hit tick itself and started again without a double tap or the server's echo to explain it. |
 | WTapE | WTap modules with a fixed "delay after attack" (in ticks) on every hit | 40 resets in a row stopped the same number of ticks (1+) after the hit. |
 
@@ -79,9 +79,21 @@ reason above passes, the stop one tick before the 600-tick timer fails. No NoSto
 ## WTapA: details
 
 Client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. A reset = STOP after at
-least one hit while the client was sprinting, then START. *Fast* = STOP at most 1 tick after the first sprint hit and
-START the tick after STOP. When 6+ (7+ before 2026-12-04) of the last 10 resets are fast, every new fast reset fails
-(+1); a slow one subtracts 1; threshold 2.5.
+least one hit while the client was sprinting, then START. *Fast* = STOP in the tick of the first sprint hit and START
+the tick after STOP: W let go with the click and up for one tick. When 12+ of the last 16 judged resets are fast, every
+new fast reset fails (+1); a slow one subtracts 1; threshold 2.5. Before 2026-12-21: STOP at most 1 tick after the hit,
+6 of the last 10 (7 of 10 before 2026-12-04).
+
+**The server's echo (from 2026-12-21).** The echo of the own flag byte (`S1C`, sprint bit on) starts the sprint only of
+a client that does not hold the sprint key: with the key held, a START the tick after the STOP needs W pressed again
+(the key alone would have kept the sprint), and with W still up `onLivingUpdate` stops the echo's sprint in the same
+tick. A double-tap sprinter (no key) who holds W has its sprint stopped by every sprinting hit on a player
+(`attackTargetEntityWithCurrentItem`), and an echo of its last START arriving the tick after sends START with no key:
+a fast reset without any W-tap. Such a client's stops are all in the hit tick, so one stop 1+ ticks after a sprinting
+hit on a player (no item use) among the last 20 resets proves the key. Without that proof, a fast reset whose START the
+echo may explain (WTapD's window: exact with echo reports, 3 transactions guessed in older traces) is not judged
+(neither fast nor slow, like a blockhit), so a module that always stops in the hit tick is judged on the starts no echo
+explains. With the key proven the echo excuses nothing.
 
 Blockhit is not judged (from 2026-11-29): if a `C08` (item use, e.g. sword block) comes after the sprint hit and before
 START, the reset is the block's. `EntityPlayerSP.onLivingUpdate` multiplies input by 0.2 while an item is used, so the
@@ -89,6 +101,32 @@ sprint stops in the blocking tick, and START comes when the block is released. T
 blockhitter (Vape BlockHit 100 % gave many WTapA flags in test replay 24/25), but it is not a W-tap. The reset is
 counted neither as fast nor as slow. A vanilla client cannot hit while blocking, so the block always comes after the
 hit.
+
+**Why these margins (2026-12-21, issue #171).** 6 of 10 is a per-window rule judged on overlapping windows; over a long
+session a hand that W-taps after every hit reaches it (the 30-minute rhythmic stress hand failed 28 times, the plain
+corpus hand in 10 of 20 seeds). Measured with `WTapDumpTest`'s method on every bundled and project trace:
+- Hands (33 traces with 20+ resets): fast under the old definition up to 21 % of a trace (`legit-pvp-b-01`, 12 of 57);
+  5 of those 12 stopped the tick after the click. In the hit tick: 12.3 % at most (7 of 57), next 12 % and 9.5 %.
+- Vape's sprint reset (6 traces, Reset sprint ON): every fast reset stops in the hit tick, none the tick after; 39-77 %
+  of its resets. So the narrower definition halves the hands and keeps all of Vape.
+- Model (as WTapD's): each reset repeats the last with chance rho, else is drawn fresh. Monte Carlo, 40,000 sessions,
+  share of sessions with any WTapA failure (no echo excuse counted, so as at low ping):
+
+| Hand | Resets | 6 of 10 | 8 of 10 | 11 of 14 | 12 of 16 (chosen) | 13 of 16 |
+|---|---|---|---|---|---|---|
+| highest measured, 12.3 % fast, independent | 1,000 / 3,000 | 19 % / 46 % | 0.13 % / 0.41 % | 3E-5 / 5E-5 | 3E-5 / 3E-5 | 0 / 0 |
+| highest measured, rho 0.15 | 1,000 / 3,000 | 62 % / 95 % | 4.2 % / 12 % | 0.21 % / 0.68 % | 0.15 % / 0.44 % | 7E-5 / 6E-4 |
+| stress: 27 % in the click tick, half W up one tick (13.5 %), rho 0.2 | 1,000 / 3,000 | 83 % / 99.6 % | 11 % / 30 % | 1.0 % / 3.1 % | 0.71 % / 2.0 % | 0.12 % / 0.33 % |
+| old definition, 21 % fast, rho 0.15 | 1,000 / 3,000 | 99.6 % / 100 % | 34 % / 72 % | 5.3 % / 15 % | 4.3 % / 13 % | 0.88 % / 2.7 % |
+
+  13 of 16 loses Vape retain 0.7 (one failure, never confirmed); 12 of 16 keeps all four Vape detections. The stress
+  row is above every measured hand (27 % comes from 8 of 30 resets, rho 0.2 above the 0.15 measured at most).
+- Bundled Vape traces: retain 0.6 8 failures, 0.65-live2 7, 0.7 3, 0.8 14 (all confirmed; before: 15, 19, 13, 20);
+  retain 0.65's 2 unconfirmed failures are gone.
+- Simulator, 20 seeds each, 30 minutes: the rhythmic stress hand best 11 of 16 (without any echo excuse; the hands prove
+  the key), the steady-delay hand 7, the corpus hand 6: 0 failures. A perfect module (W up one tick after every hit, 9
+  CPS, 40 ms, echo reported): caught on 20 of 20 seeds. The echo may explain 60 % of its starts there; counting those
+  as slow instead of leaving them out drops it to 40 % fast and most seeds.
 
 ## WTapD and WTapE: details (2026-12-21, issue #97)
 
@@ -155,7 +193,7 @@ the busiest bundled hands judge 2,900-3,400 resets an hour):
 | Traces | WTapD most locked of 20 | WTapE longest run at one delay |
 |---|---|---|
 | Legit and humans with other cheats (all but the rows below, 163) | ≤ 7 (`velocity-drip-h0-alfa`; next 6, then ≤ 4) | ≤ 5 (legit-labelled ≤ 3) |
-| Vape KeepSprint, Reset sprint ON: retain 0.6 / 0.65-live2 / 0.8 / 0.65 / 0.7 | 18 / 17 / 17 / 14 / 13 (WTapD fails 3 on 0.6; WTapA catches all five) | ≤ 3 |
+| Vape KeepSprint, Reset sprint ON: retain 0.6 / 0.65-live2 / 0.8 / 0.65 / 0.7 | 18 / 17 / 17 / 14 / 13 (WTapD fails 3 on 0.6; WTapA confirms all but 0.65) | ≤ 3 |
 | Vape KeepSprint retain 1.0 (Reset sprint ON, slow resets) / Reset sprint OFF | 8 / 0 | ≤ 1 |
 
 These traces predate the echo reports: their echoes are guessed, which excuses some of Vape's starts.
@@ -163,8 +201,9 @@ These traces predate the echo reports: their echoes are guessed, which excuses s
 Simulator (`KillAuraSimulation.SprintReset`, the server's echo reported as live, 5 min each unless noted): a hand
 W-tapping after half its hits (9 and 12 CPS), a double-tap sprinter (exact toggle timer), a blockhitting hand and the
 two 30-minute stress hands above: 0 WTapD/WTapE failures, the first four also as 1.7 clients. A module with W up 1-3
-ticks: WTapD 9 failures (WTapA 46; caught in 20 of 20 seeds, best 18-20 of 20); the same in a trace without echo
-reports: WTapD best 13-16, so only WTapA. A module with a fixed 2-tick delay on every hit: WTapE 495 (20 of 20 seeds).
+ticks: WTapD 9 failures (caught in 20 of 20 seeds, best 18-20 of 20; WTapA 46 before 2026-12-21); the same in a trace
+without echo reports: WTapD best 13-16, and WTapA judges only the starts no guessed echo explains (a third fast): open.
+A module with a fixed 2-tick delay on every hit: WTapE 495 (20 of 20 seeds).
 Red team (`docs/REDTEAM.md`, echo reported): W up 2-3 ticks after a stop in the hit tick passed at any share before
 WTapD and passes at 62 % now; a fixed 3-tick delay passed at any share before WTapE and passes at 86 %.
 
@@ -196,12 +235,17 @@ sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client 
   purpose and precisely (see above). The highest measured is 7 of 20.
 - WTapE needs the fixed delay on every hit (or nearly: a hit without a reset moves the next reset's delay): a module
   that resets 86 % of its hits or fewer at a fixed delay is not caught.
-- WTapA on long sessions: the 30-minute rhythmic stress hand reaches its 6 of 10 fast resets (known in the simulator,
-  issue #171).
+- WTapA after 2026-12-21 (#171): a module that resets 0-2 ticks after the hit with W up 1-2 has a sixth of its resets
+  fast, close to the stress hand's 13.5 %: not caught at any share (34 % of hits before, when long sessions of hands
+  failed too); a perfect one-tick reset passes on up to 31 % of the hits (10 % before), W up 1-3 at random up to 60 %
+  (WTapD). Remaining session risk for the most regular hand modelled: 0.7 % of 1,000-reset sessions (table above).
+  Long legit traces of hands that W-tap every hit would settle it.
+- WTapA in traces without echo reports (before 2026-12-19): a module that never stops after the hit tick gets the
+  guessed echo's benefit of the doubt on a third of its starts or more.
 - Blockhits are judged by neither (hands block in the hit tick or the next for 1-2 ticks just like the module:
   `legit-drop4-alfa` 33 of 90 uses in the hit tick, 45 in the next). Red team row `wtap-blockhit`.
-- A legit player who W-taps 1 tick right after 6 of 10 hits would flag; the highest measured legit is 4 of 10, humans
-  with other cheats 5 of 10.
+- A legit player who lets go of W in the click tick and presses it the next tick after 12 of 16 hits would flag; the
+  most measured is 12 % of a trace's resets (3 of 16 at most in a window).
 
 **Tightened 2026-12-04 (7 -> 6 of 10).** 0 new flags on any trace. Vape Reset sprint first confirmation: retain 0.7
 44.6 -> 28.2 s, 0.65-live2 29.3 -> 11.7 s, 0.6 17.0 -> 16.0 s, 0.8 12.4 -> 11.9 s.

@@ -285,17 +285,25 @@ public final class CrasherChecks {
         return true;
     }
 
-    /** CrasherD: the numbers of a flying packet. True if one is not finite or outside the world. */
+    /** Whether CrasherD is on: a flying packet {@link #onFlying} keeps out of the models is then the server's to cancel. */
+    public boolean numbersOn() {
+        return config.get().get(CheckType.CRASHER_D).enabled;
+    }
+
+    /**
+     * CrasherD: the numbers of a flying packet. True if one is not finite or outside the world, also with CrasherD off:
+     * such a packet never reaches the checks' models (a NaN rotation would stay in every rotation-based check).
+     */
     public boolean onFlying(PlayerContext player, boolean hasPos, double x, double y, double z, boolean hasLook,
                             float yaw, float pitch) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_D);
-        if (!s.enabled) {
-            return false;
-        }
         boolean bad = hasPos && !(Math.abs(x) <= MAX_XZ && Math.abs(z) <= MAX_XZ && Math.abs(y) <= MAX_Y)
                 || hasLook && !(Float.isFinite(yaw) && Float.isFinite(pitch));
         if (!bad) {
             return false;
+        }
+        CheckSettings s = config.get().get(CheckType.CRASHER_D);
+        if (!s.enabled) {
+            return true;
         }
         droppedOther++;
         numbers.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, hasPos ? String.format(

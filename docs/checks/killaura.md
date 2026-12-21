@@ -408,6 +408,17 @@ before or after, so the corpus and simulator baseline are unchanged. The first r
 human misses 15-55 % of clicks. `TriggerTest.handWhoseClicksMissAFewShortSlipsPasses` replays the bot's pattern (4 slips,
 8 ticks off, 3.2 expected) and failed before.
 
+**Expected clicks in the first rule (2026-12-21, issue #191).** The live test flaked again on the same bot, now on
+the first rule: "50 clicks next to a player in 5.8 s all hit, while the crosshair left it 3 times (6 ticks off)". At
+its rate (50 clicks in 116 ticks) the 6 ticks off hold 2.6 clicks on average; with no misses on target in that stretch
+nothing else was evidence. The first rule now needs either a click that **hit while the crosshair was off** every
+player (an aura's own evidence, as before) or, with none there, the same **8** expected clicks as the second rule.
+Measured on all corpus, archive and project traces at margin 3 and 2: every first-rule window has 2-47 hits while off
+(Vape KillAura 360, 2 targets, low angle 16/180 ms, wall, AimAssist lag75, Hitbox lag75 and the alfa batch), so no
+detection moves and the simulator baseline is unchanged. `TriggerTest`'s synthetic triggerbots expect 17-24 clicks off
+target; `handWhoseClicksAllHitAndMissAFewShortSlipsPasses` replays the bot (3 slips, 6 ticks off, 2.5 expected) and
+failed before.
+
 No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
 where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
 

@@ -386,6 +386,8 @@ public final class CheckConfig {
      * A failure weighs 2, a passed window takes 0.02: a second failed window within 75 passed ones is confirmed.
      */
     public static final CheckSettings AIM_M_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.15D);
+    /** AimN: entropy drop from the player’s calm acceleration profile, in nats. */
+    public static final CheckSettings AIM_N_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.10D);
     /**
      * AimO: margin is the tracking ticks with a frozen pitch in one fight run that fail (12, again at 24, 36, ...;
      * legit at most 6), raised to 80 per degree of mouse step at high sensitivity (50 at 200 %). A failure weighs 2, a
@@ -710,6 +712,8 @@ public final class CheckConfig {
                 return AIM_L_SETTINGS;
             case AIM_M:
                 return AIM_M_SETTINGS;
+            case AIM_N:
+                return AIM_N_SETTINGS;
             case AIM_O:
                 return AIM_O_SETTINGS;
             case NUKER_A:

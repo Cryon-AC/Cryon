@@ -108,6 +108,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -195,13 +196,26 @@ public final class CheckService implements ViolationSink {
     private volatile boolean ratingAlerts = true;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
+    /** Writer-queue slots only state saves ({@link #runOnWriter}) may take, so a violation flood never drops one. */
+    static final int STATE_SLOTS = 64;
+    /** A full or stopped writer queue; thrown without a stack trace, so a flood allocates nothing for it. */
+    private static final RejectedExecutionException WRITER_FULL = new RejectedExecutionException("writer queue full") {
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
+    };
     private final AtomicLong droppedLines = new AtomicLong();
+    /** Whether a violation without a player UUID was reported in the log (once per start). */
+    private volatile boolean warnedNoPlayer;
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
         Thread t = new Thread(r, "Cryon-violation-log");
         t.setDaemon(true);
         return t;
-    }, (r, executor) -> droppedLines.incrementAndGet());
+    }, (r, executor) -> {
+        throw WRITER_FULL;
+    });
     // Writer thread only.
     private BufferedWriter log;
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
@@ -400,7 +414,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
@@ -430,7 +444,7 @@ public final class CheckService implements ViolationSink {
             CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
-            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_O,
+            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E,
             // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
@@ -1537,6 +1551,14 @@ public final class CheckService implements ViolationSink {
         if (!plugin.isEnabled()) {
             return;
         }
+        if (v.player == null) {
+            // A session that never learned its player (#206): nothing below can attribute it. Reported once.
+            if (!warnedNoPlayer) {
+                warnedNoPlayer = true;
+                plugin.getLogger().warning("Dropped a " + v.check.id() + " violation without a player UUID");
+            }
+            return;
+        }
         // Behind a proxy the client's real version may still be on its way (ClientVersions): held until then.
         if (session != null && !session.admit(v)) {
             return;
@@ -1841,9 +1863,17 @@ public final class CheckService implements ViolationSink {
         bans.save();
     }
 
-    /** The violations.log writer thread (one thread: tasks run in order). */
-    void runOnWriter(Runnable task) {
-        logWriter.execute(task);
+    /**
+     * The violations.log writer thread (one thread: tasks run in order), for state saves. Never dropped for a flood of
+     * lines ({@link #STATE_SLOTS}); false only once the writer has stopped, and the task is then not run.
+     */
+    boolean runOnWriter(Runnable task) {
+        try {
+            logWriter.execute(task);
+            return true;
+        } catch (RejectedExecutionException e) {
+            return false;
+        }
     }
 
     DiscordWebhook discord() {
@@ -1886,6 +1916,18 @@ public final class CheckService implements ViolationSink {
      * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
      */
     void writeLine(long millis, Violation v, String text) {
+        if (logWriter.getQueue().remainingCapacity() <= STATE_SLOTS) {
+            droppedLines.incrementAndGet();
+            return;
+        }
+        try {
+            queueLine(millis, v, text);
+        } catch (RejectedExecutionException e) {
+            droppedLines.incrementAndGet();
+        }
+    }
+
+    private void queueLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
@@ -1929,14 +1971,23 @@ public final class CheckService implements ViolationSink {
         alts.close();
         bans.stopClock();
         discord.stop();
-        // The queue is written once more after every other line (also when a save is already pending).
-        logWriter.execute(bans::write);
-        // Every queued line runs first; the log is closed after the writer thread has stopped.
+        // Every queued line runs first; past 2 s the rest is dropped. The log is closed only by a stopped writer.
         logWriter.shutdown();
+        boolean stopped = false;
         try {
-            logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            stopped = logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            if (!stopped) {
+                logWriter.shutdownNow();
+                stopped = logWriter.awaitTermination(1, TimeUnit.SECONDS);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        // The ban queue is written once more here (also when a save was pending or not queued).
+        bans.write();
+        if (!stopped) {
+            plugin.getLogger().warning("violations.log writer still busy at shutdown; the file is left to it");
+            return;
         }
         try {
             if (log != null) {

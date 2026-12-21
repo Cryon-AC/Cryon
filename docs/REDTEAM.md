@@ -132,12 +132,12 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
 | Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
 | HitSelect on the server's hurt time, 14 ticks (2026-12-21) | **100 % of hits** (a hand hit-selecting on the red flash clicks as late, as regularly) | | - |
+| Sprint reset 0-2 ticks after the hit, W up 1-2 | **100 % of hits** (34 % before 2026-12-21: WTapA's old 6 of 10 also failed long sessions of W-tapping hands, #171; a sixth of these resets are fast, a hand's stress model 13.5 %) | | - |
 | Sprint reset at a fixed 3-tick delay, W up 1-3 | **86 % of hits** (100 % before WTapE) | | WTapE |
 | HitSelect, clicks dropped 10 ticks after a landed hit, 12 CPS | **71 % of hits** | | HitSelectA |
 | Sprint reset, W up 2-3 ticks after a stop in the hit tick | **62 % of hits** (100 % before WTapD) | | WTapD |
-| Sprint reset 0-2 ticks after the hit, W up 1-2 | **34 % of hits** | | WTapA |
-| Sprint reset in the hit tick, W up 1-3 at random | **31 % of hits** | | WTapA |
-| Sprint reset in the hit tick, W up 1 tick (Vape) | **10 % of hits** | | WTapA |
+| Sprint reset in the hit tick, W up 1-3 at random | **60 % of hits** (31 % before 2026-12-21, #171) | | WTapD |
+| Sprint reset in the hit tick, W up 1 tick (Vape) | **31 % of hits** (10 % before 2026-12-21, #171; Vape's own resets are 39-77 % fast) | | WTapA |
 
 What it means:
 
