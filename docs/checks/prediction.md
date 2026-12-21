@@ -378,7 +378,7 @@ alternatives:
 | Two or more velocities pending (#86) | followed, not judged while more than one was eligible | each prefix in write order (above); once the transaction after the newest is answered only the full prefix | at most 4 velocity candidates + none (`MAX_VELOCITY_ALTS` 3); more: followed, not judged |
 | An `S20` and an `S1D` both maybe handled | not judged | the 4 combinations of attribute and Jump Boost (`Tick.effectMix`); combinations that differ only in Jump Boost are run only with the jump key | 4 (2 with one of them unsure) |
 | Two inputs ending alike with different states (a jump and a step onto a slab, keys against a wall in water, a knockback a wall took) | 3 ticks of learning: tolerance 0.01 + their difference, not judged when the on-ground differed | from a settled start, every such state is kept (`MovementPredictor.altStarts`) and the next tick searched from each and judged at 1E-5; strict again after it if it landed | at most 3 starts (`MAX_TIE_STARTS` 2 + the followed one); more, or the search stopped early: as before |
-| Piston pushes | not judged | judged (#88, below) | every way each move's `S24`, echo and end may have fallen, per kept hypothesis (`PistonHypotheses`: at most 16 variants, 16 kept, 4 moves); more: followed, not judged until the moves end |
+| Piston pushes | not judged | judged (#88, below) | every way each move's `S24`, echo and end may have fallen, per kept hypothesis (`PistonHypotheses`: at most 32 variants, 16 kept, 4 moves within 20 blocks); more: followed, not judged until the moves end |
 
 Measured (simulated 1.8.9 client, setbacks off):
 
@@ -419,7 +419,7 @@ with none, the closest, and the tick fails as any other. A variant whose world a
 is not searched again. A move more than 8 blocks from the player (`FAR`) is followed one way only. The world gives a
 listed move's cells as they were before it (`BukkitPredictionWorld.pistonCell`), so the hypotheses own every change.
 
-Not judged, as before (the tick is followed and the motion learned again): more than 4 moves, 16 variants or 16 kept
+Not judged, as before (the tick is followed and the motion learned again): more than 4 moves within 20 blocks (farther ones are not followed), 32 variants or 16 kept
 hypotheses at once; a move whose cells another change touched (two moves in the window, a player's block); a moved
 block that is not a full cube, base or head near the player; a server whose piston event does not tell moved from
 broken blocks (`PistonBlocks`); a tick whose miss depended on the head's shared bounds (`BlockPistonExtension` collides

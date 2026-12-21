@@ -105,8 +105,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private final PistonCells pistons;
     /** Piston moves followed at once ({@link #pistonMoves}); more and the ticks near them are not judged. */
     private static final int MAX_MOVES = 4;
-    private final PistonMove[] listedMoves = new PistonMove[MAX_MOVES];
-    private final int[] listedEvents = new int[MAX_MOVES * 3];
+    /** Moves read from {@link BlockSync} at once (the client is sent every move within 64 blocks). */
+    private static final int READ_MOVES = 32;
+    /**
+     * Blocks from the player to a piston beyond which its move is not followed: 12 pushed blocks and the head, plus
+     * the farthest a player gets in the move's 3 ticks.
+     */
+    private static final double NEAR = 20.0D;
+    private final PistonMove[] listedMoves = new PistonMove[READ_MOVES];
+    private final int[] listedEvents = new int[READ_MOVES * 3];
     private final long[] listedKeys = new long[MAX_MOVES];
     /** Listed moves for the tick, or {@code MAX_MOVES + 1} for more than can be followed. */
     private int listed;
@@ -179,17 +186,30 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
      * out: its cells stay {@link #UNKNOWN} as before.
      */
     private void listPistons() {
-        int n = sync.pistonList(acked, now, listedMoves, listedEvents, MAX_MOVES);
+        int n = sync.pistonList(acked, now, listedMoves, listedEvents, READ_MOVES);
         if (n < 0) {
+            if (listed != MAX_MOVES + 1) {
+                generation++;
+            }
             listed = MAX_MOVES + 1;
             return;
         }
         int kept = 0;
+        Location l = player.getLocation(here);
         for (int i = 0; i < n; i++) {
             PistonMove m = listedMoves[i];
             long key = PistonCells.key(m.x, m.y, m.z);
-            if (!onlyThisMove(m, key)) {
+            if (Math.abs(m.x + 0.5D - l.getX()) > NEAR || Math.abs(m.y + 0.5D - l.getY()) > NEAR
+                    || Math.abs(m.z + 0.5D - l.getZ()) > NEAR || !onlyThisMove(m, key)) {
                 continue;
+            }
+            if (kept == MAX_MOVES) {
+                // More than can be followed: their ticks are not judged (PistonHypotheses).
+                if (listed != MAX_MOVES + 1) {
+                    generation++;
+                }
+                listed = MAX_MOVES + 1;
+                return;
             }
             listedMoves[kept] = m;
             listedKeys[kept] = key;
