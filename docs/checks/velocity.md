@@ -1,4 +1,4 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI, VelocityJ
 
 Code: `core/.../check/velocity/VelocityChecks`, platform half in `platform-spigot18/.../BukkitMotionView` (judged on the
 main thread from `WallService`). Client facts: `docs/reference/client-1.8.9.md` V1-V8.
@@ -341,6 +341,10 @@ Legit in the simulator (4 networks x 30 seeds, jump resets, released keys, FFA b
 press the opposite key for the client: then it is that key and vanilla), shaving only while VelocityC already cannot
 judge (walls, water), and ticks with an omitted position. Needs a live test with an AntiKB "smooth"/AACPush mode.
 
+From 2026-12-21 VelocityH also judges the first air tick after a knockback that found the player on the ground (see
+VelocityJ): the move before it started on the floor, so its motion carries the floor's friction (0.546) instead of
+0.91, and the floor must be plain (not ice, packed ice or slime) where that move began.
+
 ## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
 
 VelocityE is silenced by one early jump in its 50-knockback window, so a jump-reset module that also jumps at random in
@@ -383,6 +387,82 @@ confirmed in its 76 s; Drip Legit (`velocity-drip-legit-alfa`) 0 (VelocityE's).
 that jumps in the tick before as often as in the knockback tick (which gives up the reset on those knockbacks). Wanted:
 a legit trace from a player who jump-resets on purpose.
 
+## VelocityJ: knockback cut a tick later where VelocityC does not look (2026-12-21)
+
+The velocity red team of 2026-12-21 swept every partial setting through the `MovementSimulation` duel with PredictionA
+switched off (as for clients PredictionA does not run on) and found two shapes no Velocity check saw, both cuts that
+leave the knockback tick itself alone:
+
+- **The height after the first tick.** VelocityA judges only the knockback tick's height and VelocityC follows x/z
+  only, so a module that took the lift in full and cut it one or more ticks later (Vape "Ticks", Drip "Delay" on the
+  vertical) passed. FlyA did not catch it either: a rise cut short passes there as a possible ceiling.
+- **The first air tick after a ground hit.** VelocityC needs this move and the one before it to have started in the
+  air. After a knockback that finds the player standing, the knockback tick's move started on the floor (friction
+  0.546, `moveEntityWithHeading` picks it from onGround before the move), so the tick after it was never followed, and
+  every tick after that follows from it: a horizontal cut in exactly that tick (a one-tick delay on ground hits)
+  passed.
+
+PredictionA and VelocityD caught both when they run. VelocityJ closes them for the rest:
+
+- **Height** (every tick VelocityC follows, plus the first air tick after a ground start; 10 ticks after a knockback;
+  all three positions sent): the move must be `(previous move - 0.08) x 0.98`, zeroed under 0.005, within 1e-6. A tick
+  that landed may stop higher than that (a floor), never lower. For 200 ticks after a join, teleport or respawn the
+  0.098 sink of an unloaded chunk is also accepted.
+- **From a launch.** A move up from the ground is followed when it is a launch: in the knockback tick what VelocityA
+  lets pass up to the velocity (a move shaved inside A's 0.002 slack does not take the next ticks out of the check),
+  or a jump (0.42 + 0.1 per jump boost level). Any other rise up to 0.6 may be a step up onto a slab or stair, which
+  zeroes `motionY` (`Entity.moveEntity`), and a walk up a stair keeps onGround: such a rise is followed only where the
+  blocks prove there was nothing to step onto (the box clear and the floor under it full cubes; a trace without blocks
+  proves nothing). In the air the knockback tick is followed unless it stopped short of what VelocityA allows (a
+  ceiling, A's to judge). A packet that claims the ground on a launch tick is followed as air: onGround needs a move
+  that asked to go down.
+- **First air tick after the ground** (x/z): the previous move x 0.546 (x 0.6 per sprint hit) plus at most one air
+  input (0.026), as VelocityC; VelocityH judges the same tick exact against the key lengths. The floor where that move
+  began must be plain (not ice, packed ice or slime; with that position left out, every block within 0.03 of the last
+  one sent), and a sneaking start needs a full floor under the whole box (a sneak edge clamps x/z but keeps the
+  motion).
+- **Per knockback**: one failure for the first cut tick, or one pass for a knockback judged clean, so a few hundred
+  clean vertical ticks cannot dilute a cut. Weight `1 + min(1, off / 0.2)`, threshold 2.5, decay 0.05, margin 0. The
+  box must be clear of blocks and of boats/minecarts. Alerts only, ban-vl 0, no mitigation.
+- O(1) per tick, in the ticks VelocityC already follows, with no allocation beyond the queued judgement (0.5 B per
+  knockback in `VelocityAllocationTest`, unchanged).
+
+**Measured.** Legit in `VelocityChecksTest` (10 seeds x 3 key modes, hits every tick and every 30 ticks): 52,931
+ticks followed in height and 1,152 first air ticks after the ground, 0 failures. Delayed cuts
+(`delayedCutsAreConfirmed`, 120 s, a hit every 30+ ticks; confirmed per key mode random / jump reset / none):
+
+| Delayed cut | VelocityC | VelocityH | VelocityJ |
+|---|---|---|---|
+| 1 tick, 0 % horizontal kept, ground hits | 0 / 0 / 0 | 16 / 6 / 6 | 23 / 11 / 19 |
+| 1 tick, 80 % horizontal kept, ground hits | 0 / 0 / 0 | 16 / 4 / 3 | 17 / 10 / 15 |
+| 1 tick, 50 % vertical kept | 0 / 0 / 0 | 0 / 0 / 0 | 50 / 48 / 48 |
+| 1 tick, 0 % vertical kept | 0 / 0 / 0 | 0 / 0 / 0 | 44 / 45 / 49 |
+| 2 ticks, 50 % vertical kept | 0 / 0 / 0 | 0 / 0 / 0 | 52 / 52 / 52 |
+| 3 ticks, 80 % vertical kept | 0 / 0 / 0 | 0 / 0 / 0 | 58 / 58 / 58 |
+| 1 tick, 50 % / 50 %, ground hits | 0 / 0 / 0 | 9 / 5 / 13 | 20 / 24 / 19 |
+
+Small one-tick cuts on ground hits with no keys (240 s): 90 % kept J 31 and H 45 confirmed, 95 % J 11 / H 44,
+98 % J 0 / H 45 (VelocityH carries the smallest ones).
+
+Duel sweep without PredictionA (`MovementSimulation`, a hit every 14-25 ticks, 5 seeds, kept 0 / 25 / 50 / 75 / 90 /
+95 / 98 %), flags over the vanilla setting (which raises none) at 98 % kept: one-tick horizontal cut on ground hits
+H 285 / J 3; one-tick vertical cut J 637; two ticks J 746; three ticks J 733; the same behind a jump reset J 670
+(plus VelocityI). Before VelocityJ both shapes passed in the same sweep. Red team: `velocity-delay`, `velocity-delay-vertical` (with PredictionA) and
+`velocity-delay-ground-open`, `velocity-delay-vertical-open` (without): 0 % removed at the first step (0.4 %).
+
+Traces: 0 flags on the corpus and the 281 simulator traces. The first version flagged once on a legit archive trace
+(`velocity-test1_Charli`: a knockback stepped the player onto a stair, 0.5 up with `motionY` zeroed, then the next
+stair); since then a move up from the ground is followed only from a launch or over a proven floor
+(`VelocityStepUpTest`, which fails 6 times on the old rule, and checks that a launch shaved inside VelocityA's slack, a
+shaved jump reset and a rise above the velocity over a proven floor still show the cut after them). The red team duel
+found one more: a position left out right at the edge of a slime patch read the stone next to it (fixed, tested). The
+replay's `plainFloor` now also reads recorded ice, packed ice and slime, as `BukkitMotionView` does (a slippery floor
+gave 2 false flags on the vanilla duel before).
+
+**Not caught:** a cut made only while VelocityC cannot judge (walls, ceilings, water, boats), with a position left out,
+or after the 10 ticks; there PredictionA and VelocityD judge. Needs a live test with a delayed AntiKB (Vape "Ticks",
+Drip "Delay") on both a vertical and a horizontal setting.
+
 ## Red team (2026-12-20)
 
 Attacks built from these checks (`docs/REDTEAM.md`, `MovementSimulation` duel, PredictionA and VelocityD judging
@@ -398,6 +478,8 @@ too), and what passes now:
 | Timer slow after the hit | 97 ms stretched | 7.8 ms (93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
 | Sprint jump's 0.2 without a jump on high knockbacks | 7.3 % of the horizontal knockback (PredictionA caught it, B did not) | 0 % | PredictionA, VelocityB/F/D |
 | Cut on HCF knockback, burning, self-punch | - | 0 % | PredictionA, VelocityB/D/F |
+| Cut one or more ticks after the knockback tick, horizontal (2026-12-21) | without PredictionA: passed on ground hits (VelocityC skips the first air tick after the ground) | 0 % | PredictionA, VelocityD; VelocityH/J/C without it |
+| Same, vertical (2026-12-21) | without PredictionA: passed (nothing followed the height) | 0 % | PredictionA; VelocityJ without it |
 
 ## Knockback the server really sends (2026-12-20)
 

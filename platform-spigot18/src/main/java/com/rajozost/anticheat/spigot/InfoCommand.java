@@ -349,6 +349,10 @@ final class InfoCommand {
                             + "10^%.1f; %d failed / %d flags (buffer %.2f)", velocity.jumpTimingTicks(),
                     velocity.jumpTimingLowestLog(), velocity.failures(CheckType.VELOCITY_I),
                     velocity.violations(CheckType.VELOCITY_I), velocity.buffer(CheckType.VELOCITY_I)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" VelocityJ %d air ticks after knockback followed in height,"
+                            + " %d first air ticks after the ground; %d failed / %d flags (buffer %.2f)",
+                    velocity.verticalJudged(), velocity.groundAfterJudged(), velocity.failures(CheckType.VELOCITY_J),
+                    velocity.violations(CheckType.VELOCITY_J), velocity.buffer(CheckType.VELOCITY_J)));
         }
         VelocityHitChecks velocityHit = session.check(VelocityHitChecks.class);
         if (velocityHit != null) {
