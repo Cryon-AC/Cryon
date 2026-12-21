@@ -19,7 +19,7 @@ final class CheckFileValues {
             "ban-weight"};
 
     /** Checks taken out of the plugin (the IDs are never reused): {@link #migrate} removes their old values. */
-    static final String[] REMOVED_CHECKS = {"BacktrackD"};
+    static final String[] REMOVED_CHECKS = {"BacktrackD", "CombatScoreA"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";

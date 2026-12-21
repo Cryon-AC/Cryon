@@ -67,6 +67,35 @@ class MovementSimulationTest {
     }
 
     /**
+     * Sprint while sneaking (red team 2026-12-20): the client keeps reporting the sprint while it sneaks and moves at
+     * sprint speed with the sneak's 0.3 input. PredictionA tried the reported sprint, and SprintA skips sneaking ticks, so
+     * every movement check passed it; SprintC proves no input at walk speed ends there.
+     */
+    @Test
+    void sprintWhileSneakingIsSprintC() {
+        int seen = 0;
+        for (long seed = 11; seed <= 13; seed++) {
+            Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> sim.sneakSprint = 1.0D);
+            seen += flags.getOrDefault(CheckType.SPRINT_C, 0);
+            assertTrue(!flags.containsKey(CheckType.PREDICTION_A), "seed " + seed + " " + flags);
+        }
+        assertTrue(seen > 0, "sprint while sneaking not flagged by SprintC");
+    }
+
+    /**
+     * The same, with the sprint reported on and off every tick and the modifier kept (each change's S20 echo leaves
+     * the modifier open to either value for a moment): PredictionA and SprintC still see it.
+     */
+    @Test
+    void sprintToggledWhileSneakingIsCaught() {
+        for (long seed = 11; seed <= 13; seed++) {
+            Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> sim.sneakSprintToggle = true);
+            int seen = flags.getOrDefault(CheckType.SPRINT_C, 0) + flags.getOrDefault(CheckType.PREDICTION_A, 0);
+            assertTrue(seen > 0, "seed " + seed + " toggled sprint while sneaking not flagged: " + flags);
+        }
+    }
+
+    /**
      * Phase after a stop against a wall: pressed into it the client leaves its positions out (under 0.03), and the
      * first position after them went through the wall. Before 2026-12-20 a tick a block clipped while the start was
      * only known to within the slack was not judged at all, so the clip passed; now no start within the slack goes

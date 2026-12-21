@@ -99,6 +99,34 @@ class TickBaseChecksTest {
         assertEquals(0, violations.size());
     }
 
+    /**
+     * Vanilla: a frame answers without a tick (one not due yet), the next frame hitches 400 ms, then answers what was
+     * written meanwhile and runs the 8 catch-up ticks with a hit queued during the hitch (packet fuzzer, e.g. seed 8).
+     */
+    @Test
+    void oneHitchedFrameIsNotProof() {
+        warm();
+        for (int k = 0; k < 5; k++) {
+            long start = now;
+            checks.onTransactionAck(ctx, seq++, RTT, start + 20 * MS);
+            for (int w = 30; w <= 380; w += 50) {
+                checks.onTransactionAck(ctx, seq++, (421 - w) * MS, start + 421 * MS);
+            }
+            now = start + 422 * MS;
+            for (int i = 0; i < 8; i++) {
+                if (i == 3) {
+                    attack(now);
+                }
+                checks.onClientTick(ctx, now);
+                now += 300_000L;
+            }
+            for (int i = 0; i < 10; i++) {
+                tick();
+            }
+        }
+        assertEquals(0, violations.size());
+    }
+
     @Test
     void pauseWithoutHitOrWithoutFullBurstPasses() {
         warm();
