@@ -185,7 +185,7 @@ final class TraceCommand {
                         writer.serverEntityEffect(now, ctx.selfEntityId(), e[0], e[1]);
                     }
                     if (ctx.riding().riding(ctx.selfEntityId())) {
-                        writer.serverAttachEntity(now, ctx.selfEntityId(), 0);
+                        writer.serverAttachEntity(now, ctx.selfEntityId(), ctx.riding().vehicle(ctx.selfEntityId()));
                     }
                 }
                 ctx.entities().forEach(p -> {
@@ -195,15 +195,16 @@ final class TraceCommand {
                         writer.serverEntityFlags(now, p.entityId(), p.flags());
                     }
                     if (ctx.riding().riding(p.entityId())) {
-                        // The vehicle id itself is not needed to replay; any id other than -1 means riding.
-                        writer.serverAttachEntity(now, p.entityId(), 0);
+                        // The vehicle's position bounds the rider's (RidingReach); it is looked up when an attack is
+                        // judged, so a mob vehicle written later in this snapshot is found.
+                        writer.serverAttachEntity(now, p.entityId(), ctx.riding().vehicle(p.entityId()));
                     }
                 });
                 ctx.mobs().forEach(m -> {
                     writer.serverSpawnMob(now, m.entityId(), m.mobType(), m.serverFixedX(), m.serverFixedY(),
                             m.serverFixedZ());
                     if (ctx.riding().riding(m.entityId())) {
-                        writer.serverAttachEntity(now, m.entityId(), 0);
+                        writer.serverAttachEntity(now, m.entityId(), ctx.riding().vehicle(m.entityId()));
                     }
                 });
                 if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != ctx.selfEntityId()) {

@@ -231,10 +231,13 @@ final class BanService {
         if (!savePending.compareAndSet(false, true)) {
             return;
         }
-        service.runOnWriter(this::write);
+        if (!service.runOnWriter(this::write)) {
+            savePending.set(false); // the writer has stopped: close() writes the queue once more
+        }
     }
 
-    void write() {
+    /** One write at a time (the writer thread, or the main thread at shutdown): they share the temp file. */
+    synchronized void write() {
         savePending.set(false);
         File file = file();
         File tmp = new File(file.getParentFile(), "banwave.txt.tmp");

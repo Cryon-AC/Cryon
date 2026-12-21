@@ -16,11 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TrackedPlayerGoldenTest {
 
     /**
-     * Fingerprint of the model as of 2026-12-20: 2026-12-19's (before and after the compact branch store) with fresh
-     * views that no longer give up when they need more points than allowed but coarsen (review). With a point budget
-     * that is never reached, the fingerprint is the same before and after that change.
+     * Fingerprint of the model as of 2026-12-21: 2026-12-20's (fresh views that coarsen instead of giving up, review)
+     * where a teleport near only some of the positions a merged branch stands for splits it instead of losing tracking,
+     * a branch whose every position stays at such a teleport keeps its radius, and a full generation is compacted
+     * (merge groups, then branches with the same update count) before tracking is lost. Degraded ticks in these
+     * scenarios: 111317 before, 3684 after. Then merged balls became the smallest ball holding both (the centre moves)
+     * instead of growing around the first member.
      */
-    private static final long EXPECTED = 0xf75bb1de51b39028L;
+    private static final long EXPECTED = 0x02aa1abfadb61ef0L;
 
     private static final double[] FRESH = new double[4 * 64];
 

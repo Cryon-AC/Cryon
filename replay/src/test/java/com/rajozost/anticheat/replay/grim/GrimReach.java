@@ -1,6 +1,7 @@
 // Copyright (C) 2021 DefineOutside
 package com.rajozost.anticheat.replay.grim;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -22,6 +23,9 @@ import java.util.Map;
  * </ul>
  * Grim picks the client's trig table from its movement ({@code TrigHandler}); the port takes the better of vanilla and
  * OptiFine fast math (1.7: Grim's legacy table), which is the table a correct {@code TrigHandler} would have chosen.
+ * A 1.9+ client ({@link GrimReference#modelModern}): no border, the move threshold always ({@code canSkipTicks}), a third
+ * look (last yaw, last pitch) and the release's eye heights ({@code getPossibleEyeHeights}: standing, sneaking 1.54 or
+ * from 1.14 1.27, and 0.4).
  */
 final class GrimReach {
 
@@ -29,9 +33,9 @@ final class GrimReach {
     static final double THRESHOLD = 0.0005D;
     /** {@code ENTITY_INTERACTION_RANGE} of a survival player. */
     static final double MAX_REACH = 3.0D;
-    static final double MOVEMENT_THRESHOLD = 0.03D;
-    private static final double EYE_STANDING = (double) 1.62F;
-    private static final double EYE_SNEAKING = (double) (1.62F - 0.08F);
+    private static final double[] EYES_1_8 = {(double) 1.62F, (double) (1.62F - 0.08F)};
+    private static final double[] EYES_1_9 = {1.62D, 1.54D, 0.4D};
+    private static final double[] EYES_1_14 = {1.62D, 1.27D, 0.4D};
 
     private static final class Interaction {
         final double x;
@@ -93,9 +97,10 @@ final class GrimReach {
 
     /** {@code checkReach}: the nearest ray hit, {@link Double#MAX_VALUE} when every ray misses. */
     double minDistance(GrimEntity entity, double x, double y, double z) {
-        double margin = THRESHOLD + (double) 0.1F;
-        if (!grim.didLastLastMovementIncludePosition) {
-            margin += MOVEMENT_THRESHOLD;
+        boolean modern = grim.canSkipTicks();
+        double margin = THRESHOLD + (modern ? 0.0D : (double) 0.1F);
+        if (!grim.didLastLastMovementIncludePosition || modern) {
+            margin += grim.movementThreshold();
         }
         Aabb box = entity.hitbox();
         box.minX -= margin;
@@ -106,13 +111,15 @@ final class GrimReach {
         box.maxZ += margin;
         double distance = MAX_REACH + 3.0D;
         double min = Double.MAX_VALUE;
-        int dirs = grim.legacyClient() ? 1 : 2;
+        int dirs = grim.legacyClient() ? 1 : modern ? 3 : 2;
+        double[] eyes = !modern ? EYES_1_8 : grim.protocol >= Protocols.V1_14 ? EYES_1_14 : EYES_1_9;
         for (int dir = 0; dir < dirs; dir++) {
             float yaw = dir == 0 ? grim.yaw : grim.lastYaw;
+            float pitch = dir == 2 ? grim.lastPitch : grim.pitch;
             for (int trig = 0; trig < 2; trig++) {
-                lookVector(trig, yaw, grim.pitch);
-                for (int e = 0; e < 2; e++) {
-                    double eyeY = y + (e == 0 ? EYE_STANDING : EYE_SNEAKING);
+                lookVector(trig, yaw, pitch);
+                for (double eye : eyes) {
+                    double eyeY = y + eye;
                     if (box.contains(x, eyeY, z)) {
                         return 0.0D;
                     }

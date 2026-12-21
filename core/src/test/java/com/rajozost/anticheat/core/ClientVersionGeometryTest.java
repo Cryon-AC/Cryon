@@ -1,5 +1,9 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 
@@ -173,5 +177,62 @@ class ClientVersionGeometryTest {
             ctx.clientBlockPlace(now++, 255);
         }
         return attack().minRayDistance;
+    }
+
+    /**
+     * A 1.21 client that skips idle ticks may send more attacks before its next flying packet than one tick holds
+     * (sixteen): the rest are judged when they arrive, in any direction (UNAIMED, ReachB), never dropped.
+     */
+    @Test
+    void attacksBeyondASpanAreJudgedOnArrival() {
+        start(767, false, 107, 0);
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { }, false);
+        ctx.addAttackListener(checks);
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(now++);
+            ctx.clientAttack(now++, TARGET);
+        }
+        assertEquals(4, results.size());
+        for (AttackResult r : results) {
+            assertEquals(AttackResult.Status.UNAIMED, r.status);
+            assertEquals(3.04375D - 2.0E-4D - AttackGeometry.REACH_SLACK, r.minPointDistance, 1.0e-6D);
+        }
+        assertEquals(4, ctx.unaimedAttacks());
+        assertEquals(0, ctx.droppedAttacks());
+        assertEquals(4, checks.failedAttacks(CheckType.REACH_B));
+        tick();
+        assertEquals(20, results.size());
+        assertEquals(AttackResult.Status.OK, results.get(19).status);
+    }
+
+    @Test
+    void attacksBeyondASpanWithinReachPass() {
+        start(767, false, 96, 0);
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { }, false);
+        ctx.addAttackListener(checks);
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(now++);
+            ctx.clientAttack(now++, TARGET);
+        }
+        tick();
+        assertEquals(20, results.size());
+        assertEquals(4, ctx.unaimedAttacks());
+        assertEquals(0, checks.failedAttacks(CheckType.REACH_A) + checks.failedAttacks(CheckType.REACH_B)
+                + checks.failedAttacks(CheckType.HITBOX_A));
+    }
+
+    /** A client that ends every tick with a flying packet holds sixteen attacks a tick; the rest are dropped. */
+    @Test
+    void attacksBeyondATickOfAnExactClientAreDropped() {
+        start(47, 96, 0);
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(now++);
+            ctx.clientAttack(now++, TARGET);
+        }
+        assertEquals(0, results.size());
+        tick();
+        assertEquals(16, results.size());
+        assertEquals(4, ctx.droppedAttacks());
+        assertEquals(0, ctx.unaimedAttacks());
     }
 }

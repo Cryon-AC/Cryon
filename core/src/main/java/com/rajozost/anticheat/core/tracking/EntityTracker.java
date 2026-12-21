@@ -128,7 +128,83 @@ public final class EntityTracker {
         tick(ackedSeq, viewerX, viewerZ, true);
     }
 
+    /**
+     * Most ticks without a flying packet {@link #skippedTicks} follows one by one; more are covered by a radius
+     * ({@link TrackedPlayer#coverUnseenTicks}). Each optional tick multiplies the branches by up to the number of
+     * update counts in its range before merging, so this bounds the work after a long idle gap.
+     */
+    public static final int MAX_SKIPPED_TICKS = 5;
+
+    /**
+     * Before the tick of a flying packet from a client that may have run {@code count} ticks without one since its
+     * previous flying packet ({@code PlayerContext.skipsTicks}, {@link SkippedTicks}): each was run at some acknowledged
+     * sequence from {@code ackedLo} (at the previous flying packet) to {@code ackedHi} (now), so each is an optional
+     * tick over that range, taken only by branches whose skip clock is within {@code allowance}
+     * ({@link SkippedTicks#allowance}). Beyond {@link #MAX_SKIPPED_TICKS}, every branch first grows to cover any number
+     * of them.
+     */
+    public void skippedTicks(long ackedLo, long ackedHi, int count, double allowance, double viewerX, double viewerZ) {
+        if (count <= 0) {
+            return;
+        }
+        if (count > MAX_SKIPPED_TICKS) {
+            // Branches whose skip clock allows more than are followed one by one: the latest clock that does.
+            double beyond = allowance - (MAX_SKIPPED_TICKS + 1) * (double) SkippedTicks.TICK_NANOS;
+            for (int slot = 0; slot < players.capacity(); slot++) {
+                TrackedPlayer p = players.valueAt(slot);
+                if (p != null) {
+                    p.coverUnseenTicks(ackedHi, beyond);
+                }
+            }
+        }
+        for (int i = Math.min(count, MAX_SKIPPED_TICKS); i > 0; i--) {
+            tick(ackedLo, ackedHi, viewerX, viewerZ, true, allowance, SkippedTicks.TICK_NANOS);
+        }
+    }
+
+    /**
+     * How many entities may touch a player box at ({@code x}, {@code z}) on the client: the server has them within
+     * both boxes' half widths plus {@code lag} on both horizontal axes. No allocation.
+     */
+    public int near(double x, double z, double halfWidth, double lag) {
+        int count = 0;
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p == null) {
+                continue;
+            }
+            double reach = halfWidth + p.halfWidth() + lag;
+            if (Math.abs(p.serverX() - x) < reach && Math.abs(p.serverZ() - z) < reach) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * As {@link #optionalTick(long, double, double)} for a tick without a flying packet of a client that skips ticks:
+     * taken only by branches whose skip clock is within {@code allowance}, at the cost of a tick.
+     */
+    public void optionalTick(long ackedSeq, double viewerX, double viewerZ, double allowance) {
+        tick(ackedSeq, ackedSeq, viewerX, viewerZ, true, allowance, SkippedTicks.TICK_NANOS);
+    }
+
+    /** After the real tick of a flying packet from such a client: {@link TrackedPlayer#settleClock} for every entity. */
+    public void settleClock(double now, double floor) {
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null) {
+                p.settleClock(now, floor);
+            }
+        }
+    }
+
     private void tick(long ackedSeq, double viewerX, double viewerZ, boolean optional) {
+        tick(ackedSeq, ackedSeq, viewerX, viewerZ, optional, Double.POSITIVE_INFINITY, 0.0D);
+    }
+
+    private void tick(long ackedLo, long ackedHi, double viewerX, double viewerZ, boolean optional, double allowance,
+                      double cost) {
         double coarseSquared = COARSE_DISTANCE * COARSE_DISTANCE;
         int removals = 0;
         for (int slot = 0; slot < players.capacity(); slot++) {
@@ -136,7 +212,7 @@ public final class EntityTracker {
             if (p == null) {
                 continue;
             }
-            if (p.removableAt(ackedSeq)) {
+            if (p.removableAt(ackedLo)) {
                 if (removals < removalScratch.length) {
                     removalScratch[removals++] = p.entityId();
                 }
@@ -144,7 +220,11 @@ public final class EntityTracker {
             }
             double dx = p.serverX() - viewerX;
             double dz = p.serverZ() - viewerZ;
-            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared, generation, optional);
+            // A tick that may not have happened keeps every branch twice (as it is and advanced), and over a range of
+            // acknowledged sequences each also once per update count: compatible ones are merged at once (same count,
+            // steps left and target, so the radius shrinks back as they step on together) to keep within the limit.
+            boolean coarse = dx * dx + dz * dz > coarseSquared || optional && ackedHi != ackedLo;
+            p.tick(ackedLo, ackedHi, coarse, generation, optional, allowance, cost);
         }
         for (int i = 0; i < removals; i++) {
             players.remove(removalScratch[i]);
@@ -154,7 +234,7 @@ public final class EntityTracker {
             removals = 0;
             for (int slot = 0; slot < players.capacity() && removals < removalScratch.length; slot++) {
                 TrackedPlayer p = players.valueAt(slot);
-                if (p != null && p.removableAt(ackedSeq)) {
+                if (p != null && p.removableAt(ackedLo)) {
                     removalScratch[removals++] = p.entityId();
                 }
             }

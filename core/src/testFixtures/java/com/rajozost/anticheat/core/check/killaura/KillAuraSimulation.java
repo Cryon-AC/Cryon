@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -130,6 +131,11 @@ public final class KillAuraSimulation {
     public static final class Profile {
         public String name = "default";
         public double durationMs = 120_000;
+        /**
+         * The client's protocol: 47 (1.8.9), or a 1.9+ release through ViaVersion, which attacks before its swing and
+         * sends no flying packet for a tick without movement or turn (positions at least every 20 ticks).
+         */
+        public int protocol = 47;
         public double pingMs = 40;
         public double jitterMs = 10;
         public double fps = 120;
@@ -138,6 +144,12 @@ public final class KillAuraSimulation {
         public double stutterPerSecond = 0.05;
         public float sensitivity = 0.5F;
         public double cps = 9;
+        /**
+         * An autoclicker in place of the hand's clicks: every delay drawn uniformly from [{@code clickMinMs},
+         * {@code clickMaxMs}] (a bounded random delay, Vape style; a fixed delay when they are equal). Off at 0.
+         */
+        public double clickMinMs;
+        public double clickMaxMs;
         /** Each fight lasts between these, uniformly. */
         public double fightMinMs = 2000;
         public double fightMaxMs = 6000;
@@ -256,6 +268,8 @@ public final class KillAuraSimulation {
         public long teleports;
         public long sensitivityChanges;
         public long rotatedTicks;
+        /** Ticks a 1.9+ client sent no flying packet for (no move, no turn). */
+        public long skippedTicks;
         /** Start of the first fight, in seconds from the join. */
         public double firstFightSeconds;
     }
@@ -487,7 +501,8 @@ public final class KillAuraSimulation {
             double c = t + rnd.nextDouble() * 150.0D;
             while (c < end) {
                 clicks.add(c);
-                c += Math.max(40.0D, -Math.log(1.0D - rnd.nextDouble()) * 1000.0D / p.cps);
+                c += p.clickMaxMs > 0.0D ? p.clickMinMs + rnd.nextDouble() * (p.clickMaxMs - p.clickMinMs)
+                        : Math.max(40.0D, -Math.log(1.0D - rnd.nextDouble()) * 1000.0D / p.cps);
             }
             t = end + 1500.0D + rnd.nextDouble() * 2500.0D;
         }
@@ -505,6 +520,10 @@ public final class KillAuraSimulation {
     // ---- server ---------------------------------------------------------------------------------------------------
 
     private void server() {
+        if (p.protocol != 47) {
+            int protocol = p.protocol;
+            write(0.0D, (s, n) -> s.clientVersion(n, protocol));
+        }
         write(0.0D, (s, n) -> {
             s.serverJoinGame(n, SELF_ID);
             s.serverGameMode(n, ConnectionEvents.GAME_MODE_SURVIVAL);
@@ -716,9 +735,16 @@ public final class KillAuraSimulation {
             switch (p.aura) {
                 case NONE:
                 case SMOOTH:
-                    swing();
-                    if (hit != -1) {
-                        attack(hit);
+                    if (modern()) {
+                        if (hit != -1) {
+                            attack(hit);
+                        }
+                        swing();
+                    } else {
+                        swing();
+                        if (hit != -1) {
+                            attack(hit);
+                        }
                     }
                     break;
                 case NO_SWING:
@@ -729,23 +755,20 @@ public final class KillAuraSimulation {
                 case SPRINT_RESET:
                     up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_STOP_SPRINTING));
                     up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_START_SPRINTING));
-                    swing();
-                    attack(FRONT_ID);
+                    click(FRONT_ID);
                     break;
                 case MULTI:
-                    swing();
-                    attack(FRONT_ID);
-                    swing();
-                    attack(BACK_ID);
+                    click(FRONT_ID);
+                    click(BACK_ID);
                     break;
                 case MULTI_ALIGNED:
-                    swing();
                     if (hit == FRONT_ID && rayEntry(1) <= REACH) {
-                        attack(FRONT_ID);
-                        swing();
-                        attack(BACK_ID);
+                        click(FRONT_ID);
+                        click(BACK_ID);
                     } else if (hit != -1) {
-                        attack(hit);
+                        click(hit);
+                    } else {
+                        swing();
                     }
                     break;
                 default:
@@ -912,8 +935,7 @@ public final class KillAuraSimulation {
         if (p.aura != Aura.POST) {
             int target = p.aura == Aura.SWITCH && switchTarget == 1 ? BACK_ID : FRONT_ID;
             for (int i = 0; i < auraClicks; i++) {
-                swing();
-                attack(target);
+                click(target);
             }
         }
         if (sprinting != serverSprintState) {
@@ -931,15 +953,20 @@ public final class KillAuraSimulation {
         double dz = z - lastReportedZ;
         double d3 = (double) (sendYaw - lastReportedYaw);
         double d4 = (double) (sendPitch - lastReportedPitch);
-        boolean moved = dx * dx + dy * dy + dz * dz > 9.0E-4D || positionUpdateTicks >= 20;
+        boolean moved = dx * dx + dy * dy + dz * dz > Protocols.movementThresholdSquared(p.protocol)
+                || positionUpdateTicks >= 20;
         boolean looked = d3 != 0.0D || d4 != 0.0D;
         double fx = x;
         double fy = y;
         double fz = z;
         float fyaw = sendYaw;
         float fpitch = sendPitch;
-        up(t, (s, nn) -> s.clientFlying(nn, moved, moved ? fx : 0.0D, moved ? fy : 0.0D, moved ? fz : 0.0D, looked,
-                looked ? fyaw : 0.0F, looked ? fpitch : 0.0F, true));
+        if (moved || looked || !modern()) {
+            up(t, (s, nn) -> s.clientFlying(nn, moved, moved ? fx : 0.0D, moved ? fy : 0.0D, moved ? fz : 0.0D,
+                    looked, looked ? fyaw : 0.0F, looked ? fpitch : 0.0F, true));
+        } else {
+            stats.skippedTicks++;
+        }
         positionUpdateTicks++;
         if (moved) {
             lastReportedX = x;
@@ -953,14 +980,29 @@ public final class KillAuraSimulation {
         }
         if (p.aura == Aura.POST) {
             for (int i = 0; i < auraClicks; i++) {
-                swing();
-                attack(FRONT_ID);
+                click(FRONT_ID);
             }
         }
     }
 
     private void swing() {
         up(currentFrame, (s, n) -> s.clientSwing(n));
+    }
+
+    /** A 1.9+ client (ViaVersion): attacks before its swing, skips idle ticks. */
+    private boolean modern() {
+        return Protocols.swingsAfterAttack(p.protocol);
+    }
+
+    /** One click on {@code id}: swing then attack (1.8), attack then swing (1.9+). */
+    private void click(int id) {
+        if (modern()) {
+            attack(id);
+            swing();
+        } else {
+            swing();
+            attack(id);
+        }
     }
 
     private void attack(int id) {
@@ -1095,8 +1137,10 @@ public final class KillAuraSimulation {
         if (view[i] == null) {
             return Intersections.MISS;
         }
-        LookVector.vanilla(yawHead, pitch, look);
-        box.setPlayer(view[i][0], view[i][1], view[i][2]).expand(Aabb.COLLISION_BORDER);
+        // 1.11+ pick with the yaw, not the head yaw; 1.13+ with their own look formula; 1.9+ without the border.
+        LookVector.variant(Protocols.lookFormula(p.protocol), 0, Protocols.picksWithHeadYaw(p.protocol) ? yawHead : yaw,
+                pitch, look);
+        box.setPlayer(view[i][0], view[i][1], view[i][2]).expand(Protocols.pickBorder(p.protocol));
         return Intersections.rayEntryDistance(x, y + EYE, z, look.x, look.y, look.z, box);
     }
 

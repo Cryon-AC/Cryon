@@ -9,7 +9,6 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
@@ -108,6 +107,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -195,13 +195,26 @@ public final class CheckService implements ViolationSink {
     private volatile boolean ratingAlerts = true;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
+    /** Writer-queue slots only state saves ({@link #runOnWriter}) may take, so a violation flood never drops one. */
+    static final int STATE_SLOTS = 64;
+    /** A full or stopped writer queue; thrown without a stack trace, so a flood allocates nothing for it. */
+    private static final RejectedExecutionException WRITER_FULL = new RejectedExecutionException("writer queue full") {
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
+    };
     private final AtomicLong droppedLines = new AtomicLong();
+    /** Whether a violation without a player UUID was reported in the log (once per start). */
+    private volatile boolean warnedNoPlayer;
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
         Thread t = new Thread(r, "Cryon-violation-log");
         t.setDaemon(true);
         return t;
-    }, (r, executor) -> droppedLines.incrementAndGet());
+    }, (r, executor) -> {
+        throw WRITER_FULL;
+    });
     // Writer thread only.
     private BufferedWriter log;
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
@@ -400,7 +413,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
@@ -430,7 +443,7 @@ public final class CheckService implements ViolationSink {
             CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
-            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_O,
+            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E,
             // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
@@ -1379,12 +1392,15 @@ public final class CheckService implements ViolationSink {
         session.register(new CrasherChecks(cfg, sink));
         if (!session.fullChecks()) {
             // 1.9+ clients (ViaVersion) get Reach/Hitbox with their release's geometry (AttackGeometry.setVersion:
-            // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks, so the gate drops attacks after a
-            // tick without flying; 1.21.2+ end every tick with one when ViaVersion 5.13+ turns CLIENT_TICK_END into
+            // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks: the entity model follows the ticks
+            // they may have run without a flying packet as optional ticks (PlayerContext.coverSkippedTicks), so every
+            // attack is judged; 1.21.2+ end every tick with one when ViaVersion 5.13+ turns CLIENT_TICK_END into
             // one, as 1.8 does (PlayerContext.clientTickEnd).
             // Timer and Velocity judge every 1.9+ client as version branches of the same checks (their release's
             // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
-            // The rest of the model (swing order, clicks, HitboxC's aim interpretations) is still 1.8-specific.
+            // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
+            // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
+            // across it). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1393,13 +1409,9 @@ public final class CheckService implements ViolationSink {
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
-            if (session.context().skipsTicks()) {
-                SteadyTickGate gate = new SteadyTickGate(checks);
-                session.context().addAttackListener(gate);
-                session.context().addTickListener(gate);
-            } else {
-                session.context().addAttackListener(checks);
-            }
+            session.context().addAttackListener(checks);
+            session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1537,6 +1549,14 @@ public final class CheckService implements ViolationSink {
         if (!plugin.isEnabled()) {
             return;
         }
+        if (v.player == null) {
+            // A session that never learned its player (#206): nothing below can attribute it. Reported once.
+            if (!warnedNoPlayer) {
+                warnedNoPlayer = true;
+                plugin.getLogger().warning("Dropped a " + v.check.id() + " violation without a player UUID");
+            }
+            return;
+        }
         // Behind a proxy the client's real version may still be on its way (ClientVersions): held until then.
         if (session != null && !session.admit(v)) {
             return;
@@ -1547,8 +1567,9 @@ public final class CheckService implements ViolationSink {
     /**
      * ViaVersion on the proxy: this session was attached as 1.8 and waits for the proxy to name its version
      * ({@link ClientVersions}). If it is 1.9+, the full set stays registered but admits only the Client family
-     * ({@link VersionHold}); this instance then judges ReachA/B and HitboxA/B with the release's geometry, as for a
-     * client the server's own ViaVersion translates. Network thread, before the first packet.
+     * ({@link VersionHold}); these instances then judge ReachA/B and HitboxA/B with the release's geometry, and
+     * KillAura and AutoClicker with their 1.9+ branches, as for a client the server's own ViaVersion translates.
+     * Network thread, before the first packet.
      */
     void attachLateVia(Session session) {
         AdaptiveStrictness adaptive = session.strictness();
@@ -1557,6 +1578,14 @@ public final class CheckService implements ViolationSink {
         LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
         session.context().addAttackListener(route);
         session.context().addTickListener(route);
+        // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
+        // only once the client is named 1.9+.
+        LateViaCombat aura = LateViaCombat.lazy(session::versionMisjudged,
+                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera()));
+        session.context().addAttackListener(aura);
+        session.context().addTickListener(aura);
+        session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
+                () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
     }
 
     /** A violation held while the version was unknown, now judged (network thread). */
@@ -1782,15 +1811,17 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer and Velocity on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version
-     * branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
+     * Timer, Velocity, KillAura and AutoClicker on a 1.9+ client (ViaVersion, on this server or the proxy) only alert
+     * and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or
+     * ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
             return false;
         }
         String family = check.family();
-        return family.equals("Timer") || family.equals("Velocity");
+        return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
+                || family.equals("AutoClicker");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
@@ -1841,9 +1872,17 @@ public final class CheckService implements ViolationSink {
         bans.save();
     }
 
-    /** The violations.log writer thread (one thread: tasks run in order). */
-    void runOnWriter(Runnable task) {
-        logWriter.execute(task);
+    /**
+     * The violations.log writer thread (one thread: tasks run in order), for state saves. Never dropped for a flood of
+     * lines ({@link #STATE_SLOTS}); false only once the writer has stopped, and the task is then not run.
+     */
+    boolean runOnWriter(Runnable task) {
+        try {
+            logWriter.execute(task);
+            return true;
+        } catch (RejectedExecutionException e) {
+            return false;
+        }
     }
 
     DiscordWebhook discord() {
@@ -1886,6 +1925,18 @@ public final class CheckService implements ViolationSink {
      * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
      */
     void writeLine(long millis, Violation v, String text) {
+        if (logWriter.getQueue().remainingCapacity() <= STATE_SLOTS) {
+            droppedLines.incrementAndGet();
+            return;
+        }
+        try {
+            queueLine(millis, v, text);
+        } catch (RejectedExecutionException e) {
+            droppedLines.incrementAndGet();
+        }
+    }
+
+    private void queueLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
@@ -1929,14 +1980,23 @@ public final class CheckService implements ViolationSink {
         alts.close();
         bans.stopClock();
         discord.stop();
-        // The queue is written once more after every other line (also when a save is already pending).
-        logWriter.execute(bans::write);
-        // Every queued line runs first; the log is closed after the writer thread has stopped.
+        // Every queued line runs first; past 2 s the rest is dropped. The log is closed only by a stopped writer.
         logWriter.shutdown();
+        boolean stopped = false;
         try {
-            logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            stopped = logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            if (!stopped) {
+                logWriter.shutdownNow();
+                stopped = logWriter.awaitTermination(1, TimeUnit.SECONDS);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        // The ban queue is written once more here (also when a save was pending or not queued).
+        bans.write();
+        if (!stopped) {
+            plugin.getLogger().warning("violations.log writer still busy at shutdown; the file is left to it");
+            return;
         }
         try {
             if (log != null) {

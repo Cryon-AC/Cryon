@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -26,6 +27,9 @@ class TriggerTest {
     private long t = 10;
 
     TriggerTest() {
+        if (protocol() != 47) {
+            ctx.clientVersion(0, protocol());
+        }
         ctx.addAttackListener(checks);
         ctx.addTickListener(checks);
         ctx.addFlagListener(checks);
@@ -39,16 +43,30 @@ class TriggerTest {
         tick(0.0F);
     }
 
+    /** The client's protocol: 1.8.9 here, a 1.9+ release in {@link ViaTriggerTest}. */
+    int protocol() {
+        return 47;
+    }
+
     private void tick(float yaw) {
         ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, yaw, 0F, true);
     }
 
-    /** One tick: a click (hit if the crosshair was on the target at the end of the last tick), then the new yaw. */
+    /**
+     * One tick: a click (hit if the crosshair was on the target at the end of the last tick), then the new yaw. 1.9+
+     * attacks before its swing.
+     */
     private void tick(float yaw, boolean click, boolean hit) {
         if (click) {
-            ctx.clientSwing(t++);
+            boolean modern = Protocols.swingsAfterAttack(protocol());
+            if (!modern) {
+                ctx.clientSwing(t++);
+            }
             if (hit) {
                 ctx.clientAttack(t++, TARGET);
+            }
+            if (modern) {
+                ctx.clientSwing(t++);
             }
         }
         tick(yaw);
@@ -183,6 +201,33 @@ class TriggerTest {
         int clicks = 0;
         for (int j = 1; j < n; j++) {
             boolean hit = clickAt[j] && !(turnedOff[j - 1] && turnedOff[j]) && ++clicks % 10 != 0;
+            tick(turnedOff[j] ? OFF : ON, clickAt[j], hit);
+        }
+        assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
+
+    @Test
+    void handWhoseClicksAllHitAndMissAFewShortSlipsPasses() {
+        // The live test's scripted hand again (2026-12-21, issue #191), now without misses on target: 50 hits in a row
+        // while the target slips out for 2 ticks once every 16 clicks, between two clicks: 3 slips and 6 ticks off per
+        // 50 clicks with no click there, where its own rate expects 2.4: no evidence without a hit while off.
+        int n = 1200;
+        boolean[] turnedOff = new boolean[n + 3];
+        boolean[] clickAt = new boolean[n + 3];
+        int c = 2;
+        for (int k = 0; c < n; k++) {
+            int gap = k % 2 == 0 ? 2 : 3;
+            clickAt[c] = true;
+            if (gap == 3 && k % 16 == 1) {
+                turnedOff[c] = true;
+                turnedOff[c + 1] = true;
+                turnedOff[c + 2] = true;
+            }
+            c += gap;
+        }
+        for (int j = 1; j < n; j++) {
+            boolean hit = clickAt[j] && !(turnedOff[j - 1] && turnedOff[j]);
             tick(turnedOff[j] ? OFF : ON, clickAt[j], hit);
         }
         assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);

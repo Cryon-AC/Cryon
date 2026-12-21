@@ -1,0 +1,349 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
+import org.junit.jupiter.api.Test;
+
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * The 1.9+ branches of KillAura and AutoClicker (ViaVersion): a 1.9+ attack is followed directly by its swing, two
+ * players attacked in a span that may hold skipped ticks are not one tick, and clicks of such a span are spread over
+ * its ticks.
+ */
+class ModernAuraTest {
+
+    private static final long TICK = 50_000_000L;
+    private static final int A = 7;
+    private static final int B = 8;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final Map<CheckType, Integer> failed = new EnumMap<>(CheckType.class);
+    private final KillAuraChecks aura = new KillAuraChecks(CheckConfig::defaults,
+            v -> failed.merge(v.check, 1, Integer::sum));
+    private final AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults,
+            v -> failed.merge(v.check, 1, Integer::sum));
+    private long now = 1_000_000_000L;
+    private short nextTx = -1;
+
+    private void start(int protocol) {
+        ctx.clientVersion(0, protocol);
+        ctx.addListeners(aura);
+        ctx.addListeners(clicker);
+        ctx.serverJoinGame(now, 1);
+        ctx.serverSpawnPlayer(now, A, 96, 64 * 32, 0);
+        ctx.serverSpawnPlayer(now, B, 96, 64 * 32, 32);
+        sync();
+        tick();
+        sync();
+        tick();
+    }
+
+    private void sync() {
+        short id = nextTx--;
+        ctx.serverTransaction(now, 0, id, false);
+        ctx.clientTransaction(now + 1, 0, id, true);
+    }
+
+    /** A flying packet one tick after the last one (with a turn, so a 1.9+ client sends it). */
+    private void tick() {
+        now += TICK;
+        ctx.clientFlying(now, true, 0, 64, 0, true, -90F + (now / TICK % 2) * 0.1F, 0F, true);
+    }
+
+    private long noSwing() {
+        return ctx.attacksWithoutSwing();
+    }
+
+    @Test
+    void modernAttackSwingsAfter() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        ctx.clientSwing(now + 2);
+        tick();
+        assertEquals(0L, noSwing());
+        assertEquals(1L, clicker.clicks(), "the swing is the click");
+        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_A, 0));
+        assertEquals(1L, aura.judged(CheckType.KILLAURA_A));
+    }
+
+    @Test
+    void modernAttackWithoutSwingFails() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        tick();
+        assertEquals(1L, noSwing());
+        assertEquals(A, ctx.noSwingTarget());
+        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_A, 0));
+    }
+
+    @Test
+    void modernSwingBeforeTheAttackIsNotItsSwing() {
+        start(340);
+        ctx.clientSwing(now + 1);
+        ctx.clientAttack(now + 2, A);
+        tick();
+        assertEquals(1L, noSwing());
+    }
+
+    @Test
+    void answersAndIdleFillerMayComeBetween() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        sync();
+        // ViaVersion's idle filler: status only, ground unchanged.
+        ctx.clientFlying(now + 3, false, 0, 0, 0, false, 0F, 0F, true);
+        ctx.clientSwing(now + 4);
+        tick();
+        assertEquals(0L, noSwing());
+    }
+
+    @Test
+    void anotherPacketBetweenBreaksThePair() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        ctx.clientEntityAction(now + 2, 3);
+        ctx.clientSwing(now + 3);
+        tick();
+        assertEquals(1L, noSwing());
+    }
+
+    @Test
+    void twoAttacksWithOneSwing() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        ctx.clientAttack(now + 2, A);
+        ctx.clientSwing(now + 3);
+        tick();
+        assertEquals(1L, noSwing());
+        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_A, 0));
+        assertEquals(2L, aura.judged(CheckType.KILLAURA_A));
+    }
+
+    @Test
+    void oneEightOrderIsUnchanged() {
+        start(47);
+        ctx.clientSwing(now + 1);
+        ctx.clientAttack(now + 2, A);
+        tick();
+        assertEquals(0L, noSwing());
+        ctx.clientAttack(now + 1, A);
+        ctx.clientSwing(now + 2);
+        tick();
+        assertEquals(1L, noSwing());
+    }
+
+    /** 1.21.11+ spectators attack without a swing (Grim PacketOrderB). */
+    @Test
+    void lateSpectatorsDoNotSwing() {
+        start(Protocols.V1_21_11);
+        ctx.serverGameMode(now, GameModeTracker.SPECTATOR);
+        sync();
+        tick();
+        ctx.clientAttack(now + 1, A);
+        tick();
+        assertEquals(0L, noSwing());
+    }
+
+    /** A successful 1.9+ item use (a snowball held down every 4 ticks) swings after it: not a click. */
+    @Test
+    void useSwingIsNotAClick() {
+        start(340);
+        for (int i = 0; i < 40; i++) {
+            if (i % 4 == 0) {
+                ctx.clientBlockPlace(now + 1, 255);
+                ctx.clientSwing(now + 2);
+            }
+            tick();
+        }
+        assertEquals(0L, clicker.clicks());
+    }
+
+    @Test
+    void twoTargetsInOneTickFailB() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        ctx.clientSwing(now + 2);
+        ctx.clientAttack(now + 3, B);
+        ctx.clientSwing(now + 4);
+        tick();
+        assertEquals(0, ctx.skippedBeforeTick());
+        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+    }
+
+    /** Several ticks without a flying packet may each have picked another player. */
+    @Test
+    void twoTargetsInASpanThatMayHoldSkippedTicksPass() {
+        start(340);
+        for (int i = 0; i < 20; i++) {
+            tick();
+        }
+        now += 2 * TICK;
+        ctx.clientAttack(now + 1, A);
+        ctx.clientSwing(now + 2);
+        ctx.clientAttack(now + 3, B);
+        ctx.clientSwing(now + 4);
+        tick();
+        assertEquals(2, ctx.skippedBeforeTick());
+        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+    }
+
+    /**
+     * A span that may hold skipped ticks: its clicks are spread over all of them for the rates, and an interval that
+     * starts or ends in it has no known length. Bursts of a click every tick are AutoClickerI's held clicker when the
+     * spans are one tick each; after a gap in the flying packets the next ones may each hide a skipped tick
+     * ({@code SkippedTicks}), so not.
+     */
+    @Test
+    void clicksOfSpansWithSkippedTicksAreNoIntervals() {
+        assertEquals(0, heldBursts(false));
+        assertEquals(60L, clicker.clicks());
+        assertEquals(60L, clicker.unsureSpans(), "every span of the bursts");
+        assertEquals(59L, clicker.unknownIntervals());
+    }
+
+    @Test
+    void clicksOfOneTickSpansAreIntervals() {
+        assertEquals(true, heldBursts(true) > 0);
+        assertEquals(0L, clicker.unsureSpans());
+    }
+
+    /** Four bursts of 15 ticks with a click each, after two ticks without (sent, or skipped); AutoClickerI fails. */
+    private int heldBursts(boolean sent) {
+        start(340);
+        for (int round = 0; round < 4; round++) {
+            for (int i = 0; i < 2; i++) {
+                if (sent) {
+                    tick();
+                } else {
+                    now += TICK;
+                }
+            }
+            for (int i = 0; i < 15; i++) {
+                ctx.clientSwing(now + 1);
+                tick();
+            }
+        }
+        return failed.getOrDefault(CheckType.AUTOCLICKER_I, 0);
+    }
+
+    /** ViaVersion's idle packet: status only, ground unchanged, on the translator's own clock. */
+    private void idlePacket() {
+        ctx.clientFlying(now + 3, false, 0, 0, 0, false, 0F, 0F, true);
+    }
+
+    /** Attacks on either side of the translator's idle packet may lie in several ticks of the client's. */
+    @Test
+    void twoTargetsAroundAnIdlePacketPass() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        ctx.clientSwing(now + 2);
+        idlePacket();
+        ctx.clientAttack(now + 4, B);
+        ctx.clientSwing(now + 5);
+        tick();
+        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+        assertEquals(0L, noSwing());
+    }
+
+    /** An idle packet between an attack and its swing: one click, judged with the next flying packet's span. */
+    @Test
+    void idlePacketIsNoTickForClicks() {
+        start(340);
+        for (int i = 0; i < 30; i++) {
+            tick();
+        }
+        // A skipped tick, filled by the translator; the attack's swing comes after its idle packet.
+        now += TICK;
+        ctx.clientAttack(now + 1, A);
+        idlePacket();
+        ctx.clientSwing(now + 4);
+        tick();
+        assertEquals(1L, clicker.clicks());
+        assertEquals(1L, clicker.unsureSpans(), "the idle packet may stand for a skipped tick");
+        ctx.clientSwing(now + 1);
+        tick();
+        assertEquals(1L, clicker.unknownIntervals(), "1 or 2 ticks");
+    }
+
+    /** An idle packet whose time shows no skipped tick (the flying packet was only late) leaves the interval known. */
+    @Test
+    void idlePacketInTimeLeavesTheIntervalKnown() {
+        start(340);
+        for (int i = 0; i < 30; i++) {
+            tick();
+        }
+        ctx.clientSwing(now + 1);
+        idlePacket();
+        tick();
+        ctx.clientSwing(now + 1);
+        tick();
+        assertEquals(0L, clicker.unknownIntervals());
+    }
+
+    /**
+     * A bounded random delay of 1-3 ticks (the shape of a Vape-style clicker) from a 1.12.2 client that stands still
+     * for a tick every 10 s: after each skipped tick the next second's spans may each hold it, but all together they
+     * hold one, so the intervals there are known to a tick and AutoClickerH judges the blocks they fit in.
+     */
+    @Test
+    void boundedClickerWithSkippedTicksFailsH() {
+        start(340);
+        java.util.Random r = new java.util.Random(7);
+        int next = 1;
+        for (int i = 0; i < 3000; i++) {
+            if (i % 200 == 199) {
+                // An idle tick: no flying packet.
+                now += TICK;
+                continue;
+            }
+            // The server's transaction every tick (a server that stands still leaves AutoClickerH's blocks unjudged).
+            sync();
+            if (--next == 0) {
+                ctx.clientSwing(now + 2);
+                next = 1 + r.nextInt(3);
+            }
+            tick();
+        }
+        assertEquals(true, clicker.unsureSpans() > 0);
+        assertEquals(true, failed.getOrDefault(CheckType.AUTOCLICKER_H, 0) > 0,
+                "unknown " + clicker.unknownIntervals() + " of " + clicker.clicks() + ", blocks unjudged "
+                        + clicker.boundUnknown() + ", paused " + clicker.boundPaused() + ", H run "
+                        + clicker.maxBoundRun());
+    }
+
+    /**
+     * A clicker in every tick (a cooldown aura on ViaVersion) from a 1.12.2 client over 0-80 ms of jitter: most spans
+     * may hold a skipped tick, but the second's spans hold at most the few the time allows, so AutoClickerD still
+     * finds nearly all intervals at 1 tick.
+     */
+    @Test
+    void everyTickClickerOverJitterFailsD() {
+        start(340);
+        java.util.Random r = new java.util.Random(3);
+        long base = now;
+        long last = now;
+        for (int i = 1; i <= 400; i++) {
+            long arrival = Math.max(last + 1_000_000L, base + i * TICK + (long) (r.nextDouble() * 80_000_000L));
+            last = arrival;
+            if (i % 10 == 0) {
+                short id = nextTx--;
+                ctx.serverTransaction(arrival - 2_000_000L, 0, id, false);
+                ctx.clientTransaction(arrival - 1_000_000L, 0, id, true);
+            }
+            ctx.clientAttack(arrival - 500_000L, A);
+            ctx.clientSwing(arrival - 400_000L);
+            ctx.clientFlying(arrival, true, 0, 64, 0, true, -90F + (i % 2) * 0.1F, 0F, true);
+        }
+        assertEquals(true, clicker.unknownIntervals() > 100, "unknown " + clicker.unknownIntervals());
+        assertEquals(true, failed.getOrDefault(CheckType.AUTOCLICKER_D, 0) > 0, failed.toString());
+    }
+}

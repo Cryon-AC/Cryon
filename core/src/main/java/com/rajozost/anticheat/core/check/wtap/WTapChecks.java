@@ -18,14 +18,25 @@ import java.util.function.Supplier;
  * every hit: it stops in the tick of the hit or the next one and starts again the tick after. A human's resets come
  * at varying delays after the hit, and letting go of W for a single tick is rare.
  *
- * <p>Each reset that follows a sprinting hit is <i>fast</i> when the stop came at most {@value #FAST_DELAY} tick after
- * the first sprinting hit and the start the very next tick. When {@value #MIN_FAST} or more of the last
- * {@value #WINDOW} resets are fast, every further fast reset fails (weight 1; threshold 2.5, decay per slow reset).
- * A reset with an item use after the hit is a blockhit: {@code EntityPlayerSP.onLivingUpdate} scales the input by 0.2
- * while the item is in use, which stops the sprint, and the start comes when the block is released. Those are not judged.
- * Legit worst on every trace: 5 of 10 (a fast human W-tapper); Vape's sprint reset: 7-10 of 10. Exact client ticks are
- * counted from tick-ending flying packets, so ping and jitter do not move them. O(1) per packet, no allocation unless
- * it reports.
+ * <p>Each reset that follows a sprinting hit is <i>fast</i> when the stop came in the tick of the first sprinting hit
+ * and the start the very next tick (W let go with the click, up for one tick). When {@value #MIN_FAST} or more of the
+ * last {@value #WINDOW} judged resets are fast, every further fast reset fails (weight 1; threshold 2.5, decay per slow
+ * reset). Vape's sprint reset stops in the hit tick on every fast reset, 39-77 % of its resets; the hands measured do
+ * this in 12 % of their resets at most (W let go the tick after the click is as common for them, and was fast before
+ * 2026-12-21). The margin holds for whole sessions of the most regular hand, not one window
+ * ({@code docs/checks/wtap.md}).
+ * <ul>
+ *   <li>The server's echo ({@code S1C}, sprint bit on) restarts only a client that does not hold the sprint key
+ *   (double-tap sprinting): with the key held a start the tick after the stop needs W pressed again, and with W still
+ *   up {@code onLivingUpdate} stops the echo's sprint in the same tick. A client without the key has its sprint stopped
+ *   by every sprinting hit on a player in that very tick, so a stop 1+ ticks after such a hit among the last
+ *   {@value #LOCK_WINDOW} resets proves the key. Without that proof a fast reset whose start the echo may explain is
+ *   not judged (neither fast nor slow).</li>
+ *   <li>A reset with an item use after the hit is a blockhit: {@code EntityPlayerSP.onLivingUpdate} scales the input by
+ *   0.2 while the item is in use, which stops the sprint, and the start comes when the block is released. Not judged.</li>
+ * </ul>
+ * Exact client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. O(1) per packet,
+ * no allocation unless it reports.
  *
  * <p>WTapB (NoStop): the same sprint action twice in a row. {@code EntityPlayerSP.onUpdateWalkingPlayer} sends
  * {@code START_SPRINTING} only when {@code isSprinting() != serverSprintState} and then sets {@code serverSprintState},
@@ -60,12 +71,10 @@ import java.util.function.Supplier;
 public final class WTapChecks implements PlayerContext.FlagListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
 
-    /** Ticks from the first sprinting hit to the stop that still count as the module's reset. */
-    static final int FAST_DELAY = 1;
     /** Resets looked at. */
-    static final int WINDOW = 10;
+    static final int WINDOW = 16;
     /** Fast resets among the last {@link #WINDOW} from which a fast reset fails. */
-    static final int MIN_FAST = 6;
+    static final int MIN_FAST = 12;
     /** WTapD/E: resets looked at. */
     static final int LOCK_WINDOW = 20;
     /** WTapE: delays from this on never count as fixed. */
@@ -96,6 +105,9 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     /** The client started using an item (sword block, food, bow) since the sprinting hit. */
     private boolean itemUseSinceHit;
     private long itemResets;
+    /** {@link #lockJudged} at the last reset that stopped 1+ ticks after a sprinting hit on a player (sprint key held). */
+    private long keyProof = Long.MIN_VALUE / 2;
+    private long echoExcused;
     private final boolean[] window = new boolean[WINDOW];
     private int windowCount;
     private int windowNext;
@@ -179,7 +191,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                         // Blockhit: the item use slowed the input and stopped the sprint, not a W-tap.
                         itemResets++;
                     } else {
-                        judge(player, stopTick - sprintHitTick, tick - stopTick);
+                        judge(player, stopTick - sprintHitTick, tick - stopTick, echo);
                     }
                 }
                 sprinting = 1;
@@ -303,13 +315,19 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         }
     }
 
-    private void judge(PlayerContext player, long delay, long gap) {
+    private void judge(PlayerContext player, long delay, long gap, boolean echo) {
         CheckSettings s = config.get().get(CheckType.WTAP_A);
         if (!s.enabled) {
             return;
         }
+        boolean fast = delay == 0 && gap <= 1;
+        if (fast && echo && !keyHeld()) {
+            // No sprint key proven: the server's echo may have started the sprint with W held. Not judged (neither fast
+            // nor slow), so a module that never shows the key is judged by the resets the echo does not explain.
+            echoExcused++;
+            return;
+        }
         judged++;
-        boolean fast = delay <= FAST_DELAY && gap <= 1;
         if (windowCount == WINDOW && window[windowNext]) {
             fastInWindow--;
         }
@@ -320,9 +338,8 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
             fastInWindow++;
         }
         if (fast && fastInWindow >= MIN_FAST) {
-            check.fail(player, s, sink, 0.0D, String.format("sprint reset %d tick%s after the hit and back the next "
-                    + "tick, %d of the last %d resets like that", delay, delay == 1 ? "" : "s", fastInWindow,
-                    windowCount));
+            check.fail(player, s, sink, 0.0D, String.format("sprint reset in the tick of the hit and back the next "
+                    + "tick, %d of the last %d resets like that", fastInWindow, windowCount));
         } else if (!fast) {
             check.pass(s);
         }
@@ -347,6 +364,9 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
             lockedInWindow++;
         }
         lockJudged++;
+        if (delay >= 1) {
+            keyProof = lockJudged;
+        }
         bestLocked = Math.max(bestLocked, lockedInWindow);
         boolean fixed = delay >= 1 && delay < MAX_DELAY;
         delayRun = fixed && delay == lastDelay ? delayRun + 1 : fixed ? 1 : 0;
@@ -371,6 +391,15 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                 fixedDelay.pass(e);
             }
         }
+    }
+
+    /**
+     * True if one of the last {@value #LOCK_WINDOW} resets after a sprinting hit on a player stopped 1+ ticks after the
+     * hit: a client without the sprint key stops in the hit tick ({@code attackTargetEntityWithCurrentItem}), so this
+     * one held it, and an echo cannot have started its sprint.
+     */
+    private boolean keyHeld() {
+        return lockJudged - keyProof < LOCK_WINDOW;
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
@@ -447,6 +476,11 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     /** Sprint resets after a sprinting hit. */
     public long judged() {
         return judged;
+    }
+
+    /** WTapA: resets in the hit tick that the server's echo may have started (no sprint key proven); not judged. */
+    public long echoExcused() {
+        return echoExcused;
     }
 
     /** Sprint resets after a sprinting hit that an item use (blockhit) caused; not judged. */

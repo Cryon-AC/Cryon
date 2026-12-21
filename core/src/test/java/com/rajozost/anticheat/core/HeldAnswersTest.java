@@ -118,6 +118,64 @@ class HeldAnswersTest {
         assertEquals(HitValidator.BACKTRACK, (int) verdicts.get(0), "4.5 blocks away on every fresh position");
     }
 
+    /** Creative from the start (answered), the target 5 blocks ahead; then survival is written at 12 s. */
+    private void creativeUntil12s() {
+        warmUp();
+        ctx.serverGameMode(10_000 * MS, 1);
+        ctx.serverSpawnPlayer(10_000 * MS, 7, 5 * 32, 64 * 32, 0);
+        for (long t = 10_000; t < 12_000; t += 50) {
+            tx(t, 20, null);
+            ctx.clientFlying((t + 25) * MS, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        ctx.serverGameMode(12_000 * MS, 0);
+    }
+
+    @Test
+    void creativeReachRightAfterSurvivalIsWrittenIsAllowed() {
+        // The client has not had the time to process the change: it may still be in creative (reach 6).
+        creativeUntil12s();
+        tx(12_000, 20, new ArrayList<>());
+        attack(12_010, 7);
+        assertEquals(AttackResult.Status.OK, statuses.get(0));
+        assertEquals(HitValidator.ALLOW, (int) verdicts.get(0));
+    }
+
+    @Test
+    void creativeReachKeptByHoldingAnswersIsRefused() {
+        // Review 2026-12-21: holding every answer after the change kept creative reach until the stall rule; a client
+        // answering within its window has processed the change long before.
+        creativeUntil12s();
+        List<long[]> held = new ArrayList<>();
+        long t = 12_000;
+        for (int i = 0; i < 8; i++, t += 50) {
+            tx(t, 20, held);
+            ctx.clientFlying((t + 25) * MS, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        attack(t, 7);
+        assertEquals(AttackResult.Status.OK, statuses.get(0));
+        assertEquals(HitValidator.REACH, (int) verdicts.get(0), "5 blocks in survival");
+    }
+
+    @Test
+    void spectatorKeptByHoldingAnswersIsJudged() {
+        warmUp();
+        ctx.serverGameMode(10_000 * MS, 3);
+        ctx.serverSpawnPlayer(10_000 * MS, 7, 5 * 32, 64 * 32, 0);
+        for (long t = 10_000; t < 12_000; t += 50) {
+            tx(t, 20, null);
+            ctx.clientFlying((t + 25) * MS, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        ctx.serverGameMode(12_000 * MS, 0);
+        List<long[]> held = new ArrayList<>();
+        long t = 12_000;
+        for (int i = 0; i < 8; i++, t += 50) {
+            tx(t, 20, held);
+            ctx.clientFlying((t + 25) * MS, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        attack(t, 7);
+        assertEquals(HitValidator.REACH, (int) verdicts.get(0), "5 blocks in survival");
+    }
+
     @Test
     void attacksOnAnIdNeverSentDoNotMakeTheSecondsFighting() {
         // The fresh view's calm jitter stays known (a window of 30 ms, not the 200 ms of an unknown one).

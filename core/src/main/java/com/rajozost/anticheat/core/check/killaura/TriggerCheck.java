@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -18,7 +19,11 @@ import java.util.function.Consumer;
  * KillAuraI (triggerbot): the last {@link #WINDOW} left clicks made next to a player all hit (every swing carried an
  * attack), although the crosshair left every player at least {@code margin} times in that span, for at least
  * {@link #MIN_OFF_TICKS} ticks. A hand that keeps clicking while the target slips out of the crosshair swings into the
- * air now and then; a triggerbot (or an aura) only clicks when the crosshair is on a player.
+ * air now and then; a triggerbot (or an aura) only clicks when the crosshair is on a player. Either a click hit while the
+ * crosshair was off every player (an aura), or none came there although the window's click rate puts at least
+ * {@value #MIN_EXPECTED_OFF_CLICKS} clicks into those ticks (a triggerbot; from 2026-12-21: the live test's scripted
+ * hand hit 50 in a row with 3 slips of 6 ticks, 2.6 clicks expected, issue #191). Every rule-1 window of the bundled
+ * auras has hits while off (2-47).
  *
  * <p>A miss is exact: the client sends an attack ({@code C02}) with its swing only when its own mouse-over is a player,
  * so a swing without an attack is a click on nothing. The crosshair state is the client's mouse-over at the start of a
@@ -45,6 +50,12 @@ import java.util.function.Consumer;
  * target at most 2 times, at most 3 ticks off); every other human window of 50 has a miss. Auras and Vape AimAssist
  * with 50 hits in a row lost the target 4-18 times. Not judged: spectator, camera on another entity, riding, unknown
  * look or position. O(players in range) per tick, no allocation.
+ *
+ * <p>1.9+ clients ({@link #version}): the release's pick (no collision border, its look formula), every eye height
+ * its pose allows (standing, sneaking, and swimming from 1.13), and for a client that skips idle ticks the boxes grown
+ * by the move such a tick hides (the eye may be that far from the reported position). Every one of them counts for
+ * "on", so off is off for all of them. A span that may hold ticks without a flying packet is not judged
+ * ({@code unknown}): its clicks may have come from any of them.
  */
 final class TriggerCheck implements Consumer<TrackedPlayer> {
 
@@ -59,8 +70,9 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     /** Longest span of a long window in ticks (40 s). */
     static final int LONG_MAX_SPAN_TICKS = 800;
     /**
-     * Fewest clicks the long window's own click rate puts into its ticks off for the second rule: with none of them
-     * there, a hand clicking at that rate (Poisson) does so less than once in 3,000 windows.
+     * Fewest clicks a window's own click rate puts into its ticks off when none of its clicks came there (the second
+     * rule, and the first without a hit while off): with none of them there, a hand clicking at that rate (Poisson) does
+     * so less than once in 3,000 windows.
      */
     static final double MIN_EXPECTED_OFF_CLICKS = 8.0D;
     /** Clicks between two failures. */
@@ -119,15 +131,28 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private int boxCount;
     private boolean boxOverflow;
     private double eyeX;
-    private double eyeY;
     private double eyeZ;
     private float scanYaw;
     private long scanAcked;
     private double nearest;
-    private double ray;
+
+    // The client's release (version): 1.8.9's pick by default.
+    private boolean modern;
+    private double border = Aabb.COLLISION_BORDER;
+    private int formula = LookVector.FORMULA_LEGACY;
+    private double grow;
+    private double sneakEye;
+    private boolean swimEye;
+    /**
+     * Eye heights the scan looks from: the reported pose's for 1.8 (and the other sneak state's while it is uncertain),
+     * every possible one for 1.9+. On from any of them is on.
+     */
+    private final double[] eyes = new double[3];
+    private int eyeCount;
 
     void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, ViolationSink sink) {
         tick++;
+        version(player);
         boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown
                 && !player.selfPossiblyRiding();
         if (!usable || forced) {
@@ -186,17 +211,35 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         prevOn = on;
     }
 
-    /** True if the look ray from the scanned eye enters a scanned box within {@link #NEAR}; overflow counts as on. */
+    /**
+     * The release's pick ({@link Protocols}): border, look formula, eye heights, and the move a skipped tick hides.
+     * O(1), read every tick, as a proxy may name the version late.
+     */
+    private void version(PlayerContext player) {
+        int protocol = player.protocol();
+        modern = Protocols.newerThan18(protocol);
+        border = Protocols.pickBorder(protocol);
+        formula = Protocols.lookFormula(protocol);
+        sneakEye = Protocols.sneakEyeHeight(protocol);
+        swimEye = Protocols.swims(protocol);
+        grow = player.skipsTicks() ? Protocols.movementThreshold(protocol) : 0.0D;
+    }
+
+    /**
+     * True if the look ray from a scanned eye enters a scanned box within {@link #NEAR}; overflow counts as on.
+     */
     private boolean crosshairOn(float yaw, float pitch) {
         if (boxOverflow) {
             return true;
         }
-        LookVector.vanilla(yaw, pitch, look);
+        LookVector.variant(formula, 0, yaw, pitch, look);
         for (int i = 0; i < boxCount; i++) {
             int o = i * 6;
             box.set(boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3], boxes[o + 4], boxes[o + 5]);
-            if (Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box) <= NEAR) {
-                return true;
+            for (int e = 0; e < eyeCount; e++) {
+                if (Intersections.rayEntryDistance(eyeX, eyes[e], eyeZ, look.x, look.y, look.z, box) <= NEAR) {
+                    return true;
+                }
             }
         }
         return false;
@@ -250,10 +293,16 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
         long windowExits = exits - clickExits[oldest];
         long windowOff = offTicks - clickOff[oldest];
+        long windowOffHits = offClicks - clickOffClicks[oldest];
+        long windowSpan = Math.max(1L, tick - clickTick[oldest]);
+        double windowExpected = (double) windowOff * WINDOW / windowSpan;
         String detail = null;
-        if (missTotal == clickMisses[oldest] && windowExits >= s.margin && windowOff >= MIN_OFF_TICKS) {
+        if (missTotal == clickMisses[oldest] && windowExits >= s.margin && windowOff >= MIN_OFF_TICKS
+                && (windowOffHits > 0 || windowExpected >= MIN_EXPECTED_OFF_CLICKS)) {
             detail = String.format("%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times"
-                    + " (%d ticks off)", WINDOW, (tick - clickTick[oldest]) / 20.0D, windowExits, windowOff);
+                    + " (%d ticks off, %s)", WINDOW, windowSpan / 20.0D, windowExits, windowOff, windowOffHits > 0
+                    ? windowOffHits + " hit" + (windowOffHits == 1 ? "" : "s") + " while off"
+                    : String.format("%.1f clicks expected there, none came", windowExpected));
         } else if (clicks >= LONG_WINDOW) {
             int first = (int) (clicks % LONG_WINDOW);
             long longExits = exits - clickExits[first];
@@ -279,13 +328,28 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     private void scan(PlayerContext player) {
         eyeX = player.self().x();
-        eyeY = player.self().y() + (player.self().sneaking() ? 1.54D : 1.62D);
         eyeZ = player.self().z();
-        LookVector.vanilla(player.self().yaw(), player.self().pitch(), look);
+        if (modern) {
+            // The pose follows a tick late and a 1.14+ ceiling may keep a player crouched: every height is possible.
+            double feet = player.self().y();
+            eyes[0] = feet + (double) 1.62F;
+            eyes[1] = feet + sneakEye;
+            eyeCount = 2;
+            if (swimEye) {
+                eyes[eyeCount++] = feet + (double) 0.4F;
+            }
+        } else {
+            // The reported pose's eye, and the other sneak state's while the eye height is uncertain.
+            eyes[0] = player.self().eyeY();
+            eyeCount = 1;
+            double other = player.self().otherEyeY();
+            if (other != eyes[0]) {
+                eyes[eyeCount++] = other;
+            }
+        }
         scanYaw = player.self().yaw();
         scanAcked = player.latency().ackedSequence();
         nearest = Double.POSITIVE_INFINITY;
-        ray = Double.POSITIVE_INFINITY;
         boxCount = 0;
         boxOverflow = false;
         player.entities().forEach(this);
@@ -304,9 +368,10 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
                 continue;
             }
             box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
-            box.expand(Aabb.COLLISION_BORDER + target.branchRadius(b));
-            nearest = Math.min(nearest, Intersections.pointDistance(eyeX, eyeY, eyeZ, box));
-            ray = Math.min(ray, Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box));
+            box.expand(border + grow + target.branchRadius(b));
+            for (int e = 0; e < eyeCount; e++) {
+                nearest = Math.min(nearest, Intersections.pointDistance(eyeX, eyes[e], eyeZ, box));
+            }
             if (boxCount == MAX_BOXES) {
                 boxOverflow = true;
                 continue;

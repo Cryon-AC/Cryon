@@ -574,8 +574,8 @@ final class SimScenarios {
         // stress tests for the margins over overlapping windows: WTapD with the most hit-locked hand (27 % of its resets
         // in the click tick) in a rhythm (each reset repeats the last delay and hold with chance 0.2; the corpus hands
         // measure 0, 0.15 at most in one trace), WTapE with the most regular delay (62 % at 2 ticks, the upper bound of 19
-        // of 41) in the same rhythm. The first reaches WTapA's 6 of 10 fast resets (issue #171).
-        s.add(sprint("sim-legit-wtap-hand-rhythmic", "legit", "-", "WTapA", "sprint key held, a W-tap after every hit for"
+        // of 41) in the same rhythm. The first also stresses WTapA (it failed WTapA's old 6 of 10 fast resets, #171).
+        s.add(sprint("sim-legit-wtap-hand-rhythmic", "legit", "-", "sprint key held, a W-tap after every hit for"
                 + " 30 minutes, 27 % in the click tick, the last delay and hold repeated 20 % of the time", 210, p -> {
                     p.durationMs = 1_800_000;
                     p.sprintReset = SprintReset.HAND;
@@ -599,8 +599,10 @@ final class SimScenarios {
                     p.sprintReset = SprintReset.MODULE;
                     p.resetHoldMax = 3;
                 }));
-        // An older trace (no echo reports): the guessed echoes excuse too many of the module's starts for WTapD's margin.
-        s.add(sprint("sim-wtap-module-random-hold-old", "cheat", "WTapA", "sprint reset module: W let go in the hit tick,"
+        // An older trace (no echo reports): the guessed echoes excuse too many of the module's starts for WTapD's margin,
+        // and no stop after the hit tick proves the sprint key, so WTapA judges only the starts no guessed echo explains
+        // (a third of those are fast). Open in traces from before 2026-12-19; live servers report the echo (WTapD).
+        s.add(sprint("sim-wtap-module-random-hold-old", "cheat", "-", "sprint reset module: W let go in the hit tick,"
                 + " up 1-3 ticks at random, a trace without the server's echo", 206, p -> {
                     p.sprintReset = SprintReset.MODULE;
                     p.resetHoldMax = 3;
