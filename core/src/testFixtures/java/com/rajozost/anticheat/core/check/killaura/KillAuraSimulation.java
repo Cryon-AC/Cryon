@@ -141,6 +141,11 @@ public final class KillAuraSimulation {
         public double smoothNoiseCorr;
         /** SMOOTH: whole mouse counts drawn uniformly from [-n, n] added to each tick's turn ("randomised GCD"). */
         public int smoothNoiseCounts;
+        /**
+         * SMOOTH: turn the yaw only; the pitch keeps the float it had when the fight started, since the hand is off the
+         * mouse (a horizontal-only aim assist).
+         */
+        public boolean smoothYawOnly;
         /** SWITCH: fight ticks on one target before switching to the other. */
         public int switchTicks = 4;
         public boolean switchVisible;
@@ -728,6 +733,10 @@ public final class KillAuraSimulation {
                 if (p.smoothNoiseCounts > 0) {
                     extraX = auraRnd.nextInt(2 * p.smoothNoiseCounts + 1) - p.smoothNoiseCounts;
                     extraY = auraRnd.nextInt(2 * p.smoothNoiseCounts + 1) - p.smoothNoiseCounts;
+                }
+                if (p.smoothYawOnly) {
+                    dPitch = 0.0F;
+                    extraY = 0;
                 }
                 if (p.smoothMouseCounts && p.smoothFrames) {
                     float f1 = f * f * f * 8.0F;
