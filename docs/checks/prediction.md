@@ -36,7 +36,7 @@ of 1.8.9 with the client's float and double arithmetic:
 | E10 | Pushed out of blocks: at four points 0.21 from the centre, feet + 0.5, a normal cube there or above sets the motion towards the nearest open side to 0.1 (modelled; before 2026-11-19 such ticks were not judged) | `EntityPlayerSP.pushOutOfBlocks` |
 | E11 | In a chunk column the client has not loaded at `((int) posX, (int) posZ)` (an `EmptyChunk`: all air) `motionY` is set to -0.1 (0 at or below y 0) instead of the gravity; columns are followed per client (`BlockSync.column`: chunk data, unloads and new worlds by transaction, since 2026-12-20; before, a column the moves read nowhere else that was not known made the tick uncertain) | `moveEntityWithHeading`, `ChunkProviderClient` |
 | E7 | Jump 0.42 + 0.1 x (amplifier + 1) of Jump Boost; the `S1D` amplifier is a signed byte, so 128-255 jump lower or not at all (the sprint boost still applies); sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
-| E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint, the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
+| E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint (also after a stop that may be the server's echo of its flag byte, `S1C` with the sprint bit off: it clears the flag without `setSprinting`, so the modifier the last tick's sprint left stays, both tried until the next sprint change or `S20`), the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
 | E9 | Sine table: vanilla (65536), OptiFine 1.8 Fast Math (4096, half a step in, right angles exact; Badlion, OptiFine) or the newer OptiFine Fast Math (4096, `sin(i * 2pi / 4096)` rounded to 8 decimals, cosine a quarter table on; Lunar). The two likeliest are tried every tick, the third only when they explain nothing and the tick is settled or within 1E-3 | `MathHelper` |
 
 `PlayerPhysicsTest` checks known values: sprint 0.2806 and walk 0.21585 per tick, the jump arc (0.42, 0.3332, ... and
@@ -71,7 +71,7 @@ Ticks right after a miss can get another name, because the engine keeps followin
 
 Per client tick the predictor tries every combination of: keys (9), jump, item in use (when one may be), hit
 slowdowns (x0.6, when the tick had attacks: one per attack with a Knockback item, else at most one), a pending velocity (when it may have arrived), the sprint
-modifier the server's `S20` left (until the client sets sprint itself), the sine table, the on-ground of the start
+modifier the server's `S20` or a sprint-off echo left (until the client sets sprint itself), the sine table, the on-ground of the start
 (only while not settled), Depth Strider 0-3 (only in water when the boots are unknown). It stops at the first one that
 lands on the sent position (1E-9), ordered so that the last keys come first: about 8-15 simulations per tick in
 practice, a few microseconds.
@@ -554,6 +554,28 @@ starts on one (the climb tests the ladder after the move; FastLadder 0.24 off at
 starts a block above the floor; oracle scenario `ladder-above-floor` and corpus trace
 `legit-ladder-jump-corner-echo-01` now cover it.
 
+Behind a server with latency (`serverEchoesFlagNothing`: 1-2 ticks each way, a transaction every tick, the flag byte
+echoed and the `S20` sent as `EntityTrackerEntry` does, bow taps with the sprint key back 0-2 ticks after a release) on
+stone, ice and terrain: 0 failures, 0 flags, and 108-152 ticks per scenario moved with the sprint modifier and the flag
+off. Without the echo stop in `ClientSpeed` the same run fails 54 times on stone (Speed 0.00588 with the bow and the
+forward key, the live false flag from a Punch bow fight): the release's
+echo (sprint bit off, no `S20` since the server's sprint did not change) reached the client after its next START and a
+tap in that tick stopped the sprint with the modifier kept.
+
+After a server setback (`serverSetbacksFlagNothing`: the same server refusing a move as Paper's "moved wrongly" does,
+back to the last accepted position or halfway there; stone, ice, a 3x3 room, terrain, sneaking on terrain and shapes,
+slime): 1,366 setbacks, 0 failures, 0 flags. The answer (`C06`, from `handlePlayerPosLook`) leaves the client's
+`lastReportedPos` alone, so a position it leaves out in the next tick is within 0.03 of the one reported before the
+teleport. The engine took the target as that reference (from 2026-12-21 the position before it, as `SelfState` already
+did). Live false Speed 0.237 (Lunar 1.8.9, Paper's own setbacks at a fence arm beside a crafting table): after each
+setback the player sprint-jumped with jump pressed again (0.2 along the yaw plus 0.1274, 0.3274 to five decimals), and
+the step over the 0.5-high arm won over the blocked jump (the stepped variant ends at the start height: y unchanged,
+not on the ground, motionY 0). That ended within 0.03 of the position before the setback, so the client left it out,
+and the next tick was judged from the target. The tick after a teleport also collides with the box `setPosition` rebuilt from the
+target, an ulp inside a wall about two times in five, without the 1E-9 touch margin, so the move into that wall is the
+client's (`PlayerPhysics.exactBox`). The tick right after a teleport the check did not send itself (Paper's own setbacks
+included) is still not judged.
+
 ## Cost
 
 Network thread: one ring write per tick. Main thread: 8-15 one-tick simulations per tick on clean movement (up to a few
@@ -759,3 +781,13 @@ other position sent look-only, `<branch>-speed-omit`:
 The omitted variants are the left-out-position slack (`speed-omit`, 2.1 % on the ground), not the branches: a cobweb
 move is about 0.03 per tick, the size of the slack, so 31 % there is about 0.01 blocks per tick. None of the found
 settings holds on new seeds.
+
+## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)
+
+Legit (`VanillaMovementTest.edgeCasesNeverFlag`, every movement check incl. SprintC, 6 seeds at 0-250 ms, 0 flags):
+ice jumps under a 2-high ceiling, knockback on ice, soul sand over ice, slime bounces with knockback, cobwebs at feet
+and head height with jumps, fences and walls, knockback at the edges of a raised platform while sneaking, knockback on
+stairs and slabs. Cheat side: the branch attacks (`<branch>-speed`) and the motion attacks (`docs/REDTEAM.md`) run in
+`MovementSimulation`'s world, which has ice, packed ice, soul sand, slime, cobwebs, slabs, stairs, fences, a ladder,
+a pool and head-hitters; all are closed at 0 except the left-out-position slack already listed above. Not covered:
+boats and minecarts (neither simulator spawns entities; ticks touching one stay unjudged by design).

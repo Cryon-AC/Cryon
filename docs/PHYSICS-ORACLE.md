@@ -39,9 +39,10 @@ portal frames, cauldrons, hoppers, daylight sensors, beds, cake, repeaters, comp
 cactus, fences, nether fences, walls, panes, iron bars, stained panes, gates, trapdoors, iron trapdoors, ender chests,
 dragon egg, flower pots, cocoa, pistons), doors (oak and iron, all states), ladders and vines on walls and in a 1x1
 shaft, still and flowing water, lava, Depth Strider 1 and 3, a mixed terrain of all of them, hills of stone with slab
-and stair tops (normal and sneaking), pillars to sneak along, Speed + Jump Boost, Slowness, Speed on packed ice, and
-creative flight over blocks. Keys change every 1-10 ticks (forward/back, strafe, jump, sneak, sprint as the client
-allows it, item use, yaw drift); outside a radius the player walks back to the middle.
+and stair tops (normal and sneaking), pillars to sneak along, a 3x3 room (against a wall most of the time), Speed +
+Jump Boost, Slowness, Speed on packed ice, and creative flight over blocks. Keys change every 1-10 ticks
+(forward/back, strafe, jump, sneak, sprint as the client allows it, item use, yaw drift); outside a radius the player
+walks back to the middle.
 
 The report counts, per scenario, the ticks that exercised water, lava, a ladder, a web, a wall, a step up, a sneak
 edge, a slime bounce (falling before, rising after, on slime, without the jump key), a slippery floor, soul sand and the
@@ -49,7 +50,8 @@ air, so a scenario that stops reaching its surface shows.
 
 ## Results (2026-12-20)
 
-29 scenarios, 12 seeds x 600 ticks in CI (208,800 ticks). Locally 80 seeds x 1,000 ticks (2.32 million ticks):
+30 scenarios, 12 seeds x 600 ticks in CI (216,000 ticks). Locally (the 29 before the room) 80 seeds x 1,000 ticks
+(2.32 million ticks):
 0 mismatches, 0 uncertain ticks, largest position difference 5.4E-13 (vanilla derives the position from its box,
 the model adds the move to the position; never above 1E-12), motion identical in every tick.
 
@@ -77,8 +79,30 @@ PredictionA (which judges a tick once three later ones are queued) judges the la
 the same client with its horizontal motion x 1.03 before each tick must be flagged on stone, ice, in water and on a
 ladder.
 
-Results (2026-12-20, 12 seeds x 600 ticks, 208,800 ticks): 29/29 scenarios with 0 PredictionA failures and 0 flags; 89%
-of the ticks judged, 83% strictly (1E-5). The 3% faster client fails on 56-98% of its judged ticks. Two predictor bugs
+`serverEchoesFlagNothing` puts the client behind a server 1-2 ticks away each way (stone, ice, terrain): a transaction
+every tick, the own flag byte (`S1C`) whenever it changed and the movement speed (`S20`, with the sprint modifier while
+the server's player sprints) whenever the server's sprint changed, as `EntityTrackerEntry` sends them, each processed by
+`VanillaPlayer` before its next tick as `NetHandlerPlayClient` does (the flag byte sets the sprint flag without
+`setSprinting`; the `S20` replaces every modifier). The client taps a bow (`C08`, `C07` on release) and holds the sprint
+key, back 0-2 ticks after a release, so a release's echo can clear its sprint flag after its next START and leave the
+sprint modifier on while it reports a stop. Nothing may flag, and the client must have moved that way at least once.
+
+`serverSetbacksFlagNothing` is the same server refusing a move now and then as 1.8.8's "moved wrongly" does (stone,
+ice, room, terrain, terrain-sneak, shapes-sneak, slime): every 10-50 sent positions an absolute `S08` back to the last
+position it accepted, or on a level move halfway there (as a setback to a predicted position lands), moves ignored until
+the answer. `VanillaPlayer` handles it as `handlePlayerPosLook` does: `setPositionAndRotation` (the box rebuilt from the
+position, +- 0.3F), the motion cleared, a `C06` at once that leaves `lastReportedPos` alone, so its next tick leaves out
+a position within 0.03 of the one it reported before the setback. It also pushes itself out of blocks
+(`pushOutOfBlocks`), since against a wall the rebuilt box is an ulp inside it about two times in five and the next move
+ignores that wall. 2026-12-21, 12 seeds: 1,366 setbacks answered, 5 moves into a wall after one, 73% of the ticks judged
+(62% strictly), 0 PredictionA failures, 0 flags. Two predictor fixes came out of it, both vanilla's: a position left out
+right after a teleport answer is within 0.03 of the one reported before the teleport, not of the target
+(`MovementPredictorTest.positionLeftOutAfterASetbackIsNearTheOneBeforeIt`: 915 such ticks, 0 followed more than 0.06
+from the client; from the target 914), and the tick after a teleport collides with the box rebuilt from the target
+without the 1E-9 touch margin (`PlayerPhysicsTest.wallIsIgnoredByBoxATeleportRebuiltAnUlpInsideIt`).
+
+Results (2026-12-20, 12 seeds x 600 ticks; the room from 2026-12-21): 30/30 scenarios with 0 PredictionA failures and
+0 flags; 89% of the ticks judged, 83% strictly (1E-5). The 3% faster client fails on 56-98% of its judged ticks. Two predictor bugs
 found and fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSentAnUlpIntoTheWallIsExplained`):
 
 - The client derives its position from its bounding box, which is an ulp off the box rebuilt from the sent position.
@@ -104,11 +128,11 @@ it. 2026-12-20: 812 states, 436,960 rays, 0 failures; boxes grown by 0.02 are ca
 
 ## Not covered
 
-- `EntityPlayerSP.pushOutOfBlocks` (client-only code; the model marks those ticks uncertain, PredictionA does not
-  judge them). The scenarios never start inside a full cube.
+- `EntityPlayerSP.pushOutOfBlocks` in `PhysicsOracleTest` (`VanillaPlayer` has it since 2026-12-21, reached only after
+  a setback against a wall); the scenarios never start inside a full cube.
 - Chests and anvils: they collide with the shared bounds of the last one the client ray-traced
   (`BlockStates.sharedBounds`), which depends on rendering; the model tries every variant.
-- In the vanilla client: latency (attributes, effects, velocity and teleports arriving between ticks), knockback,
-  items in use, attacks, blocks changing. The simulator and the replay tests cover those.
+- In the vanilla client: latency for effects and velocity (attributes, flag echoes and server setbacks are covered
+  above), knockback, items in use, attacks, blocks changing. The simulator and the replay tests cover those.
 - 1.7.10 clients (`legacy`): a 1.7.10 server jar would need its own mappings.
 - Riding, boats and minecarts (not judged by PredictionA).

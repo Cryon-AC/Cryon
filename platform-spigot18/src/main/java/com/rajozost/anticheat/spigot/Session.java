@@ -4,13 +4,17 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.punish.SetbackFlight;
+import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
@@ -36,7 +40,6 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
-import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
@@ -199,7 +202,34 @@ public final class Session {
     private double blinkBackZ;
     private final AtomicBoolean blinkBackPending = new AtomicBoolean();
     private final AtomicInteger setbacks = new AtomicInteger();
-    // Last position no movement check failed at (main thread only; safeWorld null until the first one).
+    /** Setback loop limit ({@code WallService.guard}); fed with every teleport answer on the network thread. */
+    final SetbackGovernor setbackGovernor = new SetbackGovernor();
+    /** Main thread: when a paused setback loop was last logged ({@link WallService}), at most once a minute. */
+    long setbackStallLogged = Long.MIN_VALUE;
+    /** Our setbacks to the safe position and Blink's, until the client processed them ({@link #setbackOnItsWay}). */
+    final SetbackFlight setbackFlight = new SetbackFlight();
+    /**
+     * Main thread: {@link #setbackFlight} in flight, read before this tick's drains ({@code WallService.prepare}), so a
+     * setback counted as processed had its answer in the ticks those drains saw.
+     */
+    boolean setbackOnItsWayAtDrain;
+    /**
+     * Main thread ({@code WallService.guard}, {@code /ac info}): setbacks requested, and of those the ones not sent:
+     * held by the loop limit, no safe position yet, PredictionA's target already in flight, PredictionA's target
+     * stale (from before one of our other setbacks the client has not processed yet), cancelled by another plugin, or
+     * the player was dead, riding or had the bypass permission.
+     */
+    int setbackRequests;
+    int setbackHeld;
+    int setbackNoSafe;
+    int setbackInFlight;
+    int setbackStale;
+    int setbackCancelled;
+    int setbackExempt;
+    /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
+    private long seenTeleportAnswers;
+    // Last safe position: on the ground with no movement failure for 1 s, or where the server placed the player (join,
+    // respawn, a teleport with a cause). Main thread only; safeWorld null until the first one.
     private World safeWorld;
     private double safeX;
     private double safeY;
@@ -547,9 +577,44 @@ public final class Session {
         setbacks.incrementAndGet();
     }
 
+    /**
+     * Network thread, after every flying packet: tells the setback governor when the client processed a teleport,
+     * answered or not (an answer skipped must not stop the setbacks, see {@link SetbackGovernor}). O(1).
+     */
+    void noteTeleportAnswers() {
+        long processed = context.teleportAnswers() + context.unansweredTeleports();
+        if (processed != seenTeleportAnswers) {
+            seenTeleportAnswers = processed;
+            setbackGovernor.processed();
+            setbackFlight.processed(processed);
+        }
+    }
+
+    /**
+     * Main thread, right after one of our teleports to the safe position (or a Blink setback) went out: in flight
+     * until the client has processed its {@code S08} ({@link SetbackFlight}). The server queued that {@code S08} on the
+     * connection's event loop during the teleport, so this task runs after it was written (and seen by the
+     * context's teleport queue): it is the newest one there. One task per setback.
+     */
+    void setbackOnItsWay() {
+        long serial = setbackFlight.sent();
+        ChannelHelper.runInEventLoop(user.getChannel(), () -> {
+            long processed = context.teleportAnswers() + context.unansweredTeleports();
+            setbackFlight.written(serial, processed + context.pendingTeleports(), processed);
+        });
+    }
+
     /** Setbacks done after confirmed movement cheating. */
     public int setbacks() {
         return setbacks.get();
+    }
+
+    /** Main thread ({@code /ac info}): where the requested setbacks went. */
+    String setbackOutcomes() {
+        return "requested " + setbackRequests + "; not sent: loop limit " + setbackHeld + ", no safe position "
+                + setbackNoSafe + ", target in flight " + setbackInFlight + ", target stale " + setbackStale
+                + ", cancelled by a plugin " + setbackCancelled + ", exempt " + setbackExempt
+                + "; loop limit reached " + setbackGovernor.stalls() + " times";
     }
 
     /** Main thread. */
@@ -956,6 +1021,18 @@ public final class Session {
             return;
         }
         user.sendPacket(new WrapperPlayServerEntityVelocity(id, new Vector3d(x, y, z)));
+    }
+
+    /**
+     * Main thread (setback resync): one {@code S22} with these blocks of chunk column {@code chunkX, chunkZ}, through
+     * PacketEvents (the outbound bridge sees it as any block change). Before the {@code S08}: both are queued on the
+     * connection's event loop in call order.
+     */
+    void sendBlocks(int chunkX, int chunkZ, WrapperPlayServerMultiBlockChange.EncodedBlock[] blocks) {
+        if (!inWorld) {
+            return;
+        }
+        user.sendPacket(new WrapperPlayServerMultiBlockChange(new Vector3i(chunkX, 0, chunkZ), null, blocks));
     }
 
     /** Network thread: a flying packet arrived. */

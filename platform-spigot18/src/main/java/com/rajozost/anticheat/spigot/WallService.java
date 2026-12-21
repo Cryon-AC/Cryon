@@ -62,10 +62,14 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import com.rajozost.anticheat.core.punish.SetbackGovernor;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 
 /**
  * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
@@ -97,6 +101,7 @@ final class WallService implements Listener {
     private final ParallelDrain.Job drainJob = this::drainItem;
     private final WorldStates worldStates = new WorldStates();
     private final BooleanSupplier validateHits;
+    private final Supplier<SetbackRules> setbackRules;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
     /** Main thread: the target of a Blink setback (Bukkit copies it on teleport). */
@@ -110,8 +115,9 @@ final class WallService implements Listener {
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
-                ParallelDrain pool, FailureLog failures) {
+                Supplier<SetbackRules> setbackRules, ParallelDrain pool, FailureLog failures) {
         this.plugin = plugin;
+        this.setbackRules = setbackRules;
         this.failures = failures;
         this.sessions = sessions;
         this.obstacles = obstacles;
@@ -241,6 +247,8 @@ final class WallService implements Listener {
 
     /** Main thread, before the drains: what one session needs from the world this tick; its online player or null. */
     private Player prepare(Session session, long now) {
+        // Before the drains read this tick's ticks: a setback processed by now had its answer among them.
+        session.setbackOnItsWayAtDrain = session.setbackFlight.inFlight();
         UUID who = session.user().getUUID();
         Player online = who == null ? null : plugin.getServer().getPlayer(who);
         if (online != null) {
@@ -439,7 +447,8 @@ final class WallService implements Listener {
     /**
      * Sets the player back to its last safe position when a movement check confirmed cheating (and mitigation asked
      * for it, see {@link CheckService#punish}); otherwise moves the safe position on to where the player stands, if
-     * it is on the ground and no movement check failed in the last {@link #SAFE_AFTER_FAIL_NANOS}. One reused
+     * it is on the ground and no movement check failed in the last {@link #SAFE_AFTER_FAIL_NANOS}. Where the server
+     * itself places the player (join, respawn, a teleport with a cause) is safe too ({@link #teleported}). One reused
      * Location per tick; a setback allocates one.
      */
     @SuppressWarnings("deprecation") // isOnGround is the client's claim; FlyB fails a spoofed one, which holds the position
@@ -448,45 +457,169 @@ final class WallService implements Listener {
             if (!player.isDead() && !player.isInsideVehicle()
                     && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
                 session.takeSetback(); // the usual setback would only reach where the blink ended
+                session.setbackRequests++;
+                if (!mayTeleport(session, player, now)) {
+                    session.setbackHeld++;
+                    return;
+                }
                 player.getLocation(here);
                 back.setYaw(here.getYaw());
                 back.setPitch(here.getPitch());
                 player.setFallDistance(0.0F);
-                player.teleport(back, PlayerTeleportEvent.TeleportCause.UNKNOWN);
-                session.setSafe(back.getWorld(), back.getX(), back.getY(), back.getZ());
-                session.countSetback();
+                resyncBlocks(session, player, back.getX(), back.getY(), back.getZ(), now);
+                if (SetbackTeleport.send(player, back, here)) {
+                    setbackSent(session, now);
+                    session.setbackOnItsWay();
+                    // Where the server put the player (another plugin may have redirected the teleport).
+                    session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
+                } else {
+                    session.setbackCancelled++;
+                }
                 return;
             }
         }
         if (session.takeSetback()) {
+            session.setbackRequests++;
+            if (player.isDead() || player.isInsideVehicle() || player.hasPermission(CheckService.BYPASS_PERMISSION)) {
+                session.setbackExempt++;
+                return;
+            }
             PredictionChecks prediction = session.check(PredictionChecks.class);
             if (prediction != null && prediction.holdsSetback()) {
                 // PredictionA's target: where the closest 1.8.9 input ends the first failed tick, with its motion.
-                // Taken once; until the client answers it, more failures (its held-back ticks) send nothing.
-                if (prediction.takeSetbackTarget(setbackTarget) && !player.isDead() && !player.isInsideVehicle()
-                        && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
-                    predictionSetback(session, player);
+                // Taken once; until the client answers it, more failures (its held-back ticks) send nothing. Held
+                // back by the loop limit, the target stays held (until an answer or SETBACK_HOLD_TICKS). While one of
+                // our other setbacks is on its way, the target is from the ticks before the client gets there: sent
+                // after it, it would put the client back where it cheated (and, 1.8.9 keeping onGround across an S08,
+                // let it jump from there). It lets go with that setback's answer.
+                if (session.setbackOnItsWayAtDrain) {
+                    session.setbackStale++;
+                } else if (!mayTeleport(session, player, now)) {
+                    session.setbackHeld++;
+                } else if (!prediction.takeSetbackTarget(setbackTarget)) {
+                    session.setbackInFlight++;
+                } else {
+                    predictionSetback(session, player, now);
                 }
                 return;
             }
             Location to = new Location(null, 0, 0, 0);
-            if (!player.isDead() && !player.isInsideVehicle() && session.safe(player.getWorld(), to)
-                    && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
+            if (!session.safe(player.getWorld(), to)) {
+                session.setbackNoSafe++;
+            } else if (!mayTeleport(session, player, now)) {
+                session.setbackHeld++;
+            } else {
                 player.getLocation(here);
                 to.setYaw(here.getYaw());
                 to.setPitch(here.getPitch());
-                player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN);
-                session.countSetback();
+                resyncBlocks(session, player, to.getX(), to.getY(), to.getZ(), now);
+                if (SetbackTeleport.send(player, to, here)) {
+                    setbackSent(session, now);
+                    session.setbackOnItsWay();
+                } else {
+                    session.setbackCancelled++;
+                }
             }
             return;
         }
-        if (now - session.lastMoveFailNanos() < SAFE_AFTER_FAIL_NANOS || !player.isOnGround() || player.isFlying()
-                || player.isInsideVehicle() || player.isDead()) {
+        if (SetbackRules.failedWithin(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS) || !player.isOnGround()
+                || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
             return;
         }
         player.getLocation(here);
         session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
     }
+
+    /**
+     * The setback loop limit ({@link com.rajozost.anticheat.core.punish.SetbackGovernor}): false once
+     * {@code mitigation.setback-loop.max-unanswered} setbacks in the window are still unprocessed, until the client
+     * processes a teleport (answers it, or moves on with the transaction after it answered). Holding back is safe: the
+     * 1.8.8 server ignores every move that does not match its last teleport until the client answers it. Logged at most
+     * once a minute per player.
+     */
+    private boolean mayTeleport(Session session, Player player, long now) {
+        SetbackRules rules = setbackRules.get();
+        SetbackGovernor.Decision d = session.setbackGovernor.decide(now, rules.maxUnanswered, rules.windowNanos);
+        if (d == SetbackGovernor.Decision.STALL && (session.setbackStallLogged == Long.MIN_VALUE
+                || now - session.setbackStallLogged >= STALL_LOG_NANOS)) {
+            session.setbackStallLogged = now;
+            plugin.getLogger().info("Setbacks for " + player.getName() + " paused: " + rules.maxUnanswered
+                    + " sent and not yet processed by the client (lag or an ignored teleport); they resume once it"
+                    + " processes a teleport.");
+        }
+        return d == SetbackGovernor.Decision.SEND;
+    }
+
+    private static final long STALL_LOG_NANOS = 60_000_000_000L;
+
+    /** After a setback teleport went out: counts it for the loop limit and the stats. */
+    private void setbackSent(Session session, long now) {
+        session.setbackGovernor.sent(now);
+        session.countSetback();
+    }
+
+    /**
+     * Sends the world's own blocks in the 3x3x3 around the target's feet again (the floor layer, the feet and the
+     * layer above), right before the setback's {@code S08}, so the client holds them when it handles the teleport: a
+     * block it had out of sync without the server knowing (a ghost block it stood on) cannot cause the next failure
+     * and setback. Each cell is announced to {@link BlockSync#resent} first: where the client already holds the
+     * world's state (settled), the write changes nothing and leaves the block settled, so PredictionA still knows it
+     * (a plain block change would leave it unknown for {@link BlockSync#WINDOW_NANOS} and the ticks after every
+     * setback unjudged). Skipped: chunks not loaded (never loaded for this), ghosts (a block another plugin showed
+     * this client, such as a combat-tag wall: never overwritten) and moving pistons (state 36: the client has no
+     * piston tile entity for it). Batched: one {@code S22} per chunk column the 3x3 touches (1 to 4, 27 blocks at
+     * most), written through PacketEvents like the setback's {@code S12}; the 1.8.9 client applies each record as
+     * it would an {@code S23}. Only on a setback (and {@code mitigation.setback-resync-blocks}). Main thread; no
+     * allocation beyond the packets.
+     */
+    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
+    private void resyncBlocks(Session session, Player player, double x, double y, double z, long now) {
+        if (!setbackRules.get().resyncBlocks) {
+            return;
+        }
+        BlockSync sync = session.blockSync();
+        World world = player.getWorld();
+        int bx = Location.locToBlock(x);
+        int by = Location.locToBlock(y);
+        int bz = Location.locToBlock(z);
+        for (int chunkX = (bx - 1) >> 4; chunkX <= (bx + 1) >> 4; chunkX++) {
+            for (int chunkZ = (bz - 1) >> 4; chunkZ <= (bz + 1) >> 4; chunkZ++) {
+                if (!world.isChunkLoaded(chunkX, chunkZ)) {
+                    continue;
+                }
+                int cells = SetbackRules.resyncCells(bx, by, bz, chunkX, chunkZ, resyncCells);
+                int n = 0;
+                for (int i = 0; i < cells; i++) {
+                    int cx = resyncCells[3 * i];
+                    int cy = resyncCells[3 * i + 1];
+                    int cz = resyncCells[3 * i + 2];
+                    if (sync.ghost(cx, cy, cz)) {
+                        continue;
+                    }
+                    Block block = world.getBlockAt(cx, cy, cz);
+                    int id = block.getTypeId();
+                    if (id == MOVING_PISTON) {
+                        continue;
+                    }
+                    int state = id << 4 | block.getData() & 0xF;
+                    sync.resent(cx, cy, cz, state, now);
+                    resync[n++] = new WrapperPlayServerMultiBlockChange.EncodedBlock(state, cx, cy, cz);
+                }
+                if (n > 0) {
+                    session.sendBlocks(chunkX, chunkZ, Arrays.copyOf(resync, n));
+                    Arrays.fill(resync, 0, n, null);
+                }
+            }
+        }
+    }
+
+    /** Block 36, a piston's moving block: only valid with the piston tile entity the server sent with it. */
+    private static final int MOVING_PISTON = 36;
+
+    /** Main thread scratch for {@link #resyncBlocks}: one chunk column's cells, as triples and as records. */
+    private final int[] resyncCells = new int[3 * SetbackRules.MAX_RESYNC_CELLS];
+    private final WrapperPlayServerMultiBlockChange.EncodedBlock[] resync =
+            new WrapperPlayServerMultiBlockChange.EncodedBlock[SetbackRules.MAX_RESYNC_CELLS];
 
     /** x, y, z, motion x, y, z of a PredictionA setback (main thread). */
     private final double[] setbackTarget = new double[6];
@@ -496,11 +629,14 @@ final class WallService implements Listener {
      * {@code S12} sets it, both handled before the client's next tick), so a fall keeps falling and knockback the
      * client refused is taken. The {@code S12} goes through PacketEvents, so every check sees it as server velocity.
      */
-    private void predictionSetback(Session session, Player player) {
+    private void predictionSetback(Session session, Player player, long now) {
         player.getLocation(here);
         Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
                 here.getYaw(), here.getPitch());
-        if (!player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+        resyncBlocks(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
+        if (!SetbackTeleport.send(player, to, here)) {
+            // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
+            session.setbackCancelled++;
             return;
         }
         double mx = setbackTarget[3];
@@ -509,12 +645,18 @@ final class WallService implements Listener {
         if (mx != 0.0D || my != 0.0D || mz != 0.0D) {
             session.sendSelfVelocity(mx, my, mz);
         }
-        session.countSetback();
+        setbackSent(session, now);
     }
 
     // ---- teleports -------------------------------------------------------------------------------------------------
 
-    private void teleported(Player player, boolean newWorld) {
+    /**
+     * The server moved the player. {@code placedAt}, if not null, is a place the server itself chose (join, respawn, a
+     * teleport with a cause, see {@link SetbackRules#placesSafely}): it becomes the safe position, so a cheat that
+     * fails from its first tick there is still set back (the usual update needs a second on the ground without a
+     * movement failure).
+     */
+    private void teleported(Player player, boolean newWorld, Location placedAt) {
         Session session = sessions.get(player.getUniqueId());
         if (session == null) {
             return;
@@ -525,27 +667,33 @@ final class WallService implements Listener {
         } else {
             session.markServerTeleport(now);
         }
+        if (placedAt != null && placedAt.getWorld() != null) {
+            session.setSafe(placedAt.getWorld(), placedAt.getX(), placedAt.getY(), placedAt.getZ());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         Location to = event.getTo();
-        teleported(event.getPlayer(), to != null && to.getWorld() != event.getFrom().getWorld());
+        teleported(event.getPlayer(), to != null && to.getWorld() != event.getFrom().getWorld(),
+                to != null && SetbackRules.placesSafely(event.getCause()) ? to : null);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
-        teleported(event.getPlayer(), true);
+        teleported(event.getPlayer(), true, event.getRespawnLocation());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        teleported(event.getPlayer(), true);
+        teleported(event.getPlayer(), true, null);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        teleported(event.getPlayer(), true);
+        // The session exists by now: PacketEvents creates it from its own PlayerJoinEvent listener (NORMAL).
+        Player player = event.getPlayer();
+        teleported(player, true, player.getLocation());
     }
 
     // ---- players WallB may not count as cover (marked before the client hears of the change) -----------------------

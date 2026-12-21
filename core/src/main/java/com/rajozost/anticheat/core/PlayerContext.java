@@ -2,7 +2,6 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.combat.CombatEvidence;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -83,7 +82,6 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean clickPickedProbe;
     private double lastInteractExcess = Double.NaN;
     private boolean lastInteractQueued;
-    private final CombatEvidence evidence = new CombatEvidence();
     private final ContextListeners listeners = new ContextListeners();
     private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, mobs, gameMode, listeners);
     private final TeleportQueue teleports = new TeleportQueue(this, latency, self, listeners);
@@ -1790,10 +1788,6 @@ public final class PlayerContext implements ConnectionEvents {
         return name;
     }
 
-    /** Measurements of the combat checks for the combined combat score (ClosetA). */
-    public CombatEvidence evidence() {
-        return evidence;
-    }
 
     public LatencyTracker latency() {
         return latency;

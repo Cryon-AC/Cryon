@@ -178,6 +178,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] qRX = new double[MAX_QUEUED];
     private final double[] qRY = new double[MAX_QUEUED];
     private final double[] qRZ = new double[MAX_QUEUED];
+    private final double[] qRSX = new double[MAX_QUEUED];
+    private final double[] qRSY = new double[MAX_QUEUED];
+    private final double[] qRSZ = new double[MAX_QUEUED];
     private final float[] qYaw = new float[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
@@ -281,6 +284,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 || type == CheckType.NOSLOW_B
                 || type == CheckType.INVENTORY_WALK_C
                 || type == CheckType.SPRINT_B
+                || type == CheckType.SPRINT_C
                 || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B
@@ -573,7 +577,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 effectUnsure = true;
             }
         }
-        speed.tick(acked, sprint);
+        // A stop may be the server's sprint-off echo, which leaves the sprint modifier on (ClientSpeed, SprintEchoes).
+        speed.tick(acked, sprint, lastSprint && !sprint
+                && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked));
         flight.tick(acked);
         if (flight.speedUnsure() && (flight.mask() & ClientFlight.FLYING) != 0) {
             flags |= FLY_SPEED_UNSURE;
@@ -660,6 +666,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 qRX[i] = player.teleportAnswerX();
                 qRY[i] = player.teleportAnswerY();
                 qRZ[i] = player.teleportAnswerZ();
+                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState).
+                qRSX[i] = self.baseX();
+                qRSY[i] = self.baseY();
+                qRSZ[i] = self.baseZ();
             }
             qX[i] = self.x();
             qY[i] = self.y();
@@ -706,6 +716,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
+        CheckSettings sprintC = config.get().get(CheckType.SPRINT_C);
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
         CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
         CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
@@ -724,8 +735,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             holdTick();
             ladderTick(world, fastLadder);
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled
-                    && !wtapC.enabled) {
+                    && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled
+                    && !invWalk.enabled && !wtapC.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -747,6 +758,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (sprintB.enabled) {
                 sprintBTick(sprintB);
+            }
+            if (sprintC.enabled) {
+                sprintCTick(sprintC);
             }
             if (fix.enabled) {
                 moveFixTick(fix);
@@ -1169,6 +1183,50 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         sprintB.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
     }
 
+    private final SubCheck sprintC = new SubCheck(CheckType.SPRINT_C);
+    private long sneakSprintJudged;
+
+    /**
+     * SprintC: {@code MovementInputFromOptions} scales a sneaking player's input by 0.3, so {@code moveForward < 0.8}
+     * and {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move (and cannot start it), sending the
+     * stop ahead of the tick's flying packet. A tick reported sprinting and sneaking that only the sprint explains
+     * (the prediction proves no input at walk speed ends there) is not a 1.8.9 client.
+     */
+    private void sprintCTick(CheckSettings s) {
+        MovementPredictor.Tick t = tick;
+        // Only a tick the search ran on in this very tick and that stayed judged: the predictor clears the result
+        // first in every tick, so a tick that relearns the state (after an unknown tick, a new start) judges nothing.
+        if (t.unknown || !predictor.sneakSprintChecked() || !predictor.judged()) {
+            return;
+        }
+        sneakSprintJudged++;
+        double amount = predictor.sneakSprintOffset();
+        if (!predictor.sneakSprint() || amount <= predictor.tolerance() + s.margin) {
+            sprintC.pass(s);
+            return;
+        }
+        String detail = String.format("sprinting while sneaking at %.4f %.4f %.4f; the closest move without the sprint "
+                + "ends %.5f away (tolerance %.5f)", t.x, t.y, t.z, amount, predictor.tolerance());
+        sprintC.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
+    }
+
+    /** SprintC: ticks the search judged (reported sprinting and sneaking, strict, the speed attribute known). */
+    public long sprintCJudged() {
+        return sneakSprintJudged;
+    }
+
+    public long sprintCFailures() {
+        return sprintC.failures();
+    }
+
+    public int sprintCViolations() {
+        return sprintC.violations();
+    }
+
+    public double sprintCBuffer() {
+        return sprintC.buffer();
+    }
+
     public long sprintBFailures() {
         return sprintB.failures();
     }
@@ -1217,6 +1275,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.resetX = qRX[i];
         t.resetY = qRY[i];
         t.resetZ = qRZ[i];
+        t.resetSentX = qRSX[i];
+        t.resetSentY = qRSY[i];
+        t.resetSentZ = qRSZ[i];
         t.exact = (flags & EXACT) != 0;
         t.x = qX[i];
         t.y = qY[i];

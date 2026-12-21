@@ -2,3 +2,6 @@ name: LiveHelper
 main: com.rajozost.anticheat.live.helper.LiveHelper
 version: 1.0
 description: Live test only - spawn on join, a slow join, respawn at spawn.
+commands:
+  livepos:
+    description: Live test only - prints every player's server-side position and highest y.

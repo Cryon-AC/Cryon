@@ -262,6 +262,7 @@ final class InboundBridge implements PacketListener {
             }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+            session.noteTeleportAnswers();
             ClientChecks client = session.check(ClientChecks.class);
             if (client != null && client.takeForgeProbe()) {
                 ForgeProbe.send(event.getUser());
@@ -302,12 +303,10 @@ final class InboundBridge implements PacketListener {
                 // takes no damage from an aura that targets it.
                 if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                     sink.clientHiddenAttack(now, interact.getEntityId());
+                    // The verdict reaches the shown clone through GuardCloneChecks.Writer.hitJudged.
                     boolean drop = clone.cloneAttacked(session.context(), now);
                     GuardCloneService.Clone shown = session.guardClone();
                     int guard = clone.guardId();
-                    if (shown != null) {
-                        shown.noteHit(drop, now);
-                    }
                     if (!drop && guard >= 0 && shown != null && shown.testGuardId < 0) {
                         // A vanilla client could have had the clone under its crosshair (it peeked out from behind
                         // the guard): the hit goes to the guard, so a legit player never loses it. The checks still

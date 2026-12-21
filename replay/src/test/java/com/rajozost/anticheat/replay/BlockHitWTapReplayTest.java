@@ -28,6 +28,7 @@ class BlockHitWTapReplayTest {
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctx.addFlagListener(wtap);
             ctx.addTickListener(wtap);
+            ctx.addMotionListener(wtap);
             reader.replay(ctx);
         }
         assertTrue(wtap.itemResets() >= 10, "blockhit resets: " + wtap.itemResets());

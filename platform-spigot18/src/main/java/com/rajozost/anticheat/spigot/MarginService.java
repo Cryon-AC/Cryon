@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
@@ -97,6 +98,8 @@ final class MarginService {
         board.define("ping.excess", "PingSpoofC", "ms", c.get(CheckType.PINGSPOOF_C).margin);
         board.define("ping.hold", "PingSpoofD", "ms", c.get(CheckType.PINGSPOOF_D).margin);
         board.define("movefix.window", "KillAuraH", "of 16", MoveFixTracker.NEED);
+        board.define("steal.1s", "ChestStealerC", "slots",
+                ChestStealerChecks.RATE_LIMIT + c.get(CheckType.CHESTSTEALER_C).margin);
         java.util.Map<String, Object[]> next = new java.util.HashMap<>();
         for (MarginBoard.Entry e : board.entries()) {
             next.put(e.metric, new Object[]{e.check, e.unit, e.limit});
@@ -147,6 +150,10 @@ final class MarginService {
         if (clicker != null && clicker.failures(CheckType.AUTOCLICKER_A) == 0L) {
             put("cps.5s", clicker.maxWindowCps(), name, now, ended);
             put("cps.1s", clicker.maxSecondClicks(), name, now, ended);
+        }
+        ChestStealerChecks stealer = s.check(ChestStealerChecks.class);
+        if (stealer != null && stealer.failures(CheckType.CHESTSTEALER_C) == 0L) {
+            put("steal.1s", stealer.maxRateSum(), name, now, ended);
         }
         PingSpoofChecks ping = s.check(PingSpoofChecks.class);
         if (ping != null) {

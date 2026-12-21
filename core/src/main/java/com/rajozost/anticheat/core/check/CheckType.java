@@ -292,6 +292,10 @@ public enum CheckType {
      * to reset the sprint without slowing down (Slinky Sprint Reset "NoStop", SprintTap).
      */
     WTAP_C("WTap", "C", "stopped sprinting while running forward with no reason (NoStop sprint reset)"),
+    /** Stopped sprinting in the very tick of its hits and started again without a double tap, too often for a hand. */
+    WTAP_D("WTap", "D", "sprint reset locked to the tick of the hit"),
+    /** Stopped sprinting the same number of ticks after its hits, too regularly for a hand. */
+    WTAP_E("WTap", "E", "sprint reset at a fixed delay after the hit"),
     /** Blocked through incoming hits while holding its own packets, then released and attacked in the burst. */
     BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
     /** Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt again. */
@@ -324,6 +328,8 @@ public enum CheckType {
      */
     SPRINT_A("Sprint", "A", "sprinted without the forward key or while hungry (OmniSprint)"),
     SPRINT_B("Sprint", "B", "kept sprinting after hitting a wall or started sprinting while blind"),
+    /** Moved at sprint speed while sneaking: 1.8.9 stops the sprint before the move when the sneak key scales the input. */
+    SPRINT_C("Sprint", "C", "sprinted while sneaking"),
     /** Joined with another protocol than 1.8's through ViaVersion/ViaRewind; only Reach/Hitbox judge it. */
     CLIENT_E("Client", "E", "joined with a version only Reach/Hitbox judge (1.9+)"),
     /** The Forge version in the mod list belongs to another Minecraft version than the protocol (ViaMCP spoof). */
@@ -480,11 +486,8 @@ public enum CheckType {
     PINGSPOOF_H("PingSpoof", "H", "moved by a knockback before answering the transaction sent ahead of it"),
     /** Backtrack, FakeLag, Blink and PingSpoof failures of 2+ checks that add up to more than one confirmed check. */
     LAGSCORE_A("LagScore", "A", "several lag checks failed just below their limits together"),
-    /**
-     * Aim, clicks, reach, accuracy and knockback timing measured below each check's own limit, but at the edge of
-     * legit in three or more at once (closet cheat).
-     */
-    COMBATSCORE_A("CombatScore", "A", "several combat measurements at the edge of legit together"),
+    // CombatScoreA ("several combat measurements at the edge of legit together") was removed 2026-12-21 (the owner):
+    // every cheat trace it flagged is flagged by another check. The ID is never reused.
     /** Switched to the tool for the block in the tick digging started, 2 digs in a row (AutoTool). */
     AUTOTOOL_A("AutoTool", "A", "switched to the right tool in the tick it started digging, dig after dig"),
     /** Climbed a ladder or vine faster than 1.8.9 climbs (FastLadder). */

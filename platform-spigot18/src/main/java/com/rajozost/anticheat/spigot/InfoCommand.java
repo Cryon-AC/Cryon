@@ -43,7 +43,6 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
@@ -128,7 +127,7 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.GRAY + " punishment: VL this session (confirmed/ban-vl) "
                 + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
                 + session.mitigatedAttacks() + ", by the CPS cap " + session.cpsCappedAttacks() + ", setbacks "
-                + session.setbacks());
+                + session.setbacks() + " (" + session.setbackOutcomes() + ")");
         BanRules rules = checks.banRules();
         BanTracker tracker = checks.banTracker(ctx.uuid());
         StringBuilder ban = new StringBuilder(" auto-ban " + (checks.autoBan() ? "on" : "off") + ", "
@@ -163,7 +162,7 @@ final class InfoCommand {
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
-                    || LagScoreChecks.judges(type) || CombatScoreChecks.judges(type) || ShiftChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
+                    || LagScoreChecks.judges(type) || ShiftChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
@@ -216,9 +215,11 @@ final class InfoCommand {
             }
             com.rajozost.anticheat.core.check.killaura.GuardCloneChecks clone = session.check(GuardCloneChecks.class);
             if (clone != null) {
-                b.append(String.format("; KillAuraL %d clones, %d hits, %d judged (%d open), %d failed (%d with WallB,"
-                        + " %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched while WallB failed%s",
-                        clone.clones(), clone.hits(), clone.judged(), clone.openHits(), clone.failures(),
+                b.append(String.format("; KillAuraL %d clones, %d hits, %d judged (%d open, %d aimed through the"
+                        + " guard, %d with no look ray on it), %d failed (%d with WallB, %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched"
+                        + " while WallB failed%s",
+                        clone.clones(), clone.hits(), clone.judged(), clone.openHits(), clone.aimedThrough(),
+                        clone.missedHits(), clone.failures(),
                         clone.wallConfirmed(), clone.wallGaps(), clone.violations(), clone.buffer(),
                         clone.wallWithoutHit(), clone.active() ? ", clone shown now" : ""));
             }
@@ -503,6 +504,8 @@ final class InfoCommand {
                     prediction.sprintFailures(), prediction.sprintViolations(), prediction.sprintBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" SprintB %d failed / %d flags (buffer %.2f)",
                     prediction.sprintBFailures(), prediction.sprintBViolations(), prediction.sprintBBuffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" SprintC %d failed / %d flags (buffer %.2f)",
+                    prediction.sprintCFailures(), prediction.sprintCViolations(), prediction.sprintCBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapC %d sprint stops judged, %d without a reason / %d "
                             + "flags (buffer %.2f) (NoStop sprint reset)", prediction.stopsJudged(),
                     prediction.stopFailures(), prediction.stopViolations(), prediction.stopBuffer()));
@@ -535,12 +538,6 @@ final class InfoCommand {
         if (lagScore != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" LagScoreA %d failed / %d flags, highest score of 2+ lag"
                     + " checks %.2f (fails over 1)", lagScore.failures(), lagScore.violations(), lagScore.maxScore()));
-        }
-        CombatScoreChecks combatScore = session.check(CombatScoreChecks.class);
-        if (combatScore != null) {
-            sender.sendMessage(ChatColor.GRAY + String.format(" CombatScoreA %d failed / %d flags, highest score of 2+"
-                    + " combat groups %.2f (fails over %.2f)", combatScore.check().failures(),
-                    combatScore.check().violations(), combatScore.maxScore(), combatScore.limit()));
         }
         ShiftChecks shift = session.check(ShiftChecks.class);
         if (shift != null) {
@@ -681,6 +678,11 @@ final class InfoCommand {
                     wtap.violations(), wtap.buffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapB %d sprint actions judged, %d repeated / %d flags"
                     + " (NoStop)", wtap.judgedActions(), wtap.noStopFailures(), wtap.noStopViolations()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WTapD/E %d resets after hits on players, best %d locked of"
+                    + " 20, %d in a row at one delay, D %d failed / %d flags, E %d failed / %d flags", wtap.lockJudged(),
+                    wtap.bestLocked(), wtap.bestDelayRun(), wtap.failures(CheckType.WTAP_D),
+                    wtap.violations(CheckType.WTAP_D), wtap.failures(CheckType.WTAP_E),
+                    wtap.violations(CheckType.WTAP_E)));
         }
         BlockHitChecks blockHit = session.check(BlockHitChecks.class);
         if (blockHit != null) {

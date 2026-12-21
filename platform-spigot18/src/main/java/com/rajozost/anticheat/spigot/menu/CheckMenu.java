@@ -214,7 +214,6 @@ public final class CheckMenu implements Listener {
                     new Tile("HitSelect", Material.WATCH, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null),
-                    new Tile("CombatScore", Material.BEACON, 0, null),
                     new Tile("Shift", Material.COMPASS, 0, null)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
                     new Tile("Fly", Material.FEATHER, 0, null),
@@ -1415,8 +1414,6 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Fly", "Flies, hovers or jumps in the air against vanilla gravity.");
         FAMILY_TEXT.put("PingSpoof", "Holds back or makes up keep-alive answers to show a fake ping.");
         FAMILY_TEXT.put("LagScore", "The lag checks added up: weak failures in several of them at once.");
-        FAMILY_TEXT.put("CombatScore", "The combat measurements added up: aim, clicks, accuracy and knockback timing"
-                + " that are each under the limit, but close to it at once (closet cheat).");
         FAMILY_TEXT.put("Shift", "The player compared with itself minutes earlier: reach, aim, accuracy, clicks and ping"
                 + " that change towards cheating at the same time (a cheat switched on mid-session).");
         FAMILY_TEXT.put("BadPackets", "Sends packets a vanilla 1.8.9 client never sends.");
@@ -1554,6 +1551,8 @@ public final class CheckMenu implements Listener {
                 + " or with 6 or less food.");
         CHECK_TEXT.put(CheckType.SPRINT_B, "Kept sprinting right after hitting a wall, or started "
                 + "a sprint with Blindness.");
+        CHECK_TEXT.put(CheckType.SPRINT_C, "Moved at sprint speed while sneaking (1.8.9 stops the sprint when "
+                + "sneaking).");
         CHECK_TEXT.put(CheckType.JUMP_A, "Jumped in the first tick after landing more than 20 times in a row, within "
                 + "the jump delay (under a ceiling or in corners).");
         CHECK_TEXT.put(CheckType.STEP_A, "Rose more than 0.6 block in one tick without leaving the ground.");
@@ -1581,7 +1580,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.NUKER_C, "Finished or aborted a block other than the one it started (vanilla: always the started block).");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Clicked in a chest at most one tick after it opened, three times in a row.");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-clicked four or more different slots in one tick.");
-        CHECK_TEXT.put(CheckType.CHESTSTEALER_C, "Clicked more than 15 different slots in one second (provisional).");
+        CHECK_TEXT.put(CheckType.CHESTSTEALER_C, "Clicked more than 15 different slots in one second (provisional, log only).");
         CHECK_TEXT.put(CheckType.AUTOPOT_A, "Switched slot or dropped an item in the same tick as a hit or an item use.");
         CHECK_TEXT.put(CheckType.AUTOPOT_B, "The aim jumped away for an item use and exactly back, twice.");
         CHECK_TEXT.put(CheckType.AUTOPOT_C, "Over all sessions, most heals (potion, soup) came within 2 ticks of the hit before them (no human reaction).");
@@ -1615,9 +1614,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Answered a keep-alive after a transaction sent later.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Answered a keep-alive the server never sent.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_E, "The in-game ping is far above the ping from the server list right before join (constant FakeLag/Backtrack, also behind TCPShield).");
-        CHECK_TEXT.put(CheckType.COMBATSCORE_A, "At least two independent combat measurements (aim from AimI/AimF, even clicks from "
-                + "AutoClickerD, hits per click, hits in the knockback tick from VelocityG) sit close to the edge of legit within "
-                + "the same minute, without any of them failing alone. Alert only, no ban.");
         CHECK_TEXT.put(CheckType.SHIFT_A, "At least two of reach, aim error, hits per click, clicks per second and ping floor "
                 + "shifted towards cheating within one minute, each measured against the player's own earlier minutes "
                 + "(CUSUM). One measurement alone never fails it. Alert only, no ban.");
@@ -1637,6 +1633,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Held packets back while blocking and getting hit, released and hit in the burst.");
         CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sent START_SPRINTING again without STOP in between, so every hit gets sprint knockback. 1.8.9 always alternates between START and STOP.");
         CHECK_TEXT.put(CheckType.WTAP_A, "Stopped sprinting at most one tick after the hit and started again the next tick, 6 of 10 times.");
+        CHECK_TEXT.put(CheckType.WTAP_D, "Stopped sprinting in the very tick of its hit on a player and started again without a double tap or the server's echo, 18 of the last 20 resets.");
+        CHECK_TEXT.put(CheckType.WTAP_E, "Stopped sprinting the same number of ticks (1+) after its hit on a player in 40 resets in a row.");
         CHECK_TEXT.put(CheckType.WTAP_C, "NoStop sprint reset: stopped sprinting while still running forward, with no hit, wall, sneak, item, hunger or server echo to stop it. 1.8.9 never does.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "Two sprint or two sneak packets in the same tick (NoStop).");
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Kept sprinting while blocking with the sword (NoSlow).");
@@ -1651,8 +1649,9 @@ public final class CheckMenu implements Listener {
                 + "with interact).");
         CHECK_TEXT.put(CheckType.KILLAURA_K, "Hit a fake player that only it was shown behind its back in combat, without "
                 + "turning to it (360-degree aura). Off by default: sends a fake player to the client.");
-        CHECK_TEXT.put(CheckType.KILLAURA_L, "Hit a copy of a guard that only it was shown, hidden behind the real guard: a "
-                + "vanilla client always hits the guard in front (Prison aura with friends and lowest health). Off by default.");
+        CHECK_TEXT.put(CheckType.KILLAURA_L, "Hit a copy of a guard that only it was shown, behind the real guard, with the "
+                + "look through the guard or not on the copy at all: a vanilla client hits the guard in front (Prison aura "
+                + "with friends and lowest health). Hits where the copy peeks out pass. Off by default.");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "The aim jumped onto the target only for the hit and exactly back (silent aura).");
         CHECK_TEXT.put(CheckType.AIM_A, "The aim turned with constant acceleration 4 ticks in a row (linear easing).");
         CHECK_TEXT.put(CheckType.AIM_B, "Every turn was the same fraction of the previous one 4 ticks in a row (exponential easing).");

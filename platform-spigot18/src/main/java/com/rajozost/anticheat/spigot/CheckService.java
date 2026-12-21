@@ -18,7 +18,6 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
@@ -154,6 +153,7 @@ public final class CheckService implements ViolationSink {
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
     private volatile boolean setbackFirstFail = true;
+    private volatile SetbackRules setbackRules = SetbackRules.DEFAULT;
     private volatile boolean timerDrop = true;
     private volatile boolean velocityProbe;
     private volatile long velocityProbeIntervalSeconds = 60L;
@@ -346,15 +346,19 @@ public final class CheckService implements ViolationSink {
             {CheckType.HITSELECT_A, "margin", 18.0D},
             // 2026-12-20: AutoFishB (the silent bait) on by default (the owner).
             {CheckType.AUTOFISH_B, "enabled", false},
+            // ChestStealerC 2026-12-21: log only until legit traces of the fastest looting (16+ cps sweeps).
+            {CheckType.CHESTSTEALER_C, "alerts", true},
     };
 
     /**
      * Log only (violations.log and /ac lookup): no alert, no mitigation, no ban. A legit hitflick (snapping onto the
      * target and clicking in one tick) sends the same yaw pattern as Knockback Displace. Step (no setback, no ban,
-     * alerts from config.yml): new and not live-tested, and pistons can lift a player.
+     * alerts from config.yml): new and not live-tested, and pistons can lift a player. ChestStealerC: no legit trace
+     * of the fastest looting yet, and a fast clicker sweeping over a full chest can put every press on a new slot.
      */
     private static final Set<CheckType> LOG_ONLY = EnumSet.of(CheckType.KNOCKBACK_DISPLACE_A,
-            CheckType.KNOCKBACK_DISPLACE_B, CheckType.BLINK_A, CheckType.STEP_A, CheckType.STEP_B);
+            CheckType.KNOCKBACK_DISPLACE_B, CheckType.BLINK_A, CheckType.STEP_A, CheckType.STEP_B,
+            CheckType.CHESTSTEALER_C);
 
     /**
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
@@ -376,18 +380,18 @@ public final class CheckService implements ViolationSink {
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); VelocityH is new (simulated air shaving, 0 legit on all traces, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); LagScoreA is new (adds up the lag checks; no cheat trace stays below all of them yet); CombatScoreA is new (adds up combat measurements below their limits; no closet-cheat trace yet); HitboxC, NoSlowB and BacktrackD shipped ban-vl 0 in config.yml (no ban yet); MisplaceA and HitboxD are new and exact (simulated and live-test block-hits only, no trace holds a right click on a player yet); MisplaceB is new (0 legit on all traces); ReachD is new and exact (simulated box-moving reach only).
+     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); VelocityH is new (simulated air shaving, 0 legit on all traces, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); LagScoreA is new (adds up the lag checks; no cheat trace stays below all of them yet); HitboxC, NoSlowB and BacktrackD shipped ban-vl 0 in config.yml (no ban yet); MisplaceA and HitboxD are new and exact (simulated and live-test block-hits only, no trace holds a right click on a player yet); MisplaceB is new (0 legit on all traces); ReachD is new and exact (simulated box-moving reach only).
      */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
             "FakeLag", "Blink", "PingSpoof", "KnockbackDelay", "LagScore"));
 
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.COMBATSCORE_A, CheckType.SHIFT_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.SHIFT_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
-            CheckType.SPEED_C, CheckType.WTAP_A, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.PREDICTION_A,
-            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.CRITICALS_E, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_C, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
+            CheckType.SPEED_C, CheckType.WTAP_A, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.PREDICTION_A,
+            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.CRITICALS_E, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_C, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D, CheckType.CLIENT_E, CheckType.CLIENT_F,
             CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
@@ -410,13 +414,14 @@ public final class CheckService implements ViolationSink {
             CheckType.VELOCITY_D,
             CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
             CheckType.CRITICALS_E,
-            CheckType.NOSLOW_B, CheckType.SPEED_C, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B,
+            CheckType.NOSLOW_B, CheckType.SPEED_C, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C,
             CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E,
-            CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.LAGSCORE_A, CheckType.COMBATSCORE_A, CheckType.SHIFT_A,
+            CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.LAGSCORE_A, CheckType.SHIFT_A,
             CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O,
             CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S,
             CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_A,
-            CheckType.WTAP_B, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B,
+            CheckType.WTAP_B, CheckType.WTAP_C, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.BLOCKHIT_A,
+            CheckType.HITSELECT_A, CheckType.HITSELECT_B,
             CheckType.AUTOFISH_B, CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
             CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A,
@@ -614,7 +619,9 @@ public final class CheckService implements ViolationSink {
         for (CheckType type : CheckType.values()) {
             String path = "checks." + type.id() + ".";
             nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate",
-                    (Boolean) CheckFileValues.defaultValue(type, "mitigate")));
+                    (Boolean) CheckFileValues.defaultValue(type, "mitigate")))
+                    .withSetbackVl(type, file.getInt(path + "setback-vl",
+                            (Integer) CheckFileValues.defaultValue(type, "setback-vl")));
             nextRules = nextRules
                     .withBanVl(type, file.getInt(path + "ban-vl", (Integer) CheckFileValues.defaultValue(type, "ban-vl")))
                     .withWeight(type, file.getDouble(path + "ban-weight",
@@ -640,6 +647,7 @@ public final class CheckService implements ViolationSink {
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
         setbackFirstFail = file.getBoolean("mitigation.setback-first-fail", true);
+        setbackRules = SetbackRules.read(file);
         timerDrop = file.getBoolean("mitigation.timer-drop", true);
         velocityProbe = file.getBoolean("velocity-probe.enabled", false);
         velocityProbeIntervalSeconds = Math.max(10L, file.getLong("velocity-probe.interval-seconds", 60L));
@@ -1101,6 +1109,11 @@ public final class CheckService implements ViolationSink {
         return setbackFirstFail;
     }
 
+    /** {@code mitigation.setback-loop.*} and {@code mitigation.setback-resync-blocks}; any thread. */
+    SetbackRules setbackRules() {
+        return setbackRules;
+    }
+
     public void setSetbackFirstFail(boolean value, String actor) {
         plugin.getConfig().set("mitigation.setback-first-fail", value);
         save();
@@ -1502,9 +1515,6 @@ public final class CheckService implements ViolationSink {
         session.register(new HitSelectChecks(cfg, sink));
         // Hits in the very tick the knockback is applied (x/z x0.6) against the player's own hit rate around it.
         session.register(new VelocityHitChecks(cfg, sink));
-        // CombatScoreA, registered last: reads the combat measurements the checks above offered in the same tick;
-        // O(signals) per new measurement.
-        session.register(new CombatScoreChecks(cfg, sink));
         // ShiftA: aim, accuracy, clicks and ping floor against the player's own earlier minutes (CUSUM);
         // O(1) per packet.
         session.register(new ShiftChecks(cfg, sink));
@@ -1589,10 +1599,6 @@ public final class CheckService implements ViolationSink {
             LagScoreChecks lagScore = session.check(LagScoreChecks.class);
             if (lagScore != null && LagScoreChecks.counts(v.check)) {
                 lagScore.onViolation(v);
-            }
-            CombatScoreChecks combatScore = session.check(CombatScoreChecks.class);
-            if (combatScore != null && CombatScoreChecks.counts(v.check)) {
-                combatScore.onViolation(v);
             }
         }
         failedCount.incrementAndGet(v.check.ordinal());
@@ -1724,21 +1730,24 @@ public final class CheckService implements ViolationSink {
         if (kind == Punishments.Kind.SETBACK) {
             session.markMoveFail(now);
         }
+        Punishments p = punishments;
         // Blink: every failure (each one already passed BlinkB's proof or BlinkC/D's repeated length) sends the player
-        // back to where the held stall began, so the blink gains nothing. The usual setback would only reach the last
+        // back to where the held stall began, so the blink gains nothing, unless the owner gave the check a
+        // setback-vl of its own (then from that confirmed violation). The usual setback would only reach the last
         // safe position, which the burst of held ticks has already moved on to.
         // BlinkG (Blink In) holds the server's packets, not the player's movement: nothing to set back; its confirmed
         // violations cancel hits instead.
-        boolean blinkBack = blinkSetback && v.check.family().equals("Blink") && v.check != CheckType.BLINK_G
-                && punishments.mitigate(v.check);
+        boolean blink = blinkSetback && v.check.family().equals("Blink") && v.check != CheckType.BLINK_G;
+        boolean blinkBack = blink && p.blinkSetsBack(v.check, v.confirmed, session.confirmed(v.check));
         if (blinkBack) {
             session.requestBlinkSetback();
         }
-        Punishments p = punishments;
         // PredictionA is exact (a legit tick lands within 1E-5; unsure ticks are not judged), so with
-        // setback-first-fail every failure sets back, before the cheat gains a second tick.
-        if (kind == Punishments.Kind.SETBACK && setback && !blinkBack && p.mitigate(v.check) && (v.confirmed
-                || setbackFirstFail && v.check == CheckType.PREDICTION_A)) {
+        // setback-first-fail every failure sets back, before the cheat gains a second tick, unless the owner gave it
+        // a setback-vl of its own. Otherwise from the check's setback-vl-th confirmed violation this session (1 =
+        // every one; this one is counted below). A Blink check below its setback-vl sets back neither way.
+        if (kind == Punishments.Kind.SETBACK && setback && !blink
+                && p.setsBack(v.check, v.confirmed, session.confirmed(v.check), setbackFirstFail)) {
             session.requestSetback();
         }
         if (v.confirmed) {

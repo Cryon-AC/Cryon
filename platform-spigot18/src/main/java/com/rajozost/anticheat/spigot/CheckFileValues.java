@@ -16,10 +16,10 @@ final class CheckFileValues {
 
     /** Every per-check key, in the order {@link #set} callers and the old long config.yml wrote them. */
     static final String[] KEYS = {"enabled", "alerts", "threshold", "decay", "margin", "mitigate", "ban-vl",
-            "ban-weight"};
+            "ban-weight", "setback-vl"};
 
     /** Checks taken out of the plugin (the IDs are never reused): {@link #migrate} removes their old values. */
-    static final String[] REMOVED_CHECKS = {"BacktrackD"};
+    static final String[] REMOVED_CHECKS = {"BacktrackD", "CombatScoreA"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";
@@ -47,6 +47,8 @@ final class CheckFileValues {
                 return CheckService.defaultNoBan(type) ? 0 : BanRules.defaultBanVl(type);
             case "ban-weight":
                 return CheckService.defaultNoBan(type) ? 0.0D : BanRules.defaultWeight(type);
+            case "setback-vl":
+                return Punishments.DEFAULT_SETBACK_VL;
             default:
                 throw new IllegalArgumentException("not a per-check key: " + key);
         }

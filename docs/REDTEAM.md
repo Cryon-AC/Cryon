@@ -117,7 +117,18 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Phase after a stop against a wall (first position after the left-out ones) | **0.66 blocks** (≥ 1.5 before 2026-12-20; caught on 5 new seeds) | burst 0.656 | PredictionA |
 | Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
+| Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, FlyA, NoSlowB, SpeedA/C |
+| Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before SprintC) | share 0.02 | SprintC, NoSlowA |
 | Burst after standing still | **closed** (0.009 caught) | | PredictionA |
+| Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
+| Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
+| HitSelect on the server's hurt time, 14 ticks (2026-12-21) | **100 % of hits** (a hand hit-selecting on the red flash clicks as late, as regularly) | | - |
+| Sprint reset at a fixed 3-tick delay, W up 1-3 | **86 % of hits** (100 % before WTapE) | | WTapE |
+| HitSelect, clicks dropped 10 ticks after a landed hit, 12 CPS | **71 % of hits** | | HitSelectA |
+| Sprint reset, W up 2-3 ticks after a stop in the hit tick | **62 % of hits** (100 % before WTapD) | | WTapD |
+| Sprint reset 0-2 ticks after the hit, W up 1-2 | **34 % of hits** | | WTapA |
+| Sprint reset in the hit tick, W up 1-3 at random | **31 % of hits** | | WTapA |
+| Sprint reset in the hit tick, W up 1 tick (Vape) | **10 % of hits** | | WTapA |
 
 What it means:
 
@@ -176,8 +187,22 @@ What it means:
   is the window (0.70 is caught by BacktrackE), PingSpoofC/D (kernel round trip, platform only: not in the simulator)
   and PingSpoofG. Holding the answer to a spawn or a teleport no longer hides hits: they are `HELD` and judged on the
   fresh view.
+- **Sprint reset and HitSelect** (2026-12-21, issue #97): `KillAuraSimulation.SprintReset` (a module on a share of
+  the sprinting hits, the rest with the sprint key held) and `hitSelectWait`/`hitSelectChance`, scope WTap and
+  HitSelect, 5 min per seed, the server's echo of the own flags reported as on a live server. WTapD and WTapE closed
+  two that passed at any share; their margins hold for whole sessions of the most regular hands
+  (`docs/checks/wtap.md`), which leaves a module room on a share of its hits. What stays open is what a hand does too: a
+  blockhit after the hit, a stop in the hit tick with a start late enough for a double tap (no sprint key) to explain
+  it (the sprint is back 4+ ticks after the hit), and HitSelect on the server's hurt time.
 - **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
   mouse counts** are closed to rounding.
+- **Movement as motion** (ai:claude-2, 2026-12-20, `motionCheat`): `MovementSimulation.motionBranch`/`motionScale`,
+  `fallSlow`, `jumpExtra`, `wallClimb`, `waterLift`, `sneakSprint` and `itemSprint` change the motion right before the
+  move (`PlayerPhysics.corrX/Y/Z`), as a cheat that sets the motion does, so the collisions and the friction after it
+  stay the client's. These attacks count every movement family (`MOVEMENT_FULL_SCOPE`: Fly, Speed, Step, Phase,
+  NoSlow, Sprint, Jump, FastLadder, InventoryWalk besides MOVEMENT_SCOPE), over the vanilla walk's floor (the replay has
+  plain floors, so SpeedA/NoSlowA see the simulator's ice and slime as speed). Every one is closed except the sprint
+  kept while sneaking, which passed every check at any share until SprintC (`docs/checks/sprint.md`).
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
   position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
   judged); now the ground ceiling catches anything that goes through a whole block.
