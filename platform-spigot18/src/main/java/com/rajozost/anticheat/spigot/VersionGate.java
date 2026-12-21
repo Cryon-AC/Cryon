@@ -70,7 +70,7 @@ final class VersionGate implements Listener {
             decideLate(player, session);
             return;
         }
-        if (!keepsOut(session.protocol()) || player.hasPermission("anticheat.bypass")) {
+        if (!keepsOut(session.protocol()) || player.hasPermission(Permissions.BYPASS)) {
             return;
         }
         kick(player, session, "");
@@ -95,7 +95,7 @@ final class VersionGate implements Listener {
         if (!session.versionGated.compareAndSet(false, true)) {
             return;
         }
-        if (keepsOut(session.protocol()) && !player.hasPermission("anticheat.bypass")) {
+        if (keepsOut(session.protocol()) && !player.hasPermission(Permissions.BYPASS)) {
             kick(player, session, " on the proxy");
         } else {
             plugin.getLogger().warning(player.getName() + " plays " + version(session) + " through ViaVersion on"

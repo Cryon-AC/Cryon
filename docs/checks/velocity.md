@@ -154,7 +154,7 @@ adventure, gets `setVelocity(0, vertical, 0)` (0.15, a hop of about 0.2 blocks).
 transaction after it and VelocityA's whole model apply unchanged; nothing in the check knows it is a probe. An
 anti-knockback that drops or scales every own velocity packet fails VelocityA outside fights, where no wall, combo or
 hit back blurs it. A cheat that only cancels velocity while hurt (hurt time > 0) is not caught by it. Toggle in
-`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `anticheat.bypass`. Needs a live test with
+`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Needs a live test with
 an AntiKB at vertical 0 and with legit players.
 
 ## VelocityE: jump reset modules (2026-11-23)

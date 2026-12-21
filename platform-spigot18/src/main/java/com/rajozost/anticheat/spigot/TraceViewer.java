@@ -12,7 +12,7 @@ import java.util.Base64;
 
 /**
  * The staff viewer ({@code viewer/viewer.html} in the jar, docs/VIEWER.md): a single offline web page that replays an
- * {@code .actrace} in 3D. The plain page goes to {@code plugins/AntiCheat189/viewer/viewer.html}; {@code /ac view}
+ * {@code .actrace} in 3D. The plain page goes to {@code plugins/Cryon/viewer/viewer.html}; {@code /ac view}
  * writes a copy with one trace inside, which opens with a double click and can be sent to a player on appeal.
  * File work only; callers run it off the main thread.
  */

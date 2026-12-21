@@ -17,7 +17,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.UUID;
 
-/** BungeeCord (and Waterfall) entry point of AntiCheat189-Proxy. See {@link ProbeService}. */
+/** BungeeCord (and Waterfall) entry point of Cryon-Proxy. See {@link ProbeService}. */
 public final class BungeeProbePlugin extends Plugin implements Listener {
 
     private ProbeService service;

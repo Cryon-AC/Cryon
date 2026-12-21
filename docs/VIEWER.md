@@ -5,9 +5,9 @@ flag in half a minute without a Minecraft client, and show the clip to a player 
 
 ## Use
 - `/ac view <nr>`: auto-replay `#nr` (also kept and test replays). `/ac view trace <nr>`: the `/ac trace` file with that
-  number. Works from the console. Writes `plugins/AntiCheat189/viewer/<file name>.html` with the trace inside; open it
+  number. Works from the console. Writes `plugins/Cryon/viewer/<file name>.html` with the trace inside; open it
   with a double click. It needs no internet and no server, so it can be sent on (Discord, mail) as one file.
-- The plain page `plugins/AntiCheat189/viewer/viewer.html` (written at startup) opens any `.actrace` by drag-and-drop or
+- The plain page `plugins/Cryon/viewer/viewer.html` (written at startup) opens any `.actrace` by drag-and-drop or
   “Open trace”. The same file is `platform-spigot18/src/main/resources/viewer/viewer.html` in the repository.
 - Keys: space play/pause, ← → one tick (Shift: 1 s), N / P next/previous flag, H next hit (Shift+H previous),
   1 / 2 / 3 camera follow / player's eyes / from above, B blocks, S server positions, G target history, L labels.
