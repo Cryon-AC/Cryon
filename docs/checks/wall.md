@@ -147,6 +147,11 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
 
 - Only one layer on a whole-block plane is proven. A target behind a corner, a wall with gaps or a diagonal wall is
   not flagged, nor is a rectangle of more than 64 blocks.
+- Only the 17 block layers nearest the eye are tried on each axis (`WallGeometry.MAX_LAYERS` = 16 steps; WallA's
+  planes, WallC's beams, WallD's shapes and InteractA through `LineOfSight`, 2026-12-21). Hits and digs land within
+  reach, so no proof needs more. Before, an eye far from its target (a position the client claims, or a dig or click
+  at block coordinates near the world border) cost one loop pass per block layer in between on the main thread
+  (packet fuzzer, #63). #136 also stops WallChecks from judging attacks beyond reach; this bound covers every caller.
 - Slabs, stairs, panes, fences and blocks without collision are not counted by WallA and WallC (WallD counts them).
 - Known false-positive risks: a block the client never had although the server and every packet say it did (a client
   mod that hides blocks, X-ray resource packs do not change the ray); a plugin that changes blocks without an event and

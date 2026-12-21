@@ -22,6 +22,13 @@ import java.util.Arrays;
  */
 final class WallGeometry {
 
+    /**
+     * Most block layers tried per axis between the eye and the target. A hit or a dig lands within reach (5 blocks
+     * in creative, plus the target's size), so a wall further out is never needed, and the work per proof stays
+     * bounded whatever position the client claims: before, a far claimed eye walked every block layer up to the
+     * target, per part and axis, on the main thread (packet fuzzer, #63).
+     */
+    static final long MAX_LAYERS = 16;
     /** Largest number of blocks checked on one plane; bigger rectangles are not proven. */
     static final int MAX_LAYER_BLOCKS = 64;
     /** Largest number of parts tried per target box (each try is one {@link Blocker} call). */
@@ -138,9 +145,10 @@ final class WallGeometry {
         double gap = shapes ? DEEP_GAP : 0.0D;
         for (int axis = 0; axis < 3; axis++) {
             // Eye before the layer, target after its near face (positive direction).
-            int first = (int) Math.ceil(eye[axis + 3]);
-            int last = (int) Math.floor(target[axis]);
-            for (int layer = first; layer <= last; layer++) {
+            long from = (long) Math.ceil(eye[axis + 3]);
+            long span = Math.min((long) Math.floor(target[axis]) - from, MAX_LAYERS);
+            for (long i = 0; i <= span; i++) {
+                int layer = (int) (from + i);
                 if (layer <= target[axis] - gap
                         && layerSolid(eye, target, axis, true, layer, layer, blocks, ackedSequence)) {
                     return encode(axis, true, FACE, 0, layer);
@@ -158,9 +166,10 @@ final class WallGeometry {
                 }
             }
             // Eye after the layer, target before its near face (negative direction).
-            first = (int) Math.floor(eye[axis]) - 1;
-            last = (int) Math.ceil(target[axis + 3]) - 1;
-            for (int layer = first; layer >= last; layer--) {
+            from = (long) Math.floor(eye[axis]) - 1L;
+            span = Math.min(from - ((long) Math.ceil(target[axis + 3]) - 1L), MAX_LAYERS);
+            for (long i = 0; i <= span; i++) {
+                int layer = (int) (from - i);
                 if (layer + 1 >= target[axis + 3] + gap
                         && layerSolid(eye, target, axis, false, layer + 1, layer, blocks, ackedSequence)) {
                     return encode(axis, false, FACE, 0, layer);
@@ -224,7 +233,7 @@ final class WallGeometry {
         int b1 = (int) Math.floor(bMax + EPSILON);
         int c0 = (int) Math.floor(cMin - EPSILON);
         int c1 = (int) Math.floor(cMax + EPSILON);
-        if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
+        if (((long) b1 - b0 + 1L) * ((long) c1 - c0 + 1L) > MAX_LAYER_BLOCKS) {
             return 0L;
         }
         long mask = 0L;
@@ -324,7 +333,8 @@ final class WallGeometry {
         int bx = (int) Math.floor(Math.max(x0, x1) + TOUCH);
         int by = (int) Math.floor(Math.max(y0, y1) + TOUCH);
         int bz = (int) Math.floor(Math.max(z0, z1) + TOUCH);
-        if ((long) (bx - ax + 1) * (by - ay + 1) * (bz - az + 1) > MAX_CLEAR_CELLS) {
+        // In long: saturated coordinates (a position beyond the int range) must not overflow into a small count.
+        if (((long) bx - ax + 1L) * ((long) by - ay + 1L) * ((long) bz - az + 1L) > MAX_CLEAR_CELLS) {
             return false;
         }
         double dx = x1 - x0;
@@ -459,7 +469,7 @@ final class WallGeometry {
         int b1 = (int) Math.floor(bMax);
         int c0 = (int) Math.floor(cMin);
         int c1 = (int) Math.floor(cMax);
-        if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
+        if (((long) b1 - b0 + 1L) * ((long) c1 - c0 + 1L) > MAX_LAYER_BLOCKS) {
             return false;
         }
         boolean shapes = blocks.shapes();
