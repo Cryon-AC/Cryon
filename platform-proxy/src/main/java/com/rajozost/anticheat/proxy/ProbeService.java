@@ -128,7 +128,7 @@ public final class ProbeService {
             info.accept("BlinkG: answering backends from " + tables[0] + " and " + tables[1]);
         }
         worker = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "AntiCheat189-Proxy-probe");
+            Thread t = new Thread(r, "Cryon-Proxy-probe");
             t.setDaemon(true);
             return t;
         });

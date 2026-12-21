@@ -8,7 +8,7 @@ before it happens; a value far below says the limit could be tightened.
 
 Every 30 s and when a player logs out, each session offers its highest values (`MarginService`). A session that has
 failed the check offers nothing for that check, so the number only comes from players who never failed. The highest
-value and who it came from are stored in `plugins/AntiCheat189/margins.properties` (`MarginBoard`).
+value and who it came from are stored in `plugins/Cryon/margins.properties` (`MarginBoard`).
 
 | Value | Check | Limit |
 |---|---|---|

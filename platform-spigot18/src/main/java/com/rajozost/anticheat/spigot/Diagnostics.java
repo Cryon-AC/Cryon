@@ -43,7 +43,7 @@ import java.util.function.Consumer;
 
 /**
  * {@code /ac info <player>}, {@code /ac debug <player>} (live attack geometry), {@code /ac trace <player>}
- * (start/stop recording a replayable trace to {@code plugins/AntiCheat189/traces}), and check control:
+ * (start/stop recording a replayable trace to {@code plugins/Cryon/traces}), and check control:
  * {@code /ac checks}, {@code /ac toggle <check>}, {@code /ac alerts}, {@code /ac reload}, {@code /ac menu}, and
  * {@code /ac lookup <player>} (stored violation history, also for offline players).
  */
@@ -399,8 +399,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     /** {@code /ac margins [reset]}: the closest any legit player came to each limit, over all sessions. */
     private void margins(CommandSender to, String[] args) {
         if (args.length >= 2 && args[1].equalsIgnoreCase("reset")) {
-            if (!to.hasPermission("anticheat.admin")) {
-                to.sendMessage(ChatColor.RED + "Requires anticheat.admin.");
+            if (!to.hasPermission(Permissions.ADMIN)) {
+                to.sendMessage(ChatColor.RED + "Requires cryon.admin.");
                 return;
             }
             margins.reset();
@@ -595,7 +595,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!sender.hasPermission("anticheat.admin")) {
+        if (!sender.hasPermission(Permissions.ADMIN)) {
             return java.util.Collections.emptyList();
         }
         List<String> fixed = StaffCommands.fixed(args, sender instanceof Player);

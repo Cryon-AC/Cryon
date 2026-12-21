@@ -20,6 +20,8 @@ import java.io.File;
  */
 public final class AntiCheatPlugin extends JavaPlugin {
 
+    /** First: CheckService below already creates files in the data folder. */
+    private final boolean dataFolderMoved = moveOldDataFolder();
     private final CheckService checks = new CheckService(this);
     private final SessionRegistry sessions = new SessionRegistry(checks);
     /** Piston moves from the main thread to the S24s written for them (PredictionA). */
@@ -60,9 +62,47 @@ public final class AntiCheatPlugin extends JavaPlugin {
         PacketEvents.getAPI().load();
     }
 
+    /** The plugin's name and data folder before it was named Cryon. */
+    static final String OLD_NAME = "AntiCheat189";
+
+    /**
+     * First start after the rename: {@code plugins/AntiCheat189} (config, traces, history, ...) becomes
+     * {@code plugins/Cryon}. Runs as the first field initializer, before anything touches the folder. Kept as it
+     * is when both exist.
+     */
+    private boolean moveOldDataFolder() {
+        File old = new File(getDataFolder().getParentFile(), OLD_NAME);
+        if (!old.isDirectory()) {
+            return false;
+        }
+        if (getDataFolder().exists()) {
+            getLogger().warning("Both plugins/" + OLD_NAME + " and plugins/" + getDataFolder().getName()
+                    + " exist: using plugins/" + getDataFolder().getName() + ". Move what you still need from the old"
+                    + " folder, then delete it.");
+            return false;
+        }
+        try {
+            java.nio.file.Files.move(old.toPath(), getDataFolder().toPath());
+            getLogger().info("Moved plugins/" + OLD_NAME + " to plugins/" + getDataFolder().getName()
+                    + " (the plugin is now named Cryon).");
+            return true;
+        } catch (java.io.IOException e) {
+            getLogger().severe("Could not move plugins/" + OLD_NAME + " to plugins/" + getDataFolder().getName()
+                    + ": " + e + ". Move it by hand while the server is stopped.");
+            return false;
+        }
+    }
+
     @Override
     public void onEnable() {
         getLogger().info("Build: " + getDescription().getVersion());
+        if (getServer().getPluginManager().getPlugin(OLD_NAME) != null) {
+            // The old jar under its old name would check every player a second time.
+            getLogger().severe("The old " + OLD_NAME + " jar is still in plugins/. Delete it and restart. Disabled.");
+            refused = true;
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         String server = getServer().getBukkitVersion();
         if (server == null || !server.startsWith("1.8")) {
             // The checks model 1.8.9 physics and protocol 47: on another server version they would judge everyone wrong.
@@ -169,19 +209,16 @@ public final class AntiCheatPlugin extends JavaPlugin {
         upload = new UploadService(this, getDataFolder(), diagnostics.traceCommand(), replays, telemetry);
         upload.start();
         diagnostics.setTelemetry(telemetry, upload);
-        PluginCommand command = getCommand("ac");
-        if (command != null) {
-            command.setExecutor(diagnostics);
-            command.setTabCompleter(diagnostics);
-        }
         // /cryon report: testers send the last minutes of their own trace (pseudonymized).
         reports = new ReportService(this, sessions, checks.pseudonymKey(), new File(getDataFolder(), "reports"));
         checks.setReports(reports);
         reports.start();
+        // /cryon (alias /ac): staff commands, and report for testers.
         PluginCommand cryon = getCommand("cryon");
         if (cryon != null) {
-            cryon.setExecutor(reports);
-            cryon.setTabCompleter(reports);
+            CryonCommand router = new CryonCommand(diagnostics, reports);
+            cryon.setExecutor(router);
+            cryon.setTabCompleter(router);
         }
         mainTick.start();
         StringBuilder active = new StringBuilder();

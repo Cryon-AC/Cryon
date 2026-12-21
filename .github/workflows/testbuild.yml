@@ -51,7 +51,7 @@ jobs:
             echo "number=$(jq -r .run_number run.json)"
             echo "sha=$(jq -r .head_sha run.json)"
             echo "url=$(jq -r .html_url run.json)"
-            echo "artifact=AntiCheat189-build$(jq -r .run_number run.json)-$(jq -r '.head_sha[:7]' run.json)"
+            echo "artifact=Cryon-build$(jq -r .run_number run.json)-$(jq -r '.head_sha[:7]' run.json)"
           } >> "$GITHUB_OUTPUT"
           {
             echo "message<<COMMIT_EOF"

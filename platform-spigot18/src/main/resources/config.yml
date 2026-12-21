@@ -1,4 +1,4 @@
-# AntiCheat189 configuration. Change values here and run /ac reload, or change them in game with /ac menu.
+# Cryon configuration. Change values here and run /ac reload, or change them in game with /ac menu.
 # Changes made in game rewrite this file; only this header comment is kept.
 # Complete configuration reference: docs/CONFIG.md in the repository.
 #
@@ -70,12 +70,12 @@ client:
 client-version:
   # Kick 1.9+ clients (joined through ViaVersion), which only Reach, Hitbox, Timer and Velocity judge: a cheat client with a
   # version switcher (ViaMCP) would otherwise escape every other check. 1.8.x and 1.7 (ViaRewind) always pass, and so
-  # do players with anticheat.bypass. false = let 1.9+ clients in (ClientE still reports each of them).
+  # do players with cryon.bypass. false = let 1.9+ clients in (ClientE still reports each of them).
   kick: true
   # Kick clients whose version PacketEvents does not know (a snapshot, a number it has no entry for): no check is built
   # for them. false = let them in (ClientE reports each; only ReachA/B and HitboxA/B judge them).
   # With ViaVersion on the proxy instead of here, the proxy names the version a moment after the join (ViaVersion's
-  # player details on Velocity, or AntiCheat189-Proxy with blinkg-proxy.secret); the kick follows then. The startup log
+  # player details on Velocity, or Cryon-Proxy with blinkg-proxy.secret); the kick follows then. The startup log
   # says which setup was found.
   kick-unknown: true
   # Shown to the kicked player. & = colour code, \n = new line, %version% = the version they joined with.
@@ -157,7 +157,7 @@ mitigation:
   cps-cap: false
   cps-cap-limit: 17
   # Set a player back to its last safe position (on the ground, no movement check failed for 1 s) when a movement
-  # check (`mitigate: true`) confirms cheating. Players with anticheat.bypass are never set back.
+  # check (`mitigate: true`) confirms cheating. Players with cryon.bypass are never set back.
   setback: true
   # PredictionA sets back on its first failure, not only once confirmed: the cheat never gets a second tick. Safe
   # because PredictionA is exact (a legit tick lands within 1e-5) and does not judge ticks it is unsure of (lag,
@@ -183,14 +183,14 @@ mitigation:
   timer-drop: true
   # Blink: on every BlinkB-F failure (with `mitigate: true`), teleport the player back to where it
   # stood when the held stall began, so a blink moves it nowhere. BlinkA (log only) never does. Not after a server
-  # teleport, respawn or world change since the blink began. Players with anticheat.bypass are never set back.
+  # teleport, respawn or world change since the blink began. Players with cryon.bypass are never set back.
   blink-setback: true
 
 # Velocity probe (off by default): now and then (every interval-seconds, randomised +-50 %) a player standing on the
 # ground in open air, out of combat for 5 s, gets a small upward velocity (vertical, blocks/tick, 0.1-0.42; 0.15 is a
 # hop of about 0.2 blocks). VelocityA judges it like any knockback: an anti-knockback that drops or scales every own
 # velocity packet fails it outside fights. Needs VelocityA enabled. Native 1.8 clients only; never players with
-# anticheat.bypass. Also in /ac menu > Indstillinger.
+# cryon.bypass. Also in /ac menu > Indstillinger.
 velocity-probe:
   enabled: false
   interval-seconds: 60
@@ -198,7 +198,7 @@ velocity-probe:
 
 # Auto-replay: every player's packets are kept in a small rolling buffer; a confirmed violation from a player whose
 # cheat rating is at least min-rating saves before-seconds (up to 1.5 times as much) before and after-seconds after it
-# as a normal trace in plugins/AntiCheat189/replays/ (<nr>_<player>-<time>-<checks>.actrace). List them with
+# as a normal trace in plugins/Cryon/replays/ (<nr>_<player>-<time>-<checks>.actrace). List them with
 # /ac replays [player]; /ac replays gem <nr> moves one to replays/kept/, which is never cleaned up. Blocks around the
 # player are included while the player has flagged in the last 30 s (max 16 players at once).
 replay:
@@ -222,7 +222,7 @@ replay:
 # /cryon report [reason]: players with the permission cryon.report (testers) keep the last minutes of their own
 # packets in a rolling buffer; the command saves it as a trace with the player's name and UUID replaced by a fixed
 # pseudonym (tester-xxxxxxxx; names of online players are removed from the reason), gzipped, in
-# plugins/AntiCheat189/reports/, and sends it to upload-url. Writing and uploading run on their own thread.
+# plugins/Cryon/reports/, and sends it to upload-url. Writing and uploading run on their own thread.
 report:
   enabled: true
   # At least this many minutes before the report are kept (up to 1.5 times as much), 1-10.
@@ -266,7 +266,7 @@ guard-clone:
   # their aura's friends to everyone but the guards. Guards are players with any of these permissions (LuckPerms,
   # PEX, ...). Registered as default false, so ops are not guards unless given one. Guards never get a copy.
   guard-permissions:
-    - anticheat.lasthit
+    - cryon.lasthit
   # Copies shown at once (each is a few packets per tick to one player). Every attacker of a guard gets one, closet
   # cheaters too; when full, the copy whose attacker hit its guard longest ago (over 1 s) takes the new attacker's
   # place, and a copy older than rotate-seconds that was never hit gives way too.
@@ -309,9 +309,9 @@ guard-clone:
   staff-messages: true
 
 # BlinkG behind BungeeCord/Velocity (bungeecord: true in spigot.yml): the proxy owns the client's TCP connection, so
-# this server asks the proxy plugin AntiCheat189-Proxy whether the client's machine has acknowledged the held
-# packets. Paste the secret from the proxy's config.properties (plugins/AntiCheat189-Proxy/ on
-# BungeeCord, plugins/anticheat189-proxy/ on Velocity) here and restart. Empty:
+# this server asks the proxy plugin Cryon-Proxy whether the client's machine has acknowledged the held
+# packets. Paste the secret from the proxy's config.properties (plugins/Cryon-Proxy/ on
+# BungeeCord, plugins/cryon-proxy/ on Velocity) here and restart. Empty:
 # BlinkG does not judge behind a proxy. Linux proxies only; not behind TCPShield/HAProxy. Read at startup.
 blinkg-proxy:
   secret: ""
@@ -339,7 +339,7 @@ drain-threads: auto
 local-network-test: false
 
 history:
-  # Every failed check is also kept per player (UUID) in plugins/AntiCheat189/history, so /ac lookup <player> and
+  # Every failed check is also kept per player (UUID) in plugins/Cryon/history, so /ac lookup <player> and
   # the menu show what a player was flagged for, also when they are offline: totals per check and the 50 newest
   # flags with evidence. Written off the main thread every 30 s; one small file per flagged player.
   enabled: true
@@ -366,7 +366,7 @@ alts:
   discord: true
 
 punishment:
-  # Ban automatically (see `mode`). Players with anticheat.bypass are never banned.
+  # Ban automatically (see `mode`). Players with cryon.bypass are never banned.
   auto-ban: false
   # simple: a check that reaches its own `ban-vl` bans (e.g. ReachA ban-vl 10 = ban at the 10th Reach).
   # advanced: every confirmed violation adds the check's `ban-weight` points to one score per player; the score halves
@@ -397,8 +397,8 @@ punishment:
   ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"
   # Ban waves: an auto-ban is not executed at once but queued, and every queued ban runs together at the next wave.
   # The cheater cannot tell which check (or which moment) got them banned, and keeps adding evidence until then.
-  # The queue is saved in plugins/AntiCheat189/banwave.txt and survives restarts. /ac banwave shows, runs or edits it.
-  # Players with anticheat.bypass are skipped (checked again at the wave). Turning ban-wave off keeps the queue: it
+  # The queue is saved in plugins/Cryon/banwave.txt and survives restarts. /ac banwave shows, runs or edits it.
+  # Players with cryon.bypass are skipped (checked again at the wave). Turning ban-wave off keeps the queue: it
   # still runs at the next wave.
   ban-wave:
     enabled: false
@@ -426,7 +426,7 @@ discord:
   bans: true
 # Telemetry: per check and day the failures, flags, flags per 1,000 player minutes, the share of sessions flagged and
 # the highest values from sessions that were never flagged (plus each session's highest legit value of every
-# /ac margins metric). One small file per day in plugins/AntiCheat189/telemetry/<yyyy-MM-dd>.tsv, saved every 5 minutes;
+# /ac margins metric). One small file per day in plugins/Cryon/telemetry/<yyyy-MM-dd>.tsv, saved every 5 minutes;
 # /ac telemetry shows today. Costs one counter per failure. enabled needs a restart.
 telemetry:
   enabled: true

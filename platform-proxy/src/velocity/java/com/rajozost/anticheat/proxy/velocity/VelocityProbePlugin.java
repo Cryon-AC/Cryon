@@ -21,7 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.UUID;
 
-/** Velocity entry point of AntiCheat189-Proxy (described by velocity-plugin.json). See {@link ProbeService}. */
+/** Velocity entry point of Cryon-Proxy (described by velocity-plugin.json). See {@link ProbeService}. */
 public final class VelocityProbePlugin {
 
     private static final MinecraftChannelIdentifier CHANNEL = MinecraftChannelIdentifier.create("ac189", "probe");

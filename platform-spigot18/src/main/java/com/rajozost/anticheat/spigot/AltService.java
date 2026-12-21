@@ -73,7 +73,7 @@ public final class AltService {
     private final CheckService checks;
     private final AltStore store;
     private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "AntiCheat189-alts");
+        Thread t = new Thread(r, "Cryon-alts");
         t.setDaemon(true);
         return t;
     });

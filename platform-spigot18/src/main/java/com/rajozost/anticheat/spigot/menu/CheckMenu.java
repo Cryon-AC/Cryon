@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot.menu;
 
+import com.rajozost.anticheat.spigot.Permissions;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -59,7 +60,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class CheckMenu implements Listener {
 
-    public static final String PERMISSION = "anticheat.admin";
+    public static final String PERMISSION = Permissions.ADMIN;
 
     private static final long[] COOLDOWNS_MS = {0L, 250L, 500L, 1000L, 2000L, 5000L};
     private static final long[] CANCEL_HITS_MS = {500L, 1000L, 2000L, 3000L, 5000L, 10000L};
@@ -783,7 +784,7 @@ public final class CheckMenu implements Listener {
                 "On: ban VL counts every flag (every alert). Off: only confirmed (red !). Simple mode only.",
                 "Click to turn " + (flags ? "off" : "on"), stat("Status", onOff(flags))), flags));
         inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Ban automatically"
-                        + " (simple: ban VL per check; advanced: points). Players with anticheat.bypass are never banned.",
+                        + " (simple: ban VL per check; advanced: points). Players with cryon.bypass are never banned.",
                 "Click to turn " + (autoBan ? "off" : "on"), stat("Status", onOff(autoBan))), autoBan));
         long banMinutes = checks.banMinutes();
         long[] steps = checks.escalation();
@@ -1629,7 +1630,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_F, "The in-game ping is far above the ping measured at login, before the client had a world (constant FakeLag/Backtrack, also on Direct Connect and behind TCPShield).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_D, "Transaction answers held back long after the client's machine had"
                 + " received them, again and again (FakeLag only in fights). Low ping only.");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_C, "The game's ping far above the network's own ping (the proxy's TCP measurement): packets held back in the client (FakeLag/Backtrack). Requires AntiCheat189-Proxy.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_C, "The game's ping far above the network's own ping (the proxy's TCP measurement): packets held back in the client (FakeLag/Backtrack). Requires Cryon-Proxy.");
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Skipped transactions or answered one that was never sent.");
         CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8 or a hit on itself.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sent the same rotation or the same hotbar slot again unchanged.");

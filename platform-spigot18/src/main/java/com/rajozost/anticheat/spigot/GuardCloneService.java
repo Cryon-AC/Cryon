@@ -164,7 +164,7 @@ final class GuardCloneService implements Listener {
     private List<String> readGuardPermissions() {
         List<String> perms = section().getStringList("guard-permissions");
         if (perms.isEmpty()) {
-            perms = Collections.singletonList("anticheat.lasthit");
+            perms = Collections.singletonList(Permissions.LASTHIT);
         }
         for (String p : perms) {
             if (Bukkit.getPluginManager().getPermission(p) == null) {

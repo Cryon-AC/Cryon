@@ -577,7 +577,7 @@ final class InfoCommand {
                         pingSpoof.failures(CheckType.PINGSPOOF_C), pingSpoof.violations(CheckType.PINGSPOOF_C),
                         pingSpoof.buffer(CheckType.PINGSPOOF_C)));
             } else {
-                sender.sendMessage(ChatColor.GRAY + " PingSpoofC no kernel samples (needs Linux, or AntiCheat189-Proxy behind a proxy)");
+                sender.sendMessage(ChatColor.GRAY + " PingSpoofC no kernel samples (needs Linux, or Cryon-Proxy behind a proxy)");
             }
             sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofD %d transactions with a kernel proof, longest"
                             + " hold %.0f ms, %d failed / %d flags (buffer %.2f)", pingSpoof.holdJudged(),
