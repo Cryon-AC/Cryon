@@ -1107,4 +1107,141 @@ class MovementPredictorTest {
         assertEquals(0, failed, "a miss next to an unknown wall failed");
         assertTrue(judged > 24 * 8, "judged " + judged);
     }
+
+    /**
+     * A server setback halfway back along a move (to the last accepted position, or a predicted one): the client stands
+     * at the target with no motion, and its first tick after can end within 0.03 of the position it reported before the
+     * setback, which it then leaves out. Its answer ({@code C06}) does not move {@code lastReportedPos}, so the left-out
+     * position is near the one before the setback, not near the target (a live PredictionA Speed 0.237, 2026-12-20).
+     */
+    @Test
+    void positionLeftOutAfterASetbackIsNearTheOneBeforeIt() {
+        long[] right = setbackRuns(true);
+        long[] wrong = setbackRuns(false);
+        System.out.println("setbacks: " + right[2] + " left out, judged " + right[0] + ", failed " + right[1]
+                + ", followed astray " + right[3] + " (from the target: astray " + wrong[3] + ")");
+        assertEquals(0, right[1], "a tick after a setback failed");
+        assertTrue(right[2] > 50, "left out after a setback " + right[2]);
+        assertEquals(0, right[3], "a left-out tick followed away from the client");
+        assertTrue(wrong[3] > right[2] / 4, "the target as the reference: astray " + wrong[3]);
+    }
+
+    /**
+     * Judged ticks, failures, positions left out right after a setback, and those of them the prediction followed to
+     * farther than two omission radii from the client.
+     */
+    private static long[] setbackRuns(boolean vanillaReference) {
+        long judged = 0;
+        long failed = 0;
+        long leftOut = 0;
+        long astray = 0;
+        PlayerPhysicsTest.World w = new PlayerPhysicsTest.World();
+        for (int run = 0; run < 64; run++) {
+            Random r = new Random(run);
+            PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 64, 0.5);
+            MovementPredictor predictor = new MovementPredictor();
+            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            boolean sprint = run % 2 == 0;
+            float yaw = -90F + (float) (r.nextGaussian() * 20.0);
+            double sentX = Double.NaN;
+            double sentY = 0;
+            double sentZ = 0;
+            double acceptedX = client.x;
+            double acceptedZ = client.z;
+            int sinceSent = 0;
+            int setbackIn = 6 + r.nextInt(10);
+            boolean answered = false;
+            double targetX = 0;
+            double targetZ = 0;
+            double beforeX = 0;
+            double beforeY = 0;
+            double beforeZ = 0;
+            for (int i = 0; i < 200; i++) {
+                yaw += (float) (r.nextGaussian() * 4.0);
+                int forward = r.nextInt(12) == 0 ? 0 : 1;
+                boolean sprinting = sprint && forward == 1;
+                client.yaw = yaw;
+                client.sprinting = sprinting;
+                client.moveSpeed = sprinting ? (float) (0.1D * 1.3D) : 0.1F;
+                client.tick(w, forward, 0, false, false);
+                sinceSent++;
+                double dx = client.x - sentX;
+                double dy = client.y - sentY;
+                double dz = client.z - sentZ;
+                boolean exact = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || sinceSent >= 20;
+                if (exact) {
+                    sentX = client.x;
+                    sentY = client.y;
+                    sentZ = client.z;
+                    sinceSent = 0;
+                }
+                t.unknown = false;
+                t.reset = answered;
+                t.noJudge = answered;
+                if (answered) {
+                    t.resetMotionZero = true;
+                    t.setbackGround = 0;
+                    t.resetX = targetX;
+                    t.resetY = 64.0D;
+                    t.resetZ = targetZ;
+                    t.resetSentX = vanillaReference ? beforeX : targetX;
+                    t.resetSentY = vanillaReference ? beforeY : 64.0D;
+                    t.resetSentZ = vanillaReference ? beforeZ : targetZ;
+                    answered = false;
+                }
+                t.exact = exact;
+                t.x = client.x;
+                t.y = client.y;
+                t.z = client.z;
+                t.yaw = yaw;
+                t.onGround = client.onGround;
+                t.sprinting = sprinting;
+                t.sneaking = false;
+                t.itemUse = 0;
+                t.attacks = 0;
+                t.velocity = 0;
+                t.walkSpeed = 0.1F;
+                t.sprintSpeed = (float) (0.1D * 1.3D);
+                predictor.tick(w, t);
+                if (predictor.judged()) {
+                    judged++;
+                    if (predictor.offset() > predictor.tolerance()) {
+                        failed++;
+                    }
+                }
+                if (t.reset && !exact) {
+                    leftOut++;
+                    double ex = predictor.predictedX() - client.x;
+                    double ez = predictor.predictedZ() - client.z;
+                    if (Math.sqrt(ex * ex + ez * ez) > 0.06D + 1.0E-9D) {
+                        astray++;
+                    }
+                }
+                if (!exact) {
+                    continue;
+                }
+                if (--setbackIn > 0) {
+                    acceptedX = client.x;
+                    acceptedZ = client.z;
+                    continue;
+                }
+                // The server refuses this move: back halfway (S08, absolute), answered before the next tick.
+                setbackIn = 6 + r.nextInt(10);
+                targetX = (acceptedX + client.x) * 0.5D;
+                targetZ = (acceptedZ + client.z) * 0.5D;
+                beforeX = client.x;
+                beforeY = client.y;
+                beforeZ = client.z;
+                client.x = targetX;
+                client.z = targetZ;
+                client.motionX = 0.0D;
+                client.motionY = 0.0D;
+                client.motionZ = 0.0D;
+                acceptedX = targetX;
+                acceptedZ = targetZ;
+                answered = true;
+            }
+        }
+        return new long[] {judged, failed, leftOut, astray};
+    }
 }

@@ -161,17 +161,53 @@ class ScaffoldFaceSpoofTest {
     }
 
     @Test
-    void offFaceHitPointsFailScaffoldHOnlyOnFullCubes() {
+    void offFaceHitPointsFailScaffoldHOnlyOnKnownBoxes() {
         // Up face of stone with the hit 1/16 inside the block, and a cursor past the block.
         scaffold.clickedBlock(player, 0, 63, 0, 1 << 4, 1 << 24 | 8 << 16 | 15 << 8 | 8);
         scaffold.clickedBlock(player, 0, 63, 0, 1 << 4, 2 << 24 | 17 << 16 | 8 << 8 | 0);
         assertEquals(2, scaffold.failures(CheckType.SCAFFOLD_H));
-        // Not judged: a bottom slab (its top is at 8), farmland (15/16 high), a chest, and a click without a cursor.
-        scaffold.clickedBlock(player, 0, 63, 0, 44 << 4, 1 << 24 | 8 << 16 | 8 << 8 | 8);
-        scaffold.clickedBlock(player, 0, 63, 0, 60 << 4, 1 << 24 | 8 << 16 | 15 << 8 | 8);
+        // Not judged: a chest, an own snow layer (the client may predict another layer count), no cursor.
         scaffold.ownBlockClicked(player, 0, 63, 0, 54 << 4, 1 << 24 | 8 << 16 | 14 << 8 | 8);
+        scaffold.ownBlockClicked(player, 0, 63, 0, 78 << 4, 1 << 24 | 8 << 16 | 2 << 8 | 8);
         scaffold.clickedBlock(player, 0, 63, 0, 1 << 4, -1);
         assertEquals(2, scaffold.facesJudged());
         assertEquals(2, scaffold.failures(CheckType.SCAFFOLD_H));
+    }
+
+    @Test
+    void slabLikeBoxesAreJudgedOnTheirOwnFaces() {
+        int[][] passing = {
+            {44 << 4, 1, 8, 8, 8}, // bottom slab: top face at 8
+            {44 << 4, 0, 8, 0, 8}, // bottom slab: bottom face at 0
+            {44 << 4, 2, 3, 5, 0}, // bottom slab: north face, y 0-8
+            {44 << 4 | 8, 0, 8, 8, 8}, // top slab: bottom face at 8
+            {126 << 4 | 8, 5, 16, 12, 3}, // top wooden slab: east face, y 8-16
+            {182 << 4, 1, 0, 8, 16}, // red sandstone slab
+            {60 << 4, 1, 8, 15, 8}, // farmland: 15/16
+            {78 << 4 | 2, 1, 8, 6, 8}, // snow, 3 layers: 6/16
+            {171 << 4, 1, 8, 1, 8}, // carpet
+            {26 << 4, 1, 8, 9, 8}, // bed
+            {116 << 4, 1, 8, 12, 8}, // enchantment table
+            {151 << 4, 1, 8, 6, 8}, // daylight sensor
+        };
+        for (int[] c : passing) {
+            scaffold.clickedBlock(player, 0, 63, 0, c[0], c[1] << 24 | c[2] << 16 | c[3] << 8 | c[4]);
+        }
+        // The client's own slab, with the state the server placed.
+        scaffold.ownBlockClicked(player, 1, 63, 0, 44 << 4 | 8, 4 << 24 | 0 << 16 | 12 << 8 | 7);
+        assertEquals(passing.length + 1, scaffold.facesJudged());
+        assertEquals(0, scaffold.failures(CheckType.SCAFFOLD_H));
+        int[][] failing = {
+            {44 << 4, 1, 8, 16, 8}, // bottom slab named as a full cube's top
+            {44 << 4, 2, 3, 12, 0}, // bottom slab: north face hit above the slab
+            {44 << 4 | 8, 4, 0, 4, 8}, // top slab: west face hit below the slab
+            {60 << 4, 1, 8, 16, 8}, // farmland named at a full cube's top
+            {78 << 4, 1, 8, 16, 8}, // one snow layer named at a full cube's top
+        };
+        for (int[] c : failing) {
+            scaffold.clickedBlock(player, 0, 63, 0, c[0], c[1] << 24 | c[2] << 16 | c[3] << 8 | c[4]);
+        }
+        scaffold.ownBlockClicked(player, 1, 63, 0, 44 << 4, 1 << 24 | 8 << 16 | 16 << 8 | 8);
+        assertEquals(failing.length + 1, scaffold.failures(CheckType.SCAFFOLD_H));
     }
 }

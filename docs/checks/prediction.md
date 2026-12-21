@@ -590,6 +590,20 @@ forward key, the live false flag from a Punch bow fight): the release's
 echo (sprint bit off, no `S20` since the server's sprint did not change) reached the client after its next START and a
 tap in that tick stopped the sprint with the modifier kept.
 
+After a server setback (`serverSetbacksFlagNothing`: the same server refusing a move as Paper's "moved wrongly" does,
+back to the last accepted position or halfway there; stone, ice, a 3x3 room, terrain, sneaking on terrain and shapes,
+slime): 1,366 setbacks, 0 failures, 0 flags. The answer (`C06`, from `handlePlayerPosLook`) leaves the client's
+`lastReportedPos` alone, so a position it leaves out in the next tick is within 0.03 of the one reported before the
+teleport. The engine took the target as that reference (from 2026-12-21 the position before it, as `SelfState` already
+did). Live false Speed 0.237 (Lunar 1.8.9, Paper's own setbacks at a fence arm beside a crafting table): after each
+setback the player sprint-jumped with jump pressed again (0.2 along the yaw plus 0.1274, 0.3274 to five decimals), and
+the step over the 0.5-high arm won over the blocked jump (the stepped variant ends at the start height: y unchanged,
+not on the ground, motionY 0). That ended within 0.03 of the position before the setback, so the client left it out,
+and the next tick was judged from the target. The tick after a teleport also collides with the box `setPosition` rebuilt from the
+target, an ulp inside a wall about two times in five, without the 1E-9 touch margin, so the move into that wall is the
+client's (`PlayerPhysics.exactBox`). The tick right after a teleport the check did not send itself (Paper's own setbacks
+included) is still not judged.
+
 ## Cost
 
 Network thread: one ring write per tick. Main thread: 8-15 one-tick simulations per tick on clean movement (up to a few
@@ -795,3 +809,13 @@ other position sent look-only, `<branch>-speed-omit`:
 The omitted variants are the left-out-position slack (`speed-omit`, 2.1 % on the ground), not the branches: a cobweb
 move is about 0.03 per tick, the size of the slack, so 31 % there is about 0.01 blocks per tick. None of the found
 settings holds on new seeds.
+
+## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)
+
+Legit (`VanillaMovementTest.edgeCasesNeverFlag`, every movement check incl. SprintC, 6 seeds at 0-250 ms, 0 flags):
+ice jumps under a 2-high ceiling, knockback on ice, soul sand over ice, slime bounces with knockback, cobwebs at feet
+and head height with jumps, fences and walls, knockback at the edges of a raised platform while sneaking, knockback on
+stairs and slabs. Cheat side: the branch attacks (`<branch>-speed`) and the motion attacks (`docs/REDTEAM.md`) run in
+`MovementSimulation`'s world, which has ice, packed ice, soul sand, slime, cobwebs, slabs, stairs, fences, a ladder,
+a pool and head-hitters; all are closed at 0 except the left-out-position slack already listed above. Not covered:
+boats and minecarts (neither simulator spawns entities; ticks touching one stay unjudged by design).

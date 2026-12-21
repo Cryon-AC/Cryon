@@ -264,7 +264,7 @@ Read before AutoClickerG and H (licences checked; see `CREDITS.md`): Karhu (MIT,
 | Few outliers / kurtosis < 0 / skewness / entropy / semivariance | Karhu B-F, H, K, M, O, U, W; Nemesis D; MX | Reduce to E's outlier count at tick resolution (measured 2026-11-22) |
 | Window statistics (std, skewness, kurtosis, entropy) that barely change between windows | Medusa B, Karhu D/E, MX | Not added: an iid clicker and an iid hand have the same window-to-window noise; only drift separates, and Vape Extra+ adds drift on purpose |
 | CPS over 50 clicks a whole number; many duplicate delays | Medusa C/D | Covered by D/E/G (constant delay) |
-| Hits per swing near a moving target | Karhu Q | Aim/KillAura domain (CombatScoreA counts hits per click) |
+| Hits per swing near a moving target | Karhu Q | Aim/KillAura domain |
 
 ## AutoClickerG (steady clicks at 5-10.5 CPS; 2026-12-15)
 

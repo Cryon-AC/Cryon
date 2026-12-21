@@ -76,12 +76,10 @@ tick into the wall) is no test: vanilla's own check already pulls any box deeper
 The test fails on a legit flag, a cheat not caught, too little activity, a lost connection, or a plugin exception in
 the server log. Flags on legit bots that do not fail it (listed under "Flag på legit-bots, der ikke fejler testen"):
 `KNOWN` in `LiveServerTest`, false flags open in their own task (remove the entry when the fix is merged), and the
-statistical checks on human input (Aim, AutoClicker, ScaffoldE, CombatScoreA): a scripted bot is not a human, so those are
+statistical checks on human input (Aim, AutoClicker, ScaffoldE): a scripted bot is not a human, so those are
 measured on real traces in the corpus. ScaffoldE logs every click on the same 1/16 cell as the last one after the aim
 moved; with the Builder's random aim point that is about 1 in 64 clicks, so a run of 45-60 blocks has one about every
-second time (confirmation needs five in a row). CombatScoreA counts with them: it adds the same kind of measurements
-(aim spread, clicks, accuracy) and other checks' near misses, and those checks fail the run under their own ID. The
-VeloHitter's fixed 0.6 deg turns give AimD on some runs, and with them CombatScoreA.
+second time (confirmation needs five in a row). The VeloHitter's fixed 0.6 deg turns give AimD on some runs.
 
 ### Found by the live test (2026-12-19)
 

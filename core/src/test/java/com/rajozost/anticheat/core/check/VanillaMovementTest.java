@@ -60,6 +60,8 @@ class VanillaMovementTest {
     static final int TRAPDOOR = 96;
     static final int SLIME = 165;
     static final int PACKED_ICE = 174;
+    static final int FENCE = 85;
+    static final int WALL = 139;
 
     /** {@code BukkitMotionView.PASSABLE}, by id. */
     private static final boolean[] PASSABLE = ids(0, 31, 32, 37, 38, 39, 40, 6, 175, 50, 75, 76, 55, 63, 68, 69, 77,
@@ -631,6 +633,61 @@ class VanillaMovementTest {
             w.fill(-4, FLOOR, -4, -4, FLOOR + 3, 4, STONE, 0);
             w.fill(4, FLOOR, -4, 4, FLOOR + 3, 4, STONE, 0);
         }, 0.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 2.0, 0.15, 0.01, 0.05)));
+        return tests;
+    }
+
+    /**
+     * Movement audit edge cases (ai:claude-2 red team, #41): surfaces combined with jumps, ceilings, edges and
+     * knockback, at 0-250 ms. Not one movement check may flag.
+     */
+    @TestFactory
+    List<DynamicTest> edgeCasesNeverFlag() {
+        List<DynamicTest> tests = new ArrayList<>();
+        // Sprint-jumping on ice under a 2-high ceiling (head-hitter ice momentum).
+        tests.add(scenario("ice jumps under a ceiling", w -> {
+            w.fill(-6, FLOOR - 1, -6, 6, FLOOR - 1, 6, ICE, 0);
+            w.fill(-6, FLOOR + 2, -6, 6, FLOOR + 2, 6, STONE, 0);
+        }, 0.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 4.0, 0.5, 0.02, 0.0)));
+        // Ice with knockback: the slide after the hit.
+        tests.add(scenario("knockback on ice", w -> w.fill(-6, FLOOR - 1, -6, 6, FLOOR - 1, 6, ICE, 0),
+                0.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 4.0, 0.3, 0.01, 0.04)));
+        // Soul sand over ice: the 0.4 slowdown with the ice's friction from the block below.
+        tests.add(scenario("soul sand over ice", w -> {
+            w.fill(-6, FLOOR - 2, -6, 6, FLOOR - 2, 6, ICE, 0);
+            w.fill(-6, FLOOR - 1, -6, 6, FLOOR - 1, 6, SOUL_SAND, 0);
+        }, 0.5, FLOOR - 0.125, 0.5, s -> wander(0.0, 0.0, 4.0, 0.3, 0.02, 0.0)));
+        // Slime with jumps (bounces) and knockback.
+        tests.add(scenario("slime bounces with knockback", w -> w.fill(-6, FLOOR - 1, -6, 6, FLOOR - 1, 6, SLIME, 0),
+                0.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 4.0, 0.4, 0.02, 0.04)));
+        // Cobwebs at feet and head height, jumping into them.
+        tests.add(scenario("cobwebs with jumps", w -> {
+            w.fill(-1, FLOOR, -1, 1, FLOOR, 1, WEB, 0);
+            w.fill(2, FLOOR + 1, -1, 3, FLOOR + 1, 1, WEB, 0);
+        }, 4.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 3.5, 0.4, 0.01, 0.0)));
+        // Fences and walls (1.5 high, connected) as obstacles: walking and jumping into them.
+        tests.add(scenario("fences and walls", w -> {
+            for (int i = -4; i <= 4; i++) {
+                w.set(i, FLOOR, 3, FENCE, 0);
+                w.set(-3, FLOOR, i, WALL, 0);
+            }
+            w.set(1, FLOOR, -2, FENCE, 0);
+            w.set(2, FLOOR, -2, WALL, 0);
+        }, 0.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 3.5, 0.3, 0.02, 0.0)));
+        // Knockback on the edges of a platform one block up: hit off it, sneaking at its edges.
+        tests.add(scenario("knockback at block edges", w -> w.fill(-3, FLOOR, -3, 2, FLOOR, 2, STONE, 0),
+                0.5, FLOOR + 1, 0.5, s -> wander(0.0, 0.0, 3.5, 0.2, 0.3, 0.05)));
+        // Knockback on stairs and slabs.
+        tests.add(scenario("knockback on stairs and slabs", w -> {
+            for (int z = -4; z <= 4; z++) {
+                w.set(2, FLOOR, z, STAIRS, 0);
+                w.set(3, FLOOR, z, STONE, 0);
+                w.set(3, FLOOR + 1, z, STAIRS, 0);
+                w.set(4, FLOOR + 1, z, STONE, 0);
+            }
+            for (int x = -4; x <= 1; x++) {
+                w.set(x, FLOOR, 2, SLAB, 0);
+            }
+        }, 0.5, FLOOR, 0.5, s -> wander(1.0, 1.0, 3.5, 0.2, 0.02, 0.04)));
         return tests;
     }
 }

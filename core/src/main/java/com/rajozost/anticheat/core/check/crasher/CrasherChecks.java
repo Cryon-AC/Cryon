@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  *   <li><b>CrasherB</b> (window click): a mode, button or slot {@code GuiContainer} never sends. Modes 0/1/4 use
  *       buttons 0-1, mode 2 a hotbar index 0-8, mode 5 the drag stages 0-2/4-6/8-10, mode 6 button 0; mode 3 (pick
  *       block) any mouse button 0-15. Slots are 0-89 (a double chest with the inventory), -999 outside the window
- *       (modes 0, 4 and 5 only) or -1 inside it on no slot (modes 0 and 1 with button 0-1: a cursor stack released
+ *       (modes 0, 3, 4 and 5 only) or -1 inside it on no slot (modes 0 and 1 with button 0-1: a cursor stack released
  *       there, which the 1.8.8 server ignores), and below the open window's size (45 for the inventory, the {@code S2D}'s slots + 36
  *       for others). An out-of-range button in mode 2 or a slot beyond the window throws on the 1.8.8 main thread,
  *       which is how click crashers lag it. Not judged in creative (the creative inventory clicks on its own terms). Exact.</li>
@@ -180,7 +180,8 @@ public final class CrasherChecks {
             case 2:
                 return !outside && button >= 0 && button <= 8;
             case 3:
-                return !outside && button >= 0 && button <= 15;
+                // GuiContainer.mouseClicked sends a pick-block click before it looks at the slot: also at -999.
+                return button >= 0 && button <= 15;
             case 5:
                 return button >= 0 && button <= 10 && button % 4 != 3;
             case 6:

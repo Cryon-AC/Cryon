@@ -12,7 +12,10 @@ public final class Aabb {
      */
     public static final double PLAYER_HALF_WIDTH = (double) (0.6F / 2.0F);
     public static final double PLAYER_HEIGHT = (double) 1.8F;
-    /** {@code Entity.getCollisionBorderSize()} returns {@code 0.1F}; the mouse-over ray uses the box expanded by it. */
+    /**
+     * {@code Entity.getCollisionBorderSize()} returns {@code 0.1F}; the mouse-over ray uses an entity's box expanded by
+     * it. Blocks are picked on their own box, not expanded.
+     */
     public static final double COLLISION_BORDER = (double) 0.1F;
 
     public double minX;
