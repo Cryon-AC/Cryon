@@ -34,6 +34,14 @@ final class TraceWorld implements PredictionWorld {
     private boolean recorded;
     /** The boots' Depth Strider level if known (a test's server-side world), else -1 as in a trace. */
     int depthStrider = -1;
+    /** Own placements ({@link #placement}): cell to index in the arrays below. */
+    private final LongIntMap placed = new LongIntMap();
+    private int[] placedPrior = new int[64];
+    private long[] placedNanos = new long[64];
+    private long[] placedSettle = new long[64];
+    private int placedCount;
+    private long tickAcked = Long.MAX_VALUE;
+    private long tickNanos = Long.MAX_VALUE;
 
     // Chunk columns (traceChunk): per column the sequence of its last load or section update, or of its last unload.
     private static final int NONE = Integer.MIN_VALUE;
@@ -119,6 +127,41 @@ final class TraceWorld implements PredictionWorld {
         cells.put(key(x, y, z), state);
     }
 
+    /**
+     * A simulation's own placement over air, as the plugin's {@code BlockSync} knows it: the server set {@code state}
+     * at {@code nanos} (the click's arrival) and the first transaction written after its echo is {@code settleSequence}.
+     * A tick whose flying packet arrived before the click sees air, a later one the block {@link #OR_AIR} until the
+     * client answered that transaction, then the block. Another change of the cell is a plain {@link #block}.
+     */
+    void placement(int x, int y, int z, int state, long nanos, long settleSequence) {
+        long k = key(x, y, z);
+        int prior = cells.get(k, Integer.MIN_VALUE);
+        if (prior < 0) {
+            prior = Integer.MIN_VALUE; // covered air, flagged or unknown: no block known there
+        }
+        if (prior == state) {
+            return;
+        }
+        block(x, y, z, state);
+        if (prior != 0 || state == 0) {
+            placed.remove(k);
+            return;
+        }
+        int i = placed.get(k, -1);
+        if (i < 0) {
+            if (placedCount == placedPrior.length) {
+                placedPrior = java.util.Arrays.copyOf(placedPrior, placedCount * 2);
+                placedNanos = java.util.Arrays.copyOf(placedNanos, placedCount * 2);
+                placedSettle = java.util.Arrays.copyOf(placedSettle, placedCount * 2);
+            }
+            i = placedCount++;
+            placed.put(k, i);
+        }
+        placedPrior[i] = prior;
+        placedNanos[i] = nanos;
+        placedSettle[i] = settleSequence;
+    }
+
     boolean recorded() {
         return recorded;
     }
@@ -186,7 +229,17 @@ final class TraceWorld implements PredictionWorld {
                 return UNKNOWN;
             }
         }
-        int s = cells.get(key(x, y, z), UNKNOWN);
+        long k = key(x, y, z);
+        int s = cells.get(k, UNKNOWN);
+        if (s >= 0 && placedCount > 0) {
+            int i = placed.get(k, -1);
+            if (i >= 0 && tickNanos < placedNanos[i]) {
+                return placedPrior[i];
+            }
+            if (i >= 0 && tickAcked < placedSettle[i]) {
+                return s | OR_AIR;
+            }
+        }
         return s >= 0 ? s : s == COVERED_AIR ? 0 : UNKNOWN;
     }
 
@@ -199,6 +252,19 @@ final class TraceWorld implements PredictionWorld {
 
     @Override
     public void at(long ackedSequence) {
+        acked(ackedSequence);
+        tickAcked = Long.MAX_VALUE;
+        tickNanos = Long.MAX_VALUE;
+    }
+
+    @Override
+    public void at(long ackedSequence, long tickNanos) {
+        acked(ackedSequence);
+        tickAcked = ackedSequence;
+        this.tickNanos = tickNanos;
+    }
+
+    private void acked(long ackedSequence) {
         if (ackedSequence != acked) {
             acked = ackedSequence;
             columnKey = Long.MIN_VALUE;

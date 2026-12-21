@@ -28,7 +28,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
 `live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
 the requested setbacks went, console notes, `/ac perf`; the rest of its violations.log only in the artifact),
-`server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per bot), the same under `lag/` for the
+`server/console.log`, `server/plugins/Cryon/` (violations.log, a trace per bot), the same under `lag/` for the
 lag scenario. CI uploads them as artifact `live-test-build<run>` and puts the
 reports in the build summary (the lag report in a step of its own: a step's summary holds at most 1 MiB).
 
@@ -151,7 +151,7 @@ Profiling the server: async-profiler (`asprof -d 28 -e itimer -i 1ms -t -o colla
 ## Shaded PacketEvents (`LivePacketEventsTest`)
 
 PacketEvents is shaded and relocated into the plugin jar: its own instance, its handlers named after the plugin
-(`pe-decoder-anticheat189`, `pe-encoder-anticheat189`). Two servers: the plugin alone, and next to the standalone
+(`pe-decoder-cryon`, `pe-encoder-cryon`). Two servers: the plugin alone, and next to the standalone
 PacketEvents plugin (what another plugin may need). On each, a reach cheat must be flagged and a legit walker not,
 before and after three `/reload`s with nobody online; every connection must carry our handlers exactly once (and the
 standalone's once); no thread may be left behind by the reloads (by name; Bukkit's async scheduler pool and the JDK's keep-alive timer
@@ -159,8 +159,8 @@ come and go on their own). LiveHelper's `livepipe`
 prints each player's netty handler names. Report: `live-packetevents-report.md`.
 
 The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:
-`decompress, pe-decoder-anticheat189, pe-decoder-packetevents, decoder` and
-`compress, pe-encoder-anticheat189, pe-encoder-packetevents, encoder`. Inbound we read each packet before every
+`decompress, pe-decoder-cryon, pe-decoder-packetevents, decoder` and
+`compress, pe-encoder-cryon, pe-encoder-packetevents, encoder`. Inbound we read each packet before every
 listener of the other instance (as `InboundBridge` at `LOWEST` does on our own); outbound we read the bytes after
 the other instance's listeners changed them (as `OutboundBridge` at `MONITOR`). `HitHoldBridge`'s "after every other
 plugin" holds only for plugins on our instance: a plugin on another PacketEvents sees a held attack when it is

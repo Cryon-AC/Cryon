@@ -73,7 +73,7 @@ public final class AltService {
     private final CheckService checks;
     private final AltStore store;
     private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "AntiCheat189-alts");
+        Thread t = new Thread(r, "Cryon-alts");
         t.setDaemon(true);
         return t;
     });
@@ -295,8 +295,8 @@ public final class AltService {
             done.put(m.other.id, band);
             String traits = AltMatcher.reasons(m.mask, r);
             String level = band == 2 ? "very likely" : "possible";
-            String chat = ChatColor.WHITE + r.name + ChatColor.GOLD + " is a " + level + " alt of banned "
-                    + ChatColor.WHITE + m.other.name + ChatColor.GRAY + " (" + m.score + " points: " + traits + "; "
+            String chat = ChatColor.AQUA + r.name + ChatColor.GOLD + " is a " + level + " alt of banned "
+                    + ChatColor.AQUA + m.other.name + ChatColor.WHITE + " (" + m.score + " points: " + traits + "; "
                     + m.other.name + " banned " + date(m.other.bannedMillis) + " for " + m.other.banReason + ")";
             String log = r.name + " " + r.id + " ALT of=" + m.other.name + " " + m.other.id + " score=" + m.score
                     + " traits=" + traits;
@@ -334,7 +334,7 @@ public final class AltService {
                 }
             }
             String text = list.toString();
-            main(() -> alert(ChatColor.WHITE + r.name + ChatColor.GOLD + " banned; possible alts: " + ChatColor.GRAY
+            main(() -> alert(ChatColor.AQUA + r.name + ChatColor.GOLD + " banned; possible alts: " + ChatColor.WHITE
                             + text, r.name + " " + id + " ALT-SCAN " + text, r.name + " banned: possible alts",
                     "Accounts", text));
         });
@@ -412,27 +412,27 @@ public final class AltService {
             AltRecord r = store.find(nameOrUuid);
             List<String> lines = new ArrayList<>();
             if (r == null) {
-                lines.add(ChatColor.GRAY + "No alt data on " + nameOrUuid + " (seen in the last "
+                lines.add(ChatColor.WHITE + "No alt data on " + nameOrUuid + " (seen in the last "
                         + TimeUnit.MILLISECONDS.toDays(retentionMillis) + " days?).");
             } else {
-                lines.add(ChatColor.GOLD + "Alts for " + ChatColor.WHITE + r.name + ChatColor.GRAY + " (last seen "
+                lines.add(ChatColor.GOLD + "Alts for " + ChatColor.AQUA + r.name + ChatColor.WHITE + " (last seen "
                         + date(r.lastMillis) + describe(r) + (r.banned() ? ChatColor.RED + ", banned: "
-                        + r.banReason : "") + ChatColor.GRAY + ")");
+                        + r.banReason : "") + ChatColor.WHITE + ")");
                 if (store.ipBanned(r)) {
                     lines.add(ChatColor.RED + " Plays from an IP-banned address.");
                 }
                 List<AltStore.Match> list = store.matches(r, false, false, min, LOOKUP_LIMIT);
                 if (list.isEmpty()) {
-                    lines.add(ChatColor.GRAY + " No accounts with " + min + "+ points.");
+                    lines.add(ChatColor.WHITE + " No accounts with " + min + "+ points.");
                 }
                 for (AltStore.Match m : list) {
                     ChatColor c = m.score >= strongScore ? ChatColor.RED : m.score >= alertScore ? ChatColor.GOLD
-                            : ChatColor.GRAY;
-                    lines.add(c + " " + m.score + " " + ChatColor.WHITE + m.other.name + (m.other.banned()
-                            ? ChatColor.RED + " [banned]" : "") + ChatColor.GRAY + " " + AltMatcher.reasons(m.mask, r)
+                            : ChatColor.WHITE;
+                    lines.add(c + " " + m.score + " " + ChatColor.AQUA + m.other.name + (m.other.banned()
+                            ? ChatColor.RED + " [banned]" : "") + ChatColor.WHITE + " " + AltMatcher.reasons(m.mask, r)
                             + ", last " + date(m.other.lastMillis));
                 }
-                lines.add(ChatColor.DARK_GRAY + " Alert from " + alertScore + " points, certain from " + strongScore
+                lines.add(ChatColor.GRAY + " Alert from " + alertScore + " points, certain from " + strongScore
                         + ". Only a trace: confirm yourself before a ban.");
             }
             main(() -> {
@@ -465,7 +465,7 @@ public final class AltService {
     // ---- plumbing --------------------------------------------------------------------------------------------------
 
     private void alert(String chat, String log, String title, String... fields) {
-        checks.altAlert(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + chat, log);
+        checks.altAlert(ChatTheme.PREFIX + chat, log);
         if (discord) {
             checks.discord().embed(title, "Only a trace, not proof.", DiscordPayload.ORANGE, fields);
         }

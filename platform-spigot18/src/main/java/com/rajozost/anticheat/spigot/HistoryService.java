@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
- * Persistent violation history ({@code plugins/AntiCheat189/history}) for {@code /ac lookup} and the menu. The
+ * Persistent violation history ({@code plugins/Cryon/history}) for {@code /ac lookup} and the menu. The
  * {@link HistoryStore} lives on one daemon thread: violations are queued to it from network threads, files are
  * written every {@link #FLUSH_SECONDS} s and on shutdown, and answers come back on the main thread. The main thread
  * never touches a file.
@@ -39,7 +39,7 @@ public final class HistoryService {
     /** Long-term combat profiles of every player ({@code profiles.dat}), owned by the history thread. */
     private final ProfileStore profiles;
     private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "AntiCheat189-history");
+        Thread t = new Thread(r, "Cryon-history");
         t.setDaemon(true);
         return t;
     });

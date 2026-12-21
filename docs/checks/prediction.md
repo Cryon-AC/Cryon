@@ -319,9 +319,8 @@ client is sent (`BlockSync.pistonSent`, the sequence before it). Per tick (`Bloc
   client that it may have handled after placing the block itself (`BlockSync.pistonSettled`).
 
 A cell two moves changed in the window, any other block event on it, or a client that was not sent the `S24` (out of
-range) keeps the old 3-second rule. The pushes themselves (0.5625, 0.5625, 0.25 blocks along the facing, only to a
-player overlapping the destination) stay unjudged: the pushed player always overlaps a moving cell in those ticks, and
-the motion is learned again after (below). The wall checks keep all piston cells unsettled for 3 seconds.
+range) keeps the old 3-second rule. Since 2026-12-21 a move the `S24` carries is played by PredictionA instead of the
+unknown phase (below, "Piston pushes are judged"). The wall checks keep all piston cells unsettled for 3 seconds.
 
 **After an uncertain tick the motion is learned again** (2026-11-21). A piston moves the player between its ticks
 (`TileEntityPiston.updatePushedObjects` calls `moveEntity`, the motion stays). The pushed tick touches the piston's
@@ -380,7 +379,7 @@ alternatives:
 | Two or more velocities pending (#86) | followed, not judged while more than one was eligible | each prefix in write order (above); once the transaction after the newest is answered only the full prefix | at most 4 velocity candidates + none (`MAX_VELOCITY_ALTS` 3); more: followed, not judged |
 | An `S20` and an `S1D` both maybe handled | not judged | the 4 combinations of attribute and Jump Boost (`Tick.effectMix`); combinations that differ only in Jump Boost are run only with the jump key | 4 (2 with one of them unsure) |
 | Two inputs ending alike with different states (a jump and a step onto a slab, keys against a wall in water, a knockback a wall took) | 3 ticks of learning: tolerance 0.01 + their difference, not judged when the on-ground differed | from a settled start, every such state is kept (`MovementPredictor.altStarts`) and the next tick searched from each and judged at 1E-5; strict again after it if it landed | at most 3 starts (`MAX_TIE_STARTS` 2 + the followed one); more, or the search stopped early: as before |
-| Piston pushes | not judged | not judged (below) | - |
+| Piston pushes | not judged | judged (#88, below) | every way each move's `S24`, echo and end may have fallen, per kept hypothesis (`PistonHypotheses`: at most 32 variants, 16 kept, 4 moves within 20 blocks); more: followed, not judged until the moves end |
 
 Measured (simulated 1.8.9 client, setbacks off):
 
@@ -399,14 +398,49 @@ Measured (simulated 1.8.9 client, setbacks off):
 - `CorpusTest`, `SimulatorTest` (baseline unchanged), `PredictionTraceTest`, `MovementSimulationTest`, all core
   prediction and movement tests: no new failure.
 
-**Piston pushes stay unjudged.** Judging them needs, per candidate tick that handled the `S24` (at most 3: the one
-that answered the transaction before it, and the two after while it is not certain), the moving blocks' collision boxes
-at `TileEntityPiston.lastProgress` 0, 0.5 and 1 (the middle one straddles two cells, so the grid of block states cannot
-hold it) and the push after the move (0.5625, 0.5625, 0.25 along the facing, `moveEntity`: clipped axes zero the
-motion, a horizontal push clears on-ground). The boxes are block shapes (`BlockShapes`/`PlayerPhysics`, #87) and the
-piston, its facing, cells and `S24` sequence come from the world view (`PistonCells`/`BlockSync`/`PredictionWorld`,
-#89); the predictor side (enumerating the handled tick and keeping one start per candidate, as for ties) is ready to
-use them. Until then the motion after a pushed tick is learned again over three ticks.
+**Piston pushes are judged** (2026-12-21, #88). The client moves the blocks itself when it handles the `S24`
+(`BlockPistonBase.onBlockEventReceived`): moving blocks (36) with a `TileEntityPiston` each, which update after the
+player in every client tick (`World.updateEntities`) and push it with `moveEntity` (0.5625, 0.5625, then 0.25 when
+placing the block; a slime block pushed out sets the motion along the facing instead). `PistonMotion` models that: the
+move as the client plays it (broken blocks, moved blocks last first, the head, the base; a retract places a head still
+moving, a sticky one pulls or leaves its head), each moving block's box at `lastProgress` (pulled back while extending,
+the moved block's own box: full cubes, bases, heads; other shapes make the tick uncertain), the pushes in the order the
+tile entities were added, and the two block changes the server sends later: its echo (moving blocks without a tile
+entity; on a cell the client's tile entity already placed this is a box-less moving block until the end) and its end
+(the placed blocks, which remove a tile entity still moving without its last push). The piston oracle holds it to
+vanilla 1.8.8 tick for tick (`docs/PHYSICS-ORACLE.md`, "Pistons").
+
+Which tick handled each of those packets is known only to within the transactions around them.
+`BlockSync.pistonList` gives, per tick, the moves the client may be inside of (from before the `S24` until the end is
+certainly handled, newest `S24` per piston, at most 3 s) with each event as not, maybe or certainly handled.
+`MovementPredictor` keeps hypotheses (`PistonHypotheses`): every tick, each hypothesis branches over the events that
+may have arrived before the tick, the last tick's tile entity updates push the start, and every variant is searched as a
+world of its own (from every kept start). The variants that explain the client's position are kept for the next tick;
+with none, the closest, and the tick fails as any other. A variant whose world and pushed start equal an earlier one's
+is not searched again. A move more than 8 blocks from the player (`FAR`) is followed one way only. The world gives a
+listed move's cells as they were before it (`BukkitPredictionWorld.pistonCell`), so the hypotheses own every change.
+
+Not judged, as before (the tick is followed and the motion learned again): more than 4 moves within 20 blocks (farther ones are not followed), 32 variants or 16 kept
+hypotheses at once; a move whose cells another change touched (two moves in the window, a player's block); a moved
+block that is not a full cube, base or head near the player; a server whose piston event does not tell moved from
+broken blocks (`PistonBlocks`); a tick whose miss depended on the head's shared bounds (`BlockPistonExtension` collides
+with the bounds of the last head ray-traced: the full cube is followed, `PistonMotion.headSensitive` reports when one of
+the 6 plates would answer otherwise); and, for a 1.7 client, a move it plays differently from the server's list (a
+slime block, a 1.8-only block, anything but a straight row or one pulled block: `PistonMove.legacyExact`).
+
+1.7 clients (2026-12-21, #161) follow 1.7.10's piston code in the same model: a sticky retract that pulls nothing
+clears the head's cell at once, and the pulled-back box of a moving block is not reordered (`PistonMotion`, proven by
+`PistonOracle17Test` against vanilla 1.7.10, `docs/PHYSICS-ORACLE.md`). Simulated 1.7 client (the same test, through
+`LegacyBlocks`): 0 failures, 161 of 165 push ticks judged; one that ignores the pushes fails 104 ticks.
+
+Measured (`PistonPredictionTest`, 20 seeds x 1,500 ticks, four pistons around the player: a push along the floor, a
+sticky floor lift, a sticky row of two blocks, a push down; each fires 3 % of the ticks once its last move ended; packets
+1-3 ticks late, 30 % of the ticks' block events a frame after their transaction): legit 0 failures in 29,233 judged
+ticks, 156 of 161 push ticks judged, largest legit offset 1.4E-14 (exact). With 8 % per piston (several moves at once
+all the time): 0 failures, 288 of 383 push ticks judged (the rest exceed the hypothesis limits). A client that ignores
+the pushes fails 100 ticks (against 161 legit push ticks); one that walks the server's world through the moving blocks
+fails 320. Cost: 119 us per tick with a move listed near the player against 39 us without (test world; no change and no
+allocation when no move is listed). `BlockSyncTest.pistonMovesAreListedWithTheirEvents`.
 
 ## Measured
 

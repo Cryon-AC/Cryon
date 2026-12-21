@@ -24,7 +24,7 @@ import java.util.logging.Level;
 /**
  * Live telemetry (A3): per check and day the failures, flags, flags per 1,000 player minutes, the share of sessions
  * flagged and the upper tail of the highest values from sessions without a flag; per margin metric the tail of each
- * session's highest legit value. One file per day in {@code plugins/AntiCheat189/telemetry/<yyyy-MM-dd>.tsv} (server
+ * session's highest legit value. One file per day in {@code plugins/Cryon/telemetry/<yyyy-MM-dd>.tsv} (server
  * time zone), rewritten every 5 minutes and read back after a restart; a finished day is uploaded by
  * {@link UploadService}. Failures cost an atomic increment (and a synchronized update of the session's own record);
  * everything else happens at session end or on one background thread.
@@ -62,7 +62,7 @@ final class TelemetryService {
         }
         day = load(LocalDate.now(zone));
         ScheduledThreadPoolExecutor t = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread th = new Thread(r, "AntiCheat189-telemetry");
+            Thread th = new Thread(r, "Cryon-telemetry");
             th.setDaemon(true);
             return th;
         });

@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -78,6 +79,12 @@ final class TcpQueueProbe {
     private long rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS;
     private final File guardFile;
     private PeerGuard guard;
+    /** Guards {@link #guardWritten}; held for the whole write of the guard file. */
+    private final Object guardWrite = new Object();
+    /** Main thread: number of the newest snapshot of the guard handed to {@link #writeGuard}. */
+    private long guardQueued;
+    /** Under {@link #guardWrite}: number of the snapshot on disk. */
+    private long guardWritten;
     /** Server-wide: why nobody is judged by kernel data, or null when sockets are classified per player. */
     private volatile String serverMode;
     /** Players online at the last classification whose socket is a TCP proxy's (IP forwarding). */
@@ -112,13 +119,13 @@ final class TcpQueueProbe {
         if (bungee) {
             String secret = plugin.getConfig().getString("blinkg-proxy.secret", "");
             if (ProbeProtocol.validSecret(secret)) {
-                serverMode = "behind BungeeCord/Velocity: AntiCheat189-Proxy measures";
+                serverMode = "behind BungeeCord/Velocity: Cryon-Proxy measures";
                 proxy = new ProxyQueueProbe(plugin, sessions, checks, secret.trim());
                 proxy.start();
             } else {
                 serverMode = "behind BungeeCord/Velocity without blinkg-proxy.secret: not measured";
                 plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml and blinkg-proxy.secret is not set:"
-                        + " Blink In is not judged. Install AntiCheat189-Proxy on the proxy and copy its secret here.");
+                        + " Blink In is not judged. Install Cryon-Proxy on the proxy and copy its secret here.");
             }
             return;
         }
@@ -196,17 +203,40 @@ final class TcpQueueProbe {
         return g == null ? -1 : g.sharedCount();
     }
 
+    /** Main thread, on stop: writes what changed since the last snapshot or was queued and not yet written. */
     private void saveGuard() {
         PeerGuard g = guard;
-        if (g == null || !g.takeDirty()) {
+        if (g == null) {
             return;
         }
-        List<String> lines = g.save();
-        try {
-            Files.createDirectories(guardFile.getParentFile().toPath());
-            Files.write(guardFile.toPath(), lines, StandardCharsets.US_ASCII);
-        } catch (IOException | RuntimeException e) {
-            plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
+        boolean dirty = g.takeDirty();
+        synchronized (guardWrite) {
+            if (!dirty && guardWritten >= guardQueued) {
+                return;
+            }
+        }
+        writeGuard(g.save(), ++guardQueued);
+    }
+
+    /**
+     * Any thread: writes one snapshot through a temp file and an atomic rename, one write at a time. A snapshot older
+     * than the one on disk is dropped, so a slow write never replaces newer data, and a crash leaves the old file.
+     */
+    private void writeGuard(List<String> lines, long snapshot) {
+        synchronized (guardWrite) {
+            if (snapshot <= guardWritten) {
+                return;
+            }
+            File tmp = new File(guardFile.getParentFile(), guardFile.getName() + ".tmp");
+            try {
+                Files.createDirectories(guardFile.getParentFile().toPath());
+                Files.write(tmp.toPath(), lines, StandardCharsets.US_ASCII);
+                Files.move(tmp.toPath(), guardFile.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+                guardWritten = snapshot;
+            } catch (IOException | RuntimeException e) {
+                plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
+            }
         }
     }
 
@@ -322,14 +352,8 @@ final class TcpQueueProbe {
         }
         if (guard.takeDirty()) {
             List<String> lines = guard.save();
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                try {
-                    Files.createDirectories(guardFile.getParentFile().toPath());
-                    Files.write(guardFile.toPath(), lines, StandardCharsets.US_ASCII);
-                } catch (IOException | RuntimeException e) {
-                    plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
-                }
-            });
+            long snapshot = ++guardQueued;
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeGuard(lines, snapshot));
         }
     }
 

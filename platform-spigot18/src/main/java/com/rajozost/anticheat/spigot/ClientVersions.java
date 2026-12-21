@@ -18,7 +18,7 @@ import java.util.logging.Logger;
  *   <li>Behind a proxy ({@code bungeecord: true} in spigot.yml) with ViaVersion on the proxy: this server only sees the
  *       proxy's 1.8 connection. The proxy names the client's own version a moment after the join: ViaVersion on
  *       Velocity sends its player details ({@code vv:proxy_details}, {@code send-player-details: true} by default),
- *       and AntiCheat189-Proxy answers a signed question ({@code blinkg-proxy.secret}). Until the first of them
+ *       and Cryon-Proxy answers a signed question ({@code blinkg-proxy.secret}). Until the first of them
  *       arrives, at most {@link #PENDING_NANOS} after the first tick, the session's violations are held; then they are
  *       judged (1.8, 1.7) or dropped (1.9+, set up as 1.8: {@link VersionGate} kicks it or the log says so).</li>
  * </ul>
@@ -67,7 +67,7 @@ final class ClientVersions {
         }
     }
 
-    /** AntiCheat189-Proxy's signed answers (null when {@code blinkg-proxy.secret} is not set). */
+    /** Cryon-Proxy's signed answers (null when {@code blinkg-proxy.secret} is not set). */
     void setProbe(ProxyQueueProbe probe) {
         this.probe = probe;
     }
@@ -78,8 +78,8 @@ final class ClientVersions {
     }
 
     static String setupText(boolean behindProxy, boolean viaHere, boolean signed) {
-        String how = signed ? "AntiCheat189-Proxy's signed answer, or ViaVersion's player details on Velocity"
-                : "ViaVersion's player details on Velocity (send-player-details), or AntiCheat189-Proxy with"
+        String how = signed ? "Cryon-Proxy's signed answer, or ViaVersion's player details on Velocity"
+                : "ViaVersion's player details on Velocity (send-player-details), or Cryon-Proxy with"
                 + " blinkg-proxy.secret";
         if (!behindProxy) {
             return viaHere ? "Client versions: ViaVersion runs on this server (no proxy): every client's own version"
@@ -120,7 +120,7 @@ final class ClientVersions {
         if (nanos - session.versionPendingSince > PENDING_NANOS) {
             if (probe != null && session.versionAsked && !signedSeen.get()
                     && unanswered.incrementAndGet() == UNANSWERED_WARN) {
-                log.warning("Client versions: AntiCheat189-Proxy did not answer " + UNANSWERED_WARN + " version"
+                log.warning("Client versions: Cryon-Proxy did not answer " + UNANSWERED_WARN + " version"
                         + " questions. Update it on the proxy to this build.");
             }
             // No word from the proxy: the connection is what this server sees.
@@ -146,7 +146,7 @@ final class ClientVersions {
         apply(session, protocol, name == null ? Protocols.name(protocol) : name, "ViaVersion on the proxy");
     }
 
-    /** Network thread: AntiCheat189-Proxy's signed answer: the client's protocol at the proxy. */
+    /** Network thread: Cryon-Proxy's signed answer: the client's protocol at the proxy. */
     void onSignedVersion(Session session, int protocol) {
         session.versionSigned = true;
         signedSeen.set(true);
@@ -159,7 +159,7 @@ final class ClientVersions {
         } else if (!session.versionPending()) {
             return;
         }
-        apply(session, protocol, Protocols.name(protocol), "AntiCheat189-Proxy");
+        apply(session, protocol, Protocols.name(protocol), "Cryon-Proxy");
     }
 
     private void apply(Session session, int protocol, String name, String source) {

@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateViaCombat;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -107,6 +108,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -119,7 +121,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
  */
 public final class CheckService implements ViolationSink {
 
-    static final String ALERT_PERMISSION = "anticheat.alerts";
+    static final String ALERT_PERMISSION = Permissions.ALERTS;
     /**
      * Default for {@code punishment.ban-command}; {@code {player}}, {@code {check}}, {@code {vl}} and
      * {@code {detail}} (the evidence of the violation that reached the VL, e.g. the reach distance) are replaced.
@@ -137,7 +139,7 @@ public final class CheckService implements ViolationSink {
     /** At most one CPS-cap chat message per player this often. */
     private static final long CPS_MESSAGE_NANOS = TimeUnit.SECONDS.toNanos(3L);
     /** Players with this permission are never auto-banned or set back (their hits are still cancelled). */
-    static final String BYPASS_PERMISSION = "anticheat.bypass";
+    static final String BYPASS_PERMISSION = Permissions.BYPASS;
 
     private final JavaPlugin plugin;
     private volatile CheckConfig config = CheckConfig.defaults();
@@ -194,13 +196,26 @@ public final class CheckService implements ViolationSink {
     private volatile boolean ratingAlerts = true;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
+    /** Writer-queue slots only state saves ({@link #runOnWriter}) may take, so a violation flood never drops one. */
+    static final int STATE_SLOTS = 64;
+    /** A full or stopped writer queue; thrown without a stack trace, so a flood allocates nothing for it. */
+    private static final RejectedExecutionException WRITER_FULL = new RejectedExecutionException("writer queue full") {
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
+    };
     private final AtomicLong droppedLines = new AtomicLong();
+    /** Whether a violation without a player UUID was reported in the log (once per start). */
+    private volatile boolean warnedNoPlayer;
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
-        Thread t = new Thread(r, "AntiCheat189-violation-log");
+        Thread t = new Thread(r, "Cryon-violation-log");
         t.setDaemon(true);
         return t;
-    }, (r, executor) -> droppedLines.incrementAndGet());
+    }, (r, executor) -> {
+        throw WRITER_FULL;
+    });
     // Writer thread only.
     private BufferedWriter log;
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
@@ -387,7 +402,7 @@ public final class CheckService implements ViolationSink {
             "FakeLag", "Blink", "PingSpoof", "KnockbackDelay", "LagScore"));
 
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.SHIFT_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.SHIFT_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.PREDICTION_A,
@@ -399,7 +414,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
@@ -422,14 +437,14 @@ public final class CheckService implements ViolationSink {
             CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_A,
             CheckType.WTAP_B, CheckType.WTAP_C, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.BLOCKHIT_A,
             CheckType.HITSELECT_A, CheckType.HITSELECT_B,
-            CheckType.AUTOFISH_B, CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
+            CheckType.AUTOFISH_B, CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
             CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A,
             CheckType.REFILL_B, CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A,
             CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
-            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M,
+            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E,
             // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
@@ -880,9 +895,8 @@ public final class CheckService implements ViolationSink {
         session.countCpsCappedAttack();
         if (session.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {
             UUID id = context.uuid();
-            String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                    + ChatColor.RED + "Your hits do not count above " + limit + " CPS" + ChatColor.GRAY
-                    + " - click below " + limit + " CPS.";
+            String message = ChatTheme.PREFIX + ChatColor.RED + "Your hits do not count above " + limit + " CPS"
+                    + ChatColor.WHITE + " - click below " + limit + " CPS.";
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) {
@@ -1381,15 +1395,18 @@ public final class CheckService implements ViolationSink {
             // 1.9+ clients (ViaVersion) get Reach/Hitbox with their release's geometry (AttackGeometry.setVersion:
             // border, eye heights, look, omission). 1.9-1.21.1 skip idle ticks, so the gate drops attacks after a
             // tick without flying; 1.21.2+ end every tick with one when ViaVersion 5.13+ turns CLIENT_TICK_END into
-            // one, as 1.8 does (PlayerContext.clientTickEnd), and then Timer judges them too (only flags).
+            // one, as 1.8 does (PlayerContext.clientTickEnd).
+            // Timer and Velocity judge every 1.9+ client as version branches of the same checks (their release's
+            // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
             // The rest of the model (swing order, clicks, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
-            if (!session.context().skipsTicks()) {
-                session.register(new TimerChecks(cfg, sink));
-            }
+            session.register(new TimerChecks(cfg, sink));
+            // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
+            session.register(new VelocityChecks(cfg, sink));
+            session.register(new VelocityHitChecks(cfg, sink));
             if (session.context().skipsTicks()) {
                 SteadyTickGate gate = new SteadyTickGate(checks);
                 session.context().addAttackListener(gate);
@@ -1534,6 +1551,14 @@ public final class CheckService implements ViolationSink {
         if (!plugin.isEnabled()) {
             return;
         }
+        if (v.player == null) {
+            // A session that never learned its player (#206): nothing below can attribute it. Reported once.
+            if (!warnedNoPlayer) {
+                warnedNoPlayer = true;
+                plugin.getLogger().warning("Dropped a " + v.check.id() + " violation without a player UUID");
+            }
+            return;
+        }
         // Behind a proxy the client's real version may still be on its way (ClientVersions): held until then.
         if (session != null && !session.admit(v)) {
             return;
@@ -1614,9 +1639,9 @@ public final class CheckService implements ViolationSink {
         }
         if (risen > 0 && ratingAlerts) {
             String reasons = rating.breakdown(now, ratingHalfLifeNanos);
-            String text = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                    + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " is now rated " + ratingColor(percent)
-                    + percent + "% " + ChatColor.GRAY + "(" + CheatRating.verdict(percent) + "): " + reasons
+            String text = ChatTheme.PREFIX + ChatColor.AQUA + v.playerName + ChatColor.WHITE + " is now rated "
+                    + ratingColor(percent) + percent + "% " + ChatColor.WHITE + "(" + CheatRating.verdict(percent) + "): "
+                    + reasons
                     + (link == null || link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | net "
                     + link.label);
             broadcast(text);
@@ -1634,11 +1659,10 @@ public final class CheckService implements ViolationSink {
         }
         last[i] = now;
         StringBuilder m = new StringBuilder(160);
-        m.append(ChatColor.DARK_GRAY).append('[').append(ChatColor.RED).append("AC").append(ChatColor.DARK_GRAY)
-                .append("] ").append(ChatColor.WHITE).append(v.playerName).append(ChatColor.GRAY).append(" failed ")
-                .append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id()).append(ChatColor.GRAY)
-                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
-                .append(test ? ChatColor.DARK_GRAY + " [test]" : "").append(' ')
+        m.append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName).append(ChatColor.WHITE)
+                .append(" failed ").append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id())
+                .append(ChatColor.WHITE).append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
+                .append(test ? ChatColor.GRAY + " [test]" : "").append(' ')
                 .append(severityColor(severity)).append(severity.label);
         if (timer) {
             m.append(String.format(Locale.ROOT, " %.2fx", speed));
@@ -1646,8 +1670,8 @@ public final class CheckService implements ViolationSink {
         if (severity == Severity.BORDER) {
             m.append(" (possible measurement error)");
         }
-        m.append(ChatColor.DARK_GRAY).append(" (").append(ChatColor.GRAY).append(v.detail).append(ChatColor.DARK_GRAY)
-                .append(") ").append(ChatColor.GRAY).append("ping ")
+        m.append(ChatColor.GRAY).append(" (").append(ChatColor.WHITE).append(v.detail).append(ChatColor.GRAY)
+                .append(") ").append(ChatColor.WHITE).append("ping ")
                 .append(v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
         if (lat != null && lat.smoothedRttNanos() >= 0) {
             m.append(" \u00b1").append(Math.round(lat.jitterNanos() / 1e6));
@@ -1665,8 +1689,8 @@ public final class CheckService implements ViolationSink {
             }
         }
         // How likely this flag is real, then the player's combined rating.
-        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(trust)).append("flag ").append(trust)
-                .append("% certain").append(ChatColor.DARK_GRAY).append(", player ").append(ratingColor(percent))
+        m.append(ChatColor.GRAY).append(" | ").append(ratingColor(trust)).append("flag ").append(trust)
+                .append("% certain").append(ChatColor.WHITE).append(", player ").append(ratingColor(percent))
                 .append(percent).append('%');
         String text = m.toString();
         broadcast(text);
@@ -1711,7 +1735,7 @@ public final class CheckService implements ViolationSink {
             case LOW:
                 return ChatColor.YELLOW;
             default:
-                return ChatColor.DARK_GRAY;
+                return ChatColor.GRAY;
         }
     }
 
@@ -1728,6 +1752,9 @@ public final class CheckService implements ViolationSink {
      * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per player).
      */
     private void punish(Session session, Violation v) {
+        if (viaFlagOnly(session, v.check)) {
+            return;
+        }
         Punishments.Kind kind = Punishments.kind(v.check);
         long now = System.nanoTime();
         if (kind == Punishments.Kind.SETBACK) {
@@ -1774,6 +1801,18 @@ public final class CheckService implements ViolationSink {
         if (verdict != null) {
             bans.ban(v, verdict, tracker.bans());
         }
+    }
+
+    /**
+     * Timer and Velocity on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version
+     * branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
+     */
+    static boolean viaFlagOnly(Session session, CheckType check) {
+        if (!Protocols.newerThan18(session.protocol())) {
+            return false;
+        }
+        String family = check.family();
+        return family.equals("Timer") || family.equals("Velocity");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
@@ -1824,9 +1863,17 @@ public final class CheckService implements ViolationSink {
         bans.save();
     }
 
-    /** The violations.log writer thread (one thread: tasks run in order). */
-    void runOnWriter(Runnable task) {
-        logWriter.execute(task);
+    /**
+     * The violations.log writer thread (one thread: tasks run in order), for state saves. Never dropped for a flood of
+     * lines ({@link #STATE_SLOTS}); false only once the writer has stopped, and the task is then not run.
+     */
+    boolean runOnWriter(Runnable task) {
+        try {
+            logWriter.execute(task);
+            return true;
+        } catch (RejectedExecutionException e) {
+            return false;
+        }
     }
 
     DiscordWebhook discord() {
@@ -1869,6 +1916,18 @@ public final class CheckService implements ViolationSink {
      * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
      */
     void writeLine(long millis, Violation v, String text) {
+        if (logWriter.getQueue().remainingCapacity() <= STATE_SLOTS) {
+            droppedLines.incrementAndGet();
+            return;
+        }
+        try {
+            queueLine(millis, v, text);
+        } catch (RejectedExecutionException e) {
+            droppedLines.incrementAndGet();
+        }
+    }
+
+    private void queueLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
@@ -1912,14 +1971,23 @@ public final class CheckService implements ViolationSink {
         alts.close();
         bans.stopClock();
         discord.stop();
-        // The queue is written once more after every other line (also when a save is already pending).
-        logWriter.execute(bans::write);
-        // Every queued line runs first; the log is closed after the writer thread has stopped.
+        // Every queued line runs first; past 2 s the rest is dropped. The log is closed only by a stopped writer.
         logWriter.shutdown();
+        boolean stopped = false;
         try {
-            logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            stopped = logWriter.awaitTermination(2, TimeUnit.SECONDS);
+            if (!stopped) {
+                logWriter.shutdownNow();
+                stopped = logWriter.awaitTermination(1, TimeUnit.SECONDS);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        // The ban queue is written once more here (also when a save was pending or not queued).
+        bans.write();
+        if (!stopped) {
+            plugin.getLogger().warning("violations.log writer still busy at shutdown; the file is left to it");
+            return;
         }
         try {
             if (log != null) {

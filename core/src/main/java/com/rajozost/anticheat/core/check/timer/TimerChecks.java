@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
 
@@ -65,6 +66,17 @@ import java.util.function.Supplier;
  * have no flying packet of its own (a teleport to the last sent position). Each answer therefore gives TimerB back one
  * tick. The same for each flying packet ViaVersion writes before a 1.21+ use-item packet
  * ({@code PlayerContext.clientUseRotation}), which is not counted as a tick. See {@code docs/checks/timer.md}.
+ *
+ * <h2>Clients that skip idle ticks (1.9-1.21.1 through ViaVersion)</h2>
+ * A tick that neither moved past the move threshold, turned nor changed onGround sends nothing (and a 1.21.2+ client
+ * the same without the tick end). The same engine judges them, as a version branch (Grim's Timer and NegativeTimer
+ * do the same): a skipped tick only makes the client look slower, so TimerA (clamped to {@code clock}: idle time is
+ * never banked beyond one catch-up frame, as after any stall) and TimerC (a skipped tick only raises the offset) need
+ * nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
+ * ({@link TickGaps#adjacent}: a fall); any other tick starts its balance again at no more than 0 with the clock as it
+ * is, so time the client spent idle never counts as missing ticks, and its whole margin applies (not the calm share).
+ * The status-only packets a translator writes for skipped ticks ({@code PlayerContext.tickStatusOnly}: ViaVersion on a
+ * proxy, or with {@code nms-player-ticking: false}, on its own 50 ms clock) are not the client's ticks and are left out.
  */
 public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener {
 
@@ -258,6 +270,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private final MinWindow skewOffsetsLong = new MinWindow(SKEW_ANCHOR_NANOS);
     private final MinWindow skewRttsLong = new MinWindow(SKEW_ANCHOR_NANOS);
 
+    /** Whether a tick of a client that skips idle ticks certainly came right after the previous one (TimerB). */
+    private final TickGaps gaps = new TickGaps();
+    private long gapAnswers;
+    private int gapRespawns;
+
     private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B, CheckType.TIMER_C);
     private long evaluatedTicks;
     private long maxAheadNanos = Long.MIN_VALUE;
@@ -281,6 +298,15 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        boolean skips = player.skipsTicks();
+        if (skips && player.tickStatusOnly()) {
+            // The translator's packet for a tick the client skipped, on the translator's clock: not a client tick.
+            return;
+        }
+        boolean reset = player.teleportAnswers() != gapAnswers || player.respawns() != gapRespawns;
+        gapAnswers = player.teleportAnswers();
+        gapRespawns = player.respawns();
+        gaps.onTick(skips, player.protocol(), player.self(), 0, reset);
         long uses = player.useTicks();
         if (uses != seenUseTicks) {
             slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - (uses - seenUseTicks) * TICK_NANOS);
@@ -639,6 +665,18 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     }
 
     private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
+        CheckSettings s = cfg.get(CheckType.TIMER_B);
+        if (player.skipsTicks() && !gaps.adjacent()) {
+            // Ticks may have been skipped since the previous packet (idle: nothing to send). Grim's NegativeTimer:
+            // forget the time before this tick, and judge again from here. The balance keeps a debt, never a lead.
+            lastClock = clock;
+            slowBalance = Math.max(SLOW_FLOOR_NANOS, Math.min(slowBalance, 0L) - SLOW_LEAK_NANOS);
+            windowMin(nanos, slowBalance);
+            if (s.enabled) {
+                decay(s, 1);
+            }
+            return;
+        }
         long progress = Math.min(SLOW_CREDIT_NANOS, Math.max(0L, clock - lastClock));
         if (player.cameraAwayThisTick()) {
             // The camera may have been on another entity (S43) since the previous tick, and then the client ran its
@@ -647,12 +685,13 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
         lastClock = clock;
         slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance + progress - TICK_NANOS - SLOW_LEAK_NANOS);
-        CheckSettings s = cfg.get(CheckType.TIMER_B);
         long marginNanos = Math.round(s.margin * 1e6);
         if (freezeAllowance > 0 && nanos - freezeAllowanceUntil > 0) {
             freezeAllowance = 0;
         }
-        if (nanos - freezeAllowanceUntil > 0) {
+        // A client that skips idle ticks is judged over short stretches from a fresh start, where the clock's
+        // lag behind the arrival time moves the balance by up to its jitter: the whole margin.
+        if (nanos - freezeAllowanceUntil > 0 && !player.skipsTicks()) {
             marginNanos = Math.round(marginNanos * CALM_MARGIN_SHARE);
         }
         if (slowBalance > 0 && freezeAllowance > 0 && gap < DIP_TICK_GAP_NANOS) {

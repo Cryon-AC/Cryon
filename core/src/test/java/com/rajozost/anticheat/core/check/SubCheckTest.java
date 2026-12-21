@@ -14,6 +14,22 @@ class SubCheckTest {
     private static final CheckSettings S = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
 
     @Test
+    void nanWeightCountsAsAFullFailureAndNeverDisablesTheCheck() {
+        List<Violation> seen = new ArrayList<>();
+        SubCheck c = new SubCheck(CheckType.REACH_A);
+        UUID id = UUID.randomUUID();
+        c.fail(id, "p", 0L, S, seen::add, Double.NaN, "0/0 magnitude");
+        assertEquals(2.0D, c.buffer());
+        c.failWeighted(id, "p", 0L, S, seen::add, Double.NaN, 1.0D, "0/0 weight");
+        assertEquals(4.0D, c.buffer());
+        assertTrue(seen.get(1).confirmed);
+        c.pass(S);
+        assertEquals(3.5D, c.buffer());
+        assertTrue(c.failQuietly(S, Double.NaN));
+        assertEquals(5.0D, c.buffer(), "capped at 2 * threshold");
+    }
+
+    @Test
     void weightCapAndConfirmation() {
         List<Violation> seen = new ArrayList<>();
         SubCheck c = new SubCheck(CheckType.REACH_A);

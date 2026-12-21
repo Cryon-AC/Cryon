@@ -39,6 +39,8 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
     /** Ticks after the gap in which the release and the attack must come. */
     static final int BURST_TICKS = 3;
     private static final long MS = 1_000_000L;
+    /** Smallest velocity (blocks/tick, vertical or horizontal) that counts as a hit's knockback. */
+    static final double MIN_KNOCKBACK = 0.1D;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -95,7 +97,10 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
 
     @Override
     public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-        hitsSinceTick++;
+        // A hit's knockback, not a small push (plugin, piston): the same floor as KnockbackDelayChecks.
+        if (Math.abs(y) >= MIN_KNOCKBACK || x * x + z * z >= MIN_KNOCKBACK * MIN_KNOCKBACK) {
+            hitsSinceTick++;
+        }
     }
 
     @Override
@@ -152,7 +157,7 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
     private void finish(PlayerContext player, CheckSettings s) {
         episode = false;
         long excess = episodeRtt - episodeFloor;
-        if (!released || !attacked || excess <= EXCESS_MS * MS + Math.round(s.margin * MS)) {
+        if (!s.enabled || !released || !attacked || excess <= EXCESS_MS * MS + Math.round(s.margin * MS)) {
             return;
         }
         episodes++;

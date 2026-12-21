@@ -99,9 +99,9 @@ final class BanService {
         String when = BanWave.duration(banWave.nextWave() - System.currentTimeMillis());
         service.writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
                 + " BAN-WAVE-QUEUED " + entry.summary + " by=" + entry.by + " last=" + entry.last);
-        service.staff(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.WHITE
-                + entry.name + ChatColor.GOLD + (again ? " still in ban wave" : " added to ban wave") + ChatColor.GRAY
-                + " (" + entry.summary + "), next wave in " + when + ChatColor.DARK_GRAY + " (" + entry.last + ")");
+        service.staff(ChatTheme.PREFIX + ChatColor.AQUA
+                + entry.name + ChatColor.GOLD + (again ? " still in ban wave" : " added to ban wave") + ChatColor.WHITE
+                + " (" + entry.summary + "), next wave in " + when + ChatColor.GRAY + " (" + entry.last + ")");
         if (!again) {
             service.discord().embed(entry.name + " added to ban wave", "Banned at the next wave (in about " + when + ").",
                     DiscordPayload.ORANGE, "Reason", entry.summary, "Last flag", entry.last, "By", entry.by);
@@ -132,9 +132,8 @@ final class BanService {
                 .replace("{detail}", entry.detail).replace("{reason}", entry.summary);
         String nth = (priorBans + 1) + ". auto-ban";
         String length = minutes > 0 ? minutes + " min" : "permanent";
-        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                + ChatColor.WHITE + entry.name + ChatColor.RED + " auto-banned " + length + ChatColor.GRAY + " ("
-                + nth + ") for " + ChatColor.RED + entry.summary + ChatColor.GRAY + " (last " + entry.last + ")";
+        String message = ChatTheme.PREFIX + ChatColor.AQUA + entry.name + ChatColor.RED + " auto-banned " + length + ChatColor.WHITE + " ("
+                + nth + ") for " + ChatColor.RED + entry.summary + ChatColor.WHITE + " (last " + entry.last + ")";
         service.writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
                 + " AUTO-BAN " + entry.summary + " (" + nth + ") last=" + entry.last + " command=" + command);
         service.history().recordBan(entry.player, entry.name, entry.summary + (minutes > 0 ? ", " + minutes + " min"
@@ -216,9 +215,9 @@ final class BanService {
         if (names.isEmpty()) {
             return;
         }
-        service.staff(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.RED
-                + "Ban wave: " + ChatColor.WHITE + names.size() + ChatColor.GRAY + " player(s) banned: "
-                + ChatColor.WHITE + String.join(", ", names));
+        service.staff(ChatTheme.PREFIX + ChatColor.RED
+                + "Ban wave: " + ChatColor.AQUA + names.size() + ChatColor.WHITE + " player(s) banned: "
+                + ChatColor.AQUA + String.join(", ", names));
         service.discord().embed("Ban wave: " + names.size() + " player(s) banned", String.join(", ", names),
                 DiscordPayload.RED);
     }
@@ -232,10 +231,13 @@ final class BanService {
         if (!savePending.compareAndSet(false, true)) {
             return;
         }
-        service.runOnWriter(this::write);
+        if (!service.runOnWriter(this::write)) {
+            savePending.set(false); // the writer has stopped: close() writes the queue once more
+        }
     }
 
-    void write() {
+    /** One write at a time (the writer thread, or the main thread at shutdown): they share the temp file. */
+    synchronized void write() {
         savePending.set(false);
         File file = file();
         File tmp = new File(file.getParentFile(), "banwave.txt.tmp");

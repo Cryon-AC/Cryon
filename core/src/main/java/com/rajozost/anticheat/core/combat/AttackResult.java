@@ -3,7 +3,8 @@ package com.rajozost.anticheat.core.combat;
 /**
  * Geometry of one resolved attack: the most favourable legitimate interpretation of where the attacker looked from,
  * where it looked, and where its client showed the target. Reused by {@link AttackGeometry}; listeners must copy what
- * they keep.
+ * they keep. {@link #status} is set per listener for a mob attack ({@link AttackListener#acceptsMobs}), so it is only
+ * the listener's own during its {@code onAttack} call.
  */
 public final class AttackResult {
 

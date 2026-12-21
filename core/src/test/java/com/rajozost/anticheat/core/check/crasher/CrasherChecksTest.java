@@ -179,7 +179,9 @@ class CrasherChecksTest {
         }
         assertFalse(c.onWindowClick(player, 5, 40, 2, false));
         assertFalse(c.onBook(player, 999, 999, 999));
-        assertFalse(c.onFlying(player, true, Double.NaN, 0, 0, true, Float.NaN, 0F));
+        // Not reported and not the server's to cancel, but still kept out of the checks' models.
+        assertTrue(c.onFlying(player, true, Double.NaN, 0, 0, true, Float.NaN, 0F));
+        assertFalse(c.numbersOn());
         assertTrue(violations.isEmpty());
         assertEquals(5000, c.packets(), "packets are counted even with CrasherA off");
         assertEquals(0, c.clicksJudged());

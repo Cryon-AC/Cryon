@@ -146,7 +146,7 @@ final class VelocityProbe implements Listener {
             String result = failed > 0 ? ChatColor.RED + "FAILED: VelocityA (the client did not take the jump, anti-knockback)"
                     : judged > 0 ? "passed (the client took the jump)"
                     : "not judged (e.g. lag or a block in the way); try again";
-            staff.sendMessage(ChatColor.GRAY + "[AC] Velocity probe on " + name + ": " + result);
+            staff.sendMessage(ChatTheme.PREFIX + "Velocity probe on " + name + ": " + result);
         }, 40L);
         return null;
     }
@@ -157,7 +157,7 @@ final class VelocityProbe implements Listener {
 
     private boolean probeable(Player player, long now) {
         Session session = sessions.get(player.getUniqueId());
-        if (session == null || !session.fullChecks() || player.hasPermission("anticheat.bypass")) {
+        if (session == null || !session.fullChecks() || player.hasPermission(Permissions.BYPASS)) {
             return false;
         }
         GameMode mode = player.getGameMode();

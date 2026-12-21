@@ -67,4 +67,41 @@ public interface PredictionWorld extends BlockStates {
     default int depthStrider() {
         return -1;
     }
+
+    /** {@link #pistonEvent}: the client certainly had not handled it before the tick. */
+    int PISTON_NO = 0;
+    /** {@link #pistonEvent}: the client may have handled it before the tick. */
+    int PISTON_MAYBE = 1;
+    /** {@link #pistonEvent}: the client certainly had handled it before the tick. */
+    int PISTON_YES = 2;
+    /** {@link #pistonEvent}: the move's {@code S24} (the client starts moving the blocks itself). */
+    int PISTON_START = 0;
+    /** {@link #pistonEvent}: the server's echo of the move (block changes to moving blocks at the move's cells). */
+    int PISTON_ECHO = 1;
+    /** {@link #pistonEvent}: the server's end of the move (block changes to the placed blocks). */
+    int PISTON_END = 2;
+
+    /**
+     * Piston moves the client may be in the middle of in the tick set by {@link #at}: while a move is listed,
+     * {@link #state} gives every cell it changes as it was before the move, and the prediction plays the move
+     * ({@link PistonMotion}) by {@link #pistonEvent}. A cell a piston changed that belongs to no listed move stays
+     * {@link #UNKNOWN} until the client certainly holds the world's state.
+     */
+    default int pistonMoves() {
+        return 0;
+    }
+
+    /** Listed move {@code i} ({@link #pistonMoves}); the same instance for as long as it is listed. */
+    default PistonMove pistonMove(int i) {
+        throw new IndexOutOfBoundsException("no piston moves");
+    }
+
+    /**
+     * Whether the client had handled the listed move's {@code event} ({@link #PISTON_START}, {@link #PISTON_ECHO},
+     * {@link #PISTON_END}, written in that order) before the tick: {@link #PISTON_NO}, {@link #PISTON_MAYBE} or
+     * {@link #PISTON_YES}.
+     */
+    default int pistonEvent(int i, int event) {
+        return PISTON_NO;
+    }
 }

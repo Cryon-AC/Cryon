@@ -91,12 +91,49 @@ class WTapChecksTest {
 
     @Test
     void moduleResetsFail() {
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 20; i++) {
+            reset(0, 1);
+        }
+        // The first start may be the echo of the start before the fight (guessed: this stream reports no echoes, and no
+        // reset has proven the sprint key yet). The 12th fast reset of 16 fails, then every one after it.
+        assertEquals(1, checks.echoExcused());
+        assertEquals(8, checks.failures(), raised.toString());
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
+
+    @Test
+    void resetsTheTickAfterTheHitAreNotFast() {
+        // W let go the tick after the click and up one tick: a hand does that as often as in the click tick or more,
+        // Vape's reset never does (every fast reset of its traces stops in the hit tick).
+        for (int i = 0; i < 40; i++) {
+            reset(1, 1);
+        }
+        for (int i = 0; i < 40; i++) {
             reset(i % 2, 1);
         }
-        // The 6th fast reset fails, then every one after it.
-        assertEquals(5, checks.failures());
-        assertTrue(raised.get(raised.size() - 1).confirmed);
+        assertEquals(80, checks.judged());
+        assertEquals(0, checks.failures(), raised.toString());
+    }
+
+    @Test
+    void rhythmicHandOverALongSessionPassesA() {
+        // 1,000 resets (about 20 minutes of fighting) of the most hit-locked hand: 27 % of its resets let go of W in the
+        // click tick (the highest bundled trace), held 1-4 ticks as the corpus hands (half of them one tick), each reset
+        // repeating the last delay and hold with chance 0.2 (above the most regular hand measured, 0.15). About 13.5 %
+        // of its resets are fast and they come in runs; 6 of 10 fast failed such sessions most of the time.
+        Random r = new Random(7);
+        int delay = 2;
+        int hold = 1;
+        for (int i = 0; i < 1000; i++) {
+            if (i == 0 || r.nextDouble() >= 0.2) {
+                delay = r.nextDouble() < 0.27 ? 0 : 1 + r.nextInt(7);
+                double u = r.nextDouble();
+                hold = u < 0.5 ? 1 : u < 0.8 ? 2 : u < 0.95 ? 3 : 4;
+            }
+            reset(delay, hold);
+        }
+        assertEquals(1000, checks.judged());
+        assertEquals(0, checks.failures(), raised.toString());
     }
 
     @Test
@@ -118,8 +155,8 @@ class WTapChecksTest {
         assertEquals(20, checks.itemResets());
         assertEquals(0, checks.failures(), raised.toString());
         // W-tap resets afterwards are judged again.
-        for (int i = 0; i < 10; i++) {
-            reset(i % 2, 1);
+        for (int i = 0; i < 16; i++) {
+            reset(0, 1);
         }
         assertEquals(5, checks.failures());
     }
@@ -293,6 +330,43 @@ class WTapChecksTest {
         assertEquals(30, checks.lockJudged());
         assertEquals(30, checks.echoStarts());
         assertEquals(0, d(), raised.toString());
+        // WTapA: every reset stops in the hit tick and starts the next, but nothing proves a sprint key.
+        assertEquals(30, checks.echoExcused());
+        assertEquals(0, checks.failures(), raised.toString());
+    }
+
+    @Test
+    void echoExcusesNothingOnceTheSprintKeyIsProven() {
+        // A stop 2 ticks after a sprinting hit on a player: this client holds the sprint key (without it the hit stops
+        // the sprint in its own tick), so for the next 20 resets a start the tick after a stop needed W pressed again.
+        reset(2, 2);
+        for (int i = 0; i < 40; i++) {
+            echoStartedReset();
+        }
+        assertEquals(41, checks.lockJudged());
+        // Resets 2-20 are fast whatever the echo did; from the 21st on the echo excuses them again.
+        assertEquals(21, checks.echoExcused());
+        // The 12th to 19th fast reset fail (12 of 16 and more).
+        assertEquals(8, checks.failures(), raised.toString());
+    }
+
+    /** A sprinting hit, the stop in its tick and a start the next tick, with the server's echo of the last start. */
+    private void echoStartedReset() {
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+        ticks(3);
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+        short id = nextId--;
+        ctx.serverSelfFlags(t++, 8);
+        ctx.serverTransaction(t++, 0, id, false);
+        flyingOnly();
+        ctx.clientSwing(t++);
+        ctx.clientAttack(t++, TARGET);
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+        flyingOnly();
+        ctx.clientTransaction(t++, 0, id, true);
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+        flyingOnly();
+        ticks(3);
     }
 
     /** A tick whose server transaction is still on its way (no answer in it). */
@@ -321,6 +395,8 @@ class WTapChecksTest {
         }
         assertEquals(0, checks.echoStarts());
         assertTrue(d() > 0, raised.toString());
+        assertEquals(0, checks.echoExcused());
+        assertTrue(checks.failures() > 0, raised.toString());
     }
 
     @Test
@@ -336,7 +412,9 @@ class WTapChecksTest {
             ticks(5);
         }
         assertEquals(0, checks.lockJudged());
-        assertEquals(30, checks.judged());
+        // WTapA judges them; the first start may be the guessed echo of the start before (no sprint key proven).
+        assertEquals(1, checks.echoExcused());
+        assertEquals(29, checks.judged());
     }
 
     // ---- WTapE ------------------------------------------------------------------------------------------------------

@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LivePacketEventsTest {
 
     private static final int GROUND = 4;
-    private static final String OURS = "anticheat189";
+    private static final String OURS = "cryon";
     private static final String[] HANDLERS = {"pe-decoder-", "pe-encoder-"};
     /**
      * Threads that come and go on their own and are no leak: Bukkit's async scheduler pool (cached, a worker lives
@@ -64,8 +64,20 @@ class LivePacketEventsTest {
                 }
                 if (standalone) {
                     server.standalonePacketEvents();
+                } else {
+                    server.oldDataFolder();
                 }
                 server.start(null);
+                if (!standalone) {
+                    // The rename: plugins/AntiCheat189 became plugins/Cryon on the first start.
+                    boolean moved = Files.exists(server.dataFolder().resolve(TestServer.OLD_MARKER))
+                            && !Files.exists(server.dir.resolve("plugins").resolve("AntiCheat189"));
+                    report.append("- plugins/AntiCheat189 flyttet til plugins/Cryon: ").append(moved ? "ja" : "NEJ")
+                            .append('\n');
+                    if (!moved) {
+                        found.add("plugins/AntiCheat189 was not moved to plugins/Cryon");
+                    }
+                }
                 run(server, standalone, found, report);
                 server.close();
                 for (String e : LiveServerTest.pluginErrors(server.output(0))) {

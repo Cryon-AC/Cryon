@@ -73,7 +73,7 @@ public final class ThresholdReport {
         TelemetryDay all = new TelemetryDay("all", TelemetryDay.CHECK_TAIL, TelemetryDay.METRIC_TAIL);
         for (File f : files) {
             String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-            if (text.startsWith(TelemetryDay.HEADER)) {
+            if (TelemetryDay.isDay(text)) {
                 all.merge(TelemetryDay.parse(text));
             }
         }

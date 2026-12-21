@@ -162,7 +162,7 @@ HitboxA (the ray now misses). Legit: no change, 0 failures, max ray unchanged on
 
 ## Alerts, buffer and confirmation
 
-Every failed attack is reported: a chat alert to staff with `anticheat.alerts` (orange check name) and a line in
+Every failed attack is reported: a chat alert to staff with `cryon.alerts` (orange check name) and a line in
 `violations.log` (owner requirement: every reach hit shows up). Per player and check (`CheckSettings`) a buffer
 decides whether it is **confirmed**: a failed attack adds `1 + min(1, magnitude / 0.25)`, a passed attack removes
 `decay` (0.01), and a failed attack that leaves the buffer at or above `threshold` (2.01) is confirmed (red check name

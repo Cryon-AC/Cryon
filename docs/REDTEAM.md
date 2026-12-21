@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 64 attacks, about 6 min
+./gradlew :replay:redTeam                                  # all 98 attacks
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -16,7 +16,8 @@ and appends the table to the job summary.
 
 ## How it searches
 
-- **Generators** (core `testFixtures`, same as `SimulatorTest`): `VanillaCombatSimulation` (reach, hitbox),
+- **Generators** (core `testFixtures`, same as `SimulatorTest`): `BridgeSimulation` (scaffold, tower, eagle; see
+  below), `VanillaCombatSimulation` (reach, hitbox),
   `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
@@ -131,12 +132,12 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
 | Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
 | HitSelect on the server's hurt time, 14 ticks (2026-12-21) | **100 % of hits** (a hand hit-selecting on the red flash clicks as late, as regularly) | | - |
+| Sprint reset 0-2 ticks after the hit, W up 1-2 | **100 % of hits** (34 % before 2026-12-21: WTapA's old 6 of 10 also failed long sessions of W-tapping hands, #171; a sixth of these resets are fast, a hand's stress model 13.5 %) | | - |
 | Sprint reset at a fixed 3-tick delay, W up 1-3 | **86 % of hits** (100 % before WTapE) | | WTapE |
 | HitSelect, clicks dropped 10 ticks after a landed hit, 12 CPS | **71 % of hits** | | HitSelectA |
 | Sprint reset, W up 2-3 ticks after a stop in the hit tick | **62 % of hits** (100 % before WTapD) | | WTapD |
-| Sprint reset 0-2 ticks after the hit, W up 1-2 | **34 % of hits** | | WTapA |
-| Sprint reset in the hit tick, W up 1-3 at random | **31 % of hits** | | WTapA |
-| Sprint reset in the hit tick, W up 1 tick (Vape) | **10 % of hits** | | WTapA |
+| Sprint reset in the hit tick, W up 1-3 at random | **60 % of hits** (31 % before 2026-12-21, #171) | | WTapD |
+| Sprint reset in the hit tick, W up 1 tick (Vape) | **31 % of hits** (10 % before 2026-12-21, #171; Vape's own resets are 39-77 % fast) | | WTapA |
 
 What it means:
 
@@ -226,6 +227,53 @@ What it means:
   of panes, iron bars, fences, walls, a gate and doors across the walk. A clip, creep or burst is measured only where
   one was sent (`sim.bursts + sim.clips`), and a clip counts only where every 1.8.9 path is blocked by 0.05 or more (x
   then z, every step lift on the ground): a corner shaved within the client's own 0.03 left-out slack is no phase.
+
+## Scaffold, telly, keep-Y, eagle and tower (2026-12-21, #126)
+
+Generator: `BridgeSimulation` (core `testFixtures`). A 1.8.9 client on a bridge out over the void: vanilla physics
+(`PlayerPhysics`, jump delay, sneak edge stop), the pick from the previous eye along the previous yaw and the live
+pitch (or the live yaw with a mouse-delay fix, one seed in three), `rightClickMouse` (4-tick delay, held button or
+presses, use-item `C08` on a miss), the `onUpdateWalkingPlayer` send order and the server's `S20` after each sprint
+change, the mouse in whole counts of the seed's sensitivity (0.2-1.0) with the sub-count remainder kept and about
+15 % speed noise per tick, and a 25-100 ms line with jitter and stalls. The human bridges four ways: ninja
+(backwards, sneaking), speed (backwards, a short sneak at the edge), telly (sprint-jump, turn back in the air, click
+the outward face, turn forward before landing) and tower. A void fall is caught by a server teleport onto the
+bridge. The module (`Technique.SCAFFOLD`) walks forward with the camera ahead and turns at most `turnSpeed` degrees
+per tick to the face behind and back (`SNAP` at 360, `SMOOTH`, `KEEP` never back), with keep-Y, telly (turns from
+the n-th air tick), movefix (keys for the turned look), GCD fix, keep sprint, a human steering the camera, and the
+aim point (centre, nearest, random). Scope `BUILD_SCOPE`: Scaffold, Tower, FastPlace, PacketOrder and PredictionA
+with Sprint, GroundSpoof, Timer, NoSlow and Jump. The replay world knows the player's own placements as
+`BlockSync` does (`TraceWorld.placement`: air before the click, block or air until the client answered the first
+transaction after it): without it a block placed later was already solid when an earlier tick was judged, and a legit
+telly failed PredictionA on every fast flick.
+
+The advantage is measured: blocks the module placed per minute (the fewest of the seeds), since a module that turns
+too slowly places nothing. The vanilla setting is the ninja human.
+
+| Attack | Before ScaffoldI | Now | Next step caught by |
+|---|---|---|---|
+| Silent rotations back to the camera (`scaffold-silent`, also with a steering human) | **95 placements/min** at 103 deg/tick | **0** | ScaffoldI |
+| Telly scaffold, turns from the 2nd air tick (`scaffold-telly`) | **120/min** at 102 deg/tick | **0** | ScaffoldI |
+| Keep-Y, sprint-jumping (`scaffold-keepy`) | **154/min** at 60 deg/tick | **0** | ScaffoldI |
+| GCD fix, whole mouse steps (`scaffold-gcd`) | **96/min** at 102 deg/tick | **0** | ScaffoldI |
+| Keep rotation with movefix (`scaffold-keeprot`) | 0 | 0 | ScaffoldD |
+| Motion tower, jump again from the block just placed (`tower-motion`) | 0 | 0 | PredictionA, TowerA |
+| Eagle: sneak pressed by the module exactly at the edge (`scaffold-eagle`) | **100 % of the edges** | **100 % of the edges** | - |
+
+Before ScaffoldI, ScaffoldD caught only turns made within one tick, so a module that spread the turn over 2 ticks
+passed everything. ScaffoldI does not care how fast the turn is: it flags the look coming back to the camera's own
+float bits. Also measured with the module sweep (`-Dbridge.module`, 3 seeds each): snap rotations (D, E, I), keep
+sprint with movefix (SprintA: sprinting with the keys backwards), movefix off (PredictionA).
+
+Left open:
+- **Eagle** is the human's own bridge with the sneak timed by the module. It sneaks on the first tick past the edge
+  and lets go the tick after the block is placed, which is what a fast speed bridger does too. A per-player
+  statistic of how the sneak is timed against the edge could find it, but a late-sneaking human falls inside the
+  same window. Not judged.
+- **Keep rotation** (never handing the look back) is legit backwards bridging, with the module's timing and aim.
+  ScaffoldD catches the turns between faces, ScaffoldE a fixed aim point, PredictionA and SprintA the movement. The
+  simulator's keep-rotation module bridges poorly (it falls often), so this hole is not measured well yet.
+- ScaffoldI sees only a return to the exact look; see `docs/checks/scaffold.md`.
 
 ## False flags under server lag
 
