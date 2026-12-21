@@ -43,7 +43,6 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
@@ -163,7 +162,7 @@ final class InfoCommand {
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
-                    || LagScoreChecks.judges(type) || CombatScoreChecks.judges(type) || ShiftChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
+                    || LagScoreChecks.judges(type) || ShiftChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
@@ -537,12 +536,6 @@ final class InfoCommand {
         if (lagScore != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" LagScoreA %d failed / %d flags, highest score of 2+ lag"
                     + " checks %.2f (fails over 1)", lagScore.failures(), lagScore.violations(), lagScore.maxScore()));
-        }
-        CombatScoreChecks combatScore = session.check(CombatScoreChecks.class);
-        if (combatScore != null) {
-            sender.sendMessage(ChatColor.GRAY + String.format(" CombatScoreA %d failed / %d flags, highest score of 2+"
-                    + " combat groups %.2f (fails over %.2f)", combatScore.check().failures(),
-                    combatScore.check().violations(), combatScore.maxScore(), combatScore.limit()));
         }
         ShiftChecks shift = session.check(ShiftChecks.class);
         if (shift != null) {

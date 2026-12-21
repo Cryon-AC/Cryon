@@ -46,7 +46,6 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
@@ -108,10 +107,10 @@ class CorpusTest {
         return corpus("", () -> defaults);
     }
 
-    /** KnockbackDisplaceA/B and CombatScoreA are off by default but still measured on the corpus. */
+    /** KnockbackDisplaceA/B are off by default (until they work live) but still measured on the corpus. */
     static CheckConfig withDisplace(CheckConfig c) {
         for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
-                CheckType.KNOCKBACK_DISPLACE_C, CheckType.COMBATSCORE_A}) {
+                CheckType.KNOCKBACK_DISPLACE_C}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
         return c;
@@ -260,7 +259,6 @@ class CorpusTest {
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
         LagScoreChecks[] lagScoreHolder = new LagScoreChecks[1];
-        CombatScoreChecks[] combatScoreHolder = new CombatScoreChecks[1];
         ViolationSink rate = v -> {
             if (probe != null) {
                 probe.onViolation(v);
@@ -282,9 +280,6 @@ class CorpusTest {
             maxStep[0] = Math.max(maxStep[0], adaptive.maxStep());
             if (lagScoreHolder[0] != null && LagScoreChecks.counts(v.check)) {
                 lagScoreHolder[0].onViolation(v);
-            }
-            if (combatScoreHolder[0] != null && CombatScoreChecks.counts(v.check)) {
-                combatScoreHolder[0].onViolation(v);
             }
         };
         CombatChecks[] holder = new CombatChecks[1];
@@ -375,8 +370,6 @@ class CorpusTest {
         WTapChecks wtap = new WTapChecks(cfg, rate);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
-        CombatScoreChecks combatScore = new CombatScoreChecks(cfg, rate);
-        combatScoreHolder[0] = combatScore;
         ShiftChecks shift = new ShiftChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
@@ -591,9 +584,6 @@ class CorpusTest {
             ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(flyView));
-            // Last: reads the measurements the checks above offered in the same tick.
-            ctx.addAttackListener(combatScore);
-            ctx.addTickListener(combatScore);
             ctx.addAttackListener(shift);
             ctx.addTickListener(shift);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
@@ -726,9 +716,6 @@ class CorpusTest {
             } else if (ShiftChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %d shifted, %s)", t.id(), shift.check().failures(),
                         shift.check().violations(), shift.maxGroups(), shift.summary()));
-            } else if (CombatScoreChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (max %.2f)", t.id(), combatScore.check().failures(),
-                        combatScore.check().violations(), combatScore.maxScore()));
             } else if (LagScoreChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.2f)", t.id(), lagScoreHolder[0].failures(),
                         lagScoreHolder[0].violations(), lagScoreHolder[0].maxScore()));
