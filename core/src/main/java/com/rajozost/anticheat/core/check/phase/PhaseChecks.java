@@ -682,6 +682,10 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         }
         boxes.clear();
         int id = state >>> 4;
+        if (isDoor(id) && BlockStates.twoStates(world.state(bx, (state & 8) != 0 ? by - 1 : by + 1, bz))) {
+            // A door's shape is its lower half's: one the client may hold open or closed is not certain.
+            return false;
+        }
         if (id == CHEST || id == TRAPPED_CHEST) {
             // Every chest variant holds this part (BlockShapes.chestBox).
             boxes.add(bx + 0.0625D, by, bz + 0.0625D, bx + 0.9375D, by + 0.875D, bz + 0.9375D);
@@ -693,6 +697,10 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         }
         BlockShapes.collect(world, bx, by, bz, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, boxes);
         return !boxes.uncertain() && boxes.size() > 0;
+    }
+
+    private static boolean isDoor(int id) {
+        return id == 64 || id == 71 || id >= 193 && id <= 197;
     }
 
     private static final int CHEST = 54;
