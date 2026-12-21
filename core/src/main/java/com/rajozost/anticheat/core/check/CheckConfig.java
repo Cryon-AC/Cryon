@@ -45,11 +45,6 @@ public final class CheckConfig {
      */
     public static final CheckSettings LAGSCORE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0D, 0.0D);
     /**
-     * CombatScoreA: margin raises the score that fails above 2 (the sum of the levels of 3+ combat measurements at the
-     * edge of legit); a pass is a judgement with 3+ signals under it.
-     */
-    public static final CheckSettings COMBATSCORE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-    /**
      * ShiftA: a failure is 2+ groups shifted within a minute (weight 2), so the second confirms; decay per judged
      * shift of a single group; margin raises every group's CUSUM limit ({@code h}) above 5 standard deviations.
      */
@@ -507,8 +502,6 @@ public final class CheckConfig {
                 return BACKTRACK_E_SETTINGS;
             case LAGSCORE_A:
                 return LAGSCORE_A_SETTINGS;
-            case COMBATSCORE_A:
-                return COMBATSCORE_A_SETTINGS;
             case SHIFT_A:
                 return SHIFT_A_SETTINGS;
             case TIMER_A:

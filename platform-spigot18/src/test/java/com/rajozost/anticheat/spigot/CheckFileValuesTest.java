@@ -71,9 +71,12 @@ class CheckFileValuesTest {
         expected.add("ReachA.alerts = false");
         expected.add("TimerA.ban-vl = 7");
         assertEquals(expected, left(file));
-        // The long config still lists BacktrackD (retired): its removal is logged too.
+        // The long config still lists BacktrackD and CombatScoreA (removed): their removal is logged too.
         assertTrue(log.contains("config.yml: checks.BacktrackD removed, that check no longer exists (STATUS.md)"),
                 log.toString());
+        assertTrue(log.contains("config.yml: checks.CombatScoreA removed, that check no longer exists (STATUS.md)"),
+                log.toString());
+        assertFalse(file.isSet("checks.CombatScoreA"));
         assertTrue(log.stream().anyMatch(l -> l.startsWith("config.yml: checks.ReachB.threshold was the old default 2.5")),
                 log.toString());
     }

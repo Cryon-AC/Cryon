@@ -5,7 +5,6 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.combat.CombatEvidence;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
@@ -72,7 +71,6 @@ final class AimSpreadCheck {
         }
         judged++;
         double errorSpread = spread(errors);
-        player.evidence().offer(CombatEvidence.Signal.AIM_SPREAD, errorSpread);
         if (errorSpread <= LIMIT - s.margin) {
             check.fail(player, s, sink, 1.0D, String.format(
                     "aim error on the last %d hits spread %.3f deg while the direction to the target spread %.1f deg",

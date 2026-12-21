@@ -20,7 +20,6 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
-import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
@@ -577,7 +576,6 @@ class ServerLoadTest {
         ctx.addListeners(new BlockHitChecks(CFG, sink));
         ctx.addListeners(new HitSelectChecks(CFG, sink));
         ctx.addListeners(new VelocityHitChecks(CFG, sink));
-        ctx.addListeners(new CombatScoreChecks(CFG, sink));
         // The trace's blocks: PredictionA's world, WallA/PhaseA/InteractA's view and the motion checks' boxes.
         TraceWorld world = new TraceWorld();
         TraceBlockView wallView = new TraceBlockView(world);

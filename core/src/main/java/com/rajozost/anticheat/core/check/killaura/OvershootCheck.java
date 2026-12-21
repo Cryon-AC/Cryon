@@ -5,7 +5,6 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.combat.CombatEvidence;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
@@ -152,9 +151,6 @@ final class OvershootCheck {
             overshoots++;
         }
         next = (next + 1) % WINDOW;
-        if (count == WINDOW) {
-            player.evidence().offer(CombatEvidence.Signal.AIM_OVERSHOOT, overshoots);
-        }
         if (!s.enabled || count < WINDOW) {
             return;
         }

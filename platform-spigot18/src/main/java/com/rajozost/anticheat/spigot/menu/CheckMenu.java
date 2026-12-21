@@ -214,7 +214,6 @@ public final class CheckMenu implements Listener {
                     new Tile("HitSelect", Material.WATCH, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null),
-                    new Tile("CombatScore", Material.BEACON, 0, null),
                     new Tile("Shift", Material.COMPASS, 0, null)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
                     new Tile("Fly", Material.FEATHER, 0, null),
@@ -1415,8 +1414,6 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Fly", "Flies, hovers or jumps in the air against vanilla gravity.");
         FAMILY_TEXT.put("PingSpoof", "Holds back or makes up keep-alive answers to show a fake ping.");
         FAMILY_TEXT.put("LagScore", "The lag checks added up: weak failures in several of them at once.");
-        FAMILY_TEXT.put("CombatScore", "The combat measurements added up: aim, clicks, accuracy and knockback timing"
-                + " that are each under the limit, but close to it at once (closet cheat).");
         FAMILY_TEXT.put("Shift", "The player compared with itself minutes earlier: reach, aim, accuracy, clicks and ping"
                 + " that change towards cheating at the same time (a cheat switched on mid-session).");
         FAMILY_TEXT.put("BadPackets", "Sends packets a vanilla 1.8.9 client never sends.");
@@ -1615,9 +1612,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Answered a keep-alive after a transaction sent later.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Answered a keep-alive the server never sent.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_E, "The in-game ping is far above the ping from the server list right before join (constant FakeLag/Backtrack, also behind TCPShield).");
-        CHECK_TEXT.put(CheckType.COMBATSCORE_A, "At least two independent combat measurements (aim from AimI/AimF, even clicks from "
-                + "AutoClickerD, hits per click, hits in the knockback tick from VelocityG) sit close to the edge of legit within "
-                + "the same minute, without any of them failing alone. Alert only, no ban.");
         CHECK_TEXT.put(CheckType.SHIFT_A, "At least two of reach, aim error, hits per click, clicks per second and ping floor "
                 + "shifted towards cheating within one minute, each measured against the player's own earlier minutes "
                 + "(CUSUM). One measurement alone never fails it. Alert only, no ban.");
