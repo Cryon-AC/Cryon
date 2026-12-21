@@ -1,4 +1,4 @@
-# AimA-AimO (aim heuristics, AimAssist, GCD fix, one-frame turns, smoothing without momentum, frozen pitch)
+# AimA-AimO (aim heuristics, AimAssist, GCD fix, one-frame turns, smoothing without momentum, combat acceleration entropy, frozen pitch)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -546,3 +546,26 @@ sensitivity: AimD 2-13 confirmed with cinematic camera in fights or 20 FPS, more
 fights; AimH also rises with sensitivity on the simulated hand (its slack is one mouse step), but that hand is
 exponential by construction (AimH's own pattern), so it needs a real trace. Wanted: a legit trace at 150-200 %
 sensitivity.
+
+
+## AimN: statistical acceleration over combat windows
+
+AimN works on consecutive eligible moving ticks expressed as whole mouse counts using the sensitivity already learned
+by `RotationCheck`. Fractional or uncertain turns, forced rotations, camera/spectator spans, riding, pitch clamps, and
+sensitivity changes cannot provide evidence. A transition in the fight/calm context breaks the consecutive pair.
+A combat window contains 256 paired turns; the comparison is the same player's latest calm sample (64–128 pairs).
+No judgement from a window without movement on both axes. Pitch being frozen is not AimN evidence.
+
+Each window keeps fixed histograms of the normalized two-dimensional acceleration and of whole-count magnitudes,
+plus the sums for lag-one speed autocorrelation. Normalized acceleration is the length of the difference of two
+turn vectors divided by the sum of their lengths, in [0,1]. It looks for low acceleration entropy relative to the
+calm sample, with positive speed autocorrelation. Count entropy is a diagnostic only; it is not a second verdict.
+The default entropy-drop margin is 0.10 nats. A fail weighs 2, the buffer threshold is 3.5 and pass decay is 0.1 per
+judged window. No automatic ban or mitigation.
+
+Local validation: 210 simulated vanilla-hand runs (10 sensitivity levels × 5 frame rates, plus cinematic and scaled
+zoom controls, 3 seeds each) with zero AimN failures. Nine extra simulated low-FPS/protocol controls (8, 15, 20 FPS;
+protocols 4, 5 and 47) also had zero failures; these are not real 1.7 clients. A separate assist profile newly
+confirmed in all three seeds, with no confirmations from AimA–M. Local replay/simulator and allocation guard tested;
+real live detection evidence and broader variation in hand movement are still needed. Statistical signals are not
+proof of a physically impossible input. New check is alert/log only.

@@ -99,6 +99,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final SilentAimCheck silent = new SilentAimCheck();
     private final AimSpreadCheck spread = new AimSpreadCheck();
     private final ReactionCheck reaction = new ReactionCheck();
+    private final AimStatisticsCheck statistics = new AimStatisticsCheck();
     private final CorrectionCheck correction = new CorrectionCheck();
     private final FrozenPitchCheck frozenPitch = new FrozenPitchCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
@@ -376,6 +377,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         silent.onTick(player, cfg, firstPlayer, unknown, forced, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
         reaction.onTick(player, cfg.get(CheckType.AIM_J), firstPlayer, unknown || spectator, forced, sink);
+        statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, rotation.step(), sink);
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, sink);
         frozenPitch.onTick(player, cfg.get(CheckType.AIM_O), firstPlayer, unknown || spectator, forced,
                 rotation.step(), sink);
@@ -518,6 +520,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return reaction.check();
             case AIM_M:
                 return correction.check();
+            case AIM_N:
+                return statistics.check();
             case AIM_O:
                 return frozenPitch.check();
             case AIM_A:
@@ -598,6 +602,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return reaction.judged();
             case AIM_M:
                 return correction.judged();
+            case AIM_N:
+                return statistics.judged();
             case AIM_O:
                 return frozenPitch.judged();
             case AIM_A:
