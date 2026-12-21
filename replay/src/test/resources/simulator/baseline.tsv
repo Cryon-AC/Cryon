@@ -82,13 +82,13 @@ fastbreak-legit-tools.actrace	legit	-
 fastbreak-legit-haste.actrace	legit	-
 fastbreak-legit-clumsy.actrace	legit	-
 keepsprint-vape-retain1.0.actrace	cheat	KeepSprintA=26
-keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA=42 NoSlowA=2 WTapA=20 WTapD=10
-keepsprint-vape-retain0.7.actrace	cheat	AimI=1 KeepSprintA=70 WTapA=13 WTapD=1
-keepsprint-vape-retain0.65.actrace	cheat	KeepSprintA=45 NoSlowA=20 WTapA=2 WTapD=4
-keepsprint-vape-retain0.6.actrace	pending	NoSlowA=1 WTapA=15 WTapD=13
+keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA=42 NoSlowA=2 WTapA=20
+keepsprint-vape-retain0.7.actrace	cheat	AimI=1 KeepSprintA=70 WTapA=13
+keepsprint-vape-retain0.65.actrace	cheat	KeepSprintA=45 NoSlowA=20 WTapA=2
+keepsprint-vape-retain0.6.actrace	pending	NoSlowA=1 WTapA=15 WTapD=3
 keepsprint-vape-retain1.0-resetoff.actrace	cheat	KeepSprintA=31
 keepsprint-vape-retain0.7-resetoff.actrace	cheat	KeepSprintA=73
-keepsprint-vape-retain0.65-live2.actrace	cheat	KeepSprintA=20 WTapA=19 WTapD=12
+keepsprint-vape-retain0.65-live2.actrace	cheat	KeepSprintA=20 WTapA=19
 keepsprint-vape-retain0.65-resetoff.actrace	cheat	KeepSprintA=76
 hitbox-vape-0.07.actrace	cheat	HitboxA=1 HitboxB=21 MisplaceB=1
 wallb-killaura-through-player.actrace	cheat	AutoClickerD=4 AutoClickerI=3 WallB=166
@@ -275,11 +275,13 @@ sim-legit-wtap-hand	legit	-
 sim-legit-wtap-hand-12cps	legit	-
 sim-legit-doubletap-sprint	legit	-
 sim-legit-blockhit-hand	legit	-
+sim-legit-wtap-hand-rhythmic	legit	WTapA=28
+sim-legit-wtap-hand-steady-delay	legit	-
 sim-wtap-module-perfect	cheat	WTapA=977
-sim-wtap-module-random-hold	cheat	WTapA=46 WTapD=18
-sim-wtap-module-delay2	cheat	WTapE=515
+sim-wtap-module-random-hold	cheat	WTapA=46 WTapD=9
+sim-wtap-module-random-hold-old	cheat	WTapA=46
+sim-wtap-module-delay2	cheat	WTapE=495
 sim-hitselect-10	cheat	HitSelectA=39
-sim-hitselect-servertime-14	cheat	HitSelectC=29
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-
 sim17-reach-3.4	cheat	ReachA=168 ReachB=143
@@ -295,4 +297,4 @@ sim17-legit-net-knockback	legit	-
 sim17-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 HitboxC=1 PingSpoofH=91
 sim17-legit-wtap-hand	legit	-
 sim17-legit-doubletap-sprint	legit	-
-sim17-wtap-module-random-hold	cheat	WTapA=46 WTapD=18
+sim17-wtap-module-random-hold	cheat	WTapA=46 WTapD=9

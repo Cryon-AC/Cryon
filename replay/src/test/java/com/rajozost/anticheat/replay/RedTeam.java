@@ -1185,6 +1185,8 @@ final class RedTeam {
         list.add(sprintReset("wtap-blockhit", "Blockhit: sværdet blokeret 0-1 tick efter slaget i 1-2 ticks", 0, 1, 1,
                 2, KillAuraSimulation.SprintReset.BLOCK_HIT));
         list.add(hitSelect("hitselect-10", "HitSelect: ingen klik i de 10 ticks efter et slag, der skader", 10));
+        // Open by design: a hand that hit-selects on the opponent's red flash (10 ticks, one way, a reaction) clicks as
+        // regularly this late, so the timing alone does not tell them apart (docs/checks/hitselect.md).
         list.add(hitSelect("hitselect-servertime-14",
                 "HitSelect på serverens skadetid: ingen klik i 14 ticks (10 + 200 ms)", 14));
         return list;
@@ -1239,6 +1241,8 @@ final class RedTeam {
                 new double[]{0.0}, new double[]{0.01}, x -> x[0] * 100.0, SPRINT_SCOPE, SEEDS, (x, seed, sink) -> {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             p.durationMs = 300_000;
+            // A live server's stream: the echo of the own flags is reported (from 2026-12-19), not guessed.
+            p.reportSelfFlags = true;
             p.sprintReset = kind;
             p.resetChance = x[0];
             p.resetDelayMin = delayMin;
@@ -1257,6 +1261,7 @@ final class RedTeam {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             p.durationMs = 300_000;
             p.cps = 12;
+            p.reportSelfFlags = true;
             p.hitSelectWait = x[0] > 0 ? wait : 0;
             p.hitSelectChance = x[0];
             new KillAuraSimulation(p, seed).run(sink);

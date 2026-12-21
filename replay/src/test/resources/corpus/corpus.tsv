@@ -81,13 +81,13 @@ fastbreak-legit-tools.actrace	legit	-	legit (Trace5 retake): diamond pickaxe on 
 fastbreak-legit-haste.actrace	legit	-	legit with Haste II switched on and off while mining stone (Trace6 retake): 43 breaks
 fastbreak-legit-clumsy.actrace	legit	-	legit mining stone with Clumsy lag (Trace8 retake): 46 breaks
 keepsprint-vape-retain1.0.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 1.0, Reset sprint ON (2026-10-25, Trace1), 57 hits, ~15 ms; judged hits fit x1.00
-keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA,WTapA,WTapD	Vape v4 KeepSprint Retain factor 0.8, Reset sprint ON (Trace2), 127 hits; judged hits fit x0.80; WTapA: Vape reset sprint, 14 confirmed; WTapD: 17 of 20 resets locked to the hit tick
+keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA,WTapA	Vape v4 KeepSprint Retain factor 0.8, Reset sprint ON (Trace2), 127 hits; judged hits fit x0.80; WTapA: Vape reset sprint, 14 confirmed
 keepsprint-vape-retain0.7.actrace	cheat	KeepSprintA,WTapA	Vape v4 KeepSprint Retain factor 0.7, Reset sprint ON (Trace3), 205 hits; judged hits fit x0.70; WTapA: Vape reset sprint, 6 confirmed
 keepsprint-vape-retain0.65.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (Trace4), 135 hits; judged hits fit x0.66
 keepsprint-vape-retain0.6.actrace	pending	-	Vape v4 KeepSprint Retain factor 0.6 = vanilla (Trace5, control), 71 hits; KeepSprintA/B 0 failures on 31 judged hits (all x0.60); pending only because NoSlowA fails 1 tick
 keepsprint-vape-retain1.0-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 1.0, Reset sprint OFF (Trace6), 49 hits; no trace of OFF found
 keepsprint-vape-retain0.7-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.7, Reset sprint OFF (Trace7), 94 hits; no trace of OFF found
-keepsprint-vape-retain0.65-live2.actrace	cheat	KeepSprintA,WTapD	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (2026-10-25 retest, Trace1), 54 hits; 18 of 26 judged hits fail (0 with the old margin 0.02); WTapD: 17 of 20 resets locked to the hit tick
+keepsprint-vape-retain0.65-live2.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (2026-10-25 retest, Trace1), 54 hits; 18 of 26 judged hits fail (0 with the old margin 0.02)
 keepsprint-vape-retain0.65-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint OFF (retest, Trace2), 120 hits; 60 of 61 judged fail; its two-hit ticks slow twice (x0.42 = 0.65^2)
 hitbox-vape-0.07.actrace	cheat	HitboxB,!ReachA,!ReachB	Vape v4 Hitboxes 0.07 (2026-10-25), hitting a player standing about 3 blocks away; before HitboxB this was 34 ReachA failures
 wallb-killaura-through-player.actrace	cheat	WallB,AutoClickerD	KillAura hitting a player behind another player, attacker standing still pressed against the player in front (position mostly left out), 15 ms

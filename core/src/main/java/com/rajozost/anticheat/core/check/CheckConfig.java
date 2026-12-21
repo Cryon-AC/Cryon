@@ -330,15 +330,18 @@ public final class CheckConfig {
     /**
      * WTapD: margin = locked resets (stop in the hit tick, start no double tap or echo explains) among the last 20 from
      * which each further one fails (weight 1, threshold 2.5, decay 1 per other reset). Legit worst 7 of 20 on every
-     * bundled trace; 13 keeps a hand that locks 27 % of its resets (the highest legit rate) under 5E-4 per window.
-     * {@code docs/checks/wtap.md}.
+     * bundled trace. 18 (not lower): with overlapping windows over a long session, a hand locking 27 % of its resets
+     * (the highest legit rate, 8 of 30) with lag-1 correlation 0.15 reaches it in 3E-4 of 1,000-reset sessions (about
+     * 20 minutes of fighting); 13 would be reached in 42 %. {@code docs/checks/wtap.md}.
      */
-    public static final CheckSettings WTAP_D_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 13.0D);
+    public static final CheckSettings WTAP_D_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 18.0D);
     /**
-     * WTapE: margin = resets at one delay (1+ ticks) among the last 20 from which each further one fails (weight 1,
-     * threshold 2.5, decay 1 per other reset). Legit worst 11 of 20.
+     * WTapE: margin = judged resets in a row at one delay (1+ ticks) from which each further one fails (weight 1,
+     * threshold 2.5, decay 1 per other reset). Longest run on any bundled trace 5; a hand at one delay in 62 % of its
+     * resets (the upper bound for the most regular legit hand, 19 of 41) with lag-1 correlation 0.15 runs 40 in 5E-5
+     * of 1,000-reset sessions. A 20-reset window cannot do it: a hand at 46 % reaches 18 of 20 in 2-12 % of sessions.
      */
-    public static final CheckSettings WTAP_E_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 18.0D);
+    public static final CheckSettings WTAP_E_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 40.0D);
 
     /**
      * HitSelectA: margin is the on-time samples (of 20, none early) from which a sample fails; legit maximum 16, so 17
@@ -349,12 +352,6 @@ public final class CheckConfig {
 
     /** HitSelectB: a fast reaction while 3 of the last 4 were fast adds 1, a slow one removes {@code decay}. */
     public static final CheckSettings HITSELECT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
-
-    /**
-     * HitSelectC: margin is the samples (of 20, none early) in one band of 3 ticks from tick 13 on from which a sample
-     * in it fails (every 5th; decay per other sample). See {@code docs/checks/hitselect.md}.
-     */
-    public static final CheckSettings HITSELECT_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 17.0D);
 
     /** BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed. */
     /**
@@ -666,8 +663,6 @@ public final class CheckConfig {
                 return HITSELECT_A_SETTINGS;
             case HITSELECT_B:
                 return HITSELECT_B_SETTINGS;
-            case HITSELECT_C:
-                return HITSELECT_C_SETTINGS;
             case BLOCKHIT_A:
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:

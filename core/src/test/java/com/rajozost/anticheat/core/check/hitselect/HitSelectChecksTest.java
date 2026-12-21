@@ -73,11 +73,6 @@ class HitSelectChecksTest {
     private static final int MISS_LOOKING_AWAY = 3;
 
     private void cheat(Random r, double cps, int ticks, int fake) {
-        cheat(r, cps, ticks, fake, 10);
-    }
-
-    /** {@code wait}: the first tick after a landed hit whose click the module lets through. */
-    private void cheat(Random r, double cps, int ticks, int fake, int wait) {
         int nextClick = 0;
         int sinceLanded = 100;
         for (int i = 0; i < ticks; i++) {
@@ -85,7 +80,7 @@ class HitSelectChecksTest {
             boolean click = false;
             if (--nextClick <= 0) {
                 nextClick = interval(r, cps);
-                click = sinceLanded >= wait;
+                click = sinceLanded >= 10;
             }
             if (click) {
                 sinceLanded = 0;
@@ -110,37 +105,6 @@ class HitSelectChecksTest {
             assertTrue(test.checks.failures() >= 3, "fake " + fake + ": " + test.raised);
             assertTrue(test.raised.get(test.raised.size() - 1).confirmed, "fake " + fake);
         }
-    }
-
-    @Test
-    void hitSelectOnTheServersHurtTimeFails() {
-        // "Use server attack time": the module waits for the server's hurt animation, so the pause is 10 ticks plus the
-        // round trip (4 ticks at 200 ms). The first click comes in tick 14-15: HitSelectA's 10-12 never hold it.
-        cheat(new Random(5), 12.0D, 1600, FAKE_NONE, 14);
-        assertEquals(0, checks.failures(CheckType.HITSELECT_A), raised.toString());
-        assertTrue(checks.bestLateBand() >= 19, "best " + checks.bestLateBand());
-        assertTrue(checks.failures(CheckType.HITSELECT_C) >= 3, raised.toString());
-        assertTrue(raised.stream().anyMatch(v -> v.confirmed && v.check == CheckType.HITSELECT_C), raised.toString());
-    }
-
-    @Test
-    void patientHandThatIsNeverEarlyPasses() {
-        // A hand that never clicks into the pause but re-engages whenever its aim is back on the target: tick 13-24.
-        Random r = new Random(6);
-        int wait = 0;
-        int sinceLanded = 100;
-        for (int i = 0; i < 4000; i++) {
-            sinceLanded++;
-            boolean click = sinceLanded >= wait;
-            if (click) {
-                sinceLanded = 0;
-                wait = 13 + r.nextInt(12);
-            }
-            tick(click);
-        }
-        assertTrue(checks.samples() > 100, "samples " + checks.samples());
-        assertTrue(checks.bestLateBand() < 17, "best " + checks.bestLateBand());
-        assertEquals(0, checks.failures(CheckType.HITSELECT_C), raised.toString());
     }
 
     @Test

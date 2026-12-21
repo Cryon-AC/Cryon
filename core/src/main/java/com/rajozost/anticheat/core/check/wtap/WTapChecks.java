@@ -47,13 +47,15 @@ import java.util.function.Supplier;
  *   go in the very tick of the click. Without the key (double-tap sprinting) every such hit stops the sprint, but the
  *   start then needs a double tap on the ground ({@link #doubleTapStart}) or the server's echo of an earlier start
  *   ({@code S1C}, sprint bit on, processed while not sprinting). A module stops in the hit tick and starts 1-3 ticks
- *   later; a hand W-taps 0-6+ ticks after the click. {@code margin} (13) of the last {@value #LOCK_WINDOW} locked
+ *   later; a hand W-taps 0-6+ ticks after the click. {@code margin} (18) of the last {@value #LOCK_WINDOW} locked
  *   fails each further locked reset (weight 1; threshold 2.5, decay 1 per other reset).</li>
- *   <li><b>WTapE</b> (fixed delay): the stop the same number of ticks (1+) after the hit in {@code margin} (18) of the
- *   last {@value #LOCK_WINDOW}: a module's fixed "delay after attack" in ticks. Each further reset at that delay fails.</li>
+ *   <li><b>WTapE</b> (fixed delay): the stop the same number of ticks (1+) after the hit in {@code margin} (40) judged
+ *   resets in a row: a module's fixed "delay after attack" in ticks. Each further reset at that delay fails.</li>
  * </ul>
- * Measured on every bundled trace (190, 2026-12-21): WTapD legit worst 7 of 20 (Vape's sprint reset 13-18); WTapE
- * legit worst 11 of 20. O(1) per packet (WTapE: a histogram of {@value #MAX_DELAY} buckets), fixed arrays.
+ * Measured on every bundled trace (181, 2026-12-21): WTapD worst 7 of 20 for a hand (Vape's sprint reset 13-18); WTapE
+ * longest run 5. The margins hold for a whole session, not one window: the overlapping windows of a long fight
+ * and a hand's own rhythm (lag-1 correlation) are in the numbers of {@code docs/checks/wtap.md}. O(1) per packet,
+ * fixed arrays.
  */
 public final class WTapChecks implements PlayerContext.FlagListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
@@ -66,7 +68,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     static final int MIN_FAST = 6;
     /** WTapD/E: resets looked at. */
     static final int LOCK_WINDOW = 20;
-    /** WTapE: delays from this on share one bucket that never locks. */
+    /** WTapE: delays from this on never count as fixed. */
     static final int MAX_DELAY = 16;
     /** {@code EntityPlayerSP.sprintToggleTimer} after the first press of a double tap. */
     static final int TOGGLE_TIMER = 7;
@@ -120,8 +122,9 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private int echoNext;
     private int echoCount;
     private final boolean[] lockedRing = new boolean[LOCK_WINDOW];
-    private final byte[] delayRing = new byte[LOCK_WINDOW];
-    private final int[] delayCounts = new int[MAX_DELAY + 1];
+    /** WTapE: the last judged reset's delay (-1: none yet) and the judged resets in a row at it. */
+    private long lastDelay = -1;
+    private int delayRun;
     private int lockCount;
     private int lockNext;
     private int lockedInWindow;
@@ -129,7 +132,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private long echoStarts;
     private long doubleTapStarts;
     private int bestLocked;
-    private int bestSameDelay;
+    private int bestDelayRun;
 
     public WTapChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -334,27 +337,21 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
             echoStarts++;
         }
         boolean isLocked = delay == 0 && !doubleTap && !echo;
-        int bucket = (int) Math.min(MAX_DELAY, Math.max(0L, delay));
-        if (lockCount == LOCK_WINDOW) {
-            if (lockedRing[lockNext]) {
-                lockedInWindow--;
-            }
-            delayCounts[delayRing[lockNext]]--;
+        if (lockCount == LOCK_WINDOW && lockedRing[lockNext]) {
+            lockedInWindow--;
         }
         lockedRing[lockNext] = isLocked;
-        delayRing[lockNext] = (byte) bucket;
         lockNext = (lockNext + 1) % LOCK_WINDOW;
         lockCount = Math.min(LOCK_WINDOW, lockCount + 1);
         if (isLocked) {
             lockedInWindow++;
         }
-        delayCounts[bucket]++;
         lockJudged++;
         bestLocked = Math.max(bestLocked, lockedInWindow);
-        boolean fixed = bucket >= 1 && bucket < MAX_DELAY && lockCount == LOCK_WINDOW;
-        if (fixed) {
-            bestSameDelay = Math.max(bestSameDelay, delayCounts[bucket]);
-        }
+        boolean fixed = delay >= 1 && delay < MAX_DELAY;
+        delayRun = fixed && delay == lastDelay ? delayRun + 1 : fixed ? 1 : 0;
+        lastDelay = delay;
+        bestDelayRun = Math.max(bestDelayRun, delayRun);
 
         CheckSettings d = config.get().get(CheckType.WTAP_D);
         if (d.enabled) {
@@ -367,9 +364,9 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         }
         CheckSettings e = config.get().get(CheckType.WTAP_E);
         if (e.enabled) {
-            if (fixed && delayCounts[bucket] >= e.margin) {
-                fixedDelay.fail(player, e, sink, 0.0D, String.format("stopped sprinting %d tick%s after the hit in %d of "
-                        + "the last %d resets", bucket, bucket == 1 ? "" : "s", delayCounts[bucket], LOCK_WINDOW));
+            if (fixed && delayRun >= e.margin) {
+                fixedDelay.fail(player, e, sink, 0.0D, String.format("stopped sprinting %d tick%s after the hit in %d "
+                        + "resets in a row", delay, delay == 1 ? "" : "s", delayRun));
             } else {
                 fixedDelay.pass(e);
             }
@@ -419,9 +416,9 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         return bestLocked;
     }
 
-    /** WTapE: most resets at one delay (1+) in a full window of {@value #LOCK_WINDOW}. */
-    public int bestSameDelay() {
-        return bestSameDelay;
+    /** WTapE: most judged resets in a row at one delay (1+). */
+    public int bestDelayRun() {
+        return bestDelayRun;
     }
 
     /** WTapD: judged starts a double tap explains. */

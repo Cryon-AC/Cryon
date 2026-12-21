@@ -70,6 +70,20 @@ public final class KillAuraSimulation {
         SWITCH
     }
 
+    /** HAND: ticks from the hit to W let go, 0-7, and W up 1-4 ticks: the spread of the corpus hands. */
+    static final double[] HAND_DELAYS = {0.12, 0.13, 0.18, 0.16, 0.13, 0.10, 0.09, 0.09};
+    static final double[] HAND_HOLDS = {0.50, 0.30, 0.15, 0.05};
+
+    /** The corpus hands' delays with {@code delay}'s weight set to {@code share}, the others scaled to the rest. */
+    public static double[] handDelaysWith(int delay, double share) {
+        double[] w = HAND_DELAYS.clone();
+        double rest = (1.0D - share) / (1.0D - HAND_DELAYS[delay]);
+        for (int i = 0; i < w.length; i++) {
+            w[i] = i == delay ? share : w[i] * rest;
+        }
+        return w;
+    }
+
     /**
      * The sprint reset after a sprinting hit (W-tap), as 1.8.9's {@code onLivingUpdate}
      * plays it out: the hit's {@code setSprinting(false)} is undone in the same tick while the sprint key and W are
@@ -182,6 +196,25 @@ public final class KillAuraSimulation {
         /** MODULE and BLOCK_HIT: ticks W stays up (or the block is held), uniform. */
         public int resetHoldMin = 1;
         public int resetHoldMax = 1;
+        /**
+         * HAND: weights of the ticks from the hit to W let go, 0-7 (the corpus hands: 12 % in the hit tick; 7.6 % of all
+         * their resets end up locked to it, 27 % at most in one trace). {@link KillAuraSimulation#handDelaysWith}
+         * reweights one delay.
+         */
+        public double[] handDelays = HAND_DELAYS.clone();
+        /**
+         * HAND: share of the resets that repeat the last reset's delay and hold exactly, a hand in a rhythm (0: each
+         * drawn on its own; the corpus hands measure about 0 pooled, 8.1 % locked after a locked reset against 7.6 %
+         * after another, and about 0.15 at most in one trace).
+         */
+        public double resetRepeat;
+        /**
+         * The stream reports the server's echo of the own flag byte ({@code serverSelfFlags}, live servers from
+         * 2026-12-19): after each sprint action the server's next tick sends the flag back. The simulated client does
+         * not apply the echo (a key holder's W-tap cancels it in the same tick; the double-tap sprinter's echo start is
+         * left out). Off: an old trace, the check guesses the echoes.
+         */
+        public boolean reportSelfFlags;
         /**
          * HitSelect: every click in the first {@code hitSelectWait} ticks after a landed hit (one 10+ ticks after the
          * last landed one, the module's own count) is dropped whole, no swing (0: off). 10 is the damage pause; more is
@@ -333,6 +366,9 @@ public final class KillAuraSimulation {
     private long resetUntil = -1;
     /** DOUBLE_TAP: W is up in ticks tapUp and tapUp + 2 (a double tap), the toggle timer, W down last tick. */
     private long tapUp = 2;
+    /** HAND: the last reset's delay and hold. */
+    private int lastHandDelay;
+    private int lastHandHold;
     private int toggleTimer;
     private boolean forwardBefore = true;
     /** HitSelect: the tick of the last landed hit in the module's own count, and the first tick it lets clicks through. */
@@ -469,6 +505,9 @@ public final class KillAuraSimulation {
             s.serverGameMode(n, ConnectionEvents.GAME_MODE_SURVIVAL);
         });
         posLook(0.0D, 0.0D, 64.0D, 0.0D, p.startYaw, 0.0F, 0);
+        if (p.reportSelfFlags) {
+            write(0.0D, (sink, n) -> sink.serverSelfFlags(n, -1));
+        }
         int k = 0;
         boolean respawned = false;
         double spawnAt = 300.0D;
@@ -872,6 +911,11 @@ public final class KillAuraSimulation {
             int action = sprinting ? ConnectionEvents.ACTION_START_SPRINTING : ConnectionEvents.ACTION_STOP_SPRINTING;
             up(t, (s, nn) -> s.clientEntityAction(nn, action));
             serverSprintState = sprinting;
+            if (p.reportSelfFlags) {
+                // The server's tick after the action's arrival sends the flag byte back, after that tick's transaction.
+                int flags = sprinting ? 8 : 0;
+                write((Math.floor(lastUp / 50.0D) + 1.0D) * 50.0D, (s, nn) -> s.serverSelfFlags(nn, flags));
+            }
         }
         double dx = x - lastReportedX;
         double dy = y - lastReportedY;
@@ -938,12 +982,20 @@ public final class KillAuraSimulation {
                 if (resetRnd.nextDouble() >= p.resetChance) {
                     break;
                 }
-                // Delay 0-7 (12 % in the hit tick), W up 1-4 ticks (half of them 1): the spread of the corpus hands.
-                double[] delays = {0.12, 0.13, 0.18, 0.16, 0.13, 0.10, 0.09, 0.09};
-                double[] holds = {0.50, 0.30, 0.15, 0.05};
-                int delay = draw(delays);
+                int delay;
+                int hold;
+                if (p.resetRepeat > 0 && lastHandHold > 0 && resetRnd.nextDouble() < p.resetRepeat) {
+                    delay = lastHandDelay;
+                    hold = lastHandHold;
+                } else {
+                    // Delay 0-7 (12 % in the hit tick), W up 1-4 ticks (half of them 1): the spread of the corpus hands.
+                    delay = draw(p.handDelays);
+                    hold = 1 + draw(HAND_HOLDS);
+                }
+                lastHandDelay = delay;
+                lastHandHold = hold;
                 resetFrom = tickIndex + delay;
-                resetUntil = resetFrom + 1 + draw(holds);
+                resetUntil = resetFrom + hold;
                 break;
             }
             case MODULE:

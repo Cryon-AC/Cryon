@@ -302,8 +302,6 @@ public enum CheckType {
     HITSELECT_A("HitSelect", "A", "clicked only when the target could take damage (HitSelect)"),
     /** Silent next to a player until hit, then a click within a tick of the hit, again and again (wait for first hit). */
     HITSELECT_B("HitSelect", "B", "waited for the first hit, then clicked faster than a reaction"),
-    /** Silent through every hurt-resistance span after its hits, then clicked the same few ticks later every time. */
-    HITSELECT_C("HitSelect", "C", "held back the same number of ticks after every landed hit"),
     /** A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish). */
     AUTOFISH_A("AutoFish", "A", "reeled in faster than a human reacts to a bite"),
     /** Reeled in on a silent bite (volume-0 splash, 1/8000 hook nudge) sent only to it, which no human perceives. */
