@@ -1054,6 +1054,28 @@ final class RedTeam {
                 "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.SHARE, new Param[]{new Param("share", 0.0,
                         1.0, false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false),
                         new Param("noiseCounts", 0, 8, true)}, new double[]{0.01, 0.05, 0.05, 1}));
+        // Aim assist that turns the yaw only (2026-12-21, #123): the hand is off the mouse in fights, so the pitch keeps
+        // its float while the yaw closes a share of the angle to the target in whole mouse counts over the frames.
+        Attack yawOnly = new Attack("aim-assist-yaw-only", "AimAssist kun vandret (pitch frosset), hele musetællinger"
+                + " over alle frames", "andel af vinklen pr. tick", new Param[]{new Param("share", 0.0, 1.0, false),
+                new Param("spread", 0.0, 0.8, false), new Param("noiseDeg", 0.0, 3.0, false)},
+                new double[]{0.0, 0.0, 0.0}, new double[]{0.01, 0.02, 0.05}, x -> x[0], AIM_SCOPE, SEEDS,
+                (x, seed, sink) -> {
+                    KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+                    if (x[0] > 0) {
+                        p.aura = KillAuraSimulation.Aura.SMOOTH;
+                        p.smoothMin = Math.max(0.01, x[0] - x[1] / 2.0);
+                        p.smoothMax = Math.min(1.0, x[0] + x[1] / 2.0);
+                        p.smoothNoiseDeg = x[2];
+                        p.smoothMouseCounts = true;
+                        p.smoothFrames = true;
+                        p.smoothYawOnly = true;
+                    }
+                    new KillAuraSimulation(p, seed).run(sink);
+                    return null;
+                });
+        yawOnly.floor = true;
+        list.add(yawOnly);
         // Server lag: a legit player while the server's main thread stalls or runs slow. Any flag is a false one.
         list.add(serverLag("serverlag-stall", "Serverlag: main thread står stille hvert 10. s (GC, langsomt tick)",
                 "ms stop", new Param("stallMs", 0, 5000, true), new double[]{0}, new double[]{10},
