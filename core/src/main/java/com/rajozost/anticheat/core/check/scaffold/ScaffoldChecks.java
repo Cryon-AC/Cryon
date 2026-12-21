@@ -41,23 +41,26 @@ import java.util.function.Supplier;
  *   <li><b>ScaffoldF</b>: the clicked block was air, a liquid or fire on the client's screen ({@link #clickedBlock},
  *       main thread): the ray never stops there (AirPlace, LiquidPlace, place packets built by hand).</li>
  *   <li><b>ScaffoldG</b>: two click ticks in a row (at most {@value #ANCHOR_GAP} ticks apart) turned the look by the
- *       same yaw and pitch change of {@value #TURN_MIN} degrees or more, to a ten-thousandth of a degree (rotations
- *       computed to the block; supplements D and E, which see a turn and return or the same cell).</li>
- *   <li><b>ScaffoldH</b>: the hit point is not on the face the click names, for a full cube the client held
- *       ({@link #clickedBlock}, {@link #ownBlockClicked}, main thread): the pick's hit lies on the entered face, so
- *       its cursor byte along that face's axis is 0 or 16. A and B build the face from the cursor and cannot see it.</li>
- *   <li><b>ScaffoldE</b>: a click lands on the same 1/16 cell of the same face as the previous click although the
- *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more, for the second
- *       time in a row (aim computed to a fixed point of the block: centre, corner, edge; one repeat is chance). Only
- *       clicks on the cube's face (cursor 0 or 16 along its axis): a smaller shape's face lies elsewhere.</li>
+ *       same yaw and pitch change of {@value #TURN_MIN} degrees or more, to a ten-thousandth of a degree, and the turn
+ *       spans enough mouse steps that a hand rarely repeats it (rotations computed to the block; supplements D and E,
+ *       which see a turn and return or the same point).</li>
+ *   <li><b>ScaffoldH</b>: the hit point is not on the face the click names, for a full cube or a slab-like box the
+ *       client held ({@link #clickedBlock}, {@link #ownBlockClicked}, main thread): the pick's hit lies on the entered
+ *       face, so its cursor byte along that face's axis is the face's sixteenth (0 or 16 on a cube). A and B build
+ *       the face from the cursor and cannot see it.</li>
+ *   <li><b>ScaffoldE</b>: a click hits the same point (to {@value #ANCHOR_EXACT} block) of the same face as the
+ *       previous click although the previous look, cast from the new eye, misses its 1/16 cell by
+ *       {@value #ANCHOR_SHIFT} or more, for the second time in a row (aim computed to a fixed point of the block:
+ *       centre, corner, edge; one repeat is chance). Only clicks on the cube's face (cursor 0 or 16 along its axis):
+ *       a smaller shape's face lies elsewhere.</li>
  *   <li><b>ScaffoldI</b>: the look came back bit for bit to a look it had at most {@value #RETURN_WINDOW} ticks
  *       before, after turning at least {@value #RETURN_YAW_MIN} degrees in yaw and {@value #RETURN_PITCH_MIN} in pitch
  *       away for a block click (silent rotations that hand the camera's own look back; D sees only 1-tick turns).</li>
  * </ul>
  * Slack: 0.03 when the last flying packet omitted the position, plus 0.01 for float rounding and non-vanilla trig.
  * Judged in the flying packet that ends the click's tick (its rotation is needed); nothing is judged while the
- * player may ride or look through another entity. O(1) per click (at most 54 ray tests: 2 eyes, 3 yaws, 3 pitches,
- * 3 trig variants; a second, measuring pass only on a ScaffoldB failure), no allocation until a report; at most
+ * player may ride or look through another entity. O(1) per click (at most 72 ray tests: 2 eyes, 3 yaws, 3 pitches,
+ * 4 trig variants; a second, measuring pass only on a ScaffoldB failure), no allocation until a report; at most
  * {@value #MAX_PENDING} clicks per tick are kept.
  */
 public final class ScaffoldChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener {
@@ -87,6 +90,15 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     public static final double TURN_MIN = 2.0D;
     /** ScaffoldG: two turns are the same within this (degrees), plus the float spacing at the yaw's size. */
     static final double TURN_EPSILON = 1.0e-4D;
+    /** ScaffoldG: the largest 1.8.9 mouse step (sensitivity 200 %: {@code 0.15 * 8}), the step bound while none is seen. */
+    static final double MAX_MOUSE_STEP = 0.15D * 8.0D;
+    /** ScaffoldG: the smallest look changes are kept over two windows of this many ticks (a bound for the step). */
+    static final int STEP_WINDOW = 600;
+    /**
+     * ScaffoldG: a repeated turn is evidence only if a hand repeats it by chance at most this often: per axis that
+     * turned, about {@code 2 / steps} for a turn of that many mouse steps (a hand's turn per tick varies by some 15 %).
+     */
+    static final double TURN_CHANCE = 1.0D / 32.0D;
     /** ScaffoldF: a failure weighs this much (exact: the second within the decay is confirmed). */
     static final double F_WEIGHT = 2.0D;
 
@@ -111,6 +123,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final int RETURN_WINDOW = 30;
     /** ScaffoldE: the previous click's look from this eye misses this click's 1/16 cell by at least this (blocks). */
     public static final double ANCHOR_SHIFT = 3.0D / 16.0D;
+    /** ScaffoldE: two hit points (block-relative, on the face) are the same point within this (blocks, per axis). */
+    static final double ANCHOR_EXACT = 0.002D;
     /** ScaffoldE: clicks further apart than this (ticks) start a new chain. */
     static final int ANCHOR_GAP = 20;
     /** ScaffoldE: judged repeats in a row before a repeat is evidence (the third click on the same cell). */
@@ -163,14 +177,19 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     // ScaffoldE: the last click with a known look.
     private float hitYaw;
     private float hitPitch;
+    private int hitTrig;
+    private int hitEye;
+    /** ScaffoldE: the hit point of the judged click on its face, block-relative (two tangent axes). */
+    private double pointU;
+    private double pointV;
+    private double anchorU;
+    private double anchorV;
+    private int anchorTrig;
     private boolean anchorValid;
     /** Judged clicks in a row (aim moved) that landed on the previous click's cell. */
     private int anchorRun;
     private long anchorTick;
     private int anchorFace;
-    private int anchorCx;
-    private int anchorCy;
-    private int anchorCz;
     private float anchorYaw;
     private float anchorPitch;
 
@@ -186,6 +205,10 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private float turnYaw;
     private float turnPitch;
     private long turnsJudged;
+    /** ScaffoldG: the smallest single-axis look change (degrees) of the current and the last step window. */
+    private double stepNow = Double.MAX_VALUE;
+    private double stepLast = Double.MAX_VALUE;
+    private long stepWindowStart;
     private volatile long clicksJudged;
     private volatile long facesJudged;
 
@@ -252,6 +275,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             anchorValid = false;
             anchorRun = 0;
             turnValid = false;
+        } else {
+            sampleStep(now);
         }
         if (snapCount > 0 && snapTicks[0] + SNAP_WAIT <= now) {
             judgeSnaps(player, now);
@@ -452,8 +477,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     /**
      * Compares the turn of this click tick (its look minus the previous tick's) with the last click tick's, when both
      * turned {@link #TURN_MIN} degrees or more and lie at most {@link #ANCHOR_GAP} ticks apart. The same yaw and pitch
-     * change to a ten-thousandth of a degree is a rotation computed to the block each time; a hand moves the mouse by
-     * another count of steps.
+     * change to a ten-thousandth of a degree is a rotation computed to the block each time, if a hand would repeat it
+     * by chance at most {@link #TURN_CHANCE} of the time ({@link #repeatChance}): a hand turns by whole mouse steps,
+     * so a turn of few steps, or with one axis held still in both ticks, repeats often.
      */
     private void judgeTurn(PlayerContext player, long now) {
         int cur = (int) (now & (RING - 1));
@@ -477,48 +503,109 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         if (!chained) {
             return;
         }
-        turnsJudged++;
         double eps = TURN_EPSILON + 2.0D * Math.ulp(Math.max(Math.abs(ringYaw[cur]), Math.abs(ringYaw[prev])));
         if (!s.enabled || Math.abs(dy - lastYaw) > eps || Math.abs(dp - lastPitch) > eps) {
+            turnsJudged++;
             pass(G, s);
             return;
         }
+        double step = stepBound();
+        double chance = repeatChance(dy, step) * repeatChance(dp, step);
+        if (chance > TURN_CHANCE) {
+            return; // a hand repeats a turn of so few mouse steps often: no evidence either way
+        }
+        turnsJudged++;
         fail(player, G, s, 0.0D, 1.0D, String.format("turned %.4f/%.4f deg (yaw/pitch) for this block click, the same"
-                + " as for the last one", dy, dp));
+                + " as for the last one (mouse step at most %.3f)", dy, dp, step));
+    }
+
+    /**
+     * About how often a hand repeats a turn of {@code turn} degrees on one axis at a mouse step of at most
+     * {@code step}: once in {@code steps / 2} ticks (its turn per tick varies by some 15 %, so over about
+     * {@code 0.2 * steps * sqrt(2 pi)} counts), 1 for an axis that did not turn.
+     */
+    static double repeatChance(double turn, double step) {
+        double steps = Math.abs(turn) / step;
+        return steps <= 2.0D ? 1.0D : 2.0D / steps;
+    }
+
+    /**
+     * An upper bound for the player's mouse step: the smallest single-axis look change seen in the last one to two
+     * {@link #STEP_WINDOW}s (a hand changes the look by whole steps), else the largest step. A look that only ever
+     * changes by computed amounts too large to be one step keeps the largest step, so only big turns are judged.
+     */
+    double stepBound() {
+        return Math.min(Math.min(stepNow, stepLast), MAX_MOUSE_STEP);
+    }
+
+    /** ScaffoldG: notes this tick's look change per axis as a bound for the mouse step (both ticks the client's own). */
+    private void sampleStep(long now) {
+        if (now - stepWindowStart >= STEP_WINDOW) {
+            stepLast = stepNow;
+            stepNow = Double.MAX_VALUE;
+            stepWindowStart = now;
+        }
+        int cur = (int) (now & (RING - 1));
+        int prev = (int) ((now - 1) & (RING - 1));
+        if (now < 2 || ringBlind[prev]) {
+            return;
+        }
+        float pc = ringPitch[cur];
+        float pp = ringPitch[prev];
+        // At the +-90 clamp the change is cut, not a whole number of steps.
+        if (Math.abs(pc) < 90.0F && Math.abs(pp) < 90.0F) {
+            noteStep(Math.abs(pc - pp));
+        }
+        float yc = ringYaw[cur];
+        float yp = ringYaw[prev];
+        // Far from 0 a float yaw rounds each frame's addition: no bound from there.
+        if (Math.abs(yc) < 3600.0F && Math.abs(yp) < 3600.0F) {
+            noteStep(Math.abs(yc - yp));
+        }
+    }
+
+    private void noteStep(double change) {
+        if (change > 0.0D && change < stepNow) {
+            stepNow = change;
+        }
     }
 
     // ---- ScaffoldE: the same point of every new block -------------------------------------------------------------
 
     /**
      * Compares this click with the previous one on the same face: if the previous look, cast from this click's eye,
-     * misses this click's 1/16 cell by {@link #ANCHOR_SHIFT} or more, the aim had to move to hit the cell it hit. A
-     * human lands on a new cell; aim computed to a fixed point of the block (centre, corner, edge) lands on the same.
+     * misses this click's 1/16 cell by {@link #ANCHOR_SHIFT} or more, the aim had to move to hit the point it hit. A
+     * human lands on another point; aim computed to a fixed point of the block (centre, corner, edge) lands on the
+     * same, to {@link #ANCHOR_EXACT} (the hit point of the candidate ray B found, on the face's plane). The cell alone
+     * is not enough: a hand aiming at a face's centre (a cell corner) or held in a narrow band by the sneak edge and a
+     * steep pitch lands on a few cells only.
      */
     private void judgeAnchor(PlayerContext player, int i, long now, CheckSettings s) {
-        if (!onCubeFace(i)) {
-            // A smaller shape (ladder, slab, chest, ...): its face is not the cube's plane cellMiss measures on.
+        if (!onCubeFace(i) || eyeHigh[i] != eyeLow[i] || !hitPoint(i)) {
+            // A smaller shape (ladder, slab, chest, ...): its face is not the cube's plane cellMiss measures on. Or the
+            // eye height or the hit point is not certain.
             anchorValid = false;
             anchorRun = 0;
             return;
         }
-        boolean chained = anchorValid && anchorFace == faces[i] && now - anchorTick <= ANCHOR_GAP
-                && eyeHigh[i] == eyeLow[i];
+        boolean chained = anchorValid && anchorFace == faces[i] && now - anchorTick <= ANCHOR_GAP;
         float lastYaw = anchorYaw;
         float lastPitch = anchorPitch;
-        boolean same = anchorCx == cursorX[i] && anchorCy == cursorY[i] && anchorCz == cursorZ[i];
+        int lastTrig = anchorTrig;
+        boolean same = Math.abs(pointU - anchorU) <= ANCHOR_EXACT && Math.abs(pointV - anchorV) <= ANCHOR_EXACT;
+        anchorU = pointU;
+        anchorV = pointV;
+        anchorTrig = hitTrig;
         anchorValid = true;
         anchorTick = now;
         anchorFace = faces[i];
-        anchorCx = cursorX[i];
-        anchorCy = cursorY[i];
-        anchorCz = cursorZ[i];
         anchorYaw = hitYaw;
         anchorPitch = hitPitch;
         if (!chained || !s.enabled) {
             anchorRun = 0;
             return;
         }
-        double shift = cellMiss(i, lastYaw, lastPitch) - slack[i] - s.margin;
+        double shift = cellMiss(i, lastYaw, lastPitch, lastTrig) - slack[i] - s.margin;
         if (shift < ANCHOR_SHIFT) {
             if (!same) {
                 anchorRun = 0;
@@ -532,11 +619,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             return;
         }
         if (++anchorRun < ANCHOR_RUN) {
-            return; // one repeat of a cell after moving the aim is chance (about 1 in 64 for aim around the centre)
+            return; // one repeat of a point after moving the aim is chance
         }
-        fail(player, E, s, shift, 1.0D, String.format("hit cell %d,%d,%d of %s face again at %d,%d,%d (%d clicks in a "
-                + "row); the last look lands %.2f away from here", cursorX[i], cursorY[i], cursorZ[i],
-                faceName(faces[i]), blockX[i], blockY[i], blockZ[i], anchorRun + 1, shift + slack[i] + s.margin));
+        fail(player, E, s, shift, 1.0D, String.format("hit point %.3f,%.3f of %s face again at %d,%d,%d (%d clicks in a "
+                + "row); the last look lands %.2f away from here", pointU, pointV, faceName(faces[i]), blockX[i],
+                blockY[i], blockZ[i], anchorRun + 1, shift + slack[i] + s.margin));
     }
 
     /**
@@ -553,8 +640,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * How far (largest tangent offset, blocks) the ray from this click's eye along {@code (yaw, pitch)} meets the
      * clicked face's plane from the centre of this click's 1/16 cell; {@link #MAX_EXPANSION} if it never meets it.
      */
-    private double cellMiss(int i, float yaw, float pitch) {
-        LookVector.vanilla(yaw, pitch, look);
+    private double cellMiss(int i, float yaw, float pitch, int trig) {
+        LookVector.variant(trig, yaw, pitch, look);
         double ex = eyeX[i];
         double ey = eyeBaseY[i] + eyeLow[i];
         double ez = eyeZ[i];
@@ -597,6 +684,38 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             miss = Math.max(miss, Math.abs(ez + look.z * k - (blockZ[i] + (cursorZ[i] + 0.5D) * CUBE)));
         }
         return Math.min(miss, MAX_EXPANSION);
+    }
+
+    /**
+     * ScaffoldE: the hit point of the candidate ray ScaffoldB found ({@link #hitYaw}, {@link #hitPitch}, its trig
+     * variant and eye) on the clicked cube face's plane, block-relative, into {@link #pointU}/{@link #pointV} (the
+     * face's tangent axes: x and z, x and y, z and y). False if the ray does not meet the plane ahead.
+     */
+    private boolean hitPoint(int i) {
+        LookVector.variant(hitTrig, hitYaw, hitPitch, look);
+        double ex = eyeX[i];
+        double ey = eyeBaseY[i] + (hitEye == 0 ? eyeLow[i] : eyeHigh[i]);
+        double ez = eyeZ[i];
+        int axis = faces[i] >> 1;
+        double k;
+        switch (axis) {
+            case 0:
+                k = Math.abs(look.y) < 1.0e-9D ? -1.0D : (blockY[i] + (faces[i] == 1 ? 1 : 0) - ey) / look.y;
+                pointU = ex + look.x * k - blockX[i];
+                pointV = ez + look.z * k - blockZ[i];
+                break;
+            case 1:
+                k = Math.abs(look.z) < 1.0e-9D ? -1.0D : (blockZ[i] + (faces[i] == 3 ? 1 : 0) - ez) / look.z;
+                pointU = ex + look.x * k - blockX[i];
+                pointV = ey + look.y * k - blockY[i];
+                break;
+            default:
+                k = Math.abs(look.x) < 1.0e-9D ? -1.0D : (blockX[i] + (faces[i] == 5 ? 1 : 0) - ex) / look.x;
+                pointU = ez + look.z * k - blockZ[i];
+                pointV = ey + look.y * k - blockY[i];
+                break;
+        }
+        return k > 0.0D;
     }
 
     /** The eye (either height) may be inside the clicked block's cube, {@code sl} grown. */
@@ -699,6 +818,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
                                     != Intersections.MISS) {
                                 hitYaw = yaws[a];
                                 hitPitch = pitches[b];
+                                hitTrig = trig;
+                                hitEye = e;
                                 return 0.0D;
                             }
                         } else {
@@ -784,7 +905,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         if (player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
-        judgeHit(player, x, y, z, state, info);
+        judgeHit(player, x, y, z, state, info, true);
         clicksJudged++;
         if (!s.enabled) {
             return;
@@ -806,7 +927,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      */
     public void ownBlockClicked(PlayerContext player, int x, int y, int z, int state, int info) {
         if (!player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
-            judgeHit(player, x, y, z, state, info);
+            judgeHit(player, x, y, z, state, info, false);
         }
     }
 
@@ -816,13 +937,55 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     }
 
     /**
+     * The 1.8.9 pick box of a block whose box spans the whole cell in x and z and whose height the state fixes
+     * ({@code setBlockBounds}, {@code setBlockBoundsBasedOnState} from the state alone): {@code bottom << 8 | top} in
+     * sixteenths, or -1 for any other block. Full cubes ({@link #pickFullCube}) give 0..16. {@code own}: the client's
+     * own fresh placement, whose data the client may still predict differently (snow layers, carpet stacking): only
+     * full cubes and slabs, whose data is fixed at placement (a second slab changes the id).
+     */
+    static int slabBox(int state, boolean own) {
+        int id = state >>> 4;
+        int data = state & 15;
+        if (pickFullCube(id)) {
+            return 16;
+        }
+        switch (id) {
+            case 44: case 126: case 182: // single slabs (BlockSlab: top half with data bit 8)
+                return (data & 8) != 0 ? 8 << 8 | 16 : 8;
+            default:
+                break;
+        }
+        if (own) {
+            return -1;
+        }
+        switch (id) {
+            case 26: // bed, 0.5625
+                return 9;
+            case 60: // farmland, 0.9375
+                return 15;
+            case 78: // snow layer: layers / 8 with layers = data + 1
+                return ((data & 7) + 1) * 2;
+            case 116: // enchantment table, 0.75
+                return 12;
+            case 151: case 178: // daylight sensors, 0.375
+                return 6;
+            case 171: // carpet, 1/16
+                return 1;
+            default:
+                return -1;
+        }
+    }
+
+    /**
      * ScaffoldH: {@code Block.collisionRayTrace} returns the face the ray entered and a hit point on that face of the
      * block's box; {@code (int) ((float) (hit - block) * 16)} of a full cube's face is exactly 0 (down, north, west)
-     * or 16 (up, south, east) along its axis, and 0-16 along the other two. Exact, no margin; other shapes are not
-     * judged.
+     * or 16 (up, south, east) along its axis, and 0-16 along the other two. The same holds for the boxes of
+     * {@link #slabBox} (faces on whole sixteenths: down at the bottom, up at the top, the y byte of a side face between
+     * them). Exact, no margin; other shapes are not judged.
      */
-    private void judgeHit(PlayerContext player, int x, int y, int z, int state, int info) {
-        if (info < 0 || !pickFullCube(state >>> 4)) {
+    private void judgeHit(PlayerContext player, int x, int y, int z, int state, int info, boolean settled) {
+        int box = info < 0 ? -1 : slabBox(state, !settled);
+        if (box < 0) {
             return;
         }
         int face = info >>> 24;
@@ -837,18 +1000,21 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         int cx = info >>> 16 & 0xFF;
         int cy = info >>> 8 & 0xFF;
         int cz = info & 0xFF;
+        int bottom = box >>> 8;
+        int top = box & 0xFF;
         int along = face < 2 ? cy : face < 4 ? cz : cx;
-        int want = (face & 1) == 0 ? 0 : 16;
-        if (along == want && cx <= 16 && cy <= 16 && cz <= 16) {
+        int want = face == 0 ? bottom : face == 1 ? top : (face & 1) == 0 ? 0 : 16;
+        if (along == want && cx <= 16 && cy >= bottom && cy <= top && cz <= 16) {
             checks[H].pass(s);
             return;
         }
         fail(player, H, s, 0.0D, H_WEIGHT, "clicked " + faceName(face) + " face of " + x + " " + y + " " + z
-                + " at cursor " + cx + "," + cy + "," + cz + " sixteenths (a full cube's " + faceName(face)
-                + " face lies at " + want + ")");
+                + " at cursor " + cx + "," + cy + "," + cz + " sixteenths (the block's " + faceName(face)
+                + " face lies at " + want + (top - bottom < 16 ? ", its box spans y " + bottom + "-" + top : "")
+                + ")");
     }
 
-    /** ScaffoldH: block clicks on a full cube the client held, judged for their hit point. */
+    /** ScaffoldH: block clicks on a full cube or a slab-like box the client held, judged for their hit point. */
     public long facesJudged() {
         return facesJudged;
     }

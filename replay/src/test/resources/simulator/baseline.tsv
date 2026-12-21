@@ -273,9 +273,9 @@ sim-pingspoof-94-knockback	cheat	HitboxA=6 HitboxB=6 HitboxC=1 PingSpoofH=91
 sim-transaction-delay-30-knockback	cheat	PingSpoofH=23
 sim-legit-bridge-ninja	legit	-
 sim-legit-bridge-speed	legit	-
-sim-legit-bridge-telly	legit	ScaffoldG=1
+sim-legit-bridge-telly	legit	-
 sim-legit-tower	legit	-
-sim-scaffold-snap	cheat	ScaffoldD=1544 ScaffoldE=1193 ScaffoldI=1586
+sim-scaffold-snap	cheat	ScaffoldD=1544 ScaffoldE=10 ScaffoldI=1586
 sim-scaffold-silent-100	cheat	ScaffoldI=527
 sim-scaffold-telly-90	cheat	ScaffoldI=291
 sim-tower-motion	cheat	TowerA=1379

@@ -142,27 +142,12 @@ class BridgeSimulationTest {
         }
     }
 
-    /**
-     * Known false flags of a legit technique, owned elsewhere (#39): ScaffoldG on telly bridging (a hand tracking the
-     * face repeats a small count pair now and then: 23 flags on 60 seeds) and ScaffoldE on speed bridging (the hit
-     * stays in a narrow band of the outward face: 2 on 60). Not asserted here; every other check must stay at 0.
-     */
-    static final Map<Technique, String> KNOWN = new java.util.EnumMap<>(Technique.class);
-
-    static {
-        KNOWN.put(Technique.TELLY, "ScaffoldG");
-        KNOWN.put(Technique.SPEED, "ScaffoldE");
-    }
-
     @Test
     void legitTechniquesFailNothing() {
         List<String> bad = new ArrayList<>();
         for (Technique t : new Technique[]{Technique.NINJA, Technique.SPEED, Technique.TELLY, Technique.TOWER}) {
             for (long seed = 1; seed <= 6; seed++) {
                 Map<String, Integer> flags = run(seed, t, sim -> { });
-                if (KNOWN.containsKey(t)) {
-                    flags.remove(KNOWN.get(t));
-                }
                 if (!flags.isEmpty()) {
                     bad.add(t + " seed " + seed + ": " + flags);
                 }

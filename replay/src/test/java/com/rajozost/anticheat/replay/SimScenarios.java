@@ -551,9 +551,8 @@ final class SimScenarios {
                 BridgeSimulation.Technique.NINJA, sim -> { }));
         s.add(bridge("sim-legit-bridge-speed", "legit", "-", "-", "backwards, a short sneak at the edge", 1,
                 BridgeSimulation.Technique.SPEED, sim -> { }));
-        s.add(bridge("sim-legit-bridge-telly", "legit", "-", "ScaffoldG", "telly: sprint-jump, turn back in the air"
-                + " and click the outward face (ScaffoldG false flag, #39)", 2, BridgeSimulation.Technique.TELLY,
-                sim -> { }));
+        s.add(bridge("sim-legit-bridge-telly", "legit", "-", "-", "telly: sprint-jump, turn back in the air and click"
+                + " the outward face", 2, BridgeSimulation.Technique.TELLY, sim -> { }));
         s.add(bridge("sim-legit-tower", "legit", "-", "-", "jumping and placing under the feet", 1,
                 BridgeSimulation.Technique.TOWER, sim -> { }));
         s.add(bridge("sim-scaffold-snap", "cheat", "ScaffoldD,ScaffoldI", "-", "silent rotations snapped to the block"
