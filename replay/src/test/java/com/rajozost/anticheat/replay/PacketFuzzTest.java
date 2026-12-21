@@ -5,6 +5,10 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -97,6 +101,65 @@ class PacketFuzzTest {
         }
     }
 
+    /**
+     * The trace's blocks as the plugin's prediction world answers them for a judged tick: a cell written within
+     * {@link BlockSync#WINDOW_NANOS} of that tick (before or after it) is unknown, as a block the client may not have
+     * the server's state of. A plain {@link TraceWorld} answers with the newest state, so a block placed a few ticks
+     * after a move would stop that move when PredictionA judges it later.
+     */
+    static final class HistoryWorld implements com.rajozost.anticheat.core.movement.PredictionWorld {
+        private final TraceWorld blocks;
+        private final TraceWorld.LongIntMap written = new TraceWorld.LongIntMap();
+        private long origin = Long.MIN_VALUE;
+        private long tick;
+
+        HistoryWorld(TraceWorld blocks) {
+            this.blocks = blocks;
+        }
+
+        void written(long nanos, int x, int y, int z) {
+            if (origin == Long.MIN_VALUE) {
+                origin = nanos;
+            }
+            written.put(key(x, y, z), (int) ((nanos - origin) / 1_000_000L));
+        }
+
+        @Override
+        public void at(long ackedSequence) {
+        }
+
+        @Override
+        public void at(long ackedSequence, long tickNanos) {
+            tick = tickNanos;
+        }
+
+        @Override
+        public int state(int x, int y, int z) {
+            int ms = written.get(key(x, y, z), Integer.MIN_VALUE);
+            if (ms != Integer.MIN_VALUE && origin != Long.MIN_VALUE) {
+                long sinceMs = (tick - origin) / 1_000_000L - ms;
+                if (sinceMs < BlockSync.WINDOW_NANOS / 1_000_000L) {
+                    return UNKNOWN;
+                }
+            }
+            return blocks.state(x, y, z);
+        }
+
+        @Override
+        public int depthStrider() {
+            return blocks.depthStrider();
+        }
+
+        @Override
+        public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            return true;
+        }
+
+        private static long key(int x, int y, int z) {
+            return ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);
+        }
+    }
+
     static byte[] trace(long seed, PacketFuzzer.Mode mode, int ticks, int[] counts) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 20);
         String name = "fuzz-" + mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
@@ -154,26 +217,44 @@ class PacketFuzzTest {
             CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
             byte[] bytes = run.trace;
             long[] clock = new long[1];
+            com.rajozost.anticheat.core.check.ViolationSink record = v -> {
+                String id = v.check.id();
+                run.flags.merge(id, 1, Integer::sum);
+                if (v.confirmed) {
+                    run.confirmed.merge(id, 1, Integer::sum);
+                }
+                if (!run.firstAt.containsKey(id)) {
+                    run.firstAt.put(id, clock[0]);
+                    run.firstDetail.put(id, String.valueOf(v.detail));
+                }
+            };
+            // The checks CorpusTest does not wire, wired as the plugin runs them: PredictionA's family and Phase drain
+            // against the trace's blocks every tick (as TraceSummaryTest), InventoryChecks on the context.
+            TraceWorld world = new TraceWorld();
+            TraceBlockView view = new TraceBlockView(world);
+            HistoryWorld history = new HistoryWorld(world);
+            PredictionChecks prediction = new PredictionChecks(() -> cfg, record);
+            PhaseChecks phase = new PhaseChecks(() -> cfg, record);
+            InventoryChecks inventory = new InventoryChecks(() -> cfg, record);
             ConnectionEvents tap = new NoOpConnectionEvents() {
                 @Override
                 public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook,
                                          float yaw, float pitch, boolean onGround) {
                     clock[0] = nanos;
                 }
+
+                @Override
+                public void traceBlock(long nanos, int x, int y, int z, int state) {
+                    world.block(x, y, z, state);
+                    view.written(nanos, x, y, z);
+                    history.written(nanos, x, y, z);
+                }
             };
             CorpusTest.run("", run.id(), () -> new ByteArrayInputStream(bytes), "legit", "-", () -> cfg,
                     new CorpusTest.Probe() {
                         @Override
                         public void onViolation(Violation v) {
-                            String id = v.check.id();
-                            run.flags.merge(id, 1, Integer::sum);
-                            if (v.confirmed) {
-                                run.confirmed.merge(id, 1, Integer::sum);
-                            }
-                            if (!run.firstAt.containsKey(id)) {
-                                run.firstAt.put(id, clock[0]);
-                                run.firstDetail.put(id, String.valueOf(v.detail));
-                            }
+                            record.onViolation(v);
                         }
 
                         @Override
@@ -183,6 +264,19 @@ class PacketFuzzTest {
 
                         @Override
                         public void attach(PlayerContext ctx) {
+                            ctx.addTickListener((p, nanos) -> {
+                                if (p.self().hasPosition() && p.self().positionExact()) {
+                                    world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
+                                }
+                            });
+                            ctx.addListeners(prediction);
+                            ctx.addTickListener((p, nanos) -> prediction.drain(history));
+                            ctx.addListeners(phase);
+                            ctx.addTickListener((p, nanos) -> {
+                                view.at(nanos);
+                                phase.drain(view, false);
+                            });
+                            ctx.addListeners(inventory);
                             if (samples == null) {
                                 return;
                             }
