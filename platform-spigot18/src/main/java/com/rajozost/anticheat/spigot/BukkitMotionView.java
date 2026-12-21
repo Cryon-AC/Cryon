@@ -188,7 +188,7 @@ final class BukkitMotionView implements MotionView {
             return false;
         }
         Location centre = new Location(world, (minX + maxX) / 2.0D, (minY + maxY) / 2.0D, (minZ + maxZ) / 2.0D);
-        for (Entity e : world.getNearbyEntities(centre, hx, hy, hz)) {
+        for (Entity e : EntityScans.near(world, centre, hx, hy, hz)) {
             // Only boats and minecarts have collision boxes the 1.8.9 client collides with (getCollisionBox); players
             // and mobs never push the client's own player (collideWithNearbyEntities runs only on the server).
             if (e instanceof Boat || e instanceof Minecart) {
@@ -271,7 +271,7 @@ final class BukkitMotionView implements MotionView {
                 }
             }
         }
-        for (Entity e : player.getNearbyEntities(2.0D, 3.0D, 2.0D)) {
+        for (Entity e : EntityScans.near(player, 2.0D, 3.0D, 2.0D)) {
             if (e instanceof Boat || e instanceof Minecart) {
                 return false;
             }
