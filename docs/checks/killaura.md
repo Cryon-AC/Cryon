@@ -548,8 +548,10 @@ can still see it peek out (the rule below never fails such a hit). A vanilla cli
 damage from them, so the aura also stops killing guards while the clone stands. A hit on the clone that is not proven
 hidden (it peeked out from behind the guard: interpolation, a fast strafe, a steep angle) is one a vanilla client can
 make: it is rewritten to the guard's entity id and goes to the server, so a legit player never loses a hit (the
-checks still do not see it, as their geometry would judge it against the guard's box). Behind-attacker mode always
-drops them.
+checks still do not see it, as their geometry would judge it against the guard's box). Unless every box the clone can
+show is beyond reach from every eye the attacker can have (ReachB's margin, the omitted-position ball): then no vanilla
+client could have made it, and it is dropped (review 2026-12-21: such hits reached the guard unjudged;
+`GuardCloneChecks.beyondReachHits`). Behind-attacker mode always drops them.
 
 **Getting past AntiBots.** Spawned when the fight starts, not when the guard is low (AntiBots often want 20-100 ticks
 of age). Entity id taken from the server's own counter (`Entity.entityCount`), never handed to a real entity. Identity
