@@ -91,7 +91,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
         walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, checks::setbackRules,
-                mainTick.pool(), mainTick.failures());
+                checks::punishments, mainTick.pool(), mainTick.failures());
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));

@@ -268,6 +268,14 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
      * world must be set up for this player ({@code at} is called per position with its answered transaction).
      */
     public void drain(BlockView view, PredictionWorld world, boolean frozen) {
+        drain(view, world, frozen, false);
+    }
+
+    /**
+     * As {@link #drain(BlockView, PredictionWorld, boolean)}; {@code guard}: also look for glitch phases (see
+     * {@link #glitchConfirmed}).
+     */
+    public void drain(BlockView view, PredictionWorld world, boolean frozen, boolean guard) {
         CheckConfig cfg = config.get();
         CheckSettings a = cfg.get(CheckType.PHASE_A);
         CheckSettings b = cfg.get(CheckType.PHASE_B);
@@ -349,6 +357,10 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                     continue;
                 }
                 pass(3, dd);
+                if (guard) {
+                    glitch(world, x, y, z, (flags & AFTER_OMITTED) != 0 ? OMITTED + EPSILON : EPSILON,
+                            (flags & STEP) != 0, nanos);
+                }
             }
             reference(x, y, z);
         }
@@ -513,6 +525,111 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             }
         }
         return true;
+    }
+
+    // ---- glitch guard (main thread) ------------------------------------------------------------------------------
+
+    /** How long a glitch waits for the server's own answer (a dig or click it allows) before it sets back. */
+    public static final long GLITCH_CONFIRM_NANOS = 500_000_000L;
+    private static final int GLITCHES = 4;
+    private final int[] glitchCell = new int[3 * GLITCHES];
+    private final long[] glitchAt = new long[GLITCHES];
+    private final int[] glitchState = new int[GLITCHES];
+    private int glitchCount;
+    private boolean glitchSeen;
+    private long glitchSetbacks;
+
+    /**
+     * A move a legit client may make in its own world that the server's does not allow: into or through a block the
+     * client may hold either way (a door it clicked or a block it dug, which the server may refuse: WorldGuard, a
+     * spawn protection; a change by another player in flight) where the server holds a collision box. The client is
+     * not cheating (its world showed the way open), so nothing is reported; a knockback into a door the server never
+     * opened is how a glitch phase works. Kept until {@link #glitchConfirmed}.
+     */
+    private void glitch(PredictionWorld world, double x, double y, double z, double t, boolean step, long nanos) {
+        serverMode = true;
+        try {
+            boolean hit = intoShape(null, world, x, y, z, 0L, 0.0D) || throughShape(world, x, y, z, t, step);
+            if (!hit || glitchCount == GLITCHES) {
+                return;
+            }
+            int k = glitchCount++;
+            glitchCell[3 * k] = hitX;
+            glitchCell[3 * k + 1] = hitY;
+            glitchCell[3 * k + 2] = hitZ;
+            glitchAt[k] = nanos;
+            glitchState[k] = world.serverState(hitX, hitY, hitZ);
+            glitchSeen = true;
+        } finally {
+            serverMode = false;
+        }
+    }
+
+    /**
+     * Main thread: true once since a glitch was seen (the platform holds the safe position where it was, so a setback
+     * still reaches the near side).
+     */
+    public boolean takeGlitchSeen() {
+        boolean seen = glitchSeen;
+        glitchSeen = false;
+        return seen;
+    }
+
+    /**
+     * Main thread: true if a glitch seen {@link #GLITCH_CONFIRM_NANOS} or longer before {@code now} still stands: the
+     * server still holds the block in the state the client went into or through (it refused the click or the dig). Then the platform
+     * sets the player back. A glitch whose block the server let go (it opened the door, the dig broke it) is dropped.
+     */
+    public boolean glitchConfirmed(PredictionWorld world, long now) {
+        boolean confirmed = false;
+        int kept = 0;
+        for (int k = 0; k < glitchCount; k++) {
+            if (now - glitchAt[k] < GLITCH_CONFIRM_NANOS) {
+                if (kept != k) {
+                    System.arraycopy(glitchCell, 3 * k, glitchCell, 3 * kept, 3);
+                    glitchAt[kept] = glitchAt[k];
+                    glitchState[kept] = glitchState[k];
+                }
+                kept++;
+                continue;
+            }
+            int x = glitchCell[3 * k];
+            int y = glitchCell[3 * k + 1];
+            int z = glitchCell[3 * k + 2];
+            if (!confirmed && world.serverState(x, y, z) == glitchState[k] && serverHolds(world, x, y, z)) {
+                confirmed = true;
+            }
+        }
+        glitchCount = kept;
+        if (confirmed) {
+            glitchSetbacks++;
+            // The reference is where the client went: the setback's answer starts a new one.
+            refValid = false;
+        }
+        return confirmed;
+    }
+
+    /** True if the server holds a collision box in the cell (any non-air state with a shape). */
+    private boolean serverHolds(PredictionWorld world, int bx, int by, int bz) {
+        int state = world.serverState(bx, by, bz);
+        if (state <= 0 || BlockStates.twoStates(state)) {
+            return false;
+        }
+        server.world = world;
+        boxes.clear();
+        BlockShapes.collect(server, bx, by, bz, bx - 1.0D, by - 1.0D, bz - 1.0D, bx + 2.0D, by + 2.0D, bz + 2.0D,
+                boxes);
+        return boxes.size() > 0;
+    }
+
+    /** Main thread: a glitch waits for {@link #glitchConfirmed}. */
+    public boolean glitchPending() {
+        return glitchCount > 0;
+    }
+
+    /** Glitch phases set back (main thread). */
+    public long glitchSetbacks() {
+        return glitchSetbacks;
     }
 
     /**
@@ -688,12 +805,26 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private boolean shapeBoxes(PredictionWorld world, int bx, int by, int bz, double qMinX, double qMinY,
                                double qMinZ, double qMaxX, double qMaxY, double qMaxZ) {
         int state = world.state(bx, by, bz);
+        BlockStates shapes = world;
+        if (serverMode) {
+            // The glitch guard: only the cells the client may hold either way (its own click or dig, maybe cancelled
+            // by the server; another player's change in flight), read as the server holds them.
+            if (!BlockStates.twoStates(state)) {
+                return false;
+            }
+            server.world = world;
+            shapes = server;
+            state = world.serverState(bx, by, bz);
+            if (BlockStates.twoStates(state)) {
+                return false;
+            }
+        }
         if (state <= 0 || BlockStates.twoStates(state)) {
             return false;
         }
         boxes.clear();
         int id = state >>> 4;
-        if (isDoor(id) && BlockStates.twoStates(world.state(bx, (state & 8) != 0 ? by - 1 : by + 1, bz))) {
+        if (isDoor(id) && BlockStates.twoStates(shapes.state(bx, (state & 8) != 0 ? by - 1 : by + 1, bz))) {
             // A door's shape is its lower half's: one the client may hold open or closed is not certain.
             return false;
         }
@@ -706,9 +837,23 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             boxes.add(bx + 0.125D, by, bz + 0.125D, bx + 0.875D, by + 1.0D, bz + 0.875D);
             return true;
         }
-        BlockShapes.collect(world, bx, by, bz, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, boxes);
+        BlockShapes.collect(shapes, bx, by, bz, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, boxes);
         return !boxes.uncertain() && boxes.size() > 0;
     }
+
+    /** {@link PredictionWorld#serverState} as {@link BlockStates}, for the shapes of the glitch guard's cells. */
+    private static final class ServerStates implements BlockStates {
+        PredictionWorld world;
+
+        @Override
+        public int state(int x, int y, int z) {
+            return world.serverState(x, y, z);
+        }
+    }
+
+    private final ServerStates server = new ServerStates();
+    /** Main thread: {@link #shapeBoxes} reads the guard's cells (see {@link #glitchConfirmed}). */
+    private boolean serverMode;
 
     private static boolean isDoor(int id) {
         return id == 64 || id == 71 || id >= 193 && id <= 197;
