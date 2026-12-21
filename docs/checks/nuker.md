@@ -48,8 +48,10 @@ the block id of each dig (`digTarget`) but not the client's own view, so `Corpus
 (`resetBlockRemoving`, or `clickBlock` before a new START) and FINISH (`onPlayerDamageBlock` when the damage reaches 1,
 only while `isHittingPosition`) always name `currentBlock`. An instant START leaves it as it was, and
 `onPlayerDestroyBlock` sets its y to -1 (x and z kept). So each ABORT/FINISH must name the block of the last
-ABORT/FINISH (which revealed `currentBlock`), a START since, or one of those with y -1 (255 from a 1.7.10 client). We do
-not need to know which STARTs broke at once. Until the first ABORT/FINISH and after more than 8 different STARTs
+ABORT/FINISH (which revealed `currentBlock`), a START since, or, for ABORT on native 1.8.x, one of those with y -1.
+In native 1.8.x, y = 255 is a real block layer, not a sentinel. The translated protocol comparison is unchanged
+(1.7.10 carries y -1 as 255). We do not need to know which STARTs broke at once. Until the first ABORT/FINISH and
+after more than 8 different STARTs
 without one the block is unknown and nothing is judged. Exact. A packet miner / "instant break" module that sends FINISH
 for blocks it never started fails.
 
@@ -62,3 +64,7 @@ same packet in `WrongBreak`), so it passes.
 **Measured.** 352 trace files (corpus, archive, uploaded traces): 41 ABORT/FINISH judged against a known block,
 0 failures. Unit tests: `NukerChecksTest` (look away and back, instant break in between, y -1 abort, packet mine,
 unknown after many STARTs). No packet-mine cheat trace yet.
+
+Audit: 119 corpus and 58 archive traces replayed under each of defaults and ClaudeConfig; no NukerC failures.
+These traces provide 17 judged aborts/finishes per preset (all in pending traces); legit traces contain no judged
+NukerC comparisons. The native-coordinate boundary is covered by targeted `NukerChecksTest` cases.

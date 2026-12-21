@@ -234,6 +234,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** Arrival time of the latest tick gap over {@link #SKEW_BREAK_GAP_NANOS}. */
     private long skewGapAt;
     private long seenAckNanos;
+    /** TimerC: arrival of the newest answer when the previous tick was judged, and the ticks since that judgment. */
+    private long skewAnswerNanos;
+    private long skewUnjudged;
     /** Latest answer-to-tick gaps over {@link #SAME_FRAME_NANOS} (ring) and the answers in tick frames since. */
     private final long[] frameGaps = new long[FRAME_GAPS];
     private int frameGapCount;
@@ -319,7 +322,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
         fast(player, cfg, nanos, clock, latency.ackedSequence());
         slow(player, cfg, nanos, gap, clock);
-        skew(player, cfg, nanos, gap, rtt);
+        skew(player, cfg, nanos, gap, rtt, ack);
     }
 
     /**
@@ -344,8 +347,14 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * configured margin: 30 ms at 20 fps or less (and for 1.7 clients, which answer inside the tick), nothing at
      * 60 fps or more. A timer gains that much once on the continuous anchor; an epoch carries its lead after the
      * allowance, since a legitimate phase can move again after every gap.
+     *
+     * <p>Pairing: the lead is judged only at a tick with a new answer, from the floor of the ticks before it against
+     * the round trip of that answer. TCP keeps the order, so the answer was sent after those ticks. When a congested
+     * uplink clears at once, the ticks and answers queued behind it arrive together and both floors fall in send
+     * order; a tick judged against the answer before it was up to a tick ahead of the round trip's fall (uplink 150
+     * to 1000 ms slower for 15 s, then clear: up to 5 false failures in 5 x 3 min at 150 ms).
      */
-    private void skew(PlayerContext player, CheckConfig cfg, long nanos, long gap, long rtt) {
+    private void skew(PlayerContext player, CheckConfig cfg, long nanos, long gap, long rtt, long ack) {
         if (excessTick) {
             return;
         }
@@ -355,6 +364,10 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             skewGapAt = nanos;
         }
         long offset = nanos - skewTicks * TICK_COST_A;
+        skewUnjudged++;
+        boolean answered = ack != skewAnswerNanos;
+        skewAnswerNanos = ack;
+        long priorFloor = skewOffsets.isEmpty() ? Long.MAX_VALUE : skewOffsets.min(nanos);
         skewOffsets.add(nanos, offset);
         skewRtts.add(nanos, rtt);
         skewOffsetsLong.add(nanos, offset);
@@ -403,10 +416,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (nanos - skewGapAt >= SKEW_WINDOW_NANOS) {
             contAnchorRtt = Math.max(contAnchorRtt, longRttFloor);
         }
-        CheckSettings s = cfg.get(CheckType.TIMER_C);
-        long base = Math.round(s.margin * 1e6);
-        long lead = contAnchorOffset - floor - Math.max(0L, contAnchorRtt - rttFloor) - skewCaught
-                - Math.max(0L, contRoom - base);
+        // Cap with this tick's floor: the newest answer was sent before this tick, so a fall of the uplink lowers the
+        // offsets at least as far as the round trip, and only a round trip that fell alone is cut.
+        contAnchorRtt = rttDropAnchor(contAnchorRtt, rttFloor, contAnchorOffset - floor - skewCaught);
         if (!anchoring) {
             if (longFloor > skewAnchorOffset) {
                 skewAnchorOffset = longFloor;
@@ -414,15 +426,31 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
                 epochRoomUntil = nanos + TICK_FRAME_NANOS;
             }
             skewAnchorRtt = Math.max(skewAnchorRtt, longRttFloor);
-            long rttDrop = Math.max(0L, skewAnchorRtt - rttFloor);
-            lead = Math.max(lead, skewCarried + (skewAnchorOffset - floor) - rttDrop - Math.max(0L, epochRoom - base));
+            skewAnchorRtt = rttDropAnchor(skewAnchorRtt, rttFloor, skewAnchorOffset - floor);
+        }
+        if (!answered) {
+            return;
+        }
+        long covered = skewUnjudged;
+        skewUnjudged = 0;
+        // Judge the ticks before this one against the round trip of the newest answer, which was sent after them.
+        CheckSettings s = cfg.get(CheckType.TIMER_C);
+        long base = Math.round(s.margin * 1e6);
+        long lead = contAnchorOffset - priorFloor - skewCaught - Math.max(0L, contAnchorRtt - rttFloor)
+                - Math.max(0L, contRoom - base);
+        if (!anchoring) {
+            lead = Math.max(lead, skewCarried + skewAnchorOffset - priorFloor
+                    - Math.max(0L, skewAnchorRtt - rttFloor) - Math.max(0L, epochRoom - base));
         }
         skewLead = lead;
         maxSkewLeadNanos = Math.max(maxSkewLeadNanos, skewLead);
         if (!s.enabled) {
             return;
         }
-        long marginNanos = base + Math.min(SKEW_SPREAD_CAP_NANOS, Math.round(skewSpread * SKEW_SPREAD_SHARE));
+        long marginNanos = base + spreadAllowance();
+        // The buffer decays per tick, as when every tick was judged: the ticks since the last judgment passed with
+        // this one (at 4 fps one tick in five has a new answer). A failure still counts once per judgment.
+        checks[2].pass(s, covered - 1);
         if (skewLead > marginNanos) {
             // Count the extra tick as caught on both anchors, so every extra tick fails once.
             skewCarried -= TICK_COST_A;
@@ -433,6 +461,25 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         } else {
             decay(s, 2);
         }
+    }
+
+    /**
+     * TimerC: an anchor's round trip, lowered so that the round trip's fall since the anchor is forgiven only as far as
+     * the offsets fell too (plus the uplink spread's share, as for the margin: the two floors are minima of different
+     * samples). A shorter uplink lowers both by the same amount; a shorter downlink (or answers no longer held back)
+     * lowers only the round trip and moves no tick earlier. Without the cap such a fall stayed forgivable for the rest
+     * of the session, and a timer started afterwards spent it unseen (a downlink 300 ms slower for 15 s, then a 1%
+     * timer at 150 ms: no TimerC failure at all, first alert by TimerA after 21 s). The lowered round trip is kept, so
+     * the surplus is not banked for a later fall of the offsets either.
+     */
+    private long rttDropAnchor(long anchorRtt, long rttFloor, long offsetFall) {
+        long room = Math.max(0L, offsetFall) + spreadAllowance();
+        return anchorRtt - rttFloor > room ? rttFloor + room : anchorRtt;
+    }
+
+    /** TimerC: what the uplink spread adds to the margin (see {@link #SKEW_SPREAD_SHARE}). */
+    private long spreadAllowance() {
+        return Math.min(SKEW_SPREAD_CAP_NANOS, Math.round(skewSpread * SKEW_SPREAD_SHARE));
     }
 
     /**
@@ -593,6 +640,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
     private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
         long progress = Math.min(SLOW_CREDIT_NANOS, Math.max(0L, clock - lastClock));
+        if (player.cameraAwayThisTick()) {
+            // The camera may have been on another entity (S43) since the previous tick, and then the client ran its
+            // ticks without sending them (client reference M1): only this tick is proven, not the time before it.
+            progress = Math.min(progress, TICK_NANOS);
+        }
         lastClock = clock;
         slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance + progress - TICK_NANOS - SLOW_LEAK_NANOS);
         CheckSettings s = cfg.get(CheckType.TIMER_B);

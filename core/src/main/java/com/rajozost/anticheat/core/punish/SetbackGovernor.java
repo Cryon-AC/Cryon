@@ -4,15 +4,20 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Setback loop guard for one connection: at most {@code maxUnanswered} setbacks go out within {@code windowNanos}
- * while the client has answered no teleport since the first of them. Then nothing more is sent until an answer
- * arrives: a client that lags (or ignores {@code S08}) is not flooded with teleports, and a lag storm never escalates
- * into a setback per tick. Safe to hold back: the 1.8.8 server ignores every move that does not match its last
- * teleport until the client answers it ({@code PlayerConnection.checkMovement}), so the cheated position is never
- * applied in between.
+ * while the client has processed no teleport since the first of them. Then nothing more is sent until it processes
+ * one: a lagging client is not flooded with teleports, and a lag storm never escalates into a setback per tick.
  *
- * <p>Threads: {@link #answered()} on the connection's network thread (every matched {@code C06} answer, see
- * {@code PlayerContext.teleportAnswers()}); everything else on the main thread. O(1), no allocation after
- * construction.
+ * <p>"Processed" is any teleport the client is done with: answered ({@code PlayerContext.teleportAnswers()}), or
+ * passed without the vanilla answer, its transaction answered ({@code PlayerContext.unansweredTeleports()}). Counting
+ * only answers would let a client that skips them (moving on from the setback position with another packet, which
+ * the 1.8.8 server also accepts) stop all setbacks after the limit. While the client has not processed the setback,
+ * the 1.8.8 server ignores its moves until one matches the teleport ({@code PlayerConnection.checkMovement}). One that
+ * reads the teleport but holds back the transaction after it could match it early; PredictionA does not judge it
+ * then either (a teleport is pending), so no setback would be asked for, and holding transactions back is what the
+ * latency checks (PingSpoof, Blink) judge.
+ *
+ * <p>Threads: {@link #processed()} on the connection's network thread; everything else on the main thread. O(1), no
+ * allocation after construction.
  */
 public final class SetbackGovernor {
 
@@ -39,8 +44,8 @@ public final class SetbackGovernor {
     private long stalls;
     private long held;
 
-    /** Network thread: the client answered a teleport (any: the setback's or the server's own). */
-    public void answered() {
+    /** Network thread: the client processed a teleport (any: the setback's or the server's own; see above). */
+    public void processed() {
         answers.incrementAndGet();
     }
 

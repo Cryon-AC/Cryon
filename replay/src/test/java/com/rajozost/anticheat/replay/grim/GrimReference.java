@@ -416,6 +416,22 @@ public final class GrimReference extends NoOpConnectionEvents {
         return false;
     }
 
+    /**
+     * A trace started mid-session: the position and look the player last reported, which Grim, connected from the
+     * join, already knows (without them its first rays run along yaw 0, pitch 0 and miss: false Hitboxes alerts).
+     */
+    @Override
+    public void traceSelfState(long nanos, double sx, double sy, double sz, float syaw, float spitch, boolean onGround) {
+        if (!active(nanos)) {
+            return;
+        }
+        x = sx;
+        y = sy;
+        z = sz;
+        yaw = lastYaw = syaw;
+        pitch = lastPitch = Math.max(-90.0F, Math.min(90.0F, spitch));
+    }
+
     @Override
     public void clientFlying(long nanos, boolean hasPos, double fx, double fy, double fz, boolean hasLook,
                              float fyaw, float fpitch, boolean onGround) {

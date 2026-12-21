@@ -31,7 +31,11 @@ click almost always hit the dead time (spam clicking: early in 1-2 ticks); hands
 
 **Not caught.** The module's "Use server attack time" (waits for the server's S19, so the pause becomes 10 + ping
 ticks) and Criticals mode (waits until falling) give the first click later than tick 12; both are still silent through
-the whole pause. Traces are needed to set a ping-dependent limit without false positives. Modules that only drop the
+the whole pause. Traces are needed to set a ping-dependent limit without false positives. A fixed band from tick 13
+on (tried 2026-12-21, issue #97, dropped before merge): a hand that hit-selects on what it sees, the target's red flash
+ending (10 ticks, one way of ping, a reaction of about 200 ms with tens of ms spread), clicks just as regularly that
+late, so the first click's timing alone does not tell it from the module; red team row `hitselect-servertime-14` stays
+open. Modules that only drop the
 hit packet and send the swing cannot be judged exactly yet: the server's aim model gave swings without hits in the
 middle of the target (1.5 blocks in) in legit traces.
 

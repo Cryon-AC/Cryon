@@ -125,9 +125,10 @@ class WorldActionStatsTest {
             reader.replay(ctx);
         }
         StringBuilder sb = new StringBuilder(f.getPath());
-        sb.append(String.format("\tdigTicks=%d windows=%d clicks=%d burstTicks=%d eats=%d bows=%d heals=%d timerExcess=%d towerPlacements=%d",
-                nuker.judgedTicks(), stealer.windowsJudged(), clicks[0], stealer.burstTicksJudged(), eat.judged(),
-                bow.judged(), regen.judged(), timer.excessTicks(), tower.placementsJudged()));
+        sb.append(String.format("\tdigTicks=%d windows=%d clicks=%d burstTicks=%d maxSlotsPerSecond=%d eats=%d bows=%d heals=%d timerExcess=%d towerPlacements=%d",
+                nuker.judgedTicks(), stealer.windowsJudged(), clicks[0], stealer.burstTicksJudged(),
+                stealer.maxRateSum(), eat.judged(), bow.judged(), regen.judged(), timer.excessTicks(),
+                tower.placementsJudged()));
         for (Map.Entry<CheckType, int[]> e : counts.entrySet()) {
             sb.append(String.format(" %s=%d/%d", e.getKey().id(), e.getValue()[0], e.getValue()[1]));
         }

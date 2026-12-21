@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -351,6 +352,189 @@ class TimerChecksTest {
             }
         }
         System.out.printf("tabbing out and back: largest TimerC lead %d ms%n", worst / 1_000_000);
+    }
+
+    /**
+     * Very low frame rates (1-7 fps, steady and uneven) on a LAN and at 150 ms: every frame runs several ticks at
+     * once, and the first of them is late.
+     */
+    @Test
+    void veryLowFpsIsNotATimer() {
+        long worst = Long.MIN_VALUE;
+        for (double fps : new double[]{1, 2, 4, 7}) {
+            for (boolean steady : new boolean[]{true, false}) {
+                for (double ping : new double[]{1, 150}) {
+                    TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps "
+                            + (steady ? "steady" : "uneven") + ", " + ping + " ms");
+                    p.fps = fps;
+                    p.steadyFrames = steady;
+                    p.fpsJitter = 0.3;
+                    p.pingMs = ping;
+                    p.jitterMs = ping > 100 ? 40 : 2;
+                    for (long seed = 1; seed <= 3; seed++) {
+                        Result r = simulate(p, seed, 1.0D, 0, 5 * MINUTE);
+                        worst = Math.max(worst, r.maxSkewNanos);
+                        assertEquals(0, r.failedA + r.failedB + r.failedC, p + " seed " + seed + ": A " + r.failedA
+                                + " B " + r.failedB + " C " + r.failedC);
+                    }
+                }
+            }
+        }
+        System.out.printf("very low fps: largest TimerC lead %d ms%n", worst / 1_000_000);
+    }
+
+    /**
+     * Stop-the-world pauses on the server (GC, a slow plugin): nothing is written or read for 0.3-3 s, then the
+     * queued transactions go out together and the queued ticks are read together.
+     */
+    @Test
+    void serverPausesAreNotATimer() {
+        for (double len : new double[]{300, 1500, 3000}) {
+            for (double ping : new double[]{20, 150}) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile().named("server pauses " + len + " ms, "
+                        + ping + " ms");
+                p.pingMs = ping;
+                p.jitterMs = ping > 100 ? 40 : 5;
+                List<double[]> pauses = new ArrayList<>();
+                Random random = new Random(7);
+                for (double t = 5_000; t < 5 * MINUTE; t += 2_000 + random.nextDouble() * 8_000) {
+                    pauses.add(new double[]{t, t + len});
+                }
+                p.serverPauses = pauses.toArray(new double[0][]);
+                for (long seed = 1; seed <= 3; seed++) {
+                    Result r = simulate(p, seed, 1.0D, 0, 5 * MINUTE);
+                    assertEquals(0, r.failedA + r.failedB + r.failedC, p + " seed " + seed + ": A " + r.failedA
+                            + " B " + r.failedB + " C " + r.failedC);
+                }
+            }
+        }
+    }
+
+    /**
+     * The server puts the camera on another entity ({@code S43}, spectator mode) and back: meanwhile the client runs
+     * its ticks without sending them (client reference M1) and keeps answering transactions. The silent time is not
+     * slow play, and a slow timer is still caught between such windows (shorter than a freeze gap).
+     */
+    @Test
+    void cameraOnAnotherEntityIsNotASlowTimer() {
+        for (double len : new double[]{100, 500, 1500}) {
+            for (double every : new double[]{1_500, 6_000}) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile().named("camera away " + len + " ms every "
+                        + every + " ms");
+                p.pingMs = 40;
+                p.jitterMs = 10;
+                List<double[]> windows = new ArrayList<>();
+                for (double t = 10_000; t < 5 * MINUTE; t += every) {
+                    windows.add(new double[]{t, t + len});
+                }
+                p.cameraAway = windows.toArray(new double[0][]);
+                for (long seed = 1; seed <= 3; seed++) {
+                    Result r = simulate(p, seed, 1.0D, 0, 5 * MINUTE);
+                    assertEquals(0, r.failedA + r.failedB + r.failedC, p + " seed " + seed + ": A " + r.failedA
+                            + " B " + r.failedB + " C " + r.failedC);
+                    // A window over 800 ms is a tick gap like a client freeze, which grants the timer-dip allowance.
+                    if (every > 1_500 && len < 800) {
+                        Result slow = simulate(p, seed, 0.95D, MINUTE, 5 * MINUTE);
+                        System.out.printf("%s, 5%% slow timer, seed %d: TimerB %d failed ticks, first %.1f s%n", p,
+                                seed, slow.failedB, slow.firstFailB);
+                        assertTrue(slow.failedB > 0, p + " seed " + seed + ": 5% slow timer not caught");
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * A downlink that was slower for a while (a download on the same line) and recovered lowers the round trip that
+     * TimerC's anchors were taken at. The fall is forgiven only as far as the offsets fell with it: the recovered line
+     * alone is clean, and a timer that starts right after it is still caught by TimerC itself.
+     */
+    @Test
+    void recoveredDownlinkDoesNotHideATimerFromTimerC() {
+        StringBuilder out = new StringBuilder("downlink slower 20-35 s, timer from 36 s: first TimerC alert (s) per seed\n");
+        for (double ping : new double[]{20, 150}) {
+            for (double extra : new double[]{150, 300, 600}) {
+                for (boolean down : new boolean[]{true, false}) {
+                    TimerSimulation.Profile p = new TimerSimulation.Profile().named((down ? "downlink" : "uplink")
+                            + " +" + extra + " ms, " + ping + " ms");
+                    p.pingMs = ping;
+                    p.jitterMs = ping > 100 ? 40 : 5;
+                    double[][] slower = {{20_000, 35_000, extra}};
+                    if (down) {
+                        p.downlinkExtra = slower;
+                    } else {
+                        p.uplinkExtra = slower;
+                    }
+                    for (long seed = 1; seed <= 3; seed++) {
+                        for (double clock : new double[]{1.0D, 1.0005D, 0.9995D}) {
+                            Result r = simulate(p, seed, clock, 0, 3 * MINUTE);
+                            assertEquals(0, r.failedA + r.failedB + r.failedC, p + " clock " + clock + " seed "
+                                    + seed + ": A " + r.failedA + " B " + r.failedB + " C " + r.failedC);
+                        }
+                    }
+                    if (!down) {
+                        continue;
+                    }
+                    out.append(String.format("  %-32s", p));
+                    for (long seed = 1; seed <= 3; seed++) {
+                        Result r = simulate(p, seed, 1.01D, 36_000, 3 * MINUTE);
+                        out.append(String.format(" %5.1f", r.firstFailC));
+                        assertTrue(r.firstFailC >= 0 && r.firstFailC < 20, p + " seed " + seed
+                                + ": 1% timer after the recovered downlink, first TimerC alert " + r.firstFailC + " s");
+                    }
+                    out.append('\n');
+                }
+            }
+        }
+        System.out.print(out);
+    }
+
+    /**
+     * TimerC's buffer decays per tick whatever the answer cadence. A tick is judged only when a new answer came with it
+     * (at 4 fps one tick in five), and the ticks since the last judgment pass with it: after a timer burst the buffer
+     * falls by the decay once per clean tick at 60 and at 4 fps alike (decaying once per judgment kept it five times
+     * longer at 4 fps), and the burst is still confirmed at both.
+     */
+    @Test
+    void timerCBufferDecaysPerTickWhateverTheAnswerCadence() {
+        double decay = CheckConfig.defaults().get(CheckType.TIMER_C).decay;
+        for (double fps : new double[]{60, 4}) {
+            TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps, 150 ms");
+            p.fps = fps;
+            p.steadyFrames = true;
+            p.pingMs = 150;
+            p.jitterMs = 40;
+            p.cheatUntilMs = 50_000;
+            for (long seed = 1; seed <= 3; seed++) {
+                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> { });
+                ctx.addTickListener(checks);
+                // Buffer and failures 2 s after the burst ended, and 15 s later; the clean ticks in between.
+                double[] buffer = {-1, -1};
+                long[] failed = {-1, -1};
+                long[] cleanTicks = {0};
+                ctx.addTickListener((pl, nanos) -> {
+                    int i = nanos >= 67_000_000_000L ? 1 : nanos >= 52_000_000_000L ? 0 : -1;
+                    if (i >= 0 && buffer[i] < 0) {
+                        buffer[i] = checks.buffer(CheckType.TIMER_C);
+                        failed[i] = checks.failedTicks(CheckType.TIMER_C);
+                    }
+                    if (i == 0 && buffer[1] < 0) {
+                        cleanTicks[0]++;
+                    }
+                });
+                new TimerSimulation(p, seed).run(70_000, 1.02D, 30_000, ctx);
+                int confirmed = checks.violations(CheckType.TIMER_A) + checks.violations(CheckType.TIMER_C);
+                System.out.printf("%s seed %d: TimerC buffer %.3f after the burst, %.3f after %d clean ticks;"
+                        + " confirmed TimerA %d, TimerC %d%n", p, seed, buffer[0], buffer[1], cleanTicks[0],
+                        checks.violations(CheckType.TIMER_A), checks.violations(CheckType.TIMER_C));
+                assertTrue(confirmed > 0, p + " seed " + seed + ": burst not confirmed");
+                assertTrue(buffer[0] > 0.8D, p + " seed " + seed + ": buffer " + buffer[0] + " after the burst");
+                assertEquals(failed[0], failed[1], p + " seed " + seed + ": TimerC failed after the burst");
+                assertEquals(buffer[0] - cleanTicks[0] * decay, buffer[1], 2 * decay, p + " seed " + seed
+                        + ": buffer after the clean ticks");
+            }
+        }
     }
 
     /**

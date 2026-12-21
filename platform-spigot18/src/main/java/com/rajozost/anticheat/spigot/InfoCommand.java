@@ -127,7 +127,7 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.GRAY + " punishment: VL this session (confirmed/ban-vl) "
                 + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
                 + session.mitigatedAttacks() + ", by the CPS cap " + session.cpsCappedAttacks() + ", setbacks "
-                + session.setbacks());
+                + session.setbacks() + " (" + session.setbackOutcomes() + ")");
         BanRules rules = checks.banRules();
         BanTracker tracker = checks.banTracker(ctx.uuid());
         StringBuilder ban = new StringBuilder(" auto-ban " + (checks.autoBan() ? "on" : "off") + ", "
@@ -678,6 +678,11 @@ final class InfoCommand {
                     wtap.violations(), wtap.buffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapB %d sprint actions judged, %d repeated / %d flags"
                     + " (NoStop)", wtap.judgedActions(), wtap.noStopFailures(), wtap.noStopViolations()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WTapD/E %d resets after hits on players, best %d locked of"
+                    + " 20, %d in a row at one delay, D %d failed / %d flags, E %d failed / %d flags", wtap.lockJudged(),
+                    wtap.bestLocked(), wtap.bestDelayRun(), wtap.failures(CheckType.WTAP_D),
+                    wtap.violations(CheckType.WTAP_D), wtap.failures(CheckType.WTAP_E),
+                    wtap.violations(CheckType.WTAP_E)));
         }
         BlockHitChecks blockHit = session.check(BlockHitChecks.class);
         if (blockHit != null) {
