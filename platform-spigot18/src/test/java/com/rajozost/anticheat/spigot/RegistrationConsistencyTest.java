@@ -126,14 +126,16 @@ class RegistrationConsistencyTest {
             if (!line.startsWith("|")) continue;
             int end = line.indexOf('|', 1);
             if (end < 0) continue;
-            String cell = line.substring(1, end).trim();
-            Matcher m = range.matcher(cell);
-            if (m.matches()) {
-                for (char c = m.group(2).charAt(0); c <= m.group(3).charAt(0); c++) {
-                    rows.add(m.group(1) + c);
+            for (String item : line.substring(1, end).split(",")) {
+                String cell = item.trim();
+                Matcher m = range.matcher(cell);
+                if (m.matches()) {
+                    for (char c = m.group(2).charAt(0); c <= m.group(3).charAt(0); c++) {
+                        rows.add(m.group(1) + c);
+                    }
+                } else {
+                    rows.add(cell);
                 }
-            } else {
-                rows.add(cell);
             }
         }
         List<String> problems = new ArrayList<>();
