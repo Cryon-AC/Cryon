@@ -195,6 +195,9 @@ class CorpusTest {
 
     /** Every recorded cell of the layer under the feet in the area is a full cube (a trace without blocks: false). */
     private static boolean fullFloor(TraceWorld w, double minX, double minZ, double maxX, double maxZ, double feetY) {
+        if (!inWorld(minX, minZ, maxX, maxZ) || !((maxX - minX + 1.0D) * (maxZ - minZ + 1.0D) <= 512.0D)) {
+            return false;
+        }
         int y = (int) Math.floor(feetY - 0.001D);
         for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
             for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
@@ -207,6 +210,11 @@ class CorpusTest {
         return true;
     }
 
+    /** As the plugin's {@code loaded(x, z)}: no chunk exists past the world border, so nothing there is judged. */
+    private static boolean inWorld(double minX, double minZ, double maxX, double maxZ) {
+        return minX > -3.0E7D && minZ > -3.0E7D && maxX < 3.0E7D && maxZ < 3.0E7D;
+    }
+
     /**
      * True unless a recorded cell in the box holds a block with a collision box or one that changes the motion
      * (liquids, cobweb, vines), or for {@code calm} one that pushes or changes the motion behind the move's back
@@ -215,6 +223,11 @@ class CorpusTest {
      */
     private static boolean openCells(TraceWorld w, double minX, double minY, double minZ, double maxX, double maxY,
                                      double maxZ, boolean calm) {
+        // As the plugin's BukkitMotionView (MAX_BLOCKS, world height): a box that large is not judged.
+        if (!((maxX - minX + 1.0D) * (maxY - minY + 1.0D) * (maxZ - minZ + 1.0D) <= 512.0D) || minY < 0.0D
+                || maxY >= 256.0D || !inWorld(minX, minZ, maxX, maxZ)) {
+            return false;
+        }
         for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
             for (int y = (int) Math.floor(minY); y <= (int) Math.floor(maxY); y++) {
                 for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
@@ -443,6 +456,10 @@ class CorpusTest {
             TraceHints hints = new TraceHints();
             MotionView velocityView = hints.view(recorded(plainOpenAir, blocks), ctx, true);
             MotionView flyView = hints.view(recorded(plainOpenAir, blocks), ctx, true);
+            // As the plugin's BukkitMotionView: no move is judged while the server lets the client fly.
+            MotionView keepSprintView = hints.view(recorded(plainOpenAir, blocks), ctx, false);
+            MotionView noSlowView = hints.view(recorded(plainOpenAir, blocks), ctx, false);
+            MotionView speedView = hints.view(recorded(calmNoBlocks, blocks), ctx, false);
             int[] gateTargets = new int[64];
             int[] gateCount = new int[1];
             long[] wallMark = new long[1];
@@ -489,15 +506,15 @@ class CorpusTest {
             ctx.addTickListener(keepSprint);
             ctx.addMotionListener(keepSprint);
             ctx.addFlagListener(keepSprint);
-            ctx.addTickListener((p, nanos) -> keepSprint.drain(recorded(plainOpenAir, blocks)));
+            ctx.addTickListener((p, nanos) -> keepSprint.drain(keepSprintView));
             ctx.addTickListener(noSlow);
             ctx.addMotionListener(noSlow);
             ctx.addItemUseListener(noSlow);
             ctx.addFlagListener(noSlow);
-            ctx.addTickListener((p, nanos) -> noSlow.drain(recorded(plainOpenAir, blocks)));
+            ctx.addTickListener((p, nanos) -> noSlow.drain(noSlowView));
             ctx.addTickListener(speed);
             ctx.addMotionListener(speed);
-            ctx.addTickListener((p, nanos) -> speed.drain(recorded(calmNoBlocks, blocks)));
+            ctx.addTickListener((p, nanos) -> speed.drain(speedView));
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);
