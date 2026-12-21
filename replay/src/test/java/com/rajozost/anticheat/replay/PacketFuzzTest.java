@@ -59,17 +59,46 @@ class PacketFuzzTest {
                 || t == CheckType.KILLAURA_G || t == CheckType.SCAFFOLD_G;
     }
 
-    /** Open false positives the fuzzer found, by check id: reported, not failed, until the owner's fix lands. */
-    static final Map<String, String> KNOWN = new TreeMap<>();
+    /**
+     * An open false positive the fuzzer found: reported, not failed, until its fix lands, but capped. On CI's run
+     * (the default seeds, {@link #CI_SEEDS} of them) more than {@code maxSeeds} flagged seeds fail the test, so a known
+     * false positive cannot quietly grow.
+     */
+    static final class Known {
+        final int maxSeeds;
+        final String why;
+
+        Known(int maxSeeds, String why) {
+            this.maxSeeds = maxSeeds;
+            this.why = why;
+        }
+
+        @Override
+        public String toString() {
+            return why;
+        }
+    }
+
+    /** The number of vanilla and chaos seeds CI runs ({@code :replay:fuzz}); the {@link Known} caps are for it. */
+    static final int CI_SEEDS = 300;
+
+    /** Open false positives the fuzzer found, by check id (see {@link Known}). */
+    static final Map<String, Known> KNOWN = new TreeMap<>();
 
     static {
-        // Owned by other threads (Backtrack, Velocity) or a margin that moves only with real legit traces (CriticalsC).
-        KNOWN.put("BacktrackE", "TCP loss (uplink or downlink stall of 200-800 ms) in a fight: a held view and a late "
-                + "answer look the same; ~3 % of vanilla seeds, some confirmed (docs/FUZZ.md)");
-        KNOWN.put("CriticalsC", "low frame rates (~30 fps): flying packets on the frame grid stretch the median fall "
-                + "by 4-5 %; ~0.3 % of vanilla seeds (docs/FUZZ.md)");
-        KNOWN.put("VelocityB", "knockback into a block the player placed a few ticks before, during a downlink stall; "
-                + "1 unconfirmed flag in 600 seeds, cause not yet pinned down (docs/FUZZ.md)");
+        KNOWN.put("BacktrackA", new Known(2, "#131: a steady 10-20 fps in a fight with jitter; answers wait up to a "
+                + "frame while the ticks still look smooth"));
+        KNOWN.put("BacktrackE", new Known(11, "#132: a TCP stall (lost segment) in a fight; an uplink stall is read as "
+                + "a held view, a downlink stall is one"));
+        KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
+                + "from TCP retransmission (STATUS.md)"));
+        KNOWN.put("CriticalsC", new Known(2, "#82: low frame rates; flying packets on the frame grid stretch the "
+                + "median fall"));
+        KNOWN.put("KnockbackDelayD", new Known(1, "#124: a frame hitch right after a knockback at high ping"));
+        KNOWN.put("NoSlowA", new Known(1, "#41: motion kept under the sneak-edge clamp carries into a jump while "
+                + "blocking with the sword"));
+        KNOWN.put("VelocityB", new Known(0, "#124: knockback into a block placed a few ticks before, during a "
+                + "downlink stall"));
     }
 
     static final class Run {
@@ -82,6 +111,9 @@ class PacketFuzzTest {
         final List<long[]> memory = new ArrayList<>();
         final List<String> memoryTop = new ArrayList<>();
         int[] counts;
+        java.util.List<long[]> conditions = new ArrayList<>();
+        int frameRateChanges;
+        int serverLagSpikes;
         byte[] trace;
         Throwable failure;
         boolean hung;
@@ -97,15 +129,18 @@ class PacketFuzzTest {
         }
     }
 
-    static byte[] trace(long seed, PacketFuzzer.Mode mode, int ticks, int[] counts) {
+    static byte[] trace(long seed, PacketFuzzer.Mode mode, int ticks, Run into) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 20);
         String name = "fuzz-" + mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
             PacketFuzzer f = new PacketFuzzer(seed, mode, ticks);
             f.run(w);
-            if (counts != null) {
-                System.arraycopy(f.counts, 0, counts, 0, counts.length);
+            if (into != null) {
+                System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
+                into.frameRateChanges = f.frameRateChanges;
+                into.serverLagSpikes = f.serverLagSpikes;
+                into.conditions = f.conditions;
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -150,7 +185,7 @@ class PacketFuzzTest {
         long start = System.nanoTime();
         run.counts = new int[PacketFuzzer.KINDS.length];
         try {
-            run.trace = trace(seed, mode, ticks, run.counts);
+            run.trace = trace(seed, mode, ticks, run);
             CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
             byte[] bytes = run.trace;
             long[] clock = new long[1];
@@ -216,9 +251,11 @@ class PacketFuzzTest {
             return new long[]{Long.parseLong(one)};
         }
         int n = Integer.getInteger("fuzz.seeds", 24);
+        // -Dfuzz.offset=N explores seeds beyond the ones CI runs (base + N, base + N + 1, ...).
+        long first = base + Long.getLong("fuzz.offset", 0L);
         long[] s = new long[n];
         for (int i = 0; i < n; i++) {
-            s[i] = base + i;
+            s[i] = first + i;
         }
         return s;
     }
@@ -231,6 +268,7 @@ class PacketFuzzTest {
     void vanilla() {
         List<String> problems = new ArrayList<>();
         List<String> known = new ArrayList<>();
+        Map<String, Integer> knownSeeds = new TreeMap<>();
         List<Run> runs = new ArrayList<>();
         int[] total = new int[PacketFuzzer.KINDS.length];
         for (long seed : seeds(1)) {
@@ -254,33 +292,51 @@ class PacketFuzzTest {
                 if (t != null && notModelled(t)) {
                     continue;
                 }
+                long at = r.firstAt.get(e.getKey());
+                String line = String.format(Locale.ROOT, "%s: %s %d (%d confirmed; first at %.2f s during %s: %s)",
+                        r.id(), e.getKey(), e.getValue(), r.confirmed.getOrDefault(e.getKey(), 0), at / 1e9,
+                        during(r, at), r.firstDetail.get(e.getKey()));
                 if (KNOWN.containsKey(e.getKey())) {
-                    known.add(String.format(Locale.ROOT, "%s: %s %d (%d confirmed): known, %s", r.id(), e.getKey(),
-                            e.getValue(), r.confirmed.getOrDefault(e.getKey(), 0), KNOWN.get(e.getKey())));
+                    dump(r);
+                    known.add(line);
+                    knownSeeds.merge(e.getKey(), 1, Integer::sum);
                     continue;
                 }
                 bad = true;
-                problems.add(String.format(Locale.ROOT, "%s: %s %d (%d confirmed; first at %.2f s: %s)", r.id(),
-                        e.getKey(), e.getValue(), r.confirmed.getOrDefault(e.getKey(), 0), r.firstAt.get(e.getKey()) / 1e9, r.firstDetail.get(e.getKey())));
+                problems.add(line);
             }
             if (bad) {
                 dump(r);
             }
             r.trace = null; // the report keeps every run, the heap only failing traces (on disk)
         }
+        if (ciRun()) {
+            for (Map.Entry<String, Integer> e : knownSeeds.entrySet()) {
+                Known k = KNOWN.get(e.getKey());
+                if (e.getValue() > k.maxSeeds) {
+                    problems.add(String.format(Locale.ROOT, "%s: known false positive grew: %d of %d seeds flagged, "
+                            + "at most %d allowed (%s)", e.getKey(), e.getValue(), CI_SEEDS, k.maxSeeds, k.why));
+                }
+            }
+        }
         report("Vanilla", runs, total, problems);
-        note(known);
+        note(known, knownSeeds);
         if (System.getProperty("fuzz.seed") == null) {
             // Every requested packet type is in the streams.
+            // C03-C06, C0F, C00, C02 (attack and interact), C08 (block and use), C07, C09, C13, C0B, C0E, and the
+            // packets around them (C0A, C0D, C16) and from the server (S08, S12).
             for (int k : new int[]{PacketFuzzer.K_FLYING, PacketFuzzer.K_POS, PacketFuzzer.K_LOOK,
                     PacketFuzzer.K_POS_LOOK, PacketFuzzer.K_TX, PacketFuzzer.K_KEEPALIVE, PacketFuzzer.K_ATTACK,
                     PacketFuzzer.K_INTERACT, PacketFuzzer.K_PLACE, PacketFuzzer.K_USE, PacketFuzzer.K_DIG,
-                    PacketFuzzer.K_HELD, PacketFuzzer.K_ABILITIES}) {
+                    PacketFuzzer.K_HELD, PacketFuzzer.K_ABILITIES, PacketFuzzer.K_ACTION, PacketFuzzer.K_CLICK,
+                    PacketFuzzer.K_SWING, PacketFuzzer.K_CLOSE, PacketFuzzer.K_STATUS, PacketFuzzer.K_TELEPORT,
+                    PacketFuzzer.K_VELOCITY}) {
                 assertTrue(total[k] > 0, "vanilla fuzz never sent " + PacketFuzzer.KINDS[k]);
             }
         }
         if (!problems.isEmpty()) {
-            fail("vanilla fuzz (seed-reproducible: -Dfuzz.seed=<n>):\n  " + String.join("\n  ", problems));
+            fail("vanilla fuzz (reproduce one: ./gradlew :replay:fuzz --tests '*PacketFuzzTest.vanilla' "
+                    + "-Dfuzz.seed=<n>):\n  " + String.join("\n  ", problems));
         }
     }
 
@@ -307,7 +363,8 @@ class PacketFuzzTest {
         }
         report("Chaos", runs, total, problems);
         if (!problems.isEmpty()) {
-            fail("chaos fuzz (seed-reproducible: -Dfuzz.seed=<n>):\n  " + String.join("\n  ", problems));
+            fail("chaos fuzz (reproduce one: ./gradlew :replay:fuzz --tests '*PacketFuzzTest.chaos' "
+                    + "-Dfuzz.seed=<n>):\n  " + String.join("\n  ", problems));
         }
     }
 
@@ -400,12 +457,38 @@ class PacketFuzzTest {
         }
     }
 
+    /** True for CI's run: the default seeds and ticks, where the {@link Known} caps hold. */
+    static boolean ciRun() {
+        return System.getProperty("fuzz.seed") == null && Integer.getInteger("fuzz.seeds", 24) == CI_SEEDS
+                && Long.getLong("fuzz.offset", 0L) == 0L && System.getProperty("fuzz.ticks") == null;
+    }
+
+    /** The conditions of the run in the 3 s up to {@code at} (stream nanos): the frame rate, stalls, lag spikes. */
+    static String during(Run r, long at) {
+        StringBuilder b = new StringBuilder();
+        for (long[] c : r.conditions) {
+            if (c[0] <= at && c[1] >= at - 3_000_000_000L) {
+                b.append(b.length() == 0 ? "" : ", ");
+                if (c[2] == PacketFuzzer.C_FPS) {
+                    b.append(c[3]).append(" fps");
+                } else {
+                    b.append(PacketFuzzer.CONDITIONS[(int) c[2]]).append(' ').append(c[3]).append(" ms ")
+                            .append(String.format(Locale.ROOT, "%.1f s before", (at - c[0]) / 1e9));
+                }
+            }
+        }
+        return b.length() == 0 ? "-" : b.toString();
+    }
+
     /** Known false positives (not failed), listed under the vanilla report. */
-    private static synchronized void note(List<String> known) {
+    private static synchronized void note(List<String> known, Map<String, Integer> seeds) {
         if (known.isEmpty()) {
             return;
         }
-        StringBuilder b = new StringBuilder("Known false positives (not failed):\n");
+        StringBuilder b = new StringBuilder("Known false positives (not failed; seeds flagged / allowed on CI's run): ");
+        seeds.forEach((k, v) -> b.append(k).append(' ').append(v).append('/').append(KNOWN.get(k).maxSeeds)
+                .append("  "));
+        b.append('\n');
         for (String k : known) {
             b.append("\n- ").append(k);
         }
@@ -436,12 +519,23 @@ class PacketFuzzTest {
         // Every check's flags over all seeds; rows only for seeds that threw, were sampled, or (vanilla) flagged.
         TreeMap<String, Integer> all = new TreeMap<>();
         double seconds = 0;
+        long rateChanges = 0;
+        long lagSpikes = 0;
         for (Run r : runs) {
             r.flags.forEach((k, v) -> all.merge(k, v, Integer::sum));
             seconds += r.seconds;
+            rateChanges += r.frameRateChanges;
+            lagSpikes += r.serverLagSpikes;
         }
-        b.append(String.format(Locale.ROOT, "%.1f s in all. Flags over all seeds: %s\n\n", seconds,
-                all.isEmpty() ? "-" : all.toString()));
+        long packets = total == null ? 0 : Arrays.stream(total).asLongStream().sum();
+        if (rateChanges + lagSpikes > 0) {
+            b.append(String.format(Locale.ROOT, "Conditions: %d frame-rate changes, %d server lag spikes.\n\n",
+                    rateChanges, lagSpikes));
+        }
+        b.append(String.format(Locale.ROOT, "%.1f s in all (generate, write, read and replay through every check%s). "
+                        + "Flags over all seeds: %s\n\n", seconds,
+                packets > 0 && seconds > 0 ? String.format(Locale.ROOT, ": %.1f us per packet", seconds * 1e6 / packets)
+                        : "", all.isEmpty() ? "-" : all.toString()));
         b.append("| seed | s | flags | memory |\n|---|---|---|---|\n");
         boolean vanilla = title.equals("Vanilla");
         for (Run r : runs) {

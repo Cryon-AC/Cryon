@@ -129,6 +129,30 @@ final class PacketFuzzer {
 
     // ---- the server ----
     private long serverNext;
+    /** How far the server's tick schedule is behind (a lag spike being caught up), in ns; 0 on time. */
+    private long serverBehind;
+    /** Seed statistics for the report: frame-rate changes and server lag spikes. */
+    int frameRateChanges;
+    int serverLagSpikes;
+    /**
+     * The network and timing conditions of the run, each {@code {start, end, kind, value}} in stream nanos, for the
+     * report on a flag (what was going on when a check fired). Test code: a few hundred entries per seed.
+     */
+    final java.util.List<long[]> conditions = new java.util.ArrayList<>();
+    static final int C_FPS = 0;
+    static final int C_HITCH = 1;
+    static final int C_UP_STALL = 2;
+    static final int C_DOWN_STALL = 3;
+    static final int C_SERVER_LAG = 4;
+    static final String[] CONDITIONS = {"fps", "frame hitch", "uplink TCP stall", "downlink TCP stall",
+            "server lag"};
+
+    private void condition(long start, long end, int kind, long value) {
+        conditions.add(new long[]{start, end, kind, value});
+    }
+    /** Client packets queued and written: a TCP stream drops nothing (checked at the end in vanilla). */
+    private long upQueued;
+    private long upWritten;
     private int serverTicks;
     private short tx = -1;
     private int keepAliveId;
@@ -178,7 +202,8 @@ final class PacketFuzzer {
     private boolean sneakKey;
     private boolean sprintKey = true;
     private boolean hitStopped;
-    private boolean wTap;
+    /** Ticks left of a W-tap (forward let go). */
+    private int wTap;
     private int leftLock;
     private int rightDelay;
     private int nextClick;
@@ -225,7 +250,8 @@ final class PacketFuzzer {
         upJitter = r.nextInt(25) * MS;
         downJitter = r.nextInt(25) * MS;
         int fps = 30 + r.nextInt(211);
-        long frame = 1_000_000_000L / fps;
+        long baseFrame = 1_000_000_000L / fps;
+        long frame = baseFrame;
         // M5: sensitivity 20-180 % (0.0-1.0 on the slider is 0-200 %).
         float sens = 0.1F + r.nextFloat() * 0.8F;
         float f = sens * 0.6F + 0.2F;
@@ -238,8 +264,26 @@ final class PacketFuzzer {
         long clientStart = t + downBase + downJitter + MS;
         serverNext = t + TICK;
         long frameAt = clientStart;
+        // The frame rate changes now and then: another scene, or the window in the background at a low cap (the
+        // 1.8.9 slider goes down to 10 fps), for a few seconds, then back.
+        long rateUntil = clientStart + (5 + r.nextInt(55)) * 1_000_000_000L;
+        boolean rateChanged = false;
+        long rateFrom = clientStart;
         int done = 0;
         while (done < ticks) {
+            if (mode == Mode.VANILLA && frameAt >= rateUntil) {
+                condition(rateFrom, frameAt, C_FPS, 1_000_000_000L / frame);
+                rateFrom = frameAt;
+                if (rateChanged) {
+                    frame = baseFrame;
+                    rateUntil = frameAt + (10 + r.nextInt(80)) * 1_000_000_000L;
+                } else {
+                    frame = 1_000_000_000L / (r.nextBoolean() ? 10 + r.nextInt(21) : 30 + r.nextInt(211));
+                    rateUntil = frameAt + (2 + r.nextInt(18)) * 1_000_000_000L;
+                }
+                rateChanged = !rateChanged;
+                frameRateChanges++;
+            }
             // Minecraft.runGameLoop: the packets that arrived, then the ticks that are due (Minecraft.Timer: whole
             // 50 ms steps since the start, at most 10 in one frame), then the frame.
             serverUntil(frameAt);
@@ -255,11 +299,21 @@ final class PacketFuzzer {
                 clientTick(frameAt, done++);
             }
             // A frame now and then takes far longer (a chunk loads, the GC): the ticks behind catch up in one frame.
-            frameAt += r.nextInt(3000) == 0 ? (100 + r.nextInt(400)) * MS : frame + (long) (r.nextGaussian() * frame
-                    * 0.05D);
+            if (r.nextInt(3000) == 0) {
+                long hitch = (100 + r.nextInt(400)) * MS;
+                condition(frameAt, frameAt + hitch, C_HITCH, hitch / MS);
+                frameAt += hitch;
+            } else {
+                frameAt += frame + (long) (r.nextGaussian() * frame * 0.05D);
+            }
         }
+        condition(rateFrom, frameAt, C_FPS, 1_000_000_000L / frame);
         serverUntil(clientStart + (ticks + 20L) * TICK);
         flushUp(Long.MAX_VALUE);
+        if (mode == Mode.VANILLA && upQueued != upWritten) {
+            throw new IllegalStateException("uplink lost packets: " + upQueued + " queued, " + upWritten
+                    + " written (a TCP stream drops nothing)");
+        }
     }
 
     // =====================================================================================================
@@ -305,13 +359,32 @@ final class PacketFuzzer {
         down(t, D_SPAWN, 0, sx, sy, sz, 0);
     }
 
-    /** The server's ticks up to {@code until}, each after the client packets that reached it. */
+    /**
+     * The server's ticks up to {@code until}, each after the client packets that reached it. Now and then the server
+     * itself lags (a long tick: chunk generation, a plugin, the GC): nothing is written for 100-1500 ms while the
+     * client's packets keep arriving (the network thread reads them), then Spigot's catch-up runs the missed ticks
+     * back to back, 1-5 ms apart, until the schedule is met again.
+     */
     private void serverUntil(long until) {
         while (serverNext <= until) {
             long t = serverNext;
             flushUp(t);
             serverTick(t);
-            serverNext += TICK;
+            if (mode == Mode.VANILLA && serverBehind == 0 && r.nextInt(6000) == 0) {
+                // This tick takes 100-1500 ms instead of 50: the schedule falls behind by the difference.
+                long took = (100 + r.nextInt(1400)) * MS;
+                serverLagSpikes++;
+                condition(t, t + took, C_SERVER_LAG, took / MS);
+                serverNext += took;
+                serverBehind = took - TICK;
+            } else if (serverBehind > 0) {
+                // Catching up: each missed tick runs at once (1-5 ms), until the schedule is met again.
+                long took = (1 + r.nextInt(5)) * MS;
+                serverNext += took;
+                serverBehind = Math.max(0L, serverBehind - (TICK - took));
+            } else {
+                serverNext += TICK;
+            }
         }
         flushUp(until);
     }
@@ -704,9 +777,10 @@ final class PacketFuzzer {
         if (r.nextInt(200) == 0) {
             sprintKey = r.nextInt(4) > 0;
         }
-        if (forward > 0 && r.nextInt(30) == 0) {
-            // A W-tap: forward let go for this tick.
-            wTap = true;
+        if (forward > 0 && wTap == 0 && r.nextInt(30) == 0) {
+            // A W-tap: forward let go for 1-4 ticks (a hand: mostly 2-3, never the same rhythm for long).
+            int k = r.nextInt(10);
+            wTap = k == 0 ? 1 : k < 5 ? 2 : k < 9 ? 3 : 4;
         }
         if (r.nextInt(50) == 0) {
             aimNoiseYaw = (float) r.nextGaussian() * 6.0F;
@@ -1029,8 +1103,10 @@ final class PacketFuzzer {
     /** The player's own update: flight toggle, physics, sprint and sneak actions, then the flying packet. */
     private void move(long at) {
         boolean wall = p.collidedHorizontally;
-        int keyForward = wTap ? 0 : forward;
-        wTap = false;
+        int keyForward = wTap > 0 ? 0 : forward;
+        if (wTap > 0) {
+            wTap--;
+        }
         int keyStrafe = strafe;
         boolean keyJump = jumpKey;
         boolean keySneak = sneakKey;
@@ -1648,9 +1724,33 @@ final class PacketFuzzer {
         if (mode == Mode.VANILLA && arrive > stallUntil && r.nextInt(20_000) == 0) {
             // A lost segment (TCP resend): the packets behind it arrive together.
             stallUntil = arrive + (200 + r.nextInt(600)) * MS;
+            condition(arrive, stallUntil, C_UP_STALL, (stallUntil - arrive) / MS);
         }
         arrive = Math.max(arrive, stallUntil);
         upLast = arrive;
+        upQueued++;
+        if (mode == Mode.CHAOS) {
+            // Not TCP: the stream itself broken now and then (a packet dropped, sent twice, or swapped with the one
+            // queued before it; arrival times keep their order).
+            int fault = r.nextInt(300);
+            if (fault == 0) {
+                return;
+            }
+            if (fault == 1 && upSize > 0) {
+                int prev = (upHead + upSize - 1) & (QUEUE - 1);
+                Object before = upPacket[prev];
+                upPacket[prev] = k;
+                queueUp(arrive, before);
+                return;
+            }
+            if (fault == 2) {
+                queueUp(arrive, k);
+            }
+        }
+        queueUp(arrive, k);
+    }
+
+    private void queueUp(long arrive, Object k) {
         if (upSize == QUEUE) {
             // Full: hand the oldest over (it is long due).
             write(upPacket[upHead], upAt[upHead]);
@@ -1676,6 +1776,7 @@ final class PacketFuzzer {
 
     private void write(Object o, long at) {
         Pk k = (Pk) o;
+        upWritten++;
         long t = Math.max(at, written);
         written = t;
         switch (k.type) {
@@ -1773,6 +1874,7 @@ final class PacketFuzzer {
         if (mode == Mode.VANILLA && arrive > downStallUntil && r.nextInt(20_000) == 0) {
             // A lost segment on the way down: the client gets everything behind it together, late.
             downStallUntil = arrive + (200 + r.nextInt(600)) * MS;
+            condition(arrive, downStallUntil, C_DOWN_STALL, (downStallUntil - arrive) / MS);
         }
         arrive = Math.max(arrive, downStallUntil);
         downLast = arrive;
