@@ -83,7 +83,7 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
 | BacktrackA | A steady 10-20 fps in a fight with jitter: answers wait up to a frame (P1) while about one tick per frame still looks smooth. | 2 | 8 | #131 |
-| BacktrackE | A TCP stall in a fight. Uplink (3 of 4): the answers arrive late in a burst of ticks and read as a held view, though the client's view was fresh. Downlink (1 of 4): the client really sees the target late, as a hold does. | 11 | 46 | #132 |
+| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. | 5 | 23 | #132 |
 | CriticalsC | Low frame rates (mostly 25-35 fps): flying packets on the frame grid stretch the median fall past the margin. | 2 | 9 | #82 |
 | KnockbackDelayD | A 430 ms frame hitch a few ticks after a knockback at 282 ms ping. | 1 | 1 | #124 |
 | NoSlowA | Sneaking at a block edge keeps the motion (vanilla's clamp does not zero it) while the position stands still; a jump while raising the sword carries it. | 1 | 2 | #41 |

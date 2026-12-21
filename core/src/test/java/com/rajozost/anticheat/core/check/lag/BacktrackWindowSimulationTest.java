@@ -99,7 +99,12 @@ class BacktrackWindowSimulationTest {
                 assertTrue(c[1] * 4 > c[0], name + ": " + c[1] + "/" + c[0]);
             } else if (name.equals("Backtrack 250 ms") || name.equals("Backtrack 400 ms")) {
                 assertTrue(c[1] * 10 > c[0] * 7, name + ": " + c[1] + "/" + c[0]);
-            } else if (name.equals("FakeLag 300 ms") || name.equals("Blink 3000 ms")) {
+            } else if (name.equals("FakeLag 300 ms")) {
+                // #132: a hit that waited in the client's own uplink hold is judged as sent (UplinkClock), as one that
+                // waited in a TCP stall, which it cannot be told from hit by hit; FakeLag and Blink judge the holds.
+                assertEquals(0, c[1], name + ": " + c[1] + "/" + c[0]);
+            } else if (name.equals("Blink 3000 ms, all held")) {
+                // Beyond the uplink clock's 1 s credit: still judged by arrival.
                 assertTrue(c[1] * 5 > c[0], name + ": " + c[1] + "/" + c[0]);
             }
         }

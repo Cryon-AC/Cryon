@@ -124,7 +124,8 @@ public final class AttackResult {
     /**
      * How much longer than the connection's floor round trip (plus one tick) the oldest own transaction the client had
      * not answered when the attack arrived had waited: how far the client's view of the world was held back. 0 when
-     * it was not behind, -1 without a floor.
+     * it was not behind, -1 without a floor. An attack in an uplink burst counts from when it would have arrived
+     * without the stall ({@code UplinkClock}), as does the fresh view's cutoff and {@link #answersStalled}.
      */
     public long heldNanos = -1;
     /** {@code PlayerContext.answersStalled} when the attack arrived: own transactions unanswered 1 s beyond the floor. */
