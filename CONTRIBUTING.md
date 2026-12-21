@@ -1,4 +1,4 @@
-# Contributing to AntiCheat189
+# Contributing to Cryon
 
 Thanks for helping. This project targets one thing only: **Minecraft 1.8.9 clients (protocol 47) on a 1.8.8 server**.
 Every check models the exact 1.8.9 client, so contributions follow a few strict rules.

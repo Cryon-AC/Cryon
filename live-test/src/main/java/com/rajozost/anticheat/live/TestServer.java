@@ -28,7 +28,8 @@ import java.util.stream.Stream;
 /**
  * A PaperSpigot 1.8.8 server (build 445) with the plugin (PacketEvents shaded in), in its own process: a fresh flat
  * world in offline mode on a free local port. The server jar, and the standalone PacketEvents 2.14.0 plugin for
- * {@link #standalonePacketEvents()}, are downloaded once into a cache folder and checked against their SHA-256. Console commands go to the process's stdin; its output is kept for the test.
+ * {@link #standalonePacketEvents()}, are downloaded once into a cache folder and checked against their SHA-256.
+ * Console commands go to the process's stdin; its output is kept for the test.
  */
 public final class TestServer implements Closeable {
 
@@ -49,6 +50,9 @@ public final class TestServer implements Closeable {
     private Path helper;
     /** Also install the standalone PacketEvents plugin (another plugin's own PacketEvents next to ours). */
     private boolean standalonePacketEvents;
+    /** A data folder under the plugin's old name, holding {@link #OLD_MARKER}: the rename must move it. */
+    private boolean oldDataFolder;
+    public static final String OLD_MARKER = "moved-from-anticheat189.txt";
     private Process process;
     private BufferedWriter stdin;
     private final List<String> output = new ArrayList<>();
@@ -124,6 +128,12 @@ public final class TestServer implements Closeable {
         }
     }
 
+    /** Starts with {@code plugins/AntiCheat189/} (the plugin's folder before it was named Cryon). */
+    public TestServer oldDataFolder() {
+        this.oldDataFolder = true;
+        return this;
+    }
+
     /** Also installs the standalone PacketEvents plugin, as on a server where another plugin needs it. */
     public TestServer standalonePacketEvents() {
         this.standalonePacketEvents = true;
@@ -148,6 +158,10 @@ public final class TestServer implements Closeable {
         if (plugin != null) {
             // Without the plugin the server is plain Paper (the baseline the platform layer is measured against).
             Files.copy(plugin, plugins.resolve(plugin.getFileName()));
+        }
+        if (oldDataFolder) {
+            Files.createDirectories(plugins.resolve("AntiCheat189"));
+            Files.write(plugins.resolve("AntiCheat189").resolve(OLD_MARKER), "old".getBytes(StandardCharsets.UTF_8));
         }
         if (standalonePacketEvents) {
             Files.copy(packetEvents, plugins.resolve("packetevents-spigot-2.14.0.jar"));
@@ -175,13 +189,13 @@ public final class TestServer implements Closeable {
                 "announce-player-achievements=false",
                 "network-compression-threshold=256",
                 "allow-flight=true",
-                "motd=AntiCheat189 live test", ""));
+                "motd=Cryon live test", ""));
         write("bukkit.yml", "settings:\n  allow-end: false\n  connection-throttle: -1\n"
                 + "ticks-per:\n  autosave: 0\n");
         write("plugins/bStats/config.yml", "enabled: false\n");
         if (extraPluginConfig != null) {
-            Files.createDirectories(plugins.resolve("AntiCheat189"));
-            write("plugins/AntiCheat189/config.yml", extraPluginConfig);
+            Files.createDirectories(plugins.resolve("Cryon"));
+            write("plugins/Cryon/config.yml", extraPluginConfig);
         }
         outputFile = new PrintWriter(Files.newBufferedWriter(dir.resolve("console.log"), StandardCharsets.UTF_8), true);
         List<String> cmd = new ArrayList<>(Arrays.asList(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
@@ -280,7 +294,7 @@ public final class TestServer implements Closeable {
     }
 
     public Path dataFolder() {
-        return dir.resolve("plugins").resolve("AntiCheat189");
+        return dir.resolve("plugins").resolve("Cryon");
     }
 
     @Override

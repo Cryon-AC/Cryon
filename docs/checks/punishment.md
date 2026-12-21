@@ -53,11 +53,11 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
   on. O(1) per flag in simple, O(number of checks) in advanced, no allocation before a ban; trackers for players without
   flags in `memory-minutes` are removed when someone logs out.
 - Escalation: on a ban, the player's earlier bans are looked up in the history (off the main thread), and the length is
-  picked from `escalation`. `anticheat.bypass` is checked first.
+  picked from `escalation`. `cryon.bypass` is checked first.
 - The ban message shows the mode's reason (`ReachA 10 VL` or `score 104: ReachA 60, KillAuraD 44`), number
   (`2. auto-ban`) and latest evidence. `/ac info <player>` shows score/counters and escalation.
 
-`anticheat.bypass` (default nobody): never banned or set back; hits are still cancelled.
+`cryon.bypass` (default nobody): never banned or set back; hits are still cancelled.
 
 ## Ban waves
 
@@ -68,8 +68,8 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
 - Schedule: next wave = previous + `interval-minutes` (60) + random 0..`random-minutes` (30). A ban queued less than
   `min-queue-minutes` (10) before the wave waits for the next one.
 - One entry per player: a new verdict while the player is queued only updates the reason (not the queue time).
-- Escalation (number of earlier bans) and `anticheat.bypass` are read at the wave itself.
-- The queue and the time of the next wave are stored in `plugins/AntiCheat189/banwave.txt` (written on the log thread,
+- Escalation (number of earlier bans) and `cryon.bypass` are read at the wave itself.
+- The queue and the time of the next wave are stored in `plugins/Cryon/banwave.txt` (written on the log thread,
   temp file + rename) and survive a restart. If ban waves are turned off, the queue is kept and still runs at the next
   wave. At most 1000 queued; beyond that, bans happen at once.
 - `/ac banwave` (queue and next wave), `run` (everyone now), `cancel <player>`, `add <player> [reason]` (manual, runs at
@@ -144,7 +144,7 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 - Corpus (`CorpusTest`): 0 failed (and so 0 confirmed) violations on all legit traces (ping 0-340 ms, jitter, Clumsy
   loss) for all checks except TimerA/B, WallA and WallC, which are not replayed on legit traces. SpeedB and FlyB need
   blocks and are only tested with the simulator: start with `mitigate` off on them if live shows failures.
-- Auto-ban is off by default. Test players with cheats must have `anticheat.bypass` or have auto-ban turned off.
+- Auto-ban is off by default. Test players with cheats must have `cryon.bypass` or have auto-ban turned off.
 - Advanced mode with `flag-factor > 0` also counts unconfirmed flags; the corpus has 0 legit flags on all checks that
   are replayed (Timer, WallA/C, SpeedB and FlyB are not replayed on legit).
 - Needs a live test.

@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.shield.MetadataSpoof;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
@@ -164,7 +165,7 @@ final class GuardCloneService implements Listener {
     private List<String> readGuardPermissions() {
         List<String> perms = section().getStringList("guard-permissions");
         if (perms.isEmpty()) {
-            perms = Collections.singletonList("anticheat.lasthit");
+            perms = Collections.singletonList(Permissions.LASTHIT);
         }
         for (String p : perms) {
             if (Bukkit.getPluginManager().getPermission(p) == null) {
@@ -292,13 +293,13 @@ final class GuardCloneService implements Listener {
         if (all.isEmpty() || !section().getBoolean("staff-messages", true)) {
             return;
         }
-        String g = org.bukkit.ChatColor.GRAY.toString();
-        checks.broadcast(g + "[AC] KillAuraL: guard " + guard.getName() + " died"
-                + (killer != null && killer != guard ? " (killed by " + killer.getName() + ")" : "") + ". Conclusion:");
+        checks.broadcast(ChatTheme.PREFIX + "KillAuraL: guard " + ChatColor.AQUA + guard.getName() + ChatColor.WHITE
+                + " died" + (killer != null && killer != guard ? ", killed by " + ChatColor.AQUA + killer.getName() : ""));
         for (Map.Entry<UUID, Fight> e : all.entrySet()) {
             Player a = Bukkit.getPlayer(e.getKey());
             String name = a != null ? a.getName() : e.getKey().toString().substring(0, 8);
-            checks.broadcast(g + "  " + name + ": " + verdict(e.getValue(), a));
+            checks.broadcast(ChatColor.GRAY + " \u2022 " + ChatColor.AQUA + name + ChatColor.WHITE + ": "
+                    + verdict(e.getValue(), a));
         }
     }
 
@@ -312,22 +313,28 @@ final class GuardCloneService implements Listener {
                     : waitingFor(attacker) && !early && clones.size() < Math.max(0, cfg.getInt("max-clones", 16))
                     ? "the guard died in one hit from above low-health"
                     : waitingFor(attacker) ? "all clone slots were taken" : "the clone could not be placed";
-            return "not tested, no clone shown (" + why + ").";
+            return verdictWord(ChatColor.YELLOW, "NOT TESTED") + "no clone was shown (" + why + ").";
         }
-        String seen = String.format(Locale.ROOT, "clone shown %d time%s, hit %d times, %d proven through the guard%s",
-                f.clones, f.clones == 1 ? "" : "s", f.hits, f.proven, f.switchTicks < 0 ? ""
-                        : ", switched to the clone " + f.switchTicks + " ticks after it got the lowest health");
+        String numbers = " Clone hit " + ChatColor.AQUA + f.hits + ChatColor.WHITE + "x, " + ChatColor.AQUA + f.proven
+                + ChatColor.WHITE + " through the guard" + (f.switchTicks < 0 ? "" : ", switched after " + ChatColor.AQUA
+                + f.switchTicks + ChatColor.WHITE + " ticks") + ".";
         if (f.flags > 0) {
-            return seen + ". KILLAURA CONFIRMED (KillAuraL flagged " + f.flags + " time"
-                    + (f.flags == 1 ? "" : "s") + ").";
+            return verdictWord(ChatColor.RED, "KILLAURA") + "hit the hidden clone through the guard (flagged "
+                    + f.flags + "x)." + numbers;
         }
         if (f.proven > 0) {
-            return seen + ". Suspicious, but too few proven hits for a flag.";
+            return verdictWord(ChatColor.GOLD, "SUSPICIOUS") + "hit the clone through the guard, but too few times"
+                    + " for a flag." + numbers;
         }
         if (f.hits > 0) {
-            return seen + ". No cheat seen (the clone was only hit where a legit player could too).";
+            return verdictWord(ChatColor.GREEN, "CLEAN") + "only hit the clone where a legit player can too.";
         }
-        return seen + ". No cheat seen (the cheat did not pick the clone).";
+        return verdictWord(ChatColor.GREEN, "CLEAN") + "never went for the clone.";
+    }
+
+    /** A verdict's first word: bold and coloured, then white text. */
+    private static String verdictWord(ChatColor color, String word) {
+        return color.toString() + ChatColor.BOLD + word + ChatColor.RESET + ChatColor.WHITE + " ";
     }
 
     private boolean waitingFor(Player attacker) {
@@ -494,7 +501,7 @@ final class GuardCloneService implements Listener {
         }
         Player g = Bukkit.getPlayer(c.guard);
         Player a = Bukkit.getPlayer(c.attacker);
-        checks.broadcast(org.bukkit.ChatColor.GRAY + "[AC] KillAuraL: " + String.format(Locale.ROOT, format,
+        checks.broadcast(ChatTheme.PREFIX + "KillAuraL: " + String.format(Locale.ROOT, format,
                 g != null ? g.getName() : "the guard", a != null ? a.getName() : "the attacker"));
     }
 
@@ -898,7 +905,7 @@ final class GuardCloneService implements Listener {
                             session.setGuardClone(null);
                         }
                         for (String line : report.split("\n")) {
-                            staff.sendMessage(org.bukkit.ChatColor.GRAY + line);
+                            staff.sendMessage(line);
                         }
                     });
                 });
@@ -1185,46 +1192,47 @@ final class GuardCloneService implements Listener {
             }
         }
 
-        /** Network thread: the staff test's result, in Danish, one line per row. */
+        /** Network thread: the staff test's result for chat: the verdict first, then the hits and a tip. */
         String testReport(String target, int seconds, String guardName, int guardId, int guardPing, int clonePing,
                           float cloneHealth) {
             long hits = checks.hits() - testStartHits;
             long proven = checks.provenHidden() - testStartProven;
-            long aimed = checks.aimedThrough() - testStartAimed;
-            long missed = checks.missedHits() - testStartMissed;
             long open = checks.openHits() - testStartOpen;
             StringBuilder b = new StringBuilder();
-            b.append("[AC] Lasthit test on ").append(target).append(" (").append(seconds).append(" s)\n");
+            b.append(ChatTheme.PREFIX).append("Lasthit test on ").append(ChatColor.AQUA).append(target)
+                    .append(ChatColor.WHITE).append(" (").append(seconds).append(" s)\n");
+            String result;
+            String tip = null;
             if (spawnedAt == 0L) {
-                b.append(" Conclusion: the test did not run, the clone could not be placed. Stand a bit further"
-                        + " from the dummy and try again.");
-                return b.toString();
-            }
-            b.append(String.format(" Dummy (%s, 20 health): %d hits\n", guardName, testGuardHits));
-            b.append(String.format(" Clone behind the dummy (%s, %.1f health): %d hits, %d proven through the dummy"
-                            + " (%d hidden on every line of sight, %d aimed through it, %d with no look ray on it), %d a"
-                            + " legit player can make too (the clone peeked out and the look was on it)\n",
-                    name, cloneHealth, hits, proven, proven - aimed - missed, aimed, missed, open));
-            b.append(String.format(" Clone: ping %d, skin and armour like the dummy, name tag %s\n", clonePing,
-                    team != null ? "hidden" : "visible"));
-            b.append(" Conclusion: ");
-            if (hits > 0 && proven > 0) {
-                b.append("WORKS. The cheat picked the clone and hit through the dummy. Antibot is bypassed, and"
-                        + " KillAuraL would flag.");
-            } else if (hits > 0 && open > 0 && open == hits) {
-                b.append("LEGIT HITS ONLY. The clone was only hit where a vanilla client can hit it too (it peeked out"
-                        + " beside the dummy and the look was on it): no sign of a cheat. Testing a cheat: stand still"
-                        + " in front of the dummy and try again.");
+                result = verdictWord(ChatColor.RED, "DID NOT RUN") + "the clone could not be placed.";
+                tip = "Stand a bit further from the dummy and try again.";
+            } else if (hits > 0 && proven > 0) {
+                result = verdictWord(ChatColor.GREEN, "CAUGHT") + "the aura hit the hidden clone through the dummy."
+                        + " KillAuraL catches this cheat.";
+            } else if (hits > 0 && open == hits) {
+                result = verdictWord(ChatColor.YELLOW, "NO CHEAT SEEN") + "the clone was only hit where a legit"
+                        + " player can hit it too.";
+                tip = "Testing a cheat? Stand still right in front of the dummy.";
             } else if (hits > 0) {
-                b.append("PARTIAL. The cheat picked the clone (antibot bypassed), but no hit was proven: each was one"
-                        + " a legit player can make too, or its look could not be judged. Stand still in front of the"
-                        + " dummy and try again.");
+                result = verdictWord(ChatColor.YELLOW, "UNCLEAR") + "the aura went for the clone, but no hit was"
+                        + " proven through the dummy.";
+                tip = "Stand still right in front of the dummy and try again.";
             } else if (testGuardHits > 0) {
-                b.append("NOT CAUGHT. The cheat only hit the dummy. Set the aura's sorting to health, or"
-                        + " its antibot filtered the clone.");
+                result = verdictWord(ChatColor.RED, "NOT CAUGHT") + "the aura only hit the dummy.";
+                tip = "Set the aura's target sorting to health, or turn off its antibot.";
             } else {
-                b.append("NO HITS. The cheat hit neither the dummy nor the clone. Check range, friends/teams and"
-                        + " antibot settings.");
+                result = verdictWord(ChatColor.RED, "NO HITS") + "the aura hit nothing.";
+                tip = "Check the aura's range, teams/friends and antibot.";
+            }
+            b.append(ChatColor.WHITE).append(" Result: ").append(result).append('\n');
+            if (spawnedAt != 0L) {
+                b.append(ChatColor.WHITE).append(" Hits: dummy ").append(ChatColor.AQUA).append(testGuardHits)
+                        .append(ChatColor.WHITE).append(", clone ").append(ChatColor.AQUA).append(hits)
+                        .append(ChatColor.WHITE).append(" (").append(ChatColor.AQUA).append(proven)
+                        .append(ChatColor.WHITE).append(" proven through the dummy)\n");
+            }
+            if (tip != null) {
+                b.append(ChatColor.YELLOW).append(" Tip: ").append(ChatColor.WHITE).append(tip).append('\n');
             }
             return b.toString();
         }

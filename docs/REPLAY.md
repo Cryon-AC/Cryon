@@ -5,9 +5,9 @@ When a player flags **confirmed** (red `!`) and the player's cheat rating is at 
 `.actrace`, so it can be replayed in the corpus and sent to Claude just like `/ac trace`.
 
 ## Where and how
-- Folder: `plugins/AntiCheat189/replays/<nr>_<player>-<time>-<checks>.actrace`, e.g.
+- Folder: `plugins/Cryon/replays/<nr>_<player>-<time>-<checks>.actrace`, e.g.
   `0012_alfa-20261117-201500-ReachA+HitboxA.actrace`.
-- Staff with `anticheat.alerts` get a chat message when a replay is saved.
+- Staff with `cryon.alerts` get a chat message when a replay is saved.
 - `/ac replays [player]`: the 10 newest. `/ac replays keep <nr>`: moves it to `replays/kept/`, which is never cleaned.
   (Before the English release the folder was `replays/gemt/`; it is renamed on startup.)
 - `/ac view <nr>`: a web page that replays it in 3D ([VIEWER.md](VIEWER.md)).
@@ -18,7 +18,7 @@ For hunting false positives: a group of legit players do random things (PvP, wat
 **every** player is saved as a replay, also unconfirmed ones and regardless of cheat rating.
 - `/ac test on` / `/ac test off` (or right-click *Auto-replay on flag* in Settings). Stored in `config.yml`
   (`replay.test-mode`), so it survives a restart. Also works when ordinary auto-replay is off.
-- Folder: `plugins/AntiCheat189/replays/test/<nr>_<player>-<time>-<checks>.actrace`. Normal replays are not mixed
+- Folder: `plugins/Cryon/replays/test/<nr>_<player>-<time>-<checks>.actrace`. Normal replays are not mixed
   with the test files.
 - Same window as otherwise (`before-seconds`/`after-seconds`); several checks in the window go into the name. Then
   `test-cooldown-seconds` (5) before the next replay for the same player. At most `test-max-files` (1000), the oldest

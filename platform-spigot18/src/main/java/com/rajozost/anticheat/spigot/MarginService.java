@@ -27,7 +27,7 @@ import java.util.logging.Level;
 /**
  * {@code /ac margins}: every 30 s (and when a player leaves) each session offers its highest legit values to the
  * {@link MarginBoard}; a session that has failed a check offers nothing for it, so the board shows how close the
- * players who never failed came to each limit. Kept in {@code plugins/AntiCheat189/margins.properties}.
+ * players who never failed came to each limit. Kept in {@code plugins/Cryon/margins.properties}.
  */
 final class MarginService {
 
