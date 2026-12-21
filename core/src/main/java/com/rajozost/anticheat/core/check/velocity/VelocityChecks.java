@@ -2069,7 +2069,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             taken = Double.NaN;
         }
 
-        /** VelocityA: up or, since 2026-12-21, down (judged in the air only, see {@code column}). */
+        /** VelocityA: up or, since 2026-12-21, down (judged in the air only, see {@code judge} and {@code column}). */
         boolean vertical() {
             return Math.abs(vy) >= MIN_VERTICAL;
         }
