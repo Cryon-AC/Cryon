@@ -19,10 +19,12 @@ public final class Protocols {
     public static final int V1_11 = 315;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
+    public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18_2 = 758;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
+    public static final int V1_21_5 = 770;
     public static final int V1_21_11 = 774;
 
     private static final int[] NUMBERS = {
@@ -127,6 +129,38 @@ public final class Protocols {
      */
     public static boolean useCarriesRotation(int protocol) {
         return protocol >= V1_21;
+    }
+
+    /**
+     * {@code EntityLivingBase.onLivingUpdate}: a motion component smaller than this is zeroed before the move, 0.005 up
+     * to 1.8 and 0.003 from 1.9 ({@code LivingEntity.aiStep}).
+     */
+    public static double motionCutoff(int protocol) {
+        return newerThan18(protocol) ? 0.003D : 0.005D;
+    }
+
+    /**
+     * 1.21.5+: the horizontal motion is zeroed as a whole when its length is under the cutoff ({@code
+     * horizontalDistanceSqr() < 9.0E-6}), not each of x and z on its own; y keeps the per-axis rule.
+     */
+    public static boolean horizontalCutoffByLength(int protocol) {
+        return protocol >= V1_21_5;
+    }
+
+    /**
+     * 1.14+: {@code Entity.collideBoundingBox} moves y first, then the larger of x and z ({@code Math.abs(x) <
+     * Math.abs(z)}: z before x); up to 1.13 always y, x, z ({@code Entity.move}).
+     */
+    public static boolean collisionAxesByMagnitude(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /**
+     * 1.16.2+: a sneaking player is held back from an edge also in the air while its fall distance is under the step
+     * height and ground is that close below ({@code Player.isAboveGround}, MC-2404); up to 1.16.1 only on the ground.
+     */
+    public static boolean sneakEdgeInAir(int protocol) {
+        return protocol >= V1_16_2;
     }
 
     /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */

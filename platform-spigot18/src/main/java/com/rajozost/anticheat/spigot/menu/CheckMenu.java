@@ -1570,6 +1570,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_F, "Clicked air, water, lava or fire, which the crosshair can never stop on (AirPlace, LiquidPlace).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_G, "Turned by exactly the same angle for block click after block click (computed rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_H, "Clicked a point that is not on the block face it named (the block goes where the crosshair could not put it).");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_I, "Turned away to place a block and came back to exactly the same look as before (silent rotations).");
         CHECK_TEXT.put(CheckType.CLIENT_A, "The brand (MC|Brand) contains a banned client name.");
         CHECK_TEXT.put(CheckType.CLIENT_B, "The Forge mod list has a banned mod.");
         CHECK_TEXT.put(CheckType.CLIENT_C, "Registered or used a banned plugin channel.");
@@ -1601,7 +1602,7 @@ public final class CheckMenu implements Listener {
                 + " answer in the pause came promptly (no frame hitch).");
         CHECK_TEXT.put(CheckType.TOWER_A, "Placed blocks under itself, one layer higher each time, in fewer ticks than a jump takes.");
         CHECK_TEXT.put(CheckType.CLIENT_D, "The brand does not match the client (fake, sent twice, missing).");
-        CHECK_TEXT.put(CheckType.CLIENT_E, "Joined with a version other than 1.8 (Via): only Reach/Hitbox judge it.");
+        CHECK_TEXT.put(CheckType.CLIENT_E, "Joined with a version other than 1.8 (Via): only Reach/Hitbox, Timer and Velocity judge it.");
         CHECK_TEXT.put(CheckType.CLIENT_F, "The Forge version does not match the version it joined with (version switcher).");
         CHECK_TEXT.put(CheckType.CLIENT_G, "The settings packet (C15) is not written by a 1.8.9 client or never came.");
         CHECK_TEXT.put(CheckType.CLIENT_H, "The brand says Lunar, but Lunar's own channel never came (borrowed brand).");
@@ -1674,6 +1675,8 @@ public final class CheckMenu implements Listener {
                 + "while the player's calm turns are spread over several frames. Catches smoothing auras that turn by whole mouse steps without a GCD fix.");
         CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
                 + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");
+        CHECK_TEXT.put(CheckType.AIM_O, "In one fight the yaw followed the target for 12+ ticks while the pitch did not move at all "
+                + "(not even one mouse step). A hand tracking a player also moves the mouse up and down; catches aim assists that only turn the yaw.");
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");

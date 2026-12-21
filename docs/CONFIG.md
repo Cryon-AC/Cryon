@@ -19,6 +19,7 @@ are documented in [checks](checks/) and [STATUS.md](../STATUS.md). Overrides:
 | `decay` | Amount removed per passed event, ≥0. |
 | `margin` | Check-specific extra allowance ≥0; units depend on the check. |
 | `mitigate` | Boolean; permit that check’s configured mitigation, subject to global policy. |
+| `setback-vl` | Integer ≥1 (default 1), for checks that set back: from this confirmed violation this session on. For PredictionA a value above 1 replaces `mitigation.setback-first-fail`; for Blink (with `mitigation.blink-setback`) 1 keeps the setback on every failure. |
 | `ban-vl`, `ban-weight` | Nonnegative count/points; 0 means never or no contribution. Only affects enabled auto-ban. |
 
 Do not manually change migration markers. New checks are alert-only until approved. Changes to released defaults
@@ -93,6 +94,9 @@ must follow the project migration policy.
 | `mitigation.cps-cap-limit` | `17` | Attack rate limit; 5–40 clicks/s, clamped. | `CheckService` |
 | `mitigation.setback` | `true` | Allow configured movement setbacks; boolean. | `CheckService` |
 | `mitigation.setback-first-fail` | `true` | PredictionA setback on first proven failure; boolean. | `CheckService` |
+| `mitigation.setback-loop.max-unanswered` | `3` | Setbacks the client has not processed (answered, or passed with the transaction after it) before more are held back until it processes one; 1–32, clamped. | `SetbackRules` |
+| `mitigation.setback-loop.window-seconds` | `5` | Only setbacks sent within this window count toward the limit; ≥0 seconds, 0 = all since the last processed one. | `SetbackRules` |
+| `mitigation.setback-resync-blocks` | `true` | Before each setback's `S08`, send the world's 3x3x3 around the target again (`S22`; settled blocks stay settled via `BlockSync.resent`; ghosts and moving pistons skipped); boolean. | `WallService` |
 | `mitigation.timer-drop` | `true` | Drop proven excess TimerA ticks; boolean. | `CheckService` |
 | `mitigation.blink-setback` | `true` | Allow configured Blink setbacks; boolean. | `CheckService` |
 

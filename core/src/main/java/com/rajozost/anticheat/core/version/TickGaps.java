@@ -1,0 +1,122 @@
+package com.rajozost.anticheat.core.version;
+
+import com.rajozost.anticheat.core.self.SelfState;
+
+/**
+ * Whether a flying packet of a client that skips idle ticks ({@link Protocols#skipsTicks}: 1.9-1.21.1, and 1.21.2+
+ * without the translator's tick end) came in the tick right after the previous one. Such a client sends nothing in a
+ * tick that moved it at most the move threshold ({@link Protocols#movementThreshold}) from its last sent position,
+ * kept its rotation and left onGround as it was ({@code LocalPlayer.sendPosition}); a skipped tick is therefore
+ * certain not to have happened only when the client's own motion carries it further than that. For a client that
+ * sends every tick (1.8, 1.7, 1.21.2+ with the tick end) every packet is adjacent.
+ *
+ * <p>Two proofs, from the move into the previous packet (both positions sent, the client in the air after it):
+ * <ul>
+ *   <li>{@link #adjacent()}: the fall alone. In the air the next motion y is {@code (dy - 0.08) * 0.98} whatever the
+ *   keys; a ceiling only makes it fall sooner, and a landing changes onGround, which is sent. Holds anywhere but in a
+ *   cobweb, on a ladder or vine while sneaking, or entering a liquid near the top of a jump (rare and short).</li>
+ *   <li>{@link #adjacentInOpenAir()}: also the horizontal motion, which in the air keeps 0.91 of itself (0.6 per
+ *   attack in that tick) and gains at most 0.026 of input. Valid only where the caller proves no block touched the
+ *   player in both ticks (Velocity: the main thread's clear box).</li>
+ * </ul>
+ * After a packet without its position the last sent one may be up to the threshold away, so the move must clear twice
+ * the threshold. Fixed fields, no allocation; network thread.
+ */
+public final class TickGaps {
+
+    /** Air friction and the strongest air input ({@code EntityPlayer.speedInAir} x 1.3, sprinting). */
+    private static final double AIR_FRICTION = (double) 0.91F;
+    private static final double AIR_INPUT = (double) 0.026F;
+    private static final double GRAVITY = 0.08D;
+    private static final double DRAG = (double) 0.98F;
+    /** Most attack slowdowns counted in one tick (the Velocity checks' bound). */
+    private static final int MAX_SLOWDOWNS = 4;
+    /** Float arithmetic and timestamp-free rounding of the positions. */
+    private static final double EPSILON = 0.002D;
+
+    private boolean has;
+    private double lastX;
+    private double lastY;
+    private double lastZ;
+    private boolean lastExact;
+    /** The move into the last packet, when the client was in the air after it and both ends were sent; else NaN. */
+    private double airDy = Double.NaN;
+    private double airH;
+    /**
+     * The move into the last packet may span skipped ticks, so it may be up to the threshold more or less than its last
+     * tick's motion: as far as the fall alone tells, and as far as the open-air proof tells.
+     */
+    private boolean airDrift;
+    private boolean airDriftOpen;
+    private boolean adjacent = true;
+    private boolean adjacentOpen = true;
+
+    /**
+     * After the flying packet of a tick (the position in {@code self} is the packet's).
+     *
+     * @param skips   the client may skip idle ticks ({@code PlayerContext.skipsTicks})
+     * @param protocol the client's protocol (its move threshold)
+     * @param attacks attacks counted since the previous packet (each may slow the motion by 0.6)
+     * @param reset   something other than the client's own motion moved it since the previous packet (a teleport, a
+     *                respawn, riding): no proof from that move
+     */
+    public void onTick(boolean skips, int protocol, SelfState self, int attacks, boolean reset) {
+        double threshold = Protocols.movementThreshold(protocol);
+        if (!skips) {
+            adjacent = true;
+            adjacentOpen = true;
+        } else if (!has || reset || Double.isNaN(airDy)) {
+            adjacent = false;
+            adjacentOpen = false;
+        } else {
+            // The last sent position may lie up to the threshold from the last packet's when that one had none.
+            double needed = (lastExact ? threshold : 2.0D * threshold) + EPSILON;
+            double drift = airDrift ? threshold : 0.0D;
+            double driftOpen = airDriftOpen ? threshold : 0.0D;
+            // The move into the last packet was its motion y (in the air nothing but a ceiling stops it, and then the
+            // motion is 0), give or take the drift; the next motion is (v - 0.08) * 0.98 whatever the keys.
+            double fall = Math.max(0.0D, (GRAVITY - airDy - drift) * DRAG);
+            adjacent = fall > needed;
+            double lo = airDy - driftOpen;
+            double hi = airDy + driftOpen;
+            // In open air also a rise counts (no ceiling), and the horizontal motion.
+            double vertical = lo <= GRAVITY && hi >= GRAVITY ? 0.0D
+                    : Math.min(Math.abs((lo - GRAVITY) * DRAG), Math.abs((hi - GRAVITY) * DRAG));
+            double slow = 1.0D;
+            for (int k = 0; k < Math.min(attacks, MAX_SLOWDOWNS); k++) {
+                slow *= 0.6D;
+            }
+            double h = Math.max(0.0D, (airH - driftOpen) * AIR_FRICTION * slow - AIR_INPUT);
+            adjacentOpen = adjacent || Math.sqrt(h * h + vertical * vertical) > needed;
+        }
+        boolean exact = self.positionExact();
+        if (has && exact && lastExact && !self.onGround() && !reset) {
+            double dx = self.x() - lastX;
+            double dz = self.z() - lastZ;
+            airDy = self.y() - lastY;
+            airH = Math.sqrt(dx * dx + dz * dz);
+            airDrift = skips && !adjacent;
+            airDriftOpen = skips && !adjacentOpen;
+        } else {
+            airDy = Double.NaN;
+        }
+        has = self.hasPosition();
+        lastX = self.x();
+        lastY = self.y();
+        lastZ = self.z();
+        lastExact = exact;
+    }
+
+    /**
+     * The packet certainly came in the tick right after the previous one, anywhere (see the class comment). Always
+     * true for a client that sends every tick.
+     */
+    public boolean adjacent() {
+        return adjacent;
+    }
+
+    /** As {@link #adjacent}, also from the horizontal motion: valid only where no block touched the player. */
+    public boolean adjacentInOpenAir() {
+        return adjacentOpen;
+    }
+}

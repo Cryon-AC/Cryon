@@ -84,9 +84,10 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client and Reach/Hitbox"
+                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer and Velocity (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
-                : version + ", via-translated, only Reach/Hitbox" + (ctx.skipsTicks() ? "" : " and Timer"))
+                : version + ", via-translated, only Reach/Hitbox, Timer and Velocity (flag only)"
+                + (ctx.skipsTicks() ? ", skips idle ticks" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
@@ -444,7 +445,8 @@ final class InfoCommand {
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
                     + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client, "
                     + scaffold.facesJudged() + " on a full cube judged for their hit point, "
-                    + scaffold.turnsJudged() + " turns compared):");
+                    + scaffold.turnsJudged() + " turns compared, " + scaffold.returnsJudged()
+                    + " clicks checked for an exact look back):");
             for (CheckType type : CheckType.values()) {
                 if (ScaffoldChecks.judges(type)) {
                     clicks.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),

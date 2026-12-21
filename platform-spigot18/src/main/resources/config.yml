@@ -63,11 +63,12 @@ client:
   # alert with every reason; 0 turns ClientI off.
   score-threshold: 3
 
-# Clients that join with another version than 1.8.x through ViaVersion/ViaRewind. Only ReachA/B and HitboxA/B judge
-# them (the rest of the anti-cheat is 1.8.9 physics and packets), so a cheat client with a built-in version switcher
-# (ViaMCP) can join as 1.7 or 1.9+ to leave every other check behind. ClientE reports each such join.
+# Clients that join with another version than 1.8.x through ViaVersion/ViaRewind. 1.7 gets every check (1.7.10 rules);
+# 1.9+ only ReachA/B, HitboxA/B, Timer and Velocity with their release's rules (alerts only; the rest of the anti-cheat
+# is 1.8.9 physics and packets), so a cheat client with a built-in version switcher (ViaMCP) can join as 1.9+ to leave
+# every other check behind. ClientE reports each such join.
 client-version:
-  # Kick 1.9+ clients (joined through ViaVersion), which only ReachA/B and HitboxA/B can judge: a cheat client with a
+  # Kick 1.9+ clients (joined through ViaVersion), which only Reach, Hitbox, Timer and Velocity judge: a cheat client with a
   # version switcher (ViaMCP) would otherwise escape every other check. 1.8.x and 1.7 (ViaRewind) always pass, and so
   # do players with cryon.bypass. false = let 1.9+ clients in (ClientE still reports each of them).
   kick: true

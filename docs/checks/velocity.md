@@ -586,6 +586,30 @@ B 75, F 74 (C 14 -> 0); Drip H0 B 89, F 102; Drip H0 Delay 3 C 63; `(test3)022` 
 the KnockbackDelay, Backtrack and Blink traces keep their own checks but lose the Velocity flags (all at walls). No
 check was loosened; only the replay's view of the world changed.
 
+## 1.9+ clients (ViaVersion, from 2026-12-21)
+
+Judged by the same checks with each release's own rules as version branches (Grim-style), never switched off; only
+flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
+
+- Motion cutoff 0.003 from 1.9 (0.005 for 1.8), by horizontal length from 1.21.5; the expected knockback and the
+  sweep use it (`cut`, `cutH`).
+- 1.14+ moves y, then the larger of x and z first: the box sweep widens the z range by the observed move.
+- 1.16.2+ holds a sneaking player at edges in the air too: an air tick with sneak is judged only vertically, and the
+  sneak edge exemption in the knockback tick applies in the air.
+- Skipped ticks (1.9-1.21.1): `TickGaps` per check. The knockback tick allows one move threshold more when the tick
+  before is not proven adjacent, and an axis the idle drift explains (2 thresholds after drag and the sprint-jump
+  boost) is not judged on its own. VelocityC, H and J follow only ticks `adjacentInOpenAir()` proves; unreported drift
+  is added to their slack. VelocityG drops hits merged with an unproven gap. VelocityD needs PredictionA, which does
+  not run for 1.9+.
+
+Measured: `modernClientsAreJudgedOnTheirOwnRules` (1.12.2, 1.18.2, 1.21.5; 0/0, 80/40, 150/80, 300/200 ms; 10 seeds;
+legit clients let go of the keys a third of the time and hold the yaw half of it): 0 legit failures. 1.12.2 skipped
+35-46 of 2,400 ticks per run, 1.18.2/1.21.5 1-3. Confirmed at 1.12.2: 0/0 A 99 B 79, horizontal 50 % B 96, 80 % B 96,
+vertical 50 % A 104; at 1.18.2/1.21.5 B confirms less often (36-50 per run), not explained yet.
+The 1.8 baseline (`reducedKnockbackIsConfirmed`) is unchanged. The real 1.12.2 trace (`ViaTraceTest`): 0 failures over
+1,438 judgements; read as a 1.8 client it failed VelocityH 2 and VelocityJ 1, and a simulated legit 1.12.2 client read
+as 1.8 failed B/C/J 10 times in one seed.
+
 ## Still needed
 
 - A live test of VelocityD with an AntiKB at a wall and in water.

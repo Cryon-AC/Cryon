@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import java.util.concurrent.ConcurrentHashMap;
@@ -7,6 +8,7 @@ import java.util.concurrent.atomic.LongAdder;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
@@ -86,6 +88,7 @@ final class WallService implements Listener {
     private final PlayerObstacles obstacles;
     private final RecentChanges recent = new RecentChanges();
     private final PistonCells pistonCells = new PistonCells();
+    private final PistonMoveLog pistonMoves;
     private final BukkitBlockView view = new BukkitBlockView(recent);
     /** When each player was last outside the world border (shared by every lane's {@link BukkitPredictionWorld}). */
     private final Map<UUID, Long> outsideBorder = new ConcurrentHashMap<>();
@@ -102,6 +105,8 @@ final class WallService implements Listener {
     private final WorldStates worldStates = new WorldStates();
     private final BooleanSupplier validateHits;
     private final Supplier<SetbackRules> setbackRules;
+    /** The owner's mitigation per check: the Phase glitch guard follows PhaseC's. */
+    private final Supplier<Punishments> punishments;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
     /** Main thread: the target of a Blink setback (Bukkit copies it on teleport). */
@@ -115,9 +120,12 @@ final class WallService implements Listener {
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
-                Supplier<SetbackRules> setbackRules, ParallelDrain pool, FailureLog failures) {
+                Supplier<SetbackRules> setbackRules, Supplier<Punishments> punishments, ParallelDrain pool,
+                FailureLog failures, PistonMoveLog pistonMoves) {
         this.plugin = plugin;
         this.setbackRules = setbackRules;
+        this.punishments = punishments;
+        this.pistonMoves = pistonMoves;
         this.failures = failures;
         this.sessions = sessions;
         this.obstacles = obstacles;
@@ -308,9 +316,25 @@ final class WallService implements Listener {
                 lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             }
             long p0 = perf == null ? 0L : System.nanoTime();
-            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen);
+            // The glitch guard sets back (no alert) as PhaseC would, so it follows PhaseC's mitigation.
+            boolean guard = !frozen && punishments.get().mitigate(CheckType.PHASE_C);
+            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen, guard);
+            if (guard) {
+                if (phase.takeGlitchSeen()) {
+                    // Hold the safe position on the near side until the server's answer decides.
+                    session.markMoveFail(now);
+                }
+            }
             if (perf != null) {
                 Perf.detail(perf, PhaseChecks.class, System.nanoTime() - p0);
+            }
+        }
+        if (phase != null && online != null && phase.glitchPending()) {
+            // Decided on the server's world only (also while the player stands still and sends nothing new).
+            lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
+            if (phase.glitchConfirmed(lane.predictionWorld, now)) {
+                session.markMoveFail(now);
+                session.requestSetback();
             }
         }
         PredictionChecks prediction = session.check(PredictionChecks.class);
@@ -914,11 +938,13 @@ final class WallService implements Listener {
      * keep the cells unsettled for the whole window ({@link RecentChanges#markPiston}).
      */
     @SuppressWarnings("deprecation") // 1.8 ids
-    private void piston(Block piston, List<Block> moved, BlockFace direction, boolean extending, boolean sticky,
+    private void piston(Block piston, List<Block> blocks, BlockFace direction, boolean extending, boolean sticky,
             boolean cancelled) {
         long now = System.nanoTime();
         int facing = facingMeta(direction);
         Block head = piston.getRelative(direction);
+        // CraftBukkit lists the helper's moved blocks, then the blocks the move breaks.
+        int movedCount = PistonBlocks.moved(blocks);
         if (!cancelled && facing >= 0) {
             int base = (sticky ? 29 : 33) << 4 | facing;
             long key = PistonCells.key(piston.getX(), piston.getY(), piston.getZ());
@@ -926,10 +952,35 @@ final class WallService implements Listener {
             pistonCells.cell(piston, extending ? state(piston) : base | 8);
             pistonCells.cell(head, extending ? state(head) : 34 << 4 | facing | (sticky ? 8 : 0));
             BlockFace to = extending ? direction : direction.getOppositeFace();
-            for (Block block : moved) {
+            int known = movedCount < 0 ? blocks.size() : movedCount;
+            for (int i = 0; i < blocks.size(); i++) {
+                Block block = blocks.get(i);
                 pistonCells.cell(block, state(block));
-                Block dest = block.getRelative(to);
-                pistonCells.cell(dest, state(dest));
+                if (i < known) {
+                    Block dest = block.getRelative(to);
+                    pistonCells.cell(dest, state(dest));
+                }
+            }
+            if (movedCount >= 0 && movedCount <= PistonMove.MAX_BLOCKS
+                    && blocks.size() - movedCount <= PistonMove.MAX_BLOCKS) {
+                int[] moved = new int[movedCount * 4];
+                for (int i = 0; i < movedCount; i++) {
+                    Block b = blocks.get(i);
+                    moved[i * 4] = b.getX();
+                    moved[i * 4 + 1] = b.getY();
+                    moved[i * 4 + 2] = b.getZ();
+                    moved[i * 4 + 3] = state(b);
+                }
+                int[] broken = new int[(blocks.size() - movedCount) * 3];
+                for (int i = movedCount; i < blocks.size(); i++) {
+                    Block b = blocks.get(i);
+                    int j = (i - movedCount) * 3;
+                    broken[j] = b.getX();
+                    broken[j + 1] = b.getY();
+                    broken[j + 2] = b.getZ();
+                }
+                pistonMoves.add(new PistonMove(piston.getX(), piston.getY(), piston.getZ(), facing, extending, sticky,
+                        moved, broken), now);
             }
         }
         // The wall checks: the base, the head, every moved block, both its neighbours along the move and the cell a
@@ -937,7 +988,7 @@ final class WallService implements Listener {
         recent.markPiston(piston, now);
         recent.markPiston(head, now);
         recent.markPiston(piston.getRelative(direction, 2), now);
-        for (Block block : moved) {
+        for (Block block : blocks) {
             recent.markPiston(block, now);
             recent.markPiston(block.getRelative(direction), now);
             recent.markPiston(block.getRelative(direction, 2), now);

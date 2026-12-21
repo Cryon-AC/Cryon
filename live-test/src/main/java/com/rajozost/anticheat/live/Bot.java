@@ -1365,8 +1365,9 @@ public class Bot {
         p.x = x;
         p.y = y;
         p.z = z;
-        yaw = tyaw;
-        pitch = tpitch;
+        // setPositionAndRotation -> setRotation stores yaw % 360 and pitch % 360, and the C06 answer carries those.
+        yaw = tyaw % 360.0F;
+        pitch = tpitch % 360.0F;
         pendingYawCounts = 0;
         pendingPitchCounts = 0;
         send(C_POSITION_LOOK, new Buf().writeDouble(p.x).writeDouble(p.y).writeDouble(p.z).writeFloat(yaw)
