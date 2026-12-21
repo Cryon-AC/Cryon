@@ -234,8 +234,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** Arrival time of the latest tick gap over {@link #SKEW_BREAK_GAP_NANOS}. */
     private long skewGapAt;
     private long seenAckNanos;
-    /** TimerC: arrival of the newest answer when the previous tick was judged. */
+    /** TimerC: arrival of the newest answer when the previous tick was judged, and the ticks since that judgment. */
     private long skewAnswerNanos;
+    private long skewUnjudged;
     /** Latest answer-to-tick gaps over {@link #SAME_FRAME_NANOS} (ring) and the answers in tick frames since. */
     private final long[] frameGaps = new long[FRAME_GAPS];
     private int frameGapCount;
@@ -363,6 +364,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             skewGapAt = nanos;
         }
         long offset = nanos - skewTicks * TICK_COST_A;
+        skewUnjudged++;
         boolean answered = ack != skewAnswerNanos;
         skewAnswerNanos = ack;
         long priorFloor = skewOffsets.isEmpty() ? Long.MAX_VALUE : skewOffsets.min(nanos);
@@ -429,6 +431,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (!answered) {
             return;
         }
+        long covered = skewUnjudged;
+        skewUnjudged = 0;
         // Judge the ticks before this one against the round trip of the newest answer, which was sent after them.
         CheckSettings s = cfg.get(CheckType.TIMER_C);
         long base = Math.round(s.margin * 1e6);
@@ -444,6 +448,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             return;
         }
         long marginNanos = base + spreadAllowance();
+        // The buffer decays per tick, as when every tick was judged: the ticks since the last judgment passed with
+        // this one (at 4 fps one tick in five has a new answer). A failure still counts once per judgment.
+        for (long i = 1; i < covered && checks[2].buffer() > 0.0D; i++) {
+            decay(s, 2);
+        }
         if (skewLead > marginNanos) {
             // Count the extra tick as caught on both anchors, so every extra tick fails once.
             skewCarried -= TICK_COST_A;
