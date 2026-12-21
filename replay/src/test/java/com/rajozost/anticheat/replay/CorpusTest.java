@@ -609,6 +609,12 @@ class CorpusTest {
                 }
 
                 @Override
+                public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+                    super.traceChunk(nanos, kind, chunkX, chunkZ);
+                    blocks.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+                }
+
+                @Override
                 public void clientAttack(long nanos, int entityId) {
                     super.clientAttack(nanos, entityId);
                     // Runs right after the context saw the attack: would the plugin have cancelled it?

@@ -607,6 +607,12 @@ class ServerLoadTest {
                 world.block(x, y, z, state);
                 wallView.written(nanos, x, y, z);
             }
+
+            @Override
+            public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+                super.traceChunk(nanos, kind, chunkX, chunkZ);
+                world.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+            }
         });
     }
 

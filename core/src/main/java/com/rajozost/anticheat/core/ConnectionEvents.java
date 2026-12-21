@@ -237,6 +237,24 @@ public interface ConnectionEvents {
     default void traceBlock(long nanos, int x, int y, int z, int state) {
     }
 
+    /** {@link #traceChunk}: the client drops the column ({@code S21}, ground-up with no sections). */
+    int CHUNK_UNLOAD = 0;
+    /** {@link #traceChunk}: the client gets the whole column ({@code S21} ground-up, or one of an {@code S26}). */
+    int CHUNK_LOAD = 1;
+    /** {@link #traceChunk}: a new client world ({@code S01}/{@code S07}): no columns until they are sent again. */
+    int CHUNK_NEW_WORLD = 2;
+    /** {@link #traceChunk}: sections of a column the client may have ({@code S21} not ground-up). */
+    int CHUNK_UPDATE = 3;
+
+    /**
+     * Not a packet, traces only: the chunk column {@code chunkX, chunkZ} as the platform follows it for this client
+     * ({@code BlockSync}), {@code kind} {@link #CHUNK_UNLOAD}, {@link #CHUNK_LOAD}, {@link #CHUNK_UPDATE} or
+     * {@link #CHUNK_NEW_WORLD} (coordinates 0), written where the packet goes out. Lets a replay know which columns the client has, like the
+     * plugin's prediction world (from 2026-12-21). Live connections never get it.
+     */
+    default void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+    }
+
     /**
      * {@code S06 UpdateHealth}: the player's health (without absorption) and food level as the server sent them. The
      * 1.8 server sends it from its world tick whenever either changed.

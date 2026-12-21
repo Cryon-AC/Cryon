@@ -994,6 +994,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceChunk(nanos, kind, chunkX, chunkZ);
+        end(nanos);
+    }
+
+    @Override
     public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
         if (!begin(nanos)) {
             return;
