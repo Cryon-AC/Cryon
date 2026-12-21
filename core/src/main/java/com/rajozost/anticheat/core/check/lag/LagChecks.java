@@ -158,7 +158,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * and the game, which handles what it received at the start of every frame, has not handled it. A network that
      * holds the server's packets holds them before the client's kernel, which then acknowledges nothing. Needs a direct
      * connection: a proxy (BungeeCord, TCPShield) acknowledges for the client, so behind BungeeCord/Velocity the proxy
-     * reads its own queue to the client (AntiCheat189-Proxy), and nothing is sampled behind TCPShield.
+     * reads its own queue to the client (Cryon-Proxy), and nothing is sampled behind TCPShield.
      */
     static final int BLINKG_MIN_HELD_MS = 500;
     /** BlinkG: a second empty send queue at least this long after the first, for the same unanswered transaction. */

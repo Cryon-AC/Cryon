@@ -1,6 +1,6 @@
 # Credits
 
-AntiCheat189 is released under the [GNU General Public License v3.0](LICENSE). This file is the single place that says
+Cryon is released under the [GNU General Public License v3.0](LICENSE). This file is the single place that says
 what was copied from or inspired by other projects. Source files that contain copied code keep only the original
 project's one-line copyright notice; everything else is listed here.
 

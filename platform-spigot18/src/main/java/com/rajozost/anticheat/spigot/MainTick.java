@@ -25,7 +25,7 @@ public final class MainTick {
     MainTick(Plugin plugin, int drainThreads) {
         this.plugin = plugin;
         this.failures = new FailureLog(plugin.getLogger());
-        this.pool = new ParallelDrain(drainThreads, "AntiCheat189-drain", t -> failures.failed("Drain", t));
+        this.pool = new ParallelDrain(drainThreads, "Cryon-drain", t -> failures.failed("Drain", t));
         // A check's listener that throws on a network thread: the packet's other listeners still run.
         com.rajozost.anticheat.core.ListenerFailures.install((listener, t) ->
                 failures.failed("Check listener " + listener.getClass().getSimpleName(), t));

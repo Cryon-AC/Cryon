@@ -651,7 +651,7 @@ after the last tick before the held stall, so the blink moves it nowhere. The us
 failure is judged when the burst ends, and by then the held ticks have moved the last safe position to the blink's
 end. The network thread remembers the position before every stall of 150 ms or more (O(1) per tick, no allocation);
 the main thread teleports on its next tick, not after a server teleport, respawn or world change since the stall
-began, never for players with `anticheat.bypass`. Every failure, not only confirmed ones: each already needs BlinkB's
+began, never for players with `cryon.bypass`. Every failure, not only confirmed ones: each already needs BlinkB's
 proof or 6 (BlinkD) / 3 (BlinkC) equal stalls in a row, and freezes, tab-outs and lag do not fail them (see BlinkD).
 BlinkA is log only and never sets back.
 
@@ -941,7 +941,7 @@ queue says nothing about the client there. The platform does not read its own ta
 on in spigot.yml, or for a socket from a loopback address, whose address differs from the game address (IP
 forwarding), or that shares its IP with another online player's socket. Not on Windows servers (no `/proc`).
 
-**Behind BungeeCord/Velocity (AntiCheat189-Proxy, 2026-11-18).** The proxy owns the client's socket, so it reads the
+**Behind BungeeCord/Velocity (Cryon-Proxy, 2026-11-18).** The proxy owns the client's socket, so it reads the
 queue. With `bungeecord: true` and `blinkg-proxy.secret` set, `ProxyQueueProbe` sends a question (plugin message
 `ac189:probe`, 10 bytes, `proxy-protocol/ProbeProtocol`) on the player's own connection every 100 ms while a
 transaction is unanswered for 400 ms or more, one in flight per player. It travels behind the transaction on the same
@@ -1029,7 +1029,7 @@ every lag cheat caught before is caught again.
 
 - **Constant delay is ping.** A cheat that adds the same delay from login on (Vape FakeLag Latency, Drip FakeLag
   Static) is indistinguishable from a player who really has that ping: the server cannot measure one-way delay.
-  Behind a proxy with AntiCheat189-Proxy, PingSpoofC (2026-11-19, `pingspoof.md`) compares it with the kernel's TCP
+  Behind a proxy with Cryon-Proxy, PingSpoofC (2026-11-19, `pingspoof.md`) compares it with the kernel's TCP
   round trip instead. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
 - **Slow connections are not judged.** Above an 80 ms floor, real jitter (and Clumsy) produces holds of hundreds of

@@ -256,7 +256,7 @@ Measured 2026-12-19 (sandbox, 4 cores, bots on the same machine), ms CPU per sec
 |---|---:|---:|---:|
 | Server thread | 30 | 73 | +43 |
 | Netty | 199 | 353 | +154 |
-| AntiCheat189 threads | 0 | 16 | +16 |
+| Cryon threads | 0 | 16 | +16 |
 | GC | 2 | 7 | +5 |
 | JIT (warm-up) | 51 | 119 | +67 |
 | Total | 287 | 572 | +285 |

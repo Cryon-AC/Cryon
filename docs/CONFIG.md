@@ -1,6 +1,6 @@
 # Configuration reference
 
-The plugin creates `plugins/AntiCheat189/config.yml` on first start. Edit it and use `/ac reload`, or use `/ac menu`
+The plugin creates `plugins/Cryon/config.yml` on first start. Edit it and use `/ac reload`, or use `/ac menu`
 (which rewrites the file). Restart is required for the startup-only settings marked below. The defaults in this table
 are the **shipped file defaults**, not a promise that a manually removed key has the same fallback in every reader.
 Numerical limits are code-enforced unless described as recommended. Do not copy real credentials, addresses, names
@@ -157,7 +157,7 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `guard-clone.guard-permissions` | `["anticheat.lasthit"]` | List of permissions that designate guards; strings. | `GuardCloneService` |
+| `guard-clone.guard-permissions` | `["cryon.lasthit"]` | List of permissions that designate guards; strings. | `GuardCloneService` |
 | `guard-clone.max-clones` | `16` | Maximum simultaneous clones; nonnegative integer. | `GuardCloneService` |
 | `guard-clone.rotate-seconds` | `15` | Nominal clone rotation age; nonnegative seconds recommended. | `GuardCloneService` |
 | `guard-clone.keep-seconds` | `6` | Nominal keep time after last hit; nonnegative seconds recommended. | `GuardCloneService` |

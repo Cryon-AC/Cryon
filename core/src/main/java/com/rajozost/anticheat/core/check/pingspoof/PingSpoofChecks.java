@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  *
  * <p><b>PingSpoofC</b> (game ping above network ping): the client's kernel acknowledges the proxy's TCP segments the
  * moment they arrive, whatever the game does with them, so the proxy's kernel round trip ({@code tcpi_rtt}, via
- * AntiCheat189-Proxy) is the network's own ping. The game's round trip (transaction to answer) is that plus at most one
+ * Cryon-Proxy) is the network's own ping. The game's round trip (transaction to answer) is that plus at most one
  * client frame, plus the proxy-backend hop. A client that holds packets in the game, in either direction (constant
  * FakeLag, Backtrack, ping spoof), adds its delay to the game's round trip only. Each sample (one a second) compares
  * the fastest of the last 64 transaction round trips with the sum of both kernel round trips; delayed ACKs and queues

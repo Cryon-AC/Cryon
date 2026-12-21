@@ -119,7 +119,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
  */
 public final class CheckService implements ViolationSink {
 
-    static final String ALERT_PERMISSION = "anticheat.alerts";
+    static final String ALERT_PERMISSION = Permissions.ALERTS;
     /**
      * Default for {@code punishment.ban-command}; {@code {player}}, {@code {check}}, {@code {vl}} and
      * {@code {detail}} (the evidence of the violation that reached the VL, e.g. the reach distance) are replaced.
@@ -137,7 +137,7 @@ public final class CheckService implements ViolationSink {
     /** At most one CPS-cap chat message per player this often. */
     private static final long CPS_MESSAGE_NANOS = TimeUnit.SECONDS.toNanos(3L);
     /** Players with this permission are never auto-banned or set back (their hits are still cancelled). */
-    static final String BYPASS_PERMISSION = "anticheat.bypass";
+    static final String BYPASS_PERMISSION = Permissions.BYPASS;
 
     private final JavaPlugin plugin;
     private volatile CheckConfig config = CheckConfig.defaults();
@@ -197,7 +197,7 @@ public final class CheckService implements ViolationSink {
     private final AtomicLong droppedLines = new AtomicLong();
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
-        Thread t = new Thread(r, "AntiCheat189-violation-log");
+        Thread t = new Thread(r, "Cryon-violation-log");
         t.setDaemon(true);
         return t;
     }, (r, executor) -> droppedLines.incrementAndGet());

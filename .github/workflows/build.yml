@@ -38,7 +38,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew assemble --no-daemon
       - id: name
-        run: echo "artifact=AntiCheat189-build${BUILD_NUMBER}-${BUILD_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "artifact=Cryon-build${BUILD_NUMBER}-${BUILD_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.name.outputs.artifact }}
@@ -292,12 +292,12 @@ jobs:
             live-test/build/oracle/*.md
             live-test/build/live/*.md
             live-test/build/live/server/console.log
-            live-test/build/live/server/plugins/AntiCheat189/violations.log
-            live-test/build/live/server/plugins/AntiCheat189/traces/
+            live-test/build/live/server/plugins/Cryon/violations.log
+            live-test/build/live/server/plugins/Cryon/traces/
             live-test/build/live/perf-on/console.log
             live-test/build/live/lag/console.log
-            live-test/build/live/lag/plugins/AntiCheat189/violations.log
-            live-test/build/live/lag/plugins/AntiCheat189/traces/
+            live-test/build/live/lag/plugins/Cryon/violations.log
+            live-test/build/live/lag/plugins/Cryon/traces/
             live-test/build/live/server-pe-*/console.log
-            live-test/build/live/server-pe-*/plugins/AntiCheat189/violations.log
+            live-test/build/live/server-pe-*/plugins/Cryon/violations.log
           if-no-files-found: ignore

@@ -99,7 +99,7 @@ public final class MarginBoard {
 
     /** One line per recorded value: {@code metric=value;millis;players;player}. */
     public synchronized String save() {
-        StringBuilder sb = new StringBuilder("# AntiCheat189 /ac margins (metric=value;millis;sessions;player)\n");
+        StringBuilder sb = new StringBuilder("# Cryon /ac margins (metric=value;millis;sessions;player)\n");
         for (Entry e : entries.values()) {
             if (!Double.isNaN(e.value)) {
                 sb.append(e.metric).append('=').append(e.value).append(';').append(e.millis).append(';')

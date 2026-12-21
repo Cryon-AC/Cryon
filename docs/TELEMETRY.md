@@ -11,7 +11,7 @@ Three parts that work together:
 ## Telemetry
 
 On by default (`telemetry.enabled`, needs a restart). One file per day in the server's time zone:
-`plugins/AntiCheat189/telemetry/<yyyy-MM-dd>.tsv`, saved every 5 minutes and read back after a restart. Days older
+`plugins/Cryon/telemetry/<yyyy-MM-dd>.tsv`, saved every 5 minutes and read back after a restart. Days older
 than `telemetry.keep-days` (90) are deleted. `/ac telemetry` shows today so far.
 
 Per day:
@@ -30,7 +30,7 @@ change run on one daemon thread. Nothing per tick or per packet.
 Format (`core/.../telemetry/TelemetryDay.java`, tab-separated, `#` lines are comments):
 
 ```
-# AntiCheat189 telemetry 1
+# Cryon telemetry 1
 day       2026-12-16
 server    main
 build     0.1.0-build612-abc1234
@@ -69,7 +69,7 @@ Every `interval-minutes` (5) one daemon thread scans:
 | `telemetry/<day>.tsv` | `<server>/telemetry/<day>.tsv` | the day is over |
 
 Traces and replays are gzipped (`gunzip` gives the `.actrace` back). Each file is uploaded once and remembered in
-`plugins/AntiCheat189/upload-index.txt` (a replay moved to `kept/` is not sent again). The request body is streamed from
+`plugins/Cryon/upload-index.txt` (a replay moved to `kept/` is not sent again). The request body is streamed from
 disk, so memory does not grow with the file; files over `max-file-mb` (40, after gzip) are skipped. Uploads are 1.5 s
 apart (GitHub limits content creation per minute). A refused token or repository (401/403/404) stops uploads until the
 settings change; a rate limit waits 15 minutes; any other error is retried at the next scan. `/ac upload` shows the

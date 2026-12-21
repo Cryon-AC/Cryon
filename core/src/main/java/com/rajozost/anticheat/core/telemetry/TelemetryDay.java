@@ -12,7 +12,14 @@ import java.util.TreeMap;
  */
 public final class TelemetryDay {
 
-    public static final String HEADER = "# AntiCheat189 telemetry 1";
+    public static final String HEADER = "# Cryon telemetry 1";
+    /** The same format, written before the plugin was named Cryon. */
+    public static final String OLD_HEADER = "# AntiCheat189 telemetry 1";
+
+    /** Whether {@code text} is a telemetry day (either header). */
+    public static boolean isDay(String text) {
+        return text.startsWith(HEADER) || text.startsWith(OLD_HEADER);
+    }
     /** Tail kept per check and per metric in one day's file. */
     public static final int CHECK_TAIL = 128;
     public static final int METRIC_TAIL = 256;
