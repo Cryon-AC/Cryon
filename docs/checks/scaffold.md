@@ -10,9 +10,9 @@ FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing ca
 | ScaffoldB | no ray along the tick's look passes through the hit point | Scaffold without rotations, rotations a tick late, "silent" place packets |
 | ScaffoldC | the hit point is farther from the eye than 4.5 (5.0 creative) | BlockReach, far place |
 | ScaffoldD | the look turned 20+ degrees in one tick into a look held 1-3 ticks around the click and as far back the next tick | Scaffold/Tower with silent rotations that face the block only for the click |
-| ScaffoldE | the click hits the same 1/16 cell as the last click although the last look, from the new eye, lands 3/16+ away, for the second time in a row | rotations computed to a fixed point of the block (face centre, corner, edge) |
+| ScaffoldE | the click hits the same point (to 0.002 block) as the last click although the last look, from the new eye, lands 3/16+ away, for the second time in a row | rotations computed to a fixed point of the block (face centre, corner, edge) |
 | ScaffoldF | the clicked block was air, water, lava or fire on the client's screen | AirPlace, LiquidPlace (bridging over water/lava), place packets built by hand with a wrong block |
-| ScaffoldH | the hit point is not on the face the click names (full cube: cursor byte 0 or 16 along its axis) | Scaffold modules that name a side face while the cursor sits on a face in view, packets built by hand |
+| ScaffoldH | the hit point is not on the face the click names (full cube: cursor byte 0 or 16 along its axis; slab-like boxes: their own face) | Scaffold modules that name a side face while the cursor sits on a face in view, packets built by hand |
 
 ## Model (1.8.9 client)
 
@@ -54,8 +54,9 @@ and the attack model already in `AttackGeometry`, no code copied.
 ## Buffer and cost
 
 A failure adds `1 + min(1, miss / w)` (w = 0.5 block for A and B, 1 block for C); a passed click removes `decay`.
-Defaults: threshold 2.5, decay 0.05, margin 0. Cost: fixed arrays for at most 8 clicks per tick, up to 18 ray tests
-per click, a bisection only on failure; nothing allocated unless a failure is reported.
+Defaults: threshold 2.5, decay 0.05, margin 0. Cost: fixed arrays for at most 8 clicks per tick, up to 72 ray tests
+per click (2 eye heights, 3 yaws, 3 pitches, 4 trig variants; duplicates skipped), a bisection only on failure;
+nothing allocated unless a failure is reported.
 
 ## ScaffoldD: turned to the block only for the click (2026-12-08)
 
@@ -114,8 +115,21 @@ not computed aim. A single repeat no longer fails; two repeats in a row (about 1
 so it "missed" the cell by 0.48. Only clicks on the cube's face (cursor 0 or 16 along the face's axis, every full
 block) are judged now; a click on a smaller shape also breaks the chain.
 
-**Not caught.** Aim to the nearest edge point while moving along the edge (the cell changes along the edge), and
-computed aim with random offsets of 1/16 or more. Needs Scaffold traces to measure (B17).
+**Changed 2026-12-21 (#146, external review, bridging simulator in #39): the same point, not the same cell.** A hand
+that aims at a face's centre lands on a cell corner (cells 7 and 8 on both axes), and a backwards bridge holds the hit
+in a narrow band (sneak edge, steep pitch), so the same cell repeats far more often than 1 in 64. A player standing
+still and placing a row along a wall, aimed at each block's face centre with 0.2 deg of noise, failed E 39 times in
+40 runs of 21 clicks (none confirmed); the bridging simulator flagged a speed bridge on 2 of 40 seeds. Now a repeat
+needs the same hit point within 0.002 block on both face axes: the point where the candidate ray ScaffoldB matched
+(its rotation, trig variant and eye) meets the face's plane. Computed aim lands there to float precision. Unit test
+`standingStillRowAimedAtFaceCentresPassesE` (0.2 deg, 40 runs: 0 failures; 200 runs at 0.1 deg: 8 failures, none
+confirmed; at 0.05 deg, below one mouse step at the default sensitivity, the first confirmation appears). The look
+cast for the 3/16 shift now uses the matched trig variant too.
+
+**Not caught.** Aim to the nearest edge point while moving along the edge (the point changes along the edge),
+computed aim with random offsets, and aim rounded to the mouse grid (GCD fix), whose rounding moves the point by more
+than 0.002 at most distances (one step of 0.15 deg, the default sensitivity, is 0.008 block at 3 blocks). Needs
+Scaffold traces to measure (B17).
 
 ## ScaffoldF: clicked air or a liquid (2026-12-11)
 
@@ -165,6 +179,20 @@ both axes equal, which keeps a hand that happens to repeat a yaw count from fail
 **Buffer.** A repeat weighs 1, a different turn removes 0.5, threshold 2.5. Not judged across teleports, camera on
 another entity or riding.
 
+**Changed 2026-12-21 (#146, external review, bridging simulator in #39): only repeats a hand rarely makes.** A hand
+turns by whole mouse steps (`0.15 * (0.6 * sensitivity + 0.2)^3 * 8` degrees, 0.0096 to 1.2), so a turn of few steps
+repeats often: the simulator's telly bridge repeated 8 and 3 counts at a step of 0.363 deg (16 flags on 12 of 40
+seeds), the live `LegitBuilder` flagged once, and a player turning steadily with the pitch held still repeats the yaw
+count with a pitch change of 0 on both ticks (13 failures in 15 clicks in the unit test). A repeat now counts only if
+a hand repeats it by chance at most 1 in 32 times: per axis that turned, about `2 / steps` (a hand's turn per tick
+varies by some 15 %), an axis that stayed still counts 1. The step is bounded by the smallest single-axis look change
+of the last 30-60 s (a hand moves by whole steps; pitch at the 90 deg clamp and yaw beyond 3,600 deg left out), and is
+1.2 deg while none is seen. A repeat below the bar is neither a pass nor a failure. Off the mouse grid (a module that
+also moves the look by arbitrary small amounts) the bound is tiny and every repeat of 2 deg+ counts as before; a
+module that only snaps keeps the 1.2 deg bound, so its snaps count from about 14 deg on both axes, or 77 deg on one
+axis. Unit tests: `steadyTurnWithLevelPitchPassesScaffoldG`, `smallMouseCountRepeatsPassScaffoldG`,
+`computedTurnsOffTheMouseGridFailScaffoldG`, `sameTurnForEveryClickFailsScaffoldG` (40/-15 deg snaps).
+
 **Measured.** 352 trace files: only 20 click ticks with a turn of 2°+ after another such click (the corpus has little
 bridging), 0 failures. Unit tests: `ScaffoldChecksTest` (same turn fails, same yaw with another pitch passes, small
 turns not judged). **Needs** Scaffold cheat traces and legit bridging traces (god bridge, speed bridge with mouse
@@ -182,9 +210,15 @@ ScaffoldA/B (which build the face from the cursor) pass it. Exact, no margin, +2
 click, threshold 2.5: the second within about 40 clicks is confirmed. Alerts, ban-vl 0. 1.7 clients send the same
 bytes from the same 1.7.10 pick.
 
-**Which clicks.** Only blocks whose pick box is the whole cell in every state (`ScaffoldChecks.pickFullCube`: the full
-collision cubes of `BlockShapes` without farmland, whose box is 15/16 high); slabs, stairs, chests and other shapes
-are skipped, not guessed. Judged on the main thread when the block the client held is certain:
+**Which clicks.** Blocks whose pick box is the whole cell in every state (`ScaffoldChecks.pickFullCube`: the full
+collision cubes of `BlockShapes` without farmland), and since 2026-12-21 (#146, external review) boxes that span the
+whole cell in x and z with a height the state alone fixes (`ScaffoldChecks.slabBox`, from the 1.8.9 and 1.7.10
+`setBlockBounds`): single slabs (bottom 0-8, top 8-16 with data bit 8), farmland (15), snow layers ((layers) x 2),
+carpet (1), bed (9), enchantment table (12), daylight sensors (6). On those the named face must lie at the box's
+sixteenth (down at the bottom, up at the top), and a side face's y byte within the box. Stairs, chests, fences, panes
+and other shapes whose box depends on neighbours or is not on whole sixteenths are skipped, not guessed. The client's
+own fresh placement is judged on full cubes and slabs only (snow and carpet change their data under the same id, which
+the client may predict differently for a moment). Judged on the main thread when the block the client held is certain:
 - a settled block (the `BlockSync.clickTarget` path of ScaffoldF, `ClickJudge.clicked` with the face and cursor);
 - the client's own fresh placement (`ClickJudge.ownClicked`, the usual bridging target): only the client's placing
   clicks of one block changed it since it settled, the server placed it (`BlockPlaceEvent`) over plain air, and every
