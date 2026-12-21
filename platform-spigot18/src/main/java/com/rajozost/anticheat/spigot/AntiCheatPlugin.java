@@ -20,6 +20,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     private final CheckService checks = new CheckService(this);
     private final SessionRegistry sessions = new SessionRegistry(checks);
+    /** Piston moves from the main thread to the S24s written for them (PredictionA). */
+    private final PistonMoveLog pistonMoves = new PistonMoveLog();
     private PacketListenerCommon inbound;
     private PacketListenerCommon outbound;
     private PacketListenerCommon hitHold;
@@ -84,14 +86,15 @@ public final class AntiCheatPlugin extends JavaPlugin {
         hitHold = PacketEvents.getAPI().getEventManager()
                 .registerListener(new HitHoldBridge(sessions, checks), PacketListenerPriority.MONITOR);
         outbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger())),
+                .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger()),
+                                pistonMoves),
                         PacketListenerPriority.MONITOR);
 
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
         walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, checks::setbackRules,
-                mainTick.pool(), mainTick.failures());
+                mainTick.pool(), mainTick.failures(), pistonMoves);
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
