@@ -497,6 +497,10 @@ public final class MovementPredictor {
         if (pistonVariants > 0) {
             curVariant = vi;
             dig.world = pistons.apply(vi, start);
+            if (pistonVariants > 1 && pistons.aliasOf(vi, start) >= 0) {
+                // The same world and the same pushed start as an earlier variant: it ends where that one does.
+                continue;
+            }
         }
         dig.air = false;
         dig.unpack(sharedDefault);
@@ -575,6 +579,9 @@ public final class MovementPredictor {
             }
             dig.unpack(bestShared);
         }
+        }
+        if (pistonVariants > 1) {
+            pistons.resolveAliases();
         }
         }
         if (pistonVariants > 1 && starts == 0 && bestVariant >= 0) {

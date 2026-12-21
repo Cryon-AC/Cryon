@@ -305,6 +305,56 @@ final class PistonHypotheses {
         return m;
     }
 
+    private int[] alias;
+    private double[] startState;
+
+    /**
+     * After {@link #apply} of every variant from the same start: a variant whose world and pushed start equal an
+     * earlier one's ends where that one does, so it is not searched again ({@link #alias}, -1 for none).
+     */
+    int aliasOf(int v, PlayerPhysics start) {
+        if (alias == null) {
+            alias = new int[MAX_VARIANTS];
+            startState = new double[MAX_VARIANTS * 7];
+        }
+        int o = v * 7;
+        startState[o] = start.x;
+        startState[o + 1] = start.y;
+        startState[o + 2] = start.z;
+        startState[o + 3] = start.motionX;
+        startState[o + 4] = start.motionY;
+        startState[o + 5] = start.motionZ;
+        startState[o + 6] = (start.onGround ? 1 : 0) + (start.collidedHorizontally ? 2 : 0) + (start.inWeb ? 4 : 0);
+        alias[v] = -1;
+        for (int u = 0; u < v; u++) {
+            if (alias[u] >= 0) {
+                continue;
+            }
+            int q = u * 7;
+            boolean same = true;
+            for (int k = 0; k < 7 && same; k++) {
+                same = startState[q + k] == startState[o + k];
+            }
+            if (same && varMotion[u].headSensitive == varMotion[v].headSensitive && varMotion[u].sameAs(varMotion[v])) {
+                alias[v] = u;
+                return u;
+            }
+        }
+        return -1;
+    }
+
+    /** Every aliased variant takes the score of the one it equals (after a start's search). */
+    void resolveAliases() {
+        if (alias == null) {
+            return;
+        }
+        for (int v = 0; v < variants; v++) {
+            if (alias[v] >= 0) {
+                score(v, varScore[alias[v]]);
+            }
+        }
+    }
+
     /** The closest variant {@code v} ended to the client in this tick (the predictor's score). */
     void score(int v, double score) {
         if (score < varScore[v]) {

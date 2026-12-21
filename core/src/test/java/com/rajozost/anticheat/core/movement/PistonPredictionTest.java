@@ -167,6 +167,10 @@ class PistonPredictionTest {
         long notJudgedNearPistons;
         double maxLegitOffset;
         String first = "";
+        long pistonNanos;
+        long pistonTicks;
+        long plainNanos;
+        long plainTicks;
         final Map<String, Integer> reasons = new HashMap<>();
     }
 
@@ -301,7 +305,16 @@ class PistonPredictionTest {
             t.itemUse = 0;
             t.attacks = 0;
             server.at(acked);
+            long t0 = System.nanoTime();
             predictor.tick(server, t);
+            long spent = System.nanoTime() - t0;
+            if (server.pistonMoves() > 0) {
+                out.pistonNanos += spent;
+                out.pistonTicks++;
+            } else {
+                out.plainNanos += spent;
+                out.plainTicks++;
+            }
             boolean pushed = client.pushes > pushesBefore;
             history.addLast(String.format(java.util.Locale.ROOT, "%n  t%d acked %d pos %.5f %.5f %.5f g %b jump %b "
                             + "pushed %b listed %d judged %b off %.4g tol %.3g %s", tick, acked, p.x, p.y, p.z,
@@ -468,6 +481,13 @@ class PistonPredictionTest {
             sum.notJudgedNearPistons += o.notJudgedNearPistons;
             sum.maxLegitOffset = Math.max(sum.maxLegitOffset, o.maxLegitOffset);
             o.reasons.forEach((k, v) -> sum.reasons.merge(k, v, Integer::sum));
+            if (seed > 5) {
+                // After the JIT has warmed up.
+                sum.pistonNanos += o.pistonNanos;
+                sum.pistonTicks += o.pistonTicks;
+                sum.plainNanos += o.plainNanos;
+                sum.plainTicks += o.plainTicks;
+            }
             if (sum.first.isEmpty()) {
                 sum.first = o.first;
             }
@@ -476,6 +496,9 @@ class PistonPredictionTest {
                         + "with a move listed, max legit offset %.3g%n", sum.moves, sum.pushTicks, sum.judged,
                 sum.pushJudged, sum.failed, sum.notJudgedNearPistons, sum.maxLegitOffset);
         System.out.println("not judged with a move listed: " + sum.reasons);
+        System.out.printf("cost per tick: %.1f us with a piston move listed (%d ticks), %.1f us without (%d ticks)%n",
+                sum.pistonNanos / 1000.0 / Math.max(1, sum.pistonTicks), sum.pistonTicks,
+                sum.plainNanos / 1000.0 / Math.max(1, sum.plainTicks), sum.plainTicks);
         assertEquals(0, sum.failed, sum.first);
         assertTrue(sum.pushTicks > 100, "pushes: " + sum.pushTicks);
         assertTrue(sum.pushJudged * 10 >= sum.pushTicks * 9, "push ticks judged " + sum.pushJudged + " of "

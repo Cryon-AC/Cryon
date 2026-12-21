@@ -110,10 +110,26 @@ before each ray. A ray that enters a box through a face vanilla does not skip mu
 it. 2026-12-20: 812 states, 436,960 rays, 0 failures; boxes grown by 0.02 are caught for every state. Details:
 `docs/checks/wall.md` (WallD).
 
+## Pistons
+
+`PistonOracleTest` (same task, report `build/oracle/piston-oracle-report.md`): pistons fire at random next to a walking
+player in vanilla's world (`BlockPiston` block events with the client's `isClientSide`, so no power test and no
+neighbour updates; `World.tickEntities` runs every `TileEntityPiston`, which pushes the player through
+`VanillaWorld.getEntities`), and the same moves are played on `PistonMotion` around `PlayerPhysics`. Compared after the
+player's move and after the tile entities' pushes, tick for tick at 1E-9. Ten layouts: a push from each horizontal side,
+up and down, a sticky row of two blocks, a sticky floor lift, a slime block launched from the floor, two pistons facing
+each other; each with the head's shared bounds as the full cube, the up plate and the east plate (forced on vanilla's
+`BlockPistonExtension`). The server's block change for a head a sticky retract left (vanilla's client keeps it) is
+played on both sides. The oracle's vanilla player has `EntityPlayerSP.pushOutOfBlocks`, which pistons need (a moved
+block ends inside the player). A model without the pushes must fail (`modelWithoutPushesIsCaught`).
+
+Results (2026-12-21): 12 seeds x 600 ticks per layout and head variant (30 runs, 216,000 ticks, about 12,700 moves,
+2,600 pushes and slime launches): 0 mismatches, 0 uncertain ticks, largest position difference 3.6E-15. Found and
+fixed on the way: a plate pulled back past its other side (a head plate of the piston's own facing at the first update)
+is the ordered box `new AxisAlignedBB` makes, not empty.
+
 ## Not covered
 
-- `EntityPlayerSP.pushOutOfBlocks` (client-only code; the model marks those ticks uncertain, PredictionA does not
-  judge them). The scenarios never start inside a full cube.
 - Chests and anvils: they collide with the shared bounds of the last one the client ray-traced
   (`BlockStates.sharedBounds`), which depends on rendering; the model tries every variant.
 - In the vanilla client: latency (attributes, effects, velocity and teleports arriving between ticks), knockback,
