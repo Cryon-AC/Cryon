@@ -1158,7 +1158,7 @@ final class RedTeam {
                 "blokke ind pr. tick", new Param("creep", 0.0, 0.3, false), 0.0005, sim -> sim.thinWalls = true,
                 (sim, x) -> sim.creep = x[0], MOVEMENT_PHASE_SCOPE, true));
         list.add(movementCheat("phase-vclip", "VClip op gennem loftet", "blokke op",
-                new Param("vclip", 0.0, 4.0, false), 0.01, sim -> { }, (sim, x) -> sim.vclip = x[0],
+                new Param("vclip", 2.9, 4.0, false), 0.01, sim -> { }, (sim, x) -> sim.vclip = x[0],
                 MOVEMENT_PHASE_SCOPE, true));
         list.add(movementCheat("burst-after-stop", "Ryk frem fra første position efter stilstand (hvert 12. tick)",
                 "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> sim.pauseEvery = 12,
