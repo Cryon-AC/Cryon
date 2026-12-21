@@ -390,8 +390,12 @@ public final class CheckConfig {
     public static final CheckSettings CHESTSTEALER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /** ChestStealerB: margin adds slots to the 4 that fail; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings CHESTSTEALER_B_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
-    /** ChestStealerC: margin adds clicks to the 15 per second; one failure per window weighs 2, the second is confirmed. */
-    public static final CheckSettings CHESTSTEALER_C_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
+    /**
+     * ChestStealerC: margin adds clicks to the 15 per second; one failure per window weighs 2, the second is confirmed.
+     * Log only (2026-12-21) until legit traces of the fastest looting exist: a 16+ cps clicker who sweeps the mouse
+     * over a full chest can put every press on a new slot.
+     */
+    public static final CheckSettings CHESTSTEALER_C_SETTINGS = new CheckSettings(true, false, 3.5D, 0.5D, 0.0D);
     /** AutoPotA: a use and a slot change/drop in one tick is impossible for vanilla; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings AUTOPOT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */

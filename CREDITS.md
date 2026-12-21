@@ -68,7 +68,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 |---|---|---|
 | KillAura family (studied) | `NoSwing`, `Angle` | Attacks without an arm swing and a multi-target angle heuristic were studied; our KillAura checks use their own rules. |
 | WallA-C | `Visible` | Judging hits through blocks. Ours proves a wall from the blocks the client had (acknowledged state) instead of ray tracing the server's world. |
-| ChestStealerC | `inventory.FastClick` (`limit.normal` 15 clicks per second, `ActionFrequency(5, 200 ms)`) | The limit of 15 window clicks per second (2026-12-20). Ours counts only aimed clicks on a new slot (repeats on one slot, drags and double-click collects free), over 20 client ticks instead of server time, and flags once per window; no cancel. Own code. |
+| ChestStealerC | `inventory.FastClick` (`limit.normal` 15 clicks per second, `ActionFrequency(5, 200 ms)`) | The number 15 window clicks per second (2026-12-20). NCP counts every click but adds only the excess to a decaying violation level and acts at 150; ours counts only aimed clicks on a new slot (repeats on one slot, drags and double-click collects free), over 20 client ticks instead of server time, and fails at the first second over 15, once per window (stricter, hence log only); no cancel. Own code. |
 
 ### Hawk ([HawkAnticheat/Hawk](https://github.com/HawkAnticheat/Hawk), GPL-3.0)
 
