@@ -57,6 +57,26 @@ class UplinkClockTest {
         assertEquals(burst, clock.onPacketInTick(burst));
     }
 
+    /**
+     * At a 20 ms floor a retransmission explains at most 440 ms of silence: a client silent for 650 ms (a Blink that
+     * holds everything) keeps the arrival of every packet after it, however many ticks it sends.
+     */
+    @Test
+    void silenceNoRetransmissionExplainsEarnsNoCredit() {
+        UplinkClock clock = new UplinkClock();
+        long floor = 20 * MS;
+        for (long t = 0; t <= 1000; t += 50) {
+            clock.onAnswer(t * MS, t * MS - floor, floor);
+            clock.onTick(t * MS + 2 * MS);
+        }
+        long burst = 1652 * MS;
+        for (int k = 1; k <= 12; k++) {
+            clock.onAnswer(burst, (1000 + 50 * k) * MS - floor, floor);
+            clock.onTick(burst);
+        }
+        assertEquals(burst, clock.onPacketInTick(burst));
+    }
+
     /** A slow client (ticks 60 ms apart) never runs ahead of the tick clock: every packet keeps its arrival. */
     @Test
     void slowTicksEarnNoCredit() {

@@ -21,9 +21,12 @@ package com.rajozost.anticheat.core.latency;
  * frame before those ticks: its answers come first, and their bound gives the late time back. A client that held its
  * own view (Backtrack) gains nothing from this: its answers bound nothing, and the tick clock dates its hit to when
  * it was sent, which is what an undelayed uplink shows. What the tick clock cannot check is a client that sends fewer
- * ticks than time passed in the silence: it dates such a burst too early, by at most the silence. At most
- * {@value #MAX_CREDIT_MS} ms are taken off an arrival: a longer stall needs three retransmissions in a row, and a
- * client silent that long (a Blink) has its hits judged by arrival, as before.
+ * ticks than time passed in the silence: it dates such a burst too early, by at most the silence.
+ *
+ * <p>Only a silence a TCP retransmission explains is dated: at most twice the floor round trip plus Linux's minimum
+ * retransmission timeout ({@value #RTO_MIN_MS} ms), a lost segment and its lost retransmission, and never more than
+ * {@value #MAX_CREDIT_MS} ms. A burst after a longer silence (a Blink, a frame freeze) keeps its arrival, as before:
+ * at a 20 ms floor that is 440 ms, so a Blink that holds everything for 450 ms+ is still judged by arrival.
  *
  * <p>Single writer (the connection's network thread), O(1), no allocation.
  */
@@ -33,11 +36,13 @@ public final class UplinkClock {
     static final long BURST_GAP_MS = 10L;
     static final long SILENCE_MS = 100L;
     static final long MAX_CREDIT_MS = 1000L;
+    static final long RTO_MIN_MS = 200L;
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = TICK_MS * MS;
     private static final long BURST_GAP_NANOS = BURST_GAP_MS * MS;
     private static final long SILENCE_NANOS = SILENCE_MS * MS;
     private static final long MAX_CREDIT_NANOS = MAX_CREDIT_MS * MS;
+    private static final long RTO_MIN_NANOS = RTO_MIN_MS * MS;
     private static final long NONE = Long.MIN_VALUE / 4;
 
     private long lastNanos = NONE;
@@ -46,6 +51,10 @@ public final class UplinkClock {
     private long tickDate = NONE;
     /** Latest answer bound in the current burst, at least the arrival of the last packet before it. */
     private long answerBound = NONE;
+    /** The silence before the current burst. */
+    private long silence;
+    /** The longest silence a retransmission explains, from the latest known floor. */
+    private long maxSilence = MAX_CREDIT_NANOS;
 
     /** Any other uplink packet that shows the line is not silent (a keep-alive answer). */
     public void onPacket(long nanos) {
@@ -62,6 +71,9 @@ public final class UplinkClock {
      * connection's floor round trip (-1 unknown).
      */
     public void onAnswer(long nanos, long writeNanos, long floorNanos) {
+        if (floorNanos >= 0) {
+            maxSilence = Math.min(MAX_CREDIT_NANOS, 2L * (floorNanos + RTO_MIN_NANOS));
+        }
         if (arrive(nanos) && floorNanos >= 0) {
             answerBound = Math.max(answerBound, writeNanos + floorNanos);
         }
@@ -73,7 +85,7 @@ public final class UplinkClock {
     }
 
     private long date(long nanos) {
-        if (tickDate == NONE) {
+        if (tickDate == NONE || silence > maxSilence) {
             return nanos;
         }
         return Math.min(nanos, Math.max(nanos - MAX_CREDIT_NANOS, Math.max(tickDate + TICK_NANOS, answerBound)));
@@ -85,6 +97,7 @@ public final class UplinkClock {
         lastNanos = nanos;
         if (gap >= SILENCE_NANOS) {
             bursting = true;
+            silence = gap;
             answerBound = nanos - gap;
         } else if (gap > BURST_GAP_NANOS) {
             bursting = false;

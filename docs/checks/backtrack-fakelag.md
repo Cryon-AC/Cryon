@@ -328,8 +328,11 @@ the hit: legit hits read as held. Two changes:
   of silence, packets less than 10 ms apart are a burst; a tick in it is dated 50 ms after the previous tick's date,
   bounded below by every burst answer's write time + floor (it cannot have been sent before the transaction reached
   the client) and by the last arrival before the silence, and never later than its arrival. Calm packets and a frame
-  hitch (a late tick followed by calm ones) keep their arrival. The credit is at most 1 s, so a Blink longer than
-  that is still judged by arrival, and clients that skip ticks (`skipsTicks`) are never dated. The date sets the
+  hitch (a late tick followed by calm ones) keep their arrival. Only a silence a TCP retransmission explains is
+  dated: at most twice (floor + 200 ms, Linux's minimum retransmission timeout), a lost segment and its lost
+  retransmission, and at most 1 s. A longer silence (a Blink, a freeze) keeps its arrival, as before: at a 20 ms floor
+  that is 440 ms, so the red team's Slinky blink stays at 456 ms (without the limit it grew to 653 ms). Clients that
+  skip ticks (`skipsTicks`) are never dated. The date sets the
   fresh cutoff, `HELD` and `STALLED`; floor and calm jitter stay on arrival. The date only counts while the client's
   answers vouch for it: one that still holds an answer beyond its window at the date is judged at arrival (a client
   holding its answers and leaving out ticks would otherwise earn the credit; `HeldAnswersTest`).
@@ -342,20 +345,20 @@ the hit: legit hits read as held. Two changes:
 | Backtrack 100 / 150 / 250 / 400 ms; on a 160 ms line 250 / 400 / 600 ms; on a 300 ms line 300 / 600 ms | 0 / 384 / 943 / 971; 761 / 980 / 946; 778 / 931 | the same |
 | Backtrack 200 ms on bad wifi | 28 | 12 |
 | FakeLag 200 / 300 ms | 340 / 522 | 0 (the hits were sent on a fresh view; FakeLagA-D and BlinkD judge the hold) |
-| Blink 1.5 s all held / on a 160 ms line | 78 / 98 | 0 (same) |
-| Blink 1.5 s, keep-alives pass / Blink 3 s (beyond the 1 s credit) | 99 / 384 | 99 / 384 |
-| legit: bad wifi only while fighting / duels / 300 ms line, 2 % loss | 268 / 34 / 9 | 155 / 23 / 4 |
+| Blink 1.5 s all held / keep-alives pass / on a 160 ms line, Blink 3 s (beyond a retransmission) | 78 / 99 / 98, 384 | the same |
+| legit: bad wifi only while fighting / duels / 300 ms line, 2 % loss | 268 / 34 / 9 | 192 / 23 / 4 |
 | legit: 160 ms line 3 % loss / bad wifi / fighting from the first second | 5 / 3 / 4 | 3 / 0 / 3 |
 | legit: 5 % loss, 20 fps with bad wifi | 1 / 1 | 0 / 0 |
 | legit: every other line | 0 | 0 |
 
-Packet fuzzer (#63, 300 vanilla seeds): 20 failures on 11 seeds (7 confirmed, 9 on uplink stalls) → 2 failures on 2
-seeds (downlink stalls, 0 confirmed). Live lag test (`LiveLagTest`, 300 ms ± 30, 2 % of reads held 200-400 ms, 5 min):
+Packet fuzzer (#63, 300 vanilla seeds): 20 failures on 11 seeds (7 confirmed, 9 on uplink stalls) → 10 on 5 seeds
+(5 confirmed): 2 downlink stalls (unconfirmed) and 3 uplink stalls of 598-740 ms at 88-182 ms floors, beyond two
+retransmission timeouts (the fuzzer draws 200-800 ms at any floor). Live lag test (`LiveLagTest`, 300 ms ± 30, 2 % of reads held 200-400 ms, 5 min):
 `LagTwinHitter6` failed 3 times (1 confirmed); its trace is in the archive
 (`live-lag-029_LagTwinHitter6-20261221-144101`) and now fails once, unconfirmed (a downlink stall: the hit came
 before 15 answers in the same burst). Simulator: Vape Backtrack Latency 100 11 → 8 failures, LagRange 300/302 24/5 →
-17/4, Vape FakeLag Dynamic 300 11 → 8, `sim-backtrack-on-hit-300` 185 → 151, `sim-blink-2000` 73 → 19,
-`sim-fakelag-300` and `sim-blink-600-every-8s` 176 / 10 → 0 (each still caught by its FakeLag/Blink checks);
+17/4, Vape FakeLag Dynamic 300 11 → 8, `sim-backtrack-on-hit-300` 185 → 151, `sim-blink-2000` 73 → 69,
+`sim-blink-600-every-8s` 10 → 9, `sim-fakelag-300` 176 → 0 (still caught by FakeLagA and BlinkD);
 legit `sim-legit-net-300ms-loss` 5 → 1. Corpus 0 legit refused.
 
 ## FakeLagB
@@ -1034,8 +1037,8 @@ every lag cheat caught before is caught again.
   small test server. Caught when it is released by the player's hit (FakeLagD) or repeats its length (BlinkD).
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
 - **Uplink credit (BacktrackE, 2026-12-21).** A tick in an uplink burst is dated by the client's tick clock, so a
-  client that sends fewer ticks than time passed during a hold gets its hit dated up to the silence (at most 1 s)
-  too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
+  client that sends fewer ticks than time passed during a hold gets its hit dated up to the silence (at most twice
+  floor + 200 ms) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
   a cheat that drops ticks to earn the credit still has to hold its uplink, which FakeLagA-D and the Blink checks
   judge on their own.
 
