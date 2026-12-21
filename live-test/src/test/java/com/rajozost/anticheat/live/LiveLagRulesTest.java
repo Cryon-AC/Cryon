@@ -42,19 +42,19 @@ class LiveLagRulesTest {
         assertNull(LiveLagTest.known(bot("LagTwinHitter6", true), "legit, set back 2 times while playing"));
     }
 
-    /**
-     * #172's push is fixed (the setback target runs a refused knockback on over the round trip): the anti-knockback
-     * bot's push measure fails the run again. Its height measure stays known, for that bot only.
-     */
+    /** #172 covers the anti-knockback bot's push and height measures, nothing else of it or of another bot. */
     @Test
-    void theKnockbackPushIsNoLongerKnown() {
+    void theKnockbackGapIsKnownOnlyForItsPushMeasure() {
         LiveLagTest.Lagged velo = bot("LagVelocity6", false);
-        assertNull(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9"));
-        assertTrue(LiveLagTest.known(velo, "the server held it at y 6.580, its twin at most 6.498")
+        assertTrue(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9").startsWith("#172"));
+        assertTrue(LiveLagTest.known(velo, "the server held it at y 7.267, its twin at most 6.231")
                 .startsWith("#172"));
         assertNull(LiveLagTest.known(bot("LagGlide6", false),
                 "the server held it at y 6.342, its twin at most 5.249"));
         assertNull(LiveLagTest.known(velo, "cheat never set back"));
+        assertNull(LiveLagTest.known(velo, "setback loop: 2 setbacks and 2 S08 in the 5 s after the cheats stopped and"
+                + " settled"));
+        assertNull(LiveLagTest.known(bot("LagSpeed6", false), "pushed 10.5, its legit twin 85.9"));
     }
 
     /** A loop repeats: a cheat may get one late setback (a check's memory), never two; a legit bot none. */

@@ -135,8 +135,8 @@ Fails when:
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
-none at the moment. Remove an entry with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, and
-#172, the anti-knockback bot's push and height, were fixed on 2026-12-21).
+#172 (the anti-knockback bot's push and height still vary from run to run under 300 ms lag). Remove an entry
+with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
