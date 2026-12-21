@@ -27,8 +27,9 @@ import java.util.function.Supplier;
  * {@value #FIGHT_TICKS} ticks before). The baseline is the player's own hit rate in the {@value #BEFORE_TICKS} ticks
  * before and {@value #AFTER_TICKS} after each knockback tick (too soon for a reaction). Among the last {@value #WINDOW}
  * knockbacks, a hit in the knockback tick fails when that many or more such hits are less likely than
- * {@code 10^-margin} under the baseline (binomial tail, the baseline raised by two of its standard errors). O(1) per
- * tick, fixed arrays; the tail sums up to {@value #WINDOW} terms once per knockback.
+ * {@code 10^-margin} under the baseline (binomial tail, the baseline with a prior of one hit in two ticks, raised by
+ * two of its standard errors). O(1) per tick, fixed arrays; the tail sums up to {@value #WINDOW} terms once per
+ * knockback.
  *
  * <p>1.9+ clients that skip idle ticks ({@code PlayerContext.skipsTicks}): a hit in a tick the client did not send is
  * counted with the next packet. Hits of one tick come after that frame's transaction answers, so a hit made before
@@ -250,11 +251,14 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
 
     /**
      * Hit rate per tick before the knockbacks, raised by two standard errors. Clicks of neighbouring ticks are not
-     * independent (a click interval spans 1-3 ticks), so only half of the ticks count as samples.
+     * independent (a click interval spans 1-3 ticks), so only half of the ticks count as samples. A prior of one hit
+     * in two ticks (as VelocityI's {@code jumpAllowance}) keeps it above 0: a player who never hit next to a
+     * knockback would otherwise make a single hit in its tick impossible (a tail of {@code 10^-infinity}).
      */
     static double baseline(int baseHits, int knockbacks) {
-        double p = (double) baseHits / ((double) knockbacks * BASE_TICKS);
-        return Math.min(1.0D, p + 2.0D * Math.sqrt(p * (1.0D - p) / (knockbacks * BASE_TICKS * 0.5D)));
+        double ticks = (double) knockbacks * BASE_TICKS + 2.0D;
+        double p = (baseHits + 1.0D) / ticks;
+        return Math.min(1.0D, p + 2.0D * Math.sqrt(p * (1.0D - p) / (ticks * 0.5D)));
     }
 
     /** log10 of P(X >= k) for X ~ Binomial(n, p). 0 when certain. O(n), no allocation. */

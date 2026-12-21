@@ -130,6 +130,45 @@ class VelocityHitChecksTest {
         assertEquals(0, f.checks.failures(), f.raised.toString());
     }
 
+    /**
+     * Review 2026-12-21: with no hit next to any knockback the baseline was 0, so a single hit in a knockback tick had
+     * a tail of 10^-infinity (an infinite magnitude) and failed at once. A slow, timed hitter: one hit 5 ticks before
+     * each knockback, and once in its tick.
+     */
+    @Test
+    void aSingleHitInTheTickAfterNoneNextToItPasses() {
+        Fight f = new Fight();
+        for (int k = 0; k < 40; k++) {
+            for (int i = 0; i < 12; i++) {
+                boolean kb = i == 11;
+                f.tick(kb, i == 6 || kb && k == 30);
+            }
+        }
+        assertTrue(f.checks.samples() >= 30, "samples " + f.checks.samples());
+        assertEquals(0, f.checks.failures(), f.raised.toString());
+        for (Violation v : f.raised) {
+            assertTrue(Double.isFinite(v.magnitude), v.toString());
+        }
+    }
+
+    @Test
+    void baselineIsNeverZero() {
+        for (int knockbacks = 1; knockbacks <= VelocityHitChecks.WINDOW; knockbacks++) {
+            double p = VelocityHitChecks.baseline(0, knockbacks);
+            assertTrue(p > 0.0D && p < 1.0D, knockbacks + ": " + p);
+            assertTrue(Double.isFinite(VelocityHitChecks.log10Tail(knockbacks, knockbacks, p)), knockbacks + ": " + p);
+        }
+        // Hits next to the knockbacks: the prior raises the allowance (rate plus two standard errors) by under one
+        // percentage point over a full window (0.6 at 10 % hits, 0.06 at 40 %).
+        int ticks = VelocityHitChecks.WINDOW * VelocityHitChecks.BASE_TICKS;
+        for (int hits = 16; hits <= ticks / 2; hits += 16) {
+            double raw = (double) hits / ticks;
+            double before = raw + 2.0D * Math.sqrt(raw * (1.0D - raw) / (ticks * 0.5D));
+            double p = VelocityHitChecks.baseline(hits, VelocityHitChecks.WINDOW);
+            assertEquals(before, p, 0.01D, hits + " hits");
+        }
+    }
+
     @Test
     void tailIsBinomial() {
         assertEquals(Math.log10(Math.pow(0.5D, 20)), VelocityHitChecks.log10Tail(20, 20, 0.5D), 1e-9);
