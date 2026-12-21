@@ -457,8 +457,13 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   after the join and the far teleport. Traces had no chunk packets and the replay world took every column as loaded.
   From 2026-12-21 traces carry the columns the platform follows (`traceChunk`: load, section update, unload, new
   world, followed or not), and the replay world answers like `BlockSync.column` (`TraceWorldTest`); a column a trace
-  never names was loaded before it started. Older traces keep every column loaded. `MissingChunkTest` pins the live
-  side: a column in flight is not judged, sinking or falling.
+  never names was loaded before it started. Older traces keep every column loaded. A trace and each replay keyframe
+  start with the columns as `BlockSync` stands (`traceColumns`, marked where the client had answered them), since
+  the join's own new world goes out before a trace starts. `MissingChunkTest` pins the live side: a column in flight
+  is not judged, sinking or falling. Measured on one `LiveLagTest` run (29 bots, 100-300 ms), the same traces
+  replayed without and with the chunk records: legit bots 55 PredictionA flags (16 confirmed) on 21 traces against 2
+  (0 confirmed, the #173 sprint echo, fixed separately), every cheat's confirmed flags the same or within the
+  teleport window (LagGlide6 73 to 70), and the replay now matches the live counts (LagGlide6 71, LagVeloHitter6 2).
   Open (strictness, not a false positive): the join's `S01` is written before the checks attach, so `BlockSync` does
   not follow that new world (`clear()` without a sequence) and a column the server has not sent since stays unknown
   for the whole session until the next respawn, never empty. The teleport in #174 landed in such a column (its chunk
