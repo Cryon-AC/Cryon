@@ -18,9 +18,9 @@ Testers with the permission `cryon.report` can also send the last minutes of the
 ## 2. Install on the test server
 
 1. Stop the server.
-2. Check that **PacketEvents** (2.14.0 or newer) is in the `plugins/` folder.
-3. Delete the old `AntiCheat189-...jar` in `plugins/` and put the new one in. There must be only **one**.
-4. Start the server. The console writes `Build: 0.1.0-build42-1a2b3c4` and `Checks active: ...`. Check that the number
+2. Delete the old `AntiCheat189-...jar` in `plugins/` and put the new one in. There must be only **one**.
+   PacketEvents is built into the jar: no separate PacketEvents plugin is needed.
+3. Start the server. The console writes `Build: 0.1.0-build42-1a2b3c4` and `Checks active: ...`. Check that the number
    matches the file you downloaded. In game, `/ac version` (and "Version" in the `/ac` menu) shows the same.
 
 ## 3. Get ready in game

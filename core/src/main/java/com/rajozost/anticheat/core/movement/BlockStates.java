@@ -57,6 +57,16 @@ public interface BlockStates {
     }
 
     /**
+     * The collision boxes of the moving piston block (id 36) at {@code x, y, z} that intersect the query box, added
+     * to {@code out} ({@code BlockPistonMoving.getCollisionBoundingBox}: the moved block's box at the progress of its
+     * client-side {@code TileEntityPiston}, none without one). False if not known: the tick is then uncertain.
+     */
+    default boolean movingBoxes(int x, int y, int z, double qMinX, double qMinY, double qMinZ, double qMaxX,
+                                double qMaxY, double qMaxZ, BoxList out) {
+        return false;
+    }
+
+    /**
      * {@code state} or {@code other} ({@code id << 4 | data} each, or {@link #UNKNOWN}): the one state if they are the
      * same, {@link #OR_AIR} if one is air, else {@link #OR_STATE} ({@link #UNKNOWN} for an id 1.8 does not have).
      */

@@ -423,7 +423,8 @@ public final class Session {
 
     /**
      * True for the clients every check is built for: 1.8.x, and 1.7 through ViaRewind (the checks follow 1.7.10 where
-     * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get only Reach/Hitbox.
+     * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get only Reach/Hitbox, Timer and
+     * Velocity, as version branches (CheckService.attach).
      */
     public boolean fullChecks() {
         return fullChecks;

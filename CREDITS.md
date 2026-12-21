@@ -22,7 +22,7 @@ the plugin jar and exist only so `GrimBenchmarkTest` ([docs/GRIM-BENCHMARK.md](d
 against Grim on the same inputs.
 
 Licenses verified on 2026-12-11 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus
-(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
+(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), Adventure and examination (MIT, checked 2026-12-21), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
 two source files carry no copyright header of their own, so ours names the GrimAC contributors.
 
 ## Ideas (no code copied)
@@ -43,6 +43,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | VelocityA-F, KnockbackDelayA/B (`OutboundBridge`) | `KnockbackHandler` ("wrap velocity between two transactions") | A transaction written right before the player's own `S12` (same flush) and one right after it, so the velocity sits between two answers with nothing else between them. Own checks on top. |
 | BacktrackA-D, FakeLag, Blink | Transaction-based latency handling, transaction timeout | Latency from transaction answers; only a client that stops answering for a long time is judged as such. Own checks for held/delayed streams, which Grim does not have. |
 | TimerA/B | `Timer` (balance clamped to the clock proven by transactions) | Same lower bound on the client's clock. Own implementation, plus a slow-timer check and catch-up time bound to the frame that answered the transactions. |
+| TimerA-C, VelocityA-C/E-J for 1.9+ clients (`core/.../version/TickGaps.java`, `Protocols`) | `NegativeTimer` (resets on point-three ticks), `getMovementThreshold`, `PointThreeEstimator`, the per-version branches in the movement engine | The idea of judging newer clients as version branches in one engine, and the version facts read there (motion cutoff 0.003 from 1.9, 1.21.5 horizontal cutoff by length, 1.14 axis order, 1.16.2 sneak edges in the air), checked against the decompiled clients. The proof of adjacent ticks from the fall and how Velocity widens its slack are our own. No code copied. |
 | BadPacketsA-F, KillAuraA | `PacketOrder`, BadPackets and duplicate-rotation checks | Exact 1.8.9 packet-order and packet-content rules. |
 | BadPacketsG, BadPacketsH | Sprint/NoSlow and Inventory checks | Sprint while blocking; world actions with a window open. Rules derived from the 1.8.9 client. |
 | BadPacketsK (post) | `checks/impl/misc/Post.java` | Idea and packet list: an action packet between the tick's flying packet and the next transaction answer is "post". Ported to our packet model (`PlayerContext.postActionThisTick`); 1.9+/ViaVersion branches dropped, attacks left to KillAuraA, teleport/respawn and camera exemptions added. |
@@ -133,11 +134,12 @@ client for readers. Minecraft is a trademark of Mojang/Microsoft; this project i
 The behaviour of newer clients (1.9-26.1, `docs/CLIENT-1.9.md`) was read from Mojang's own client jars, decompiled
 for reading only (Vineflower); no Minecraft code is in this project.
 
-## Dependencies (not bundled)
+## Dependencies
 
 | Library | License | Use |
 |---|---|---|
-| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access; installed as its own plugin. |
+| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access. Shaded into the plugin jar unchanged, relocated to `com.rajozost.anticheat.libs.packetevents` (as Grim does), so servers need no separate plugin and another plugin's PacketEvents never meets ours. |
+| [Adventure](https://github.com/KyoriPowered/adventure) 4.26.1, [examination](https://github.com/KyoriPowered/examination) 1.3.0 | MIT | PacketEvents' text and NBT types. Shaded unchanged, relocated to `com.rajozost.anticheat.libs.kyori`; their license texts ship in the jar under `META-INF/licenses/`. |
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
 | BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
 | JUnit 5 | EPL-2.0 | Tests only. |

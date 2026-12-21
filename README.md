@@ -4,6 +4,9 @@
     <img src="docs/assets/logo/cryon-logo-lys.svg" alt="Cryon" width="360">
   </picture>
 </p>
+<p align="center">
+  <a href="https://discord.gg/6aqV7Pb8nK"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+</p>
 
 # AntiCheat189
 
@@ -53,7 +56,7 @@ If a legit player flags, record a trace (`/ac trace <player>`) and open an issue
 |---|---|
 | Server | PaperSpigot/Spigot 1.8.8, Java 8 or newer |
 | Clients | 1.8.9 (protocol 47). 1.7.10 through ViaRewind gets every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9+ through ViaVersion is kicked by default (`client-version.kick`); let in, it only gets Reach and Hitbox |
-| Dependency | [PacketEvents](https://modrinth.com/plugin/packetevents) 2.14.0 or newer, installed as its own plugin |
+| Dependency | None: [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 is shaded and relocated into the jar |
 | Proxy (optional) | BungeeCord/Waterfall (Java 8) or Velocity (Java 11+), only for BlinkG |
 | ViaVersion/ViaRewind | On the 1.8.8 server itself, never only on the proxy: with Via on BungeeCord/Velocity every client arrives as 1.8.9, so 1.9+ and 1.7 clients get every 1.8.9 check and `client-version.kick` cannot see them (the plugin warns at startup) |
 
@@ -91,12 +94,12 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 
 ## Install
 
-1. Install [PacketEvents](https://modrinth.com/plugin/packetevents) 2.14.0 or newer as a plugin.
-2. Drop `AntiCheat189-<version>.jar` into `plugins/` and restart the server (not `/reload`).
-3. Optional, for BlinkG behind a proxy: drop `AntiCheat189-Proxy-<version>.jar` into the proxy's `plugins/` folder.
-4. Edit `plugins/AntiCheat189/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
+1. Drop `AntiCheat189-<version>.jar` into `plugins/` and restart the server (not `/reload`). PacketEvents is built in:
+   no separate plugin is needed, and another plugin's own PacketEvents (standalone or shaded, e.g. Grim) can stay.
+2. Optional, for BlinkG behind a proxy: drop `AntiCheat189-Proxy-<version>.jar` into the proxy's `plugins/` folder.
+3. Edit `plugins/AntiCheat189/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
    bans are off unless `punishment.auto-ban` is turned on.
-5. Run `/ac menu` in game to see every check, its live numbers and its settings.
+4. Run `/ac menu` in game to see every check, its live numbers and its settings.
 
 ### First week on a server
 

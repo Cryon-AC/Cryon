@@ -3,6 +3,8 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import com.github.retrooper.packetevents.util.TimeStampMode;
+import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
@@ -20,6 +22,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     private final CheckService checks = new CheckService(this);
     private final SessionRegistry sessions = new SessionRegistry(checks);
+    /** Piston moves from the main thread to the S24s written for them (PredictionA). */
+    private final PistonMoveLog pistonMoves = new PistonMoveLog();
     private PacketListenerCommon inbound;
     private PacketListenerCommon outbound;
     private PacketListenerCommon hitHold;
@@ -40,6 +44,22 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private GuardCloneService guardClones;
     private ReportService reports;
 
+    /**
+     * PacketEvents is shaded and relocated into this jar: our own instance (handlers named after this plugin), loaded
+     * here and started in {@link #onEnable()}, with the standalone plugin's settings. Another plugin's PacketEvents,
+     * shaded or standalone, is a separate instance in a separate class loader.
+     */
+    @Override
+    public void onLoad() {
+        PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
+        PacketEvents.getAPI().getSettings()
+                .debug(false)
+                .checkForUpdates(false)
+                .timeStampMode(TimeStampMode.MILLIS)
+                .reEncodeByDefault(true);
+        PacketEvents.getAPI().load();
+    }
+
     @Override
     public void onEnable() {
         getLogger().info("Build: " + getDescription().getVersion());
@@ -52,6 +72,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // Before the first listener and channel: injects into the server's connections (also those already online).
+        PacketEvents.getAPI().init();
         warnUnknownVersions();
         Plugin via = getServer().getPluginManager().getPlugin("ViaVersion");
         boolean tickEnd = viaTickEnd(via);
@@ -84,14 +106,15 @@ public final class AntiCheatPlugin extends JavaPlugin {
         hitHold = PacketEvents.getAPI().getEventManager()
                 .registerListener(new HitHoldBridge(sessions, checks), PacketListenerPriority.MONITOR);
         outbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger())),
+                .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger()),
+                                pistonMoves),
                         PacketListenerPriority.MONITOR);
 
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
         walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, checks::setbackRules,
-                mainTick.pool(), mainTick.failures());
+                checks::punishments, mainTick.pool(), mainTick.failures(), pistonMoves);
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
@@ -227,6 +250,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (refused) {
+            terminatePacketEvents();
             return;
         }
         if (guardClones != null) {
@@ -291,5 +315,13 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.clear();
         checks.close();
         checks.history().close();
+        terminatePacketEvents();
+    }
+
+    /** Last: removes our handlers from every channel and the server's, and stops PacketEvents' own tasks. */
+    private void terminatePacketEvents() {
+        if (PacketEvents.getAPI() != null) {
+            PacketEvents.getAPI().terminate();
+        }
     }
 }

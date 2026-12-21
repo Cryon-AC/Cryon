@@ -84,6 +84,21 @@ A failure adds 2.5 to the buffer and the threshold is 2.5, so every failure is c
 sets the player back to the last safe position (the same setback as Speed/Fly). The tick after a teleport is judged
 from the teleport position, so a setback gives no free move.
 
+## Glitch phase (setback, no alert)
+
+A door or gate the client clicked, or a block it dug, is held both ways until the server answers (`BlockSync`
+two-state cells); PhaseC/D skip such cells, because the client's own world may really show them open. A server can still
+refuse the change (WorldGuard, spawn protection) while the client has drawn it open for a moment, and a hit from another
+player in that window knocks the client into or through the block (a wooden door it may not open, an iron door it mines).
+With `mitigation.setback` on (`Punishments.mitigate(PhaseC)`), every move PhaseC/D pass is also run against the server's
+own state of those cells (`PredictionWorld.serverState`, read on the main thread in the drain): a move into or through
+a box the server holds there is a glitch. The safe position is frozen at once (`markMoveFail`), and after 500 ms
+(`GLITCH_CONFIRM_NANOS`, the time a legit dig or allowed click needs to reach the server's world) the player is set back
+if the server still holds the block in the same state. A door the server opened, a block the dig broke, the open side of
+a door and the near side of the block are never set back. Nothing is reported: the client did not cheat, it only lost a
+race the server must win. `GlitchGuardTest`: knock through a refused door, push into a refused door and a mined block the
+server restored are set back; a door the server opened and legit moves past it are not.
+
 ## When it does not judge
 
 Until the own entity id is known (`S01`), while a teleport is unanswered, while possibly riding, dead or in spectator

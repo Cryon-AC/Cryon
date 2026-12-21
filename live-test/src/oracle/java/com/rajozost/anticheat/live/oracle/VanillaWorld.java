@@ -15,7 +15,10 @@ import net.minecraft.server.WorldData;
 import net.minecraft.server.WorldProvider;
 import net.minecraft.server.WorldSettings;
 import net.minecraft.server.WorldType;
+import net.minecraft.server.AxisAlignedBB;
+import net.minecraft.server.Entity;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -139,6 +142,22 @@ final class VanillaWorld extends World {
             public void c() {
             }
         };
+    }
+
+    /**
+     * The one entity {@code getEntities} finds (the oracle's player is not in the chunk's entity lists): what a
+     * {@code TileEntityPiston} pushes. Vanilla's test: the entity's box intersects the query, the asking entity
+     * excluded, no spectators.
+     */
+    Entity pushable;
+
+    @Override
+    public List<Entity> getEntities(Entity except, AxisAlignedBB box) {
+        List<Entity> out = new ArrayList<>(1);
+        if (pushable != null && pushable != except && pushable.getBoundingBox().b(box)) {
+            out.add(pushable);
+        }
+        return out;
     }
 
     @Override

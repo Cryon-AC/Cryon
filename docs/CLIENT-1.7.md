@@ -24,6 +24,16 @@ and its replays.
 | Slime is lime stained glass, barrier is glass (ViaRewind): no bounce, no slowdown, glass friction, panes join them | Slime bounces and slows | `LegacyBlocks.map` |
 | 1.8 woods' fences, gates, doors are oak; iron trapdoor is a trapdoor; red sandstone stairs/slab are sandstone | — | `LegacyBlocks.map` (same boxes, mapped for the joins) |
 | No Depth Strider (1.7 has no such enchantment) | Boots' level | `LegacyBlocks.depthStrider` |
+| Flying: the sprint does not double the fly speed; up and down by a fixed 0.15 | Doubled; `flySpeed * 3` | `PlayerPhysics` |
+| `posY` is the eye (`minY + 1.62 - ySize`): the water/lava climb-out test measures the rise of the eye | The feet | `PlayerPhysics.exitY` |
+| `World.isAnyLiquid` starts one block lower on each axis whose min is negative | No such step | `PlayerPhysics.offsetFree` |
+| Pistons: a sticky retract that pulls nothing sets the head's cell to air itself; a moving block's box is pulled back in place (an inverted plate stays inverted); no slime launch | The head stays until the server's block change; `new AxisAlignedBB` orders the box | `PistonMotion` |
+
+Proven against vanilla 1.7.10 (`live-test` `oracle17Test`, `docs/PHYSICS-ORACLE.md`): the movement on every
+surface, the pistons, and a legit 1.7.10 client end to end through PredictionA (0 flags; a 3 % faster one is caught).
+Piston moves are followed for 1.7 clients like for 1.8 (`BlockSync.pistonList`) when the 1.7 client plays the same
+move itself (`PistonMove.legacyExact`: a straight row, at most one pulled block, no slime block and no 1.8-only block);
+the cells of other moves stay unknown, so those ticks are not judged.
 
 The rest of the movement code is the same in both (moveFlying, jump, friction, water, lava, ladders, webs, soul sand,
 sneaking at edges, the 0.005 motion cut, the 0.03 / 20-tick position send rule, the sprint and sneak `C0B` order).

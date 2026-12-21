@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
 
@@ -28,6 +29,11 @@ import java.util.function.Supplier;
  * knockbacks, a hit in the knockback tick fails when that many or more such hits are less likely than
  * {@code 10^-margin} under the baseline (binomial tail, the baseline raised by two of its standard errors). O(1) per
  * tick, fixed arrays; the tail sums up to {@value #WINDOW} terms once per knockback.
+ *
+ * <p>1.9+ clients that skip idle ticks ({@code PlayerContext.skipsTicks}): a hit in a tick the client did not send is
+ * counted with the next packet. Hits of one tick come after that frame's transaction answers, so a hit made before
+ * the newest answer that the tick's packet arrived with belongs to an earlier frame; unless the motion proves no tick
+ * was skipped ({@link TickGaps#adjacent}), such a tick is not usable (it may hold a skipped tick's hit).
  */
 public final class VelocityHitChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
         AttackListener {
@@ -54,6 +60,10 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
     private final SubCheck check = new SubCheck(CheckType.VELOCITY_G);
 
     private int hitsThisTick;
+    /** Hits this tick made before the newest answer (1.9+ that skip idle ticks: maybe a skipped tick's). */
+    private int earlierHits;
+    private long hitAcked = -1;
+    private final TickGaps gaps = new TickGaps();
     private boolean unclearThisTick;
     private long tick;
     /** Hits on players per tick ({@code tick & (HISTORY - 1)}), and whether the tick was usable. */
@@ -90,6 +100,12 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
             case DEGRADED:
             case UNAIMED:
                 // A player on the client: the hit lands there and slows the attacker (V5).
+                long acked = player.latency().ackedSequence();
+                if (hitsThisTick > 0 && acked != hitAcked) {
+                    // An answer came between two hits of this span: the earlier ones were in an earlier frame.
+                    earlierHits = hitsThisTick;
+                }
+                hitAcked = acked;
                 hitsThisTick++;
                 break;
             case UNKNOWN_TARGET:
@@ -124,10 +140,22 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // A translator's packet for a tick the client skipped: its hits go with the next packet.
+            return;
+        }
         tick++;
         long acked = player.latency().ackedSequence();
+        boolean skips = player.skipsTicks();
+        gaps.onTick(skips, player.protocol(), player.self(), hitsThisTick, player.selfPossiblyRiding());
+        if (hitsThisTick > 0 && hitAcked != acked) {
+            earlierHits = hitsThisTick;
+        }
+        // A client that skips idle ticks: hits from an earlier frame may be a skipped tick's, unless none was skipped.
+        boolean merged = skips && earlierHits > 0 && !gaps.adjacent();
         boolean usable = player.self().hasPosition() && !player.selfPossiblyRiding() && player.cameraEntityId() < 0
-                && !player.possiblyDead(acked) && !unclearThisTick;
+                && !player.possiblyDead(acked) && !unclearThisTick && !merged;
+        earlierHits = 0;
         int slot = (int) (tick & (HISTORY - 1));
         hits[slot] = (byte) Math.min(Byte.MAX_VALUE, hitsThisTick);
         usableAt[slot] = usable;

@@ -222,6 +222,7 @@ public final class PlayerContext implements ConnectionEvents {
     private int slotPacket = -1;
     /** Valid during {@link TickListener} callbacks: the tick-ending flying packet carried a rotation. */
     private boolean tickHadLook;
+    private boolean tickStatusOnly;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
     /** Valid during {@link TickListener} callbacks: a C0A arrived in the tick that just ended. */
@@ -731,6 +732,9 @@ public final class PlayerContext implements ConnectionEvents {
             }
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
+            // A 1.9+ client sends a status-only packet only when its ground changed; one that did not change it was
+            // written by a translator for an idle tick (Protocols.skipsTicks).
+            tickStatusOnly = !hasPos && !hasLook && onGround == self.onGround();
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
@@ -1879,6 +1883,17 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean tickHadLook() {
         return tickHadLook;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the tick-ending flying packet carried neither a position nor a
+     * rotation and left onGround as it was ({@code C03} with the same ground). A 1.8 client sends one in every idle
+     * tick; a 1.9+ client only when its ground changes (1.21.2+ also when its horizontal collision does), so from a
+     * client that skips idle ticks ({@link #skipsTicks}) it is the translator's idle packet: ViaVersion on a proxy, or
+     * on this server with {@code nms-player-ticking: false}, fills skipped ticks with them on its own 50 ms clock.
+     */
+    public boolean tickStatusOnly() {
+        return tickStatusOnly;
     }
 
     public UUID uuid() {

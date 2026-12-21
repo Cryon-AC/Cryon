@@ -81,19 +81,68 @@ final class WallGeometry {
      * proof, or null. {@code grid} splits at whole block coordinates where it can (walls follow the block grid).
      */
     static Proof prove(double[] eye, double[] target, Blocker blocker, boolean grid) {
-        Proof proof = new Proof();
-        int[] tries = {0};
-        return prove(eye, target, blocker, grid, proof, tries) ? proof : null;
+        return prove(eye, target, blocker, grid, new Scratch());
     }
 
-    private static boolean prove(double[] eye, double[] part, Blocker blocker, boolean grid, Proof proof,
-                                 int[] tries) {
-        if (tries[0]++ >= MAX_TRIES) {
+    /**
+     * As {@link #prove(double[], double[], Blocker, boolean)}, splitting in {@code scratch} (one per thread or per
+     * owner that is never used by two threads at once): nothing is allocated unless a proof is found, and the proof
+     * holds copies of its parts (the same numbers the splits produced).
+     */
+    static Proof prove(double[] eye, double[] target, Blocker blocker, boolean grid, Scratch scratch) {
+        scratch.tries = 0;
+        scratch.size = 0;
+        if (!prove(eye, target, blocker, grid, scratch, 0)) {
+            return null;
+        }
+        Proof proof = new Proof();
+        for (int i = 0; i < scratch.size; i++) {
+            proof.add(Arrays.copyOfRange(scratch.parts, i * 6, i * 6 + 6), scratch.codes[i]);
+        }
+        return proof;
+    }
+
+    /** Reusable split state for {@link #prove(double[], double[], Blocker, boolean, Scratch)}. */
+    static final class Scratch {
+        /** Per recursion depth: the low and the high half (a depth's halves stay intact while the low one recurses). */
+        private double[][] halves = new double[8][];
+        /** Proven parts so far, 6 numbers each, and their codes. */
+        private double[] parts = new double[6 * 4];
+        private long[] codes = new long[4];
+        private int size;
+        private int tries;
+
+        private double[] half(int index) {
+            if (index >= halves.length) {
+                halves = Arrays.copyOf(halves, Math.max(index + 1, halves.length * 2));
+            }
+            double[] h = halves[index];
+            if (h == null) {
+                h = new double[6];
+                halves[index] = h;
+            }
+            return h;
+        }
+
+        private void add(double[] part, long code) {
+            if (size == codes.length) {
+                parts = Arrays.copyOf(parts, parts.length * 2);
+                codes = Arrays.copyOf(codes, codes.length * 2);
+            }
+            System.arraycopy(part, 0, parts, size * 6, 6);
+            codes[size] = code;
+            size++;
+        }
+    }
+
+    private static boolean prove(double[] eye, double[] part, Blocker blocker, boolean grid, Scratch scratch,
+                                 int depth) {
+        if (scratch.tries++ >= MAX_TRIES) {
             return false;
         }
         long code = blocker.block(eye, part);
         if (code != NONE) {
-            proof.add(part, code);
+            scratch.add(part, code);
             return true;
         }
         int axis = 0;
@@ -118,11 +167,13 @@ final class WallGeometry {
                 at = whole;
             }
         }
-        double[] low = part.clone();
+        double[] low = scratch.half(2 * depth);
+        System.arraycopy(part, 0, low, 0, 6);
         low[axis + 3] = at;
-        double[] high = part.clone();
+        double[] high = scratch.half(2 * depth + 1);
+        System.arraycopy(part, 0, high, 0, 6);
         high[axis] = at;
-        return prove(eye, low, blocker, grid, proof, tries) && prove(eye, high, blocker, grid, proof, tries);
+        return prove(eye, low, blocker, grid, scratch, depth + 1) && prove(eye, high, blocker, grid, scratch, depth + 1);
     }
 
     /**

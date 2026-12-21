@@ -1,10 +1,11 @@
 # CLAUDE.md
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
-1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox (`Session.fullChecks()`; Via på
-proxyen: `C/check/LateViaCombat`), med versionens egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`;
-fakta fra dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks`
-og `IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer og Velocity (sidste to som
+versionsgrene, kun flag; `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`), med versionens egen
+geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra dekompilerede klienter i
+`docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og `IdleSkips` (hvert angreb
+dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/AntiCheat189-Proxy;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
@@ -12,7 +13,8 @@ Samarbejde mellem agenterne (roller, labels, claims, review, privacy): `AGENTS.m
 Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå traces, uploads, åbne huller).
 
 ## Byggeramme
-- `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 som eget plugin (`depend: [packetevents]`).
+- `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 shadet og relocated i jaren
+  (`com.rajozost.anticheat.libs.*`, Shadow-plugin; egen instans: `AntiCheatPlugin.onLoad/onEnable/onDisable`).
 - Java 8-bytecode (`options.release = 8`), server på Java 8, CI på JDK 17. Gradle Kotlin DSL, `./gradlew build`.
 - Moduler (`settings.gradle.kts`): `geometry`, `core`, `replay`, `platform-spigot18`, `proxy-protocol`, `platform-proxy`,
   `live-test`.
@@ -153,9 +155,14 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   flag (undtagen `notModelled` og `KNOWN`, der har et loft pr. 300 seeds og ikke må vokse), chaos (også tabte, dobbelte
   og byttede pakker) = ingen exception/hænger, hukommelse begrænset. Fejl: `-Dfuzz.seed=<n>`, trace i `replay/build/fuzz/`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
-- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 26 scriptede 1.8.9-bots
+- JMH (`replay/src/jmh/`, `./gradlew :replay:jmh --args="ReplayBench -p family=Wall"`): ns og B pr. client-tick pr.
+  checkfamilie; `:replay:jmhBudget` (CI-job JMH-budget) fejler ved +10 % tid/allokering mod `jmh-budget.properties`
+  (allokering målt med `-XX:-DoEscapeAnalysis`, så den er eksakt; CI måler base-committet på samme runner og
+  sammenligner med det; `-Pbudget=update` efter bevidst ændring). Ny check-klasse: også i `BenchSession`.
+- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
-  med/uden plugin, `-Dlive.scenario=perf`).
+  med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af
+  standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers).
 - `RegistrationConsistencyTest`: fejler ved check-værdier i `config.yml`, en `RETIRED_DEFAULTS` = nuværende standard,
   eller manglende familie i menuen. `CheckFileValuesTest`: gammel lang config (`src/test/resources/migration/`) → nul
   check-værdier.

@@ -14,7 +14,8 @@ changes on the way. Code: `core/.../version/Protocols.java` (one method per fact
 - **Paper 1.21.4** (`fill.papermc.io`, Mojang names): `Player`, `Entity`, `LivingEntity`, `ProjectileUtil`, `Mth`.
 - **ViaVersion** source (GPL-3.0): what reaches a 1.8 server (below).
 - **GrimAC** (GPL-3.0): its list of per-version eye heights and the 0.03/0.0002 movement threshold, checked against
-  the clients above. No code copied (`CREDITS.md`).
+  the clients above; for Velocity/Timer its version branches in the movement engine (motion cutoff, axis order, sneak
+  edges, NegativeTimer resetting on skipped ticks). Facts only, no code copied (`CREDITS.md`).
 
 ## Facts per release
 
@@ -31,6 +32,11 @@ changes on the way. Code: `core/.../version/Protocols.java` (one method per fact
 | Move threshold | ≤1.18.1 / 1.18.2+ | 0.03 / 0.0002 | `sendPosition`: `> 9.0E-4` (squared) became `> Mth.square(2.0E-4)` |
 | Pick timing | all checked | start of the tick, partial tick 1.0 | `Minecraft.tick`: `gameRenderer.pick(1.0F)`, then keybinds (attacks), then the level tick (movement packet) |
 | Entity reach | all | 3.0 survival | 1.21.4 `GameRenderer.pick`: hit closer than `entityInteractionRange()` (3.0) |
+| Motion cutoff | ≤1.8 / 1.9+ | 0.005 / 0.003 per axis | `LivingEntity.aiStep`: `Math.abs(x) < 0.003` (Grim `getMovementThreshold`) |
+| Horizontal cutoff | 1.21.5+ | by length: x and z zeroed together when `x² + z² < 9.0E-6` | 1.21.5 `aiStep` `horizontalDistanceSqr` (Grim) |
+| Collision axis order | ≤1.13.2 / 1.14+ | y, x, z / y, then the larger of x and z first | 1.14 `Entity.collideBoundingBox` (Grim) |
+| Sneak edge rule | ≤1.16.1 / 1.16.2+ | on the ground / also in the air above ground (`isAboveGround`, MC-2404) | 1.16.2 `maybeBackOffFromEdge` (Grim) |
+| Status-only flying | 1.9-1.21.1 | only when onGround changes (1.21.2+: also horizontal collision) | `sendPosition` |
 
 Facts that cannot happen on a 1.8.8 server and are not modelled: elytra (no item), riptide (no trident), crawling in
 a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
@@ -72,11 +78,44 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   2026-12-20: the flag byte of every tracked player is recorded (`serverEntityFlags`, trace record 67) and a 1.14+
   viewer's target is 1.5 high once a later transaction is answered; while a change waits for it, 1.8 (the larger box).
 
+## Timer and Velocity (from 2026-12-21)
+
+TimerA/B/C and VelocityA-C, E-J judge 1.9+ clients in the same engine as 1.8.9, with the release's facts above
+(`Protocols.motionCutoff`, `horizontalCutoffByLength`, `collisionAxesByMagnitude`, `sneakEdgeInAir`). Clients that skip
+idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a skipped tick can and cannot hide
+(`core/.../version/TickGaps.java`, per check):
+
+- A status-only flying packet with unchanged onGround is the translator's idle filler (or the 20-tick refresh with no
+  move); it is not a tick for TimerA/C or Velocity (`PlayerContext.tickStatusOnly`).
+- Two packets are proven adjacent ticks when the fall between them is too large to hide a skipped tick: in the air
+  gravity alone adds 0.08 x 0.98 per tick, so after the first air tick a skipped tick would have moved more than the
+  move threshold. `adjacent()` needs nothing but the fall (world-free); `adjacentInOpenAir()` also uses the rise and
+  the horizontal speed where the open-air test has cleared the walls.
+- TimerB judges a skipping client only over proven-adjacent ticks and resets its balance otherwise (Grim's
+  NegativeTimer resets on point-three ticks).
+- Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
+  an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
+  ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
+  gap. VelocityD needs PredictionA, which does not run for 1.9+.
+- Only flags: `punish()` skips Timer and Velocity for 1.9+ (no setback, no tick dropping, no ban) until a live test.
+
+Measured: `ViaTraceTest` replays the only real 1.9+ trace (Foxtrotplayer, 1.12.2, 2,821 ticks, all of them skipping)
+with 0 Timer and 0 Velocity failures (1,438 Velocity judgements); as a 1.8 client it gave TimerB 139, VelocityH 2,
+VelocityJ 1, which is why the branch is needed. Synthetic: `TimerSkippedTicksTest` (1.12.2 at 60 fps, 20-300 ms ping,
+with and without ViaVersion's filler, 3 seeds x 300 s: 0 failures; timer 1.05 caught by A/C; 0.6 while falling by B)
+and `VelocityChecksTest.modernClientsAreJudgedOnTheirOwnRules` (1.12.2, 1.18.2, 1.21.5, 4 networks, 10 seeds: 0 legit
+failures; anti-knockback 0/0 confirmed by A and B, 50 % and 80 % by B, vertical 50 % by A). Without the version branch
+a legit 1.12.2 client failed VelocityB/C/J 10 times in one seed.
+
 ViaVersion on the proxy: the server sees protocol 47 and learns the version from the proxy (`docs/checks/client.md`).
 From then on the same Reach/Hitbox rules apply (`LateViaCombat`); the proxy's idle task fills skipped ticks less
 evenly than the server's tick, so 1.9-1.21.1 stay behind the gate there too.
 
 ## Known gaps
+
+- Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
+- Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
+  it off, the 1.9+ push rules are not modelled separately from 1.8's.
 
 - A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server
   does not know the world here, so such a hit is judged with the standing eye. Rare; it can only fail a hit on a
