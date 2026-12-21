@@ -60,6 +60,10 @@ Until the own entity id is known (`S01`), while a teleport is unanswered, while 
 (no clip), and for 2 s after the player was in bed (the client puts itself on the bed; its box may reach into a low
 ceiling). Creative is judged (it collides like survival).
 
+A claimed position outside the world (|x| or |z| beyond 30,000,000, |y| beyond 1,000,000, or not finite; CrasherD's
+bounds) is neither judged nor taken as the reference: the next position inside the world is judged against the last
+one, so it cannot be used to skip a wall. From 2026-12-21 (#187): before, such a position could loop the main thread.
+
 ## Known false positives
 
 None known. Possible in theory:
