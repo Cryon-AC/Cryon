@@ -570,6 +570,7 @@ class CorpusTest {
             ctx.addListeners(flush);
             ctx.addFlagListener(wtap);
             ctx.addTickListener(wtap);
+            ctx.addMotionListener(wtap);
             ctx.addFlagListener(hitSelect);
             ctx.addTickListener(hitSelect);
             ctx.addMotionListener(hitSelect);
@@ -740,8 +741,12 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d knockbacks in fights, %d hit in the tick, lowest 10^%.1f)",
                         t.id(), velocityHit.failures(), velocityHit.violations(), velocityHit.samples(),
                         velocityHit.knockbackHits(), velocityHit.lowestLog()));
+            } else if (t == CheckType.WTAP_D || t == CheckType.WTAP_E) {
+                summary.append(String.format(" %s %d/%d (%d resets after hits on players, best %d)", t.id(),
+                        wtap.failures(t), wtap.violations(t), wtap.lockJudged(),
+                        t == CheckType.WTAP_D ? wtap.bestLocked() : wtap.bestSameDelay()));
             } else if (WTapChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(), wtap.violations(),
+                summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(t), wtap.violations(t),
                         wtap.judged()));
             } else if (t == CheckType.AUTOFISH_B) {
                 // No trace holds a bait.
@@ -1038,7 +1043,7 @@ class CorpusTest {
                         : FlushChecks.judges(t) ? flush.failures()
                         : TickBaseChecks.judges(t) ? tickBase.failures(t)
                         : CrasherChecks.judges(t) ? crasher.failures(t)
-                        : WTapChecks.judges(t) ? wtap.failures()
+                        : WTapChecks.judges(t) ? wtap.failures(t)
                         : HitSelectChecks.judges(t) ? hitSelect.failures(t)
                         : VelocityHitChecks.judges(t) ? velocityHit.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()

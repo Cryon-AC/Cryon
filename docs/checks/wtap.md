@@ -2,7 +2,7 @@
 
 Sprint reset modules (WTap, SprintReset, NoStop) reset the sprint after every hit, so the next hit gives extra
 knockback. A 1.8 server only gives the sprint bonus on the first hit after `START_SPRINTING` (the hit turns off the
-server's sprint flag), so players release W and press it again. Five checks cover it:
+server's sprint flag), so players release W and press it again. Seven checks cover it:
 
 | Check | Catches | Rule |
 |---|---|---|
@@ -11,6 +11,8 @@ server's sprint flag), so players release W and press it again. Five checks cove
 | WTapB | NoStop that keeps sprint on and sends START again after hits | The same sprint packet twice in a row (START after START). Exact. |
 | WTapC | NoStop that really stops the sprint a few ticks after the hit but keeps W down (Slinky Sprint Reset "NoStop") | A `STOP_SPRINTING` in a tick that the movement prediction proves ran with the forward key down, with no hit, wall, sneak, item, hunger, sprint timer or server echo to stop it. Exact. |
 | WTapA | WTap modules that really stop for one tick | 6 of the last 10 resets after a sprint hit stopped at most 1 tick after the hit and started again the tick after. |
+| WTapD | WTap modules that stop in the hit tick and start 1-3 ticks later (random hold) | 13 of the last 20 resets after a sprinting hit on a player stopped in the hit tick itself and started again without a double tap or the server's echo to explain it. |
+| WTapE | WTap modules with a fixed "delay after attack" (in ticks) | 18 of the last 20 resets stopped the same number of ticks (1+) after the hit. |
 
 ## SpeedC: details
 
@@ -88,6 +90,53 @@ blockhitter (Vape BlockHit 100 % gave many WTapA flags in test replay 24/25), bu
 counted neither as fast nor as slow. A vanilla client cannot hit while blocking, so the block always comes after the
 hit.
 
+## WTapD and WTapE: details (2026-12-21, issue #97)
+
+Same resets as WTapA, but only after the first sprinting hit on a **player** since the last START
+(`EntityOtherPlayerMP.attackEntityFrom` returns true, so the client's `attackTargetEntityWithCurrentItem` runs
+`setSprinting(false)`; a mob's returns false on the client) and only when no item use came between the hit and the
+stop (a blockhit: see below). 20 resets per window, ring buffers, O(1) per packet.
+
+**What a 1.8.9 hand can send** (`EntityPlayerSP.onLivingUpdate`, `onUpdateWalkingPlayer`; tick order C02 → C0B sprint
+→ C0B sneak → C03):
+- **Sprint key held** (or a toggle-sprint mod that holds it): the hit's `setSprinting(false)` is undone in the same
+  tick (not sprinting, forward ≥ 0.8, fed, not using an item, key down), so no packet. A stop in the hit tick needs W
+  let go in that very tick, together with the click.
+- **No sprint key** (double-tap sprinting): every sprinting hit on a player stops the sprint in its tick. The sprint
+  only comes back with a double tap: on the ground and not sneaking at the end of the last tick, W up then and down
+  now, and the toggle timer (7, counted down at the start of each tick) still running from a first press `P <= E - 2`
+  (which needed the ground, no sneak and W up in `P - 1`, no sprint and no timer running). WTapD gives the double tap
+  the benefit of the doubt whenever one fits, but a W let go in the hit tick itself (`P - 1` or `E - 1` = the stop)
+  is as locked as a key holder's: so a start 1-3 ticks after a stop in the hit tick is never a double tap.
+- **The server's echo** (`S1C`, the own flag byte, `EntityTrackerEntry` sends it to the player too): an echo with the
+  sprint bit on, processed while the client is not sprinting, sets the flag, and `onUpdateWalkingPlayer` sends START
+  with no key. With echo reports (`serverSelfFlags`, live since 2026-12-19): possible in a tick that answered the
+  transaction before it but not the one after. Without (older traces, the simulators): guessed from every START, echoed
+  within 3 transactions after the one written before it (as KeepSprintA/WTapC guess).
+
+**WTapD** (*locked*): stop in the hit tick, start explained by neither. When `margin` (13) of the last 20 resets are
+locked, every further locked one fails (weight 1, threshold 2.5, decay 1 per other reset). Binomial: a hand locking
+27 % of its resets (the highest legit long-run rate) reaches 13 of 20 with 4E-4 per window, one at 20 % with 2E-5.
+
+**WTapE** (*fixed delay*): the stop the same number of ticks (1-15) after the hit in `margin` (18) of the last 20
+resets; every further reset at that delay fails (threshold 2.5, decay 1). A module's "delay after attack" counted in
+ticks gives 20 of 20; a hand never got above 11 (one W-tapper at 2 ticks, `backtrack-peterpleb`). Delay 0 is WTapD's
+(a double-tapper's stops are all at delay 0).
+
+**Measured (2026-12-21, 190 bundled traces, research dump `WTapDumpTest`):**
+
+| Traces | WTapD most locked of 20 | WTapE most at one delay of 20 |
+|---|---|---|
+| Legit and humans with other cheats (all but the rows below) | ≤ 7 (`velocity-drip-h0-alfa`; next 6, then ≤ 4) | ≤ 11 (`backtrack-peterpleb`; next 8) |
+| Vape KeepSprint, Reset sprint ON: retain 0.6 / 0.65-live2 / 0.8 / 0.65 / 0.7 | 18 / 17 / 17 / 14 / 13 (confirmed 11 / 10 / 6 / 0 / 0) | ≤ 6 |
+| Vape KeepSprint retain 1.0 (Reset sprint ON, slow resets) / Reset sprint OFF | 8 / 0 | ≤ 3 |
+
+Simulator (`KillAuraSimulation.SprintReset`, 5 min each): a hand W-tapping after half its hits (9 and 12 CPS),
+a double-tap sprinter (exact toggle timer) and a blockhitting hand: 0 failures, also as 1.7 clients. A module with W
+up 1-3 ticks: WTapD 18 failures (WTapA 46); a module with a fixed 2-tick delay: WTapE 515. Red team (`docs/REDTEAM.md`):
+W up 2-3 ticks after a stop in the hit tick passed at any share before WTapD and passes at 51 % now; a fixed 3-tick delay
+passed at any share before WTapE and passes at 59 %.
+
 ## Measured (2026-11-17, all 136 project traces + corpus)
 
 | Trace | Fast of 10 (max) | WTapA | SpeedC | BadPacketsF |
@@ -103,7 +152,20 @@ sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client 
 
 ## Known gaps and false positives
 
-- WTap with a random delay (2-4 ticks) or pauses looks like a fast human W-tapper and is not caught.
+- WTap with a random delay (2-4 ticks) or pauses looks like a fast human W-tapper: WTapA does not catch it. WTapE
+  catches a fixed delay, WTapD a stop in the hit tick with a random start 1-3 ticks later. A random delay spread like a
+  hand's and a slow start after a stop in the hit tick (one a double tap explains) remain open: at packet level they
+  are a human W-tapper and a double-tap sprinter (red team rows `wtap-random-delay-0-2`, `wtap-up-4-6`).
+- WTapD at fast clicking and low ping without echo reports: a module's starts then follow the last start within the
+  guessed echo window, which could start a double-tap sprinter again, so WTapD sees fewer locked resets (the simulated
+  9 CPS module with W up exactly 1 tick: best 10 of 20; WTapA catches that one). Live, the echo is reported exactly.
+- WTapD, theoretical false positive: a player who does not hold the sprint key and starts the sprint with the sprint
+  key (one press, not held) 1-3 ticks after 13 of 20 hits, or who lets go of W in the very tick of the click in 13 of
+  20 resets. The highest measured is 7 of 20.
+- WTapE, theoretical false positive: a hand whose W-tap comes the same tick count after the click 18 of 20 times; the
+  highest measured is 11.
+- Blockhits are judged by neither (hands block in the hit tick or the next for 1-2 ticks just like the module:
+  `legit-drop4-alfa` 33 of 90 uses in the hit tick, 45 in the next). Red team row `wtap-blockhit`.
 - A legit player who W-taps 1 tick right after 6 of 10 hits would flag; the highest measured legit is 4 of 10, humans
   with other cheats 5 of 10.
 
@@ -117,4 +179,4 @@ sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client 
   the sneak. A stop in the one tick an echo of a real sprint hit may land in passes (at 1 transaction per tick that is
   one tick per hit). Only judged where the prediction is exact on land, so live (real blocks) far more than in traces.
   A client mod that calls `setSprinting(false)` on its own with W held (none known) would fail.
-- Alerts only (ban-vl 0); SpeedC, WTapA, WTapB and WTapC have `mitigate: false`.
+- Alerts only (ban-vl 0); SpeedC and WTapA-E have `mitigate: false`.
