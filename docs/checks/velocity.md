@@ -602,7 +602,7 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
   boost) is not judged on its own. VelocityC, H and J follow only ticks `adjacentInOpenAir()` proves; unreported drift
   is added to their slack. VelocityG drops hits merged with an unproven gap.
 - VelocityD (from #212): runs inside PredictionA, which predicts 1.9+ with the release's movement code
-  (`docs/CLIENT-1.9.md`, "PredictionA and VelocityD"); only on blocks those branches model, never with a velocity put
+  (`docs/CLIENT-1.9.md`, "PredictionA and VelocityD"), never with a velocity put
   into a skipped idle tick (a knockback always moves the client past the threshold). `ModernMovementTest`: 0 legit
   VelocityD failures over 13 releases; a refused or 40 % knockback is traced to its share on every release tested.
 

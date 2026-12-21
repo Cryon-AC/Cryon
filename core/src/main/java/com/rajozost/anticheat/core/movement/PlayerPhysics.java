@@ -1127,16 +1127,28 @@ public final class PlayerPhysics {
      * under a low ceiling); the tick is then uncertain.
      */
     private void pushOutModern(BlockStates w) {
-        double top = y + HEIGHT;
-        for (int i = 0; i < 4; i++) {
-            double px = i < 2 ? x - PUSH_OFFSET : x + PUSH_OFFSET;
-            double pz = i == 0 || i == 3 ? z + PUSH_OFFSET : z - PUSH_OFFSET;
-            int bx = floor(px);
-            int bz = floor(pz);
-            collide(w, bx + 1.0E-7D, y + 1.0E-7D, bz + 1.0E-7D, bx + 1.0D - 1.0E-7D, top - 1.0E-7D, bz + 1.0D - 1.0E-7D);
-            if (boxes.size() > 0) {
-                uncertain = true;
-                return;
+        // The four points are the corners of a rectangle, so their cells are every cell from (x0, z0) to (x1, z1):
+        // one collect over them, then each box against the cell it lies in (the query of one point).
+        int x0 = floor(x - PUSH_OFFSET);
+        int x1 = floor(x + PUSH_OFFSET);
+        int z0 = floor(z - PUSH_OFFSET);
+        int z1 = floor(z + PUSH_OFFSET);
+        double minY = y + 1.0E-7D;
+        double maxY = y + HEIGHT - 1.0E-7D;
+        collide(w, x0 + 1.0E-7D, minY, z0 + 1.0E-7D, x1 + 1.0D - 1.0E-7D, maxY, z1 + 1.0D - 1.0E-7D);
+        if (uncertain) {
+            return;
+        }
+        for (int i = 0; i < boxes.size(); i++) {
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) {
+                    if (boxes.maxX(i) > cx + 1.0E-7D && boxes.minX(i) < cx + 1.0D - 1.0E-7D
+                            && boxes.maxY(i) > minY && boxes.minY(i) < maxY
+                            && boxes.maxZ(i) > cz + 1.0E-7D && boxes.minZ(i) < cz + 1.0D - 1.0E-7D) {
+                        uncertain = true;
+                        return;
+                    }
+                }
             }
         }
     }

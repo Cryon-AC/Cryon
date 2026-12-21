@@ -1124,6 +1124,10 @@ public final class MovementPredictor {
                             // A sprint without the forward key stops before the move; the stop shows in this tick.
                             continue;
                         }
+                        if (u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
+                            // An item in use only scales the keys: without keys the run is the one without the item.
+                            continue;
+                        }
                         ghost.copyFrom(state);
                         ghost.sprinting = sprint;
                         ghost.airSprinting = lastSprinting;
@@ -1195,7 +1199,7 @@ public final class MovementPredictor {
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
                     for (int keys = 0; keys < 9; keys++) {
-                        if (sprint && FORWARD[keys] != 1) {
+                        if (sprint && FORWARD[keys] != 1 || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
                             continue;
                         }
                         ghost.copyFrom(state);
