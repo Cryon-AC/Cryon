@@ -81,6 +81,8 @@ class AimSensitivityTest {
             if (line.length() > 0) {
                 failed.add(p + ":" + line);
             }
+            int[] n = hits.get(CheckType.AIM_N);
+            assertTrue(n == null || n[0] == 0, "AimN false failure on " + p);
             int[] d = hits.get(CheckType.AIM_D);
             if (p.cinematicInFightPerSecond == 0 && p.scaledZoomPerSecond == 0 && d != null && d[1] > 2) {
                 repeats.add(p + ": AimD " + d[1] + " confirmed");
