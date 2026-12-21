@@ -319,7 +319,7 @@ class LiveLagTest {
             Thread.sleep(1500);
             List<String> perf = new ArrayList<>();
             for (String line : server.output(perfFrom)) {
-                if (!line.contains("[AC] ") && !line.contains(" WARN]: ")) { // alerts and warnings of the same 1.5 s
+                if (!line.replaceAll("\u00a7.", "").contains("[Cryon] ") && !line.contains(" WARN]: ")) { // alerts and warnings of the same 1.5 s
                     perf.add(line.replaceAll("\u00a7.", "").replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d INFO\\]: ", ""));
                 }
             }
@@ -499,7 +499,7 @@ class LiveLagTest {
             report.append("\n<details><summary>Server console: warnings and setback notes</summary>\n\n```\n");
             int shown = 0;
             for (String line : server.output(0)) {
-                if (!line.contains("[AC] ") && CONSOLE.matcher(line).find() && shown++ < 200) {
+                if (!line.replaceAll("\u00a7.", "").contains("[Cryon] ") && CONSOLE.matcher(line).find() && shown++ < 200) {
                     report.append(line.replaceAll("\u00a7.", "")).append('\n');
                 }
             }
@@ -511,7 +511,7 @@ class LiveLagTest {
             report.append("```\n</details>\n");
             // The whole log is in the build artifact: here it would outgrow the build summary (1 MiB a step).
             report.append("\n`violations.log` (").append(v.entries.size())
-                    .append(" lines): artifact `live-test-build<run>`, `lag/plugins/AntiCheat189/violations.log`; the"
+                    .append(" lines): artifact `live-test-build<run>`, `lag/plugins/Cryon/violations.log`; the"
                     + " traces of every bot beside it.\n");
             Files.write(dir.resolve("live-lag-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
             System.out.println(report);

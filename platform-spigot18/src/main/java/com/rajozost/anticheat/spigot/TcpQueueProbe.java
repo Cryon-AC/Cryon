@@ -112,13 +112,13 @@ final class TcpQueueProbe {
         if (bungee) {
             String secret = plugin.getConfig().getString("blinkg-proxy.secret", "");
             if (ProbeProtocol.validSecret(secret)) {
-                serverMode = "behind BungeeCord/Velocity: AntiCheat189-Proxy measures";
+                serverMode = "behind BungeeCord/Velocity: Cryon-Proxy measures";
                 proxy = new ProxyQueueProbe(plugin, sessions, checks, secret.trim());
                 proxy.start();
             } else {
                 serverMode = "behind BungeeCord/Velocity without blinkg-proxy.secret: not measured";
                 plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml and blinkg-proxy.secret is not set:"
-                        + " Blink In is not judged. Install AntiCheat189-Proxy on the proxy and copy its secret here.");
+                        + " Blink In is not judged. Install Cryon-Proxy on the proxy and copy its secret here.");
             }
             return;
         }

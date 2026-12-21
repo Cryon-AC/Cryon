@@ -183,7 +183,7 @@ final class AuraBaitService implements Listener {
             return false;
         }
         java.util.function.Consumer<String> report = staff == null ? null : r -> onMain(() -> staff.sendMessage(
-                ChatColor.GRAY + "[AC] KillAura bait on " + targetName + ": "
+                ChatTheme.PREFIX + "KillAura bait on " + targetName + ": "
                         + (r.startsWith("HIT") ? ChatColor.RED + r : r)));
         ChannelHelper.runInEventLoop(user.getChannel(), () -> {
             user.sendPacketSilently(new WrapperPlayServerPlayerInfo(WrapperPlayServerPlayerInfo.Action.ADD_PLAYER,

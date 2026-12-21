@@ -1,4 +1,4 @@
-name: AntiCheat189
+name: Cryon
 version: ${version}
 main: com.rajozost.anticheat.spigot.AntiCheatPlugin
 description: Server-authoritative combat anti-cheat for 1.8.9 clients.
@@ -6,27 +6,44 @@ description: Server-authoritative combat anti-cheat for 1.8.9 clients.
 # standalone PacketEvents, if another plugin needs one, so the order of the two on each connection is fixed.
 softdepend: [ViaVersion, ViaBackwards, ViaRewind, ProtocolLib, ProtocolSupport, Geyser-Spigot, packetevents]
 commands:
-  ac:
-    description: Anti-cheat control and diagnostics.
-    usage: /ac help [command]
-    permission: anticheat.admin
   cryon:
-    description: Send the last minutes of your own trace to the server's staff (testers).
-    usage: /cryon report [reason]
-    permission: cryon.report
+    description: Cryon control and diagnostics (cryon.admin); /cryon report for testers (cryon.report).
+    usage: /cryon help [command] | /cryon report [reason]
+    aliases: [ac]
 permissions:
-  anticheat.admin:
-    description: Use anti-cheat commands.
+  cryon.admin:
+    description: Use Cryon's staff commands and menu.
     default: op
-  anticheat.alerts:
-    description: Receive anti-cheat alerts in chat.
+  cryon.alerts:
+    description: Receive Cryon's alerts in chat.
     default: op
-  anticheat.lasthit:
+  cryon.lasthit:
     description: A guard for KillAuraL's clone (guard-clone.guard-permissions); attackers of guards get a clone.
     default: false
-  anticheat.bypass:
-    description: Never auto-banned or set back by the anti-cheat (hits are still cancelled).
+  cryon.bypass:
+    description: Never auto-banned or set back by Cryon (hits are still cancelled).
     default: false
   cryon.report:
     description: Records the player's own trace in a small buffer and allows /cryon report (testers).
     default: op
+  # The names from before the rename: each grants its cryon.* permission, so existing ranks keep working.
+  anticheat.admin:
+    description: Old name of cryon.admin.
+    default: false
+    children:
+      cryon.admin: true
+  anticheat.alerts:
+    description: Old name of cryon.alerts.
+    default: false
+    children:
+      cryon.alerts: true
+  anticheat.lasthit:
+    description: Old name of cryon.lasthit.
+    default: false
+    children:
+      cryon.lasthit: true
+  anticheat.bypass:
+    description: Old name of cryon.bypass.
+    default: false
+    children:
+      cryon.bypass: true

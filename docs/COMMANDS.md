@@ -1,9 +1,16 @@
 # Staff commands
 
+The command is `/cryon`; `/ac` is its alias, used below. `/cryon report [reason]` is the testers' command
+(`cryon.report`, [REPORT.md](REPORT.md)); everything else is staff.
+
 `/ac` opens the menu in game and shows help in the console. `/ac help` lists commands, and `/ac help <command>`
 shows usage for one command. Tab completion recognizes command names, check IDs, supported subcommands and applicable
-player or replay arguments. `/ac` commands require `anticheat.admin` (default: operators); receiving alerts also requires
-`anticheat.alerts`. The menu, personal alerts and live debug output are in-game only.
+player or replay arguments. `/ac` commands require `cryon.admin` (default: operators); receiving alerts also requires
+`cryon.alerts`. The menu, personal alerts and live debug output are in-game only.
+
+Permissions: `cryon.admin`, `cryon.alerts` (default: operators), `cryon.bypass`, `cryon.lasthit` (default: nobody)
+and `cryon.report` (default: operators). The names from before the rename (`anticheat.admin`, `anticheat.alerts`,
+`anticheat.bypass`, `anticheat.lasthit`) still work: each grants its `cryon.*` permission.
 
 | Command | Purpose |
 | --- | --- |

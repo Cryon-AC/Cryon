@@ -116,7 +116,7 @@ final class DiscordWebhook {
             return;
         }
         ScheduledThreadPoolExecutor ex = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread t = new Thread(r, "AntiCheat189-discord");
+            Thread t = new Thread(r, "Cryon-discord");
             t.setDaemon(true);
             return t;
         });
@@ -214,7 +214,7 @@ final class DiscordWebhook {
             c.setReadTimeout(TIMEOUT_MS);
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            c.setRequestProperty("User-Agent", "AntiCheat189-Webhook");
+            c.setRequestProperty("User-Agent", "Cryon-Webhook");
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             c.setFixedLengthStreamingMode(bytes.length);
             try (OutputStream out = c.getOutputStream()) {

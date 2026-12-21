@@ -65,7 +65,7 @@ e.g. Rise, LiquidBounce and Raven forks) can join as 1.9+ and escape all other c
   posing as another version. An unknown or missing Forge version is not judged. Requires
   `client.forge-mod-list: true`.
 - **`client-version.kick`** (default on from 2026-12-16): kicks every 1.9+ client (known protocol above 47) a tick
-  after it joins, with `client-version.kick-message` (`%version%` = the version it joined with; `anticheat.bypass`
+  after it joins, with `client-version.kick-message` (`%version%` = the version it joined with; `cryon.bypass`
   exempt). 1.8.x, 1.7 (ViaRewind, every check judges it) and clients whose version PacketEvents does not know pass.
   That closes the version-switcher gap for 1.9+. An existing `config.yml` with `kick: false` (the old default) is set
   to `true` once (`migrations.client-version-kick`); set it to `false` afterwards to let 1.9+ in, and ClientE still
@@ -81,7 +81,7 @@ With ViaVersion on BungeeCord/Velocity instead of this server, the server only s
   server join (`send-player-details: true`, the default), a JSON object with the client's `version` (protocol) and
   `versionName` (`ViaDetails`). Read only behind a proxy (`bungeecord: true` in spigot.yml), only while the version is
   pending; not passed to the Client checks (it is the proxy's word, not the client's).
-- **AntiCheat189-Proxy** (`blinkg-proxy.secret` set): the backend asks once per session, the proxy answers with the
+- **Cryon-Proxy** (`blinkg-proxy.secret` set): the backend asks once per session, the proxy answers with the
   client's protocol at the proxy (`Player.getProtocolVersion()` / `getPendingConnection().getVersion()`), signed
   with the shared secret (`ProbeProtocol` types 5/6). This answer wins: behind a proxy without ViaVersion a client
   could write `vv:proxy_details` itself, and the log says so when the two differ.
@@ -99,11 +99,11 @@ Until one of them answers, at most 2 s after the session's first tick, the sessi
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
 ViaVersion), and the first client the proxy's ViaVersion names. `/ac info <player>` shows the version and where it
-came from (the login, ViaVersion on the proxy, AntiCheat189-Proxy).
+came from (the login, ViaVersion on the proxy, Cryon-Proxy).
 
-Known gaps: with ViaVersion on the proxy, `send-player-details: false` and no AntiCheat189-Proxy, the server cannot
+Known gaps: with ViaVersion on the proxy, `send-player-details: false` and no Cryon-Proxy, the server cannot
 learn the version and judges every client as 1.8. ViaVersion 5 has no BungeeCord build; on BungeeCord only
-AntiCheat189-Proxy names the version.
+Cryon-Proxy names the version.
 
 Known false positives: ClientE is not cheating in itself (a legit 1.7 or 1.20 player also gives ClientE); hence alert
 only and ban-vl 0. ClientF requires a mod list from another version than the connection, which a legit client does not

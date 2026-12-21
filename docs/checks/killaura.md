@@ -655,7 +655,7 @@ them too), the clone's ping/skin/name tag and at the bottom a conclusion (WORKS,
 NO HITS with a one-line reason). LEGIT HITS ONLY: every hit on the clone was open, so it says nothing about a cheat
 (until 2026-12-20 such a test said "PARTIAL. The cheat picked the clone"). Also works with KillAuraL disabled and gives no violations.
 
-**Messages to staff in a real fight** (`guard-clone.staff-messages`, on by default; staff with `anticheat.alerts` and
+**Messages to staff in a real fight** (`guard-clone.staff-messages`, on by default; staff with `cryon.alerts` and
 the console): when a clone is shown (guard, attacker, the clone's name and health), at the first hit on the clone (hidden
 or aimed through the guard, no look ray on it, or where a legit player could hit it too) and when a guard dies: one conclusion per attacker in the fight (clones shown, hits, proven hidden and a verdict:
 KILLAURA CONFIRMED when KillAuraL flagged, suspicious on proven hits without a flag, no cheat seen, or not tested
@@ -684,7 +684,7 @@ with the clone on.
 
 ## Alerts, buffer and confirmation
 
-As for the other checks: every failed event is reported (staff alert with `anticheat.alerts`, a line in
+As for the other checks: every failed event is reported (staff alert with `cryon.alerts`, a line in
 `violations.log`), and a per-player buffer decides whether it is **confirmed**. A failure adds
 `1 + min(1, magnitude / 0.25)`, a pass removes `decay`, and a failure that leaves the buffer at or above `threshold` is
 confirmed. A and B fail with magnitude 1 (weight 2), so a second failure within 30 passes of the first is

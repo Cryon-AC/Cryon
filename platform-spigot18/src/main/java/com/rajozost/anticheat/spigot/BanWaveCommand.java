@@ -31,7 +31,7 @@ final class BanWaveCommand {
     void banWave(CommandSender sender, String[] args) {
         BanWave wave = checks.banWave();
         String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "";
-        String p = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY;
+        String p = ChatTheme.PREFIX + ChatColor.WHITE;
         switch (sub) {
             case "run": {
                 List<BanWave.Entry> due = wave.runNow();
@@ -55,7 +55,7 @@ final class BanWaveCommand {
                 } else {
                     checks.saveBanWave();
                     plugin.getLogger().info(sender.getName() + " removed " + e.name + " from the ban wave");
-                    sender.sendMessage(p + ChatColor.WHITE + e.name + ChatColor.GRAY + " was removed from the ban wave"
+                    sender.sendMessage(p + ChatColor.AQUA + e.name + ChatColor.WHITE + " was removed from the ban wave"
                             + " (" + e.summary + ").");
                 }
                 return;
@@ -92,7 +92,7 @@ final class BanWaveCommand {
             case "off":
                 checks.setBanWaveEnabled(sub.equals("on"), sender.getName());
                 sender.sendMessage(p + "Ban wave " + (sub.equals("on") ? ChatColor.GREEN + "on" : ChatColor.RED
-                        + "off") + ChatColor.GRAY + (sub.equals("on") ? ": auto-bans are queued." : ": auto-bans"
+                        + "off") + ChatColor.WHITE + (sub.equals("on") ? ": auto-bans are queued." : ": auto-bans"
                         + " run at once (the queue still runs at the next wave)."));
                 return;
             default:
@@ -101,26 +101,26 @@ final class BanWaveCommand {
         List<BanWave.Entry> queued = wave.entries();
         long now = System.currentTimeMillis();
         sender.sendMessage(p + "Ban wave " + (checks.banWaveEnabled() ? ChatColor.GREEN + "on" : ChatColor.RED
-                + "off") + ChatColor.GRAY + ", auto-ban " + (checks.autoBan() ? ChatColor.GREEN + "on"
-                : ChatColor.RED + "off") + ChatColor.GRAY + ". Next wave in " + ChatColor.WHITE
-                + BanWave.duration(wave.nextWave() - now) + ChatColor.GRAY + ", " + queued.size() + " queued.");
+                + "off") + ChatColor.WHITE + ", auto-ban " + (checks.autoBan() ? ChatColor.GREEN + "on"
+                : ChatColor.RED + "off") + ChatColor.WHITE + ". Next wave in " + ChatColor.AQUA
+                + BanWave.duration(wave.nextWave() - now) + ChatColor.WHITE + ", " + queued.size() + " queued.");
         int shown = 0;
         for (BanWave.Entry e : queued) {
             if (shown++ >= 20) {
-                sender.sendMessage(ChatColor.DARK_GRAY + "  ... and " + (queued.size() - 20) + " more");
+                sender.sendMessage(ChatColor.GRAY + "  ... and " + (queued.size() - 20) + " more");
                 break;
             }
-            sender.sendMessage(ChatColor.GRAY + "  " + ChatColor.WHITE + e.name + ChatColor.GRAY + " (" + e.summary
-                    + ")" + ChatColor.DARK_GRAY + " queued " + BanWave.duration(now - e.queuedAt) + ", by " + e.by);
+            sender.sendMessage(ChatColor.WHITE + "  " + ChatColor.AQUA + e.name + ChatColor.WHITE + " (" + e.summary
+                    + ")" + ChatColor.GRAY + " queued " + BanWave.duration(now - e.queuedAt) + ", by " + e.by);
         }
-        sender.sendMessage(ChatColor.DARK_GRAY + "/ac banwave run|cancel <player>|add <player> [reason]|clear|on|off");
+        sender.sendMessage(ChatColor.GRAY + "/ac banwave run|cancel <player>|add <player> [reason]|clear|on|off");
     }
 
 
     /** {@code /ac discord}: status; {@code test} posts a test message; {@code on}/{@code off}. */
     void discord(CommandSender sender, String[] args) {
         String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "";
-        String p = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY;
+        String p = ChatTheme.PREFIX + ChatColor.WHITE;
         if (sub.equals("on") || sub.equals("off")) {
             checks.setDiscordEnabled(sub.equals("on"), sender.getName());
         } else if (sub.equals("test")) {
@@ -133,9 +133,9 @@ final class BanWaveCommand {
         }
         DiscordWebhook.Settings s = checks.discord().settings();
         sender.sendMessage(p + "Discord " + (s.enabled ? ChatColor.GREEN + "on" : ChatColor.RED + "off")
-                + ChatColor.GRAY + ", webhook " + (s.usable() ? (checks.discordActive() ? "ok" : ChatColor.RED
-                + "rejected by Discord" + ChatColor.GRAY) : s.url.isEmpty() ? ChatColor.RED + "missing" + ChatColor.GRAY
-                : ChatColor.RED + "invalid (must start with https://)" + ChatColor.GRAY) + ". Alerts "
+                + ChatColor.WHITE + ", webhook " + (s.usable() ? (checks.discordActive() ? "ok" : ChatColor.RED
+                + "rejected by Discord" + ChatColor.WHITE) : s.url.isEmpty() ? ChatColor.RED + "missing" + ChatColor.WHITE
+                : ChatColor.RED + "invalid (must start with https://)" + ChatColor.WHITE) + ". Alerts "
                 + (s.alerts ? (s.confirmedOnly ? "confirmed only" : "all") : "off") + ", bans "
                 + (s.bans ? "on" : "off") + ".");
     }

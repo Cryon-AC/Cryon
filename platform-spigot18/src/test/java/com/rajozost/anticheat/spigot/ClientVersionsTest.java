@@ -14,6 +14,6 @@ class ClientVersionsTest {
         assertTrue(proxy.contains("behind a proxy"), proxy);
         assertTrue(proxy.contains("send-player-details"), proxy);
         assertTrue(ClientVersions.setupText(true, true, true).contains("with ViaVersion on this server too"));
-        assertTrue(ClientVersions.setupText(true, false, true).contains("AntiCheat189-Proxy's signed answer"));
+        assertTrue(ClientVersions.setupText(true, false, true).contains("Cryon-Proxy's signed answer"));
     }
 }
