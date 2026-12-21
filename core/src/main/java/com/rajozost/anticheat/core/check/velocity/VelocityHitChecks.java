@@ -88,6 +88,7 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
         switch (attack.status) {
             case OK:
             case DEGRADED:
+            case UNAIMED:
                 // A player on the client: the hit lands there and slows the attacker (V5).
                 hitsThisTick++;
                 break;

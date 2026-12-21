@@ -141,16 +141,19 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             }
             return;
         }
-        if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
-            // Lost updates: only ReachB, on the box of every position the client can show. A coarse bound, so a hit
-            // within it says nothing and leaves the buffer as it is.
+        boolean unaimed = a.status == AttackResult.Status.UNAIMED;
+        if ((a.status == AttackResult.Status.DEGRADED || unaimed) && !a.spectatorPossible) {
+            // Lost updates, or an attack beyond what a 1.9+ span holds (judged before its tick's rotation is known):
+            // only ReachB, on the box of every position the client can show. A coarse bound, so a hit within it says
+            // nothing and leaves the buffer as it is.
             double excess = a.minPointDistance - a.reachLimit;
             CheckConfig cfg = config.get();
             if (excess > cfg.get(CheckType.REACH_B).margin) {
                 // Beyond reach on every position: only longer reach explains it, unless a hit point named the cheat.
                 judge(player, cfg, CheckType.REACH_B, excess, a, attribution.attackOwner(true), String.format(
-                        "nearest point %.3f > %.1f on every position the client can show (its view lost updates)",
-                        a.minPointDistance, a.reachLimit));
+                        "nearest point %.3f > %.1f on every position the client can show (%s)",
+                        a.minPointDistance, a.reachLimit, unaimed
+                                ? "an attack beyond the 16 its span holds, in any direction" : "its view lost updates"));
             }
             return;
         }

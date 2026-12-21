@@ -884,6 +884,11 @@ public final class PlayerContext implements ConnectionEvents {
             // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
         }
+        if (skipsTicks() && attacks.full()) {
+            // Judged now, beyond what the span holds (AttackQueue.judgeUnaimed): the entities first take the ticks the
+            // client may have run since its last flying packet, as at a use; the next one counts this span again.
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+        }
         attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
     }
 
@@ -1198,11 +1203,6 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
-     * The client may have run up to {@code count} ticks without a flying packet since the last simulated entity tick
-     * ({@link SkippedTicks}): the entities follow them as optional ticks over the acknowledged sequences since then, so
-     * an attack after a gap is judged against every view such ticks can have given, never dropped.
-     */
-    /**
      * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
      * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
@@ -1235,6 +1235,11 @@ public final class PlayerContext implements ConnectionEvents {
      */
     private static final double PUSH_LAG = 1.0D;
 
+    /**
+     * The client may have run up to {@code count} ticks without a flying packet since the last simulated entity tick
+     * ({@link SkippedTicks}): the entities follow them as optional ticks over the acknowledged sequences since then, so
+     * an attack after a gap is judged against every view such ticks can have given, never dropped.
+     */
     private void coverSkippedTicks(int count, double allowance) {
         if (count <= 0) {
             return;
@@ -2070,9 +2075,14 @@ public final class PlayerContext implements ConnectionEvents {
         return lastAttackPointExcess;
     }
 
-    /** Attacks dropped because more than 16 arrived in one client tick. */
+    /** Attacks dropped because more than 16 arrived in one client tick (a client that skips ticks has them judged). */
     public long droppedAttacks() {
         return attacks.droppedAttacks();
+    }
+
+    /** Attacks of a tick-skipping client judged on arrival, beyond what its span holds ({@code UNAIMED}). */
+    public long unaimedAttacks() {
+        return attacks.unaimedAttacks();
     }
 
     /**

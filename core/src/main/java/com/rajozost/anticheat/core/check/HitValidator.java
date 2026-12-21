@@ -104,8 +104,10 @@ public final class HitValidator implements AttackListener {
             // Acknowledgements held back beyond the window: judged on the fresh view only (BacktrackE).
             return fails(cfg, CheckType.BACKTRACK_E, backtrack) ? BACKTRACK : ALLOW;
         }
-        if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
-            // Every box the client can show is beyond reach (review 2026-12-20: degraded targets were always allowed).
+        if ((a.status == AttackResult.Status.DEGRADED || a.status == AttackResult.Status.UNAIMED)
+                && !a.spectatorPossible) {
+            // Every box the client can show is beyond reach (review 2026-12-20: degraded targets were always allowed);
+            // an unaimed attack is judged in any direction.
             return fails(cfg, CheckType.REACH_B, a.minPointDistance - a.reachLimit) ? REACH : ALLOW;
         }
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
