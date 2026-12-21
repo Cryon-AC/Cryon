@@ -678,9 +678,9 @@ final class InfoCommand {
                     wtap.violations(), wtap.buffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapB %d sprint actions judged, %d repeated / %d flags"
                     + " (NoStop)", wtap.judgedActions(), wtap.noStopFailures(), wtap.noStopViolations()));
-            sender.sendMessage(ChatColor.GRAY + String.format(" WTapD/E %d resets after hits on players, best %d locked /"
-                    + " %d at one delay of 20, D %d failed / %d flags, E %d failed / %d flags", wtap.lockJudged(),
-                    wtap.bestLocked(), wtap.bestSameDelay(), wtap.failures(CheckType.WTAP_D),
+            sender.sendMessage(ChatColor.GRAY + String.format(" WTapD/E %d resets after hits on players, best %d locked of"
+                    + " 20, %d in a row at one delay, D %d failed / %d flags, E %d failed / %d flags", wtap.lockJudged(),
+                    wtap.bestLocked(), wtap.bestDelayRun(), wtap.failures(CheckType.WTAP_D),
                     wtap.violations(CheckType.WTAP_D), wtap.failures(CheckType.WTAP_E),
                     wtap.violations(CheckType.WTAP_E)));
         }
@@ -698,9 +698,6 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.GRAY + String.format(" HitSelectB %d waits for the first hit, %d failed / %d flags",
                     hitSelect.engagements(), hitSelect.failures(CheckType.HITSELECT_B),
                     hitSelect.violations(CheckType.HITSELECT_B)));
-            sender.sendMessage(ChatColor.GRAY + String.format(" HitSelectC best %d of 20 in one band from tick 13, %d failed"
-                    + " / %d flags", hitSelect.bestLateBand(), hitSelect.failures(CheckType.HITSELECT_C),
-                    hitSelect.violations(CheckType.HITSELECT_C)));
         }
         AutoFishChecks autoFish = session.check(AutoFishChecks.class);
         if (autoFish != null) {

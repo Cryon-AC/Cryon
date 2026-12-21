@@ -30,8 +30,12 @@ click almost always hit the dead time (spam clicking: early in 1-2 ticks); hands
 13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet. 2026-12-20 (margin audit, `docs/research/margin-audit-2026-12-20.md`): margin 18 → 17, one above that legit maximum; at 16 that trace fails once, at 17 nothing on any trace fails.
 
 **Not caught.** The module's "Use server attack time" (waits for the server's S19, so the pause becomes 10 + ping
-ticks; HitSelectC since 2026-12-21) and Criticals mode (waits until falling) give the first click later than tick 12;
-both are still silent through the whole pause. Traces are needed to set a ping-dependent limit without false positives. Modules that only drop the
+ticks) and Criticals mode (waits until falling) give the first click later than tick 12; both are still silent through
+the whole pause. Traces are needed to set a ping-dependent limit without false positives. A fixed band from tick 13
+on (tried 2026-12-21, issue #97, dropped before merge): a hand that hit-selects on what it sees, the target's red flash
+ending (10 ticks, one way of ping, a reaction of about 200 ms with tens of ms spread), clicks just as regularly that
+late, so the first click's timing alone does not tell it from the module; red team row `hitselect-servertime-14` stays
+open. Modules that only drop the
 hit packet and send the swing cannot be judged exactly yet: the server's aim model gave swings without hits in the
 middle of the target (1.5 blocks in) in legit traces.
 
@@ -56,27 +60,3 @@ clicking before they are within reach). Simulated: waiting + click 0-1 tick is c
 
 **Known false positives (theoretical).** A hand that deliberately waits with the finger ready and happens to click in
 the tick after the hit 3 of 4 times. Alerts only (ban-vl 0).
-
-## HitSelectC: silent through the pause, then the same few ticks later every time
-
-**The cheat.** HitSelect that waits for the server's hurt animation (`S19`) instead of counting 10 ticks itself
-("Use server attack time"), or that adds a fixed delay: the client is silent for 10 + ping (+ delay) ticks after every
-landed hit, so the first click lands in the same few ticks every time, after HitSelectA's 10-12.
-
-**Sample.** HitSelectA's: a landed hit with the target certainly within 3 blocks in ticks 1-9, ended by the first
-click or attack (fake swings and ids the client was never sent do not count, as in HitSelectA).
-
-**Verdict.** The latest 20 samples have not one early (before tick 10) and at least `margin` (17) in one band of 3
-ticks starting at tick 13 or later (up to 30) that holds this sample: every 5th such sample fails (weight 1,
-threshold 2.5, decay 0.5 per sample that does not hold). Ticks come from flying packets, so a steady ping keeps the
-band where it is and jitter of a tick either way stays in it.
-
-**Measured (2026-12-21).** No legit trace has 20 samples in a row without an early click outside the one deliberate
-one-hit-per-knockback test, whose late band holds 0 (its first clicks are in tick 10-12, HitSelectA's 16). Highest on
-any trace: 12 of 20 (`hitflick-vape-angle90-delay200`, a cheat). Simulated (`KillAuraSimulation.hitSelectWait`, 12 CPS):
-the module holding 14 ticks is confirmed (29 failures in 5 min) and HitSelectA does not fail it; a hand never early but
-re-engaging at tick 13-24 at random (`HitSelectChecksTest`) passes. Red team: a 14-tick hold passed at any share before,
-70 % now.
-
-**Known false positives (theoretical).** A hand that stands next to its target without one click for 9 ticks after
-each of 20 hits in a row and then clicks at the same tick (13+) give or take one, 17 times. Alerts only (ban-vl 0).

@@ -742,9 +742,10 @@ class CorpusTest {
                         t.id(), velocityHit.failures(), velocityHit.violations(), velocityHit.samples(),
                         velocityHit.knockbackHits(), velocityHit.lowestLog()));
             } else if (t == CheckType.WTAP_D || t == CheckType.WTAP_E) {
-                summary.append(String.format(" %s %d/%d (%d resets after hits on players, best %d)", t.id(),
+                summary.append(String.format(" %s %d/%d (%d resets after hits on players, best %d %s)", t.id(),
                         wtap.failures(t), wtap.violations(t), wtap.lockJudged(),
-                        t == CheckType.WTAP_D ? wtap.bestLocked() : wtap.bestSameDelay()));
+                        t == CheckType.WTAP_D ? wtap.bestLocked() : wtap.bestDelayRun(),
+                        t == CheckType.WTAP_D ? "locked of 20" : "in a row at one delay"));
             } else if (WTapChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(t), wtap.violations(t),
                         wtap.judged()));

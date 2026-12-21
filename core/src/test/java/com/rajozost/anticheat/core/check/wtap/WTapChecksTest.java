@@ -187,8 +187,31 @@ class WTapChecksTest {
         assertEquals(0, checks.doubleTapStarts());
         // The first start may be the echo of the start before the fight (guessed: this stream reports no echoes).
         assertTrue(checks.bestLocked() >= 19, "best " + checks.bestLocked());
-        assertTrue(d() >= 16, raised.toString());
+        // From the 18th locked reset on, every one.
+        assertTrue(d() >= 11, raised.toString());
         assertTrue(raised.stream().anyMatch(v -> v.confirmed && v.check == CheckType.WTAP_D), raised.toString());
+    }
+
+    @Test
+    void rhythmicHandOverALongSessionPassesD() {
+        // A long session (1,000 resets, about 20 minutes of fighting) of the most hit-locked legit hand: 27 % of its
+        // resets let go of W in the click tick (8 of 30, the highest bundled trace), each reset repeating the last one's
+        // delay and hold with chance 0.15 (the most regular legit hand; the corpus hands together measure 0). The
+        // windows overlap and the hand's rhythm runs through them, so the margin must hold for the whole session.
+        Random r = new Random(5);
+        int delay = 2;
+        int hold = 1;
+        for (int i = 0; i < 1000; i++) {
+            if (i == 0 || r.nextDouble() >= 0.15) {
+                delay = r.nextDouble() < 0.27 ? 0 : 1 + r.nextInt(6);
+                hold = 1 + r.nextInt(3);
+            }
+            reset(delay, hold);
+        }
+        assertEquals(1000, checks.lockJudged());
+        assertTrue(checks.bestLocked() < 18, "best " + checks.bestLocked());
+        assertEquals(0, d(), raised.toString());
+        assertEquals(0, e(), raised.toString());
     }
 
     @Test
@@ -235,7 +258,8 @@ class WTapChecksTest {
             ticks(5);
         }
         assertEquals(0, checks.doubleTapStarts());
-        assertEquals(8, d(), raised.toString());
+        // Locked 18, 19 and 20 of 20.
+        assertEquals(3, d(), raised.toString());
     }
 
     private void airTicks(int n) {
@@ -321,13 +345,13 @@ class WTapChecksTest {
     void fixedDelayModuleFails() {
         // "Delay after attack" 3 ticks, hold 1-4: every stop 3 ticks after the hit.
         Random r = new Random(4);
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < 60; i++) {
             reset(3, 1 + r.nextInt(4));
         }
         assertEquals(0, d());
-        assertEquals(20, checks.bestSameDelay());
-        // From the 20th reset (a full window) on, every one.
-        assertEquals(11, e(), raised.toString());
+        assertEquals(60, checks.bestDelayRun());
+        // From the 40th reset in a row on, every one.
+        assertEquals(21, e(), raised.toString());
         assertTrue(raised.stream().anyMatch(v -> v.confirmed && v.check == CheckType.WTAP_E), raised.toString());
     }
 
@@ -340,7 +364,24 @@ class WTapChecksTest {
                 reset(delay, 2);
             }
         }
-        assertEquals(13, checks.bestSameDelay());
+        assertEquals(3, checks.bestDelayRun());
+        assertEquals(0, e(), raised.toString());
+    }
+
+    @Test
+    void mostRegularHandOverALongSessionPassesE() {
+        // 1,000 resets of a hand that lets go of W 2 ticks after the click in 62 % of its resets (the upper bound for
+        // the most regular legit hand, 19 of 41 at one delay) and repeats the last delay with chance 0.15: 18 of 20 at
+        // one delay is common here, 40 in a row is not.
+        Random r = new Random(6);
+        int delay = 2;
+        for (int i = 0; i < 1000; i++) {
+            if (i == 0 || r.nextDouble() >= 0.15) {
+                delay = r.nextDouble() < 0.62 ? 2 : r.nextBoolean() ? 1 : 3 + r.nextInt(3);
+            }
+            reset(delay, 1 + r.nextInt(3));
+        }
+        assertTrue(checks.bestDelayRun() < 40, "run " + checks.bestDelayRun());
         assertEquals(0, e(), raised.toString());
     }
 }

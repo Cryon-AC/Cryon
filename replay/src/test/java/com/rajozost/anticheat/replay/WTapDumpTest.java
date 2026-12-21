@@ -25,7 +25,8 @@ import java.util.List;
  * the player's own knockback written, {@code K} the tick the client processed it (answered the transaction after it),
  * {@code E} a knockback written for an entity the player attacked (its hit landed on the server), {@code D} a dig,
  * {@code P} a block click, and at the end of a tick {@code g} when its flying packet was on the ground. {@code -Dwtapdump=<dirs, ':'-separated> -Dwtapdump.out=<file>}.
- * {@code <file>.stats} gets WTapD/E per trace: the most locked and same-delay resets in a window, failures/violations.
+ * {@code <file>.stats} gets WTapD/E per trace: the most locked resets in a window of 20, the longest run at one delay,
+ * failures/violations.
  */
 class WTapDumpTest {
 
@@ -149,13 +150,13 @@ class WTapDumpTest {
                     sb.append("!ERR").append(e);
                 }
                 out.println(f.getPath() + "\t" + (legacy[0] ? "1.7" : "1.8") + "\t" + sb);
-                stats.println(String.format("%s\tresets %d\tD best %d fail %d viol %d\tE best %d fail %d viol %d"
-                                + "\tdoubleTap %d echo %d\tA fail %d\tHS samples %d onTime %d late %d C fail %d",
+                stats.println(String.format("%s\tresets %d\tD best %d fail %d viol %d\tE run %d fail %d viol %d"
+                                + "\tdoubleTap %d echo %d\tA fail %d\tHS samples %d onTime %d",
                         f.getPath(), wtap.lockJudged(), wtap.bestLocked(),
-                        wtap.failures(CheckType.WTAP_D), wtap.violations(CheckType.WTAP_D), wtap.bestSameDelay(),
+                        wtap.failures(CheckType.WTAP_D), wtap.violations(CheckType.WTAP_D), wtap.bestDelayRun(),
                         wtap.failures(CheckType.WTAP_E), wtap.violations(CheckType.WTAP_E), wtap.doubleTapStarts(),
                         wtap.echoStarts(), wtap.failures(CheckType.WTAP_A), hitSelect.samples(),
-                        hitSelect.bestOnTime(), hitSelect.bestLateBand(), hitSelect.failures(CheckType.HITSELECT_C)));
+                        hitSelect.bestOnTime()));
             }
         }
     }

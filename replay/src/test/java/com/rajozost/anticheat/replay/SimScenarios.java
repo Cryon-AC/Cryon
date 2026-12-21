@@ -547,7 +547,8 @@ final class SimScenarios {
                     c.cheatMs = 30;
                 }));
 
-        // Sprint resets and HitSelect over KillAuraSimulation: 1.8.9's click, sprint and flying order, a 9 CPS hand.
+        // Sprint resets and HitSelect over KillAuraSimulation: 1.8.9's click, sprint and flying order, a 9 CPS hand, the
+        // server's echo of the own flags reported as live servers do (from 2026-12-19; "-old": an older trace).
         s.add(sprint("sim-legit-wtap-hand", "legit", "-", "sprint key held, W-taps by hand after half the hits (delay"
                 + " 0-7, W up 1-4)", 201, p -> {
                     p.sprintReset = SprintReset.HAND;
@@ -568,8 +569,28 @@ final class SimScenarios {
                     p.resetDelayMax = 1;
                     p.resetHoldMax = 2;
                 }));
+        // Long sessions (30 minutes, a reset after every sprinting hit, about 3,000) of the most regular legit hands, as
+        // stress tests for the margins over overlapping windows: WTapD with the most hit-locked hand (27 % of its resets
+        // in the click tick) in a rhythm (each reset repeats the last delay and hold with chance 0.2; the corpus hands
+        // measure 0, 0.15 at most in one trace), WTapE with the most regular delay (62 % at 2 ticks, the upper bound of 19
+        // of 41) in the same rhythm. The first reaches WTapA's 6 of 10 fast resets (issue #171).
+        s.add(sprint("sim-legit-wtap-hand-rhythmic", "legit", "-", "WTapA", "sprint key held, a W-tap after every hit for"
+                + " 30 minutes, 27 % in the click tick, the last delay and hold repeated 20 % of the time", 210, p -> {
+                    p.durationMs = 1_800_000;
+                    p.sprintReset = SprintReset.HAND;
+                    p.handDelays = KillAuraSimulation.handDelaysWith(0, 0.27D);
+                    p.resetRepeat = 0.2D;
+                }));
+        s.add(sprint("sim-legit-wtap-hand-steady-delay", "legit", "-", "sprint key held, a W-tap after every hit"
+                + " for 30 minutes, 62 % of them 2 ticks after the click, the last delay and hold repeated 15 % of the"
+                + " time", 211, p -> {
+                    p.durationMs = 1_800_000;
+                    p.sprintReset = SprintReset.HAND;
+                    p.handDelays = KillAuraSimulation.handDelaysWith(2, 0.62D);
+                    p.resetRepeat = 0.15D;
+                }));
         // WTapD stays under its margin here: at 9 CPS the resets follow each other within the server's echo of the last
-        // start (no echo reports, guessed), which could start a double-tap sprinter again. WTapA catches the module.
+        // start, which could start a double-tap sprinter again. WTapA catches the module.
         s.add(sprint("sim-wtap-module-perfect", "cheat", "WTapA", "sprint reset module: W let go in the hit tick,"
                 + " pressed the next", 205, p -> p.sprintReset = SprintReset.MODULE));
         s.add(sprint("sim-wtap-module-random-hold", "cheat", "WTapD", "sprint reset module: W let go in the hit tick,"
@@ -577,7 +598,14 @@ final class SimScenarios {
                     p.sprintReset = SprintReset.MODULE;
                     p.resetHoldMax = 3;
                 }));
-        s.add(sprint("sim-wtap-module-delay2", "cheat", "WTapE", "sprint reset module: W let go 2 ticks after the hit,"
+        // An older trace (no echo reports): the guessed echoes excuse too many of the module's starts for WTapD's margin.
+        s.add(sprint("sim-wtap-module-random-hold-old", "cheat", "WTapA", "sprint reset module: W let go in the hit tick,"
+                + " up 1-3 ticks at random, a trace without the server's echo", 206, p -> {
+                    p.sprintReset = SprintReset.MODULE;
+                    p.resetHoldMax = 3;
+                    p.reportSelfFlags = false;
+                }));
+        s.add(sprint("sim-wtap-module-delay2", "cheat", "WTapE", "sprint reset module: W let go 2 ticks after every hit,"
                 + " up 1-2", 207, p -> {
                     p.sprintReset = SprintReset.MODULE;
                     p.resetDelayMin = 2;
@@ -588,11 +616,6 @@ final class SimScenarios {
                 + " hit dropped, 12 CPS", 208, p -> {
                     p.cps = 12;
                     p.hitSelectWait = 10;
-                }));
-        s.add(sprint("sim-hitselect-servertime-14", "cheat", "HitSelectC", "HitSelect on the server's hurt time: clicks"
-                + " held 14 ticks after a landed hit (10 + 200 ms), 12 CPS", 209, p -> {
-                    p.cps = 12;
-                    p.hitSelectWait = 14;
                 }));
 
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
@@ -737,9 +760,15 @@ final class SimScenarios {
 
     private static Scenario sprint(String name, String label, String expected, String notes, long seed,
                                    Consumer<KillAuraSimulation.Profile> tweak) {
-        return new Scenario(name, label, expected, "-", notes, SPRINT_SCOPE, sink -> {
+        return sprint(name, label, expected, "-", notes, seed, tweak);
+    }
+
+    private static Scenario sprint(String name, String label, String expected, String known, String notes, long seed,
+                                   Consumer<KillAuraSimulation.Profile> tweak) {
+        return new Scenario(name, label, expected, known, notes, SPRINT_SCOPE, sink -> {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             p.durationMs = 300_000;
+            p.reportSelfFlags = true;
             tweak.accept(p);
             new KillAuraSimulation(p, seed).run(sink);
         });
