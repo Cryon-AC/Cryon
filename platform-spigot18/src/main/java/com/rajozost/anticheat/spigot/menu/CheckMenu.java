@@ -1567,6 +1567,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_F, "Clicked air, water, lava or fire, which the crosshair can never stop on (AirPlace, LiquidPlace).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_G, "Turned by exactly the same angle for block click after block click (computed rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_H, "Clicked a point that is not on the block face it named (the block goes where the crosshair could not put it).");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_I, "Turned away to place a block and came back to exactly the same look as before (silent rotations).");
         CHECK_TEXT.put(CheckType.CLIENT_A, "The brand (MC|Brand) contains a banned client name.");
         CHECK_TEXT.put(CheckType.CLIENT_B, "The Forge mod list has a banned mod.");
         CHECK_TEXT.put(CheckType.CLIENT_C, "Registered or used a banned plugin channel.");

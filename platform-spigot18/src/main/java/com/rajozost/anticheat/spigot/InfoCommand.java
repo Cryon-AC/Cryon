@@ -444,7 +444,8 @@ final class InfoCommand {
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
                     + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client, "
                     + scaffold.facesJudged() + " on a full cube judged for their hit point, "
-                    + scaffold.turnsJudged() + " turns compared):");
+                    + scaffold.turnsJudged() + " turns compared, " + scaffold.returnsJudged()
+                    + " clicks checked for an exact look back):");
             for (CheckType type : CheckType.values()) {
                 if (ScaffoldChecks.judges(type)) {
                     clicks.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),

@@ -46,4 +46,13 @@ ScaffoldA-C (`scaffold.md`) judge every block click geometrically (face behind t
 FastPlaceA-C the click rhythm. From 2026-12-08 ScaffoldD judges silent rotations (turning to the block only in the click
 tick's look and straight back) and ScaffoldE computed aim (the same 1/16 point on every new block, also in a tower,
 where the eye stands differently in the jump arc). Both apply to tower clicks. Scaffold/Tower traces to measure them
-are still missing.
+are still missing. From 2026-12-21 ScaffoldI judges silent rotations at any turn speed (the camera's exact look handed
+back after the click), also in a tower.
+
+## Bridging simulator (2026-12-21, #126)
+
+`BridgeSimulation` towers like a 1.8.9 player: jump held or pressed, pitch 89-91, held button or presses, 6-15 layers
+per column, then a teleport to a new column. 60 seeds of 5 minutes (35,665 clicks): 0 TowerA, 0 PredictionA, 0 flags
+in the building scope. Red team `tower-motion` (a jump again from the block just placed, on a share of the
+placements): caught from the first extra jump in 5 seeds of 2.5 minutes (PredictionA and TowerA); the simulator
+scenario `sim-tower-motion` gives TowerA 1,379 in 5 minutes.
