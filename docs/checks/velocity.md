@@ -459,8 +459,8 @@ found one more: a position left out right at the edge of a slime patch read the 
 replay's `plainFloor` now also reads recorded ice, packed ice and slime, as `BukkitMotionView` does (a slippery floor
 gave 2 false flags on the vanilla duel before).
 
-**Not caught:** a cut made only while VelocityC cannot judge (walls, ceilings, water, boats), with a position left out,
-or after the 10 ticks; there PredictionA and VelocityD judge. Needs a live test with a delayed AntiKB (Vape "Ticks",
+**Not judged:** ticks VelocityC cannot judge either (walls, ceilings, water, boats, a position left out); there
+PredictionA and VelocityD judge. Needs a live test with a delayed AntiKB (Vape "Ticks",
 Drip "Delay") on both a vertical and a horizontal setting.
 
 ## Red team (2026-12-20)
