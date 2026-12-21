@@ -79,6 +79,12 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private final long[] heldNanos = new long[MAX_HELD_REPORTS];
     /** Longest a report is held, also when no attack follows (a fight's last hits). */
     static final long HOLD_NANOS = 5_000_000_000L;
+    /**
+     * {@link #evaluatedAttacks} at each family's latest reported failure ({@link CombatAttribution} family index). A
+     * report held for an owner that has reported a failure since is held up to twice {@link #HOLD_NANOS}: the owner
+     * names the cheat and may be one failure from confirming it.
+     */
+    private final long[] lastReportAttack = {Long.MIN_VALUE / 2, Long.MIN_VALUE / 2, Long.MIN_VALUE / 2};
     /** Time of the latest client tick; 0 before the first. */
     private long tickNanos;
     private int heldFirst;
@@ -413,6 +419,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             return;
         }
         c.failWeighted(player, s, sink, weight, magnitude, detail);
+        reported(CombatAttribution.family(type));
         if (c.buffer() >= s.threshold) {
             attribution.confirmed(CombatAttribution.family(type));
         }
@@ -467,6 +474,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
                 at ? "hit point" : "INTERACT without hit point",
                 mob == null ? "" : " on a " + MobSizes.name(mob.mobType()));
         c.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT), excess, detail);
+        reported(CombatAttribution.REACH);
         if (c.buffer() >= s.threshold) {
             attribution.confirmed(CombatAttribution.REACH);
         }
@@ -522,8 +530,15 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             return;
         }
         c.failWeighted(player, s, sink, weight, magnitude, detail);
+        reported(family);
         if (c.buffer() >= s.threshold) {
             attribution.confirmed(family);
+        }
+    }
+
+    private void reported(int family) {
+        if (family != CombatAttribution.NONE) {
+            lastReportAttack[family] = evaluatedAttacks;
         }
     }
 
@@ -546,29 +561,58 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     /**
      * Releases held failures, oldest first: those of attacks up to {@code throughAttack} or held up to
      * {@code throughNanos}, and before them, when the owner is {@code decided}, those it leaves to their own name. A
-     * released failure the owner now catches stays buffered only; any other is reported.
+     * released failure the owner now catches stays buffered only; any other is reported. One due by time alone stays
+     * held while the owner, which has reported a failure since, is not yet catching (up to twice
+     * {@link #HOLD_NANOS}): the owner's next confirmation keeps it quiet, so one cheat still alerts in one family.
      */
     private void releaseHeld(long throughAttack, long throughNanos, int owner, boolean decided) {
-        while (heldCount > 0) {
-            Violation v = heldReports[heldFirst];
+        int n = heldCount;
+        int kept = 0;
+        int k = 0;
+        for (; k < n; k++) {
+            int i = (heldFirst + k) % MAX_HELD_REPORTS;
+            Violation v = heldReports[i];
             int verdict = attribution.verdict(v.check, owner);
-            if (heldAt[heldFirst] > throughAttack && heldNanos[heldFirst] > throughNanos
-                    && !(decided && verdict == CombatAttribution.REPORT)) {
-                return;
+            boolean dueByAttacks = heldAt[i] <= throughAttack;
+            boolean released = decided && verdict == CombatAttribution.REPORT;
+            if (!dueByAttacks && heldNanos[i] > throughNanos && !released) {
+                break; // this one and the later ones wait
+            }
+            if (!dueByAttacks && !released && verdict == CombatAttribution.HOLD
+                    && lastReportAttack[owner] >= heldAt[i] && heldNanos[i] > throughNanos - HOLD_NANOS) {
+                moveHeld(i, (heldFirst + kept++) % MAX_HELD_REPORTS); // the owner is naming this cheat (see above)
+                continue;
             }
             if (verdict == CombatAttribution.QUIET) {
-                heldChecks[heldFirst].drop(v);
+                heldChecks[i].drop(v);
             } else {
-                heldChecks[heldFirst].report(sink, v);
+                heldChecks[i].report(sink, v);
+                reported(CombatAttribution.family(v.check));
                 if (v.confirmed) {
                     attribution.confirmed(CombatAttribution.family(v.check));
                 }
             }
-            heldReports[heldFirst] = null;
-            heldChecks[heldFirst] = null;
-            heldFirst = (heldFirst + 1) % MAX_HELD_REPORTS;
-            heldCount--;
+            heldReports[i] = null;
+            heldChecks[i] = null;
         }
+        // The ones not looked at close up behind those kept, in order.
+        for (; k < n; k++) {
+            moveHeld((heldFirst + k) % MAX_HELD_REPORTS, (heldFirst + kept++) % MAX_HELD_REPORTS);
+        }
+        heldCount = kept;
+    }
+
+    /** Moves a held report from slot {@code from} to the free or equal slot {@code to}. */
+    private void moveHeld(int from, int to) {
+        if (from == to) {
+            return;
+        }
+        heldReports[to] = heldReports[from];
+        heldChecks[to] = heldChecks[from];
+        heldAt[to] = heldAt[from];
+        heldNanos[to] = heldNanos[from];
+        heldReports[from] = null;
+        heldChecks[from] = null;
     }
 
     public double buffer(CheckType type) {

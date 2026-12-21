@@ -36,4 +36,31 @@ class SubCheckTest {
         }
         assertEquals(0.0D, c.buffer());
     }
+
+    @Test
+    void manyPassesAtOnce() {
+        UUID id = UUID.randomUUID();
+        CheckSettings small = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
+        SubCheck bulk = new SubCheck(CheckType.TIMER_C);
+        SubCheck single = new SubCheck(CheckType.TIMER_C);
+        bulk.failWeighted(id, "p", 0L, small, v -> { }, 2.0D, 1.0D, "x");
+        single.failWeighted(id, "p", 0L, small, v -> { }, 2.0D, 1.0D, "x");
+        bulk.pass(small, 300L);
+        for (int i = 0; i < 300; i++) {
+            single.pass(small);
+        }
+        assertEquals(1.4D, bulk.buffer(), 1e-9);
+        assertEquals(single.buffer(), bulk.buffer(), 1e-9, "the same as one pass at a time");
+        bulk.pass(small, 0L);
+        bulk.pass(small, -5L);
+        assertEquals(1.4D, bulk.buffer(), 1e-9, "no events, no decay");
+        bulk.pass(small, Long.MAX_VALUE);
+        assertEquals(0.0D, bulk.buffer(), "never below 0");
+
+        CheckSettings none = new CheckSettings(true, true, 2.5D, 0.0D, 0.0D);
+        SubCheck kept = new SubCheck(CheckType.TIMER_C);
+        kept.failWeighted(id, "p", 0L, none, v -> { }, 2.0D, 1.0D, "x");
+        kept.pass(none, Long.MAX_VALUE);
+        assertEquals(2.0D, kept.buffer(), "decay 0 keeps the buffer, in one step");
+    }
 }

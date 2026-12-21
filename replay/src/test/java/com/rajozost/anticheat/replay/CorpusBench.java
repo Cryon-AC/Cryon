@@ -347,6 +347,7 @@ class CorpusBench {
         ctx.addFlagListener(autoFish);
         ctx.addFlagListener(wtap);
         ctx.addTickListener(wtap);
+        ctx.addMotionListener(wtap);
         ctx.addFlagListener(hitSelect);
         ctx.addTickListener(hitSelect);
         ctx.addMotionListener(hitSelect);

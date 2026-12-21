@@ -292,6 +292,10 @@ public enum CheckType {
      * to reset the sprint without slowing down (Slinky Sprint Reset "NoStop", SprintTap).
      */
     WTAP_C("WTap", "C", "stopped sprinting while running forward with no reason (NoStop sprint reset)"),
+    /** Stopped sprinting in the very tick of its hits and started again without a double tap, too often for a hand. */
+    WTAP_D("WTap", "D", "sprint reset locked to the tick of the hit"),
+    /** Stopped sprinting the same number of ticks after its hits, too regularly for a hand. */
+    WTAP_E("WTap", "E", "sprint reset at a fixed delay after the hit"),
     /** Blocked through incoming hits while holding its own packets, then released and attacked in the burst. */
     BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
     /** Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt again. */

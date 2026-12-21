@@ -258,7 +258,7 @@ class ChestStealerChecksTest {
     @Test
     void doubleClickExcuseNeedsOneItem() {
         open(4);
-        // A second shift-click on an emptied slot arms the excuse for nothing; the burst then moves different items.
+        // A double click on an emptied slot, then a burst of different items: a release moves one item only.
         shift(3, 4);
         shift(3, -1);
         for (int s = 10; s < 16; s++) {
@@ -338,5 +338,160 @@ class ChestStealerChecksTest {
         }
         tick();
         assertEquals(0, count(CheckType.CHESTSTEALER_C), raised.toString());
+    }
+    @Test
+    void doubleClickBurstThenAnotherItemInTheSameTickPasses() {
+        // A butterfly spammer: the second press on slot 3 is a double click (vanilla moves every cobblestone stack on
+        // its release), and the next press, still in that tick, lands on a diamond. A vanilla tick: two presses.
+        for (int w = 0; w < 3; w++) {
+            open(4);
+            shift(3, 4);
+            tick();
+            shift(3, -1);
+            for (int s = 9; s < 14; s++) {
+                shift(s, 4);
+            }
+            shift(20, 264);
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+        assertEquals(0, count(CheckType.CHESTSTEALER_C), raised.toString());
+    }
+
+    @Test
+    void excusedTickStillCountsOtherItems() {
+        // A release of cobblestone, then four other items in that tick: those are not the release.
+        open(4);
+        shift(3, 4);
+        shift(3, -1);
+        shift(9, 4);
+        shift(10, 4);
+        for (int s = 20; s < 24; s++) {
+            shift(s, 260 + s);
+        }
+        tick();
+        assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    private void pickUp(int slot, int item) {
+        ctx.clientClickedItem(t, item);
+        ctx.clientWindowClick(t, window, slot, 0, 0);
+    }
+
+    @Test
+    void cursorShiftDoubleClickReleasePasses() {
+        // The usual vanilla way to move every stack of one item (GuiContainer.mouseClicked/mouseReleased): pick up a
+        // stack, then shift + double-click another one. With a stack on the cursor the presses send nothing, the
+        // first release shift-clicks slot 3 once, and the second release shift-clicks every other cobblestone slot of
+        // the chest in one frame. No click repeats a slot, so the old excuse (two shift-clicks on one slot) never
+        // armed and the release failed B: the second chest was confirmed.
+        for (int w = 0; w < 3; w++) {
+            open(4);
+            tick();
+            pickUp(26, 4);
+            tick();
+            tick();
+            shift(3, 4);
+            tick();
+            tick();
+            for (int s = 4; s < 26; s += 2) {
+                shift(s, 4);
+            }
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+        assertEquals(0, count(CheckType.CHESTSTEALER_C), raised.toString());
+    }
+
+    @Test
+    void cursorReleaseInOneFrameWithItsShiftClickPasses() {
+        // A frame hitch: both releases of the double click are read in one tick, the single shift-click on slot 3
+        // first, then the release on the other cobblestone slots.
+        for (int w = 0; w < 3; w++) {
+            open(4);
+            pickUp(26, 4);
+            tick();
+            shift(3, 4);
+            for (int s = 6; s < 24; s += 3) {
+                shift(s, 4);
+            }
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    @Test
+    void releaseIntoAFullInventoryPasses() {
+        // Nothing can move: the shift-click and every click of the release carry no stack.
+        for (int w = 0; w < 3; w++) {
+            open(4);
+            pickUp(26, 4);
+            tick();
+            shift(3, -1);
+            tick();
+            for (int s = 4; s < 26; s += 3) {
+                shift(s, -1);
+            }
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    @Test
+    void releaseIsTheMostCommonItemWhateverTheOrder() {
+        // Two butterfly presses read before the release in a hitched frame: two other items, then five cobblestone.
+        open(4);
+        shift(20, 264);
+        shift(21, 265);
+        for (int s = 0; s < 15; s += 3) {
+            shift(s, 4);
+        }
+        tick();
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+        // A stealer that takes one item's slots and four more in a tick: the four fail, in any order.
+        shift(22, 266);
+        shift(1, 5);
+        shift(23, 267);
+        shift(4, 5);
+        shift(24, 268);
+        shift(7, 5);
+        shift(25, 269);
+        tick();
+        assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    @Test
+    void fourDifferentItemsInATickFail() {
+        // No two clicks share an item, so no release: four slots fail as before.
+        open(4);
+        for (int s = 0; s < 4; s++) {
+            shift(s + 1, 300 + s);
+        }
+        tick();
+        assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    @Test
+    void fastSweepingClickerFailsCSoCIsLogOnly() {
+        // A 16-17 cps clicker (butterfly or drag clicking, legit) holds shift and sweeps the mouse over a full chest:
+        // every press lands on a new slot, one tick in five without one. More than 15 in a second: C cannot tell this
+        // hand from a stealer at one click per tick, so it only logs until legit traces show the fastest looting.
+        open(4);
+        for (int s = 1; s < 27; s++) {
+            if (s % 5 == 0) {
+                tick();
+            }
+            shift(s, 4);
+            tick();
+        }
+        close();
+        assertEquals(0, count(CheckType.CHESTSTEALER_A), raised.toString());
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+        assertEquals(1, count(CheckType.CHESTSTEALER_C), raised.toString());
+        assertFalse(CheckConfig.defaults().get(CheckType.CHESTSTEALER_C).alerts);
     }
 }

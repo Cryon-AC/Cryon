@@ -9,6 +9,7 @@ check).
 | Key | Default | Effect |
 |---|---|---|
 | `mitigate` | `true` | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
+| `setback-vl` | `1` | Setback checks: set back from this confirmed violation of the check (this session) on. |
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
 | `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, BlinkA, Step, FastPlaceA, Scaffold), otherwise 15. |
 
@@ -25,6 +26,8 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 | `mitigation.cps-cap` | `false` | CPS limit: a hit that is click number `cps-cap-limit`+1 or more within the last second of client time (20 client ticks, so lag and packet bursts never raise the count) is dropped, and the player gets "Your hits do not count above N CPS - click below N CPS" in chat (at most every 3 s). Not a check: no flag. 1.8 clients only. Hits legit players who click faster than the limit (legit corpus max 18.6 clicks/s over 5 s) - that is the point. |
 | `mitigation.cps-cap-limit` | `17` | The limit (5-40). Menu: Settings → CPS limit (click on/off, right-click +1, shift-click -1). |
 | `mitigation.setback` | `true` | Turn setback on/off for all checks. |
+| `mitigation.setback-loop.max-unanswered` / `.window-seconds` | `3` / `5` | Setback loop limit (see Setback). |
+| `mitigation.setback-resync-blocks` | `true` | Resend the blocks around a setback target. |
 | `punishment.auto-ban` | `false` | Auto-ban on/off. |
 | `punishment.mode` | `simple` | `simple` or `advanced` (see below). |
 | `punishment.simple.count-flags` | `false` | `true`: every flag (every alert) counts towards `ban-vl`, not only confirmed ones. |
@@ -89,10 +92,52 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 - Safe position: every server tick when the player stands on the ground (the client's onGround), is not flying, not
   riding, and no movement check has failed (confirmed or not) for 1 s. Movement checks are judged in the same tick
   before the position is moved, so a failed movement never becomes safe. An onGround spoof fails FlyB and holds the
-  position.
+  position. Also safe: where the server itself puts the player, on join, respawn and a teleport with a cause (plugin,
+  command naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport with cause
+  `UNKNOWN`: the server's own corrections ("moved wrongly" returns the player to where the server had accepted it,
+  which a cheat may have reached), a redirected `PlayerMoveEvent`, the vanilla `/tp` with coordinates and our own
+  setbacks. Until 2026-12-21 the 1 s test overflowed for a player who had never failed (`now - Long.MIN_VALUE`), so
+  the position was set only after a first failure and a second without one, and a cheat failing from its first tick
+  had none: the checks below never set it back ("no safe position" in `/ac info`). `SetbackRules.failedWithin`,
+  `SetbackRulesTest.neverFailedIsNotFailedLately`.
 - Setback: teleport to the safe position with the player's current yaw/pitch (S08 with absolute coordinates resets the
   client's motion). Only in the same world; without a safe position nothing happens.
 - One reused `Location` per tick; a setback allocates one.
+- `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
+  1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure
+  while its own `setback-vl` is 1; a higher value replaces first-fail for PredictionA. Blink (A-F, with
+  `mitigation.blink-setback`) sends back to the stall's start on every failure while its `setback-vl` is 1, and from
+  the n-th confirmed violation with a higher value (`Punishments.setsBack`/`blinkSetsBack`, `SetbackRulesTest`).
+- Another plugin's `PlayerTeleportEvent` listener: a cancelled setback is not counted and records nothing (no safe
+  position, no loop-limit entry); PredictionA lets its target go after 2 s without an answer. A redirected one records
+  where the server put the player (the Blink setback's new safe position), not the target (`SetbackTeleport`,
+  `SetbackTeleportTest`). The block resync before it stays: it wrote the world's own state of settled or desynced
+  blocks (ghosts are skipped), which is right for the client whether or not the teleport followed.
+- `/ac info <player>` shows the setbacks sent and where the requested ones went (loop limit, no safe position yet,
+  PredictionA's target in flight, PredictionA's target stale, cancelled by a plugin, exempt: dead, riding or bypass).
+- PredictionA's target never follows one of our other setbacks (to the safe position, or Blink's) that the client has
+  not processed yet (`SetbackFlight`, from the teleport until the client answered or passed that very `S08`). The
+  target comes from the first failure since the last answer, so until then it is from ticks the client sent before
+  it got the other setback: sent after it, the client would land on the other setback (often the ground) and then be
+  put back where it cheated, still on the ground as far as 1.8.9 knows (`onGround` survives an `S08`), so it could
+  jump from there. Seen live under 300 ms (`LiveLagTest`, the glide bot 1.1 blocks above a legit jump's peak). The
+  target lets go with that setback's answer; a failure after it holds a new one.
+- Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
+  processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
+  most once a minute. Processed = answered, or passed: the client answered the transaction after it without the
+  answer's shape (`TeleportQueue` counts it unanswered), so a client that skips the answer cannot stop the setbacks.
+  A lag storm never turns into a teleport per tick, and holding back is safe: the 1.8.8 server ignores the client's
+  moves until it answers its last teleport (`PlayerConnection.checkMovement`).
+- Block resync (`mitigation.setback-resync-blocks`, on): right before each setback's `S08` the 3x3x3 blocks around the
+  target's feet (floor, feet and the layer above) are sent again from the world (one `S22` per chunk column the 3x3
+  touches: 1 to 4 packets, 27 blocks at most; the client applies each record as an `S23`), so the client holds
+  them when it handles the teleport and a block it had out of sync without the server knowing (a ghost block it stood
+  on) cannot cause the next failure. Each cell is announced to `BlockSync.resent` first: where the client already
+  holds the world's state, the write changes nothing and the block stays settled, so PredictionA still judges the
+  ticks after the setback (a plain block change would leave the 27 blocks unknown for 3 s, and an unknown block makes
+  a tick unjudged and its motion relearned: the setback would hand the cheat free ticks). Skipped: unloaded chunks,
+  ghosts (a block another plugin showed this player, such as a combat-tag wall, is never overwritten) and moving
+  pistons (block 36 is only valid with the piston's tile entity).
 
 ## Known false positives and testing
 

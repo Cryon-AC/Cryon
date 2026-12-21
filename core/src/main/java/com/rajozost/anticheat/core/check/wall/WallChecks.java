@@ -254,6 +254,11 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         }
         double[] eye = eyeBox(player.self());
         double[][] targets = targetBoxes(target, box);
+        if (!withinReach(eye, targets)) {
+            // Beyond every reach (ReachA's attack, refused by hit validation): the proofs walk the block layers between
+            // eye and target, so a far position the client claims would cost unbounded main-thread work.
+            return null;
+        }
         return new Query(a.arrivalNanos, a.targetId, eye, targets, looks(a), a.reachLimit,
                 a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
                 player.latency().medianRttNanos());
@@ -299,6 +304,25 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             }
         }
         return out.toArray(new double[0][]);
+    }
+
+    /**
+     * Largest gap between the eye box and a target candidate that is judged: creative's entity reach plus a block. A
+     * hit from further away lands on no candidate, and the work per judged attack stays bounded.
+     */
+    static final double MAX_JUDGED_GAP = AttackResult.CREATIVE_REACH + 1.0D;
+
+    /** True if every candidate box lies within {@link #MAX_JUDGED_GAP} of the eye box (false for non-finite ones). */
+    static boolean withinReach(double[] eye, double[][] targets) {
+        for (double[] t : targets) {
+            double gx = Math.max(0.0D, Math.max(t[0] - eye[3], eye[0] - t[3]));
+            double gy = Math.max(0.0D, Math.max(t[1] - eye[4], eye[1] - t[4]));
+            double gz = Math.max(0.0D, Math.max(t[2] - eye[5], eye[2] - t[5]));
+            if (!(gx * gx + gy * gy + gz * gz <= MAX_JUDGED_GAP * MAX_JUDGED_GAP)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -20,7 +20,7 @@ Per day:
   **highest failure magnitude of every session that failed but was never flagged** by that check (the largest 128
   kept, plus how many there were). From these: flags per 1,000 player minutes and the share of sessions flagged.
 - Per `/ac margins` metric (`reach.ray`, `reach.point`, `prediction.offset`, `fly.miss`, `knockback.hold`, `cps.5s`,
-  `cps.1s`, `ping.excess`, `ping.hold`, `movefix.window`): **each session's highest legit value** (sessions that failed
+  `cps.1s`, `ping.excess`, `ping.hold`, `movefix.window`, `steal.1s`): **each session's highest legit value** (sessions that failed
   the metric's check offer none), the largest 256 kept, plus the count and the limit at the time.
 
 Cost: one atomic increment per failure plus a synchronized update of the session's own record (allocated at its first
