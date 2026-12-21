@@ -1,4 +1,4 @@
-# ScaffoldA-ScaffoldH
+# ScaffoldA-ScaffoldI
 
 Code: `core/.../check/scaffold/ScaffoldChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
 only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
@@ -13,6 +13,7 @@ FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing ca
 | ScaffoldE | the click hits the same 1/16 cell as the last click although the last look, from the new eye, lands 3/16+ away, for the second time in a row | rotations computed to a fixed point of the block (face centre, corner, edge) |
 | ScaffoldF | the clicked block was air, water, lava or fire on the client's screen | AirPlace, LiquidPlace (bridging over water/lava), place packets built by hand with a wrong block |
 | ScaffoldH | the hit point is not on the face the click names (full cube: cursor byte 0 or 16 along its axis) | Scaffold modules that name a side face while the cursor sits on a face in view, packets built by hand |
+| ScaffoldI | the look came back bit for bit to a look it had at most 30 ticks before, after turning 30+ degrees in yaw and 10+ in pitch away for a block click | Scaffold, telly, keep-Y and tower modules with silent rotations that hand the camera's own look back, however slowly they turn |
 
 ## Model (1.8.9 client)
 
@@ -191,6 +192,73 @@ pass; the honest cursor passes H and fails A; every face with the other bytes at
 chest not judged), `BlockSyncTest` (own placement reported with face and cursor; grass, refused, air echo, other
 block, foreign event not reported). Live only (the replay has no block records for `BlockSync`), so the corpus and
 simulator are unchanged. **Needs** a live run with the legit builder bots and bridging traces.
+
+## ScaffoldI: the exact look back after the click (2026-12-21, #126)
+
+**Rule.** At the first tick of a new look (yaw or pitch differs from the tick before), the last 30 ticks are searched
+for the nearest tick with the same yaw and pitch as floats, bit for bit (`home`). It fails if a block click came
+after `home` up to this tick (the click of this very tick counts: a module that places after its turned flying
+packet sends `flying(aim)`, `C08`, `flying(camera)`), and the looks in between turned at least 30 degrees in yaw
+(wrapped) and 10 in pitch away from it. A teleport, respawn, camera on another entity or riding in between ends the
+search. Silent rotations keep the camera's own look on the client and send the module's look for the click; when
+they let go, the client sends the camera's look again, the same floats as before the turn. A hand that turns away
+and back moves the mouse by another number of counts in at least one axis, and even with the same counts there and
+back the float sums do not always come back to the start (`(float) (yaw + counts * f1 * 0.15)`). ScaffoldD needs
+the turn in and out to be one tick each; ScaffoldI does not care how fast the module turns.
+
+**Buffer.** An exact return weighs 1, once per excursion; a click that no return covered within the window removes
+0.25. Threshold 4.5: about five returns with no more than a few uncovered clicks between them. Alerts and
+`violations.log` only, ban-vl 0, nothing cancelled.
+
+**Why 30/10 and 30 ticks.** Every repo trace (corpus, archive, via, traces, blockhit, hidden-attack, lunar-fastmath,
+grim: 265,000 ticks, every tick taken as a click; `ExactReturnStatsTest`, `-Dexactreturn=<dirs>`): exact returns
+over a 2/2 deg excursion within 40 ticks happen 13 times, 11 of them in KillAura cheat traces (silent hit flicks)
+and 1 in a legit trace (10/6 deg, 7 ticks). At 20/10 deg there is 1 legit one, from a 1.9+ client through Via
+(37/16 deg over 33 ticks), outside the window. At 30/0, 0/20 and 30/10 within 30 ticks: 0 legit. A scaffold module
+turns about 180 degrees in yaw and 50 in pitch. A 180-degree turn key (yaw only) is not judged.
+
+**Measured.**
+- Bridging simulator, legit (`BridgeSimulationTest`, 60 seeds of 5 minutes each per technique: ninja, speed, telly,
+  tower; 123,885 clicks): 0 ScaffoldI failures.
+- Bridging simulator, modules (`-Dbridge.module`, 3 seeds each): snap 4,502 flags, smooth turns at 100 deg/tick
+  1,295, telly from the 1st or 3rd air tick 1,509 / 846, keep-Y 2,607, GCD fix 1,283, with the human steering the
+  camera on 5 % / 20 % of the ticks 1,029 / 451. Keep rotation (never back) is not seen (ScaffoldD catches some of it).
+- Red team (`docs/REDTEAM.md`): the silent, telly, keep-Y and GCD-fix holes went from 95-154 placements per minute
+  (2-tick turns ScaffoldD cannot see) to 0.
+- Simulator baseline: 8 new bridging scenarios (`sim-legit-bridge-*`, `sim-scaffold-*`, `sim-tower-motion`); every
+  corpus and archive row unchanged (0 ScaffoldI).
+- Unit tests (`ScaffoldChecksTest`): 2-tick turns with the camera handed back fail (D does not), a module that places
+  after its turned flying packet fails, a hand that comes back by another count of mouse steps passes, small and
+  yaw-only excursions, no click, a teleport and a return after more than 30 ticks are not judged.
+
+**Cost.** A ring of 32 looks and click flags. On a tick that changed the look while a click lies in the window:
+a scan of up to 30 float pairs; the excursion's size is measured only on an exact match. No allocation unless a
+failure is reported. `ScaffoldChecks` per client tick (`-Dbridge.bench=true`, best of 200 replays, JDK 21): legit
+telly bridge 110-160 ns with ScaffoldI, 50-80 ns without; a module's trace (a failure and its report every few ticks)
+300-360 ns, 16-150 ns without.
+
+**Not caught.** A return that does not land on the camera's exact look. Keep rotation (ScaffoldD, ScaffoldE,
+PredictionA and SprintA judge the rest of it). 1.9+ clients through Via are not judged (`Session.fullChecks()`).
+
+## Bridging simulator (2026-12-21, #126)
+
+`BridgeSimulation` (core `testFixtures`) plays a 1.8.9 client bridging and towering: vanilla physics, pick, clicks,
+sends and mouse steps, a 25-100 ms line with jitter (details in `docs/REDTEAM.md`). `BridgeSimulationTest` asserts
+that every legit technique fails nothing in the building scope on 6 seeds each, PredictionA included (the replay
+world knows the player's own placements as `BlockSync` does). Research knobs: `-Dbridge.sweep=TELLY:1-60` (seeds of
+one technique), `-Dbridge.module="SCAFFOLD rotations=SMOOTH turnSpeed=100 aim=RANDOM;..."` (module settings by
+field name), `-Dbridge.debug=true -Dbridge.seed=4 -Dbridge.technique=TELLY` (one line per tick),
+`-Dbridge.bench=true` (cost).
+
+Known false flags on legit bridging, owned by the scaffold audit (#39) and kept out of the assertion
+(`BridgeSimulationTest.KNOWN`):
+- ScaffoldG on telly bridging: 23 flags on 60 seeds. A hand that tracks the face while clicking repeats a small pair
+  of mouse counts (for example 8 and 3 steps) three times out of four now and then. The intermittent live flag on the
+  `LegitBuilder` bot looks like the same thing.
+- ScaffoldE on speed bridging: 2 flags on 60 seeds. On a backwards bridge the sneak edge stop and the steep pitch
+  hold the hit point in a narrow band of the outward face, so a hand lands in only a few cells, not the 256 the chance
+  estimate assumes.
+The telly scenario in the simulator baseline carries ScaffoldG as known.
 
 ## Game mode at join (fixed 2026-12-10)
 

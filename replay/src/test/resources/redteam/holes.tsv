@@ -92,3 +92,10 @@ water-speed-omit	3.125000	% hurtigere	speed 1.031	0/5	3.32: VelocityF 48
 ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2505 VelocityA 27
 web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
 soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2478 VelocityB 68 VelocityF 48
+scaffold-silent	0.000000	placeringer/min	turnSpeed 0, steer 0	5/5	0.4: ScaffoldI 1
+scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 39
+scaffold-keepy	0.000000	placeringer/min	turnSpeed 0	5/5	0.4: ScaffoldI 1
+scaffold-gcd	0.000000	placeringer/min	turnSpeed 0	5/5	1.2: ScaffoldI 3
+scaffold-keeprot	0.000000	placeringer/min	turnSpeed 0	5/5	24: ScaffoldD 5
+scaffold-eagle	100.000000	% af kanterne timet af modulet	share 1	5/5	-
+tower-motion	0.000000	% af blokkene med ekstra hop	chance 0	5/5	0.781: PredictionA 1 TowerA 1
