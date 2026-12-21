@@ -62,6 +62,13 @@ public final class LiveHelper extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("livepipe")) {
+            for (Player p : getServer().getOnlinePlayers()) {
+                getLogger().info("LIVEPIPE " + p.getName() + " " + pipeline(p));
+            }
+            getLogger().info("LIVEPIPE end");
+            return true;
+        }
         if (!command.getName().equalsIgnoreCase("livepos")) {
             return false;
         }
@@ -79,6 +86,33 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         }
         getLogger().info("LIVEPOS end");
         return true;
+    }
+
+    /**
+     * The handler names of the player's netty pipeline, head to tail (comma-separated), read by reflection
+     * (CraftPlayer → EntityPlayer.playerConnection → NetworkManager's Channel): the helper compiles against the API.
+     */
+    private static String pipeline(Player p) {
+        try {
+            Object handle = p.getClass().getMethod("getHandle").invoke(p);
+            Object connection = handle.getClass().getField("playerConnection").get(handle);
+            Object network = connection.getClass().getField("networkManager").get(connection);
+            for (java.lang.reflect.Field f : network.getClass().getDeclaredFields()) {
+                if (f.getType().getName().equals("io.netty.channel.Channel")) {
+                    f.setAccessible(true);
+                    Object channel = f.get(network);
+                    // Through the public interfaces: the implementations are package-private.
+                    ClassLoader netty = f.getType().getClassLoader();
+                    Object pipe = f.getType().getMethod("pipeline").invoke(channel);
+                    Object names = Class.forName("io.netty.channel.ChannelPipeline", false, netty)
+                            .getMethod("names").invoke(pipe);
+                    return String.join(",", (java.util.List<String>) names);
+                }
+            }
+            return "?";
+        } catch (ReflectiveOperationException e) {
+            return "error " + e;
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

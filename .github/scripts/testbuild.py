@@ -45,7 +45,7 @@ def payload(files):
     else:
         lines.append("The jars are too large for Discord: download them from the build log (Artifacts).")
     embed = {"title": "Test build #%s" % number, "url": run, "description": "\n".join(lines), "color": COLOR,
-             "footer": {"text": "Cryon · needs PacketEvents 2.14.0", "icon_url": LOGO}}
+             "footer": {"text": "Cryon · PacketEvents built in, one jar", "icon_url": LOGO}}
     return {"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []}, "embeds": [embed]}
 
 

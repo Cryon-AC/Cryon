@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.LongAdder;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
@@ -104,6 +105,8 @@ final class WallService implements Listener {
     private final WorldStates worldStates = new WorldStates();
     private final BooleanSupplier validateHits;
     private final Supplier<SetbackRules> setbackRules;
+    /** The owner's mitigation per check: the Phase glitch guard follows PhaseC's. */
+    private final Supplier<Punishments> punishments;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
     /** Main thread: the target of a Blink setback (Bukkit copies it on teleport). */
@@ -117,10 +120,11 @@ final class WallService implements Listener {
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
-                Supplier<SetbackRules> setbackRules, ParallelDrain pool, FailureLog failures,
-                PistonMoveLog pistonMoves) {
+                Supplier<SetbackRules> setbackRules, Supplier<Punishments> punishments, ParallelDrain pool,
+                FailureLog failures, PistonMoveLog pistonMoves) {
         this.plugin = plugin;
         this.setbackRules = setbackRules;
+        this.punishments = punishments;
         this.pistonMoves = pistonMoves;
         this.failures = failures;
         this.sessions = sessions;
@@ -312,9 +316,25 @@ final class WallService implements Listener {
                 lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             }
             long p0 = perf == null ? 0L : System.nanoTime();
-            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen);
+            // The glitch guard sets back (no alert) as PhaseC would, so it follows PhaseC's mitigation.
+            boolean guard = !frozen && punishments.get().mitigate(CheckType.PHASE_C);
+            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen, guard);
+            if (guard) {
+                if (phase.takeGlitchSeen()) {
+                    // Hold the safe position on the near side until the server's answer decides.
+                    session.markMoveFail(now);
+                }
+            }
             if (perf != null) {
                 Perf.detail(perf, PhaseChecks.class, System.nanoTime() - p0);
+            }
+        }
+        if (phase != null && online != null && phase.glitchPending()) {
+            // Decided on the server's world only (also while the player stands still and sends nothing new).
+            lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
+            if (phase.glitchConfirmed(lane.predictionWorld, now)) {
+                session.markMoveFail(now);
+                session.requestSetback();
             }
         }
         PredictionChecks prediction = session.check(PredictionChecks.class);
