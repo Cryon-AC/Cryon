@@ -21,6 +21,7 @@ attack	hitbox-150ms	Hitbox	0.000000	0.009375	-	cheat
 attack	misplace-150ms	Reach	0.000000	0.004688	-	cheat
 attack	misplace-blockhit-150ms	Reach	0.000000	0.000000	-	cheat
 attack	timer	Timer	0.078125	0.000000	-	cheat
+attack	timer-150ms	Timer	0.078125	0.000000	-	cheat
 attack	timer-slow	Timer	1.162109	70.000000	open	cheat
 attack	timer-slow-blink	Timer	1.165202	70.000000	open	cheat
 attack	timer-pulse	Timer	0.000000	144.997440	-	cheat
