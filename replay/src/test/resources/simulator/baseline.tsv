@@ -283,6 +283,14 @@ sim-wtap-module-random-hold	cheat	WTapA=46 WTapD=9
 sim-wtap-module-random-hold-old	cheat	WTapA=46
 sim-wtap-module-delay2	cheat	WTapE=495
 sim-hitselect-10	cheat	HitSelectA=39
+sim-legit-bridge-ninja	legit	-
+sim-legit-bridge-speed	legit	-
+sim-legit-bridge-telly	legit	-
+sim-legit-tower	legit	-
+sim-scaffold-snap	cheat	ScaffoldD=1544 ScaffoldE=10 ScaffoldI=1586
+sim-scaffold-silent-100	cheat	ScaffoldI=527
+sim-scaffold-telly-90	cheat	ScaffoldI=291
+sim-tower-motion	cheat	TowerA=1379
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-
 sim17-reach-3.4	cheat	ReachA=168 ReachB=143

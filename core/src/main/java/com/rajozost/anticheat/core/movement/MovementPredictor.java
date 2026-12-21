@@ -252,6 +252,13 @@ public final class MovementPredictor {
     /** The start being searched (0 {@link #state}, k {@code altStarts[k - 1]}) and the one the chosen tick came from. */
     private int curStart;
     private int bestStartIdx;
+    /** Piston moves the client may be playing ({@link PistonHypotheses}); the variant being searched and the best. */
+    private final PistonHypotheses pistons = new PistonHypotheses();
+    private int curVariant;
+    private int bestVariant;
+    private boolean lastPistonUnknown;
+    private boolean lastHeadSensitive;
+    private boolean lastUncertain;
     private boolean groundMismatch;
     /** Distance to the sent position of the closest tried tick that ends with the client's on-ground (exact ticks). */
     private double groundOffset;
@@ -350,6 +357,7 @@ public final class MovementPredictor {
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
         known = false;
+        pistons.forget();
         altStartCount = 0;
         sinceVelocity = Integer.MAX_VALUE;
     }
@@ -387,8 +395,11 @@ public final class MovementPredictor {
         if (sinceVelocity <= KNOCKBACK_TICKS) {
             sinceVelocity++;
         }
+        curVariant = -1;
+        bestVariant = -1;
         if (t.unknown) {
             known = false;
+            pistons.lose(world);
             altStartCount = 0;
             sinceVelocity = Integer.MAX_VALUE;
             return;
@@ -404,6 +415,8 @@ public final class MovementPredictor {
             state.motionZ = 0.0D;
             state.inWeb = false;
             state.onGround = false;
+            // 1.7.10's setPositionAndRotation (the S08) clears ySize.
+            state.ySize = 0.0F;
             sentX = t.resetSentX;
             sentY = t.resetSentY;
             sentZ = t.resetSentZ;
@@ -432,6 +445,8 @@ public final class MovementPredictor {
             state.inWeb = false;
             state.inWater = false;
             state.inLava = false;
+            // 1.7.10's ySize after this tick's move: 0.2 x 0.4 while sneaking, at most 0.032 (taken as 0) otherwise.
+            state.ySize = t.sneaking ? 0.2F * 0.4F : 0.0F;
             sentX = t.x;
             sentY = t.y;
             sentZ = t.z;
@@ -441,8 +456,14 @@ public final class MovementPredictor {
             known = true;
             lastReportedGround = t.onGround;
             lastSprinting = t.sprinting;
+            pistons.lose(world);
             return;
         }
+
+        // Piston moves the client may be playing: each variant is searched as a world of its own (from each start).
+        int pistonVariants = pistons.begin(world, state.x, state.y, state.z);
+        boolean pistonsLost = pistonVariants < 0;
+        int variantCount = Math.max(1, pistonVariants);
 
         // After a tick that ended alike with inputs that leave different states, each of them is a start (all exact).
         boolean pinned = altStartCount > 0;
@@ -490,8 +511,17 @@ public final class MovementPredictor {
         int striderFrom = 0;
         int striderTo = 0;
         for (int si = 0; si <= starts; si++) {
+        for (int vi = 0; vi < variantCount; vi++) {
         curStart = si;
         prepareStart(si == 0 ? state : altStarts[si - 1], t, flyFirst);
+        if (pistonVariants > 0) {
+            curVariant = vi;
+            dig.world = pistons.apply(vi, start);
+            if (pistonVariants > 1 && pistons.aliasOf(vi, start) >= 0) {
+                // The same world and the same pushed start as an earlier variant: it ends where that one does.
+                continue;
+            }
+        }
         dig.air = false;
         dig.unpack(sharedDefault);
         // The jump key only matters on the ground or in a liquid, which this tick's start decides (the water test
@@ -570,10 +600,34 @@ public final class MovementPredictor {
             dig.unpack(bestShared);
         }
         }
+        if (pistonVariants > 1) {
+            pistons.resolveAliases();
+        }
+        }
+        if (pistonVariants > 1 && starts == 0 && bestVariant >= 0) {
+            // The chosen variant's pushes and world (the loop left the last one's).
+            curStart = 0;
+            curVariant = bestVariant;
+            prepareStart(state, t, flyFirst);
+            dig.world = pistons.apply(bestVariant, start);
+            boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
+            mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
+                    || mayFly;
+            stateGround = start.onGround;
+            otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
+            anyStrider = t.depthStrider < 0 && liquid;
+            striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
+            striderTo = anyStrider ? 3 : striderFrom;
+            dig.unpack(bestShared);
+        }
         if (starts > 0) {
             // Continue from the start the chosen tick came from.
             curStart = bestStartIdx;
             prepareStart(bestStartIdx == 0 ? state : altStarts[bestStartIdx - 1], t, flyFirst);
+            if (pistonVariants > 0 && bestVariant >= 0) {
+                curVariant = bestVariant;
+                dig.world = pistons.apply(bestVariant, start);
+            }
             boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
             mayJump = start.onGround || liquid || groundSetback || mayFly;
             stateGround = start.onGround;
@@ -605,9 +659,12 @@ public final class MovementPredictor {
         boolean found = this.found;
         if (!found) {
             known = false;
+            pistons.lose(world);
             altStartCount = 0;
             return;
         }
+        // The follow-up runs below search no variant (their scores are not the variants').
+        curVariant = -1;
         start.onGround = bestStartGround;
         start.inWeb = bestStartWeb;
         start.depthStrider = bestStrider;
@@ -624,7 +681,10 @@ public final class MovementPredictor {
         double slack = posSlack + motionSlack;
         // From every state the last tick may have left (pinned): judged as strictly as from a settled one.
         tolerance = strict || pinned ? EPSILON : EPSILON + LOOSE + slack;
-        judged = !t.noJudge && !best.uncertain
+        // The chosen variant's moves could not be modelled exactly (a moved block with its own shared bounds near the
+        // player, more moving blocks than the capacity), or the moves could not be followed in this tick.
+        boolean pistonUnknown = pistonsLost || pistonVariants > 0 && bestVariant >= 0 && pistons.uncertain(bestVariant);
+        judged = !t.noJudge && !best.uncertain && !pistonUnknown
                 && (pinned || motionSlack < MAX_SLACK && (strict || !best.bumped));
         if (!judged && !strict && best.floorOnly && !t.noJudge && !best.uncertain && motionSlack < MAX_SLACK
                 && openFloor(w)) {
@@ -878,7 +938,8 @@ public final class MovementPredictor {
                 motionSlack = Math.max(motionSlack, 7.5D * t.flySpeed + 2.0D * OMIT_RADIUS);
             }
         }
-        if (!judged && t.exact && !t.noJudge && !best.uncertain && !anyUncertain && motionSlackBefore < MAX_SLACK) {
+        if (!judged && t.exact && !t.noJudge && !best.uncertain && !anyUncertain && !pistonUnknown
+                && motionSlackBefore < MAX_SLACK) {
             // Not judged because a block clipped a tick whose start is only known to within the slack (a step or an
             // edge turns a small difference into a large one). Blocks only shorten a move along the ground, so no
             // start within the slack ends farther from it than the longest move any input wanted plus the slack: a
@@ -895,6 +956,25 @@ public final class MovementPredictor {
         if (mixedDigs && offset > tolerance) {
             // One of two dug blocks broken and the other not: not tried, so a miss is no proof.
             judged = false;
+        }
+        lastPistonUnknown = pistonUnknown;
+        lastUncertain = best.uncertain;
+        lastHeadSensitive = pistonVariants > 0 && pistons.headSensitive();
+        if (pistonVariants > 0) {
+            if (offset > tolerance && pistons.headSensitive()) {
+                // A moving head's box depended on its shared bounds, which the client may hold otherwise.
+                judged = false;
+            }
+            if (pistonUnknown) {
+                settle = 0;
+                motionSlack = MAX_SLACK;
+            }
+            // The variants that explain the client's position stay hypotheses for the next tick.
+            pistons.end(Math.max(tolerance, bestScore) + LANDED, bestVariant);
+        } else if (pistonsLost) {
+            judged = false;
+            settle = 0;
+            motionSlack = MAX_SLACK;
         }
         if (anyUncertain && !best.uncertain && offset > tolerance) {
             // The closest input missed, but another touched a block not known (taken as air): that block may have
@@ -1049,6 +1129,9 @@ public final class MovementPredictor {
                                         continue;
                                     }
                                     double score = score(t, trial);
+                                    if (curVariant >= 0) {
+                                        pistons.score(curVariant, score);
+                                    }
                                     anyUncertain |= trial.uncertain;
                                     if (trial.freeH > maxFreeH) {
                                         maxFreeH = trial.freeH;
@@ -1095,6 +1178,7 @@ public final class MovementPredictor {
                                         usedCand = velCand;
                                         tieMask |= 1 << v;
                                         bestStartIdx = curStart;
+                                        bestVariant = curVariant;
                                         bestKeys = keys;
                                         bestJump = jump;
                                         bestItem = item;
@@ -1788,6 +1872,13 @@ public final class MovementPredictor {
 
     // ---- result of the last tick ------------------------------------------------------------------------------------
 
+    /** Tests: the piston hypotheses after the last tick. */
+    String pistonDebug() {
+        return "hyps " + pistons.hypotheses() + (pistons.lost() ? " lost " + pistons.lostWhy : "") + (judged ? " judged" : "")
+                + (lastPistonUnknown ? " piston-uncertain" : "") + (lastHeadSensitive ? " head" : "")
+                + (lastUncertain ? " uncertain" : "") + (strict ? " strict" : " loose");
+    }
+
     public boolean judged() {
         return judged;
     }
@@ -2157,6 +2248,12 @@ public final class MovementPredictor {
         @Override
         public boolean columnLoaded(int x, int z) {
             return world.columnLoaded(x, z);
+        }
+
+        @Override
+        public boolean movingBoxes(int x, int y, int z, double qMinX, double qMinY, double qMinZ, double qMaxX,
+                                   double qMaxY, double qMaxZ, BoxList out) {
+            return world.movingBoxes(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
         }
 
         @Override

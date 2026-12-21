@@ -100,6 +100,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final AimSpreadCheck spread = new AimSpreadCheck();
     private final ReactionCheck reaction = new ReactionCheck();
     private final CorrectionCheck correction = new CorrectionCheck();
+    private final FrozenPitchCheck frozenPitch = new FrozenPitchCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
     private final CameraWatch camera;
 
@@ -376,6 +377,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
         reaction.onTick(player, cfg.get(CheckType.AIM_J), firstPlayer, unknown || spectator, forced, sink);
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, sink);
+        frozenPitch.onTick(player, cfg.get(CheckType.AIM_O), firstPlayer, unknown || spectator, forced,
+                rotation.step(), sink);
         switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, rotation.step(), sink);
         count = 0;
         knownAttack = false;
@@ -515,6 +518,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return reaction.check();
             case AIM_M:
                 return correction.check();
+            case AIM_O:
+                return frozenPitch.check();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -593,6 +598,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return reaction.judged();
             case AIM_M:
                 return correction.judged();
+            case AIM_O:
+                return frozenPitch.judged();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -622,6 +629,21 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** AimM: the largest share minus momentum of any judged window (research), or -Infinity. */
     public double correctionScore() {
         return correction.maxScore();
+    }
+
+    /** AimO: the most ticks the yaw tracked the target in one run with a frozen pitch (research). */
+    public int longestFrozenPitchRun() {
+        return frozenPitch.longestRun();
+    }
+
+    /** AimO: the step learnt from every pitch change while the calm one was unknown, or 0 (research). */
+    public double frozenPitchFallbackStep() {
+        return frozenPitch.fallbackStep();
+    }
+
+    /** AimO: the yaw turned on the tracking ticks of that run, in degrees (research). */
+    public double longestFrozenPitchRunYaw() {
+        return frozenPitch.longestRunYaw();
     }
 
     /** AimL: the longest run of fight turns on the float of one frame (research). */

@@ -34,10 +34,13 @@ public final class Aim {
         double share = minShare + r.nextDouble() * (maxShare - minShare);
         double ty = ey * share + r.nextGaussian() * tremor;
         double tp = ep * share + r.nextGaussian() * tremor * 0.6D;
-        if (Math.abs(ey) < 0.4F && r.nextInt(3) > 0) {
+        boolean yawRest = Math.abs(ey) < 0.4F && r.nextInt(3) > 0;
+        if (yawRest) {
             ty = 0.0D; // a hand at rest on the target does not twitch every tick
         }
-        if (Math.abs(ep) < 0.4F && r.nextInt(3) > 0) {
+        // The vertical axis rests only with the hand: a hand that moves the mouse sideways wobbles up and down too
+        // (real legit traces track at most 6 ticks with a frozen pitch, AimO). Same draws as before.
+        if (Math.abs(ep) < 0.4F && r.nextInt(3) > 0 && yawRest) {
             tp = 0.0D;
         }
         b.turnYaw = (float) limit(ty, maxTurn);
