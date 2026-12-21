@@ -136,6 +136,11 @@ public final class TrackedPlayer {
     /** Ticks in a row, while degraded, with one branch that applied every update. */
     private int cleanTicks;
     /**
+     * The hull holds positions the client can reach off its update path ({@link #seatWithin}: a dismount puts the rider
+     * on its vehicle), so the resync keeps the hull's diagonal as radius even at rest.
+     */
+    private boolean offPath;
+    /**
      * Clean ticks after which the lost history no longer matters except as a distance: any update applied before them
      * has finished its 3 interpolation steps, and each one applied in them was applied at a known tick, so the client
      * and the branch share target and step and their distance shrinks like a merged branch's radius.
@@ -396,8 +401,9 @@ public final class TrackedPlayer {
                 double dz = hullMaxZ - hullMinZ;
                 if (branchCount == 1) {
                     // The client is somewhere in the box; from here on the distance shrinks with the interpolation.
-                    // (At rest both have reached the shared target: nothing to add.)
-                    if ((key[0] & 3L) > 0) {
+                    // (At rest both have reached the shared target: nothing to add, unless the client was put off
+                    // the path of the updates.)
+                    if ((key[0] & 3L) > 0 || offPath) {
                         state[R] = Math.max(state[R], Math.sqrt(dx * dx + dy * dy + dz * dz));
                     }
                 } else {
@@ -423,6 +429,7 @@ public final class TrackedPlayer {
                 maxRadius = state[R];
                 degraded = false;
                 hullActive = false;
+                offPath = false;
                 cleanTicks = 0;
             }
         } else {
@@ -1105,7 +1112,81 @@ public final class TrackedPlayer {
         return branchCount;
     }
 
-    /** Writes the (unexpanded) hitbox of candidate {@code index} into {@code out}. */
+    /**
+     * The box of every position (not hitbox) the client can show now, in {@code out} (min x, y, z, max x, y, z): each
+     * branch grown by its radius, or the hull while {@link #degraded}. With {@code queued} also every queued target, which
+     * the client only moves towards (each interpolation step is convex), so the box holds every position until those
+     * updates are applied. No allocation.
+     */
+    public void positionBox(boolean queued, double[] out) {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        if (degraded && hullActive) {
+            minX = hullMinX;
+            minY = hullMinY;
+            minZ = hullMinZ;
+            maxX = hullMaxX;
+            maxY = hullMaxY;
+            maxZ = hullMaxZ;
+        } else {
+            for (int b = 0; b < branchCount; b++) {
+                int o = b * STRIDE;
+                double r = state[o + R];
+                minX = Math.min(minX, state[o + X] - r);
+                minY = Math.min(minY, state[o + Y] - r);
+                minZ = Math.min(minZ, state[o + Z] - r);
+                maxX = Math.max(maxX, state[o + X] + r);
+                maxY = Math.max(maxY, state[o + Y] + r);
+                maxZ = Math.max(maxZ, state[o + Z] + r);
+                if (queued) {
+                    minX = Math.min(minX, state[o + TX]);
+                    minY = Math.min(minY, state[o + TY]);
+                    minZ = Math.min(minZ, state[o + TZ]);
+                    maxX = Math.max(maxX, state[o + TX]);
+                    maxY = Math.max(maxY, state[o + TY]);
+                    maxZ = Math.max(maxZ, state[o + TZ]);
+                }
+            }
+        }
+        if (queued) {
+            for (long u = queueHead; u < queueTail; u++) {
+                int slot = (int) u & queueMask;
+                double x = targetX[slot] / 32.0D;
+                double y = targetY[slot] / 32.0D;
+                double z = targetZ[slot] / 32.0D;
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                minZ = Math.min(minZ, z);
+                maxX = Math.max(maxX, x);
+                maxY = Math.max(maxY, y);
+                maxZ = Math.max(maxZ, z);
+            }
+        }
+        out[0] = minX;
+        out[1] = minY;
+        out[2] = minZ;
+        out[3] = maxX;
+        out[4] = maxY;
+        out[5] = maxZ;
+    }
+
+    /**
+     * The client may put the entity anywhere in this box of positions, off the path of its updates (a dismount places
+     * the rider on its vehicle, {@code Entity.mountEntity(null)}): tracking is treated as lost ({@link #degraded}) with
+     * the box in the hull, so hits are judged on the hull until the reconstruction resumes, with the hull's diagonal as
+     * radius ({@link #RESYNC_TICKS}). {@code b}: min x, y, z, max x, y, z.
+     */
+    public void seatWithin(double[] b) {
+        markDegraded();
+        include(b[0], b[1], b[2], 0.0D);
+        include(b[3], b[4], b[5], 0.0D);
+        offPath = true;
+    }
+
     /**
      * While {@link #degraded}: the box every hitbox the client can show lies in (the box of its possible positions,
      * grown by half the width, and by the height on top), in {@code out}. False, {@code out} unchanged, otherwise.
@@ -1119,6 +1200,7 @@ public final class TrackedPlayer {
         return true;
     }
 
+    /** Writes the (unexpanded) hitbox of candidate {@code index} into {@code out}. */
     public Aabb branchBox(int index, Aabb out) {
         int o = index * STRIDE;
         double x = state[o + X];

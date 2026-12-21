@@ -11,6 +11,8 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.MobHulls;
+import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
@@ -35,6 +37,10 @@ final class AttackQueue {
     private final GameModeTracker gameMode;
     private final ContextListeners listeners;
     private final AttackGeometry geometry = new AttackGeometry();
+    private final RidingReach ridingReach;
+    private final double[] hullScratch = new double[6];
+    private final double[] eyeScratch = new double[2];
+    private final double[] eyeBoxScratch = new double[6];
     private final AttackResult attackResult = new AttackResult();
     private final CalmJitter calmJitter = new CalmJitter();
     private final UplinkClock uplink = new UplinkClock();
@@ -85,6 +91,7 @@ final class AttackQueue {
         this.mobs = mobs;
         this.gameMode = gameMode;
         this.listeners = listeners;
+        this.ridingReach = new RidingReach(owner, self, entities, mobs, geometry);
     }
 
     /** A {@code C02} attack arrived: numbers it and dates it ({@link UplinkClock}). */
@@ -134,7 +141,7 @@ final class AttackQueue {
         pendingSerials[pendingCount] = attackSerial;
         // Only an attack on something the client was sent makes a second a fighting one: an attack on an id the server
         // never spawned for it (the server ignores it) would keep every second "fighting" and the calm jitter unknown.
-        if (entities.get(entityId) != null || mobs.get(entityId) != null) {
+        if (entities.get(entityId) != null || mobs.get(entityId) != null || owner.mobHulls().get(entityId) != null) {
             calmJitter.onAttack(nanos);
         }
         // Dated by the uplink clock: a hit that waited in an uplink stall was aimed with the view it had when sent.
@@ -247,8 +254,11 @@ final class AttackQueue {
         AttackResult.Status evaluatedStatus = null;
         for (int i = 0; i < pendingCount; i++) {
             AttackResult r = attackResult;
-            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
-            double reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
+            long freshSeq = pendingFreshSeq[i];
+            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0. A game-mode change
+            // a client answering within the window would have processed counts as processed (review 2026-12-21: one
+            // that held its answers kept creative reach or the spectator exemption for as long as it held them).
+            double reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy, freshSeq)
                     ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
             r.targetId = pendingTargets[i];
             r.serial = pendingSerials[i];
@@ -260,8 +270,21 @@ final class AttackQueue {
                 target = mobs.get(pendingTargets[i]);
                 r.mob = target != null;
             }
-            long freshSeq = pendingFreshSeq[i];
-            if (target == null) {
+            MobHulls.Hull hull = target == null ? owner.mobHulls().get(pendingTargets[i]) : null;
+            if (hull != null) {
+                // A mob beyond the model's cap: only the box of its server positions is known (ReachB, like DEGRADED).
+                r.mob = true;
+                if (!hull.spawnedOnClient(latency.ackedSequence())) {
+                    r.status = AttackResult.Status.NOT_ON_CLIENT;
+                } else if (!self.hasPosition() || !self.hasLook() || owner.teleportedAfterPick(pendingAnswers[i])
+                        || owner.pendingTeleports() > 0) {
+                    r.status = AttackResult.Status.NO_ATTACKER_STATE;
+                } else {
+                    r.status = AttackResult.Status.DEGRADED;
+                    r.minPointDistance = owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() ? Double.NaN
+                            : hullDistance(hull);
+                }
+            } else if (target == null) {
                 r.status = AttackResult.Status.UNKNOWN_TARGET;
             } else if (!target.spawnedOnClient(latency.ackedSequence())) {
                 // The client attacks it, so it shows it: if even a client answering within the window had answered
@@ -283,7 +306,9 @@ final class AttackQueue {
                 // answering within the window would let it is held back (its C06 with the transactions after it).
                 r.status = AttackResult.Status.HELD;
             } else if (owner.anyRiding(pendingTargets[i])) {
+                // Judged by ReachB on where the vehicles put the riders (NaN: not boundable, not judged).
                 r.status = AttackResult.Status.VEHICLE;
+                r.minPointDistance = ridingReach.distance(pendingTargets[i], target);
             } else if (owner.cameraAwayThisTick()) {
                 r.status = AttackResult.Status.CAMERA;
             } else if (target == evaluated) {
@@ -314,7 +339,7 @@ final class AttackQueue {
                 }
             }
             r.reachLimit = reachLimit;
-            r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
+            r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy, freshSeq);
             r.swung = pendingSwung[i];
             r.afterEntityAction = pendingAfterAction[i];
             r.ackedSequenceAtArrival = pendingAcked[i];
@@ -518,14 +543,28 @@ final class AttackQueue {
         TrackedPlayer target = entities.get(entityId);
         long acked = latency.ackedSequence();
         boolean legacy = owner.legacyClient();
+        if (target == null) {
+            MobHulls.Hull hull = owner.mobHulls().get(entityId);
+            if (hull == null || !hull.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
+                    || owner.teleportedAfterPick(owner.teleportAnswers()) || owner.anyRiding(entityId)
+                    || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
+                return Double.NaN;
+            }
+            pose();
+            return hullDistance(hull) - (gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
+                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH);
+        }
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
                 || owner.teleportedAfterPick(owner.teleportAnswers())
-                || owner.anyRiding(entityId) || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
+                || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         pose();
+        if (owner.anyRiding(entityId)) {
+            return ridingReach.distance(entityId, target) - limit;
+        }
         if (target.degraded()) {
             return geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                     self.sneaking(), self.eyeHeightUncertain(), target) - limit;
@@ -582,6 +621,30 @@ final class AttackQueue {
                 : geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                 self.sneaking(), self.eyeHeightUncertain(), target);
         return distance - limit;
+    }
+
+    /**
+     * ReachB's bound on a mob kept as a box ({@link MobHulls}): from the attacker's eye (its sneak state's heights, the
+     * omission slack) to the box of every hitbox the client can show it with, grown by the border.
+     */
+    private double hullDistance(MobHulls.Hull hull) {
+        hull.positionBox(hullScratch);
+        geometry.eyeRange(self.sneaking(), self.eyeHeightUncertain(), eyeScratch);
+        double w = MobSizes.halfWidth(hull.type);
+        eyeBoxScratch[0] = self.baseX();
+        eyeBoxScratch[1] = self.baseY() + eyeScratch[0];
+        eyeBoxScratch[2] = self.baseZ();
+        eyeBoxScratch[3] = self.baseX();
+        eyeBoxScratch[4] = self.baseY() + eyeScratch[1];
+        eyeBoxScratch[5] = self.baseZ();
+        return geometry.boxPointDistance(eyeBoxScratch, geometry.omissionSlack(self.positionExact()),
+                hullScratch[0] - w, hullScratch[1], hullScratch[2] - w, hullScratch[3] + w,
+                hullScratch[4] + MobSizes.height(hull.type), hullScratch[5] + w);
+    }
+
+    /** Where a dismount puts a rider of {@code vehicleId} ({@link RidingReach#dismountBox}); false if not tracked. */
+    boolean dismountBox(int vehicleId, double[] out) {
+        return ridingReach.dismountBox(vehicleId, out);
     }
 
     long attackSerial() {

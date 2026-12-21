@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
@@ -72,13 +73,18 @@ public final class PlayerContext implements ConnectionEvents {
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
-    /** Most mobs tracked at once per viewer; spawns beyond it are not tracked (their hits are not judged). */
+    /** Mobs of a tracked type beyond {@link #MAX_MOBS}: the box of their server positions only (ReachB). */
+    private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
+    /** Most mobs given the full model at once per viewer; spawns beyond it are kept as a box ({@link MobHulls}). */
     static final int MAX_MOBS = 96;
+    /** Mobs beyond {@link #MAX_MOBS} kept as a box each; beyond this, the rest of a mob farm is not judged. */
+    static final int MAX_MOB_HULLS = 1024;
     private boolean trackMobs = true;
     private final GameModeTracker gameMode = new GameModeTracker();
     /** The world border as the client has it at each tick (S44), for the prediction world. */
     private final ClientBorder border = new ClientBorder();
     private final RidingTracker riding = new RidingTracker();
+    private final double[] dismountScratch = new double[6];
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
     /** The player whose pick a click of the next tick is tested against ({@link #probePick}), or -1. */
@@ -1251,6 +1257,7 @@ public final class PlayerContext implements ConnectionEvents {
             removed.remove(entityId);
         }
         mobs.forget(entityId);
+        mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
     }
 
@@ -1409,7 +1416,12 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         mobs.forget(entityId);
-        if (!trackMobs || !MobSizes.tracked(type) || mobs.size() >= MAX_MOBS) {
+        mobHulls.forget(entityId);
+        if (!trackMobs || !MobSizes.tracked(type)) {
+            return;
+        }
+        if (mobs.size() >= MAX_MOBS) {
+            mobHulls.onSpawn(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence(), latency.ackedSequence());
             return;
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
@@ -1418,6 +1430,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         TrackedPlayer player = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        if (mobHulls.size() > 0) {
+            promoteMob(entityId);
+            mobHulls.onRelativeMove(entityId, deltaX, deltaY, deltaZ);
+        }
         mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (player != null) {
             entityMoved(entityId, nanos);
@@ -1444,6 +1460,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         TrackedPlayer player = entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        if (mobHulls.size() > 0) {
+            promoteMob(entityId);
+            mobHulls.onTeleport(entityId, fixedX, fixedY, fixedZ);
+        }
         mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (player != null) {
             entityMoved(entityId, nanos);
@@ -1460,7 +1480,24 @@ public final class PlayerContext implements ConnectionEvents {
                 player.onDestroy(seq);
             }
             mobs.onDestroy(id, seq);
+            mobHulls.onDestroy(id, seq);
         }
+    }
+
+    /**
+     * A mob kept as a box ({@link MobHulls}) gets the full model once it has room, at its server position with its box
+     * as the hull (its client position is somewhere in it), before its next update is queued.
+     */
+    private void promoteMob(int entityId) {
+        MobHulls.Hull h = mobHulls.get(entityId);
+        if (h == null || mobs.size() >= MAX_MOBS || h.destroyWritten()) {
+            return;
+        }
+        mobs.onSpawnMob(entityId, h.type, h.serverX(), h.serverY(), h.serverZ(), h.spawnSeq);
+        TrackedPlayer mob = mobs.get(entityId);
+        h.positionBox(dismountScratch);
+        mob.seatWithin(dismountScratch);
+        mobHulls.forget(entityId);
     }
 
     @Override
@@ -1567,6 +1604,7 @@ public final class PlayerContext implements ConnectionEvents {
         // against the entities as it saw them, and its own state stays until a later answer proves the new entity.
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
+        mobHulls.destroyAll(latency.sentSequence());
         riding.clear();
         ridingResetSeq = latency.sentSequence();
         respawnPending = true;
@@ -1612,7 +1650,20 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
-        riding.onAttach(entityId, vehicleId != -1, latency.sentSequence());
+        int from = riding.vehicle(entityId);
+        if (vehicleId == -1 && from != -1) {
+            // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
+            // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
+            // until its next updates are interpolated.
+            TrackedPlayer rider = entities.get(entityId);
+            if (rider == null) {
+                rider = mobs.get(entityId);
+            }
+            if (rider != null && attacks.dismountBox(from, dismountScratch)) {
+                rider.seatWithin(dismountScratch);
+            }
+        }
+        riding.onAttach(entityId, vehicleId, latency.sentSequence());
     }
 
     @Override
@@ -2007,6 +2058,11 @@ public final class PlayerContext implements ConnectionEvents {
         return entities;
     }
 
+    /** Mobs beyond the full model's cap ({@link MobHulls}). */
+    public MobHulls mobHulls() {
+        return mobHulls;
+    }
+
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */
     public EntityTracker mobs() {
         return mobs;
@@ -2020,6 +2076,7 @@ public final class PlayerContext implements ConnectionEvents {
         trackMobs = track;
         if (!track) {
             mobs.clear();
+            mobHulls.clear();
         }
     }
 

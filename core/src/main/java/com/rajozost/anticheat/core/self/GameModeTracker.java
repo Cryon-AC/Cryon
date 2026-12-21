@@ -63,6 +63,32 @@ public final class GameModeTracker {
         return possibly(mode) || legacy && (tickMask & bit(mode)) != 0;
     }
 
+    /**
+     * As {@link #possiblyAtPick}, for a client that has processed at least every change written before transaction
+     * {@code processedSeq} (one answering within the fresh view's window, {@code AttackQueue}): a client that holds its
+     * answers back longer keeps no older game mode for that. A negative {@code processedSeq} (no window) changes nothing.
+     */
+    public boolean possiblyAtPick(int mode, boolean legacy, long processedSeq) {
+        if (processedSeq < 0) {
+            return possiblyAtPick(mode, legacy);
+        }
+        int state = applied;
+        int i = 0;
+        while (i < pendingCount && pendingSeqs[i] < processedSeq) {
+            state = pendingModes[i];
+            i++;
+        }
+        if (state == mode) {
+            return true;
+        }
+        for (; i < pendingCount; i++) {
+            if (pendingModes[i] == mode) {
+                return true;
+            }
+        }
+        return legacy && (tickMask & bit(mode)) != 0;
+    }
+
     /** A tick-ending flying packet: remembers the modes possible now for {@link #possiblyAtPick}. */
     public void endTick() {
         tickMask = mask();
