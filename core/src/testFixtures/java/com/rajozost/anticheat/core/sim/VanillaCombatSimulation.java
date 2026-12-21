@@ -99,6 +99,26 @@ public final class VanillaCombatSimulation {
         public int protocol = 47;
         /** The translator ends each tick with a flying packet ({@code ConnectionEvents.clientTickEnd}; 1.21.2+). */
         public boolean tickEnd;
+        /**
+         * Chance per tick that the player starts an idle stretch: neither moves nor turns for 1 to {@link #idleTicksMax}
+         * ticks (clicks go on), so a 1.9+ client sends no flying packet in those ticks.
+         */
+        public double idleChance;
+        public int idleTicksMax = 8;
+        /** Chance per frame that the next frame comes {@link #stallMs} late, then the missed ticks run in one frame. */
+        public double stallChance;
+        public long stallMs = 250;
+        /**
+         * Cheat: every this many ticks the client leaves out the tick's flying packet although it moved or turned
+         * (its next packet carries both ticks' movement), to make its ticks unknown to the server; 0: never.
+         */
+        public int skipEvery;
+        /**
+         * Ground movement instead of the random walk: input acceleration per tick (0.13 sprinting, 0.098 walking) in a
+         * direction relative to the target (towards, away or strafing, changed every 10 to 30 ticks), the 1.9+ order
+         * (input, move, friction 0.546). Idle stretches drop the input, so the player slows down to a stop. 0: off.
+         */
+        public double moveAccel;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -259,7 +279,7 @@ public final class VanillaCombatSimulation {
                 wire.add(new Timed(serverTime, order++, (s, n) -> s.clientTickEnd(n)));
             }
         }
-        if (cfg.teleportEveryTicks > 0) {
+        if (cfg.teleportEveryTicks > 0 || cfg.moveAccel > 0) {
             wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
         }
         spawnTarget(serverTime, false);
@@ -271,6 +291,9 @@ public final class VanillaCombatSimulation {
         while (serverTime < end || frameTime < end) {
             // Advance whichever side is earlier: server tick or client frame.
             long nextFrame = frameTime + 4_000_000L + (long) (random.nextDouble() * 20_000_000L);
+            if (cfg.stallChance > 0 && random.nextDouble() < cfg.stallChance) {
+                nextFrame += cfg.stallMs * 1_000_000L;
+            }
             if (serverTime <= nextFrame) {
                 serverTick(serverTick++, serverTime, txId);
                 serverTime += TICK;
@@ -435,9 +458,27 @@ public final class VanillaCombatSimulation {
     }
 
     private long currentFrameTime;
+    /** The player neither moves nor turns before this client tick (idle stretch). */
+    private long idleUntilTick;
+    private long idleSkips;
+    private long skippedOnPurpose;
+    private double cVx;
+    private double cVz;
+    private double moveOffset;
+    private long moveUntilTick;
+
+    /** Ticks a 1.9+ client sent no flying packet for because it neither moved nor turned. */
+    public long idleSkips() {
+        return idleSkips;
+    }
+
+    /** Ticks the {@link Config#skipEvery} cheat left out. */
+    public long skippedOnPurpose() {
+        return skippedOnPurpose;
+    }
 
     private void aim() {
-        if (!eSpawned) {
+        if (!eSpawned || clientTick < idleUntilTick) {
             return;
         }
         double dx = eX - cPosX, dz = eZ - cPosZ;
@@ -552,11 +593,37 @@ public final class VanillaCombatSimulation {
             eZ += (eTz - eZ) / eInc;
             eInc--;
         }
-        // Own movement (simple random walk), sneak toggles.
-        cPosX += (random.nextDouble() - 0.5) * 0.15;
-        cPosZ += (random.nextDouble() - 0.5) * 0.15;
-        if (random.nextDouble() < 0.03) {
-            sneaking = !sneaking;
+        // Own movement (simple random walk), sneak toggles; nothing while idle.
+        boolean idle = clientTick < idleUntilTick;
+        if (!idle && cfg.idleChance > 0 && random.nextDouble() < cfg.idleChance) {
+            // From the next tick on (aim() runs per frame before the ticks): no movement, no turning.
+            idleUntilTick = clientTick + 1 + 1 + random.nextInt(cfg.idleTicksMax);
+        }
+        if (cfg.moveAccel > 0) {
+            if (clientTick >= moveUntilTick) {
+                moveUntilTick = clientTick + 10 + random.nextInt(21);
+                double[] offsets = {0.0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4};
+                moveOffset = offsets[random.nextInt(offsets.length)];
+            }
+            if (!idle) {
+                double angle = Math.atan2(eZ - cPosZ, eX - cPosX) + moveOffset;
+                double accel = sneaking ? cfg.moveAccel * 0.3 / 1.3 : cfg.moveAccel;
+                cVx += Math.cos(angle) * accel * 0.98;
+                cVz += Math.sin(angle) * accel * 0.98;
+                if (random.nextDouble() < 0.01) {
+                    sneaking = !sneaking;
+                }
+            }
+            cPosX += cVx;
+            cPosZ += cVz;
+            cVx *= 0.546;
+            cVz *= 0.546;
+        } else if (!idle) {
+            cPosX += (random.nextDouble() - 0.5) * 0.15;
+            cPosZ += (random.nextDouble() - 0.5) * 0.15;
+            if (random.nextDouble() < 0.03) {
+                sneaking = !sneaking;
+            }
         }
         if (sneaking != sentSneaking) {
             final int action = sneaking ? ConnectionEvents.ACTION_START_SNEAKING : ConnectionEvents.ACTION_STOP_SNEAKING;
@@ -573,8 +640,16 @@ public final class VanillaCombatSimulation {
         final double px = cPosX, py = cPosY, pz = cPosZ;
         final float yaw = cYaw, pitch = cPitch;
         final boolean fPos = sendPos, fLook = sendLook;
+        if (cfg.skipEvery > 0 && clientTick % cfg.skipEvery == 0 && Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
+            // The cheat leaves this tick's packet out; the next one carries its movement and rotation.
+            positionTicks++;
+            skippedOnPurpose++;
+            return;
+        }
         if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
             toServerAt(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
+        } else {
+            idleSkips++;
         }
         positionTicks++;
         if (sendPos) {

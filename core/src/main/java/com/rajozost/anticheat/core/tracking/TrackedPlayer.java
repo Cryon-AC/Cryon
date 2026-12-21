@@ -30,6 +30,13 @@ import java.util.Arrays;
  * {@link #MERGE_DISTANCE}, or when the branch limit is reached; a merged branch carries a radius that bounds every
  * position it stands for, so merging never loses a legitimate interpretation. The radius shrinks with the
  * interpolation like the positions do ({@code e' = e * (1 - 1/increments)}).
+ *
+ * <h2>Skipped ticks</h2>
+ * A client that skips idle ticks (1.9+) runs ticks without a flying packet; {@link EntityTracker#skippedTicks} follows
+ * them as optional ticks. Each branch carries a skip clock ({@link #CLOCK}, {@link SkippedTicks}): its ticks so far
+ * against the arrival clock of the flying packets. A branch may only take a skipped tick while its clock allows one,
+ * so the ticks a branch takes over any stretch never exceed what the time between those packets allows: skipped ticks
+ * cannot pile up one packet at a time (until 2026-12-21 each packet could take as many as the last second allowed).
  */
 public final class TrackedPlayer {
 
@@ -45,8 +52,8 @@ public final class TrackedPlayer {
     private static final int INITIAL_QUEUE = 16;
     private static final int INITIAL_BRANCHES = 4;
 
-    /** Doubles per branch in {@link #state}: x, y, z, target x, y, z, radius. */
-    static final int STRIDE = 7;
+    /** Doubles per branch in {@link #state}: x, y, z, target x, y, z, radius, skip clock. */
+    static final int STRIDE = 8;
     private static final int X = 0;
     private static final int Y = 1;
     private static final int Z = 2;
@@ -54,6 +61,12 @@ public final class TrackedPlayer {
     private static final int TY = 4;
     private static final int TZ = 5;
     private static final int R = 6;
+    /**
+     * The branch's skip clock ({@link SkippedTicks}, nanoseconds): the earliest arrival of a flying packet so far, each
+     * shifted by the ticks the branch took after it. A skipped tick costs {@link SkippedTicks#TICK_NANOS} and is only
+     * taken while the clock stays within the allowance. Merged branches keep the earliest. -infinity: no limit yet.
+     */
+    private static final int CLOCK = 7;
     /** {@code 1 - 1/inc}: the radius factor of an interpolation step with {@code inc} steps left. */
     private static final double KEEP_2 = 1.0D - 1.0D / 2.0D;
     private static final double KEEP_3 = 1.0D - 1.0D / 3.0D;
@@ -161,6 +174,7 @@ public final class TrackedPlayer {
         state[TY] = y;
         state[TZ] = z;
         state[R] = 0.0D;
+        state[CLOCK] = Double.NEGATIVE_INFINITY;
         key[0] = 0L;
         this.spawnSeq = spawnSeqBefore;
     }
@@ -294,17 +308,37 @@ public final class TrackedPlayer {
      * so every branch is kept both as it is and as its successor.
      */
     void tick(long ackedSeq, boolean coarse, Generation next, boolean optional) {
-        if (!flagsAcked && flagsSeq < ackedSeq) {
+        tick(ackedSeq, ackedSeq, coarse, next, optional);
+    }
+
+    /**
+     * As {@link #tick(long, boolean, Generation, boolean)} for a tick the client ran at some acknowledged sequence from
+     * {@code ackedLo} to {@code ackedHi} (a tick it may have run without a flying packet, somewhere since the last one):
+     * the updates certainly processed by {@code ackedLo} are applied, and any prefix of those possibly processed by
+     * {@code ackedHi} may be, so every acknowledged sequence in the range is covered.
+     */
+    void tick(long ackedLo, long ackedHi, boolean coarse, Generation next, boolean optional) {
+        tick(ackedLo, ackedHi, coarse, next, optional, Double.POSITIVE_INFINITY, 0.0D);
+    }
+
+    /**
+     * As {@link #tick(long, long, boolean, Generation, boolean)}; a branch only advances if its skip clock plus
+     * {@code cost} stays within {@code allowance} ({@link SkippedTicks#allowance}), and its successors carry the clock
+     * plus {@code cost}. A skipped tick costs a tick; any other costs nothing (allowance +infinity).
+     */
+    void tick(long ackedLo, long ackedHi, boolean coarse, Generation next, boolean optional, double allowance,
+              double cost) {
+        if (!flagsAcked && flagsSeq < ackedLo) {
             flagsAcked = true;
             height = pose();
         }
         // Updates are queued in wire order, so seqBefore is non-decreasing along the queue.
         long must = queueHead;
-        while (must < queueTail && seqBefore[(int) must & queueMask] < ackedSeq) {
+        while (must < queueTail && seqBefore[(int) must & queueMask] < ackedLo) {
             must++;
         }
         long may = must;
-        while (may < queueTail && seqBefore[(int) may & queueMask] <= ackedSeq) {
+        while (may < queueTail && seqBefore[(int) may & queueMask] <= ackedHi) {
             may++;
         }
 
@@ -314,15 +348,19 @@ public final class TrackedPlayer {
             for (int b = 0; b < branchCount; b++) {
                 int o = b * STRIDE;
                 insert(next, coarse, state[o + X], state[o + Y], state[o + Z], state[o + TX], state[o + TY],
-                        state[o + TZ], state[o + R], key[b]);
+                        state[o + TZ], state[o + R], state[o + CLOCK], key[b]);
             }
         }
         for (int b = 0; b < branchCount; b++) {
+            if (state[b * STRIDE + CLOCK] + cost > allowance) {
+                // The time since the flying packets this branch's ticks were counted against allows no more.
+                continue;
+            }
             long applied = key[b] >> 2;
             long lo = Math.max(applied, must);
             long hi = Math.max(applied, may);
             for (long count = lo; count <= hi; count++) {
-                emit(next, coarse, b, count);
+                emit(next, coarse, b, count, cost);
             }
         }
 
@@ -349,15 +387,36 @@ public final class TrackedPlayer {
             // Not certainly a tick: not counted among the clean ticks the resync waits for.
             return;
         }
-        if (degraded && hullActive && branchCount == 1 && key[0] >> 2 == queueTail) {
+        if (degraded && hullActive && minApplied == queueTail) {
             if (++cleanTicks >= RESYNC_TICKS) {
-                // The client is somewhere in the box; from here on the distance shrinks with the interpolation.
                 double dx = hullMaxX - hullMinX;
                 double dy = hullMaxY - hullMinY;
                 double dz = hullMaxZ - hullMinZ;
-                // (At rest both have reached the shared target: nothing to add.)
-                if ((key[0] & 3L) > 0) {
-                    state[R] = Math.max(state[R], Math.sqrt(dx * dx + dy * dy + dz * dz));
+                if (branchCount == 1) {
+                    // The client is somewhere in the box; from here on the distance shrinks with the interpolation.
+                    // (At rest both have reached the shared target: nothing to add.)
+                    if ((key[0] & 3L) > 0) {
+                        state[R] = Math.max(state[R], Math.sqrt(dx * dx + dy * dy + dz * dz));
+                    }
+                } else {
+                    double earliestClock = Double.POSITIVE_INFINITY;
+                    for (int b = 0; b < branchCount; b++) {
+                        earliestClock = Math.min(earliestClock, state[b * STRIDE + CLOCK]);
+                    }
+                    // Every branch has applied every update, but when the last ones were applied is not one known
+                    // tick (a client that may skip ticks): the client has processed them all and is somewhere in the
+                    // box. One branch at its centre that covers it, at rest until the next update: the client moves
+                    // only towards a target in the box meanwhile, and from the next update on both step alike.
+                    branchCount = 1;
+                    state[X] = (hullMinX + hullMaxX) * 0.5D;
+                    state[Y] = (hullMinY + hullMaxY) * 0.5D;
+                    state[Z] = (hullMinZ + hullMaxZ) * 0.5D;
+                    state[TX] = state[X];
+                    state[TY] = state[Y];
+                    state[TZ] = state[Z];
+                    state[R] = 0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    state[CLOCK] = earliestClock;
+                    key[0] = queueTail << 2;
                 }
                 maxRadius = state[R];
                 degraded = false;
@@ -366,6 +425,83 @@ public final class TrackedPlayer {
             }
         } else {
             cleanTicks = 0;
+        }
+    }
+
+    /**
+     * The client may have run more ticks since the last simulated one than are about to be simulated (more ticks
+     * without a flying packet than {@link EntityTracker#skippedTicks} follows one by one). Each of them only moved the
+     * entity towards a target: a branch's own, or that of an update processed by {@code ackedHi} at the latest. So the
+     * client shows it inside the box of every branch (with its radius) and every such target, and every branch's
+     * radius grows to that box's diagonal: each branch then stands for anywhere in the box. The ticks simulated next
+     * (optional ones over the range of acknowledged sequences, then the real one) apply every update count and shrink
+     * the radius as the interpolation does; a client that took more steps towards a target is nearer to it, and the
+     * target is in the ball. O(branches + queue), no allocation.
+     */
+    void coverUnseenTicks(long ackedHi, double beyond) {
+        if (hullActive) {
+            // The hull already holds every position the client can show.
+            return;
+        }
+        boolean any = false;
+        for (int b = 0; b < branchCount && !any; b++) {
+            any = state[b * STRIDE + CLOCK] <= beyond;
+        }
+        if (!any) {
+            // No branch's skip clock allows more ticks than are followed one by one.
+            return;
+        }
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            double r = state[o + R];
+            minX = Math.min(minX, Math.min(state[o + X] - r, state[o + TX]));
+            minY = Math.min(minY, Math.min(state[o + Y] - r, state[o + TY]));
+            minZ = Math.min(minZ, Math.min(state[o + Z] - r, state[o + TZ]));
+            maxX = Math.max(maxX, Math.max(state[o + X] + r, state[o + TX]));
+            maxY = Math.max(maxY, Math.max(state[o + Y] + r, state[o + TY]));
+            maxZ = Math.max(maxZ, Math.max(state[o + Z] + r, state[o + TZ]));
+        }
+        for (long u = queueHead; u < queueTail && seqBefore[(int) u & queueMask] <= ackedHi; u++) {
+            int slot = (int) u & queueMask;
+            double x = targetX[slot] / 32.0D;
+            double y = targetY[slot] / 32.0D;
+            double z = targetZ[slot] / 32.0D;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+            maxZ = Math.max(maxZ, z);
+        }
+        double dx = maxX - minX;
+        double dy = maxY - minY;
+        double dz = maxZ - minZ;
+        double diagonal = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            if (state[o + CLOCK] <= beyond) {
+                state[o + R] = Math.max(state[o + R], diagonal);
+                maxRadius = Math.max(maxRadius, diagonal);
+            }
+        }
+    }
+
+    /**
+     * After the real tick of flying packet {@code now} ({@link SkippedTicks#clock}): every branch's skip clock is at
+     * most this packet's (it counts as an anchor with no ticks taken since) and at least {@code floor}, the earliest
+     * clock of the anchors still in the window, so a delay that grew long ago gives no skipped ticks for ever.
+     * O(branches), no allocation.
+     */
+    void settleClock(double now, double floor) {
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE + CLOCK;
+            state[o] = Math.max(Math.min(state[o], now), floor);
         }
     }
 
@@ -407,17 +543,23 @@ public final class TrackedPlayer {
      * Builds the successor of branch {@code b} with updates applied up to {@code count} into {@code next}, merging
      * where possible.
      */
-    private void emit(Generation next, boolean coarse, int b, long count) {
+    private void emit(Generation next, boolean coarse, int b, long count, double cost) {
         int o = b * STRIDE;
-        double px = state[o + X];
-        double py = state[o + Y];
-        double pz = state[o + Z];
-        double tx = state[o + TX];
-        double ty = state[o + TY];
-        double tz = state[o + TZ];
-        double r = state[o + R];
-        int inc = (int) (key[b] & 3L);
-        for (long u = key[b] >> 2; u < count; u++) {
+        emit(next, coarse, state[o + X], state[o + Y], state[o + Z], state[o + TX], state[o + TY], state[o + TZ],
+                state[o + R], state[o + CLOCK] + cost, (int) (key[b] & 3L), key[b] >> 2, count);
+    }
+
+    /**
+     * Applies updates {@code from} to {@code count} to a branch in the given state, steps it once and inserts it.
+     *
+     * <p>A teleport within 1/32 (y: 1/64) of the client's position keeps that position as the target, so the client
+     * stays where it is. A branch with a radius stands for positions within it: if all of them are near, each stays
+     * where it is, so the branch keeps its radius (no steps left: 0, which moves nothing, as steps towards itself do);
+     * if only some are, both successors are built, the staying and the moving one. Recursion only at such a teleport.
+     */
+    private void emit(Generation next, boolean coarse, double px, double py, double pz, double tx, double ty,
+                      double tz, double r, double clock, int inc, long from, long count) {
+        for (long u = from; u < count; u++) {
             int slot = (int) u & queueMask;
             double ux = targetX[slot] / 32.0D;
             double uy = targetY[slot] / 32.0D;
@@ -432,21 +574,23 @@ public final class TrackedPlayer {
                     boolean surelyNear = ax < 0.03125D - r && ay < 0.015625D - r && az < 0.03125D - r;
                     boolean surelyFar = ax >= 0.03125D + r || ay >= 0.015625D + r || az >= 0.03125D + r;
                     if (!surelyNear && !surelyFar) {
-                        // The merged positions would take different sides of the client's test.
-                        markDegraded();
+                        // The positions it stands for take different sides of the client's test: the near ones stay.
+                        emit(next, coarse, px, py, pz, px, py, pz, r, clock, 0, u + 1, count);
                     }
+                    nearTeleport = surelyNear;
                 }
             }
             if (nearTeleport) {
                 tx = px;
                 ty = py;
                 tz = pz;
+                inc = r > 0.0D ? 0 : 3;
             } else {
                 tx = ux;
                 ty = uy;
                 tz = uz;
+                inc = 3;
             }
-            inc = 3;
         }
         // One interpolation step: p + (t - p) / inc and r * (1 - 1 / inc). Dividing by 1 or 2 is exact and so is
         // multiplying by 1/2, so those take the cheap form with the same result; only a third needs the division.
@@ -469,12 +613,17 @@ public final class TrackedPlayer {
             r = r * 0.0D;
             inc = 0;
         }
-        insert(next, coarse, px, py, pz, tx, ty, tz, r, count << 2 | inc);
+        insert(next, coarse, px, py, pz, tx, ty, tz, r, clock, count << 2 | inc);
     }
 
-    /** Adds a successor with key {@code k} to {@code next}, merging it into a compatible one where possible. */
+    /**
+     * Adds a successor with key {@code k} to {@code next}, merging it into a compatible one where possible: one within
+     * {@link #MERGE_DISTANCE} (the earlier skip clock is kept: the same view reached with fewer ticks may take more),
+     * else with {@code coarse} the nearest with the same skip clock (a merged ball of views that took different
+     * numbers of skipped ticks would let the ones that took more take more again), else, when full, the nearest.
+     */
     private void insert(Generation next, boolean coarse, double px, double py, double pz, double tx, double ty,
-                        double tz, double r, long k) {
+                        double tz, double r, double clock, long k) {
         // Only successors with the same update count, steps left and target can merge: they are chained per such
         // group in the order they were made, so the scan visits exactly the compatible ones, in index order.
         double[] ns = next.state;
@@ -487,9 +636,12 @@ public final class TrackedPlayer {
         }
         int nearest = -1;
         double nearestDistance = Double.POSITIVE_INFINITY;
+        int same = -1;
+        double sameDistance = Double.POSITIVE_INFINITY;
         if (group >= 0) {
             int[] link = next.link;
             double nearestSquared = Double.POSITIVE_INFINITY;
+            double sameSquared = Double.POSITIVE_INFINITY;
             for (int m = next.head[group]; m >= 0; m = link[m]) {
                 int no = m * STRIDE;
                 double dx = ns[no + X] - px;
@@ -507,13 +659,37 @@ public final class TrackedPlayer {
                         nearest = m;
                     }
                 }
+                if (squared < sameSquared && ns[no + CLOCK] == clock) {
+                    sameSquared = squared;
+                    double d = Math.sqrt(squared);
+                    if (d < sameDistance) {
+                        sameDistance = d;
+                        same = m;
+                    }
+                }
             }
         }
         int count0 = next.count;
-        if (nearest >= 0 && (coarse || nearestDistance <= MERGE_DISTANCE || count0 == MAX_BRANCHES)) {
-            int ro = nearest * STRIDE + R;
-            ns[ro] = Math.max(ns[ro], nearestDistance + r);
+        int into = -1;
+        double intoDistance = 0.0D;
+        if (nearest >= 0 && (nearestDistance <= MERGE_DISTANCE || count0 == MAX_BRANCHES && !(coarse && same >= 0))) {
+            into = nearest;
+            intoDistance = nearestDistance;
+        } else if (coarse && same >= 0) {
+            into = same;
+            intoDistance = sameDistance;
+        }
+        if (into >= 0) {
+            int io = into * STRIDE;
+            ns[io + R] = Math.max(ns[io + R], intoDistance + r);
+            ns[io + CLOCK] = Math.min(ns[io + CLOCK], clock);
             return;
+        }
+        if (count0 == MAX_BRANCHES && group < 0) {
+            // Full: each kind becomes one branch, and if that leaves no room, kinds that differ only in steps left
+            // become one at rest ({@link #compact}).
+            compact(next);
+            count0 = next.count;
         }
         if (count0 == MAX_BRANCHES) {
             // Nothing compatible to merge into: the reconstruction is no longer complete.
@@ -528,6 +704,7 @@ public final class TrackedPlayer {
         ns[no + TY] = ty;
         ns[no + TZ] = tz;
         ns[no + R] = r;
+        ns[no + CLOCK] = clock;
         next.key[count0] = k;
         if (group < 0) {
             group = next.groups++;
@@ -542,6 +719,116 @@ public final class TrackedPlayer {
         next.tail[group] = count0;
         next.link[count0] = -1;
         next.count = count0 + 1;
+    }
+
+    /**
+     * Merges every merge group of {@code next} into its first member, whose radius grows to cover the others (they
+     * share update count, steps left and target, so it shrinks as they step on together). Leaves one branch per group,
+     * in group order. No allocation.
+     */
+    private static void compact(Generation next) {
+        double[] ns = next.state;
+        for (int g = 0; g < next.groups; g++) {
+            int h = next.head[g] * STRIDE;
+            double r = ns[h + R];
+            double clock = ns[h + CLOCK];
+            for (int m = next.link[next.head[g]]; m >= 0; m = next.link[m]) {
+                int mo = m * STRIDE;
+                double dx = ns[mo + X] - ns[h + X];
+                double dy = ns[mo + Y] - ns[h + Y];
+                double dz = ns[mo + Z] - ns[h + Z];
+                r = Math.max(r, Math.sqrt(dx * dx + dy * dy + dz * dz) + ns[mo + R]);
+                clock = Math.min(clock, ns[mo + CLOCK]);
+            }
+            next.groupR[g] = r;
+            ns[h + CLOCK] = clock;
+        }
+        // A group is made with its first member, so head[g] >= g: moving the heads down in group order overwrites
+        // only slots already read.
+        for (int g = 0; g < next.groups; g++) {
+            int from = next.head[g];
+            if (from != g) {
+                System.arraycopy(ns, from * STRIDE, ns, g * STRIDE, STRIDE);
+                next.key[g] = next.key[from];
+            }
+            ns[g * STRIDE + R] = next.groupR[g];
+            next.head[g] = g;
+            next.tail[g] = g;
+            next.link[g] = -1;
+        }
+        next.count = next.groups;
+        if (next.count < MAX_BRANCHES) {
+            return;
+        }
+        // Still full: branches with the same update count that differ in steps left or target (a near teleport keeps
+        // the position as target) become one at rest (no steps left), whose ball holds both balls and both targets.
+        // The client stands for one of them and moves only towards its target until its next update, so it stays in
+        // the ball; from the next update on both step alike. Then the branches are packed down and regrouped.
+        int kept = 0;
+        for (int i = 0; i < next.count; i++) {
+            int io = i * STRIDE;
+            if (next.key[i] < 0) {
+                continue;
+            }
+            for (int j = i + 1; j < next.count; j++) {
+                int jo = j * STRIDE;
+                if (next.key[j] < 0 || next.key[j] >> 2 != next.key[i] >> 2) {
+                    continue;
+                }
+                double r = Math.max(ns[io + R], distance(ns, io, jo) + ns[jo + R]);
+                r = Math.max(r, targetDistance(ns, io, io));
+                r = Math.max(r, targetDistance(ns, io, jo));
+                ns[io + R] = r;
+                ns[io + CLOCK] = Math.min(ns[io + CLOCK], ns[jo + CLOCK]);
+                next.key[i] = next.key[i] & ~3L;
+                next.key[j] = -1L;
+            }
+            if (kept != i) {
+                System.arraycopy(ns, io, ns, kept * STRIDE, STRIDE);
+                next.key[kept] = next.key[i];
+            }
+            kept++;
+        }
+        next.count = kept;
+        next.groups = 0;
+        for (int b = 0; b < kept; b++) {
+            int bo = b * STRIDE;
+            int g = -1;
+            for (int h = 0; h < next.groups; h++) {
+                if (next.groupKey[h] == next.key[b] && next.groupTx[h] == ns[bo + TX] && next.groupTy[h] == ns[bo + TY]
+                        && next.groupTz[h] == ns[bo + TZ]) {
+                    g = h;
+                    break;
+                }
+            }
+            if (g < 0) {
+                g = next.groups++;
+                next.groupKey[g] = next.key[b];
+                next.groupTx[g] = ns[bo + TX];
+                next.groupTy[g] = ns[bo + TY];
+                next.groupTz[g] = ns[bo + TZ];
+                next.head[g] = b;
+            } else {
+                next.link[next.tail[g]] = b;
+            }
+            next.tail[g] = b;
+            next.link[b] = -1;
+        }
+    }
+
+    /** Distance from branch {@code ao}'s position to branch {@code bo}'s target. */
+    private static double targetDistance(double[] ns, int ao, int bo) {
+        double dx = ns[bo + TX] - ns[ao + X];
+        double dy = ns[bo + TY] - ns[ao + Y];
+        double dz = ns[bo + TZ] - ns[ao + Z];
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private static double distance(double[] ns, int ao, int bo) {
+        double dx = ns[ao + X] - ns[bo + X];
+        double dy = ns[ao + Y] - ns[bo + Y];
+        double dz = ns[ao + Z] - ns[bo + Z];
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /** Doubles the queue; every retained update moves to its slot under the new mask. */
@@ -594,6 +881,8 @@ public final class TrackedPlayer {
         final double[] groupTy = new double[MAX_BRANCHES];
         final double[] groupTz = new double[MAX_BRANCHES];
         final int[] head = new int[MAX_BRANCHES];
+        /** Per merge group: the radius covering all its members ({@link #compact}). */
+        final double[] groupR = new double[MAX_BRANCHES];
         final int[] tail = new int[MAX_BRANCHES];
         /** Per successor: the next one of its merge group (made later), or -1. */
         final int[] link = new int[MAX_BRANCHES];

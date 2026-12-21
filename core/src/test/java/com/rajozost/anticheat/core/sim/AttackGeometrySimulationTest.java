@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +28,14 @@ class AttackGeometrySimulationTest {
     }
 
     private static Collected run(VanillaCombatSimulation.Config cfg) {
-        VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+        return runSim(new VanillaCombatSimulation(cfg), true);
+    }
+
+    /**
+     * {@code allResolved}: else the attacks of a last idle stretch may wait for a flying packet the run ends before
+     * (at most one a tick of {@link VanillaCombatSimulation.Config#idleTicksMax}).
+     */
+    private static Collected runSim(VanillaCombatSimulation sim, boolean allResolved) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Collected c = new Collected();
         ctx.addAttackListener((player, attack) -> {
@@ -47,7 +53,12 @@ class AttackGeometrySimulationTest {
             }
         });
         sim.run(ctx);
-        assertEquals(sim.attacks().size(), c.results.size(), "every simulated attack must be resolved");
+        if (allResolved) {
+            assertEquals(sim.attacks().size(), c.results.size(), "every simulated attack must be resolved");
+        } else {
+            assertTrue(sim.attacks().size() - c.results.size() <= 14,
+                    "only the last attacks may wait: " + sim.attacks().size() + " made, " + c.results.size() + " resolved");
+        }
         return c;
     }
 
@@ -163,44 +174,199 @@ class AttackGeometrySimulationTest {
     }
 
     /**
-     * 1.12.2, 1.18.2 and 1.21.4 without the tick-end flying packet (ViaVersion before 5.13) skip idle ticks: behind
-     * {@link SteadyTickGate}, as the plugin attaches them, a legitimate client's judged hits are never out of reach or
-     * off its box.
+     * 1.12.2, 1.18.2 and 1.21.4 without the tick-end flying packet (ViaVersion before 5.13) skip idle ticks. With idle
+     * stretches (no movement, no turning: no flying packet) and frame stalls (missed ticks run in one frame), every
+     * attack is judged (the entity model follows the ticks the client may have skipped as optional ticks), and a
+     * legitimate client's hits are never out of reach or off its box.
      */
     @Test
-    void tickSkippingClientsBehindTheGateFailNothing() {
+    void tickSkippingClientsAreAllJudgedAndFailNothing() {
         for (int protocol : new int[]{340, 758, 769}) {
-            int passed = 0;
+            int judged = 0;
+            int attacks = 0;
+            long skips = 0;
+            java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
             for (double[] net : NETWORK_PROFILES) {
-                VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
-                cfg.protocol = protocol;
-                cfg.seed = 13 * protocol + (long) net[0];
-                cfg.baseLatencyMs = net[0];
-                cfg.jitterMs = net[1];
-                cfg.ticks = 1500;
-                VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
-                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-                List<AttackResult> judged = new ArrayList<>();
-                SteadyTickGate gate = new SteadyTickGate((player, attack) -> {
-                    if (attack.status == AttackResult.Status.OK) {
-                        AttackResult copy = new AttackResult();
-                        copy.minRayDistance = attack.minRayDistance;
-                        copy.minPointDistance = attack.minPointDistance;
-                        copy.requiredExpansion = attack.requiredExpansion;
-                        judged.add(copy);
+                for (long seed = 1; seed <= 3; seed++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.seed = 13 * protocol + (long) net[0] + 1000 * seed;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1500;
+                    cfg.idleChance = 0.05;
+                    cfg.idleTicksMax = 12;
+                    cfg.stallChance = 0.005;
+                    cfg.stallMs = 200;
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                    Collected c = runSim(sim, false);
+                    for (AttackResult r : c.results) {
+                        statuses.merge(r.status, 1, Integer::sum);
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
+                        assertTrue(r.minPointDistance <= 3.0, protocol + " legit point " + r.minPointDistance);
+                        assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
                     }
-                });
-                ctx.addAttackListener(gate);
-                ctx.addTickListener(gate);
-                sim.run(ctx);
-                for (AttackResult r : judged) {
-                    assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
-                    assertTrue(r.minPointDistance <= 3.0, protocol + " legit point " + r.minPointDistance);
-                    assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
+                    judged += c.ok;
+                    attacks += c.results.size();
+                    skips += sim.idleSkips();
                 }
-                passed += judged.size();
             }
-            assertTrue(passed > 100, protocol + ": judged " + passed);
+            System.out.printf("protocol %d: %d of %d attacks judged, %d idle ticks without a flying packet %s%n",
+                    protocol, judged, attacks, skips, statuses);
+            assertTrue(skips > 1000, protocol + ": idle ticks " + skips);
+            assertTrue(judged > 0.9 * attacks, protocol + ": judged " + judged + " of " + attacks);
+        }
+    }
+
+    /**
+     * Long idle stretches (up to 2 s, more ticks without a flying packet than the model follows one by one) and long
+     * frame stalls: still every attack judged and no legitimate failure.
+     */
+    @Test
+    void longIdleStretchesAndStallsFailNothing() {
+        int judged = 0;
+        int attacks = 0;
+        for (int protocol : new int[]{340, 769}) {
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 2; seed++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.seed = 7 * protocol + (long) net[1] + 100 * seed;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 2000;
+                    cfg.idleChance = 0.03;
+                    cfg.idleTicksMax = 40;
+                    cfg.stallChance = 0.01;
+                    cfg.stallMs = 450;
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                    Collected c = runSim(sim, false);
+                    for (AttackResult r : c.results) {
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
+                        assertTrue(r.minPointDistance <= 3.0, protocol + " legit point " + r.minPointDistance);
+                        assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
+                    }
+                    judged += c.ok;
+                    attacks += c.results.size();
+                }
+            }
+        }
+        System.out.printf("long idle and stalls: %d of %d attacks judged%n", judged, attacks);
+        assertTrue(judged > 0.9 * attacks, "judged " + judged + " of " + attacks);
+    }
+
+    /**
+     * The same with ground movement: running in every direction around the target (sprinting and walking), stopping in
+     * the idle stretches. A tick after skipped ones starts nearly at rest, so a move larger than such a tick can make
+     * proves that no tick was skipped ({@code IdleSkips}): every legitimate stop and start must stay within it.
+     */
+    @Test
+    void runningAndStoppingClientsFailNothing() {
+        int judged = 0;
+        int attacks = 0;
+        long skips = 0;
+        for (int protocol : new int[]{340, 758, 769}) {
+            for (double accel : new double[]{0.13, 0.098}) {
+                for (double[] net : NETWORK_PROFILES) {
+                    for (long seed = 1; seed <= 2; seed++) {
+                        VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                        cfg.protocol = protocol;
+                        cfg.seed = 17 * protocol + (long) net[0] + 1000 * seed + (long) (accel * 1000);
+                        cfg.baseLatencyMs = net[0];
+                        cfg.jitterMs = net[1];
+                        cfg.ticks = 1500;
+                        cfg.moveAccel = accel;
+                        cfg.idleChance = 0.05;
+                        cfg.idleTicksMax = 12;
+                        cfg.stallChance = 0.005;
+                        cfg.stallMs = 200;
+                        VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                        Collected c = runSim(sim, false);
+                        for (AttackResult r : c.results) {
+                            if (r.status != AttackResult.Status.OK) {
+                                continue;
+                            }
+                            assertTrue(r.minRayDistance <= 3.0, protocol + "/" + accel + " legit ray " + r.minRayDistance);
+                            assertTrue(r.minPointDistance <= 3.0, protocol + "/" + accel + " legit point "
+                                    + r.minPointDistance);
+                            assertEquals(0.0, r.requiredExpansion, protocol + "/" + accel + " legit expansion");
+                        }
+                        judged += c.ok;
+                        attacks += c.results.size();
+                        skips += sim.idleSkips();
+                    }
+                }
+            }
+        }
+        System.out.printf("running and stopping: %d of %d attacks judged, %d idle ticks without a flying packet%n",
+                judged, attacks, skips);
+        assertTrue(skips > 1000, "idle ticks " + skips);
+        assertTrue(judged > 0.9 * attacks, "judged " + judged + " of " + attacks);
+    }
+
+    /**
+     * Red team: a reach cheat on a client that skips idle ticks leaves out flying packets on purpose while it runs (one
+     * a second, or every fifth), so the server cannot know its ticks from the packets (until 2026-12-21 every hit after
+     * such a gap was dropped). Every hit is judged. Sprinting, the moves prove no vanilla client skipped those ticks
+     * ({@code IdleSkips}): the view follows a tick per packet and most hits beyond 3.0 are caught. Walking moves too
+     * little to prove it: the skipped ticks stay optional, each branch only as many as the time between its packets
+     * allows ({@code SkippedTicks}). Measured (2026-12-21, 4 networks up to 300 ms and 120 ms of jitter, 3 seeds):
+     * sprinting 63/51/34 % at 3.3 and 80/69/45 % at 3.6, walking 62/34/12 % and 80/59/29 % (no gap / every 20 / every
+     * 5 ticks); before 2026-12-21 every hit after such a gap was dropped (0 %).
+     */
+    @Test
+    void reachCheatLeavingOutTicksIsStillCaught() {
+        double[][] nets = {{20, 5}, {60, 20}, {150, 40}, {300, 120}};
+        double[] accels = {0.13, 0.098};
+        double[] reaches = {3.3, 3.6};
+        int[] gaps = {0, 20, 5};
+        // Lowest share caught, by movement (sprint, walk), reach and gap.
+        double[][][] floors = {{{0.60, 0.48, 0.31}, {0.77, 0.66, 0.42}}, {{0.59, 0.31, 0.09}, {0.77, 0.56, 0.26}}};
+        for (int m = 0; m < accels.length; m++) {
+            for (int r = 0; r < reaches.length; r++) {
+                for (int g = 0; g < gaps.length; g++) {
+                    int judged = 0;
+                    int caught = 0;
+                    int attacks = 0;
+                    for (double[] net : nets) {
+                        for (long seed = 1; seed <= 3; seed++) {
+                            VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                            cfg.protocol = 340;
+                            cfg.seed = 31 * seed + (long) net[0];
+                            cfg.baseLatencyMs = net[0];
+                            cfg.jitterMs = net[1];
+                            cfg.ticks = 1500;
+                            cfg.reach = reaches[r];
+                            cfg.minHitDistance = 3.0;
+                            cfg.skipEvery = gaps[g];
+                            cfg.moveAccel = accels[m];
+                            Collected c = runSim(new VanillaCombatSimulation(cfg), false);
+                            for (AttackResult result : c.results) {
+                                if (result.status == AttackResult.Status.OK) {
+                                    judged++;
+                                    if (result.minRayDistance > 3.0) {
+                                        caught++;
+                                    }
+                                }
+                            }
+                            attacks += c.results.size();
+                        }
+                    }
+                    double share = (double) caught / Math.max(1, judged);
+                    System.out.printf("1.12.2 %s, reach %.1f, a flying packet left out every %d ticks: %d of %d hits"
+                                    + " judged, %d beyond 3.0 (%.0f %%)%n", m == 0 ? "sprinting" : "walking", reaches[r],
+                            gaps[g], judged, attacks, caught, 100.0 * share);
+                    assertTrue(judged > 0.95 * attacks, "judged " + judged + " of " + attacks);
+                    assertTrue(share >= floors[m][r][g], (m == 0 ? "sprint " : "walk ") + reaches[r] + "/" + gaps[g]
+                            + ": caught " + caught + " of " + judged);
+                }
+            }
         }
     }
 }
