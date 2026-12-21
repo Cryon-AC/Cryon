@@ -125,11 +125,12 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private boolean boxOverflow;
     private double eyeX;
     private double eyeY;
+    /** The other sneak state's eye while the eye height is uncertain, else {@link #eyeY}: on for either is on. */
+    private double otherEyeY;
     private double eyeZ;
     private float scanYaw;
     private long scanAcked;
     private double nearest;
-    private double ray;
 
     void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, ViolationSink sink) {
         tick++;
@@ -200,7 +201,9 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         for (int i = 0; i < boxCount; i++) {
             int o = i * 6;
             box.set(boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3], boxes[o + 4], boxes[o + 5]);
-            if (Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box) <= NEAR) {
+            if (Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box) <= NEAR
+                    || otherEyeY != eyeY
+                    && Intersections.rayEntryDistance(eyeX, otherEyeY, eyeZ, look.x, look.y, look.z, box) <= NEAR) {
                 return true;
             }
         }
@@ -290,13 +293,12 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
 
     private void scan(PlayerContext player) {
         eyeX = player.self().x();
-        eyeY = player.self().y() + (player.self().sneaking() ? 1.54D : 1.62D);
+        eyeY = player.self().eyeY();
+        otherEyeY = player.self().otherEyeY();
         eyeZ = player.self().z();
-        LookVector.vanilla(player.self().yaw(), player.self().pitch(), look);
         scanYaw = player.self().yaw();
         scanAcked = player.latency().ackedSequence();
         nearest = Double.POSITIVE_INFINITY;
-        ray = Double.POSITIVE_INFINITY;
         boxCount = 0;
         boxOverflow = false;
         player.entities().forEach(this);
@@ -317,7 +319,9 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
             box.expand(Aabb.COLLISION_BORDER + target.branchRadius(b));
             nearest = Math.min(nearest, Intersections.pointDistance(eyeX, eyeY, eyeZ, box));
-            ray = Math.min(ray, Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box));
+            if (otherEyeY != eyeY) {
+                nearest = Math.min(nearest, Intersections.pointDistance(eyeX, otherEyeY, eyeZ, box));
+            }
             if (boxCount == MAX_BOXES) {
                 boxOverflow = true;
                 continue;
