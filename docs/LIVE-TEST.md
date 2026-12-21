@@ -25,9 +25,10 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
-`live-lag-report.md`, `server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per bot), the same
-under `lag/` for the lag scenario. CI uploads them as artifact `live-test-build<run>` and puts the reports in the build
-summary.
+`live-lag-report.md` (table, problems, known gaps, where the requested setbacks went, console notes, `/ac perf`; its
+violations.log only in the artifact), `server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per
+bot), the same under `lag/` for the lag scenario. CI uploads them as artifact `live-test-build<run>` and puts the
+reports in the build summary (the lag report in a step of its own: a step's summary holds at most 1 MiB).
 
 ## Bots (`Bot`)
 
@@ -123,7 +124,7 @@ Fails when:
   not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is pushed less than half as far
-  as its twin (when the twin moved more than 3 blocks);
+  as its twin (when the twin moved more than 3 blocks) or held more than 0.05 higher than it;
 - between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
   a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
   timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
@@ -132,7 +133,7 @@ Fails when:
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
-#172 (anti-knockback is undone one tick per round trip) and #173 (sprint-sized PredictionA failure on a legit fighter
+#172 (anti-knockback is undone one tick per round trip, and the chain can hold it higher than its twin) and #173 (sprint-sized PredictionA failure on a legit fighter
 under lag). Remove an entry with its fix.
 
 ## Platform CPU (`LivePerfTest`, B4)
