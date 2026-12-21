@@ -39,6 +39,16 @@ final class VanillaPlayer17 extends EntityPlayer {
     boolean sneakKey;
     boolean usingItem;
     boolean sprintKey;
+    /**
+     * The client's own flight changes: with {@code allowFlying} a double tap of the jump key within 7 ticks toggles it,
+     * and landing ends it, each sending {@code C13}. Off in the physics oracle, which compares a flight held by force.
+     */
+    boolean clientFlight;
+    /** The {@code C13}s of the last tick: {@code toggled} a double tap (to {@code toggledTo}), then a landing. */
+    boolean toggled;
+    boolean toggledTo;
+    boolean landedFlying;
+    private boolean inputJump;
     /** {@code MovementInput}: kept between ticks (the sprint's double tap reads last tick's forward). */
     private float inputStrafe;
     private float inputForward;
@@ -58,6 +68,18 @@ final class VanillaPlayer17 extends EntityPlayer {
         float half = width / 2.0F;
         boundingBox.setBounds(x - (double) half, y, z - (double) half, x + (double) half, y + (double) height,
                 z + (double) half);
+    }
+
+    /**
+     * {@code NetHandlerPlayClient.handlePlayerPosLook}: ySize and motion cleared, then {@code setPositionAndRotation}
+     * with the packet's y, which is the eye (ViaRewind sends {@code y + 1.62F}).
+     */
+    void teleport(double x, double eyeY, double z) {
+        ySize = 0.0F;
+        motionX = 0.0D;
+        motionY = 0.0D;
+        motionZ = 0.0D;
+        setPositionAndRotation(x, eyeY, z, 0.0F, 0.0F);
     }
 
     double feet() {
@@ -102,11 +124,13 @@ final class VanillaPlayer17 extends EntityPlayer {
         if (sprintToggleTimer > 0) {
             --sprintToggleTimer;
         }
+        boolean wasJump = inputJump;
         float f = 0.8F;
         boolean wasForward = inputForward >= f;
         // MovementInputFromOptions.updatePlayerMoveState.
         inputStrafe = strafeKey;
         inputForward = forwardKey;
+        inputJump = jumpKey;
         if (sneakKey) {
             inputStrafe = (float) ((double) inputStrafe * 0.3D);
             inputForward = (float) ((double) inputForward * 0.3D);
@@ -137,6 +161,18 @@ final class VanillaPlayer17 extends EntityPlayer {
         if (isSprinting() && (inputForward < f || isCollidedHorizontally || !food)) {
             setSprinting(false);
         }
+        toggled = false;
+        landedFlying = false;
+        if (clientFlight && capabilities.allowFlying && !wasJump && inputJump) {
+            if (flyToggleTimer == 0) {
+                flyToggleTimer = 7;
+            } else {
+                capabilities.isFlying = !capabilities.isFlying;
+                toggled = true;
+                toggledTo = capabilities.isFlying;
+                flyToggleTimer = 0;
+            }
+        }
         if (capabilities.isFlying) {
             if (sneakKey) {
                 motionY -= 0.15D;
@@ -146,6 +182,10 @@ final class VanillaPlayer17 extends EntityPlayer {
             }
         }
         super.onLivingUpdate();
+        if (clientFlight && onGround && capabilities.isFlying) {
+            capabilities.isFlying = false;
+            landedFlying = true;
+        }
     }
 
     /** {@code EntityPlayerSP.isBlockTranslucent} (named so in MCP 1.7.10, it is {@code isNormalCube}). */

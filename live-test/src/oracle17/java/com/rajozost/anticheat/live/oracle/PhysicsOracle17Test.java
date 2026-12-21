@@ -101,6 +101,8 @@ class PhysicsOracle17Test {
     /** The core's view: the states ViaRewind sends a 1.7 client, air elsewhere, the 1.7 branch on. */
     static final class States implements BlockStates {
         final Map<Long, Integer> set = new HashMap<>();
+        /** The 1.8 states the server holds (what ViaRewind maps), for a predictor that maps them itself. */
+        final Map<Long, Integer> server = new HashMap<>();
         /** Set to drop the 1.7 branch (sabotage). */
         boolean legacy = true;
 
@@ -215,6 +217,7 @@ class PhysicsOracle17Test {
      */
     static VanillaPlayer17 setUp(Scenario s, Random r, VanillaWorld17 world, States states) {
         s.layout.build((x, y, z, id, data) -> {
+            states.server.put(States.key(x, y, z), id << 4 | data & 15);
             int st = LegacyBlocks.map(id << 4 | data & 15);
             int placed = world.set(x, y, z, st >>> 4, st & 15);
             states.set.put(States.key(x, y, z), placed == st >>> 4 ? st : placed << 4);
