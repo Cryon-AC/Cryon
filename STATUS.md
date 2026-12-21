@@ -245,11 +245,15 @@ KnockbackDelayD #124), 300 chaos connections may not throw or hang, and long run
 trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the version is also known with
 ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each release's own geometry (border, eye
 heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);
-1.9-1.21.1 behind `SteadyTickGate`, 1.21.2+ without it when ViaVersion 5.13+ on the server ends their ticks with a
-flying packet. From 2026-12-21 (#182) every 1.9+ client also gets TimerA/B/C and VelocityA-C, E-J as version
-branches (motion cutoff, 1.21.5 horizontal cutoff, 1.14 axis order, 1.16.2 sneak edges in the air; skipped idle ticks
-judged only where the fall proves adjacent ticks, `TickGaps`), only flags (no tick dropping, setback or ban). Real
-1.12.2 trace: 0 Timer/Velocity failures; synthetic 1.12.2/1.18.2/1.21.5: 0 legit, AntiKB confirmed. Sneaking targets are 1.5 high for
+1.21.2+ with one tick per flying packet when ViaVersion 5.13+ on the server ends their ticks with one. From
+2026-12-21 every attack of 1.9-1.21.1 (which skip idle ticks) is judged: the entity model takes the ticks they may have
+run without a packet (`SkippedTicks`, `IdleSkips`; before, `SteadyTickGate` dropped every hit after such a tick). Red
+team (reach cheat leaving out packets): 20-82 % of hits beyond 3.0 found against Grim's 1.9+ rules' 17-53 %, 0 legit
+failures in simulated 1.12.2/1.18.2/1.21.4 clients. From 2026-12-21 (#182) every 1.9+ client also gets TimerA/B/C and
+VelocityA-C, E-J as version branches (motion cutoff, 1.21.5 horizontal cutoff, 1.14 axis order, 1.16.2 sneak edges in
+the air; skipped idle ticks judged only where the fall proves adjacent ticks, `TickGaps`), only flags (no tick
+dropping, setback or ban). Real 1.12.2 trace: 0 Timer/Velocity failures; synthetic 1.12.2/1.18.2/1.21.5: 0 legit,
+AntiKB confirmed. Sneaking targets are 1.5 high for
 1.14+. ViaVersion's rotation packet before a 1.21+ use-item packet is not a tick (attacks before it take its rotation,
 entities may be a tick on). Version branches for the other checks follow in phases (packet order and clicks, movement, live test per
 version); 1.21.x first.
@@ -275,7 +279,7 @@ Not checks, but in `main`:
 | Ban waves (`punishment.ban-wave`, off by default): auto-bans queued, executed together every interval + a random delay, kept across restarts; `/ac banwave`, menu. Discord webhook (`discord.*`, off by default): alerts batched, bans and waves, rate limited on its own thread | #118 | Merged | Unit tests (`BanWaveTest`, `DiscordPayloadTest`); needs a live test |
 | `/ac perf` (live usage: packets in/out, main thread per tick; `detail` per check) and the CI guard `PerfGuardTest` (the build fails on an increase in allocation, simulations or relative CPU) | #146 | Merged | Unit tests (`PerfTest`); the CI guard runs on every build. Needs a live test |
 | Alt accounts: fingerprint (brand, mods, `C15` settings, sensitivity from mouse steps, ping, HMAC hash of the IP and /24) compared with banned accounts; staff alarm and `/ac alts <player>` | #228 | Merged | Unit tests (`AltStoreTest`). Needs a live test |
-| Parallel drains (`drain-threads: auto`): PredictionA, the motion checks, Phase, WallA and InteractA drained on up to 3 worker threads while the main thread waits (world unchanged, same result) | #301 | Merged | `ServerLoadTest`: same fingerprint with 0 and 3 workers; main thread waits 13.7 → 4.7 ms per tick at 200 players. Needs a live test |
+| Parallel drains (`drain-threads: auto`): PredictionA, the motion checks, Phase, WallA and InteractA drained on up to 3 worker threads while the main thread waits (world unchanged, same result) | #301 | Merged | `ServerLoadTest`: same fingerprint with 0 and 3 workers; main thread waits 13.7 → 4.7 ms per tick at 200 players. From 2026-12-21: entity scans take turns (`EntityScans`, #144), after a live-test crash with two lanes scanning one chunk. Needs a live test |
 | Kernel TCP on all setups (`kernel-tcp: auto\|off`, `/ac net`): BlinkG and PingSpoofC/D only read the player's own connection; a proxy/host in front is recognised automatically (IP forwarding, private addresses, one IP with two accounts remembered as hashes, under 1 ms away on the proxy; no judging before two players have been online from separate IPs) | #170 | PR | Unit tests (`PeerGuardTest`, `ProbeServiceTest`). Needs a live test behind a host |
 
 AutoArmor is judged by RefillA/B and named in their alert from the clicked item (2026-11-23). Jesus, Spider, NoWeb, Bhop, LowHop and HighJump are judged by PredictionA (FastLadder by FastLadderA from 2026-12-16) and named in its alert (2026-11-22).

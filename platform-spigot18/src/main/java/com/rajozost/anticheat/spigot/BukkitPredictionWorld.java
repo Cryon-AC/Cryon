@@ -297,7 +297,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         if (!aloneKnown) {
             aloneKnown = true;
             obstacles.clear();
-            for (Entity e : player.getNearbyEntities(ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
+            for (Entity e : EntityScans.near(player, ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
                 double half;
                 double height;
                 if (e instanceof Boat) {

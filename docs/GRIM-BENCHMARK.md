@@ -36,7 +36,10 @@ share a transaction on the same answer (Grim would insert a transaction), matche
 applies gamemode and vehicle changes when the server sends them.
 
 Not ported, so not compared: Grim's `Simulation` (prediction), knockback and explosion handling, aim checks, and its
-1.9+ branches. Traces from 1.9+ clients are skipped. Families where open-source Grim has no check (autoclicker,
+1.9+ branches outside Reach/Hitboxes. Traces from 1.9+ clients are skipped here. Grim's 1.9+ Reach/Hitboxes
+(`GrimReference.modelModern`: `canSkipTicks`, full interpolation, move threshold, three looks and eye heights) are
+compared on simulated 1.9+ clients in `GrimViaComparisonTest` (`:replay:test`): legit clients and the red team's reach
+cheat that leaves out flying packets, ours must catch at least as many hits as Grim in every row. Families where open-source Grim has no check (autoclicker,
 backtrack, fake lag, blink, shift) are compared anyway: Grim's reach model and transaction timeout still run there, so a
 Grim catch in them is real, and a miss is what a server running Grim would see.
 
