@@ -123,6 +123,19 @@ public final class ReplayRecorder implements ConnectionEvents {
      * @param cooldownNanos  no new trigger this long after a capture ended
      * @param maxSegmentBytes a segment is started over early when it grows past this
      */
+    /** Records a segment's keyframe needs from outside the context (the platform's chunk columns). */
+    public interface KeyframeExtra {
+        /** Netty thread; allocates nothing. */
+        void write(ConnectionEvents w, long nanos);
+    }
+
+    private volatile KeyframeExtra keyframeExtra;
+
+    /** Written into every keyframe from now on, after the context's own records. */
+    public void keyframeExtra(KeyframeExtra extra) {
+        keyframeExtra = extra;
+    }
+
     public ReplayRecorder(PlayerContext context, Output output, long segmentNanos, long afterNanos,
                           long cooldownNanos, int maxSegmentBytes) {
         this(context, output, "auto-replay", segmentNanos, afterNanos, cooldownNanos, maxSegmentBytes);
@@ -345,6 +358,10 @@ public final class ReplayRecorder implements ConnectionEvents {
         }
         if (hasAbilities) {
             w.serverAbilities(now, abilityFlags, abilityFlySpeed, abilityWalkSpeed);
+        }
+        KeyframeExtra extra = keyframeExtra;
+        if (extra != null) {
+            extra.write(w, now);
         }
         if (!Double.isNaN(speedBase)) {
             w.serverMovementSpeed(now, speedBase, speedUuidMost, speedUuidLeast, speedAmounts, speedOperations);

@@ -200,8 +200,12 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
         // The window is 2-3 segments: at least report.minutes.
         long segment = TimeUnit.MINUTES.toNanos(s.minutes) / (SEGMENTS - 1);
         UUID id = session.context().uuid();
-        return new ReplayRecorder(session.context(), c -> captured(id, c), "report", segment, 0L, 0L,
+        ReplayRecorder r = new ReplayRecorder(session.context(), c -> captured(id, c), "report", segment, 0L, 0L,
                 s.maxKbPerPlayer * 1024 / SEGMENTS);
+        // The chunk columns as BlockSync follows them, so a clip replays PredictionA's world like the plugin's.
+        r.keyframeExtra((w, nanos) -> session.blockSync().traceColumns(w, nanos,
+                session.context().latency().ackedSequence()));
+        return r;
     }
 
     private void detach(Session session) {

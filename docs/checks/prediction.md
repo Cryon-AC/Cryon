@@ -456,8 +456,13 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   ticks are not judged: 0 such flags in the live `traceFlag` records of 3 lag runs, while every replayed trace flagged
   after the join and the far teleport. Traces had no chunk packets and the replay world took every column as loaded.
   From 2026-12-21 traces carry the columns the platform follows (`traceChunk`: load, section update, unload, new
-  world), and the replay world answers like `BlockSync.column` (`TraceWorldTest`); a column a trace never names was
-  loaded before it started. Older traces keep every column loaded.
+  world, followed or not), and the replay world answers like `BlockSync.column` (`TraceWorldTest`); a column a trace
+  never names was loaded before it started. Older traces keep every column loaded. `MissingChunkTest` pins the live
+  side: a column in flight is not judged, sinking or falling.
+  Open (strictness, not a false positive): the join's `S01` is written before the checks attach, so `BlockSync` does
+  not follow that new world (`clear()` without a sequence) and a column the server has not sent since stays unknown
+  for the whole session until the next respawn, never empty. The teleport in #174 landed in such a column (its chunk
+  went out 0.84 s after the teleport): those ticks are not judged, so a hover there is not caught either.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the

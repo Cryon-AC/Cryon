@@ -245,11 +245,22 @@ public interface ConnectionEvents {
     int CHUNK_NEW_WORLD = 2;
     /** {@link #traceChunk}: sections of a column the client may have ({@code S21} not ground-up). */
     int CHUNK_UPDATE = 3;
+    /**
+     * {@link #traceChunk}: a new client world while the platform does not follow this client's chunks yet (the join,
+     * before the checks are attached): a column not sent since stays not known.
+     */
+    int CHUNK_NEW_WORLD_UNFOLLOWED = 4;
+    /**
+     * Or'ed into a {@link #traceChunk} kind written at the start of a trace or replay segment: the client had already
+     * handled it (answered past the transaction it was written after).
+     */
+    int CHUNK_ANSWERED = 8;
 
     /**
      * Not a packet, traces only: the chunk column {@code chunkX, chunkZ} as the platform follows it for this client
-     * ({@code BlockSync}), {@code kind} {@link #CHUNK_UNLOAD}, {@link #CHUNK_LOAD}, {@link #CHUNK_UPDATE} or
-     * {@link #CHUNK_NEW_WORLD} (coordinates 0), written where the packet goes out. Lets a replay know which columns the client has, like the
+     * ({@code BlockSync}), {@code kind} {@link #CHUNK_UNLOAD}, {@link #CHUNK_LOAD}, {@link #CHUNK_UPDATE},
+     * {@link #CHUNK_NEW_WORLD} or {@link #CHUNK_NEW_WORLD_UNFOLLOWED} (coordinates 0 for the last two), written where
+     * the packet goes out, and as the columns stand (maybe with {@link #CHUNK_ANSWERED}) where a trace starts. Lets a replay know which columns the client has, like the
      * plugin's prediction world (from 2026-12-21). Live connections never get it.
      */
     default void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
