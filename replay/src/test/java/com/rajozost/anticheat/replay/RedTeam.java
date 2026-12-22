@@ -1362,6 +1362,9 @@ final class RedTeam {
                     sim.bracketKnockback = true;
                     sim.hurtBoost = x[0];
                 }));
+        list.add(motionCheat("noground-chance", "AntiHunger/NoGround: on-ground meldt i luften på en del af tickene",
+                "% af jord-tickene", new Param("chance", 0.0, 1.0, false), 0.002, x -> x[0] * 100.0,
+                (sim, x) -> sim.noGroundChance = x[0]));
         list.add(motionCheat("step-chance", "Step 1.0 på en del af vægkontakterne", "% af vægkontakterne",
                 new Param("chance", 0.0, 1.0, false), 0.002, x -> x[0] * 100.0, (sim, x) -> sim.stepChance = x[0]));
         list.add(noFall("nofall-packet", "Smart NoFall: on-ground i ét tick pr. fald over 3 blokke, med pause", false));
