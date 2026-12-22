@@ -37,6 +37,12 @@ changes on the way. Code: `core/.../version/Protocols.java` (one method per fact
 | Collision axis order | ≤1.13.2 / 1.14+ | y, x, z / y, then the larger of x and z first | 1.14 `Entity.collideBoundingBox` (Grim) |
 | Sneak edge rule | ≤1.16.1 / 1.16.2+ | on the ground / also in the air above ground (`isAboveGround`, MC-2404) | 1.16.2 `maybeBackOffFromEdge` (Grim) |
 | Status-only flying | 1.9-1.21.1 | only when onGround changes (1.21.2+: also horizontal collision) | `sendPosition` |
+| Mouse turn | ≤1.12.2 / 1.13-1.16.5 / 1.17-1.20.4 / 1.20.5+ | once per frame, `(float) counts * f1` then `* 0.15` in double / on every cursor event, `counts * d1 * 0.15` in double / every event, `(float) (counts * d1) * 0.15F` in float / once per frame, the same float | `EntityRenderer.updateCameraAndRender`; `MouseHandler.onMove` calls `turnPlayer` (plus once per frame in `runTick`); `Entity.turn(double, double)`; 1.20.5 `handleAccumulatedMovement` (after the ticks, before rendering) |
+| Sensitivity | ≤1.12.2 / 1.13+ | float `(float) k / 142.0F` (slider pixels), `f = s * 0.6F + 0.2F` in float / double from the double cursor position, `d = s * 0.6F + 0.2F` in double | `GuiOptionSlider`; 1.13 `OptionSlider` |
+| Cursor deltas | 1.13+ | GLFW doubles: whole counts on Windows and X11 (raw input from 1.14, one event per report), fractions on macOS and Wayland | `glfwSetCursorPosCallback` |
+| Cinematic camera | ≤1.12.2 / 1.13+ | `MouseFilter` once per tick / `SmoothDouble` on every `turnPlayer` (lerp 0.5, time since the last call × `d1`) | 1.14.4-1.21.11 `SmoothDouble` unchanged |
+| Spyglass | 1.17+ | turns with `d³`, without the factor 8 | `turnPlayer`: `isScoping()` |
+| Clicks | all | every click of a frame is handled in its first tick | 1.8.9 `runTick` drains `Mouse.next()`; 1.9+ `handleKeybinds`: `keyAttack.consumeClick()` |
 
 Facts that cannot happen on a 1.8.8 server and are not modelled: elytra (no item), riptide (no trident), crawling in
 a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
@@ -275,7 +281,8 @@ with ViaVersion on the proxy through `LateViaCombat`):
   E (no outlier allowed) and J are not judged while their window holds one. Leaving such intervals out instead biased
   H: dropped intervals are the long ones, and a 1.12.2 hand reached the same longest gap three blocks in a row. An idle
   packet is no tick: its clicks go with the next flying packet's span, which may then hold a skipped tick.
-- The aim sub-checks of KillAuraChecks (D, F, G, H, M, N), E, J, K and L wait for the 1.9+ aim (next phase).
+- The aim checks of KillAuraChecks (KillAuraD, F, G, M, N, AimA-O): "Aim" below. KillAuraE and J (blocking and use)
+  follow with the 1.9+ shield and off hand.
 
 KillAuraA is Grim's `PacketOrderB` rule for 1.9+ (an attack whose next packet, answers aside, is not its swing), here
 behind ViaVersion on a 1.8 server. Grim has no autoclicker or triggerbot check to compare with.
@@ -308,9 +315,72 @@ Measured:
 - Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
   it).
 
+## Aim (from 2026-12-22)
+
+Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
+
+- A tick without a flying packet did not turn (no rotation change, no move of the threshold), so each packet's rotation
+  change is one tick's turn; only the number of ticks between two packets is uncertain. `PlayerContext.tickGap`: the
+  most ticks beyond one before the packet (0 when every tick ends with a flying packet, 1.8.9 and 1.21.2+ with the tick
+  end; the `SkippedTicks` bound for 1.9-1.21.1; unbounded for 20 packets after the translator's idle filler).
+- 1.13-1.20.4 turn on every cursor event: with a mouse that reports one count at a time, every count of a tick adds the
+  same float increment (within a binade of the angle), so turns of the same count total are the same float whatever
+  the frames; 1.8.9's float also depends on how the frames split the counts.
+- 1.11+ pick with the yaw of the tick itself, and all clicks of a frame are handled in its first tick: at a frame rate
+  under 20 a one-frame flick is attacked in the first tick after it, and the frame's other ticks do not turn. 1.8.9
+  picks with the yaw of the tick before, so its click in that tick still aims where the camera was.
+- No pick border: the crosshair hits a player within its own half width `(double) 0.3F` (1.8.9: 0.4 with the border).
+
+Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags; the Aim family is in
+`CheckService.viaFlagOnly`):
+
+- Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M/N, AimF, H, J, M, O) count the most
+  ticks a span may hold, windows "more than N ticks" (AimN's calm) one tick per packet. Runs of consecutive ticks
+  (AimA-C, H, J, M, N's pairs, KillAuraN's share runs, AimO's tracking) start again after a span that may hold skipped
+  ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window. The
+  translator's idle filler is no tick: the aim checks skip it and its attacks go to the next tick.
+- AimF, KillAuraG and AimO: the crosshair half width 0.3. AimE: the sneaking eye of the release.
+- KillAuraF and G for 1.11+: a snap (or jump) attacked in its own tick whose next tick did not turn, or held exactly
+  before the return, is one frame of a low frame rate and not judged. An aura that re-aims in the next tick is.
+- AimD for 1.13-1.20.4: 7 equal turns in 20 instead of 6 (`AimHeuristics.REPEAT_LIMIT_EVENTS`).
+- AimK and AimL (the exact float of 1.8.9's frames) judge up to 1.12.2; 1.13+ turn in doubles or per event and need a
+  model of their own (next phase).
+
+Measured:
+
+- `ViaAimSimulationTest`: `KillAuraSimulation` turns as each release's code does (`Protocols.mouseTurn`: cursor events
+  at 125-8000 Hz or one per frame, double sensitivity, `SmoothDouble`, the spyglass, fractional deltas, 1.21.2+ tick
+  end). The legit hand (40 profiles: the `KillAuraChecksTest` ones, 8-25 FPS, the 1.13+ mice) x 5 seeds, runs with a
+  failure:
+
+  | Check | 1.8.9 | 1.12.2 | 1.16.5 | 1.20.1 | 1.21.1 | 1.21.4 (tick end) |
+  |---|---|---|---|---|---|---|
+  | KillAuraD, M, N, AimJ, K, L, M, N, O | 0 | 0 | 0 | 0 | 0 | 0 |
+  | KillAuraF / G | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 |
+  | AimA / B / C | 1 / 0 / 3 | 1 / 0 / 1 | 5 / 1 / 1 | 1 / 0 / 4 | 2 / 0 / 4 | 2 / 0 / 4 |
+  | AimD / E / F / G | 24 / 8 / 7 / 9 | 25 / 2 / 4 / 6 | 12 / 2 / 5 / 6 | 11 / 0 / 5 / 6 | 16 / 0 / 5 / 5 | 17 / 0 / 4 / 5 |
+  | AimH / I | 72 / 50 | 56 / 55 | 47 / 47 | 51 / 59 | 56 / 57 | 58 / 57 |
+
+  The simulated hand fails AimA-I on 1.8.9 too (its aim noise and steady speed are no real hand's; those checks are
+  tuned on real traces), so the test holds every release to 1.8.9's count on the same profiles and seeds (within 4 runs
+  or a third). Before the 1.11+ frame rule KillAuraF failed 20-24 times at 8-21 FPS on 1.20.1-1.21.4 (1.8.9: 1 in 10
+  seeds), before the cursor-event limit AimD failed 174-182 times on 1.16.5 and 1.20.1 against 74-89 per frame (10
+  seeds, failures).
+- Auras on every release (2 seeds each): rotating visibly or silently confirmed by KillAuraD, a switch aura by
+  KillAuraF/G, a smoothing assist over the frames by AimM, a yaw-only assist by AimO.
+- `ViaAimRulesTest`: the one-frame rules (1.11 and 1.21.1 not judged, 1.8.9 and 1.9 judged, a re-aiming tick judged),
+  AimD's limit per release.
+- Real 1.12.2 trace (`ViaTraceTest`): AimD 3, AimM 1 failures, as 1.8.9 AimD 3, AimM 2 (the gap rule drops one
+  window); a reach cheat whose aim was measured before as AimM 0.30 (`docs/checks/aim.md`).
+- Seen on the way, 1.8.9 too: the simulated hand at 15 FPS fails AimM once in 30 seeds on 1.8.9 and 1.21.4 alike
+  (scores 0.16 and 0.19). Not changed here.
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
+- Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
+  AimK and AimL judge only up to 1.12.2. With fractional cursor deltas (macOS, Wayland) the mouse step is not learnt,
+  and the checks that need it (KillAuraD, N, AimG, AimN, AimO's limit) judge less.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
   1.9-1.21.1 client may hold a skipped tick, and they judge little (no false flags, few detections); D and G judge
   with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at

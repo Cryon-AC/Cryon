@@ -784,8 +784,10 @@ fighting.
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
   KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack), KillAuraB and KillAuraI
-  (only on spans proven one tick) as version branches, only flags; the other sub-checks wait for the 1.9+ aim. Facts,
-  rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker".
+  (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G, M and N with
+  the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
+  judged). E and J follow with the 1.9+ shield. Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and
+  AutoClicker" and "Aim".
 
 ## Ideas from other anticheats
 

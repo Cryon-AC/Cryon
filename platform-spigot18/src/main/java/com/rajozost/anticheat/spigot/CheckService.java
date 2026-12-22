@@ -1415,9 +1415,10 @@ public final class CheckService implements ViolationSink {
             // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
-            // pick), AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
-            // across it) and AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick).
-            // The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
+            // pick; the aim checks D, F, G, M, N and Aim A-O with the release's eye heights, hitbox and tick gaps),
+            // AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval across it) and
+            // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick). HitboxC's aim
+            // interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1839,19 +1840,22 @@ public final class CheckService implements ViolationSink {
         }
     }
 
+    /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly}); Reach and Hitbox are not new. */
+    private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
+            "Timer", "Velocity", "Prediction",
+            "GroundSpoof", "Jump", "Sprint", "FastLadder",
+            "KillAura", "Aim", "AutoClicker", "AutoBlock"));
+
     /**
-     * Timer, Velocity, KillAura, AutoClicker, Prediction and the movement checks inside it (GroundSpoof, Jump, Sprint,
-     * FastLadder) on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version branches
-     * are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
+     * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and
+     * log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban
+     * comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
             return false;
         }
-        String family = check.family();
-        return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("GroundSpoof")
-                || family.equals("Jump") || family.equals("Sprint") || family.equals("FastLadder");
+        return VIA_FLAG_ONLY.contains(check.family());
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
