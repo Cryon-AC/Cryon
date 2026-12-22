@@ -464,11 +464,12 @@ public final class MovementPredictor {
             altStartCount = 0;
             sinceVelocity = Integer.MAX_VALUE;
             if (Protocols.newerThan18(t.protocol)) {
-                // What the client takes from this tick into the next: a teleport keeps its on-ground, keys and pose.
+                // What the client takes from this tick into the next: a teleport keeps its on-ground, keys, pose and
+                // the cobweb or lava it touched.
                 lastReportedGround = t.onGround;
                 lastSprinting = t.sprinting;
                 lastSneaking = t.sneaking;
-                state.skipped(t.protocol, t.sneaking, t.sprinting);
+                state.skipped(w, t.x, t.y, t.z, t.sneaking, t.sprinting);
             }
             return;
         }
@@ -481,7 +482,7 @@ public final class MovementPredictor {
             state.motionX = 0.0D;
             state.motionY = 0.0D;
             state.motionZ = 0.0D;
-            state.inWeb = false;
+            state.inWeb = state.inWeb && Protocols.newerThan18(t.protocol);
             state.onGround = false;
             // 1.7.10's setPositionAndRotation (the S08) clears ySize.
             state.ySize = 0.0F;

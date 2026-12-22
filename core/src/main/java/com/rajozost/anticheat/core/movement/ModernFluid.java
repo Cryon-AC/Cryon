@@ -23,6 +23,7 @@ final class ModernFluid {
     /** A block that decides it is not known. */
     boolean uncertain;
 
+    private final BoxList boxes = new BoxList();
     private BlockStates w;
     private boolean lava;
     private int protocol;
@@ -160,7 +161,7 @@ final class ModernFluid {
             for (int d = 0; d < 4; d++) {
                 int ox = d == 1 ? 1 : d == 3 ? -1 : 0;
                 int oz = d == 0 ? -1 : d == 2 ? 1 : 0;
-                if (solidFace(x + ox, y, z + oz) || solidFace(x + ox, y + 1, z + oz)) {
+                if (solidFace(x + ox, y, z + oz, d) || solidFace(x + ox, y + 1, z + oz, d)) {
                     normalize();
                     fy -= 6.0D;
                     break;
@@ -203,31 +204,26 @@ final class ModernFluid {
     }
 
     /**
-     * {@code FlowingFluid.isSolidFace}: a sturdy side that is neither this liquid nor ice. Known for full cubes and for
-     * blocks without a box; the others leave the scan {@link #uncertain}.
+     * {@code FlowingFluid.isSolidFace}: the side {@code d} (as in {@link #flow}) is sturdy and neither this liquid nor
+     * ice.
      */
-    private boolean solidFace(int x, int y, int z) {
+    private boolean solidFace(int x, int y, int z, int d) {
         int s = w.state(x, y, z);
         if (is(s) || s == BlockStates.UNKNOWN) {
             return false;
         }
         int id = BlockStates.first(s) >>> 4;
+        if (BlockStates.twoStates(s)) {
+            uncertain = true;
+            return false;
+        }
         if (id == 0 || id == 79 || PlayerPhysics.water(id) || PlayerPhysics.lava(id)) {
-            uncertain |= BlockStates.twoStates(s);
             return false;
         }
-        if (BlockStates.twoStates(s) || id == 18 || id == 161) {
-            // Leaves: sturdy or not by release.
-            uncertain = true;
-            return false;
-        }
-        if (id == 88 || BlockShapes.fullCube(id)) {
-            return true;
-        }
-        if (!BlockShapes.passable(id)) {
-            uncertain = true;
-        }
-        return false;
+        boxes.clear();
+        boolean sturdy = BlockShapes.sturdySide(w, x, y, z, id, s & 15, d, boxes);
+        uncertain |= boxes.uncertain();
+        return sturdy;
     }
 
     private static int ceil(double v) {

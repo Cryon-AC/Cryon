@@ -164,6 +164,8 @@ public final class PlayerPhysics {
     static final int BODY_UNSURE = 32;
     /** {@link #body}: a swim may have begun in a tick that was not played ({@link #skipped}). */
     static final int SWIM_UNSEEN = 64;
+    private static final int SOUL_SAND = 88;
+    private static final int SLIME = 165;
     /** 1.14+: no liquid within a block of the box where the tick starts (known by the caller; the scans are skipped). */
     public boolean dry;
     /** 1.14+: what the start of the tick decides whatever the keys ({@link #begin}); null not computed yet. */
@@ -381,10 +383,12 @@ public final class PlayerPhysics {
             double d3 = motionY;
             moveWithHeading(w, moveStrafe, moveForward);
             motionY = (d3 + corrY) * 0.6D;
-        } else if (first != null && travelInFluid(w, first, moveStrafe, moveForward)) {
-            return;
-        } else {
+        } else if (first == null || !travelInFluid(w, first, moveStrafe, moveForward)) {
             moveWithHeading(w, moveStrafe, moveForward);
+        }
+        if (protocol >= Protocols.V1_21_2) {
+            // Entity.applyEffectsFromBlocks, from 1.21.2 behind the whole travel, with the motion it leaves.
+            stepOnSlime(w);
         }
     }
 
@@ -1702,8 +1706,15 @@ public final class PlayerPhysics {
             motionZ = 0.0D;
         }
         if (collidedVertically) {
-            // Block.updateEntityAfterFallOn (slime is unknown for 1.9+).
-            motionY = 0.0D;
+            // Block.updateEntityAfterFallOn: slime bounces, unless sneaking.
+            if (sneaking || !onSlime(w)) {
+                motionY = 0.0D;
+            } else if (motionY < 0.0D) {
+                motionY = -motionY;
+            }
+        }
+        if (protocol < Protocols.V1_21_2) {
+            stepOnSlime(w);
         }
         box();
         insideBlocks(w, x0, y0, z0);
@@ -1726,7 +1737,7 @@ public final class PlayerPhysics {
             // Water at the feet: the block below does not count.
             return 1.0D;
         }
-        int at = soulSand(feet);
+        int at = is(feet, SOUL_SAND);
         if (at < 0) {
             uncertain = true;
             return 1.0D;
@@ -1735,18 +1746,8 @@ public final class PlayerPhysics {
             return (double) 0.4F;
         }
         int by = Protocols.frictionY(protocol, y);
-        int below = soulSand(w.state(floor(x), by, floor(z)));
-        if (protocol >= Protocols.V1_20 && onGround) {
-            supportCells(w);
-            below = soulSand(w.state(supportX0, by, supportZ0));
-            for (int i = supportX0; i <= supportX1; i++) {
-                for (int k = supportZ0; k <= supportZ1; k++) {
-                    if (soulSand(w.state(i, by, k)) != below) {
-                        below = -1;
-                    }
-                }
-            }
-        }
+        int below = protocol >= Protocols.V1_20 && onGround ? isSupport(w, by, SOUL_SAND)
+                : is(w.state(floor(x), by, floor(z)), SOUL_SAND);
         if (below < 0) {
             uncertain = true;
             return 1.0D;
@@ -1754,17 +1755,51 @@ public final class PlayerPhysics {
         return below == 1 ? (double) 0.4F : 1.0D;
     }
 
-    /** 1 soul sand, 0 another block, -1 not known (unknown, or soul sand or not). */
-    private static int soulSand(int s) {
+    /** 1 the block {@code id}, 0 another one, -1 not known (unknown, or that block or not). */
+    private static int is(int s, int id) {
         if (s == BlockStates.UNKNOWN) {
             return -1;
         }
         if ((s & BlockStates.OR_STATE) != 0) {
-            int a = soulSand(BlockStates.first(s));
-            return a == soulSand(BlockStates.second(s)) ? a : -1;
+            int a = is(BlockStates.first(s), id);
+            return a == is(BlockStates.second(s), id) ? a : -1;
         }
-        boolean sand = (s & ~BlockStates.OR_AIR) >>> 4 == 88;
-        return sand && (s & BlockStates.OR_AIR) != 0 ? -1 : sand ? 1 : 0;
+        boolean it = (s & ~BlockStates.OR_AIR) >>> 4 == id;
+        return it && (s & BlockStates.OR_AIR) != 0 ? -1 : it ? 1 : 0;
+    }
+
+    /** {@link #is} of the blocks at height {@code by} the supporting block (1.20+) may be over. */
+    private int isSupport(BlockStates w, int by, int id) {
+        supportCells(w);
+        int first = is(w.state(supportX0, by, supportZ0), id);
+        for (int i = supportX0; i <= supportX1; i++) {
+            for (int k = supportZ0; k <= supportZ1; k++) {
+                if (is(w.state(i, by, k), id) != first) {
+                    return -1;
+                }
+            }
+        }
+        return first;
+    }
+
+    /** 1.14+: slime 0.2 under the feet ({@code Entity.getOnPosLegacy}); not known: no, and the tick is uncertain. */
+    private boolean onSlime(BlockStates w) {
+        int by = floor(y - (double) 0.2F);
+        int s = protocol >= Protocols.V1_20 && onGround ? isSupport(w, by, SLIME) : is(w.state(floor(x), by, floor(z)), SLIME);
+        uncertain |= s < 0;
+        return s == 1;
+    }
+
+    /** 1.14+ {@code SlimeBlock.stepOn}: walking on it slows, unless sneaking. */
+    private void stepOnSlime(BlockStates w) {
+        double up = Math.abs(motionY);
+        if (onGround && !sneaking && up < 0.1D && onSlime(w)) {
+            double d = 0.4D + up * 0.2D;
+            motionX *= d;
+            motionZ *= d;
+            // 1.14 not while flying; none flies with its feet on a block for long.
+            uncertain |= flying;
+        }
     }
 
     /**
@@ -1862,15 +1897,33 @@ public final class PlayerPhysics {
     }
 
     /**
-     * A tick of a 1.9+ client that is not played (a teleport on its way, a ride): the shift key, the pose it ends with
-     * and the swim it may have begun. One that crawled may still.
+     * A tick of a 1.9+ client that is not played (a teleport on its way, a ride) and ended at {@code px, py, pz}: the
+     * shift key, the pose, the swim it may have begun, and the cobweb or lava it touched, which a teleport keeps. One
+     * that crawled may still.
      */
-    void skipped(int release, boolean sneaks, boolean sprints) {
+    void skipped(BlockStates w, double px, double py, double pz, boolean sneaks, boolean sprints) {
+        protocol = w.protocol();
+        x = px;
+        y = py;
+        z = pz;
         sneaking = sneaks;
         boolean swims = (body & SWIMS) != 0;
         int unsure = body & BODY_UNSURE | ((body & POSE) == SWIMMING && !swims ? BODY_UNSURE : 0);
-        body = (sneaks ? CROUCHING : STANDING) | unsure
-                | (Protocols.modernCollision(release) && (sprints || swims) ? SWIM_UNSEEN : 0);
+        body = (sneaks ? CROUCHING : STANDING) | unsure;
+        int web = webAt(w);
+        inWeb = web == 1;
+        if (web < 0) {
+            body |= BODY_UNSURE;
+        }
+        if (Protocols.modernCollision(protocol)) {
+            if (sprints || swims) {
+                body |= SWIM_UNSEEN;
+            }
+            box();
+            boolean wasUncertain = uncertain;
+            touchBlocks(w, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, insideMargin(), true);
+            uncertain = wasUncertain;
+        }
     }
 
     /** The other swim {@link #body} may begin a tick with, itself if there is none. */
@@ -2352,23 +2405,17 @@ public final class PlayerPhysics {
         return f;
     }
 
-    /** Slipperiness of a state (unknown: 0.6 and the tick is uncertain). */
+    /** Slipperiness of a state (not known: the first one's and the tick is uncertain). */
     private float friction(int s) {
         if (s == BlockStates.UNKNOWN) {
             uncertain = true;
             return 0.6F;
         }
-        switch ((s & ~BlockStates.OR_AIR) >>> 4) {
-            case 79: case 174:
-                if ((s & BlockStates.OR_AIR) != 0) {
-                    uncertain = true;
-                }
-                return 0.98F;
-            case 165:
-                return 0.8F;
-            default:
-                return 0.6F;
+        float f = slipperiness(BlockStates.first(s) >>> 4);
+        if (BlockStates.twoStates(s) && slipperiness(BlockStates.second(s) >>> 4) != f) {
+            uncertain = true;
         }
+        return f;
     }
 
     /** {@code EntityLivingBase.isOnLadder}: a ladder or vine in the cell of the feet. */

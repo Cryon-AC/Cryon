@@ -1067,6 +1067,28 @@ public final class BlockShapes {
         }
     }
 
+    /**
+     * 1.14+ {@code BlockState.isFaceSturdy} (the whole side has a support shape) for side {@code d}: 0 north, 1 east,
+     * 2 south, 3 west. The support shape is the collision shape but for leaves (none) and, from 1.16, soul sand and eight
+     * layers of snow (a whole block). {@code boxes} is scratch, uncertain where the block is not known.
+     */
+    static boolean sturdySide(BlockStates w, int x, int y, int z, int id, int meta, int d, BoxList boxes) {
+        switch (id) {
+            case 18: case 161:
+                return false;
+            case 78:
+                return (meta & 7) == 7 && w.protocol() >= Protocols.V1_16;
+            case 88:
+                return w.protocol() >= Protocols.V1_16;
+            case 118: case 154:
+                // Cauldron, hopper: open between the feet, or under the rim.
+                return false;
+            default:
+                collect(w, x, y, z, x, y, z, x + 1.0D, y + 1.0D, z + 1.0D, boxes);
+                return boxes.coversSide(x, y, z, d);
+        }
+    }
+
     /** The anvil's own bounds ({@code BlockAnvil.setBlockBoundsBasedOnState}). */
     private static int anvilVariant(int meta) {
         int f = meta & 3;

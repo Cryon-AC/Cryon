@@ -37,7 +37,6 @@ public final class ModernBlocks implements PredictionWorld {
         int[] out = {
             51, // fire (1.9+: no box either, but its effects are not modelled)
             119, // end portal
-            165, // slime
         };
         for (int id : out) {
             KEPT[id] = false;

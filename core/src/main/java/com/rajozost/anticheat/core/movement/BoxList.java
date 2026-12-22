@@ -55,6 +55,30 @@ public final class BoxList {
         return v[k + 3] - v[k] == 1.0D && v[k + 4] - v[k + 1] == 1.0D && v[k + 5] - v[k + 2] == 1.0D;
     }
 
+    /**
+     * True if the boxes cover the side {@code d} (0 north, 1 east, 2 south, 3 west) of the block at {@code x, y, z}
+     * together. Each quarter by one box: no block's side is split finer.
+     */
+    boolean coversSide(double x, double y, double z, int d) {
+        boolean north = d == 0 || d == 2;
+        for (int q = 0; q < 4; q++) {
+            double u = (north ? x : z) + ((q & 1) == 0 ? 0.0D : 0.5D);
+            double h = y + ((q & 2) == 0 ? 0.0D : 0.5D);
+            boolean covered = false;
+            for (int i = 0; i < size && !covered; i++) {
+                int k = i * 6;
+                boolean there = d == 0 ? v[k + 2] <= z : d == 1 ? v[k + 3] >= x + 1.0D
+                        : d == 2 ? v[k + 5] >= z + 1.0D : v[k] <= x;
+                covered = there && v[k + 1] <= h && v[k + 4] >= h + 0.5D && v[north ? k : k + 2] <= u
+                        && v[north ? k + 3 : k + 5] >= u + 0.5D;
+            }
+            if (!covered) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public double minX(int i) {
         return v[i * 6];
     }

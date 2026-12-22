@@ -503,11 +503,21 @@ public final class VanillaClientRun implements VanillaClient.Output {
                 }
             }
             if (features.contains("j")) {
-                for (int i = 0; i < 20; i++) {
-                    int x = 2 + random.nextInt(21);
-                    int z = 2 + random.nextInt(21);
-                    if (!spawnArea(x, z)) {
-                        set(x, 3, z, 165 << 4);
+                // Patches of the floor, some raised by a block, some with air or a slab of clutter above.
+                for (int i = 0; i < 14; i++) {
+                    int x = 1 + random.nextInt(20);
+                    int z = 1 + random.nextInt(20);
+                    int y = random.nextInt(4) == 0 ? 4 : 3;
+                    boolean clear = random.nextInt(3) != 0;
+                    for (int k = 0; k < 16; k++) {
+                        int px = x + (k & 3);
+                        int pz = z + (k >> 2);
+                        if (y == 3 || !spawnArea(px, pz)) {
+                            set(px, y, pz, 165 << 4);
+                        }
+                        if (clear && !spawnArea(px, pz)) {
+                            fill(px, y + 1, pz, px, 8, pz, 0);
+                        }
                     }
                 }
             }
