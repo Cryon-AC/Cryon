@@ -1399,6 +1399,17 @@ final class RedTeam {
                 });
         tower.prediction = true;
         list.add(tower);
+        Attack clip = new Attack("tower-clip", "Tower: flytter fødderne op over den lige lagte blok (clip tower)",
+                "% af blokkene med clip", new Param[]{new Param("chance", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.01}, x -> x[0] * 100.0, BUILD_SCOPE, SEEDS, (x, seed, sink) -> {
+                    BridgeSimulation sim = new BridgeSimulation(seed, BRIDGE_TICKS, BridgeSimulation.Technique.TOWER,
+                            sink);
+                    sim.towerClipChance = x[0];
+                    sim.run();
+                    return null;
+                });
+        clip.prediction = true;
+        list.add(clip);
         return list;
     }
 
