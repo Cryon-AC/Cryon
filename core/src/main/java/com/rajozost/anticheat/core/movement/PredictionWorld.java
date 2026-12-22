@@ -72,7 +72,7 @@ public interface PredictionWorld extends BlockStates {
         return true;
     }
 
-    /** Depth Strider level of the player's boots (0-3), or -1 if not known (every level is tried in water). */
+    /** Depth Strider: the highest level on any armor piece (0-3), or -1 if not known (every level is tried in water). */
     default int depthStrider() {
         return -1;
     }

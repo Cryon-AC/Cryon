@@ -79,13 +79,21 @@ velocity-ground	0.000000	% knockback fjernet (på jorden)	kept 1	5/5	0.391: Pred
 velocity-sneak	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 861 VelocityB 1 VelocityD 426
 velocity-kbdelay	7.652655	ms holdt i snit pr. knockback	holdMs 1000, chance 0.008	5/5	13.2: KnockbackDelayC 1
 velocity-jumpreset	19.805195	% af knockbacks nulstillet	chance 0.832, noise 0.042	0/5	19.9: VelocityC 1 VelocityI 4
-velocity-timer	7.814383	ms knockback strakt	speed 0.928, ticks 2, catchUp 1.285	0/5	7.895: KnockbackDelayD 196
+velocity-timer	9.667093	ms knockback strakt	speed 0.838, ticks 1, catchUp 1.939	0/5	10.1: KnockbackDelayD 155
 velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.073: PredictionA 353 VelocityD 17
 velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1243 VelocityB 164 VelocityD 952 VelocityF 349
 velocity-delay	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 926 VelocityD 805 VelocityH 646
 velocity-delay-vertical	0.000000	% af løftet fjernet	kept 1	5/5	0.391: PredictionA 900 VelocityB 1 VelocityC 1 VelocityJ 663
 velocity-delay-ground-open	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: VelocityB 1 VelocityH 276
 velocity-delay-vertical-open	0.000000	% af løftet fjernet	kept 1	5/5	0.391: VelocityB 1 VelocityC 1 VelocityJ 663
+velocity-txhold	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 PredictionA 832 VelocityB 310 VelocityD 734 VelocityF 618
+velocity-txhold-open	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 VelocityB 310 VelocityF 618
+velocity-smooth	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: PredictionA 926 VelocityD 805 VelocityH 646
+velocity-smooth-open	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: VelocityH 646
+velocity-turn	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: PredictionA 686 VelocityB 2 VelocityC 1 VelocityD 3 VelocityH 496
+velocity-turn-open	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: VelocityB 2 VelocityC 1 VelocityH 496
+velocity-where	0.000000	% knockback fjernet (de steder)	kept 1	5/5	0.391: PredictionA 253 VelocityD 186
+velocity-where-open	0.390625	% knockback fjernet (de steder)	kept 0.996	5/5	0.781: VelocityA 129 VelocityB 72 VelocityF 107
 phase-after-stop	0.000000	blokke frem	burst 0	5/5	0.662: PhaseA 2
 phase-hclip-thin	0.000000	blokke frem	clip 0	5/5	0.088: PhaseD 1
 phase-hclip-blink	0.000000	blokke frem	clip 0	5/5	0.146: PhaseD 1
@@ -103,7 +111,7 @@ ice-speed	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8
 slime-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 37
 lava-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1784 VelocityD 2
 vine-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 490
-water-speed-omit	3.125000	% hurtigere	speed 1.031	0/5	3.32: VelocityF 48
+water-speed-omit	4.101563	% hurtigere	speed 1.041	0/5	4.297: PredictionA 2471 VelocityA 27 VelocityB 66 VelocityF 46
 ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2516 VelocityA 27
 web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
 soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2487 VelocityB 68 VelocityF 48

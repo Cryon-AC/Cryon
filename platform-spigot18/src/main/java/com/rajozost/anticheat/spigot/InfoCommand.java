@@ -30,6 +30,9 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
+import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
@@ -76,7 +79,19 @@ final class InfoCommand {
     }
 
 
-    void show(CommandSender sender, Session session) {
+    /** What judges a 1.9+ client (version branches, {@code Session.fullChecks()} false). */
+    private static final String VIA_CHECKS = "Reach/Hitbox and the checks with version branches (flag only)";
+
+    /** {@code verbose}, {@code v} or {@code all} after the player name. */
+    static boolean verbose(String arg) {
+        return arg.equalsIgnoreCase("verbose") || arg.equalsIgnoreCase("v") || arg.equalsIgnoreCase("all");
+    }
+
+    /**
+     * Main thread. The short view: client, ping, rating, link, counters and VL; {@code verbose} adds every check
+     * family's counters below it.
+     */
+    void show(CommandSender sender, Session session, boolean verbose) {
         // Read-only snapshot from the main thread; values are primitives written by the network thread.
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
@@ -84,12 +99,13 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.WHITE + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer, Velocity and PredictionA"
-                        + " (flag only)"
+                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox and the checks that follow"
+                        + " the version by themselves (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
-                : version + ", via-translated, only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker and"
-                        + " PredictionA (flag only)"
-                + (ctx.skipsTicks() ? ", skips idle ticks" : ""))
+                : version + ", via-translated, " + VIA_CHECKS
+                + (ctx.skipsTicks() ? ", skips idle ticks" : "")
+                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC and"
+                + " SprintA judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
@@ -151,6 +167,31 @@ final class InfoCommand {
         ban.append(steps.length == 0 ? "; ban " + checks.banMinutes() + " min" : "; escalation "
                 + java.util.Arrays.toString(steps) + " min");
         sender.sendMessage(ChatColor.WHITE + ban.toString());
+        if (!verbose) {
+            sender.sendMessage(ChatColor.GRAY + " /ac info " + ctx.name() + " verbose" + ChatColor.WHITE
+                    + " shows every check's counters.");
+            return;
+        }
+        JumpChecks keyedJump = session.check(JumpChecks.class);
+        if (keyedJump != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Jump (keys) %d jumps proven, %d early with "
+                            + "the key held; JumpA %d failed / %d flags (buffer %.2f)", keyedJump.jumps(),
+                    keyedJump.earlyJumps(), keyedJump.failures(), keyedJump.violations(), keyedJump.buffer()));
+        }
+        InventoryWalkChecks keyedWalk = session.check(InventoryWalkChecks.class);
+        if (keyedWalk != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InventoryWalk (keys) %d ticks with a proven "
+                            + "window, %d with keys down; InventoryWalkC %d failed / %d flags (buffer %.2f)",
+                    keyedWalk.judged(), keyedWalk.keyTicks(), keyedWalk.failures(), keyedWalk.violations(),
+                    keyedWalk.buffer()));
+        }
+        SprintChecks keyedSprint = session.check(SprintChecks.class);
+        if (keyedSprint != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Sprint (keys) %d sprinting ticks judged, %d "
+                            + "without forward out of water, %d hungry; SprintA %d failed / %d flags (buffer %.2f)",
+                    keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
+                    keyedSprint.violations(), keyedSprint.buffer()));
+        }
         CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {
             sender.sendMessage(ChatColor.WHITE + " combat checks: not running");
@@ -281,6 +322,9 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InventoryWalkB %d ticks with a window open, %d "
                             + "failed / %d flags (buffer %.2f)", inventory.turnTicksJudged(), inventory.failuresB(),
                     inventory.violationsB(), inventory.bufferB()));
+            sender.sendMessage(ChatColor.WHITE + String.format(" InventoryWalkD %d clicks/closes judged, %d failed / %d "
+                            + "flags (buffer %.2f)", inventory.sprintClicksJudged(), inventory.failuresD(),
+                    inventory.violationsD(), inventory.bufferD()));
         }
         CriticalsChecks criticals = session.check(CriticalsChecks.class);
         if (criticals != null) {
@@ -684,6 +728,11 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsV %d yaw turns, %d failed / %d flags",
                     badPackets.judgedTurns(), badPackets.failures(CheckType.BADPACKETS_V),
                     badPackets.violations(CheckType.BADPACKETS_V)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsW %d spectates, %d failed / %d flags",
+                    badPackets.judgedSpectates(), badPackets.failures(CheckType.BADPACKETS_W),
+                    badPackets.violations(CheckType.BADPACKETS_W)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsX digs stopped unstarted: %d failed / %d flags",
+                    badPackets.failures(CheckType.BADPACKETS_X), badPackets.violations(CheckType.BADPACKETS_X)));
         }
         WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {
@@ -739,6 +788,12 @@ final class InfoCommand {
                     order.judgedDigTicks(), order.failures(CheckType.PACKETORDER_B),
                     order.violations(CheckType.PACKETORDER_B), order.judgedSlotTicks(),
                     order.failures(CheckType.PACKETORDER_C), order.violations(CheckType.PACKETORDER_C)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " PacketOrderD %d ticks with an inventory"
+                    + " open or a drop, %d failed / %d flags; PacketOrderE %d ticks with several window clicks,"
+                    + " %d failed / %d flags", order.judgedOrderTicks(),
+                    order.failures(CheckType.PACKETORDER_D), order.violations(CheckType.PACKETORDER_D),
+                    order.judgedClickTicks(), order.failures(CheckType.PACKETORDER_E),
+                    order.violations(CheckType.PACKETORDER_E)));
         }
         AutoBlockChecks autoBlock = session.check(AutoBlockChecks.class);
         if (autoBlock != null) {
@@ -761,14 +816,16 @@ final class InfoCommand {
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Crasher %d packets, %d window clicks, %d payloads judged:"
-                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d; %d chat/commands/tab: E %d / %d",
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d; %d chat/commands/tab: E %d / %d;"
+                    + " %d creative/tab-text: F %d / %d",
                     crasher.packets(), crasher.clicksJudged(), crasher.payloadsJudged(),
                     crasher.failures(CheckType.CRASHER_A), crasher.violations(CheckType.CRASHER_A),
                     crasher.failures(CheckType.CRASHER_B), crasher.violations(CheckType.CRASHER_B),
                     crasher.failures(CheckType.CRASHER_C), crasher.violations(CheckType.CRASHER_C),
                     crasher.failures(CheckType.CRASHER_D), crasher.violations(CheckType.CRASHER_D),
                     crasher.chatsJudged(), crasher.failures(CheckType.CRASHER_E),
-                    crasher.violations(CheckType.CRASHER_E)));
+                    crasher.violations(CheckType.CRASHER_E), crasher.screenJudged(),
+                    crasher.failures(CheckType.CRASHER_F), crasher.violations(CheckType.CRASHER_F)));
         }
         AutoPotChecks autoPot = session.check(AutoPotChecks.class);
         if (autoPot != null) {

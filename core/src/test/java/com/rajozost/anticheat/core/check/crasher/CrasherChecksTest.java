@@ -277,4 +277,37 @@ class CrasherChecksTest {
         assertEquals(3, checks.failures(CheckType.CRASHER_E));
         assertTrue(checks.violations(CheckType.CRASHER_E) > 0);
     }
+
+    @Test
+    void creativeActionOutsideCreativeFailsF() {
+        assertFalse(checks.onCreativeAction(player, true));
+        assertEquals(0, checks.screenJudged());
+        assertTrue(checks.onCreativeAction(player, false));
+        assertEquals(1, checks.failures(CheckType.CRASHER_F));
+        assertTrue(checks.onCreativeAction(player, false));
+        assertTrue(checks.violations(CheckType.CRASHER_F) > 0);
+    }
+
+    @Test
+    void tabTextLongerThanTheChatFieldFailsF() {
+        assertFalse(checks.onTabText(player, 1, false));
+        assertFalse(checks.onTabText(player, CrasherChecks.TAB_TEXT_LIMIT, false));
+        assertEquals(0, checks.failures(CheckType.CRASHER_F));
+        // A command block in creative, or a client whose version is not known yet.
+        assertFalse(checks.onTabText(player, 4000, true));
+        assertTrue(checks.onTabText(player, CrasherChecks.TAB_TEXT_LIMIT + 1, false));
+        assertTrue(checks.onTabText(player, 30_000, false));
+        assertEquals(2, checks.failures(CheckType.CRASHER_F));
+        assertEquals(4, checks.screenJudged());
+    }
+
+    @Test
+    void tabTextOfNewerClientsIsNotJudged() {
+        // 1.11 raised the chat field to 256 characters; 1.13 sends whole commands.
+        player.clientVersion(0, 315);
+        assertFalse(checks.onTabText(player, 256, false));
+        player.clientVersion(0, 5);
+        assertTrue(checks.onTabText(player, 101, false));
+        assertEquals(1, checks.screenJudged());
+    }
 }

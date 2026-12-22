@@ -9,11 +9,14 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.BlockPick;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
+import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.function.Supplier;
 
 /**
@@ -137,8 +140,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private final Aabb grown = new Aabb();
     private final Aabb scratch = new Aabb();
     private final Vec3 look = new Vec3();
-    private final float[] yaws = new float[3];
-    private final float[] pitches = new float[3];
+    /** The client's release: eye heights, look formula and pick rotations ({@link BlockPick}). */
+    private final BlockPick pick = new BlockPick();
+    private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
+    private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
+    private int rotations;
 
     private int pendingFace = -1;
     private int pending;
@@ -154,6 +160,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private final double[] eyeZ = new double[MAX_PENDING];
     private final double[] eyeLow = new double[MAX_PENDING];
     private final double[] eyeHigh = new double[MAX_PENDING];
+    /** The eye heights each click may have been picked from, lowest first ({@link BlockPick#eyes}). */
+    private final double[] eyeHeights = new double[MAX_PENDING * BlockPick.MAX_EYES];
+    private final int[] eyeCount = new int[MAX_PENDING];
     private final double[] slack = new double[MAX_PENDING];
     private final float[] prevYaw = new float[MAX_PENDING];
     private final float[] prevPitch = new float[MAX_PENDING];
@@ -166,6 +175,12 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private final float[] ringYaw = new float[RING];
     private final float[] ringPitch = new float[RING];
     private final boolean[] ringBlind = new boolean[RING];
+    /** The span before this tick's flying packet may hold ticks without one (a client that skips idle ticks). */
+    private final boolean[] ringGap = new boolean[RING];
+    /** The most client ticks so far: one per flying packet plus the ticks each span may have skipped. */
+    private long maxTicks;
+    /** {@link #maxTicks} at each ring tick. */
+    private final long[] ringMaxTicks = new long[RING];
     /** ScaffoldI: a block click in this tick that no return has covered yet. */
     private final boolean[] ringClick = new boolean[RING];
     /** ScaffoldI: the last tick with a block click (a return is looked for while it lies in the window). */
@@ -194,6 +209,10 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private float anchorPitch;
 
     private final SubCheck[] checks = SubCheck.of(TYPES);
+    /** ScaffoldH: 1.14+ clicks whose pick may have started inside the clicked block (written here, read on main). */
+    private static final int INSIDE_KEPT = 4;
+    private final AtomicLongArray insideClicks = new AtomicLongArray(INSIDE_KEPT);
+    private int insideNext;
     private long judged;
     private long snapsJudged;
     private long anchorsJudged;
@@ -215,6 +234,25 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     public ScaffoldChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
+        for (int k = 0; k < INSIDE_KEPT; k++) {
+            insideClicks.set(k, Long.MIN_VALUE);
+        }
+    }
+
+    /** A block position as one key ({@link #insideClicks}). */
+    private static long blockKey(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFFL) << 38 | ((long) z & 0x3FFFFFFL) << 12 | (long) y & 0xFFFL;
+    }
+
+    /** ScaffoldH: a 1.14+ click on this block may have been picked from inside it ({@link BlockPick#insideHits}). */
+    private boolean pickedInside(int x, int y, int z) {
+        long key = blockKey(x, y, z);
+        for (int k = 0; k < INSIDE_KEPT; k++) {
+            if (insideClicks.get(k) == key) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -243,14 +281,17 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         eyeX[i] = self.x();
         eyeBaseY[i] = self.y();
         eyeZ[i] = self.z();
-        if (self.eyeHeightUncertain()) {
-            eyeLow[i] = SelfState.EYE_HEIGHT_SNEAKING;
-            eyeHigh[i] = SelfState.EYE_HEIGHT;
-        } else {
-            eyeLow[i] = self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-            eyeHigh[i] = eyeLow[i];
+        pick.follow(player);
+        int eyes = pick.eyes(player, eyeHeights, i * BlockPick.MAX_EYES);
+        eyeCount[i] = eyes;
+        eyeLow[i] = eyeHeights[i * BlockPick.MAX_EYES];
+        eyeHigh[i] = eyeHeights[i * BlockPick.MAX_EYES + eyes - 1];
+        slack[i] = pick.positionSlack(self) + NUMERIC_SLACK;
+        if (pick.insideHits() && eyeInBlock(i, slack[i])) {
+            // 1.14+: a pick that starts inside the block hits it there (VoxelShape.clip, "inside"), off every face.
+            insideClicks.set(insideNext, blockKey(x, y, z));
+            insideNext = (insideNext + 1) & (INSIDE_KEPT - 1);
         }
-        slack[i] = (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + NUMERIC_SLACK;
         prevYaw[i] = self.yaw();
         prevPitch[i] = self.pitch();
         tickYaw[i] = self.tickYaw();
@@ -269,6 +310,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         int slot = (int) (now & (RING - 1));
         ringYaw[slot] = player.self().yaw();
         ringPitch[slot] = player.self().pitch();
+        // A client that skips idle ticks (1.9-1.21.1): the span may hold ticks without a packet, which did not turn.
+        int gap = player.tickGap();
+        ringGap[slot] = gap > 0;
+        maxTicks += 1L + Math.min(gap, ANCHOR_GAP + 1);
+        ringMaxTicks[slot] = maxTicks;
         ringBlind[slot] = player.rotationForcedThisTick() || player.cameraAwayThisTick() || player.selfPossiblyRiding();
         if (ringBlind[slot]) {
             // Teleport, respawn, world change, camera or vehicle: E and G never chain a click across it, clicked or not.
@@ -361,6 +407,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
                 if (m < min || m <= best) {
                     continue;
                 }
+                if (gapWithin(s + 1, e + 1)) {
+                    continue; // ticks without a packet held the look longer than its packets show
+                }
                 double drift = m * PLATEAU_SHARE;
                 boolean held = angle(s, e) <= drift && angle(s - 2, s - 1) <= drift && angle(e + 1, e + 2) <= drift;
                 for (long j = s; j < e && held; j++) {
@@ -372,6 +421,16 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             }
         }
         return best;
+    }
+
+    /** A span before any of the flying packets {@code from..to} may have held ticks without one. */
+    private boolean gapWithin(long from, long to) {
+        for (long j = from; j <= to; j++) {
+            if (ringGap[(int) (j & (RING - 1))]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Angle in degrees between the looks of ticks {@code a} and {@code b} (yaw wrapped, then with pitch). */
@@ -484,7 +543,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private void judgeTurn(PlayerContext player, long now) {
         int cur = (int) (now & (RING - 1));
         int prev = (int) ((now - 1) & (RING - 1));
-        if (now < 2 || ringBlind[cur] || ringBlind[prev]) {
+        if (now < 2 || ringBlind[cur] || ringBlind[prev] || ringGap[cur]) {
+            // A possible idle tick before this packet: the clicks may come from it, which did not turn.
             turnValid = false;
             return;
         }
@@ -492,12 +552,12 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         float dy = ringYaw[cur] - ringYaw[prev];
         float dp = ringPitch[cur] - ringPitch[prev];
         boolean big = Math.max(Math.abs(dy), Math.abs(dp)) >= TURN_MIN + s.margin;
-        boolean chained = turnValid && turnBig && big && now - turnTick <= ANCHOR_GAP;
+        boolean chained = turnValid && turnBig && big && maxTicks - turnTick <= ANCHOR_GAP;
         float lastYaw = turnYaw;
         float lastPitch = turnPitch;
         turnValid = true;
         turnBig = big;
-        turnTick = now;
+        turnTick = maxTicks;
         turnYaw = dy;
         turnPitch = dp;
         if (!chained) {
@@ -581,14 +641,14 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * steep pitch lands on a few cells only.
      */
     private void judgeAnchor(PlayerContext player, int i, long now, CheckSettings s) {
-        if (!onCubeFace(i) || eyeHigh[i] != eyeLow[i] || !hitPoint(i)) {
+        if (!onCubeFace(i) || eyeCount[i] != 1 || !hitPoint(i)) {
             // A smaller shape (ladder, slab, chest, ...): its face is not the cube's plane cellMiss measures on. Or the
             // eye height or the hit point is not certain.
             anchorValid = false;
             anchorRun = 0;
             return;
         }
-        boolean chained = anchorValid && anchorFace == faces[i] && now - anchorTick <= ANCHOR_GAP;
+        boolean chained = anchorValid && anchorFace == faces[i] && maxTicks - anchorTick <= ANCHOR_GAP;
         float lastYaw = anchorYaw;
         float lastPitch = anchorPitch;
         int lastTrig = anchorTrig;
@@ -597,7 +657,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         anchorV = pointV;
         anchorTrig = hitTrig;
         anchorValid = true;
-        anchorTick = now;
+        anchorTick = maxTicks;
         anchorFace = faces[i];
         anchorYaw = hitYaw;
         anchorPitch = hitPitch;
@@ -641,7 +701,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * clicked face's plane from the centre of this click's 1/16 cell; {@link #MAX_EXPANSION} if it never meets it.
      */
     private double cellMiss(int i, float yaw, float pitch, int trig) {
-        LookVector.variant(trig, yaw, pitch, look);
+        LookVector.variant(pick.lookFormula(), trig, yaw, pitch, look);
         double ex = eyeX[i];
         double ey = eyeBaseY[i] + eyeLow[i];
         double ez = eyeZ[i];
@@ -692,9 +752,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * face's tangent axes: x and z, x and y, z and y). False if the ray does not meet the plane ahead.
      */
     private boolean hitPoint(int i) {
-        LookVector.variant(hitTrig, hitYaw, hitPitch, look);
+        LookVector.variant(pick.lookFormula(), hitTrig, hitYaw, hitPitch, look);
         double ex = eyeX[i];
-        double ey = eyeBaseY[i] + (hitEye == 0 ? eyeLow[i] : eyeHigh[i]);
+        double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + hitEye];
         double ez = eyeZ[i];
         int axis = faces[i] >> 1;
         double k;
@@ -773,12 +833,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             return false;
         }
         grown.copyFrom(cube).expand(slack[i] + s.margin);
-        yaws[0] = prevYaw[i];
-        yaws[1] = curYaw;
-        yaws[2] = tickYaw[i];
-        pitches[0] = curPitch;
-        pitches[1] = prevPitch[i];
-        pitches[2] = tickPitch[i];
+        rotations = pick.rotations(prevYaw[i], prevPitch[i], curYaw, curPitch, tickYaw[i], tickPitch[i],
+                player.tickGap() > 0, yaws, pitches);
         if (rays(i, false) == 0.0D) {
             pass(1, s);
             return true;
@@ -799,33 +855,25 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      */
     private double rays(int i, boolean measure) {
         double best = MAX_EXPANSION;
-        int eyes = eyeHigh[i] == eyeLow[i] ? 1 : 2;
-        for (int e = 0; e < eyes; e++) {
-            double ey = eyeBaseY[i] + (e == 0 ? eyeLow[i] : eyeHigh[i]);
-            for (int a = 0; a < 3; a++) {
-                if (a > 0 && (yaws[a] == yaws[0] || (a == 2 && yaws[2] == yaws[1]))) {
-                    continue;
-                }
-                for (int b = 0; b < 3; b++) {
-                    if (b > 0 && (pitches[b] == pitches[0] || (b == 2 && pitches[2] == pitches[1]))) {
-                        continue;
-                    }
-                    // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
-                    for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                        LookVector.variant(trig, yaws[a], pitches[b], look);
-                        if (!measure) {
-                            if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
-                                    != Intersections.MISS) {
-                                hitYaw = yaws[a];
-                                hitPitch = pitches[b];
-                                hitTrig = trig;
-                                hitEye = e;
-                                return 0.0D;
-                            }
-                        } else {
-                            best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x,
-                                    look.y, look.z, grown, MAX_EXPANSION, 1.0e-3D, scratch));
+        int formula = pick.lookFormula();
+        for (int e = 0; e < eyeCount[i]; e++) {
+            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+            for (int r = 0; r < rotations; r++) {
+                // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
+                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                    LookVector.variant(formula, trig, yaws[r], pitches[r], look);
+                    if (!measure) {
+                        if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
+                                != Intersections.MISS) {
+                            hitYaw = yaws[r];
+                            hitPitch = pitches[r];
+                            hitTrig = trig;
+                            hitEye = e;
+                            return 0.0D;
                         }
+                    } else {
+                        best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x,
+                                look.y, look.z, grown, MAX_EXPANSION, 1.0e-3D, scratch));
                     }
                 }
             }
@@ -835,15 +883,18 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
 
     /** ScaffoldC: the hit point lies beyond the block reach from both eye heights. */
     private void judgeReach(PlayerContext player, int i, CheckSettings s) {
-        double low = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeLow[i], eyeZ[i], cube);
-        double high = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeHigh[i], eyeZ[i], cube);
-        double excess = Math.min(low, high) - reach[i] - slack[i] - s.margin;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int e = 0; e < eyeCount[i]; e++) {
+            nearest = Math.min(nearest, Intersections.pointDistance(eyeX[i],
+                    eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e], eyeZ[i], cube));
+        }
+        double excess = nearest - reach[i] - slack[i] - s.margin;
         if (excess <= 0.0D || !s.enabled) {
             pass(2, s);
             return;
         }
         fail(player, 2, s, excess, weight(2, excess), String.format("clicked %d,%d,%d from %.2f blocks (reach %.1f)", blockX[i],
-                blockY[i], blockZ[i], Math.min(low, high), reach[i]));
+                blockY[i], blockZ[i], nearest, reach[i]));
     }
 
     private static String faceName(int face) {
@@ -886,6 +937,15 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     }
 
     /**
+     * {@link #unpickable(int)} for the client's release: from 1.16 fire has an outline ({@code BaseFireBlock}: a
+     * 1/16 layer on the floor or the faces it burns on), so the pick stops at it ({@link Protocols#picksFire}). Air and
+     * liquids are never picked ({@code ClipContext.Fluid.NONE}).
+     */
+    public static boolean unpickable(int blockId, int protocol) {
+        return blockId == 51 ? !Protocols.picksFire(protocol) : unpickable(blockId);
+    }
+
+    /**
      * ScaffoldF, main thread: the client clicked ({@code C08} with a face) the block at {@code x, y, z}, which held
      * {@code state} ({@code id << 4 | data}) on its screen at the click for certain (the platform's {@code BlockSync}
      * decides that). A click on a block the look ray cannot pick (air, liquid, fire) is AirPlace/LiquidPlace or a
@@ -911,7 +971,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             return;
         }
         int id = state >>> 4;
-        if (!unpickable(id)) {
+        if (!unpickable(id, player.protocol())) {
             checks[F].pass(s);
             return;
         }
@@ -985,7 +1045,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      */
     private void judgeHit(PlayerContext player, int x, int y, int z, int state, int info, boolean settled) {
         int box = info < 0 ? -1 : slabBox(state, !settled);
-        if (box < 0) {
+        if (box < 0 || pickedInside(x, y, z)) {
+            // 1.14+ from inside the block: the hit point is the eye (plus 0.001 of the ray), on no face.
             return;
         }
         int face = info >>> 24;

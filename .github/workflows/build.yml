@@ -126,7 +126,9 @@ jobs:
   coverage:
     name: Testdækning
     needs: [unit, replay]
-    if: always()
+    # Also after a failed test job, but not for a run a newer push cancelled: it would wait for a runner and keep the
+    # new run from starting (concurrency), only to fail without reports.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -184,16 +186,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # On a PR: skipped when it only touches files this job cannot depend on (.github/scripts/heavy-needed.sh).
+      # A step, not a job of its own: that would wait for a runner first, and this job still ends green.
+      - name: Er jobbet nødvendigt?
+        id: heavy
+        run: .github/scripts/heavy-needed.sh
       - uses: actions/setup-java@v4
+        if: steps.heavy.outputs.run == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.heavy.outputs.run == 'true'
       # Time ratios and allocation differ between machines and JDK builds (docs/PERFORMANCE.md), so the base commit is
       # measured first on this runner and the head is checked against it. A base without the benchmarks (or a manual
       # run) is checked against the committed file, allocation only.
       - name: JMH base
         id: base
+        if: steps.heavy.outputs.run == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -206,9 +216,10 @@ jobs:
           else
             echo "args=-Pbudget.time=report" >> "$GITHUB_OUTPUT"
           fi
-      - run: ./gradlew :replay:jmhBudget --no-daemon ${{ steps.base.outputs.args }}
+      - if: steps.heavy.outputs.run == 'true'
+        run: ./gradlew :replay:jmhBudget --no-daemon ${{ steps.base.outputs.args }}
       - name: JMH-rapport
-        if: always()
+        if: always() && steps.heavy.outputs.run == 'true'
         run: |
           cat replay/build/jmh-budget.txt || true
           { echo '### JMH-budget'; echo '```'; cat replay/build/jmh-budget.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
@@ -219,14 +230,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # On a PR: skipped when it only touches files this job cannot depend on (.github/scripts/heavy-needed.sh).
+      # A step, not a job of its own: that would wait for a runner first, and this job still ends green.
+      - name: Er jobbet nødvendigt?
+        id: heavy
+        run: .github/scripts/heavy-needed.sh
       - uses: actions/setup-java@v4
+        if: steps.heavy.outputs.run == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :replay:redTeam --no-daemon
+        if: steps.heavy.outputs.run == 'true'
+      - if: steps.heavy.outputs.run == 'true'
+        run: ./gradlew :replay:redTeam --no-daemon
       - name: Red team-rapport
-        if: always()
+        if: always() && steps.heavy.outputs.run == 'true'
         run: cat replay/build/redteam/hulkort.md >> "$GITHUB_STEP_SUMMARY" || true
 
   # Cryon against GrimAC (docs/GRIM-BENCHMARK.md): the same traces and red-team attacks through our checks and a port
@@ -293,32 +314,42 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-2
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-2-via-5.13.1
           restore-keys: live-paper-1.8.8-445-pe-2.14.0
       - name: Live-test (21 bots, 60 s)
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-ydelse (B4, 40 bots, med og uden plugin)
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=perf -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test under lag (setbacks, 29 bots, 100-300 ms, jitter, 2 % tab)
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
-      - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
+      - name: Menneskelige bots (syntetisk legit-corpus, 20 bots, 120 s, direkte og 60-300 ms)
         if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=humans -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: 1.12.2-, 1.16.5-, 1.20.1- og 1.21.4-bots gennem ViaVersion (Java 17-server, 42 bots, 120 s)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=via -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
+      - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
+        if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=packetevents -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Fysik-orakel 1.7 (vanilla 1.7.10 mod PlayerPhysics' 1.7-gren)
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./gradlew :live-test:oracle17Test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
@@ -327,6 +358,9 @@ jobs:
       - name: Live-rapport under lag
         if: always()
         run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Live-rapport, menneskelige bots
+        if: always()
+        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-via-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, 1.7-orakel
         if: always()
         run: cat live-test/build/oracle/physics-oracle-1.7-report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -346,4 +380,10 @@ jobs:
             live-test/build/live/lag/plugins/Cryon/traces/
             live-test/build/live/server-pe-*/console.log
             live-test/build/live/server-pe-*/plugins/Cryon/violations.log
+            live-test/build/live/humans/corpus/
+            live-test/build/live/humans/server/console.log
+            live-test/build/live/humans/server/plugins/Cryon/violations.log
+            live-test/build/live/via/corpus/
+            live-test/build/live/via/server/console.log
+            live-test/build/live/via/server/plugins/Cryon/violations.log
           if-no-files-found: ignore

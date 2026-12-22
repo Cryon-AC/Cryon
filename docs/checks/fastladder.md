@@ -42,3 +42,8 @@ unknown cells, so not judged). Wanted: a legit trace climbing ladders and vines,
   webs, ladders and vines, not walls (`FlyChecksTest` FLY_UP).
 - **AntiVoid** (a bounce up when falling into the void) is a position no input explains: PredictionA catches it in
   open air (`ClimbAndVoidTest`), FlyA too.
+
+1.9+ clients (2026-12-22, flag only): the climb is the same in every release (`LivingEntity.handleOnClimbable`: 0.15
+clamp, 0.2 up against a wall or jumping, then gravity and x0.98: 0.1176 a tick); after idle ticks the client may have
+run the bound rises by the move threshold. Ladders and vines are unknown blocks in `ModernBlocks` until their branch
+lands, so FastLadderA judges no 1.9+ tick yet.

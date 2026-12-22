@@ -1,0 +1,99 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.BlockPick;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
+
+/**
+ * The dig a held attack button may go on with after its ABORT. When the crosshair leaves the block with the button down,
+ * {@code PlayerControllerMP.resetBlockRemoving} sends the ABORT but keeps the block; back on it,
+ * {@code onPlayerDamageBlock} asks {@code isHittingPosition}, digs on from zero and swings every tick without a new
+ * START (every release). Those swings are not clicks.
+ *
+ * <p>The button was certainly let go once the client attacks, sends a START, or swings while its look is off the block:
+ * a held button swings only on a block, and a new click on this one would send a START. So a clicker is excused for
+ * nothing but swings at the block it last aborted, until its first hit or miss. One per {@link PlayerContext}, network
+ * thread, no allocation.
+ */
+final class ResumedDig {
+
+    /** Longest block reach (creative) with room for the eye's unreported move. */
+    private static final double REACH = 5.2D;
+    /** How much the block is grown: the unreported move, a changing eye height, Fast Math. */
+    private static final double SLACK = 0.1D;
+
+    private final BlockPick pick = new BlockPick();
+    private final double[] eyes = new double[BlockPick.MAX_EYES];
+    private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
+    private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
+    private final Vec3 look = new Vec3();
+    private final Aabb block = new Aabb();
+    private boolean blockKnown;
+    private boolean possible;
+
+    /** A START: the client digs, or broke the block at once. Its block follows in {@link #target}, if it is known. */
+    void started() {
+        possible = false;
+        blockKnown = false;
+    }
+
+    /** The block of the last START. */
+    void target(int x, int y, int z) {
+        block.set(x, y, z, x + 1.0D, y + 1.0D, z + 1.0D).expand(SLACK);
+        blockKnown = true;
+    }
+
+    /** An ABORT, or a FINISH after which the client keeps the block. */
+    void stopped() {
+        possible = blockKnown;
+    }
+
+    /** The client can no longer go on with the block. */
+    void ended() {
+        possible = false;
+    }
+
+    /** The button may still be down since the ABORT. */
+    boolean possible() {
+        return possible;
+    }
+
+    /**
+     * At a tick-ending flying packet, before the position moves: the clicks among {@code swings} (outside digs, places
+     * and uses) of the span it ends, given its attacks and its look.
+     */
+    int clicks(PlayerContext player, int swings, int attacks, float yaw, float pitch) {
+        if (!possible || swings == 0 && attacks == 0) {
+            return swings;
+        }
+        if (attacks > 0 || swings > 1 + player.tickGap() || !onBlock(player, yaw, pitch)) {
+            possible = false;
+            return swings;
+        }
+        return 0;
+    }
+
+    private boolean onBlock(PlayerContext player, float yaw, float pitch) {
+        SelfState self = player.self();
+        if (!self.hasPosition() || player.selfPossiblyRiding()) {
+            return true; // the eye is not known
+        }
+        pick.follow(player);
+        int eyeCount = pick.eyes(player, eyes, 0);
+        int looks = pick.rotations(self.yaw(), self.pitch(), yaw, pitch, self.yaw(), self.pitch(), player.tickGap() > 0,
+                yaws, pitches);
+        for (int l = 0; l < looks; l++) {
+            LookVector.variant(pick.lookFormula(), 0, yaws[l], pitches[l], look);
+            for (int e = 0; e < eyeCount; e++) {
+                if (Intersections.rayEntryDistance(self.x(), self.y() + eyes[e], self.z(), look.x, look.y, look.z,
+                        block) <= REACH) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}

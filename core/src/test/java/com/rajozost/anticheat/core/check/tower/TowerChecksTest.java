@@ -249,4 +249,65 @@ class TowerChecksTest {
         }
         assertTrue(raised.isEmpty(), raised.toString());
     }
+
+    // ---- 1.9+ clients that skip idle ticks ----------------------------------------------------------------------
+
+    /** One vanilla 1.9+ jump (cutoff 0.003) whose flying packets are left out while the feet moved under 0.03. */
+    private void skippingJump(boolean late) {
+        double base = top + 1;
+        double motion = (double) 0.42F;
+        double sent = y;
+        boolean placed = false;
+        for (int i = 0; i < 20; i++) {
+            if (!placed && (!late || y + (motion - 0.08) * 0.98 < base + 1 - 1e-9 && sent > base + 1 - 1e-9)) {
+                double real = y;
+                y = sent;
+                placed = place();
+                y = real;
+            }
+            double next = y + motion;
+            motion = (motion - 0.08D) * 0.98D;
+            if (Math.abs(motion) < 0.003D) {
+                motion = 0;
+            }
+            if (next <= top + 1) {
+                y = top + 1;
+                sent = y;
+                flying(true);
+                return;
+            }
+            y = next;
+            if (Math.abs(y - sent) > 0.03D) {
+                sent = y;
+                flying(false);
+            } else {
+                t += 50 * MS;
+            }
+        }
+    }
+
+    @Test
+    void skippingClientVanillaTowerPasses() {
+        ctx.clientVersion(t, 107);
+        for (int i = 0; i < 30; i++) {
+            skippingJump(i % 3 == 1);
+        }
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertTrue(checks.placementsJudged() >= 25, "judged " + checks.placementsJudged());
+    }
+
+    @Test
+    void skippingClientFastTowerFails() {
+        ctx.clientVersion(t, 107);
+        for (int i = 0; i < 20; i++) {
+            double motion = (double) 0.42F;
+            for (int k = 0; k < 3; k++) {
+                y += motion;
+                motion = (motion - 0.08D) * 0.98D;
+                flying(false);
+            }
+            place();
+        }
+        assertTrue(raised.size() >= 15, raised.toString());
+    }
 }

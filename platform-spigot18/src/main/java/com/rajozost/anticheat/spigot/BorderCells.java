@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.util.Stamps;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
@@ -18,7 +19,7 @@ final class BorderCells {
     private World world;
     private long readNanos;
     private double size = Double.NaN;
-    private long changedNanos = Long.MIN_VALUE;
+    private long changedNanos = Stamps.NEVER;
     private double minX;
     private double maxX;
     private double minZ;
@@ -58,6 +59,6 @@ final class BorderCells {
      */
     boolean walled(World w, double x, double z, long now) {
         refresh(w, now);
-        return now - changedNanos >= MOVING_NANOS && x > minX && x < maxX && z > minZ && z < maxZ;
+        return !Stamps.within(changedNanos, now, MOVING_NANOS) && x > minX && x < maxX && z > minZ && z < maxZ;
     }
 }

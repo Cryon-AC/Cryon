@@ -99,6 +99,7 @@ public final class Punishments {
             case INTERACT_B:
             case INTERACT_C:
             case INTERACT_D:
+            case INTERACT_E:
             case AUTOFISH_A:
             case AUTOFISH_B:
             case JUMP_A:
@@ -143,9 +144,12 @@ public final class Punishments {
             case CRASHER_C:
             case CRASHER_D:
             case CRASHER_E:
+            case CRASHER_F:
             case PACKETORDER_A:
             case PACKETORDER_B:
             case PACKETORDER_C:
+            case PACKETORDER_D:
+            case PACKETORDER_E:
             case AUTOBLOCK_A:
             case AUTOBLOCK_B:
             case CRITICALS_E:

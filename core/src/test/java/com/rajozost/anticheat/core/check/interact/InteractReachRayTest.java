@@ -5,10 +5,13 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,5 +65,35 @@ class InteractReachRayTest {
             digAt(4.6);
         }
         assertTrue(raised.isEmpty(), raised.toString());
+    }
+
+    /**
+     * Legit digs at the edge of the reach by a client that left its last move out (under 0.03, no position in the
+     * packet): its own eye, up to 0.03 beside the reported one, picks the block; along a wall that shifts where the ray
+     * enters the block by several times 0.03.
+     */
+    @Test
+    void omittedPositionNeverFails() {
+        Random random = new Random(1L);
+        Vec3 look = new Vec3();
+        for (int i = 0; i < 20_000; i++) {
+            double angle = random.nextDouble() * 2.0 * Math.PI;
+            double off = random.nextDouble() * 0.03;
+            float yaw = random.nextFloat() * 360F - 180F;
+            float pitch = random.nextFloat() * 120F - 60F;
+            ctx.clientFlying(t, true, 0.5, 64, 0.5, true, yaw, pitch, true);
+            t += 50 * MS;
+            ctx.clientFlying(t, false, 0, 0, 0, false, 0, 0, true);
+            t += 50 * MS;
+            LookVector.variant(0, yaw, pitch, look);
+            double at = 4.2 + 0.3 * random.nextDouble();
+            ctx.clientDigging(t, ConnectionEvents.DIG_START);
+            ctx.digTarget(t, (int) Math.floor(0.5 + Math.cos(angle) * off + look.x * at),
+                    (int) Math.floor(EYE + look.y * at), (int) Math.floor(0.5 + Math.sin(angle) * off + look.z * at),
+                    1, 0, 0);
+            ctx.clientFlying(t, false, 0, 0, 0, false, 0, 0, true);
+            t += 50 * MS;
+        }
+        assertEquals(0, checks.failures(CheckType.INTERACT_C), raised.toString());
     }
 }

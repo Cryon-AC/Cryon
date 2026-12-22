@@ -39,8 +39,9 @@ thread then confirms: the block's record started with this dig, nothing but the 
 state touched it, no ghost, no block event by anyone else, and the world still holds the same block. Otherwise the dig
 is not judged. A FINISH is judged only when its START is older than 3 s (the START unsettles the block).
 
-**Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Not judged in spectator. Live only: traces hold
-the block id of each dig (`digTarget`) but not the client's own view, so `CorpusTest` cannot replay it.
+**Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Not judged in spectator. Replay: traces from
+2026-12-22 record the box the platform read each tick (`traceScan`), so `CorpusTest` judges a dig whose cell has been
+known (block or confirmed air) for 3 s. Older traces are not judged.
 
 ## NukerC: aborting or finishing a block that was not started (2026-12-19)
 
@@ -68,3 +69,10 @@ unknown after many STARTs). No packet-mine cheat trace yet.
 Audit: 119 corpus and 58 archive traces replayed under each of defaults and ClaudeConfig; no NukerC failures.
 These traces provide 17 judged aborts/finishes per preset (all in pending traces); legit traces contain no judged
 NukerC comparisons. The native-coordinate boundary is covered by targeted `NukerChecksTest` cases.
+
+## 1.9+ clients (2026-12-22, #303)
+
+Only flags (`docs/CLIENT-1.9.md`). Every release digs from one pick per tick and sends ABORT and FINISH only for its
+`destroyBlockPos` (from 1.14 it keeps its y after a break; the y -1 alias stays accepted). NukerA judges only spans
+that are certainly one tick (`PlayerContext.tickGap`): a 1.9-1.21.1 client may send several ticks' digs between two
+flying packets. NukerB takes fire as pickable from 1.16. NukerC is unchanged.

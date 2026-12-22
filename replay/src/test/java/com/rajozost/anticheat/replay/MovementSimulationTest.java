@@ -68,6 +68,58 @@ class MovementSimulationTest {
     }
 
     /**
+     * The red team's modern anti-knockback modes (#248) do what they say in a duel (a hit every 14-25 ticks, the
+     * plugin's transactions around each S12) and PredictionA catches each: the transaction answers after the knockback
+     * held 300 ms with 10 % cut, 3 % off the motion in each of the 5 ticks after the knockback tick, the knockback turned
+     * 20 degrees towards the look, and half of it cut only in water, on the ladder, in webs, next to walls or under a
+     * ceiling.
+     */
+    @Test
+    void modernVelocityModesAreFlagged() {
+        String[] modes = {"txhold", "smooth", "turn", "where"};
+        for (String mode : modes) {
+            int seen = 0;
+            int did = 0;
+            for (long seed = 11; seed <= 13; seed++) {
+                MovementSimulation[] ran = new MovementSimulation[1];
+                Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> {
+                    ran[0] = sim;
+                    sim.hitMin = 14;
+                    sim.hitRange = 12;
+                    sim.bracketKnockback = true;
+                    switch (mode) {
+                        case "txhold":
+                            sim.velocityHorizontal = 0.9D;
+                            sim.txHoldMs = 300.0D;
+                            break;
+                        case "smooth":
+                            sim.velocityHorizontal = 0.97D;
+                            sim.velocityDelayTicks = 1;
+                            sim.velocityCutTicks = 5;
+                            break;
+                        case "turn":
+                            sim.velocityTurn = 20.0D;
+                            sim.velocityDelayTicks = 1;
+                            break;
+                        default:
+                            sim.velocityHorizontal = 0.5D;
+                            sim.velocityVertical = 0.5D;
+                            sim.velocityWhere = MovementSimulation.WHERE_LIQUID | MovementSimulation.WHERE_LADDER
+                                    | MovementSimulation.WHERE_WEB | MovementSimulation.WHERE_WALL
+                                    | MovementSimulation.WHERE_CEILING;
+                    }
+                });
+                MovementSimulation sim = ran[0];
+                did += mode.equals("txhold") ? sim.txHeld : mode.equals("where") ? sim.whereKnockbacks
+                        : sim.delayedCuts;
+                seen += flags.getOrDefault(CheckType.PREDICTION_A, 0) + flags.getOrDefault(CheckType.VELOCITY_D, 0);
+            }
+            assertTrue(did > 0, mode + ": the mode never applied");
+            assertTrue(seen > 0, mode + " not flagged by PredictionA or VelocityD");
+        }
+    }
+
+    /**
      * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 6 open blocks between, the jump key held): the
      * vanilla key waits 10 ticks between jumps and is never flagged; a module that jumps at the first tick on the ground
      * (delay 0-3) is JumpA on every seed, its run kept over the open-ground jump between stripes. A delay of 4 or more

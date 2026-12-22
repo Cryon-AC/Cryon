@@ -19,6 +19,7 @@ class AttackGeometryVersionTest {
     private static final int V1_14_4 = 498;
     private static final int V1_18_1 = 757;
     private static final int V1_21_4 = 769;
+    private static final int V1_21_11 = 774;
 
     /** Attacker eye base at the origin, target feet at (x, y, z) in 1/32 blocks. */
     private static AttackResult evaluate(int protocol, int x, int y, int z, boolean sneaking, boolean exact,
@@ -140,6 +141,105 @@ class AttackGeometryVersionTest {
                 evaluate(V1_18_1, 0, 0, z, false, true, 0F, 0F, 0F, 0F).minRayDistance, 1.0e-5D);
         assertEquals(3.04375D - 2.0E-4D,
                 evaluate(V1_21_4, 0, 0, z, false, false, 0F, 0F, 0F, 0F).minRayDistance, 1.0e-5D);
+    }
+
+    /**
+     * 1.21.11+ with an item (ViaVersion's attack range): the hit point may be 3.1F from the eye, so a front face at
+     * 3.04375 is within reach (2.94375 after the margin) and one at 3.1375 is not; 1.21.4 has no such pick.
+     */
+    @Test
+    void itemPickReachesTheHitPointLimit() {
+        assertEquals(3.04375D - AttackGeometry.ITEM_MARGIN, ahead(V1_21_11, 0, 107).minRayDistance, 1.0e-5D);
+        assertEquals(3.04375D, ahead(V1_21_4, 0, 107).minRayDistance, 1.0e-5D);
+        assertEquals(0.0D, ahead(V1_21_11, 0, 107).reachExpansion);
+        assertEquals(3.1375D - AttackGeometry.ITEM_MARGIN, ahead(V1_21_11, 0, 110).minRayDistance, 1.0e-5D);
+        assertTrue(ahead(V1_21_11, 0, 110).reachExpansion > 0.03D);
+        assertEquals(3.1F, (float) AttackGeometry.ITEM_LIMIT);
+        assertEquals(3.04375D - AttackGeometry.ITEM_MARGIN, ahead(V1_21_11, 0, 107).minPointDistance, 1.0e-5D);
+    }
+
+    /**
+     * Box edge 0.04375 beside the ray: a miss for 1.21.4, an item pick for 1.21.11 (the box grown by 0.1), whose hit
+     * point lies on the real box towards its centre: from the grown box's entry (0, 1.62, 2.1) a quarter of the way to
+     * the centre (0.34375, 0.9, 2.5), where it crosses the front face.
+     */
+    @Test
+    void itemPickHitsTheMarginTowardsTheCentre() {
+        assertEquals(Double.POSITIVE_INFINITY, ahead(V1_21_4, 11, 80).minRayDistance);
+        AttackResult r = ahead(V1_21_11, 11, 80);
+        assertEquals(0.0D, r.requiredExpansion);
+        double px = 0.25D * 0.34375D;
+        double py = 0.25D * (0.9D - (double) 1.62F);
+        assertEquals(Math.sqrt(px * px + py * py + 2.2D * 2.2D) - AttackGeometry.ITEM_MARGIN, r.minRayDistance,
+                1.0e-5D);
+        // 0.11 beside it: outside the margin too.
+        assertTrue(ahead(V1_21_11, 13, 80).requiredExpansion > 0.0D);
+    }
+
+    /**
+     * The item pick aims with the head yaw (the previous tick's) and the current pitch, the normal pick with the
+     * current rotation: either may have hit.
+     */
+    @Test
+    void itemPickAimsWithTheHeadYaw() {
+        assertTrue(evaluate(V1_21_11, 0, 0, 80, false, true, 0F, 0F, 90F, 0F).minRayDistance < 3.0D);
+        assertTrue(evaluate(V1_21_11, 0, 0, 80, false, true, 90F, 0F, 0F, 0F).minRayDistance < 3.0D);
+        assertEquals(Double.POSITIVE_INFINITY,
+                evaluate(V1_21_11, 0, 0, 80, false, true, 0F, 0F, 90F, -60F).minRayDistance);
+    }
+
+    /**
+     * A right click is sent while the real box is within the entity reach, whichever pick found it: no margin. An
+     * attack's nearest point may be the margin farther.
+     */
+    @Test
+    void rightClicksKeepTheRealReach() {
+        TrackedPlayer target = new TrackedPlayer(2, 0, 0, 107, 0);
+        AttackGeometry geometry = new AttackGeometry();
+        geometry.setVersion(V1_21_11, true);
+        geometry.setPose(false, false);
+        double attack = geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target);
+        double click = geometry.interactPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target);
+        assertEquals(AttackGeometry.ITEM_MARGIN, click - attack, 1.0e-9D);
+        geometry.setVersion(V1_21_4, true);
+        assertEquals(geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target),
+                geometry.interactPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target), 0.0D);
+    }
+
+    /**
+     * The current rotation certainly picks a target straight ahead at 2.2, but the head yaw only touches the margin:
+     * a 1.21.11 client holding an item may have taken that hit point instead, so the pick is not certain; 1.21.4 is.
+     */
+    @Test
+    void itemPickMakesTheCrosshairUncertain() {
+        TrackedPlayer target = new TrackedPlayer(2, 0, 0, 80, 0);
+        float yaw = (float) -Math.toDegrees(Math.atan2(0.35D, 2.2D));
+        AttackGeometry geometry = new AttackGeometry();
+        geometry.setVersion(V1_21_4, true);
+        geometry.setPose(false, false);
+        assertTrue(geometry.certainlyPicked(0.0D, 0.0D, 0.0D, false, false, yaw, 0F, 0F, 0F, yaw, 0F, target,
+                AttackResult.SURVIVAL_REACH));
+        geometry.setVersion(V1_21_11, true);
+        assertFalse(geometry.certainlyPicked(0.0D, 0.0D, 0.0D, false, false, yaw, 0F, 0F, 0F, yaw, 0F, target,
+                AttackResult.SURVIVAL_REACH));
+        // Both looks on the box: certain.
+        assertTrue(geometry.certainlyPicked(0.0D, 0.0D, 0.0D, false, false, 0F, 0F, 0F, 0F, 0F, 0F, target,
+                AttackResult.SURVIVAL_REACH));
+    }
+
+    /** The client's hit point on one box ({@code AttackRange.getClosesetHit}), every ray length from 3 up. */
+    @Test
+    void itemHitDistanceIsTheClientsHitPoint() {
+        Aabb real = new Aabb().setPlayer(0.0D, 0.0D, 3.35D);
+        Aabb scratch = new Aabb();
+        // Face-on at 3.05: the exact hit (a ray of 3.05 or longer).
+        assertEquals(real.minZ, AttackGeometry.itemHitDistance(0.0D, 1.0D, 0.0D, 0.0D, 0.0D, 1.0D, real, scratch),
+                1.0e-12D);
+        // The eye in the box: a hit at the eye.
+        assertEquals(0.0D, AttackGeometry.itemHitDistance(0.0D, 1.0D, 3.35D, 0.0D, 0.0D, 1.0D, real, scratch));
+        // Beside the box by more than the margin: nothing.
+        assertEquals(Double.POSITIVE_INFINITY,
+                AttackGeometry.itemHitDistance(0.45D, 1.0D, 0.0D, 0.0D, 0.0D, 1.0D, real, scratch));
     }
 
     @Test

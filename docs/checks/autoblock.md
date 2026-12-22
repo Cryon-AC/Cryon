@@ -44,6 +44,56 @@ Better than Grim's `PacketOrderI`: Grim judges only inside one tick (release aft
 release); AutoBlockA also catches a re-block across ticks with no unblock at all, which keeps every hit inside the
 block and so never trips a per-tick rule.
 
+## 1.9+ clients (ViaVersion, from 2026-12-22)
+
+A and B judge 1.9+ clients that join through this server's ViaVersion, as version branches (only flags). The key
+handling is the same in every release read (1.9.4, 1.12.2, 1.21.3, 26.1, decompiled): `handleKeybinds` releases only
+while an item is in use and then drops the tick's clicks, otherwise it runs each buffered press through
+`startUseItem` and repeats it while the key is held, no item is in use and `rightClickDelay` (4) ran out.
+`startUseItem` sends `USE_ITEM` for each hand with a non-empty stack until one starts a use. What differs is the sword
+block, which a 1.9+ client does not have and gets from ViaVersion (`core/.../version/SwordBlocking.java`,
+`docs/CLIENT-1.9.md`):
+
+| Client | ViaVersion | The block on the client | Judged |
+|---|---|---|---|
+| 1.9-1.21.3 | `shield-blocking: true` (default) | A shield ViaVersion puts in the off hand. Default: the main hand's `USE_ITEM` is cancelled and the off hand's becomes the `C08`; `no-delay-shield-blocking`: the main hand's becomes the `C08`, sent before the client may have a shield; `show-shield-when-sword-in-hand`: the shield stays while a sword is held. | A and B, with ViaVersion's shield packets (below) |
+| 1.9-1.21.3 | `shield-blocking: false` | Nothing: the sword starts no use, so the client sends a `C08` every 4 ticks while the key is held. | Sword blocks not tracked; bows judged |
+| 1.21.4 | 5.2.1+ (5.2.0: as 1.9-1.21.3) | The sword itself, made a consumable with the block animation. | A and B as 1.8 |
+| 1.21.5+ | 5.3.0+ | The sword itself (`blocks_attacks`). | A and B as 1.8 |
+| any 1.9+ | on a proxy | Settings unknown; the whole 1.8 set waits for the proxy's version and then judges only the combat branches (`LateViaCombat`). | Not judged |
+
+**ViaVersion's shield packets.** With the shield patch ViaVersion takes the shield away (an equipment packet of its
+own) at every release, drop and use of another item, gives it back with the next block, and with
+`show-shield-when-sword-in-hand` syncs it after slot changes, window clicks and slot updates of the server. The
+server never sees these packets, and each may end the client's block without a release: an empty off hand ends any
+off-hand use, and up to 1.12.2 a new shield stack does too (`updatingUsingItem` compares by identity there, by item
+from 1.13). With `no-delay-shield-blocking`, the first block after a release reaches the server before the client may
+have the shield to block with. So a sword block is "surely going on" only if its `C08` came after the client answered
+a transaction written after the last such moment. ViaVersion queues its packet on the connection's event loop
+(`scheduleSend`), behind transaction writes already queued there, so the third transaction after the moment is taken
+(two queued writes, 100 ms of backlog; `AutoBlockChecks.VIA_MARGIN`). The cost is about one round trip after each
+release in which a re-block is not judged; the first moment of a block is not seen when ViaVersion cancelled its
+`C08`, which only makes more blocks unjudged.
+
+**Also 1.9+:** the client drops its stack and moves window stacks itself (1.8.9 waits for the server), so a drop or
+any window click ends the use; a click on its off-hand slot reaches the server as a throw. B is judged only on spans
+proven to be one tick (`PlayerContext.skippedBeforeTick() == 0`, no idle packet of the translator in or before it):
+a release and the next block may lie in two ticks that sent one flying packet. The translator's idle packet is no tick
+for A either (it may split the presses of one tick).
+
+**Not on this server.** Shield warm-up (5 ticks), the axe disabling a shield, sweep attacks, offhand swaps (`PLAYER_ACTION`
+status 6 is cancelled by ViaVersion; the client never swaps by itself), totems and the mace are server-side 1.9+
+mechanics or items a 1.8 server does not have: nothing reaches it.
+
+**Measured.** `ModernAutoBlockTest` simulates the client above with ViaVersion 5.13's translation (each mode, the patch
+off, 1.21.4+ swords) at 0/25/75/150 ms each way with up to 80 ms of jitter, a blockhitter that re-presses the key in
+the next tick, taps twice in a tick and holds 1-12 ticks, and ViaVersion's packet behind a queued transaction half the
+time: 1.9.4, 1.12.2, 1.16.5, 1.21.3, 1.21.4, 1.21.11, 3 seeds, 2 minutes each: 0 failures of A and B. Without the
+shield packets a 1.9.4 client fails A 28 times in 2 minutes at 25 ms; with only one transaction of margin, 5 times
+(no-delay mode, 75 ms); a sword `C08` tracked with the patch off, 467 times. A packet AutoBlock (the block re-sent
+every tick) is confirmed by A in every mode and release at every network; unblock and re-block in one tick by B
+(1.12.2, 1.16.5, 1.21.4). The real 1.21.9+ trace (`ViaTraceTest`, 49 judged clicks): 0 failures.
+
 ## Measured (2026-12-05)
 
 | Set | A judged clicks | A failures | B judged release ticks | B failures |

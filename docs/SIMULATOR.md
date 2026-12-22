@@ -83,8 +83,9 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 |---|---|---|
 | `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, LagScore, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
+| `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
-| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
+| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -181,7 +182,7 @@ fishing with baits.
 | `autopot` | AutoPot: below 15 health every 500 ms, switch, one tick at pitch 90 (server-side), throw and switch back after that tick's flying packet | AutoPotA 70, AutoPotB 70, PacketOrderC 70, BadPacketsK 68, AutoPotC 4 |
 | `autopot-spread` | AutoPot over three ticks with a visible look down, in the first tick the health is low | AutoPotC 3 (the reflex share, over the long-term profile) |
 | `autosoup` | AutoSoup: switch, eat, drop the bowl, switch back in one tick | AutoPotA 75, PacketOrderC 75, AutoPotC 4 |
-| `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 4 |
+| `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 12 |
 | `refill-simulated` | the same with "simulate inventory": open, click and close in one tick | RefillB 69 |
 | `cheststealer` | ChestStealer: the first click in the first tick the window is seen, then one every 150-200 ms | ChestStealerA 35 |
 | `cheststealer-instant` | ChestStealer with delay 0: every item in the first tick | ChestStealerA 43, ChestStealerB 38, ChestStealerC 6 |
@@ -196,8 +197,21 @@ fishing with baits.
 | `perfect-horse-jump` | PerfectHorseJump: full jump power whatever the key | HorseJumpA 61 |
 | `norotate` | NoRotate: teleports answered with the own rotation | BadPacketsJ 16 |
 | `derp` | Derp, headless and spinning, toggled on 20 s of every 60 s | BadPacketsC 5 |
+| `disabler-sprint` | Disabler, sprint mode: `C0B START_SPRINTING` every tick (1 min) | WTapB 1198 |
+| `disabler-sprint-toggle`, `-sneak` | Disabler: STOP and START sprinting / START and STOP sneaking every tick | BadPacketsF 1199 each |
+| `disabler-abilities` | Disabler: `C13` flying every tick without flight (the join's `S39` says survival) | BadPacketsO 1199 |
+| `disabler-vehicle` | Disabler, vehicle/input mode: `C0C` every tick without riding | BadPacketsR 1199 |
+| `disabler-place` | Disabler, place mode: an item use at the own block every tick | BadPacketsT 1199 |
+| `disabler-dig` | Disabler, digging mode: `C07 ABORT` every tick with no dig started | BadPacketsX 1198 |
+| `invmove` | InventoryMove: walks on with the inventory open (5 min, the legit walker releases its keys) | InventoryWalkA 278 |
+| `invmove-rotate` | the same, also turning with the arrow keys while it is open | InventoryWalkA 273, InventoryWalkB 233 |
+| `invmanager-silent` | InvManager/AutoArmor while walking, open inventory on: `C16`, 1-3 clicks and `C0D` inside one tick | RefillB 93 |
+| `invmanager-no-open` | the same with open inventory off: 1-3 clicks, no `C16` and no `C0D` | RefillA 102, InventoryWalkA 286, InventoryWalkB 22 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
+`InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the
+corpus, the archive or any other pattern. The legit walker (`legit-inventory-walk`, also at 150 ms with jitter 50 and
+144 fps) walks a flat lane with the 1.8.9 ground physics and releases its keys in the tick it opens the inventory.
 Modules that need the movement engine (AntiHunger, KeepSprint) or the world (place and dig modules) are profiled in
 `RedTeam` and the build simulations, not here; the coverage map lists which ones still have no profile.
 

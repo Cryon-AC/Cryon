@@ -1,0 +1,245 @@
+package com.rajozost.anticheat.core.check.jump;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.self.InputKeys;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * JumpA's 1.21.2+ branch against a client that runs 1.21.11's jump rules ({@code LivingEntity.aiStep}: the delay counts
+ * down first, a ground jump needs the key and a delay of 0 and sets 10, a tick without the key clears it) under a
+ * ceiling, where a held key lands long before the delay ends.
+ */
+class JumpChecksTest {
+
+    private static final long TICK = 50_000_000L;
+    private static final double GROUND = 64.0D;
+    private static final int SELF = 1;
+
+    private final List<Violation> flags = new ArrayList<>();
+    private PlayerContext ctx;
+    private JumpChecks jump;
+    private long t;
+    private short tx = -1;
+    private int sentKeys;
+    private boolean keysRead;
+
+    // The simulated client.
+    private double y = GROUND;
+    private double vy;
+    private boolean ground = true;
+    private int delay;
+    private float power = 0.42F;
+
+    private void start(int protocol, boolean tickEnd, boolean keysRead) {
+        ctx = new PlayerContext(UUID.randomUUID(), "t");
+        ctx.clientVersion(0L, protocol);
+        if (tickEnd) {
+            ctx.clientTickEnd(0L);
+        }
+        this.keysRead = keysRead;
+        sentKeys = 0;
+        if (keysRead) {
+            ctx.clientInput(0L, InputKeys.STATE);
+        }
+        jump = new JumpChecks(CheckConfig::defaults, flags::add);
+        ctx.addListeners(jump);
+        ctx.serverJoinGame(1L, SELF);
+    }
+
+    private void start() {
+        start(774, true, true);
+    }
+
+    /**
+     * One tick: {@code jumping} is the tick's jump key, {@code noDelay} skips the delay (the cheat), {@code ceiling} is
+     * the gap above the head. With {@code use}, a still tick's only flying packet is ViaVersion's use rotation.
+     */
+    private void tick(boolean jumping, boolean noDelay, double ceiling, boolean use) {
+        t++;
+        long now = t * TICK;
+        ctx.serverTransaction(now - TICK / 2, 0, tx, false);
+        ctx.clientTransaction(now - TICK / 2 + 1_000_000L, 0, tx, true);
+        tx--;
+        // aiStep
+        if (delay > 0) {
+            delay--;
+        }
+        if (jumping) {
+            if (ground && (delay == 0 || noDelay)) {
+                vy = Math.max((double) power, vy);
+                delay = 10;
+            }
+        } else {
+            delay = 0;
+        }
+        double before = y;
+        y += vy;
+        if (y > GROUND + ceiling) {
+            y = GROUND + ceiling;
+            vy = 0.0D;
+        }
+        if (y <= GROUND) {
+            y = GROUND;
+            vy = 0.0D;
+            ground = true;
+        } else {
+            ground = false;
+        }
+        vy = (vy - 0.08D) * 0.98D;
+        // LocalPlayer.tick: the keys if they changed, then the movement packet.
+        int keys = jumping ? InputKeys.JUMP : 0;
+        if (keysRead && keys != sentKeys) {
+            ctx.clientInput(now - 1_000_000L, keys);
+            sentKeys = keys;
+        }
+        if (use && y == before && ground) {
+            ctx.clientUseRotation(now, 0.5D, y, 0.5D, 0F, 0F, true);
+        } else {
+            ctx.clientFlying(now, true, 0.5D, y, 0.5D, true, 0F, 0F, ground);
+        }
+    }
+
+    private void hold(int ticks, boolean noDelay, double ceiling) {
+        for (int i = 0; i < ticks; i++) {
+            tick(true, noDelay, ceiling, false);
+        }
+    }
+
+    private long confirmed() {
+        return flags.stream().filter(v -> v.check == CheckType.JUMP_A && v.confirmed).count();
+    }
+
+    @Test
+    void heldKeyUnderACeilingWaitsTheDelay() {
+        start();
+        hold(600, false, 0.7D);
+        assertTrue(jump.jumps() >= 55, "jumps " + jump.jumps());
+        assertEquals(0L, jump.earlyJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    @Test
+    void noJumpDelayIsFlagged() {
+        start();
+        hold(600, true, 0.7D);
+        assertTrue(jump.earlyJumps() >= 80, "early " + jump.earlyJumps());
+        assertTrue(confirmed() > 0L, flags.toString());
+        assertTrue(flags.get(0).detail.contains("6 ticks after the last jump"), flags.get(0).detail);
+    }
+
+    @Test
+    void openFieldJumpsNeverComeEarly() {
+        start();
+        hold(600, false, 100.0D);
+        hold(600, true, 100.0D);
+        assertTrue(jump.jumps() >= 90, "jumps " + jump.jumps());
+        assertEquals(0L, jump.earlyJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    /** Space let go for a tick clears the delay: the jump right after is vanilla. */
+    @Test
+    void releasingTheKeyAllowsTheNextJump() {
+        start();
+        for (int i = 0; i < 600; i++) {
+            boolean waiting = ground && delay > 1;
+            tick(!waiting, false, 0.7D, false);
+        }
+        assertTrue(jump.jumps() >= 70, "jumps " + jump.jumps());
+        assertEquals(0L, jump.earlyJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    /** A release in a tick whose only flying packet was a use rotation is seen too. */
+    @Test
+    void releaseInAUseTickIsSeen() {
+        start();
+        for (int i = 0; i < 600; i++) {
+            boolean waiting = ground && delay > 1;
+            tick(!waiting, false, 0.7D, waiting);
+        }
+        assertTrue(jump.jumps() >= 70, "jumps " + jump.jumps());
+        assertEquals(0L, jump.earlyJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    /**
+     * Still ticks whose only flying packet is a use rotation (right clicks in consecutive ticks while waiting) are
+     * ticks of the delay, each of them.
+     */
+    @Test
+    void useTicksCountTowardsTheDelay() {
+        start();
+        for (int i = 0; i < 600; i++) {
+            tick(true, false, 0.7D, true);
+        }
+        assertTrue(jump.jumps() >= 55, "jumps " + jump.jumps());
+        assertEquals(0L, jump.earlyJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    /** A ceiling that cuts the jump tick's rise hides the jump; a hidden jump is never judged. */
+    @Test
+    void aCutRiseIsNotCounted() {
+        start();
+        hold(600, true, 0.3D);
+        assertEquals(0L, jump.jumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    @Test
+    void jumpBoostRaisesThePower() {
+        start();
+        hold(20, false, 1.0D);
+        long before = jump.jumps();
+        // Jump boost II (amplifier 1): 0.42F + 0.2F. The old power until the client answers a transaction after it.
+        ctx.serverEntityEffect(t * TICK + 1L, SELF, JumpChecks.JUMP_BOOST, 1);
+        hold(1, false, 1.0D);
+        power = (float) JumpChecks.power(2);
+        hold(600, true, 1.0D);
+        assertTrue(jump.jumps() >= before + 70, "jumps " + jump.jumps());
+        assertTrue(confirmed() > 0L, flags.toString());
+        assertEquals(0.62F, (float) JumpChecks.power(2));
+        assertEquals((double) 0.42F, JumpChecks.power(0));
+    }
+
+    @Test
+    void nothingIsJudgedWithoutKeysOrTickEnd() {
+        start(774, true, false);
+        hold(600, true, 0.7D);
+        assertEquals(0L, jump.jumps());
+        flags.clear();
+        start(774, false, true);
+        hold(600, true, 0.7D);
+        assertEquals(0L, jump.jumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    @Test
+    void aTeleportStartsOver() {
+        start();
+        int landings = 0;
+        for (int i = 0; i < 600; i++) {
+            if (ground && delay == 5 && landings++ % 2 == 0) {
+                // A teleport to where the client stands: the run starts over, the early jump after it is not judged.
+                long now = t * TICK + 10_000_000L;
+                ctx.serverPlayerPosLook(now, 0.5D, y, 0.5D, 0F, 0F, 0);
+                ctx.clientFlying(now + 1_000_000L, true, 0.5D, y, 0.5D, true, 0F, 0F, true);
+            }
+            tick(true, true, 0.7D, false);
+        }
+        assertTrue(jump.jumps() >= 45, "jumps " + jump.jumps());
+        assertEquals(0L, jump.earlyJumps());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+}

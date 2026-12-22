@@ -51,8 +51,9 @@ class RepeatedTargetTest {
     private static Map<String, Object> snapshot(AttackResult a) {
         Map<String, Object> m = new LinkedHashMap<>();
         for (Field f : AttackResult.class.getFields()) {
+            // The attack's own: its serial, arrival and charge (a later attack of the tick has a reset one).
             if (Modifier.isStatic(f.getModifiers()) || f.getName().equals("serial")
-                    || f.getName().equals("arrivalNanos")) {
+                    || f.getName().equals("arrivalNanos") || f.getName().equals("charge")) {
                 continue;
             }
             try {

@@ -13,7 +13,10 @@ opened with `S2D`) can therefore not come from a 1.8.9 client.
 A close from the server only counts once the client has answered the transaction written after it: a click that crosses
 `S2E` on the way is not judged.
 
-**Buffer.** One failure per closed period, weight 2. Threshold 2.5: the second period is confirmed.
+**Buffer.** One failure per closed period, weight 2. Threshold 2.5: the second period is confirmed. A period ends at
+every close (`C0D`, `S2E`, `S2D`) and 20 client ticks after its failure (2026-12-22): before, only a `C16` ended it, so
+an InvManager that never opened the inventory (with or without `C0D` after its clicks) kept one failure forever and was
+never confirmed. `sim-refill-no-open` went from 4 to 12 violations, `sim-invmanager-no-open` raises 102.
 
 **Not judged:** before the first `C16` or close in the session (a trace or a reload can start with the inventory open),
 creative.
@@ -25,6 +28,13 @@ C16 tick, the mouse starts in the middle, and a human needs 150 ms+ to see and h
 
 **Buffer.** A failure adds 1, a slower first click subtracts 1. Threshold 2.5: the third fast opening in a row is
 confirmed. A click pressed right before the screen appeared lands once.
+
+## 1.9+ clients (2026-12-22)
+
+1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A alike; 1.12+ send none (1.12.2's
+`CPacketClientStatus.State`: respawn and stats only) and are not judged by A. B counts the ticks between `C16` and the
+click and judges only clients that send a flying packet every tick, so no 1.9+ client.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
 
 ## Name in the alert (AutoArmor, Refill, InvManager)
 
@@ -44,7 +54,7 @@ the inventory without opening it or lightning fast after `C16`, exactly like Ref
 ## False positives and traces
 
 None known. Run against all corpus traces (`CorpusTest`): RefillA 0 failures on 27 clicks in window 0. RefillB 0
-failures on legit traces; 2 failures (unconfirmed) on 8 openings in total, both in `backtrack-peterpleb-...` (live
+failures on legit traces; 2 failures (unconfirmed) on 8 openings in total, both in `backtrack-india-...` (live
 cheater): shift clicks on consecutive slots 14-16 and 17-20, first click 51-52 ms after `C16`, two clicks in the same
 tick. That looks like a Refill/InvManager and is exactly what RefillB should catch; the third opening was slow, so the
 buffer did not reach the threshold. The corpus demands 0 RefillB failures on all traces that are not cheats.

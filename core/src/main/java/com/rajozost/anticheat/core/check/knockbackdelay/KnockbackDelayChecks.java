@@ -97,10 +97,18 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     static final long LATE_GAP_MS = 500L;
     /** References start only this many ticks after a knockback at most: in the fight, at the fight's frame rate. */
     static final int LATE_COMBAT_TICKS = 60;
-    /** Reference windows needed before a knockback is judged, and the prior: one late window in twenty. */
+    /** Reference windows needed before a knockback is judged. */
     static final double LATE_MIN_REFS = 100.0D;
-    static final double LATE_PRIOR = 1.0D;
-    static final double LATE_PRIOR_REFS = 20.0D;
+    /**
+     * The prior of the reference rate: Jeffreys' (half a late window in one), in independent windows. The references
+     * overlap (one per answer, {@value #LATE_TICKS} ticks each, so neighbours share all but one tick):
+     * {@value #LATE_TICKS} of them are about one window's evidence, and a hitch or a low frame rate makes a run of them
+     * late at once. Counted per raw window (1 late in 20, before 2026-12-22), a fight without such a moment made the
+     * rate near zero within seconds, and three hitches that fell in knockback windows failed (packet fuzzer, #239).
+     * Against the old prior the baseline can only rise.
+     */
+    static final double LATE_PRIOR = 5.0D;
+    static final double LATE_PRIOR_REFS = 10.0D;
     private static final double LATE_FULL_WEIGHT_AT_MS = 100.0D;
     /** Arrival offsets of the latest ticks and the windows waiting for their ticks (powers of two). */
     private static final int LATE_RING = 32;

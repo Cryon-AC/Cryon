@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -72,6 +73,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.punish.SetbackRotation;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 
 /**
@@ -297,11 +299,12 @@ final class WallService implements Listener {
         NoSlowChecks noSlow = session.check(NoSlowChecks.class);
         SpeedChecks speed = session.check(SpeedChecks.class);
         FlyChecks fly = session.check(FlyChecks.class);
+        SprintChecks sprint = session.check(SprintChecks.class);
         if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
                 || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
-                || (fly != null && fly.hasQueued())) {
+                || (fly != null && fly.hasQueued()) || (sprint != null && sprint.hasQueued())) {
             long p0 = perf == null ? 0L : System.nanoTime();
-            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, speed, fly, now);
+            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, speed, fly, sprint, now);
             if (perf != null) {
                 Perf.detail(perf, VelocityChecks.class, System.nanoTime() - p0);
             }
@@ -383,7 +386,7 @@ final class WallService implements Listener {
     /** {@code player}: the session's online player this tick, or null. */
     private void drainMotion(BukkitMotionView motionView, Session session, Player player, VelocityChecks velocity,
                              KeepSprintChecks keepSprint,
-                             NoSlowChecks noSlow, SpeedChecks speed, FlyChecks fly, long now) {
+                             NoSlowChecks noSlow, SpeedChecks speed, FlyChecks fly, SprintChecks sprint, long now) {
         if (player == null) {
             return;
         }
@@ -402,6 +405,10 @@ final class WallService implements Listener {
         }
         if (fly != null) {
             fly.drain(motionView);
+        }
+        if (sprint != null) {
+            // SprintA's 1.21.2+ branch (keys): water in the moved box may explain a sprint without forward.
+            sprint.drain(motionView);
         }
     }
 
@@ -550,7 +557,7 @@ final class WallService implements Listener {
             }
             return;
         }
-        if (SetbackRules.failedWithin(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS) || !player.isOnGround()
+        if (Stamps.within(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS) || !player.isOnGround()
                 || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
             return;
         }
@@ -674,6 +681,10 @@ final class WallService implements Listener {
         if (!SetbackTeleport.send(player, to, here, keepRotation(session))) {
             // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
             session.setbackCancelled++;
+            PredictionChecks prediction = session.check(PredictionChecks.class);
+            if (prediction != null) {
+                prediction.setbackNotSent();
+            }
             return;
         }
         double mx = setbackTarget[3];

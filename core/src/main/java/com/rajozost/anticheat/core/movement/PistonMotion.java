@@ -539,6 +539,11 @@ public final class PistonMotion implements BlockStates {
     }
 
     @Override
+    public boolean viaJoins() {
+        return world.viaJoins();
+    }
+
+    @Override
     public int sharedBounds(int id) {
         return world.sharedBounds(id);
     }
@@ -546,6 +551,11 @@ public final class PistonMotion implements BlockStates {
     @Override
     public boolean columnLoaded(int x, int z) {
         return world.columnLoaded(x, z);
+    }
+
+    @Override
+    public int borderWall(int x, int z) {
+        return world.borderWall(x, z);
     }
 
     /**

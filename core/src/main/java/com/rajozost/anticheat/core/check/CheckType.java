@@ -282,7 +282,7 @@ public enum CheckType {
     /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */
     BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking"),
     /** A pitch beyond +-90, a hotbar slot outside 0-8 or an attack on itself: values a 1.8.9 client cannot send. */
-    BADPACKETS_C("BadPackets", "C", "pitch, slot or attack target a client cannot send"),
+    BADPACKETS_C("BadPackets", "C", "pitch, slot, attack or right-click target a client cannot send"),
     /** A rotation or held-item slot sent again unchanged; the 1.8.9 client sends both only when they change. */
     BADPACKETS_D("BadPackets", "D", "rotation or held slot sent again unchanged"),
     /** 21+ movement packets in a row without a position; the 1.8.9 client sends one at least every 20 ticks. */
@@ -441,6 +441,8 @@ public enum CheckType {
     BADPACKETS_U("BadPackets", "U", "attacked a player its client had already removed"),
     /** A yaw jump of whole turns from a quiet tick: a rotation wrapped to +-180 (1.8.9 never wraps its yaw). */
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)"),
+    /** Exact: C07 ABORT or FINISH with no START since the last one (disablers, packet miners). */
+    BADPACKETS_X("BadPackets", "X", "stopped digging a block it never started"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */
@@ -544,7 +546,15 @@ public enum CheckType {
      * stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs), each by its ray shape.
      */
     WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs"),
-    WALL_E("Wall", "E", "attack aimed through another player");
+    WALL_E("Wall", "E", "attack aimed through another player"),
+    /** A dig (START or FINISH) of a full cube on a face whose plane every possible eye point is behind. */
+    INTERACT_E("Interact", "E", "dug a block face its eye was behind"),
+    /** A window click or close while the window was open a whole tick and the last C0B still said sprinting. */
+    INVENTORY_WALK_D("InventoryWalk", "D", "clicked or closed a window while still sprinting"),
+    CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field"),
+    BADPACKETS_W("BadPackets", "W", "spectated (C18) outside spectator mode"),
+    PACKETORDER_D("PacketOrder", "D", "opened the inventory, dropped or clicked a window in an order no tick sends"),
+    PACKETORDER_E("PacketOrder", "E", "picked up and shift-clicked items in the same tick");
 
     private final String family;
     private final String letter;

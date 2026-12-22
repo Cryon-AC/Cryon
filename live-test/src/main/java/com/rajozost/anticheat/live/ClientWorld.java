@@ -13,9 +13,22 @@ import java.util.Map;
  */
 public final class ClientWorld implements BlockStates {
 
+    /** The client's protocol ({@link BlockStates#protocol}). */
+    int protocol = 47;
+
+    @Override
+    public int protocol() {
+        return protocol;
+    }
+
     private static final int SECTION = 4096;
 
     private final Map<Long, char[][]> chunks = new HashMap<>();
+    /**
+     * A flat world where no chunk was read ({@code ModernBot}, which does not decode newer chunk formats): bedrock at
+     * 0, dirt up to the grass at {@code flatTop - 1}, air above; every column counts as loaded. -1: off.
+     */
+    public int flatTop = -1;
     private long lastKey = Long.MIN_VALUE;
     private char[][] last;
 
@@ -39,7 +52,10 @@ public final class ClientWorld implements BlockStates {
         }
         char[][] c = chunk(x >> 4, z >> 4);
         if (c == null) {
-            return 0;
+            if (flatTop < 0 || y >= flatTop) {
+                return 0;
+            }
+            return y == 0 ? 7 << 4 : y == flatTop - 1 ? 2 << 4 : 3 << 4;
         }
         char[] s = c[y >> 4];
         if (s == null) {
@@ -49,7 +65,7 @@ public final class ClientWorld implements BlockStates {
     }
 
     public boolean loaded(int x, int z) {
-        return chunk(x >> 4, z >> 4) != null;
+        return flatTop >= 0 || chunk(x >> 4, z >> 4) != null;
     }
 
     public void set(int x, int y, int z, int state) {
@@ -68,6 +84,18 @@ public final class ClientWorld implements BlockStates {
             s = c[y >> 4] = new char[SECTION];
         }
         s[((y & 15) << 8) | ((z & 15) << 4) | (x & 15)] = (char) state;
+    }
+
+    /** The column's sections (a new empty column if it has none yet), for a partial chunk update. */
+    public char[][] column(int cx, int cz) {
+        char[][] c = chunks.get(key(cx, cz));
+        return c != null ? c : new char[16][];
+    }
+
+    /** Stores a decoded column (sections of {@code id << 4 | meta}, index {@code y << 8 | z << 4 | x}). */
+    public void putColumn(int cx, int cz, char[][] sections) {
+        chunks.put(key(cx, cz), sections);
+        lastKey = Long.MIN_VALUE;
     }
 
     public void clear() {

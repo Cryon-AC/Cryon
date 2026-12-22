@@ -29,7 +29,8 @@ Testers with the permission `cryon.report` can also send the last minutes of the
 2. Type `/ac alerts`, so you see alerts in chat.
 3. Type `/ac` (or `/ac menu`) and check that the check you want to test is on (green).
 4. Stand where the test says. From 2026-11-17 traces store the blocks around the player (about 4 blocks to each side,
-   every tick), so movement checks can be replayed with walls, stairs, water and ladders. Older traces have no blocks:
+   every tick), so movement checks can be replayed with walls, stairs, water and ladders. From 2026-12-22 they also mark
+   the box that was read, so air there is known too (ScaffoldF/H and NukerB can be replayed). Older traces have no blocks:
    there, flat open ground is best.
 
 ## 4. Record traces
@@ -96,3 +97,12 @@ Claude answers with what the check caught and whether there were false flags.
 
 ## For Claude
 Read a trace with the summary first: `docs/TRACE-SUMMARY.md`.
+
+**Before a trace goes into the repository** (corpus, archive or any other folder under `replay/src/test/resources`):
+the repository is public, so the header names the player by a pseudonym and carries no account UUID. Give a new
+player a new NATO pseudonym in `TracePrivacyTest.PSEUDONYMS` (never the account name), rename the file if it names the
+player, and rewrite the header:
+`./gradlew :replay:test --tests '*TracePrivacyTest*' -Dtraces.pseudonymize=true -Dtraces.rename=<name>=<pseudonym>`.
+That sets the name (also in a `recorded by` comment) and a UUID derived from the pseudonym; the records stay byte for
+byte. `TracePrivacyTest` fails on any trace that is not pseudonymized that way. Raw traces stay in the private data
+repository.

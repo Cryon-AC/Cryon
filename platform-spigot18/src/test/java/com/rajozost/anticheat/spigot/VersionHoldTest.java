@@ -69,5 +69,15 @@ class VersionHoldTest {
         assertFalse(hold.admit(v(CheckType.SPRINT_A)));
         assertTrue(hold.admit(v(CheckType.PREDICTION_A)));
         assertTrue(hold.admit(v(CheckType.CLIENT_E)));
+        // Scaffold, Tower and FastPlace from #303.
+        assertTrue(hold.admit(v(CheckType.SCAFFOLD_B)));
+        assertTrue(hold.admit(v(CheckType.TOWER_A)));
+        assertTrue(hold.admit(v(CheckType.FASTPLACE_B)));
+        // Interact, FastBreak, AutoTool and Nuker too; Wall (WallA) still judges as 1.8.
+        assertTrue(hold.admit(v(CheckType.INTERACT_B)));
+        assertTrue(hold.admit(v(CheckType.FASTBREAK_A)));
+        assertTrue(hold.admit(v(CheckType.AUTOTOOL_A)));
+        assertTrue(hold.admit(v(CheckType.NUKER_A)));
+        assertFalse(hold.admit(v(CheckType.WALL_A)));
     }
 }

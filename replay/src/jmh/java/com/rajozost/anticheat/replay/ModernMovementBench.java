@@ -84,7 +84,7 @@ public class ModernMovementBench {
         boolean worst = client.equals("worst");
         for (long seed = 1; seed <= SEEDS; seed++) {
             int start = ticks.size();
-            ModernClientSimulation.run(protocol, seed, TICKS, cheat, false, (n, t, world) -> {
+            ModernClientSimulation.run(protocol, seed, TICKS, cheat, false, (n, t, world, player) -> {
                 MovementPredictor.Tick c = ModernClientSimulation.copy(t);
                 if (worst) {
                     c.ghosts = MovementPredictor.MAX_GHOSTS;

@@ -91,7 +91,7 @@ public final class UseRotations {
         return held;
     }
 
-    static boolean candidate(int protocol, SelfState self, int pendingTeleports, double x, double y, double z,
+    public static boolean candidate(int protocol, SelfState self, int pendingTeleports, double x, double y, double z,
             boolean onGround) {
         if (!self.hasPosition() || pendingTeleports > 0) {
             return false;

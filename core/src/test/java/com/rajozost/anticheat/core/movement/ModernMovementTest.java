@@ -31,15 +31,29 @@ class ModernMovementTest {
         long knockbacks;
         long knockbackFound;
         long ghostStarts;
+        /** Judged ticks that ended on a ladder or vine, on soul sand, on snow layers. */
+        long climbJudged;
+        long soulJudged;
+        long snowJudged;
+        /** Judged ticks that ended touching a fence, wall, pane or iron bars. */
+        long thinJudged;
         String firstFail;
     }
 
     static Outcome run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd) {
+        return run(protocol, seed, ticks, cheat, tickEnd, false);
+    }
+
+    static Outcome run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd, boolean surfaces) {
+        return run(protocol, seed, ticks, cheat, tickEnd, surfaces ? ModernClientSimulation.SURFACES : 0, 0);
+    }
+
+    static Outcome run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd, int features, int via) {
         MovementPredictor predictor = new MovementPredictor();
         Outcome out = new Outcome();
         long[] ghostBefore = {0};
-        ModernClientSimulation.Counts c = ModernClientSimulation.run(protocol, seed, ticks, cheat, tickEnd,
-                (i, t, w) -> {
+        ModernClientSimulation.Counts counts = ModernClientSimulation.run(protocol, seed, ticks, cheat, tickEnd,
+                features, via, (i, t, w, c) -> {
                     predictor.tick(w, t);
                     if (predictor.ghostTicks() != ghostBefore[0]) {
                         ghostBefore[0] = predictor.ghostTicks();
@@ -50,6 +64,22 @@ class ModernMovementTest {
                     }
                     if (predictor.judged()) {
                         out.judged++;
+                        int feet = w.state(PlayerPhysics.floor(c.x), PlayerPhysics.floor(c.y), PlayerPhysics.floor(c.z))
+                                >>> 4;
+                        int under = w.state(PlayerPhysics.floor(c.x), PlayerPhysics.floor(c.y) - 1,
+                                PlayerPhysics.floor(c.z)) >>> 4;
+                        if (feet == 65 || feet == 106) {
+                            out.climbJudged++;
+                        }
+                        if (feet == 88 && c.onGround) {
+                            out.soulJudged++;
+                        }
+                        if ((feet == 78 || under == 78) && c.onGround) {
+                            out.snowJudged++;
+                        }
+                        if (touchesThin(w, c)) {
+                            out.thinJudged++;
+                        }
                         if (predictor.strict()) {
                             out.strict++;
                         }
@@ -62,10 +92,10 @@ class ModernMovementTest {
                         }
                     }
                 });
-        out.ticks = c.ticks;
-        out.packets = c.packets;
-        out.idle = c.idle;
-        out.knockbacks = c.knockbacks;
+        out.ticks = counts.ticks;
+        out.packets = counts.packets;
+        out.idle = counts.idle;
+        out.knockbacks = counts.knockbacks;
         return out;
     }
 
@@ -122,6 +152,106 @@ class ModernMovementTest {
         }
     }
 
+    @Test
+    void legitClientOnLaddersSnowAndSoulSandIsExplained() {
+        for (int protocol : RELEASES) {
+            for (boolean tickEnd : new boolean[] {false, true}) {
+                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
+                    continue;
+                }
+                Outcome sum = new Outcome();
+                for (long seed = 1; seed <= 8; seed++) {
+                    Outcome o = run(protocol, seed, 2500, Cheat.NONE, tickEnd, true);
+                    assertEquals(0, o.failed, Protocols.name(protocol) + (tickEnd ? " tick end" : "") + " seed "
+                            + seed + ": " + o.firstFail);
+                    assertEquals(0, o.knockbackFound, Protocols.name(protocol) + " knockback share, seed " + seed);
+                    sum.ticks += o.ticks;
+                    sum.judged += o.judged;
+                    sum.strict += o.strict;
+                    sum.climbJudged += o.climbJudged;
+                    sum.soulJudged += o.soulJudged;
+                    sum.snowJudged += o.snowJudged;
+                }
+                System.out.printf("1.9+ surfaces %-14s%s: ticks %d, judged %d, strict %d, climbing %d, soul sand %d,"
+                        + " snow %d%n", Protocols.name(protocol), tickEnd ? " tick end" : "", sum.ticks, sum.judged,
+                        sum.strict, sum.climbJudged, sum.soulJudged, sum.snowJudged);
+                assertTrue(sum.climbJudged > 200, Protocols.name(protocol) + " climbing judged " + sum.climbJudged);
+                assertTrue(sum.soulJudged > 100, Protocols.name(protocol) + " soul sand judged " + sum.soulJudged);
+                assertTrue(sum.snowJudged > 30, Protocols.name(protocol) + " snow judged " + sum.snowJudged);
+            }
+        }
+    }
+
+    /** The player's box, grown by 0.05, reaches a cell with a fence, wall, pane or iron bars. */
+    static boolean touchesThin(ModernBlocks w, PlayerPhysics c) {
+        double m = PlayerPhysics.HALF_WIDTH + 0.05;
+        for (int x = PlayerPhysics.floor(c.x - m); x <= PlayerPhysics.floor(c.x + m); x++) {
+            for (int z = PlayerPhysics.floor(c.z - m); z <= PlayerPhysics.floor(c.z + m); z++) {
+                for (int y = PlayerPhysics.floor(c.y) - 1; y <= PlayerPhysics.floor(c.y + 1.8); y++) {
+                    int id = w.state(x, y, z) >>> 4;
+                    if (id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139 || id == 101 || id == 102
+                            || id == 160) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    static final int VIA = ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES;
+
+    @Test
+    void legitClientAmongFencesWallsAndPanesIsExplained() {
+        for (int protocol : RELEASES) {
+            for (int via : new int[] {VIA, 0}) {
+                Outcome sum = new Outcome();
+                for (long seed = 1; seed <= 8; seed++) {
+                    Outcome o = run(protocol, seed, 2500, Cheat.NONE, false,
+                            ModernClientSimulation.JOINS | ModernClientSimulation.SURFACES, via);
+                    assertEquals(0, o.failed, Protocols.name(protocol) + (via == 0 ? " joins unknown" : "")
+                            + " seed " + seed + ": " + o.firstFail);
+                    assertEquals(0, o.knockbackFound, Protocols.name(protocol) + " knockback share, seed " + seed);
+                    sum.ticks += o.ticks;
+                    sum.judged += o.judged;
+                    sum.thinJudged += o.thinJudged;
+                }
+                System.out.printf("1.9+ joins %-14s%s: ticks %d, judged %d, at fences, walls, panes %d%n",
+                        Protocols.name(protocol), via == 0 ? " (ViaVersion unknown)" : "", sum.ticks, sum.judged,
+                        sum.thinJudged);
+                if (via != 0 || protocol < Protocols.V1_13) {
+                    assertTrue(sum.thinJudged > 300, Protocols.name(protocol) + " judged at joins " + sum.thinJudged);
+                }
+            }
+        }
+    }
+
+    @Test
+    void walkingThroughFencesWallsAndPanesIsSeen() {
+        for (int protocol : new int[] {Protocols.V1_9, 340, Protocols.V1_13, Protocols.V1_16_2, Protocols.V1_21_5}) {
+            long failed = 0;
+            for (long seed = 1; seed <= 4; seed++) {
+                failed += run(protocol, seed, 2500, Cheat.THIN_PHASE, false, ModernClientSimulation.JOINS, VIA).failed;
+            }
+            System.out.printf("1.9+ %-14s THIN_PHASE: PredictionA failed %d%n", Protocols.name(protocol), failed);
+            assertTrue(failed > 10, Protocols.name(protocol) + " THIN_PHASE failed " + failed);
+        }
+    }
+
+    @Test
+    void fastClimbAndSoulSandSpeedAreSeen() {
+        for (int protocol : new int[] {340, Protocols.V1_14, 578, Protocols.V1_20_5, Protocols.V1_21_5}) {
+            for (Cheat c : new Cheat[] {Cheat.FAST_CLIMB, Cheat.SOUL_SAND_SPEED}) {
+                long failed = 0;
+                for (long seed = 1; seed <= 4; seed++) {
+                    failed += run(protocol, seed, 2500, c, false, true).failed;
+                }
+                System.out.printf("1.9+ %-14s %-15s: PredictionA failed %d%n", Protocols.name(protocol), c, failed);
+                assertTrue(failed > 10, Protocols.name(protocol) + " " + c + " failed " + failed);
+            }
+        }
+    }
+
     /** The JMH {@code ModernMovementBench} replays copied packets: they must be judged as the live ones. */
     @Test
     void copiedPacketsAreJudgedAlike() {
@@ -130,7 +260,7 @@ class ModernMovementTest {
                 Outcome live = run(protocol, 3, 2500, cheat, false);
                 List<MovementPredictor.Tick> ticks = new ArrayList<>();
                 List<ModernBlocks> worlds = new ArrayList<>();
-                ModernClientSimulation.run(protocol, 3, 2500, cheat, false, (i, t, w) -> {
+                ModernClientSimulation.run(protocol, 3, 2500, cheat, false, (i, t, w, c) -> {
                     ticks.add(ModernClientSimulation.copy(t));
                     worlds.add(w);
                 });
@@ -156,7 +286,7 @@ class ModernMovementTest {
     void blocksTheBranchesDoNotModelAreUnknown() {
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(30 << 4, 340));
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(9 << 4, Protocols.V1_14));
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(85 << 4, Protocols.V1_14));
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(107 << 4, Protocols.V1_14));
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(53 << 4 | 2, Protocols.V1_13));
         assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, 340));
         assertEquals(44 << 4 | 8, ModernBlocks.map(44 << 4 | 8, Protocols.V1_21_5));

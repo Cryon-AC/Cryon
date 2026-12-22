@@ -16,6 +16,7 @@ import com.rajozost.anticheat.core.PlayerContext.StatusListener;
 import com.rajozost.anticheat.core.PlayerContext.TeleportAnswerListener;
 import com.rajozost.anticheat.core.PlayerContext.TickListener;
 import com.rajozost.anticheat.core.PlayerContext.TransactionListener;
+import com.rajozost.anticheat.core.PlayerContext.UseRotationListener;
 import com.rajozost.anticheat.core.PlayerContext.VehicleListener;
 import com.rajozost.anticheat.core.PlayerContext.WindowListener;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -35,6 +36,7 @@ final class ContextListeners {
     final CopyOnWriteArrayList<DigListener> dig = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<PlaceListener> place = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<FishListener> fish = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<UseRotationListener> useRotation = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<WindowListener> window = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<HealthListener> health = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<DeathListener> death = new CopyOnWriteArrayList<>();
@@ -76,6 +78,9 @@ final class ContextListeners {
         }
         if (listener instanceof FishListener) {
             fish.add((FishListener) listener);
+        }
+        if (listener instanceof UseRotationListener) {
+            useRotation.add((UseRotationListener) listener);
         }
         if (listener instanceof WindowListener) {
             window.add((WindowListener) listener);
