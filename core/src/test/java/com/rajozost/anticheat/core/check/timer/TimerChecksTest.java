@@ -689,6 +689,42 @@ class TimerChecksTest {
     }
 
     /**
+     * A download that turns into an upload (a speed test): the uplink fills while the downlink empties, so the lag stays
+     * and the ticks come late instead of the answers. A wait taken for the line itself after a while counts twice here.
+     */
+    @Test
+    void aDownloadThatTurnsIntoAnUploadIsNotASlowTimer() {
+        for (double wait : new double[]{300, 600, 1000}) {
+            for (double turnMs : new double[]{200, 1000, 3000}) {
+                for (long seed = 1; seed <= 5; seed++) {
+                    TimerSimulation.Profile p = new TimerSimulation.Profile();
+                    p.pingMs = 40;
+                    p.jitterMs = 5;
+                    double turn = 65_000;
+                    double end = turn + turnMs + 15_000;
+                    List<double[]> down = new ArrayList<>();
+                    List<double[]> up = new ArrayList<>();
+                    down.add(new double[]{40_000, turn, wait});
+                    for (double at = turn; at < turn + turnMs; at += 50) {
+                        double share = (at - turn) / turnMs;
+                        down.add(new double[]{at, at + 50, wait * (1 - share)});
+                        up.add(new double[]{at, at + 50, wait * share});
+                    }
+                    up.add(new double[]{turn + turnMs, end, wait});
+                    for (double at = end, left = wait; left > 0; at += 50, left -= 20) {
+                        up.add(new double[]{at, at + 50, left});
+                    }
+                    p.downlinkExtra = down.toArray(new double[0][]);
+                    p.uplinkExtra = up.toArray(new double[0][]);
+                    Result r = simulate(p, seed, 1.0D, 0, 2 * MINUTE);
+                    assertEquals(0, r.failedB, wait + " ms, turned in " + turnMs + " ms, seed " + seed
+                            + " failed TimerB, largest balance " + r.maxSlowNanos / 1e6 + " ms");
+                }
+            }
+        }
+    }
+
+    /**
      * A cheat that answers late looks like a queue on the line, so the time it holds back is no loss. The ticks a slow
      * timer did not run are, whenever the answers come: before #435 the pulses hid it for good.
      */

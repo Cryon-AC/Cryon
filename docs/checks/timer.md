@@ -468,6 +468,12 @@ On the profiles of `slowTimerIsDetected` (worst of 5 seeds) the first alert come
 0.6 s later on long freezes; at 8 fps with freezes one of five sessions at −10% is confirmed after 77 s instead of 18.
 Corpus and simulator baseline are unchanged.
 
+A slow timer whose answers also come late all the time first has to lose that delay once more: held 1 s, −3% is confirmed
+within 75 s and −10% within 29 s; held every other second, within 25 and 18 s. Taking a wait of 10 s for the line itself
+was measured and left out: when a download turns into an upload the lag stays while the ticks come late instead of the
+answers, and a legit client was confirmed in every session with queues of 400 ms or more
+(`aDownloadThatTurnsIntoAnUploadIsNotASlowTimer`).
+
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 
 Intave-style: every tick that fails TimerA (one tick more than the client's real time allows; the tick TimerA already
