@@ -380,7 +380,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             judge(player, O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
                     (abilities & 2) != 0, (abilities & 4) != 0));
         }
-        long ignored = player.unansweredTeleports() - seenUnansweredTeleports;
+        // Teleports proven only by an answer that skipped transactions are left to BadPacketsA: packets were lost there.
+        long ignored = player.unansweredTeleports() - player.unansweredTeleportsAfterSkip() - seenUnansweredTeleports;
         if (ignored > 0) {
             seenUnansweredTeleports += ignored;
             for (long i = 0; i < ignored; i++) {
