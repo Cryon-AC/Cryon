@@ -1133,6 +1133,58 @@ class BadPacketsChecksTest {
         assertEquals(9, checks.judgedClicks());
     }
 
+    /** The first click ever, on the way with a respawn: number 1 in the old container or in the new one. */
+    @Test
+    void firstClickThatFitsBothContainersTeachesNothingS() {
+        player.serverJoinGame(-900 * MS, 42);
+        send(-1, -1);
+        player.serverRespawn(-890 * MS);
+        send(-2, -2);
+        click(-880, 0, 1); // the join's container: the client reads the respawn after it
+        answer(-1);
+        answer(-2);
+        click(-870, 0, 1);
+        click(-869, 0, 2);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
+        assertEquals(1, checks.judgedClicks());
+        // Two respawns with clicks between them.
+        player.serverRespawn(-860 * MS);
+        send(-3, -3);
+        answer(-3);
+        click(-858, 0, 1);
+        player.serverRespawn(-850 * MS);
+        send(-4, -4);
+        click(-849, 0, 2);
+        click(-848, 0, 3);
+        answer(-4);
+        click(-847, 0, 1);
+        click(-846, 0, 9);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_S));
+    }
+
+    /** A respawn onto a counter of 0: number 1 is the first click of either container. */
+    @Test
+    void numberOneOfEitherContainerS() {
+        player.serverJoinGame(-900 * MS, 42);
+        click(-899, 0, 4);
+        send(-1, -1);
+        player.serverRespawn(-890 * MS);
+        send(-2, -2);
+        answer(-1);
+        answer(-2);
+        player.serverOpenWindow(-880 * MS, 3); // the check sees the first respawn
+        player.serverRespawn(-870 * MS);
+        send(-3, -3);
+        click(-869, 0, 1);
+        click(-868, 0, 2);
+        answer(-3);
+        click(-867, 0, 1);
+        click(-866, 0, 2);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
+        click(-865, 0, 2);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_S));
+    }
+
     @Test
     void handBuiltClicksFailS() {
         player.serverJoinGame(-900 * MS, 42);
