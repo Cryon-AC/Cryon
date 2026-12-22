@@ -77,6 +77,11 @@ public interface PredictionWorld extends BlockStates {
         return -1;
     }
 
+    /** Depth Strider on the boots alone, which is all a 1.9+ client looks at; -1 if not known. */
+    default int bootsStrider() {
+        return depthStrider();
+    }
+
     /** {@link #pistonEvent}: the client certainly had not handled it before the tick. */
     int PISTON_NO = 0;
     /** {@link #pistonEvent}: the client may have handled it before the tick. */

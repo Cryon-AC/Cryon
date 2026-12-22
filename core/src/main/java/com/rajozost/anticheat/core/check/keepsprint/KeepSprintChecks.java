@@ -117,7 +117,6 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     static final int WEAKNESS = 18;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
-    static final double INSET = 0.001D;
     /** Magnitude (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.1D;
 
@@ -581,11 +580,13 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         }
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
-                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y())) + INSET,
+                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y()))
+                        + Protocols.insideMargin(protocol),
                 Math.min(ppZ, Math.min(prevZ, self.z())) - margin,
                 Math.max(ppX, Math.max(prevX, self.x())) + margin,
                 Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
                 Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
+        self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         double expected = Math.sqrt(bx * bx + bz * bz) * SLOWDOWN;
         double moved = Math.sqrt(dx * dx + dz * dz);
         if (outcome != Outcome.UNCLEAR) {
@@ -821,8 +822,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     /** The floor whose friction the move before the hit took is plain; a 1.9+ client may read it from another block. */
     private static boolean plainFloor(MotionView view, Judgement j) {
-        return Protocols.newerThan18(j.protocol) ? view.plainFloorUnder(j.floorX, j.floorY, j.floorZ, j.acked)
-                : view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked);
+        return view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked);
     }
 
     private Tally tally(CheckType type) {

@@ -115,7 +115,6 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     static final int MAX_QUEUED = 256;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
-    static final double INSET = 0.001D;
     /** Excess (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.05D;
 
@@ -489,11 +488,13 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
 
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
-                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y())) + INSET,
+                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y()))
+                        + Protocols.insideMargin(protocol),
                 Math.min(ppZ, Math.min(prevZ, self.z())) - margin,
                 Math.max(ppX, Math.max(prevX, self.x())) + margin,
                 Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
                 Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
+        self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         String detail = excess <= 0.0D ? null : String.format("moved %.3f using %s, vanilla at most %.3f + %.4f "
                         + "input (%s, input %.4f = x%.1f)", Math.sqrt(dx * dx + dz * dz), kindName(use.kind()),
                 Math.sqrt(bx * bx + bz * bz), allowed, prevOnGround ? "ground" : "air", input, input / allowed);
@@ -584,8 +585,9 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             if (!view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
                     || (Protocols.newerThan18(j.protocol) && (j.groundFriction
-                    && !view.plainFloorUnder(j.floorX, j.floorY, j.floorZ, j.acked)
-                    || !view.unpushed(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])))) {
+                    && !view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked)
+                    || !view.unpushed(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
+                    || !view.noSpeedFactor(j.protocol, j.box[0], j.box[1], j.box[2], j.box[3], j.box[5], j.acked)))) {
                 // A block may explain it: neither pass nor fail.
                 continue;
             }

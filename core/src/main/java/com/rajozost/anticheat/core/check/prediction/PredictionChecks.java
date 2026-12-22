@@ -192,6 +192,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] qRSY = new double[MAX_QUEUED];
     private final double[] qRSZ = new double[MAX_QUEUED];
     private final float[] qYaw = new float[MAX_QUEUED];
+    private final float[] qPitch = new float[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
     private final int[] qItem = new int[MAX_QUEUED];
@@ -796,6 +797,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qY[i] = self.y();
             qZ[i] = self.z();
             qYaw[i] = self.yaw();
+            qPitch[i] = self.pitch();
             qAcked[i] = acked;
             qNanos[i] = nanos;
             qItem[i] = item;
@@ -1491,6 +1493,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.y = qY[i];
         t.z = qZ[i];
         t.yaw = qYaw[i];
+        t.pitch = qPitch[i];
         t.onGround = (flags & GROUND) != 0;
         t.sprinting = (flags & SPRINT) != 0;
         t.sneaking = (flags & SNEAK) != 0;
@@ -1538,7 +1541,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
             lastStrider = strider;
         }
-        t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq ? -1 : strider;
+        striderSeen |= strider > 0;
+        // 1.21+ has it as an attribute, which ViaVersion sends only with some packets that carry the boots: after boots
+        // with it, the client may have it or not whatever it wears now.
+        t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq
+                || striderSeen && t.protocol >= Protocols.V1_21 ? -1 : strider;
         // The answer to this check's own setback is judged: the client stands at the target with the motion the S12
         // after it set (a velocity the client must take). Its on-ground flag is its own (a teleport keeps it): on a
         // target on the ground both are tried; in the air the start is in the air, so a setback never lends a jump.
@@ -1772,6 +1779,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Most one-tick simulations one predicted tick took. */
     private long maxSimulations;
     private int lastStrider = -1;
+    /** Boots with Depth Strider were worn in this session. */
+    private boolean striderSeen;
     private long striderChanged = Long.MIN_VALUE / 2;
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
     private long striderSeq;

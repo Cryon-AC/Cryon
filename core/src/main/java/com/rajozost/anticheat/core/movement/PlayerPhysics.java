@@ -140,8 +140,34 @@ public final class PlayerPhysics {
      * slows this tick's input ({@code isMovingSlowly}); the shift key itself ({@link #sneaking}) holds at edges.
      */
     public boolean crouched;
-    /** Fall distance as the client counts it (float), NaN not known. 1.16.2+ holds a sneak at an edge in the air. */
-    public float fallDistance = Float.NaN;
+    /** Fall distance as the client counts it (float up to 1.21.4), NaN not known. 1.16.2+: a sneak edge in the air. */
+    public double fallDistance = Double.NaN;
+    /** Pitch in degrees: a swimming 1.13+ client sinks or rises along its look. */
+    public float pitch;
+    /**
+     * 1.14+: what the client keeps of its body between ticks: the pose its box has (low two bits, {@link #STANDING},
+     * {@link #CROUCHING}, {@link #SWIMMING}), {@link #SWIMS}, {@link #EYES_WET}, {@link #TOUCHED_LAVA} and
+     * {@link #BODY_UNSURE}. 0 (standing, dry) for older clients.
+     */
+    public int body;
+    static final int STANDING = 0;
+    static final int CROUCHING = 1;
+    static final int SWIMMING = 2;
+    private static final int POSE = 3;
+    /** {@link #body}: {@code Entity.isSwimming}. */
+    static final int SWIMS = 4;
+    /** {@link #body}: the eyes were in water at the start of the last tick (1.16+ swims by it a tick later). */
+    static final int EYES_WET = 8;
+    /** {@link #body}: 1.14 and 1.15, the last move ended in lava ({@code Entity.isInLava} is a flag there). */
+    static final int TOUCHED_LAVA = 16;
+    /** {@link #body}: the pose depended on a block not known. */
+    static final int BODY_UNSURE = 32;
+    /** 1.14+: no liquid within a block of the box where the tick starts (known by the caller; the scans are skipped). */
+    public boolean dry;
+    /** 1.14+: what the start of the tick decides whatever the keys ({@link #begin}); null not computed yet. */
+    ModernStart start;
+    private ModernStart ownStart;
+    private ModernFluid fluid;
     /** Added to the motion right before the move: the predictor's correction to the position the client sent. */
     public double corrX;
     public double corrY;
@@ -190,6 +216,12 @@ public final class PlayerPhysics {
         protocol = o.protocol;
         crouched = o.crouched;
         fallDistance = o.fallDistance;
+        lastMoveX = o.lastMoveX;
+        lastMoveZ = o.lastMoveZ;
+        pitch = o.pitch;
+        body = o.body;
+        dry = o.dry;
+        start = o.start;
         corrX = o.corrX;
         corrY = o.corrY;
         corrZ = o.corrZ;
@@ -212,13 +244,43 @@ public final class PlayerPhysics {
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
         // with holds the player: EntityPlayer.isPushedByWater).
         boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
-        inWater = handleWater(w, !flewBefore);
+        ModernStart first = null;
+        if (Protocols.modernCollision(protocol)) {
+            if (start == null) {
+                begin(w);
+            }
+            first = start;
+            start = null;
+            dry = first.dry;
+            uncertain = first.uncertain;
+            inWater = first.inWater;
+            inLava = first.inLava;
+            body = first.body;
+            if (inWater) {
+                fallDistance = 0.0D;
+            }
+            if (inLava) {
+                fallDistance = protocol >= Protocols.V1_21_5 ? fallDistance * 0.5D
+                        : (double) ((float) fallDistance * 0.5F);
+            }
+            if (!flewBefore) {
+                flowPush(first.waterX, first.waterY, first.waterZ);
+                flowPush(first.lavaX, first.lavaY, first.lavaZ);
+            }
+        } else {
+            inWater = handleWater(w, !flewBefore);
+        }
         ySizeAtPosY = ySize;
         if (legacy && sneaking && ySize < 0.2F) {
             // 1.7.10 EntityPlayerSP.onLivingUpdate.
             ySize = 0.2F;
         }
-        if (modern) {
+        if (first != null) {
+            if (inWater && sneaking && !flying) {
+                // LocalPlayer.aiStep, 1.13+: the shift key sinks (goDownInWater).
+                motionY -= 0.03999999910593033D;
+            }
+        } else if (modern) {
             // 1.9+ push out with their own rules (1.14: moveTowardsClosestSpace): not played, a push is uncertain.
             pushOutModern(w);
         } else {
@@ -280,7 +342,7 @@ public final class PlayerPhysics {
         // slowdown follows the last tick's pose (crouched).
         float moveStrafe = strafe;
         float moveForward = forward;
-        boolean slow = Protocols.sneakSlowsByPose(protocol) ? crouched : sneaking;
+        boolean slow = first != null ? first.slow : sneaking;
         if (Protocols.squareInput(protocol)) {
             squareInput(strafe, forward, usingItem, slow);
             moveStrafe = inStrafe;
@@ -294,7 +356,9 @@ public final class PlayerPhysics {
             moveForward *= 0.2F;
         }
         if (jump) {
-            if (inWater) {
+            if (first != null) {
+                jumpModern(first);
+            } else if (inWater) {
                 motionY += 0.03999999910593033D;
             } else if (inLava()) {
                 motionY += 0.03999999910593033D;
@@ -315,6 +379,8 @@ public final class PlayerPhysics {
             double d3 = motionY;
             moveWithHeading(w, moveStrafe, moveForward);
             motionY = (d3 + corrY) * 0.6D;
+        } else if (first != null && travelInFluid(w, first, moveStrafe, moveForward)) {
+            return;
         } else {
             moveWithHeading(w, moveStrafe, moveForward);
         }
@@ -386,7 +452,9 @@ public final class PlayerPhysics {
 
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
         // EntityLivingBase.moveEntityWithHeading: a flying player takes neither liquid branch (isInWater still holds).
-        if (inWater && !flying) {
+        if (Protocols.modernCollision(protocol)) {
+            // travelInFluid took a liquid.
+        } else if (inWater && !flying) {
             double y0 = y;
             float f1 = 0.8F;
             float f2 = 0.02F;
@@ -409,8 +477,7 @@ public final class PlayerPhysics {
                 motionY = 0.30000001192092896D;
             }
             return;
-        }
-        if (inLava() && !flying) {
+        } else if (inLava() && !flying) {
             double y0 = y;
             moveFlying(strafe, forward, 0.02F);
             correct();
@@ -460,7 +527,7 @@ public final class PlayerPhysics {
                 motionY = 0.0D;
             }
             if (Protocols.newerThan18(protocol)) {
-                fallDistance = 0.0F;
+                fallDistance = 0.0D;
             }
             ladderHeld = flying && motionY != free;
         }
@@ -658,7 +725,7 @@ public final class PlayerPhysics {
         bMinY = y;
         bMinZ = z - HALF_WIDTH;
         bMaxX = x + HALF_WIDTH;
-        bMaxY = y + HEIGHT;
+        bMaxY = y + height();
         bMaxZ = z + HALF_WIDTH;
     }
 
@@ -998,11 +1065,23 @@ public final class PlayerPhysics {
         if (flying) {
             return 0;
         }
+        if (Protocols.modernCollision(protocol)) {
+            box();
+            double e = insideMargin();
+            boolean wasUncertain = uncertain;
+            uncertain = false;
+            int b = body;
+            boolean web = touchBlocks(w, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, e, false);
+            boolean unknown = uncertain;
+            uncertain = wasUncertain;
+            body = b;
+            return web ? 1 : unknown ? -1 : 0;
+        }
         int x0 = floor(x - HALF_WIDTH + 0.001D);
         int y0 = floor(y + 0.001D);
         int z0 = floor(z - HALF_WIDTH + 0.001D);
         int x1 = floor(x + HALF_WIDTH - 0.001D);
-        int y1 = floor(y + HEIGHT - 0.001D);
+        int y1 = floor(y + height() - 0.001D);
         int z1 = floor(z + HALF_WIDTH - 0.001D);
         int result = 0;
         for (int i = x0; i <= x1; i++) {
@@ -1111,17 +1190,23 @@ public final class PlayerPhysics {
      */
     private static final double TOUCH = 1.0E-9D;
 
+    /** How far a box may reach into another and still be stopped by it: {@code VoxelShape.collideX} allows 1.0E-7. */
+    private double shapeTouch() {
+        return Protocols.modernCollision(protocol) ? 1.0E-7D : TOUCH;
+    }
+
     private double yOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        double h = exactBox ? 0.0D : TOUCH;
+        double t = shapeTouch();
+        double h = exactBox && t == TOUCH ? 0.0D : t;
         if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h
                 && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
-            if (d > 0.0D && maxY <= boxes.minY(i) + TOUCH) {
+            if (d > 0.0D && maxY <= boxes.minY(i) + t) {
                 double e = boxes.minY(i) - maxY;
                 if (e < d) {
                     d = e;
                 }
-            } else if (d < 0.0D && minY >= boxes.maxY(i) - TOUCH) {
+            } else if (d < 0.0D && minY >= boxes.maxY(i) - t) {
                 double e = boxes.maxY(i) - minY;
                 if (e > d) {
                     d = e;
@@ -1133,8 +1218,9 @@ public final class PlayerPhysics {
 
     private double xOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        double h = exactBox ? 0.0D : TOUCH;
-        if (maxY > boxes.minY(i) + TOUCH && minY < boxes.maxY(i) - TOUCH
+        double t = shapeTouch();
+        double h = exactBox && t == TOUCH ? 0.0D : t;
+        if (maxY > boxes.minY(i) + t && minY < boxes.maxY(i) - t
                 && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
             if (d > 0.0D && maxX <= boxes.minX(i) + h) {
                 double e = boxes.minX(i) - maxX;
@@ -1153,9 +1239,10 @@ public final class PlayerPhysics {
 
     private double zOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        double h = exactBox ? 0.0D : TOUCH;
+        double t = shapeTouch();
+        double h = exactBox && t == TOUCH ? 0.0D : t;
         if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h
-                && maxY > boxes.minY(i) + TOUCH && minY < boxes.maxY(i) - TOUCH) {
+                && maxY > boxes.minY(i) + t && minY < boxes.maxY(i) - t) {
             if (d > 0.0D && maxZ <= boxes.minZ(i) + h) {
                 double e = boxes.minZ(i) - maxZ;
                 if (e < d) {
@@ -1232,8 +1319,10 @@ public final class PlayerPhysics {
         int x1 = floor(x + PUSH_OFFSET);
         int z0 = floor(z - PUSH_OFFSET);
         int z1 = floor(z + PUSH_OFFSET);
-        double minY = y + 1.0E-7D;
-        double maxY = y + HEIGHT - 1.0E-7D;
+        // LocalPlayer.blocked took the box's own height up to 1.15.2: a hair into the floor (a lava's lift) counts.
+        double hair = protocol >= Protocols.V1_16 ? 1.0E-7D : 0.0D;
+        double minY = y + hair;
+        double maxY = y + height() - hair;
         collide(w, x0 + 1.0E-7D, minY, z0 + 1.0E-7D, x1 + 1.0D - 1.0E-7D, maxY, z1 + 1.0D - 1.0E-7D);
         if (uncertain) {
             return;
@@ -1282,6 +1371,18 @@ public final class PlayerPhysics {
     private void collideBoxes(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                               double dx, double dy, double dz) {
         int n = boxes.size();
+        if (protocol < Protocols.V1_18) {
+            // The world border's shape was always in the list, so any move under 1.0E-7 is none.
+            if (Math.abs(dy) < 1.0E-7D) {
+                dy = 0.0D;
+            }
+            if (Math.abs(dx) < 1.0E-7D) {
+                dx = 0.0D;
+            }
+            if (Math.abs(dz) < 1.0E-7D) {
+                dz = 0.0D;
+            }
+        }
         if (dy != 0.0D) {
             for (int i = 0; i < n; i++) {
                 if (Math.abs(dy) < 1.0E-7D) {
@@ -1345,14 +1446,18 @@ public final class PlayerPhysics {
             return false;
         }
         double step = (double) STEP_F;
-        if (Float.isNaN(fallDistance)) {
+        if (!Protocols.countsFall(protocol)) {
+            return !canFall(w, 0.0D, 0.0D, step);
+        }
+        if (Double.isNaN(fallDistance)) {
             // Not known: ground within the step height holds or not by the fall distance.
             if (!canFall(w, 0.0D, 0.0D, step)) {
                 uncertain = true;
             }
             return false;
         }
-        return fallDistance < STEP_F && !canFall(w, 0.0D, 0.0D, (double) (STEP_F - fallDistance));
+        double left = protocol >= Protocols.V1_21_5 ? step - fallDistance : (double) (STEP_F - (float) fallDistance);
+        return fallDistance < step && !canFall(w, 0.0D, 0.0D, left);
     }
 
     private static final float STEP_F = 0.6F;
@@ -1367,7 +1472,24 @@ public final class PlayerPhysics {
             return empty(w, bMinX + 1.0E-7D + ox, bMinY - h - below, bMinZ + 1.0E-7D + oz,
                     bMaxX - 1.0E-7D + ox, bMinY - 1.0E-7D, bMaxZ - 1.0E-7D + oz);
         }
-        return empty(w, bMinX + ox, bMinY - h, bMinZ + oz, bMaxX + ox, bMaxY - h, bMaxZ + oz);
+        if (!empty(w, bMinX + ox, bMinY - h, bMinZ + oz, bMaxX + ox, bMaxY - h, bMaxZ + oz)) {
+            return false;
+        }
+        // A wall the box touches holds it when their bounds overlap by an ulp (AABB.intersects). From 1.17 the box is
+        // made from the position, before it is the client's own.
+        if (protocol < Protocols.V1_17) {
+            collide(w, bMinX + ox - TOUCH, bMinY - h, bMinZ + oz - TOUCH, bMaxX + ox + TOUCH, bMaxY - h,
+                    bMaxZ + oz + TOUCH);
+            uncertain |= boxes.size() > 0;
+            return true;
+        }
+        for (int i = 0; i < boxes.size(); i++) {
+            if (bMaxX + ox > boxes.minX(i) && bMinX + ox < boxes.maxX(i) && bMaxY - h > boxes.minY(i)
+                    && bMinY - h < boxes.maxY(i) && bMaxZ + oz > boxes.minZ(i) && bMinZ + oz < boxes.maxZ(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Candidate step heights (1.21+), sorted, {@link #stepCount} of them. */
@@ -1382,29 +1504,24 @@ public final class PlayerPhysics {
         freeH = Math.sqrt(dx * dx + dz * dz);
         box();
         if (inWeb) {
-            // Not modelled for 1.9+ (cobweb is unknown in ModernBlocks).
+            // Entity.stuckSpeedMultiplier, set by the cobweb the last move ended in.
             inWeb = false;
-            uncertain = true;
+            dx *= 0.25D;
+            dy *= (double) 0.05F;
+            dz *= 0.25D;
+            motionX = 0.0D;
+            motionY = 0.0D;
+            motionZ = 0.0D;
         }
         if (tooFar(dx, dy, dz)) {
             return;
         }
-        // The pose: a box that meets a block above 0.6 is crouching (1.5) or crawling (0.6), not the standing box here.
-        collide(w, bMinX, bMinY + 0.6D, bMinZ, bMaxX, bMaxY, bMaxZ);
-        if (boxes.size() > 0) {
-            uncertain = true;
-        }
-        if (crouched || sneaking) {
-            // A crouching box may go under a block the standing one would hit (its pose changes at the tick's end).
-            collide(w, bMinX + Math.min(0, dx), bMinY + 1.5D + Math.min(0, dy), bMinZ + Math.min(0, dz),
-                    bMaxX + Math.max(0, dx), bMaxY + Math.max(0, dy), bMaxZ + Math.max(0, dz));
-            if (boxes.size() > 0) {
-                uncertain = true;
-            }
-        }
+        double x0 = x;
+        double y0 = y;
+        double z0 = z;
         double dx0 = dx;
         double dz0 = dz;
-        if (!flying && sneaking && aboveGround(w)) {
+        if (!flying && sneaking && (dy <= 0.0D || !Protocols.sneakEdgeOnlyDown(protocol)) && aboveGround(w)) {
             // Player.maybeBackOffFromEdge.
             double drop = (double) STEP_F;
             double d6 = 0.05D;
@@ -1514,22 +1631,21 @@ public final class PlayerPhysics {
                 }
             }
         }
-        if (protocol < Protocols.V1_18_2 && ox != rx && oz != rz) {
-            // 1.14-1.18.1 clip both axes in a corner by rules not played here.
-            uncertain = true;
-        }
         double lsq = rx * rx + ry * ry + rz * rz;
         if (lsq > 1.0E-7D || protocol >= Protocols.V1_21_2 && ox * ox + oy * oy + oz * oz - lsq < 1.0E-7D) {
             x += rx;
             y += ry;
             z += rz;
         }
+        lastMoveX = rx;
+        lastMoveZ = rz;
         boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
         boolean zClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rz - oz) >= (double) 1.0E-5F : oz != rz;
-        collidedHorizontally = xClip || zClip;
+        // Mth.equal in every release from 1.14; only the motion is stopped by the exact difference up to 1.18.1.
+        collidedHorizontally = Math.abs(rx - ox) >= (double) 1.0E-5F || Math.abs(rz - oz) >= (double) 1.0E-5F;
         clipH = Math.max(Math.abs(ox - rx), Math.abs(oz - rz));
-        if (collidedHorizontally || ry > oy || stepped) {
-            floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && ry <= 0.0D;
+        if (xClip || zClip || ry > oy || stepped) {
+            floorOnly = !bumped && !xClip && !zClip && !stepTried && oy < 0.0D && ry <= 0.0D;
             bumped = true;
         }
         if (flying && ry < oy) {
@@ -1538,12 +1654,26 @@ public final class PlayerPhysics {
         }
         boolean collidedVertically = oy != ry;
         onGround = collidedVertically && oy < 0.0D;
-        if (onGround) {
-            fallDistance = 0.0F;
-        } else if (ry < 0.0D) {
-            fallDistance = (float) ((double) fallDistance - ry);
+        if (Math.abs(oy) < 1.0E-7D && (inWater || inLava)) {
+            // The jump key against the sinking of a liquid leaves a rest (or none) whose sign decides the on-ground.
+            uncertain = true;
         }
-        if (xClip) {
+        if (!inWater && protocol != Protocols.V1_21_4
+                && !(dry && Math.abs(rx) <= 0.7D && Math.abs(rz) <= 0.7D && ry <= 0.2D && ry >= -1.0D)) {
+            // LivingEntity.checkFallDamage: a player not in water is tested, and pushed, again where the move ended.
+            enterWater(w);
+        }
+        if (onGround) {
+            fallDistance = 0.0D;
+        } else if (ry < 0.0D && !(inWater && protocol >= Protocols.V1_21_5)) {
+            fallDistance = protocol >= Protocols.V1_21_5 ? fallDistance - (double) (float) ry
+                    : protocol >= Protocols.V1_18_2 ? (double) ((float) fallDistance - (float) ry)
+                    : (double) (float) (fallDistance - ry);
+        }
+        if (xClip && zClip && Protocols.cornerKeepsX(protocol)) {
+            // The kept x motion follows the keys of a tick that moved nowhere, so nothing tells which they were.
+            uncertain = true;
+        } else if (xClip) {
             motionX = 0.0D;
         }
         if (zClip) {
@@ -1554,7 +1684,7 @@ public final class PlayerPhysics {
             motionY = 0.0D;
         }
         box();
-        blockCollisions(w);
+        insideBlocks(w, x0, y0, z0);
         if (protocol >= Protocols.V1_15 && !flying) {
             // Entity.move: setDeltaMovement(getDeltaMovement().multiply(f, 1.0D, f)), f = getBlockSpeedFactor().
             double f = speedFactor(w);
@@ -1569,7 +1699,12 @@ public final class PlayerPhysics {
      * ground; a box over cells that differ is uncertain).
      */
     private double speedFactor(BlockStates w) {
-        int at = soulSand(w.state(floor(x), floor(y), floor(z)));
+        int feet = w.state(floor(x), floor(y), floor(z));
+        if (feet != BlockStates.UNKNOWN && !BlockStates.twoStates(feet) && water(feet >>> 4)) {
+            // Water at the feet: the block below does not count.
+            return 1.0D;
+        }
+        int at = soulSand(feet);
         if (at < 0) {
             uncertain = true;
             return 1.0D;
@@ -1580,12 +1715,10 @@ public final class PlayerPhysics {
         int by = Protocols.frictionY(protocol, y);
         int below = soulSand(w.state(floor(x), by, floor(z)));
         if (protocol >= Protocols.V1_20 && onGround) {
-            int x0 = floor(x - HALF_WIDTH);
-            int x1 = floor(x + HALF_WIDTH);
-            int z0 = floor(z - HALF_WIDTH);
-            int z1 = floor(z + HALF_WIDTH);
-            for (int i = x0; i <= x1; i++) {
-                for (int k = z0; k <= z1; k++) {
+            supportCells(w);
+            below = soulSand(w.state(supportX0, by, supportZ0));
+            for (int i = supportX0; i <= supportX1; i++) {
+                for (int k = supportZ0; k <= supportZ1; k++) {
                     if (soulSand(w.state(i, by, k)) != below) {
                         below = -1;
                     }
@@ -1643,6 +1776,469 @@ public final class PlayerPhysics {
         stepCount++;
     }
 
+    /** The horizontal part of the last move ({@link #supportCells}). */
+    private double lastMoveX;
+    private double lastMoveZ;
+    private int supportX0;
+    private int supportX1;
+    private int supportZ0;
+    private int supportZ1;
+
+    /**
+     * 1.20+, on the ground: the columns the supporting block ({@code Entity.checkSupportingBlock}) may be in. Under the
+     * box, or when nothing is there (the fall ended on a block the same move then left) under the box moved back.
+     */
+    private void supportCells(BlockStates w) {
+        supportX0 = floor(x - HALF_WIDTH);
+        supportX1 = floor(x + HALF_WIDTH);
+        supportZ0 = floor(z - HALF_WIDTH);
+        supportZ1 = floor(z + HALF_WIDTH);
+        int x0 = floor(x - lastMoveX - HALF_WIDTH);
+        int x1 = floor(x - lastMoveX + HALF_WIDTH);
+        int z0 = floor(z - lastMoveZ - HALF_WIDTH);
+        int z1 = floor(z - lastMoveZ + HALF_WIDTH);
+        if (x0 == supportX0 && x1 == supportX1 && z0 == supportZ0 && z1 == supportZ1) {
+            return;
+        }
+        collide(w, x - HALF_WIDTH, y - 1.0E-6D, z - HALF_WIDTH, x + HALF_WIDTH, y, z + HALF_WIDTH);
+        if (boxes.size() == 0) {
+            supportX0 = x0;
+            supportX1 = x1;
+            supportZ0 = z0;
+            supportZ1 = z1;
+        }
+    }
+
+    // ---- 1.14+: the body, liquids -----------------------------------------------------------------------------------
+
+    /** What the start of a 1.14+ tick decides, the same for every input ({@link #begin}). */
+    static final class ModernStart {
+        boolean uncertain;
+        boolean dry;
+        boolean inWater;
+        boolean inLava;
+        /** The mean flow times the liquid's strength. */
+        double waterX;
+        double waterY;
+        double waterZ;
+        double lavaX;
+        double lavaY;
+        double lavaZ;
+        /** How deep the box stands in it. */
+        double water;
+        double lava;
+        /** {@code LocalPlayer.isMovingSlowly}. */
+        boolean slow;
+        int body;
+    }
+
+    /** The box height of the pose. */
+    double height() {
+        int pose = body & POSE;
+        return pose == STANDING ? HEIGHT : pose == CROUCHING ? (double) 1.5F : (double) 0.6F;
+    }
+
+    /** The lowest block bound over the feet inside the standing box (a hair taken off): a pose fits below it. */
+    private double headroom(BlockStates w) {
+        collide(w, x - HALF_WIDTH + 1.0E-7D, y + 1.0E-7D, z - HALF_WIDTH + 1.0E-7D, x + HALF_WIDTH - 1.0E-7D,
+                y + HEIGHT - 1.0E-7D, z + HALF_WIDTH - 1.0E-7D);
+        double low = Double.MAX_VALUE;
+        for (int i = 0; i < boxes.size(); i++) {
+            low = Math.min(low, boxes.minY(i));
+        }
+        return low;
+    }
+
+    private boolean fits(double headroom, double height) {
+        return headroom >= y + height - 1.0E-7D;
+    }
+
+    /**
+     * 1.14+ {@code Entity.baseTick} and the start of {@code LocalPlayer.aiStep}, as far as no key of the tick matters:
+     * the liquids at the box and their pushes, the eyes, swimming, the slow walk of the pose and the push out of
+     * blocks. Reads {@link #body}, {@link #crouched} (the last tick's shift key) and {@link #airSprinting} (its sprint);
+     * {@link #tick} calls it unless the caller did, once for all inputs from this start.
+     */
+    void begin(BlockStates w) {
+        if (ownStart == null) {
+            ownStart = new ModernStart();
+        }
+        ModernStart s = ownStart;
+        protocol = w.protocol();
+        boolean wasUncertain = uncertain;
+        uncertain = (body & BODY_UNSURE) != 0;
+        s.inWater = false;
+        s.inLava = false;
+        s.water = s.waterX = s.waterY = s.waterZ = 0.0D;
+        s.lava = s.lavaX = s.lavaY = s.lavaZ = 0.0D;
+        s.dry = dry;
+        int b = body & ~BODY_UNSURE;
+        boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
+        boolean eyes = false;
+        if (!dry) {
+            if (fluid == null) {
+                fluid = new ModernFluid();
+            }
+            ModernFluid f = fluid;
+            box();
+            f.scan(w, protocol, false, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, true);
+            uncertain |= f.uncertain;
+            s.inWater = f.found;
+            s.water = f.height;
+            s.waterX = f.flowX * 0.014D;
+            s.waterY = f.flowY * 0.014D;
+            s.waterZ = f.flowZ * 0.014D;
+            if (protocol >= Protocols.V1_16) {
+                f.scan(w, protocol, true, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, true);
+                uncertain |= f.uncertain;
+                double strength = w.ultraWarm() ? 0.007D : 0.0023333333333333335D;
+                s.inLava = f.height > 0.0D;
+                s.lava = f.height;
+                s.lavaX = f.flowX * strength;
+                s.lavaY = f.flowY * strength;
+                s.lavaZ = f.flowZ * strength;
+            } else {
+                s.inLava = (b & TOUCHED_LAVA) != 0;
+            }
+            eyes = eyesInWater(w, f);
+            uncertain |= f.uncertain;
+        }
+        // Entity.updateSwimming (Player: never while flying). 1.16+ LocalPlayer.isUnderWater is the last tick's.
+        boolean under = protocol >= Protocols.V1_16 ? (b & EYES_WET) != 0 : eyes;
+        boolean swims = airSprinting && !flewBefore && ((b & SWIMS) != 0 ? s.inWater
+                : under && (protocol < Protocols.V1_17_1 || waterAtFeet(w)));
+        b = b & ~(SWIMS | EYES_WET) | (swims ? SWIMS : 0) | (eyes ? EYES_WET : 0);
+        double room = headroom(w);
+        int pose = b & POSE;
+        if (!fits(room, height())) {
+            // Inside a block (one placed or pushed onto the player).
+            uncertain = true;
+        }
+        boolean crawls = pose == SWIMMING && !s.inWater;
+        s.slow = crawls || !flying && !swims && fits(room, (double) 1.5F) && (crouched || !fits(room, HEIGHT));
+        pushOutModern(w);
+        s.body = b;
+        s.uncertain = uncertain;
+        uncertain = wasUncertain;
+        start = s;
+    }
+
+    private boolean waterAtFeet(BlockStates w) {
+        int s = w.state(floor(x), floor(y), floor(z));
+        return s != BlockStates.UNKNOWN && water(BlockStates.first(s) >>> 4);
+    }
+
+    /** The eyes of the pose under the water's surface ({@code Entity.isEyeInFluid}, 1.14 {@code isUnderLiquid}). */
+    private boolean eyesInWater(BlockStates w, ModernFluid f) {
+        int pose = body & POSE;
+        double eye = y + (double) (pose == STANDING ? 1.62F : pose == CROUCHING ? 1.27F : 0.4F);
+        if (protocol >= Protocols.V1_16 && protocol < Protocols.V1_20_5) {
+            eye -= (double) 0.11111111F;
+        }
+        double surface = f.surface(w, floor(x), floor(eye), floor(z));
+        if (protocol < Protocols.V1_16) {
+            surface = (double) ((float) surface + 0.11111111F);
+        }
+        return eye < surface;
+    }
+
+    /**
+     * 1.14+ {@code Player.updatePlayerPose}, at the end of the client's tick where its move ended: the pose the box has
+     * in the next one.
+     */
+    public void endPose(BlockStates w) {
+        protocol = w.protocol();
+        if (!Protocols.modernCollision(protocol)) {
+            return;
+        }
+        boolean wasUncertain = uncertain;
+        uncertain = false;
+        double room = headroom(w);
+        int b = body & ~BODY_UNSURE;
+        if (fits(room, (double) 0.6F)) {
+            int pose = (b & SWIMS) != 0 ? SWIMMING : sneaking && !flying ? CROUCHING : STANDING;
+            if (pose == STANDING && !fits(room, HEIGHT) || pose == CROUCHING && !fits(room, (double) 1.5F)) {
+                pose = fits(room, (double) 1.5F) ? CROUCHING : SWIMMING;
+            }
+            b = b & ~POSE | pose;
+        }
+        body = uncertain ? b | BODY_UNSURE : b;
+        uncertain = wasUncertain;
+    }
+
+    /** A liquid's push. 1.16+: a player almost still is pushed at least 0.0045. */
+    private void flowPush(double px, double py, double pz) {
+        if (px == 0.0D && py == 0.0D && pz == 0.0D) {
+            return;
+        }
+        if (protocol >= Protocols.V1_16 && Math.abs(motionX) < 0.003D && Math.abs(motionZ) < 0.003D) {
+            double lsq = px * px + py * py + pz * pz;
+            double len = protocol >= Protocols.V1_17 ? Math.sqrt(lsq) : (double) (float) Math.sqrt(lsq);
+            if (len < 0.0045000000000000005D) {
+                double k = len < (protocol >= Protocols.V1_21_2 ? (double) 1.0E-5F : 1.0E-4D) ? 0.0D : 1.0D / len;
+                px = px * k * 0.0045000000000000005D;
+                py = py * k * 0.0045000000000000005D;
+                pz = pz * k * 0.0045000000000000005D;
+            }
+        }
+        motionX += px;
+        motionY += py;
+        motionZ += pz;
+    }
+
+    /** The water test and push of {@code LivingEntity.checkFallDamage} where the move ended. */
+    private void enterWater(BlockStates w) {
+        if (fluid == null) {
+            fluid = new ModernFluid();
+        }
+        box();
+        fluid.scan(w, protocol, false, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, true);
+        uncertain |= fluid.uncertain;
+        if (fluid.found) {
+            inWater = true;
+            fallDistance = 0.0D;
+            if (!flying) {
+                flowPush(fluid.flowX * 0.014D, fluid.flowY * 0.014D, fluid.flowZ * 0.014D);
+            }
+        }
+    }
+
+    /** 1.14+ {@code LivingEntity.aiStep} with the jump key: up in a liquid deeper than 0.4 (or off the ground), else a jump. */
+    private void jumpModern(ModernStart s) {
+        if (flying) {
+            return;
+        }
+        boolean shallow;
+        if (protocol >= Protocols.V1_16) {
+            double depth = s.inLava ? s.lava : s.water;
+            boolean wet = s.inWater && depth > 0.0D;
+            if ((wet || s.inLava) && (!onGround || depth > 0.4D)) {
+                motionY += 0.03999999910593033D;
+                return;
+            }
+            shallow = wet;
+        } else {
+            if (s.inLava || s.water > 0.0D && (!onGround || s.water > 0.4D)) {
+                motionY += 0.03999999910593033D;
+                return;
+            }
+            shallow = s.water > 0.0D;
+        }
+        if ((onGround || shallow) && jumpTicks == 0) {
+            jump();
+            jumpTicks = 10;
+        }
+    }
+
+    /**
+     * 1.14+ {@code Player.travel} and {@code LivingEntity.travel} in water or lava (not flying); false if the player is
+     * in neither.
+     */
+    private boolean travelInFluid(BlockStates w, ModernStart s, float strafe, float forward) {
+        if ((body & SWIMS) != 0) {
+            // A swimmer's vertical motion turns to its look; up only with the jump key or under water.
+            double look = -(double) sin(pitch * 0.017453292F);
+            if (look > 0.0D && !jumpKey) {
+                int head = w.state(floor(x), floor(y + 1.0D - 0.1D), floor(z));
+                if (head == BlockStates.UNKNOWN || BlockStates.twoStates(head)) {
+                    uncertain = true;
+                }
+                int id = BlockStates.first(head) >>> 4;
+                if (head != BlockStates.UNKNOWN && (water(id) || lava(id))) {
+                    motionY += (look - motionY) * 0.06D;
+                }
+            } else {
+                motionY += (look - motionY) * (look < -0.2D ? 0.085D : 0.06D);
+            }
+        }
+        if (!s.inWater && !s.inLava) {
+            return false;
+        }
+        double y0 = y;
+        boolean falling = motionY <= 0.0D;
+        if (s.inWater) {
+            float friction = sprinting ? 0.9F : 0.8F;
+            float speed = 0.02F;
+            float strider = (float) Math.min(3, depthStrider);
+            if (!onGround) {
+                strider *= 0.5F;
+            }
+            if (strider > 0.0F) {
+                friction += (0.54600006F - friction) * strider / 3.0F;
+                speed += (moveSpeed - speed) * strider / 3.0F;
+            }
+            moveFlying(strafe, forward, speed);
+            correct();
+            moveAny(w, motionX, motionY, motionZ);
+            if (collidedHorizontally && onLadder(w)) {
+                motionY = 0.2D;
+            }
+            motionX *= (double) friction;
+            motionY *= (double) 0.8F;
+            motionZ *= (double) friction;
+            sink(falling);
+        } else {
+            moveFlying(strafe, forward, 0.02F);
+            correct();
+            moveAny(w, motionX, motionY, motionZ);
+            motionX *= 0.5D;
+            motionZ *= 0.5D;
+            if (protocol >= Protocols.V1_16 && s.lava <= 0.4D) {
+                motionY *= (double) 0.8F;
+                sink(falling);
+            } else {
+                motionY *= 0.5D;
+            }
+            motionY += -0.08D / 4.0D;
+        }
+        if (collidedHorizontally && offsetFree(w, motionX, motionY + (double) 0.6F - y + y0, motionZ)) {
+            motionY = (double) 0.3F;
+        }
+        return true;
+    }
+
+    /** {@code LivingEntity.getFluidFallingAdjustedMovement}: gravity in a liquid, none while sprinting. */
+    private void sink(boolean falling) {
+        if (sprinting) {
+            return;
+        }
+        if (falling && Math.abs(motionY - 0.005D) >= 0.003D && Math.abs(motionY - 0.08D / 16.0D) < 0.003D) {
+            motionY = -0.003D;
+        } else {
+            motionY -= 0.08D / 16.0D;
+        }
+    }
+
+    /**
+     * 1.14+ {@code Entity.checkInsideBlocks} after a move from {@code x0, y0, z0}: a cobweb holds the next move, soul
+     * sand slows (1.14), lava sets the flag (1.14, 1.15). The box less 0.001 (1.20.2: 1.0E-7, 1.21.2: 1.0E-5) and
+     * {@link #webOnTheWay}.
+     */
+    private void insideBlocks(BlockStates w, double x0, double y0, double z0) {
+        body &= ~TOUCHED_LAVA;
+        double e = insideMargin();
+        boolean web = touchBlocks(w, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, e, true);
+        if (!web && protocol >= Protocols.V1_21_2 && !flying && !dryOfWebs(w, x0, y0, z0)) {
+            web = webOnTheWay(w, x0, y0, z0, e);
+        }
+        if (web && !flying) {
+            inWeb = true;
+            fallDistance = 0.0D;
+        }
+    }
+
+    /**
+     * 1.21.2+: a cobweb the move touched before its end. Up to 1.21.4 only a move of a block or more looks; 1.21.5+ takes
+     * the axes in turn (in the order of the collision) and looks where each ends;
+     * 1.21.9+ also where the first began. What a part longer than the box crossed is not played.
+     */
+    private boolean webOnTheWay(BlockStates w, double x0, double y0, double z0, double e) {
+        if (protocol < Protocols.V1_21_5) {
+            uncertain |= lsq(x - x0, y - y0, z - z0) >= 0.9999D;
+            return false;
+        }
+        double h = height();
+        boolean first = protocol >= Protocols.V1_21_9;
+        boolean zFirst = protocol >= Protocols.V1_21_9 ? Math.abs(wantedX) < Math.abs(wantedZ)
+                : Math.abs(x - x0) < Math.abs(z - z0);
+        double px = x0;
+        double py = y0;
+        double pz = z0;
+        boolean gap = false;
+        for (int i = 0; i < 3; i++) {
+            boolean alongY = i == 0;
+            boolean alongZ = !alongY && (i == 1) == zFirst;
+            double d = alongY ? y - y0 : alongZ ? z - z0 : x - x0;
+            if (d == 0.0D) {
+                continue;
+            }
+            if (first && Math.abs(d) >= (double) 1.0E-5F && webIn(w, px, py, pz, h, e)) {
+                return true;
+            }
+            first = false;
+            gap |= Math.abs(d) >= (alongY ? Math.min(h, 0.9999D) : 0.6D);
+            if (alongY) {
+                py = y;
+            } else if (alongZ) {
+                pz = z;
+            } else {
+                px = x;
+            }
+            if (webIn(w, px, py, pz, h, e)) {
+                return true;
+            }
+        }
+        uncertain |= gap;
+        return false;
+    }
+
+    private boolean webIn(BlockStates w, double px, double py, double pz, double h, double e) {
+        return touchBlocks(w, px - HALF_WIDTH, py, pz - HALF_WIDTH, px + HALF_WIDTH, py + h, pz + HALF_WIDTH, e, false);
+    }
+
+    private double insideMargin() {
+        return Protocols.insideMargin(protocol);
+    }
+
+    private static double lsq(double dx, double dy, double dz) {
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /** No cobweb in the box around the whole move. */
+    private boolean dryOfWebs(BlockStates w, double x0, double y0, double z0) {
+        int ax = floor(Math.min(x0, x) - HALF_WIDTH);
+        int bx = floor(Math.max(x0, x) + HALF_WIDTH);
+        int ay = floor(Math.min(y0, y));
+        int by = floor(Math.max(y0, y) + height());
+        int az = floor(Math.min(z0, z) - HALF_WIDTH);
+        int bz = floor(Math.max(z0, z) + HALF_WIDTH);
+        for (int i = ax; i <= bx; i++) {
+            for (int j = ay; j <= by; j++) {
+                for (int k = az; k <= bz; k++) {
+                    int s = w.state(i, j, k);
+                    if (s != BlockStates.UNKNOWN && s >>> 4 == 30) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** The cells of the box less {@code e}: true if one is a cobweb; the other effects only if {@code all}. */
+    private boolean touchBlocks(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
+                                double maxZ, double e, boolean all) {
+        int x0 = floor(minX + e);
+        int y0 = floor(minY + e);
+        int z0 = floor(minZ + e);
+        int x1 = floor(maxX - e);
+        int y1 = floor(maxY - e);
+        int z1 = floor(maxZ - e);
+        boolean web = false;
+        for (int i = x0; i <= x1; i++) {
+            for (int j = y0; j <= y1; j++) {
+                for (int k = z0; k <= z1; k++) {
+                    int s = w.state(i, j, k);
+                    if (s == BlockStates.UNKNOWN) {
+                        uncertain = true;
+                        continue;
+                    }
+                    int id = s >>> 4;
+                    if (id == 30) {
+                        web = true;
+                    } else if (all && id == 88 && protocol < Protocols.V1_15) {
+                        // From 1.15 soul sand slows by its speed factor instead (speedFactor).
+                        motionX *= 0.4D;
+                        motionZ *= 0.4D;
+                    } else if (all && lava(id) && protocol < Protocols.V1_16) {
+                        body |= TOUCHED_LAVA;
+                    }
+                }
+            }
+        }
+        return web;
+    }
+
     // ---- surroundings -----------------------------------------------------------------------------------------------
 
     private float slipperiness(BlockStates w) {
@@ -1678,12 +2274,10 @@ public final class PlayerPhysics {
         int by = Protocols.frictionY(protocol, y);
         float f = friction(w.state(floor(x), by, floor(z)));
         if (protocol >= Protocols.V1_20) {
-            int x0 = floor(x - HALF_WIDTH);
-            int x1 = floor(x + HALF_WIDTH);
-            int z0 = floor(z - HALF_WIDTH);
-            int z1 = floor(z + HALF_WIDTH);
-            for (int i = x0; i <= x1; i++) {
-                for (int k = z0; k <= z1; k++) {
+            supportCells(w);
+            f = friction(w.state(supportX0, by, supportZ0));
+            for (int i = supportX0; i <= supportX1; i++) {
+                for (int k = supportZ0; k <= supportZ1; k++) {
                     if (friction(w.state(i, by, k)) != f) {
                         uncertain = true;
                     }
@@ -2039,6 +2633,12 @@ public final class PlayerPhysics {
         int x0 = floor(minX) - (legacy && minX < 0.0D ? 1 : 0);
         int y0 = floor(minY) - (legacy && minY < 0.0D ? 1 : 0);
         int z0 = floor(minZ) - (legacy && minZ < 0.0D ? 1 : 0);
+        if (Protocols.modernCollision(protocol)) {
+            // LevelReader.containsAnyLiquid: up to ceil(max), exclusive.
+            maxX = Math.nextDown(maxX);
+            maxY = Math.nextDown(maxY);
+            maxZ = Math.nextDown(maxZ);
+        }
         for (int i = x0; i <= floor(maxX); i++) {
             for (int j = y0; j <= floor(maxY); j++) {
                 for (int k = z0; k <= floor(maxZ); k++) {

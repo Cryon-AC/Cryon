@@ -48,7 +48,7 @@ import java.util.function.Supplier;
  * <h2>PhaseB: through a block</h2>
  * A single tick's path is the y, x, z sequence of axis moves from the last position to this one, or, when a wall
  * stopped it on the ground, the step: up by some lift up to 0.6, x, z, then down to the final height (never below the
- * start). PhaseB fails when every such path sweeps a full cube that neither end overlaps (a vclip through a floor, an
+ * start, but for {@link Protocols#stepFalls}). PhaseB fails when every such path sweeps a full cube that neither end overlaps (a vclip through a floor, an
  * hclip through a wall). Lifts between the candidates tried only add blocks to the sweep, so the candidates cover
  * them. When the tick before left its position out, the real start is within 0.03 of the last one sent: the sweeps
  * are shrunk by 0.03.
