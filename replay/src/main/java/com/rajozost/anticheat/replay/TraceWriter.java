@@ -241,6 +241,73 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_SPAWN, nanos);
+            out.writeInt(entityId);
+            out.writeInt(type);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_DELTA, nanos);
+            out.writeInt(entityId);
+            out.writeShort(deltaX);
+            out.writeShort(deltaY);
+            out.writeShort(deltaZ);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_POSITION, nanos);
+            out.writeInt(entityId);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeBoolean(base);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_POSE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(pose);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_ATTRIBUTE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(attribute);
+            out.writeDouble(value);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         try {
             head(TraceFormat.SERVER_DESTROY_ENTITIES, nanos);
@@ -263,6 +330,69 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
             out.writeFloat(yaw);
             out.writeFloat(pitch);
             out.writeByte(relativeFlags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        try {
+            head(TraceFormat.SERVER_TELEPORT, nanos);
+            out.writeInt(id);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeDouble(vx);
+            out.writeDouble(vy);
+            out.writeDouble(vz);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeInt(relativeFlags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverRotation(long nanos, float yaw, float pitch, int flags) {
+        try {
+            head(TraceFormat.SERVER_ROTATION, nanos);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeByte(flags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        try {
+            head(TraceFormat.CLIENT_TELEPORT_CONFIRM, nanos);
+            out.writeInt(id);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        try {
+            head(TraceFormat.SERVER_TICK_RATE, nanos);
+            out.writeFloat(rate);
+            out.writeBoolean(frozen);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        try {
+            head(TraceFormat.SERVER_TICK_STEPS, nanos);
+            out.writeInt(steps);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -300,6 +430,63 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         try {
             head(TraceFormat.CLIENT_RIDING_JUMP, nanos);
             out.writeInt(boost);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                              double gravity) {
+        try {
+            head(TraceFormat.SERVER_VEHICLE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(kind);
+            out.writeFloat(width);
+            out.writeFloat(height);
+            out.writeFloat(speed);
+            out.writeDouble(gravity);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        try {
+            head(TraceFormat.CLIENT_VEHICLE_MOVE, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        try {
+            head(TraceFormat.SERVER_VEHICLE_MOVE, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+        try {
+            head(TraceFormat.SERVER_VEHICLE_MOTION, nanos);
+            out.writeInt(entityId);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -356,6 +543,22 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
             out.writeInt(fixedX);
             out.writeInt(fixedY);
             out.writeInt(fixedZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+        try {
+            head(TraceFormat.CLIENT_OFFHAND, nanos);
+            out.writeByte(kind);
+            out.writeShort(item);
+            out.writeByte(use);
+            out.writeInt(x);
+            out.writeInt(y);
+            out.writeInt(z);
+            out.writeByte(face);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

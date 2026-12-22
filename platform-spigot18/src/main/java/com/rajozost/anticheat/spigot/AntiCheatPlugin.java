@@ -6,12 +6,17 @@ import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.util.TimeStampMode;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.wall.RayShapes;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.ServerEngines;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -35,6 +40,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private MainTick mainTick;
     private WallService walls;
     private Diagnostics diagnostics;
+    /** On a modern server only; {@link #diagnostics} has its own. */
+    private TraceCommand traces;
     private CheckMenu menu;
     private ReplayService replays;
     private TcpQueueProbe tcpProbe;
@@ -43,8 +50,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private VelocityProbe velocityProbe;
     private MarginService margins;
     private TelemetryService telemetry;
-    /** True when onEnable refused this server version: nothing was started. */
-    private boolean refused;
+    /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
+    private ServerEngine engine;
+    private String refusal;
     private UploadService upload;
     private GuardCloneService guardClones;
     private ReportService reports;
@@ -53,10 +61,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
      * PacketEvents is shaded and relocated into this jar: our own instance (handlers named after this plugin), loaded
      * here and started in {@link #onEnable()}, with the standalone plugin's settings. Another plugin's PacketEvents,
      * shaded or standalone, is a separate instance in a separate class loader.
+     *
+     * <p>A refused server is left alone: {@code load()} puts a handler on the server's own channel, which only a
+     * started PacketEvents takes off again. Left there by a disabled plugin, it failed every new connection.
      */
     @Override
     public void onLoad() {
         PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
+        refusal = pickEngine();
+        if (refusal != null) {
+            return;
+        }
         PacketEvents.getAPI().getSettings()
                 .debug(false)
                 .checkForUpdates(false)
@@ -99,30 +114,42 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
     }
 
+    /** Picks {@link #engine}, or returns why this plugin must not run here. */
+    private String pickEngine() {
+        if (getServer().getPluginManager().getPlugin(OLD_NAME) != null) {
+            // The old jar under its old name would check every player a second time.
+            return "The old " + OLD_NAME + " jar is still in plugins/. Delete it and restart. Disabled.";
+        }
+        String server = getServer().getBukkitVersion();
+        int protocol = serverProtocol();
+        engine = ServerEngines.select(protocol, release(server), Boolean.getBoolean(ServerEngines.MODERN_FLAG));
+        if (engine != null) {
+            return null;
+        }
+        // On a server no engine knows the checks would judge every player against the wrong server's rules.
+        return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
+                + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
+                + (ServerEngines.modern(protocol) ? "; -D" + ServerEngines.MODERN_FLAG + "=true starts the"
+                + " experimental engine, which only flags and runs " + CheckService.MODERN_CHECKS : "")
+                + ". Disabled.";
+    }
+
     @Override
     public void onEnable() {
         getLogger().info("Build: " + getDescription().getVersion());
-        if (getServer().getPluginManager().getPlugin(OLD_NAME) != null) {
-            // The old jar under its old name would check every player a second time.
-            getLogger().severe("The old " + OLD_NAME + " jar is still in plugins/. Delete it and restart. Disabled.");
-            refused = true;
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-        String server = getServer().getBukkitVersion();
-        ServerEngine engine = ServerEngines.select(serverProtocol());
-        if (engine == null) {
-            // On a server no engine knows the checks would judge every player against the wrong server's rules.
-            getLogger().severe("This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
-                    + server + ". Modern servers are planned (docs/design/multi-server-version.md). Disabled.");
-            refused = true;
+        if (refusal != null) {
+            getLogger().severe(refusal);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
         getLogger().info("Server engine: " + engine.describe());
-        sessions.serverProtocol(engine.protocol());
+        sessions.engine(engine);
         // Before the first listener and channel: injects into the server's connections (also those already online).
         PacketEvents.getAPI().init();
+        if (!engine.fullPlatform()) {
+            enableModern();
+            return;
+        }
         warnUnknownVersions();
         Plugin via = getServer().getPluginManager().getPlugin("ViaVersion");
         boolean tickEnd = viaTickEnd(via);
@@ -179,6 +206,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
         walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, checks::setbackRules,
                 checks::punishments, mainTick.pool(), mainTick.failures(), pistonMoves);
+        walls.viaLinks(viaLinks(via));
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
@@ -200,7 +228,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             inboundBridge.setStatusProbe(statusProbe);
         }
 
-        getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
+        getServer().getPluginManager().registerEvents(new ItemUseFix(checks, sessions), this);
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
         AuraBaitService auraBaits = new AuraBaitService(this, sessions, checks);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
@@ -254,7 +282,64 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getLogger().info("Checks active: " + active + ". Off: " + (off.length() == 0 ? "none" : off.toString()) + ". "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
-                + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+                + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ", item use fix: "
+                + checks.itemUseFix() + ".");
+    }
+
+    /**
+     * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
+     * bridges, one ping per tick, the checks of {@code CheckService.attachModern} with their alerts, log and history, and
+     * traces ({@link ModernCommand}); no probe, bait, clone, anti-ESP or menu.
+     */
+    private void enableModern() {
+        checks.load();
+        checks.history().start();
+        checks.startServices();
+        sessions.engine().start();
+        // CLIENT_TICK_END is read as the client sent it (ModernInboundBridge); a server before 1.21.2 does not have it, and
+        // ViaVersion drops a newer client's.
+        sessions.viaTickEnd(Protocols.sendsTickEnd(sessions.engine().protocol()));
+        for (Player p : getServer().getOnlinePlayers()) {
+            sessions.alreadyOnline(p.getUniqueId());
+        }
+        mainTick = new MainTick(this, 0);
+        traces = new TraceCommand(this, sessions, new File(getDataFolder(), "traces"));
+        sessions.onCreate(traces::startArmedTrace);
+        sessions.onRemove(traces::closeTrace);
+        PluginCommand cryon = getCommand("cryon");
+        if (cryon != null) {
+            ModernCommand command = new ModernCommand(this, sessions, traces);
+            cryon.setExecutor(command);
+            cryon.setTabCompleter(command);
+        }
+        inbound = PacketEvents.getAPI().getEventManager()
+                .registerListener(new ModernInboundBridge(sessions, sessions.engine().protocol()),
+                        PacketListenerPriority.LOWEST);
+        outbound = PacketEvents.getAPI().getEventManager()
+                .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol()),
+                        PacketListenerPriority.MONITOR);
+        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
+        mainTick.start();
+        // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
+        sessions.onRemove(s -> {
+            LatencyTracker latency = s.context().latency();
+            CombatChecks combat = s.check(CombatChecks.class);
+            getLogger().info("Session of " + s.context().name() + " closed: client protocol " + s.context().protocol() + ", "
+                    + latency.ackedSequence() + " of " + latency.sentSequence() + " pings answered, median "
+                    + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies, "
+                    + s.context().packetAnswers() + " teleports and rotations answered, "
+                    + s.context().unansweredTeleports()
+                    + " not, " + s.context().unknownTeleportConfirms() + " unknown, "
+                    + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged");
+        });
+        getLogger().warning("Experimental: on this server Cryon runs only " + CheckService.MODERN_CHECKS
+                + ", and only flags. Use a 1.8.8 server for the whole anticheat.");
+    }
+
+    /** {@code 1.21.11} from {@code 1.21.11-R0.1-SNAPSHOT}. */
+    static String release(String bukkitVersion) {
+        int dash = bukkitVersion.indexOf('-');
+        return dash < 0 ? bukkitVersion : bukkitVersion.substring(0, dash);
     }
 
     /**
@@ -272,6 +357,31 @@ public final class AntiCheatPlugin extends JavaPlugin {
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
             return false;
+        }
+    }
+
+    /**
+     * Which blocks ViaVersion joins to their neighbours for 1.13+ clients ({@code serverside-blockconnections}, on by
+     * default, and {@code reduce-blockstorage-memory}, off by default), read as ViaVersion reads them at its start:
+     * {@link RayShapes#LINKS_NONE} without ViaVersion or its API.
+     */
+    static int viaLinks(Plugin via) {
+        if (via == null) {
+            return RayShapes.LINKS_NONE;
+        }
+        try {
+            ClassLoader loader = via.getClass().getClassLoader();
+            Object config = Class.forName("com.viaversion.viaversion.api.Via", true, loader).getMethod("getConfig")
+                    .invoke(null);
+            Class<?> type = Class.forName("com.viaversion.viaversion.api.configuration.ViaVersionConfig", false, loader);
+            if (!(boolean) type.getMethod("isServersideBlockConnections").invoke(config)
+                    || !"packet".equalsIgnoreCase((String) type.getMethod("getBlockConnectionMethod").invoke(config))) {
+                return RayShapes.LINKS_NONE;
+            }
+            return (boolean) type.getMethod("isReduceBlockStorageMemory").invoke(config) ? RayShapes.LINKS_DOORS
+                    : RayShapes.LINKS_ALL;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return RayShapes.LINKS_NONE;
         }
     }
 
@@ -342,7 +452,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     }
 
     /**
-     * The server's protocol as PacketEvents reads it from the server version (loaded in {@link #onLoad()}), or -1 if
+     * The server's protocol as PacketEvents reads it from the server version (which needs no {@code load()}), or -1 if
      * it cannot tell (a server newer than this PacketEvents).
      */
     private static int serverProtocol() {
@@ -355,8 +465,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (refused) {
-            terminatePacketEvents();
+        if (refusal != null) {
             return;
         }
         if (guardClones != null) {
@@ -408,6 +517,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (diagnostics != null) {
             diagnostics.closeAll();
+        }
+        if (traces != null) {
+            traces.closeAll();
         }
         if (replays != null) {
             replays.stop();

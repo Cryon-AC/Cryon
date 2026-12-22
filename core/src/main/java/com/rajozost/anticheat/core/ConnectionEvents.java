@@ -19,6 +19,8 @@ public interface ConnectionEvents {
     int ACTION_STOP_SPRINTING = 4;
     /** {@code C0B OPEN_INVENTORY}: the 1.8.9 client sends it only for the inventory key while riding a horse. */
     int ACTION_OPEN_HORSE_INVENTORY = 6;
+    /** The client opened its elytra (1.9+, on a modern server). */
+    int ACTION_START_GLIDING = 8;
 
     int GAME_MODE_SURVIVAL = 0;
     int GAME_MODE_CREATIVE = 1;
@@ -147,11 +149,108 @@ public interface ConnectionEvents {
     /** {@code S18 EntityTeleport}. */
     void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround);
 
+    /**
+     * {@code ClientboundAddEntityPacket} of a modern server (from 2026-12-22), whose position is in blocks.
+     * {@code type}: -1 for a player, else the entity type's id in the server's own protocol ({@link #serverVersion}).
+     */
+    default void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+    }
+
+    /**
+     * {@code ClientboundMoveEntityPacket} with a position, of a modern server (from 2026-12-22). Deltas are in 1/4096
+     * block, added to the entity's last position rounded to 1/4096 on every axis that moves
+     * ({@code VecDeltaCodec.decode}). One without a position is {@link #serverEntityRotation}.
+     */
+    default void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+    }
+
+    /**
+     * An entity's position in blocks from a modern server (from 2026-12-22). {@code base}: the following
+     * {@link #serverEntityDelta}s add to it ({@code ClientboundEntityPositionSyncPacket}; {@code
+     * ClientboundTeleportEntityPacket} up to 1.21.1). A 1.21.2+ teleport only moves the shown entity: vanilla sends it to
+     * a vehicle's riders ({@code handleTeleportEntity} leaves the position codec alone).
+     */
+    default void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                      boolean onGround) {
+    }
+
+    /** {@link #serverEntityPose}: the {@code net.minecraft.world.entity.Pose} ids that change a player's box. */
+    int POSE_STANDING = 0;
+    int POSE_FALL_FLYING = 1;
+    int POSE_SLEEPING = 2;
+    int POSE_SWIMMING = 3;
+    int POSE_SPIN_ATTACK = 4;
+    int POSE_CROUCHING = 5;
+    int POSE_DYING = 7;
+
+    /**
+     * The pose a modern server's metadata gives an entity, which decides its box: a client does not work out another
+     * player's pose itself ({@code RemotePlayer.updatePlayerPose} is empty). From 2026-12-22.
+     */
+    default void serverEntityPose(long nanos, int entityId, int pose) {
+    }
+
+    /** {@link #serverEntityAttribute}: {@code entity_interaction_range}, how far this client may hit an entity. */
+    int ATTRIBUTE_ENTITY_RANGE = 0;
+    /** {@link #serverEntityAttribute}: {@code scale}, which multiplies a living entity's box and eye height. */
+    int ATTRIBUTE_SCALE = 1;
+
+    /**
+     * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern
+     * server (from 2026-12-22). The client applies no modifiers of its own: equipment and creative mode reach it here.
+     */
+    default void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+    }
+
     /** {@code S13 DestroyEntities}. */
     void serverDestroyEntities(long nanos, int[] entityIds);
 
     /** {@code S08 PlayerPosLook} sent to this player. {@code relativeFlags} is the protocol bit set. */
     void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags);
+
+    /**
+     * {@link #serverPlayerPosLook} of a modern server ({@link #serverVersion}): with the id the client confirms
+     * ({@link #clientTeleportConfirm}) and the motion it sets ({@code vx, vy, vz}, blocks per tick; 1.21.2+).
+     * {@code relativeFlags} is the protocol's bit set: 1.8's five bits, then 5-7 for each motion axis and 8 for a
+     * motion turned with the rotation.
+     */
+    default void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                                float yaw, float pitch, int relativeFlags) {
+    }
+
+    /**
+     * {@link #serverRotation}: the client turns to look at a point ({@code ClientboundPlayerLookAtPacket}) and sends no
+     * packet for it; {@code yaw} and {@code pitch} are 0.
+     */
+    int ROTATION_LOOK_AT = 0x01;
+
+    /**
+     * A modern server set the player's rotation without a teleport (from 2026-12-22): {@code
+     * ClientboundPlayerRotationPacket} (1.21.2+), which the client answers with a movement packet in its new rotation at
+     * once, outside its ticks; or {@link #ROTATION_LOOK_AT}. {@code flags} may also hold
+     * {@code PlayerContext.RELATIVE_YAW} and {@code RELATIVE_PITCH} (1.21.9+: added to the client's own).
+     */
+    default void serverRotation(long nanos, float yaw, float pitch, int flags) {
+    }
+
+    /**
+     * {@code ACCEPT_TELEPORTATION} (1.9+): the client handled the teleport with this id. Vanilla sends its position
+     * right after it, with nothing between ({@code ClientPacketListener.handleMovePlayer}, 1.21.11).
+     */
+    default void clientTeleportConfirm(long nanos, int id) {
+    }
+
+    /**
+     * {@code ClientboundTickingStatePacket} (1.20.3+; {@code /tick}, and at each join and world change): the client
+     * ticks every {@code max(50 ms, 1 s / rate)}, and every 50 ms while {@code frozen} (from 2026-12-22,
+     * {@link com.rajozost.anticheat.core.latency.TickRate}).
+     */
+    default void serverTickRate(long nanos, float rate, boolean frozen) {
+    }
+
+    /** {@code ClientboundTickingStepPacket}: a frozen client runs this many ticks normally (from 2026-12-22). */
+    default void serverTickSteps(long nanos, int steps) {
+    }
 
     /** {@code S07 Respawn} (death respawn or world change). */
     void serverRespawn(long nanos);
@@ -354,6 +453,50 @@ public interface ConnectionEvents {
     default void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
     }
 
+    /** {@link #serverVehicle}: this player steers nothing (on foot, a minecart, a passenger's seat). */
+    int VEHICLE_NONE = 0;
+    /** {@link #serverVehicle}: a boat, raft or chest boat. */
+    int VEHICLE_BOAT = 1;
+    /** {@link #serverVehicle}: a horse, donkey, mule, undead horse or pig ({@code LivingEntity.travelRidden}). */
+    int VEHICLE_LIVING = 2;
+    /** {@link #serverVehicle}: another vehicle its rider steers (camel, happy ghast): its movement is not modelled. */
+    int VEHICLE_OTHER = 3;
+    /** {@link #serverVehicle}: a strider, as {@link #VEHICLE_LIVING}, but lava carries it. */
+    int VEHICLE_STRIDER = 4;
+
+    /**
+     * Modern servers only (from 2026-12-22): the vehicle this client moves itself from now on, or new facts about it;
+     * {@code entityId} -1 with {@link #VEHICLE_NONE} when it moves none. A 1.8.8 server moves every vehicle itself.
+     *
+     * @param width   of its box, and {@code height}
+     * @param speed   the highest speed its movement may have: the {@code movement_speed} attribute as the client has it,
+     *                times what the vehicle makes of it (pig 0.225, strider 0.55, each times 2.15 for a boost); 0 for a
+     *                boat
+     * @param gravity per tick (boat 0.04, others 0.08), NaN while an effect changes how it falls
+     */
+    default void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                               double gravity) {
+    }
+
+    /**
+     * {@code ServerboundMoveVehiclePacket} (modern servers, from 2026-12-22): where the client moved the vehicle it
+     * steers, right after the tick's flying packet ({@code LocalPlayer.tick}); also its answer to
+     * {@link #serverVehicleMove}.
+     */
+    default void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+    }
+
+    /**
+     * {@code ClientboundMoveVehiclePacket} (modern servers, from 2026-12-22): the server puts the steered vehicle back.
+     * The client moves it there, keeps its motion and answers at once with {@link #clientVehicleMove}.
+     */
+    default void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+    }
+
+    /** {@code ClientboundSetEntityMotionPacket} for the steered vehicle (modern servers, from 2026-12-22), as decoded. */
+    default void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+    }
+
     /**
      * {@code C13 PlayerAbilities}: {@code flags} as on the wire (1 invulnerable, 2 flying, 4 may fly, 8 creative). The
      * 1.8.9 client sends it only when it starts or stops flying ({@code EntityPlayerSP.sendPlayerAbilities}).
@@ -444,10 +587,46 @@ public interface ConnectionEvents {
     default void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
     }
 
+    /** {@link #clientOffhand}: the off hand swings (a use of its item that succeeded). */
+    int OFFHAND_SWING = 0;
+    /** {@link #clientOffhand}: {@code USE_ITEM} with the off hand. */
+    int OFFHAND_USE = 1;
+    /** {@link #clientOffhand}: {@code USE_ITEM_ON} with the off hand, on the block at x, y, z and its face. */
+    int OFFHAND_USE_ON = 2;
+    /** {@link #clientOffhand}: a right click with the off hand on the entity whose id is in x. */
+    int OFFHAND_INTERACT = 3;
+    /** {@link #clientOffhand}: the key that swaps the hands' items ({@code SWAP_ITEM_WITH_OFFHAND}). */
+    int OFFHAND_SWAP = 4;
+
+    /**
+     * What a client does with its off hand on a modern server (from 2026-12-22; ViaVersion hides it from a 1.8 one). One
+     * right click tries the main hand and then, unless that did something, the off hand ({@code
+     * Minecraft.startUseItem}), so these are never clicks of their own and the main hand's events stay as on 1.8.
+     * {@code kind} is one of the {@code OFFHAND_*}; for the two uses {@code item} is the off hand's item as in {@link
+     * #traceUsedItem} and {@code use} what it does ({@code USE_*}), otherwise -1 and {@link #USE_NONE}.
+     */
+    default void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+    }
+
+    /**
+     * {@link #serverEntitySpawn} type of an object: this bit and its 1.8 {@code S0E} id (an end crystal: 51). A mob keeps
+     * its plain 1.8 id.
+     */
+    int SPAWN_OBJECT = 0x100;
+    int SPAWN_END_CRYSTAL = SPAWN_OBJECT | 51;
+
+    /**
+     * {@link #traceUsedItem} and {@link #digTarget} ids of items newer than the numeric ids (1.8's, and 1.9-1.12's for
+     * items new there: end crystal 426). Every other newer item is {@link #ITEM_MODERN}.
+     */
+    int ITEM_MODERN = 2000;
+    int ITEM_RESPAWN_ANCHOR = 2001;
+
     /**
      * Not a packet: the held item of a {@code C08} item use (face {@link #PLACE_FACE_USE_ITEM}) as the server saw it
      * when the packet arrived, its 1.8 item id (0 for an empty hand, -1 if not known) and damage value; written right
-     * before {@link #traceItemUse} for the same packet (AutoPotC, from 2026-12-19).
+     * before {@link #traceItemUse} for the same packet (AutoPotC, from 2026-12-19). On a modern server also before the
+     * {@link #clientBlockPlace} of a click on a block.
      */
     default void traceUsedItem(long nanos, int itemId, int data) {
     }

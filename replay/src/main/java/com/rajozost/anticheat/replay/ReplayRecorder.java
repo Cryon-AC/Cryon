@@ -342,6 +342,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.tickEndReported()) {
             w.clientTickEnd(now);
         }
+        if (ctx.tickRate() != null) {
+            w.serverTickRate(now, ctx.tickRate().rate(), ctx.tickRate().frozen());
+        }
         if (ctx.viaSettingsReported()) {
             w.clientViaSettings(now, ctx.viaSettings());
         }
@@ -392,18 +395,21 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (!Double.isNaN(speedBase)) {
             w.serverMovementSpeed(now, speedBase, speedUuidMost, speedUuidLeast, speedAmounts, speedOperations);
         }
+        // A modern server sends positions in blocks and tells the client its reach, scale and pose.
+        boolean blocks = ctx.modernSelf() != null;
+        if (blocks) {
+            ctx.modernSelf().write(w, now, self);
+        }
         ctx.entities().forEach(p -> {
-            w.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(), p.serverFixedZ());
+            p.writeSpawn(w, now, blocks);
             writeView(w, now, p);
-            if (p.flags() != 0) {
-                w.serverEntityFlags(now, p.entityId(), p.flags());
-            }
+            p.writeSize(w, now);
             if (ctx.riding().riding(p.entityId())) {
                 w.serverAttachEntity(now, p.entityId(), 0);
             }
         });
         ctx.mobs().forEach(m -> {
-            w.serverSpawnMob(now, m.entityId(), m.mobType(), m.serverFixedX(), m.serverFixedY(), m.serverFixedZ());
+            m.writeSpawn(w, now, blocks);
             writeView(w, now, m);
             if (ctx.riding().riding(m.entityId())) {
                 w.serverAttachEntity(now, m.entityId(), 0);
@@ -609,6 +615,52 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntitySpawn(nanos, entityId, type, x, y, z);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityPosition(nanos, entityId, x, y, z, base, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityPose(nanos, entityId, pose);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityAttribute(nanos, entityId, attribute, value);
+        end(nanos);
+    }
+
+    @Override
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         if (!begin(nanos)) {
             return;
@@ -623,6 +675,52 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverPlayerPosLook(nanos, x, y, z, yaw, pitch, relativeFlags);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTeleport(nanos, id, x, y, z, vx, vy, vz, yaw, pitch, relativeFlags);
+        end(nanos);
+    }
+
+    @Override
+    public void serverRotation(long nanos, float yaw, float pitch, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverRotation(nanos, yaw, pitch, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientTeleportConfirm(nanos, id);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTickRate(nanos, rate, frozen);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTickSteps(nanos, steps);
         end(nanos);
     }
 
@@ -660,6 +758,43 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientRidingJump(nanos, boost);
+        end(nanos);
+    }
+
+    @Override
+    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                              double gravity) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVehicle(nanos, entityId, kind, width, height, speed, gravity);
+        end(nanos);
+    }
+
+    @Override
+    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientVehicleMove(nanos, x, y, z, yaw, pitch);
+        end(nanos);
+    }
+
+    @Override
+    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVehicleMove(nanos, x, y, z, yaw, pitch);
+        end(nanos);
+    }
+
+    @Override
+    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVehicleMotion(nanos, entityId, x, y, z);
         end(nanos);
     }
 
@@ -860,6 +995,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientOffhand(nanos, kind, item, use, x, y, z, face);
+        end(nanos);
+    }
+
+    @Override
     public void traceUsedItem(long nanos, int itemId, int data) {
         if (!begin(nanos)) {
             return;
@@ -892,6 +1036,25 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverVersion(long nanos, int protocol) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVersion(nanos, protocol);
+        end(nanos);
+    }
+
+    /** Also a moment after the join, when the proxy names the client's version ({@code ClientVersions}). */
+    @Override
+    public void clientVersion(long nanos, int protocol) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientVersion(nanos, protocol);
         end(nanos);
     }
 

@@ -356,6 +356,25 @@ public final class TraceReport {
         }
 
         @Override
+        public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+            at(nanos);
+            spawns++;
+        }
+
+        @Override
+        public void serverEntityDelta(long nanos, int entityId, int dx, int dy, int dz, boolean onGround) {
+            at(nanos);
+            moves++;
+        }
+
+        @Override
+        public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                         boolean onGround) {
+            at(nanos);
+            entityTeleports++;
+        }
+
+        @Override
         public void serverDestroyEntities(long nanos, int[] entityIds) {
             at(nanos);
             destroys++;

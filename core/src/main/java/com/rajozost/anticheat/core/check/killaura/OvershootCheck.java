@@ -107,7 +107,7 @@ final class OvershootCheck {
         }
         double targetYaw = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
         double error = Math.IEEEremainder(targetYaw - yaw, 360.0D);
-        double halfWidth = Math.toDegrees(Math.atan(KillAuraChecks.crosshairHalfWidth(player, HALF_WIDTH) / distance));
+        double halfWidth = Math.toDegrees(Math.atan(KillAuraChecks.crosshairHalfWidth(player, t, HALF_WIDTH) / distance));
 
         if (watch > 0) {
             if (target != watchTarget || gap > 0) {

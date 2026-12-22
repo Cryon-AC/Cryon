@@ -126,7 +126,9 @@ public final class HitValidator implements AttackListener {
                 || fails(cfg, CheckType.HITBOX_B, a.reachExpansion)) {
             return a.reachExpansion > 0 && a.minPointDistance <= a.reachLimit ? HITBOX : REACH;
         }
-        if (fails(cfg, CheckType.BACKTRACK_E, backtrack)) {
+        // A client that answered everything just before the hit may be one whose lost segment just came in: such hits
+        // only count for BacktrackE, unless it holds its answers more often than a line does.
+        if ((a.answersHeld || a.heldOften) && fails(cfg, CheckType.BACKTRACK_E, backtrack)) {
             return BACKTRACK;
         }
         return ALLOW;

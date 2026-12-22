@@ -154,17 +154,23 @@ inlines the calls.
 
 - `platform-spigot18` keeps the common plugin code and the 1.8.8 engine, compiled to Java 8 against spigot-api 1.8.8.
   1.8-only classes move into `spigot.engine.legacy` as they are touched; until then the guard's list names them.
-- A new module `platform-modern` holds the modern engine, compiled with `--release 17` against spigot-api 1.17.1 (the
-  oldest planned API; the newest is checked by the guard), and depends on `platform-spigot18`. It is shaded into the
-  same jar. Its classes are only loaded on a modern server, which runs Java 21 or 25, so Java 8 servers never see
-  Java 17 bytecode. One jar for every server.
-- `plugin.yml` gets `api-version` when the modern engine ships (§2.1).
+- The source set `modern` in the same module holds the modern engine (`spigot.engine.modern`), compiled with
+  `--release 17` against spigot-api 1.17.1 (the oldest planned API; the guard also checks the newest, and allows it no
+  1.8-only use at all). It goes into the same jar and is loaded by name (`ServerEngines`), only on a modern server,
+  which runs Java 21 or 25, so Java 8 servers never see Java 17 bytecode. One jar for every server.
+- Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
+  ones, which read several packets straight from their 1.8 bytes.
+- Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
+  `CheckService.attachModern` (`CheckService.MODERN_CHECKS`; only flags) and `/cryon trace` and `/cryon version`; without
+  the flag the plugin refuses a modern server, as before, and never loads PacketEvents there (its handler on the
+  server's channel would outlive the disabled plugin, and nobody could join).
+- `plugin.yml` has `api-version: '1.13'` (§2.1); 1.8.8 ignores it.
 
 ### 3.3 The contract
 
 What maps onto existing events: pings and pongs onto `serverTransaction`/`clientTransaction` (window 0, the same
-negative id range); 1.21.2+ tick ends, keys and use rotations onto the events that already carry them for
-1.21.2+ clients on 1.8.8.
+negative id range); 1.21.2+ tick ends (`CLIENT_TICK_END`: a tick without movement becomes a status-only flying packet, as from ViaVersion
+5.13+), keys and use rotations onto the events that already carry them for 1.21.2+ clients on 1.8.8.
 
 New facts and records, each with a trace record, viewer entry and replay support, added in the PR that first needs
 it (signatures are decided there):
@@ -172,12 +178,15 @@ it (signatures are decided there):
 | Event | Why |
 |---|---|
 | `serverVersion(protocol)` | Before every other record, like `clientVersion`; absent means 1.8.8, so every existing trace replays as before |
-| Exact entity positions (1/4096 deltas, absolute doubles) | 1/32 loses the precision modern clients see; with #280's model, positions become 1/4096 internally (1/32 is 128/4096, exact for 1.8) |
-| Teleport id and confirm | `TeleportQueue` matches by id, exact |
-| Configuration start/end | No pongs while configuring; nothing is judged |
-| Tick rate and steps | Timer and the lag checks count server ticks, not 50 ms |
+| Exact entity positions (`serverEntitySpawn`, `serverEntityDelta` in 1/4096, `serverEntityPosition` in doubles; done for players) | 1/32 loses the precision modern clients see; the tracker keeps blocks in doubles (1/32 is exact in them, so 1.8.8 is unchanged) |
+| Pose and attributes (`serverEntityPose`, `serverEntityAttribute`: reach and scale; done for players) | They decide the box, the eye and the reach of a hit; the server states them, the client applies them at known points |
+| Teleport id and confirm (`serverTeleport`, `clientTeleportConfirm`; done) | `TeleportQueue` matches by id, exact. 1.21.11's `handleMovePlayer` sends `ACCEPT_TELEPORTATION` and its position (on ground false) right after it, wherever it stands; the server numbers each join's teleports from 1 |
+| Configuration start/end (done, no event) | The server takes the player out of the world and joins it again (new entity id, teleports numbered from 1), so the session ends at `CONFIGURATION_ACKNOWLEDGED` and the join starts a new one; no ping is sent in between |
+| Tick rate and steps (`serverTickRate`, `serverTickSteps`; done for Timer) | The client ticks every `max(50 ms, 1 s / rate)`, 50 ms while frozen (1.21.11's `getTickTargetMillis`); `latency/TickRate` keeps both lengths until the change is proven applied |
+| Clicks, digs, item uses, windows (done, on the 1.8 events) | `USE_ITEM_ON` with the main hand is a 1.8 block click (`clientBlockPlace` with the face, then `placeTarget`; `traceUsedItem` now before both), `USE_ITEM` a 1.8 item use. Items keep their numeric ids (`NumericItemIds`; `ITEM_MODERN` for those without one) |
+| The off hand (`clientOffhand`; done) | One right click tries the main hand, then the off hand. Its packets are events of their own, never clicks: uses, uses on a block or entity, its swing, the key that swaps the hands |
 | Block sequence ack | The client's own predicted block changes end exactly at the ack |
-| Object entities (crystals, boats, minecarts) | Collision and crystal hits |
+| Object entities (crystals: `serverEntitySpawn` with `SPAWN_END_CRYSTAL`, done; boats, minecarts) | Collision and crystal hits |
 
 ### 3.4 The server version in the core
 
@@ -288,7 +297,8 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 |---|---|---|
 | 0 | This document; `ServerApiGuardTest` and the inventory | Merged |
 | 1 | `serverVersion` in the contract and traces; `ServerEngine` with `LegacyEngine`; startup selection | Corpus, simulator, JMH unchanged |
-| 2 | Contract additions (§3.3); `platform-modern` with bridges, pings, entity tracking; combat checks, Timer and the packet checks on native 1.20.5-26.x clients; world checks not judged; live test on modern Paper with modern-protocol bots | A legit bot gives 0 flags and every cheat bot is caught on Paper 1.21.x |
+| 2 | 2a: engine seam, `modern` source set, sessions and pings behind the flag, live test on Paper 1.21.11. 2b: contract additions (§3.3), entity tracking; combat checks, Timer and the packet checks on native 1.20.5-26.x clients; world checks not judged; live test on modern Paper with modern-protocol bots | A legit bot gives 0 flags and every cheat bot is caught on Paper 1.21.x |
+| | Built (2026-12-22, #309, #358): sessions, pings, `/tick`, teleports, rotations, entities with poses and attributes, clicks with both hands, windows, crystals. Judged on 1.20.5+ clients: ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M, N, AimA-O, AutoClicker, PacketOrderA-C, TimerA-C, BadPacketsA, B, M | Live test on Paper 1.21.11: 0 flags on legit clients, 10 of 10 cheats caught; 2,000 fuzzed connections |
 | 3 | Modern world: allocation-free reader, mapping tables; PredictionA, Wall, Phase, Interact, Scaffold on the mapped blocks | The oracle passes on a modern server's blocks |
 | 4 | Modern movement and blocks: every collision shape (Grim's `CollisionData` as the base, proven by the oracle), water/lava flow, swimming, crawling, elytra, riptide, powder snow, honey, bubble columns, scaffolding | PredictionA judges every block of 26.x |
 | 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |

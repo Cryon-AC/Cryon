@@ -128,7 +128,7 @@ class AutoBlockChecksTest {
         tick();
         block();
         tick();
-        // The server replaced the stack in hand (durability, SwordBlockFix): the client ends the use on its own.
+        // The server replaced the stack in hand (durability, ItemUseFix): the client ends the use on its own.
         ctx.serverSetSlot(t, 0, 36 + ctx.heldSlot());
         tick();
         block();

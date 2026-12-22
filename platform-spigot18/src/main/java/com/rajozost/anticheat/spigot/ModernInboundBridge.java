@@ -1,0 +1,309 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.event.PacketListener;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.event.UserDisconnectEvent;
+import com.github.retrooper.packetevents.event.UserLoginEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.DiggingAction;
+import com.github.retrooper.packetevents.protocol.player.InteractionHand;
+import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3f;
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAnimation;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import org.bukkit.entity.Player;
+
+/**
+ * {@link InboundBridge} of a modern server ({@code docs/design/multi-server-version.md}). Its own class, because the
+ * packets differ in kind and layout: a 1.8.8 server never loads it, and {@link InboundBridge} has no branch for it.
+ * So far the client's own state, its teleports, its answers to our pings, its hits, clicks, digs and windows; the rest of
+ * the wire table comes with the checks.
+ */
+final class ModernInboundBridge implements PacketListener {
+
+    private final SessionRegistry sessions;
+    private final ModernWindows windows;
+
+    ModernInboundBridge(SessionRegistry sessions, int serverProtocol) {
+        this.sessions = sessions;
+        this.windows = new ModernWindows(serverProtocol);
+    }
+
+    @Override
+    public void onUserLogin(UserLoginEvent event) {
+        InboundBridge.open(sessions, event);
+    }
+
+    @Override
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        sessions.remove(event.getUser());
+    }
+
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        long t0 = System.nanoTime();
+        try {
+            handleReceive(event, t0);
+        } finally {
+            Perf.record(Perf.Section.INBOUND, System.nanoTime() - t0);
+        }
+    }
+
+    private void handleReceive(PacketReceiveEvent event, long now) {
+        Session session = sessions.get(event.getUser());
+        if (session == null) {
+            return;
+        }
+        PacketTypeCommon type = event.getPacketType();
+        ConnectionEvents sink = session.sink();
+        if (type == PacketType.Play.Client.USE_ITEM) {
+            session.takeUse();
+        } else {
+            session.flushUse();
+        }
+        if (type == PacketType.Play.Client.PLAYER_FLYING
+                || type == PacketType.Play.Client.PLAYER_POSITION
+                || type == PacketType.Play.Client.PLAYER_ROTATION
+                || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
+            joined(session, event, now);
+            WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+            Location loc = flying.getLocation();
+            boolean hasPos = flying.hasPositionChanged();
+            boolean hasLook = flying.hasRotationChanged();
+            if (CrasherChecks.invalidNumbers(hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook, loc.getYaw(),
+                    loc.getPitch())) {
+                return; // CrasherD: not a number or outside the world: kept out of the checks' models
+            }
+            boolean answer = session.takeConfirmed();
+            if (hasPos && hasLook && !answer
+                    && (session.protocol() < Protocols.V1_21 || session.engine().protocol() < Protocols.V1_21)
+                    && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
+                            flying.isOnGround())) {
+                // Maybe one before a use-item packet (UseRotations): a 1.20.5-1.20.6 client's own, or ViaVersion's for
+                // a 1.21+ client on such a server. The next packet tells.
+                return;
+            }
+            if (!answer) {
+                session.ticked();
+            }
+            long answers = session.context().packetAnswers();
+            sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
+                    hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+            if (session.context().packetAnswers() == answers) {
+                // Not an answer to a teleport or a rotation, which the client sends from its packet handler: this tick's movement.
+                session.tickMoved(true);
+            }
+        } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
+            // Minecraft.tick, 1.21.2+: the end of every tick in a world. A tick that sent no movement (idle, dead,
+            // loading, looking through another entity) becomes the flying packet a 1.8 client would have sent.
+            // For an older client ViaBackwards makes them up, on a timer of its own (PlayerPacketsTickTask).
+            if (!Protocols.sendsTickEnd(session.protocol())) {
+                return;
+            }
+            if (!session.tickMoved()) {
+                joined(session, event, now);
+                sink.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, session.context().self().onGround());
+            }
+            session.tickMoved(false);
+        } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
+            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
+            if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                sink.clientAttack(now, interact.getEntityId());
+            } else if (interact.getHand() == InteractionHand.OFF_HAND) {
+                sink.clientOffhand(now, ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE,
+                        interact.getEntityId(), 0, 0, 0);
+            } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
+                Vector3d at = interact.getLocation();
+                sink.clientInteractEntity(now, interact.getEntityId(), true, (float) at.getX(), (float) at.getY(),
+                        (float) at.getZ());
+            } else {
+                sink.clientInteractEntity(now, interact.getEntityId(), false, Float.NaN, Float.NaN, Float.NaN);
+            }
+        } else if (type == PacketType.Play.Client.ATTACK) {
+            // 26.1+: an attack is a packet of its own.
+            sink.clientAttack(now, new WrapperPlayClientAttack(event).getEntityId());
+        } else if (type == PacketType.Play.Client.ANIMATION) {
+            if (new WrapperPlayClientAnimation(event).getHand() == InteractionHand.MAIN_HAND) {
+                sink.clientSwing(now);
+            } else {
+                sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWING, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+            }
+        } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
+            useOn(session, new WrapperPlayClientPlayerBlockPlacement(event), event.getPlayer(), now);
+        } else if (type == PacketType.Play.Client.USE_ITEM) {
+            use(session, new WrapperPlayClientUseItem(event).getHand(), event.getPlayer(), now);
+        } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
+            dig(session, new WrapperPlayClientPlayerDigging(event), event.getPlayer(), now);
+        } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
+            windows.click(event.getByteBuf(), sink, now);
+        } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
+            sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
+        } else if (type == PacketType.Play.Client.CLIENT_STATUS) {
+            if (new WrapperPlayClientClientStatus(event).getAction()
+                    == WrapperPlayClientClientStatus.Action.PERFORM_RESPAWN) {
+                sink.clientStatus(now, ConnectionEvents.STATUS_PERFORM_RESPAWN);
+            }
+        } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
+            int action = action(new WrapperPlayClientEntityAction(event).getAction());
+            if (action != -1) {
+                sink.clientEntityAction(now, action);
+            }
+        } else if (type == PacketType.Play.Client.PLAYER_INPUT) {
+            input(session, new WrapperPlayClientPlayerInput(event), now);
+        } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
+            int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
+            if (slot < 0 || slot > 8) {
+                return; // the server keeps the slot it had
+            }
+            session.setHeldSlot(slot);
+            sink.clientHeldItemChange(now, slot);
+        } else if (type == PacketType.Play.Client.PONG) {
+            int id = new WrapperPlayClientPong(event).getId();
+            if (ownPing(id)) {
+                sink.clientTransaction(now, 0, (short) id, true);
+                event.setCancelled(true);
+            }
+        } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
+            session.teleportConfirmed();
+            sink.clientTeleportConfirm(now, new WrapperPlayClientTeleportConfirm(event).getTeleportId());
+        } else if (type == PacketType.Play.Client.CONFIGURATION_ACK) {
+            // The client left the play phase, after its answers to everything before: the server takes it out of the
+            // world, and joins it again (a new session) once it is configured.
+            sessions.remove(event.getUser());
+        } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
+            sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
+        }
+    }
+
+    /** Before the client's first tick is judged: who it is, as in InboundBridge (the login's own task can run later). */
+    private static void joined(Session session, PacketReceiveEvent event, long now) {
+        if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
+            session.sink().serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
+        }
+        session.markInWorld();
+        session.markFlying(now);
+    }
+
+    /**
+     * {@code USE_ITEM_ON}, the right click on a block. The item and what it does come first, as before a 1.8 {@code
+     * C08}; the cursor in 1/16 block, as every client before 1.11 sent it.
+     */
+    private static void useOn(Session session, WrapperPlayClientPlayerBlockPlacement use, Object player, long now) {
+        ConnectionEvents sink = session.sink();
+        Vector3i at = use.getBlockPosition();
+        int face = use.getFaceId();
+        if (use.getHand() == InteractionHand.OFF_HAND) {
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE_ON,
+                    session.engine().heldItemId(player, ServerEngine.SLOT_OFFHAND), ConnectionEvents.USE_NONE,
+                    at.getX(), at.getY(), at.getZ(), face);
+            return;
+        }
+        sink.traceUsedItem(now, session.engine().heldItemId(player, session.heldSlot()), 0);
+        sink.clientBlockPlace(now, face);
+        Vector3f cursor = use.getCursorPosition();
+        sink.placeTarget(now, at.getX(), at.getY(), at.getZ(), sixteenths(cursor.getX()), sixteenths(cursor.getY()),
+                sixteenths(cursor.getZ()));
+    }
+
+    /** {@code USE_ITEM}: the held item itself, once no entity or block took the click. */
+    private static void use(Session session, InteractionHand hand, Object player, long now) {
+        ConnectionEvents sink = session.sink();
+        int slot = hand == InteractionHand.OFF_HAND ? ServerEngine.SLOT_OFFHAND : session.heldSlot();
+        int item = session.engine().heldItemId(player, slot);
+        int kind = session.engine().itemUse(player, slot);
+        if (hand == InteractionHand.OFF_HAND) {
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE, item, kind, 0, 0, 0, 0);
+            return;
+        }
+        sink.traceUsedItem(now, item, 0);
+        sink.traceItemUse(now, kind);
+        sink.clientBlockPlace(now, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    private static int sixteenths(float cursor) {
+        return (int) (cursor * 16.0F) & 0xFF;
+    }
+
+    private static void dig(Session session, WrapperPlayClientPlayerDigging dig, Object player, long now) {
+        ConnectionEvents sink = session.sink();
+        DiggingAction action = dig.getAction();
+        if (action == DiggingAction.SWAP_ITEM_WITH_OFFHAND) {
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+            return;
+        }
+        int id = action.getId(ServerVersion.V_1_8_8);
+        if (id < ConnectionEvents.DIG_START || id > ConnectionEvents.DIG_RELEASE_USE_ITEM) {
+            return; // newer than 1.8 (a spear's stab): the swing after it is the click
+        }
+        sink.clientDigging(now, id);
+        if ((action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING)
+                && player instanceof Player) {
+            session.engine().digTarget(sink, now, (Player) player, session.heldSlot(), dig.getBlockPosition());
+        }
+    }
+
+    private static int action(WrapperPlayClientEntityAction.Action action) {
+        switch (action) {
+            case START_SNEAKING:
+                return ConnectionEvents.ACTION_START_SNEAKING;
+            case STOP_SNEAKING:
+                return ConnectionEvents.ACTION_STOP_SNEAKING;
+            case START_SPRINTING:
+                return ConnectionEvents.ACTION_START_SPRINTING;
+            case STOP_SPRINTING:
+                return ConnectionEvents.ACTION_STOP_SPRINTING;
+            case OPEN_HORSE_INVENTORY:
+                return ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY;
+            case START_FLYING_WITH_ELYTRA:
+                return ConnectionEvents.ACTION_START_GLIDING;
+            default:
+                return -1;
+        }
+    }
+
+    /**
+     * The keys of a 1.21.2+ client's tick. On a 1.21.6+ server they alone say that it sneaks: the action packets for it
+     * are gone.
+     */
+    private static void input(Session session, WrapperPlayClientPlayerInput input, long now) {
+        int keys = (input.isForward() ? InputKeys.FORWARD : 0) | (input.isBackward() ? InputKeys.BACKWARD : 0)
+                | (input.isLeft() ? InputKeys.LEFT : 0) | (input.isRight() ? InputKeys.RIGHT : 0)
+                | (input.isJump() ? InputKeys.JUMP : 0) | (input.isShift() ? InputKeys.SHIFT : 0)
+                | (input.isSprint() ? InputKeys.SPRINT : 0);
+        if (Protocols.sendsTickEnd(session.protocol())) {
+            session.sink().clientInput(now, keys); // an older client's are ViaBackwards' guess from its movement
+        }
+        if (session.engine().protocol() >= Protocols.V1_21_6 && input.isShift() != session.context().self().sneaking()) {
+            session.sink().clientEntityAction(now, input.isShift() ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING);
+        }
+    }
+
+    /** The ids of {@code ServerEngine.transaction}: -1 .. -32767. Other plugins' pings are not ours to answer for. */
+    static boolean ownPing(int id) {
+        return id < 0 && id >= -32767;
+    }
+}

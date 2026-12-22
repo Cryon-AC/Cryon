@@ -173,9 +173,43 @@ public final class TraceReader {
                 sink.serverDestroyEntities(nanos, ids);
                 break;
             }
+            case TraceFormat.SERVER_ENTITY_SPAWN:
+                sink.serverEntitySpawn(nanos, in.readInt(), in.readInt(), in.readDouble(), in.readDouble(),
+                        in.readDouble());
+                break;
+            case TraceFormat.SERVER_ENTITY_DELTA:
+                sink.serverEntityDelta(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort(),
+                        in.readBoolean());
+                break;
+            case TraceFormat.SERVER_ENTITY_POSITION:
+                sink.serverEntityPosition(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readBoolean(), in.readBoolean());
+                break;
+            case TraceFormat.SERVER_ENTITY_POSE:
+                sink.serverEntityPose(nanos, in.readInt(), in.readByte());
+                break;
+            case TraceFormat.SERVER_ENTITY_ATTRIBUTE:
+                sink.serverEntityAttribute(nanos, in.readInt(), in.readByte(), in.readDouble());
+                break;
             case TraceFormat.SERVER_PLAYER_POS_LOOK:
                 sink.serverPlayerPosLook(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
                         in.readFloat(), in.readFloat(), in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_TELEPORT:
+                sink.serverTeleport(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat(), in.readInt());
+                break;
+            case TraceFormat.SERVER_ROTATION:
+                sink.serverRotation(nanos, in.readFloat(), in.readFloat(), in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_TELEPORT_CONFIRM:
+                sink.clientTeleportConfirm(nanos, in.readInt());
+                break;
+            case TraceFormat.SERVER_TICK_RATE:
+                sink.serverTickRate(nanos, in.readFloat(), in.readBoolean());
+                break;
+            case TraceFormat.SERVER_TICK_STEPS:
+                sink.serverTickSteps(nanos, in.readInt());
                 break;
             case TraceFormat.SERVER_RESPAWN:
                 sink.serverRespawn(nanos);
@@ -185,6 +219,21 @@ public final class TraceReader {
                 break;
             case TraceFormat.CLIENT_RIDING_JUMP:
                 sink.clientRidingJump(nanos, in.readInt());
+                break;
+            case TraceFormat.SERVER_VEHICLE:
+                sink.serverVehicle(nanos, in.readInt(), in.readUnsignedByte(), in.readFloat(),
+                        in.readFloat(), in.readFloat(), in.readDouble());
+                break;
+            case TraceFormat.CLIENT_VEHICLE_MOVE:
+                sink.clientVehicleMove(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat());
+                break;
+            case TraceFormat.SERVER_VEHICLE_MOVE:
+                sink.serverVehicleMove(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat());
+                break;
+            case TraceFormat.SERVER_VEHICLE_MOTION:
+                sink.serverVehicleMotion(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble());
                 break;
             case TraceFormat.CLIENT_STEER_VEHICLE: {
                 float strafe = in.readFloat();
@@ -214,6 +263,10 @@ public final class TraceReader {
                 break;
             case TraceFormat.SERVER_SPAWN_MOB:
                 sink.serverSpawnMob(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readInt());
+                break;
+            case TraceFormat.CLIENT_OFFHAND:
+                sink.clientOffhand(nanos, in.readByte(), in.readShort(), in.readByte(), in.readInt(), in.readInt(),
+                        in.readInt(), in.readUnsignedByte());
                 break;
             case TraceFormat.SERVER_SPAWN_OBJECT:
                 sink.serverSpawnObject(nanos, in.readInt(), in.readByte(), in.readInt(), in.readInt(), in.readInt(),

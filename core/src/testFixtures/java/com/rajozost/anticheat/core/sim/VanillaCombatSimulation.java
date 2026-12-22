@@ -33,6 +33,11 @@ public final class VanillaCombatSimulation {
     public static final class Config {
         public long seed = 1;
         public int ticks = 2000;
+        /**
+         * Where in the server's tick the client's ticks run, as a share of it; below 0: the seed's first draw (seeds
+         * close to each other give nearly the same one).
+         */
+        public double tickPhase = -1.0D;
         public double reach = 3.0;
         public double baseLatencyMs = 40;
         public double jitterMs = 15;
@@ -84,6 +89,11 @@ public final class VanillaCombatSimulation {
          */
         public long ackHoldMs;
         public long ackHoldFromTick = 600;
+        /**
+         * With a hold: only the answers to transactions written right after a target update are held (and what must
+         * follow them in order), so every other round trip stays the connection's own.
+         */
+        public boolean ackHoldAfterMoves;
         /**
          * With a hold: a hit farther than 3.0 is only taken when the same ray also enters, within 3.0, the box this
          * client showed {@link #ackHoldMs} earlier (where the server thinks it is shown), as a cheat that knows its
@@ -152,6 +162,20 @@ public final class VanillaCombatSimulation {
          * tick's held flying packet (KillAuraA and BadPacketsK see the answers between them).
          */
         public boolean flyingHoldBank;
+        /** Blocks around the fight: the client attacks only a target its ray meets before them. Null: none. */
+        public Blocks blocks;
+        /** Cheat: attacks through the blocks and the bystander. */
+        public boolean throughWalls;
+        /**
+         * Another player standing at {x, z} (y 64), who sneaks now and then: the client attacks whoever its ray meets
+         * first. Null: none.
+         */
+        public double[] bystander;
+        /**
+         * 1.9-1.13.2: the bystander's box, shrunk by a sneak, does not grow back ({@code EntityPlayer.updateSize}
+         * grows it only where it is free of blocks).
+         */
+        public boolean bystanderStaysLow;
         /**
          * 1.21.11+ ({@code Protocols.picksWithItemRange}): the client holds an item, to which ViaVersion gives an attack
          * range, so it picks with that first: the head yaw, the box grown by 0.1, a ray of 3 plus its motion along the
@@ -159,6 +183,21 @@ public final class VanillaCombatSimulation {
          * the normal pick only.
          */
         public boolean holdsItem = true;
+        /**
+         * The server's own protocol: a modern one (1.20.5+) sends the target's moves in 1/4096 blocks and its spawn and
+         * position syncs in blocks ({@code ServerEntity.sendChanges}), and its items have no attack range.
+         */
+        public int serverProtocol = 47;
+        /** Modern server: chance per odd server tick that the target takes another pose (its metadata). */
+        public double poseChance;
+        /** Modern server: chance per odd server tick of a new scale for the target or the attacker, or a new reach. */
+        public double attributeChance;
+    }
+
+    /** The blocks a client ray-traces. */
+    public interface Blocks {
+        /** Distance from the eye along the unit look to where the ray stops, infinite if no block is in the way. */
+        double stop(double eyeX, double eyeY, double eyeZ, double lookX, double lookY, double lookZ);
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -203,6 +242,7 @@ public final class VanillaCombatSimulation {
     }
 
     private static final int TARGET_ID = 42;
+    public static final int BYSTANDER_ID = 43;
     private static final long TICK = 50_000_000L;
 
     private final Config cfg;
@@ -219,6 +259,17 @@ public final class VanillaCombatSimulation {
     private double targetX = 2.0, targetY = 64.0, targetZ = 2.0;
     private double targetVx, targetVz;
     private int sentFx, sentFy, sentFz;
+    /** Modern server: the last position it sent ({@code VecDeltaCodec}'s base on the server). */
+    private double sentX, sentY, sentZ;
+    /** The player's own reach, eye scale and the target's box, as the client has them. */
+    private double cRange = 3.0;
+    private float cScale = 1.0F;
+    private float cScaleNext = 1.0F;
+    private int ePose;
+    private float eScale = 1.0F;
+    private float eScaleNext = 1.0F;
+    private float eWidth = 0.6F;
+    private float eHeight = 1.8F;
 
     // Packets in flight to the client: delivery time and an action on the client.
     private final ArrayDeque<long[]> toClientTimes = new ArrayDeque<>();
@@ -234,6 +285,9 @@ public final class VanillaCombatSimulation {
     private final ClientEntityView view;
     private boolean eSpawned;
     private long clientTick;
+    // The bystander: on the server, and the height the client shows (0 before the spawn arrived).
+    private boolean bSneaking;
+    private double bHeight;
 
     public VanillaCombatSimulation(Config cfg) {
         this.cfg = cfg;
@@ -285,9 +339,9 @@ public final class VanillaCombatSimulation {
     }
 
     /** The client writes an answer now, or later while it withholds them (in order). */
-    private void answer(WireEvent e) {
+    private void answer(WireEvent e, boolean afterMove) {
         long release = currentFrameTime;
-        if (cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick) {
+        if (cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick && (afterMove || !cfg.ackHoldAfterMoves)) {
             release += cfg.ackHoldMs * 1_000_000L;
         }
         if (currentFrameTime < eventHoldUntil) {
@@ -323,9 +377,13 @@ public final class VanillaCombatSimulation {
     /** Runs the simulation and replays the server-side wire log into {@code sink}. */
     public void run(ConnectionEvents sink) {
         long serverTime = 0;
-        long clientTime = 1_000_000L + (long) (random.nextDouble() * TICK); // client tick phase offset
+        double phase = random.nextDouble();
+        long clientTime = 1_000_000L + (long) ((cfg.tickPhase >= 0.0D ? cfg.tickPhase : phase) * TICK);
         long nextClientTick = clientTime;
 
+        if (cfg.serverProtocol != 47) {
+            wire.add(new Timed(serverTime, order++, (s, n) -> s.serverVersion(n, cfg.serverProtocol)));
+        }
         if (cfg.protocol != 47) {
             final int protocol = cfg.protocol;
             wire.add(new Timed(serverTime, order++, (s, n) -> s.clientVersion(n, protocol)));
@@ -333,7 +391,7 @@ public final class VanillaCombatSimulation {
                 wire.add(new Timed(serverTime, order++, (s, n) -> s.clientTickEnd(n)));
             }
         }
-        if (cfg.teleportEveryTicks > 0 || cfg.moveAccel > 0) {
+        if (cfg.teleportEveryTicks > 0 || cfg.moveAccel > 0 || cfg.serverProtocol != 47) {
             wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
         }
         if (cfg.swimming) {
@@ -341,6 +399,11 @@ public final class VanillaCombatSimulation {
                     (s, n) -> s.clientEntityAction(n, ConnectionEvents.ACTION_START_SPRINTING)));
         }
         spawnTarget(serverTime, false);
+        if (cfg.bystander != null) {
+            final int bx = floor32(cfg.bystander[0]), bz = floor32(cfg.bystander[1]);
+            toClient(serverTime, (s, n) -> s.serverSpawnPlayer(n, BYSTANDER_ID, bx, 64 * 32, bz),
+                    () -> bHeight = (double) 1.8F);
+        }
 
         short txId = 0;
         int serverTick = 0;
@@ -389,6 +452,20 @@ public final class VanillaCombatSimulation {
         if (respawn) {
             toClient(now, (s, n) -> s.serverDestroyEntities(n, new int[]{TARGET_ID}), () -> eSpawned = false);
         }
+        if (modernServer()) {
+            sentX = targetX;
+            sentY = targetY;
+            sentZ = targetZ;
+            final double x = targetX, y = targetY, z = targetZ;
+            toClient(now, (s, n) -> s.serverEntitySpawn(n, TARGET_ID, -1, x, y, z), () -> {
+                view.spawnAt(x, y, z);
+                eSpawned = true;
+                ePose = ConnectionEvents.POSE_STANDING;
+                eScale = eScaleNext = 1.0F;
+                targetBox();
+            });
+            return;
+        }
         toClient(now, (s, n) -> {
             if (cfg.mobType >= 0) {
                 s.serverSpawnMob(n, TARGET_ID, cfg.mobType, sx, sy, sz);
@@ -426,17 +503,90 @@ public final class VanillaCombatSimulation {
             lastSentPitch = 0F;
             positionTicks = 0;
             startEventHold();
-            answer((s, n) -> s.clientFlying(n, true, x, y, z, true, 0F, 0F, false));
+            answer((s, n) -> s.clientFlying(n, true, x, y, z, true, 0F, 0F, false), false);
         });
+    }
+
+    private boolean modernServer() {
+        return cfg.serverProtocol != 47;
+    }
+
+    /** {@code ServerEntity.sendChanges} for a player: a relative move in 1/4096 blocks, or a position sync. */
+    private void moveTargetModern(long now) {
+        targetY += (random.nextDouble() - 0.5) * 0.2;
+        final long dx = Math.round(targetX * 4096.0) - Math.round(sentX * 4096.0);
+        final long dy = Math.round(targetY * 4096.0) - Math.round(sentY * 4096.0);
+        final long dz = Math.round(targetZ * 4096.0) - Math.round(sentZ * 4096.0);
+        if (random.nextDouble() < cfg.teleportChance) {
+            final double x = targetX, y = targetY, z = targetZ;
+            toClient(now, (s, n) -> s.serverEntityPosition(n, TARGET_ID, x, y, z, true, true), () -> view.sync(x, y, z));
+        } else {
+            toClient(now, (s, n) -> s.serverEntityDelta(n, TARGET_ID, (int) dx, (int) dy, (int) dz, true),
+                    () -> view.delta(dx, dy, dz));
+        }
+        sentX = targetX;
+        sentY = targetY;
+        sentZ = targetZ;
+    }
+
+    private void poseTarget(long now) {
+        final int pose = new int[]{ConnectionEvents.POSE_STANDING, ConnectionEvents.POSE_CROUCHING,
+                ConnectionEvents.POSE_SWIMMING, ConnectionEvents.POSE_FALL_FLYING,
+                ConnectionEvents.POSE_SLEEPING}[random.nextInt(5)];
+        toClient(now, (s, n) -> s.serverEntityPose(n, TARGET_ID, pose), () -> {
+            ePose = pose;
+            targetBox();
+        });
+    }
+
+    private void changeAttribute(long now) {
+        int which = random.nextInt(3);
+        final double value = which == 0 ? 2.0 + random.nextInt(9) * 0.5 : 0.5 + random.nextInt(7) * 0.25;
+        final int id = which == 2 ? TARGET_ID : SELF_ID;
+        final int attribute = which == 0 ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : ConnectionEvents.ATTRIBUTE_SCALE;
+        toClient(now, (s, n) -> s.serverEntityAttribute(n, id, attribute, value), () -> {
+            if (which == 0) {
+                cRange = value;
+            } else if (which == 1) {
+                cScaleNext = (float) value;
+            } else {
+                eScaleNext = (float) value;
+            }
+        });
+    }
+
+    /** {@code LivingEntity.tick}: a new scale reaches the box and the eye here ({@code refreshDirtyAttributes}). */
+    private void tickScales() {
+        cScale = cScaleNext;
+        if (eScale != eScaleNext) {
+            eScale = eScaleNext;
+            targetBox();
+        }
+    }
+
+    /** {@code Avatar.POSES} and {@code LivingEntity.getDimensions}. */
+    private void targetBox() {
+        if (ePose == ConnectionEvents.POSE_SLEEPING) {
+            eWidth = 0.2F;
+            eHeight = 0.2F;
+            return;
+        }
+        boolean low = ePose == ConnectionEvents.POSE_SWIMMING || ePose == ConnectionEvents.POSE_FALL_FLYING;
+        eWidth = 0.6F * eScale;
+        eHeight = (low ? 0.6F : ePose == ConnectionEvents.POSE_CROUCHING ? 1.5F : 1.8F) * eScale;
     }
 
     private short nextTxId = -1;
 
     private void sendTransaction(long now) {
+        sendTransaction(now, false);
+    }
+
+    private void sendTransaction(long now, boolean afterMove) {
         final short id = nextTxId;
         nextTxId = nextTxId == Short.MIN_VALUE ? -1 : (short) (nextTxId - 1);
         toClient(now, (s, n) -> s.serverTransaction(n, 0, id, false), () -> answer(
-                (s, n) -> s.clientTransaction(n, 0, id, true)));
+                (s, n) -> s.clientTransaction(n, 0, id, true), afterMove));
     }
 
     private void serverTick(int tick, long now, short unused) {
@@ -448,6 +598,15 @@ public final class VanillaCombatSimulation {
         }
         if (cfg.respawnEveryTicks > 0 && tick > 0 && tick % cfg.respawnEveryTicks == 0) {
             spawnTarget(now, true);
+            if (cfg.postTransaction) {
+                sendTransaction(now);
+            }
+        }
+
+        if (cfg.bystander != null && random.nextDouble() < 0.05) {
+            bSneaking = !bSneaking;
+            final int flags = bSneaking ? 2 : 0;
+            toClient(now, (s, n) -> s.serverEntityFlags(n, BYSTANDER_ID, flags), () -> bHeight = bystanderHeight(flags));
             if (cfg.postTransaction) {
                 sendTransaction(now);
             }
@@ -467,6 +626,29 @@ public final class VanillaCombatSimulation {
         }
         targetX += targetVx;
         targetZ += targetVz;
+        if (modernServer()) {
+            boolean sent = tick % 2 == 0;
+            if (sent) {
+                moveTargetModern(now);
+            } else {
+                if (random.nextDouble() < cfg.rotationChance) {
+                    sent = true;
+                    toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), view::rotation);
+                }
+                if (random.nextDouble() < cfg.poseChance) {
+                    sent = true;
+                    poseTarget(now);
+                }
+                if (random.nextDouble() < cfg.attributeChance) {
+                    sent = true;
+                    changeAttribute(now);
+                }
+            }
+            if (sent && cfg.postTransaction) {
+                sendTransaction(now);
+            }
+            return;
+        }
         if (tick % 2 == 0) {
             int fx = floor32(targetX), fy = floor32(targetY), fz = floor32(targetZ);
             final int ddx = fx - sentFx, ddy = fy - sentFy, ddz = fz - sentFz;
@@ -488,7 +670,7 @@ public final class VanillaCombatSimulation {
             sentFy = fy;
             sentFz = fz;
             if (cfg.postTransaction) {
-                sendTransaction(now);
+                sendTransaction(now, true);
             }
         } else if (cfg.rotationChance > 0 && random.nextDouble() < cfg.rotationChance) {
             toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), view::rotation);
@@ -590,7 +772,7 @@ public final class VanillaCombatSimulation {
             return;
         }
         double dx = view.x - cPosX, dz = view.z - cPosZ;
-        double dy = (view.y + cfg.aimHeight) - (cPosY + eyeHeight());
+        double dy = (view.y + (modernServer() ? 0.5 * eHeight : cfg.aimHeight)) - (cPosY + eyeHeight());
         float wantYaw = (float) (Math.toDegrees(Math.atan2(-dx, dz)) + random.nextGaussian() * cfg.aimNoiseDeg);
         float wantPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
                 + random.nextGaussian() * cfg.aimNoiseDeg);
@@ -600,16 +782,22 @@ public final class VanillaCombatSimulation {
         cPitch = clamp(cPitch + (wantPitch - cPitch) * 0.5F, -90F, 90F);
     }
 
-    /** Distance along {@code look} from a point inside {@code box} to where the ray leaves it. */
     /** A 1.9+ player's vertical motion on flat ground after a tick: {@code (0 - 0.08) * 0.98}. */
     private static final double GROUND_MOTION_Y = (0.0D - 0.08D) * 0.98D;
 
     /**
      * The 1.21.11 item pick on one box ({@code AttackRange.getClosesetHit}, {@code ProjectileUtil.getHitEntitiesAlong}
      * and {@code getManyEntityHitResult}) for a ray of this length: the eye inside the box, the ray's entry into it, or
-     * from its entry into the box grown by the margin towards the box's centre. Null when it finds nothing.
+     * from its entry into the box grown by the margin towards the box's centre. An eye between the two boxes has no such
+     * entry ({@code AABB.clip} finds only faces ahead). Null when it finds nothing.
      */
-    static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
+    public static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
+        return itemPick(ex, ey, ez, look, real, length, null);
+    }
+
+    /** As above; a block of {@code blocks} (null: none) between the grown box and the centre may hide the box. */
+    private static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length,
+                                     Blocks blocks) {
         if (real.contains(ex, ey, ez)) {
             return new double[]{ex, ey, ez};
         }
@@ -619,7 +807,7 @@ public final class VanillaCombatSimulation {
         }
         Aabb grown = new Aabb().copyFrom(real).expand((double) 0.1F);
         double g = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, grown);
-        if (!(g <= length)) {
+        if (!(g <= length) || grown.contains(ex, ey, ez)) {
             return null;
         }
         double qx = ex + look.x * g;
@@ -630,12 +818,13 @@ public final class VanillaCombatSimulation {
         double dz = 0.5D * (real.minZ + real.maxZ) - qz;
         double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
         double u = Intersections.rayEntryDistance(qx, qy, qz, dx / l, dy / l, dz / l, real);
-        if (u == Intersections.MISS) {
+        if (u == Intersections.MISS || blocks != null && blocks.stop(qx, qy, qz, dx / l, dy / l, dz / l) < u) {
             return null;
         }
         return new double[]{qx + dx / l * u, qy + dy / l * u, qz + dz / l * u};
     }
 
+    /** Distance along {@code look} from a point inside {@code box} to where the ray leaves it. */
     private static double exitDistance(double ex, double ey, double ez, Vec3 look, Aabb box) {
         double t = Double.POSITIVE_INFINITY;
         if (look.x != 0.0D) {
@@ -695,24 +884,44 @@ public final class VanillaCombatSimulation {
                 }
             }
             double mobHalf = cfg.mobType >= 0 ? clientMobHalfWidth() : 0.0;
-            Aabb box = (cfg.mobType >= 0
+            double half = (double) (eWidth / 2.0F);
+            Aabb box = (modernServer()
+                    ? new Aabb().set(bX - half, view.y, bZ - half, bX + half, view.y + (double) eHeight, bZ + half)
+                    : cfg.mobType >= 0
                     ? new Aabb().set(bX - mobHalf, view.y, bZ - mobHalf, bX + mobHalf, view.y + clientMobHeight(), bZ + mobHalf)
                     : new Aabb().setPlayer(bX, view.y, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
             box.maxY += cfg.hitboxTop;
             // 1.21.11+ with an item: ViaVersion's attack range picks first (LocalPlayer.raycastHitResult); when it
             // finds the target, its hit point decides (Minecraft.startAttack), else the normal pick runs.
             double[] itemPoint = null;
-            if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem) {
+            boolean itemStopped = false;
+            if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem && !modernServer()) {
                 Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0, headYaw, cPitch, new Vec3());
                 double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
-                itemPoint = itemPick(ex, ey, ez, head, box, 3.0D + Math.max(0.0D, known));
+                double length = 3.0D + Math.max(0.0D, known);
+                Blocks solid = cfg.throughWalls ? null : cfg.blocks;
+                double stop = solid == null ? Double.POSITIVE_INFINITY : solid.stop(ex, ey, ez, head.x, head.y, head.z);
+                itemPoint = itemPick(ex, ey, ez, head, box, Math.min(length, stop), solid);
+                double[] other = cfg.throughWalls || cfg.bystander == null || bHeight == 0.0D ? null
+                        : itemPick(ex, ey, ez, head, bystanderBox(), Math.min(length, stop), solid);
+                if (other != null && (itemPoint == null
+                        || distance(other, ex, ey, ez) <= distance(itemPoint, ex, ey, ez))) {
+                    itemPoint = null;
+                    itemStopped = true;
+                }
+                // Nothing but a block: the block is the mouse-over, and the normal pick does not run.
+                itemStopped |= itemPoint == null && stop <= length;
             }
             double shift = itemPoint == null ? 0.0D : AttackGeometry.ITEM_MARGIN;
             double d = itemPoint == null ? Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box)
-                    : Math.sqrt((itemPoint[0] - ex) * (itemPoint[0] - ex) + (itemPoint[1] - ey) * (itemPoint[1] - ey)
-                    + (itemPoint[2] - ez) * (itemPoint[2] - ez));
+                    : distance(itemPoint, ex, ey, ez);
+            if (itemStopped || itemPoint == null && !cfg.throughWalls && blocked(ex, ey, ez, look, d)) {
+                d = Double.POSITIVE_INFINITY;
+            }
             boolean far = d > 3.0 + shift && d <= cfg.reach + shift && cfg.farHitChance < 1.0;
             double reach = (eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach) + shift;
+            // A modern client's reach is the server's attribute; a cheat adds its excess over 3.0 to it.
+            reach += cRange - 3.0;
             boolean allowed = true;
             if (cfg.smartReach && !(cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick)) {
                 reach = Math.min(reach, 3.0 + shift);
@@ -757,8 +966,10 @@ public final class VanillaCombatSimulation {
             } else if (!flyingHolding && itemPoint == null && cfg.rightClickChance > 0 && d <= cfg.interactReach
                     && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
-                // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.
-                double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
+                // Eye inside the box: calculateIntercept from inside gives the exit face up to 1.12.2; from 1.13 the
+                // clip finds no entry face and the pick keeps the eye (Protocols.hitPointAtEyeInside).
+                double t = d != 0.0D ? d : Protocols.hitPointAtEyeInside(cfg.protocol) ? 0.0D
+                        : exitDistance(ex, ey, ez, look, box);
                 float hx = (float) (ex + look.x * t - sX);
                 float hy = (float) (ey + look.y * t - view.y);
                 float hz = (float) (ez + look.z * t - sZ);
@@ -774,6 +985,7 @@ public final class VanillaCombatSimulation {
         }
         // Entity update: other player interpolation.
         view.tick();
+        tickScales();
         // Own movement (simple random walk), sneak toggles; nothing while idle.
         boolean idle = clientTick < idleUntilTick;
         if (!idle && cfg.idleChance > 0 && random.nextDouble() < cfg.idleChance) {
@@ -878,11 +1090,51 @@ public final class VanillaCombatSimulation {
         heldTickPackets.clear();
     }
 
+    private static double distance(double[] point, double ex, double ey, double ez) {
+        return Math.sqrt((point[0] - ex) * (point[0] - ex) + (point[1] - ey) * (point[1] - ey)
+                + (point[2] - ez) * (point[2] - ez));
+    }
+
+    /** Whether the client's pick meets a block or the bystander no later than the target at distance {@code d}. */
+    private boolean blocked(double ex, double ey, double ez, Vec3 look, double d) {
+        if (d == Double.POSITIVE_INFINITY) {
+            return false;
+        }
+        if (cfg.blocks != null && cfg.blocks.stop(ex, ey, ez, look.x, look.y, look.z) <= d) {
+            return true;
+        }
+        if (cfg.bystander == null || bHeight == 0.0D) {
+            return false;
+        }
+        Aabb box = bystanderBox().expand(Protocols.pickBorder(cfg.protocol));
+        return Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box) <= d;
+    }
+
+    /** The bystander's box as the client shows it. */
+    private Aabb bystanderBox() {
+        Aabb box = new Aabb().setPlayer(floor32(cfg.bystander[0]) / 32.0, 64.0, floor32(cfg.bystander[1]) / 32.0);
+        box.maxY = box.minY + bHeight;
+        return box;
+    }
+
+    /** The box height each release gives a player with this flag byte. */
+    private double bystanderHeight(int flags) {
+        boolean sneaks = (flags & 2) != 0;
+        if (Protocols.othersCrouch(cfg.protocol)) {
+            return sneaks ? (double) 1.5F : (double) 1.8F;
+        }
+        if (Protocols.othersShrink(cfg.protocol)) {
+            return sneaks || cfg.bystanderStaysLow && bHeight < 1.7 ? (double) 1.65F : (double) 1.8F;
+        }
+        return (double) 1.8F;
+    }
+
     private double eyeHeight() {
         if (cfg.swimming) {
             return 0.4F;
         }
-        return sneaking ? Protocols.sneakEyeHeight(cfg.protocol) : (double) 1.62F;
+        double eye = sneaking ? Protocols.sneakEyeHeight(cfg.protocol) : (double) 1.62F;
+        return cScale == 1.0F ? eye : (double) ((float) eye * cScale);
     }
 
     private void toClient(long now, WireEvent serverWrite, Runnable clientAction) {

@@ -206,12 +206,78 @@ public final class TraceFormat {
     public static final byte SERVER_SLOT_ITEM = 79;
 
     /**
+     * {@code int id, double x, y, z, vx, vy, vz, float yaw, pitch, int relativeFlags}: a modern server's teleport (from
+     * 2026-12-22). See {@code ConnectionEvents.serverTeleport}.
+     */
+    public static final byte SERVER_TELEPORT = 80;
+
+    /** {@code int id}: the client confirmed a teleport (from 2026-12-22). See {@code ConnectionEvents.clientTeleportConfirm}. */
+    public static final byte CLIENT_TELEPORT_CONFIRM = 81;
+
+    /** {@code float rate, boolean frozen} (from 2026-12-22). See {@code ConnectionEvents.serverTickRate}. */
+    public static final byte SERVER_TICK_RATE = 82;
+
+    /** {@code int steps} (from 2026-12-22). See {@code ConnectionEvents.serverTickSteps}. */
+    public static final byte SERVER_TICK_STEPS = 83;
+
+    /**
      * {@code int entityId, byte type, int fixedX, fixedY, fixedZ, short speedX, speedY, speedZ}: an {@code S0E} object,
      * its raw 1.8 type and the packet's speed shorts, from 2026-12-22: fireballs (63 large, 64 small, 66 wither skull;
      * the speed is the acceleration times 8000, their {@code S12}s are {@link #SERVER_ENTITY_VELOCITY}) and, for 1.9+
-     * clients, end crystals (51). 80-83 are taken by records in review. See {@code ConnectionEvents.serverSpawnObject}.
+     * clients, end crystals (51). See {@code ConnectionEvents.serverSpawnObject}.
      */
     public static final byte SERVER_SPAWN_OBJECT = 84;
+
+    /**
+     * {@code int id, int type, double x, y, z}: a modern server's spawn (from 2026-12-22). See
+     * {@code ConnectionEvents.serverEntitySpawn}.
+     */
+    public static final byte SERVER_ENTITY_SPAWN = 85;
+
+    /**
+     * {@code int id, short dx, dy, dz, boolean onGround}: a modern server's relative move in 1/4096 blocks (from
+     * 2026-12-22). See {@code ConnectionEvents.serverEntityDelta}.
+     */
+    public static final byte SERVER_ENTITY_DELTA = 86;
+
+    /**
+     * {@code int id, double x, y, z, boolean base, boolean onGround}: a modern server's position of an entity (from
+     * 2026-12-22). See {@code ConnectionEvents.serverEntityPosition}.
+     */
+    public static final byte SERVER_ENTITY_POSITION = 87;
+
+    /** {@code int id, byte pose} (from 2026-12-22). See {@code ConnectionEvents.serverEntityPose}. */
+    public static final byte SERVER_ENTITY_POSE = 88;
+
+    /** {@code int id, byte attribute, double value} (from 2026-12-22). See {@code ConnectionEvents.serverEntityAttribute}. */
+    public static final byte SERVER_ENTITY_ATTRIBUTE = 89;
+
+    /**
+     * {@code byte kind, short item, byte use, int x, y, z, byte face}: the off hand on a modern server (from 2026-12-22).
+     * See {@code ConnectionEvents.clientOffhand}.
+     */
+    public static final byte CLIENT_OFFHAND = 90;
+
+    /**
+     * {@code float yaw, pitch, byte flags}: a modern server's rotation of the player without a teleport (from
+     * 2026-12-22). See {@code ConnectionEvents.serverRotation}.
+     */
+    public static final byte SERVER_ROTATION = 91;
+
+    /**
+     * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
+     * moves itself (modern servers, from 2026-12-22). See {@code ConnectionEvents.serverVehicle}.
+     */
+    public static final byte SERVER_VEHICLE = 100;
+
+    /** {@code double x, y, z, float yaw, pitch}: where the client moved its vehicle (from 2026-12-22). */
+    public static final byte CLIENT_VEHICLE_MOVE = 101;
+
+    /** {@code double x, y, z, float yaw, pitch}: the server put the vehicle back (from 2026-12-22). */
+    public static final byte SERVER_VEHICLE_MOVE = 102;
+
+    /** {@code int entityId, double x, y, z}: the server set the steered vehicle's motion (from 2026-12-22). */
+    public static final byte SERVER_VEHICLE_MOTION = 103;
 
     private TraceFormat() {
     }

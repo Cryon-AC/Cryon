@@ -26,8 +26,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * A PaperSpigot 1.8.8 server (build 445) with the plugin (PacketEvents shaded in), in its own process: a fresh flat
- * world in offline mode on a free local port. The server jar, and the standalone PacketEvents 2.14.0 plugin for
+ * A PaperSpigot 1.8.8 server (build 445), or Paper 1.21.11 ({@link #modern}), with the plugin (PacketEvents shaded in),
+ * in its own process: a fresh flat world in offline mode on a free local port. The server jar, and the standalone PacketEvents 2.14.0 plugin for
  * {@link #standalonePacketEvents()}, are downloaded once into a cache folder and checked against their SHA-256.
  * Console commands go to the process's stdin; its output is kept for the test.
  */
@@ -39,6 +39,11 @@ public final class TestServer implements Closeable {
     public static final String PACKETEVENTS_URL =
             "https://github.com/retrooper/packetevents/releases/download/v2.14.0/packetevents-spigot-2.14.0.jar";
     public static final String PACKETEVENTS_SHA256 = "060087c58ec268eae7dd0eb1f17ac3bea1eaadda1693414141ff64e506091bd7";
+
+    /** The modern server of {@link #modern}; needs Java 21. */
+    public static final String MODERN_URL = "https://fill-data.papermc.io/v1/objects/"
+            + "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1/paper-1.21.11-133.jar";
+    public static final String MODERN_SHA256 = "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1";
 
     /** ViaVersion 5.13.1 (GitHub release; needs Java 17+ on the server). */
     public static final String VIA_URL =
@@ -57,6 +62,8 @@ public final class TestServer implements Closeable {
     /** A data folder under the plugin's old name, holding {@link #OLD_MARKER}: the rename must move it. */
     private boolean oldDataFolder;
     public static final String OLD_MARKER = "moved-from-anticheat189.txt";
+    /** JVM options of this server, before {@code -jar}. */
+    private final List<String> jvmArgs = new ArrayList<>();
     private Process process;
     private BufferedWriter stdin;
     private final List<String> output = new ArrayList<>();
@@ -78,9 +85,40 @@ public final class TestServer implements Closeable {
                 throw new IOException("paperclip could not patch the server jar");
             }
         }
+        port = freePort();
+    }
+
+    private TestServer(Path dir, Path java, Path plugin, Path serverJar, String repo) throws IOException {
+        this.dir = dir;
+        this.java = java;
+        this.plugin = plugin;
+        this.serverJar = serverJar;
+        this.packetEvents = null;
+        this.port = freePort();
+        jvmArgs.add("-DbundlerRepoDir=" + repo);
+    }
+
+    /**
+     * Paper 1.21.11 (build 133) with the plugin, in the same kind of fresh flat world; {@code java} is Java 21 or
+     * newer. Paperclip keeps the vanilla server, its libraries and the patched jar in the cache folder.
+     */
+    public static TestServer modern(Path dir, Path cache, Path java, Path plugin) throws IOException {
+        Path repo = cache.resolve("paper-1.21.11");
+        Files.createDirectories(repo);
+        Path jar = download(MODERN_URL, MODERN_SHA256, cache.resolve("paper-1.21.11-133.jar"));
+        return new TestServer(dir, java, plugin, jar.toAbsolutePath(), repo.toAbsolutePath().toString());
+    }
+
+    private static int freePort() throws IOException {
         try (ServerSocket s = new ServerSocket(0)) {
-            port = s.getLocalPort();
+            return s.getLocalPort();
         }
+    }
+
+    /** One more JVM option for the server. */
+    public TestServer jvmArg(String arg) {
+        jvmArgs.add(arg);
+        return this;
     }
 
     /** Downloads {@code url} to {@code target} unless it is already there with the right hash. */
@@ -217,6 +255,7 @@ public final class TestServer implements Closeable {
         outputFile = new PrintWriter(Files.newBufferedWriter(dir.resolve("console.log"), StandardCharsets.UTF_8), true);
         List<String> cmd = new ArrayList<>(Arrays.asList(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
                 "-Dfile.encoding=UTF-8"));
+        cmd.addAll(jvmArgs);
         String extra = System.getProperty("live.serverArgs", "").trim();
         if (!extra.isEmpty()) {
             // Extra JVM options for the server, e.g. a flight recording: -Dlive.serverArgs=-XX:StartFlightRecording=...

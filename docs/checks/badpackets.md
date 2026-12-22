@@ -86,6 +86,14 @@ answers, 0 failures**. `CorpusTest` asserts 0 failures on every corpus trace.
 Synthetic (`BadPacketsChecksTest`): skipped answers, a repeated answer and a made-up id fail; the second failure is
 confirmed.
 
+## Modern servers (from 2026-12-22)
+
+A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on
+the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. The other
+letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
+clients through teleports, a second configuration phase and `/tick`; a client that leaves every 20th ping out gives
+BadPacketsA, one that ignores a teleport BadPacketsM, and neither gives anything else.
+
 ## Known false positives and gaps
 
 - None measured. In theory: a proxy that reorders one connection, or a client mod that answers transactions off the
@@ -537,12 +545,14 @@ whole turns. Same idea as Grim's AimModulo360 (idea only, own code), here with t
 **The proof.** `EntityPlayerSP.setAngles` adds the mouse's turn to `rotationYaw` without a limit, and only a teleport
 (`S08`) sets it to `yaw % 360`. The check fails when one tick-ending rotation turns more than 320° and at most 30° from a
 whole number of turns (e.g. 179 to -179, or 3,000 to 120), the tick before turned under 30°, and the new yaw lies within
-±360. Not judged while riding, in a teleport or respawn tick or while the camera may be elsewhere.
+±360. Not judged while riding, in a teleport or respawn tick, while the camera may be elsewhere, or in the 110 ms after a
+gap of over 110 ms between ticks: a game that hung gives one tick the whole turn the mouse made meanwhile.
 
-**Buffer.** Weight 2, threshold 2.5, decay 0.05: the second failure confirms. Alerts only, ban-vl 0.
+**Buffer.** Weight 2, threshold 2.5, decay 0.0005: the second failure within about 150 s confirms. Alerts only, ban-vl 0.
 
 **Known false positives.** None. A hand can turn 320°+ in one tick with very high sensitivity, but not from a calm tick
-and exactly to a whole turn.
+and exactly to a whole turn. With hung frames the simulated legit fighters did (4 of 210 two-minute fights, one of them
+twice within 7 s; 0 since 2026-12-22, when turns after a gap were left out).
 
 **Measured (2026-11-28).** 266 traces (121 corpus, 145 project traces, legit and cheat): 0 failures. The largest turn in
 one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces (Vape, Drip, alfa) wrap
@@ -617,7 +627,9 @@ filler does not count as a packet of the client.
 
 **Not judged:** dead (the client stops ticking 20 ticks after the death), riding, a camera on another entity, a respawn or
 world change since the last tick, until the first tick after a teleport, and right after entering a chunk (1.14+ clients
-stop in one they do not have).
+stop in one they do not have). Nor from the moment a proxy names the release until the client's next own packets: a 1.21.4+
+client sends none while it loads its world after the join (up to 30 s from 1.21.9), and the packets ViaVersion wrote for it
+before the naming had started the count (packet fuzzer, `proxied`: 17 of 300 seeds before, 0 after).
 
 **Buffer.** Each failure adds 2, a flying packet removes 0.05 (threshold 2.5): the second failure of one silence confirms,
 after about 1.2 s. Alerts only, ban-vl 0.

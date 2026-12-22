@@ -9,6 +9,8 @@ val helper = sourceSets.create("helper")
 
 dependencies {
     "implementation"(project(":core"))
+    "implementation"(testFixtures(project(":core"))) // the modern client's view of other players
+    "testImplementation"(project(":replay")) // reads the traces the modern server records
     "helperCompileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
 }
 
@@ -28,9 +30,10 @@ tasks.named<Test>("test") {
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.fps", "live.serverArgs")
+    listOf("live.java", "live.modernJava", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.fps", "live.serverArgs")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
+    System.getenv("LIVE_MODERN_JAVA")?.let { systemProperty("live.modernJava", it) }
     enabled = System.getenv("LIVE_TEST") == "1"
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
@@ -104,6 +107,51 @@ tasks.named<JavaCompile>("compileOracle17Java") {
     source(file("src/oracle/java/com/rajozost/anticheat/live/oracle/Scenario.java"))
     source(file("src/oracle/java/com/rajozost/anticheat/live/oracle/States18.java"))
     options.compilerArgs.removeAll(listOf("-Xlint:all"))
+}
+
+// The vehicle oracle (docs/checks/vehicle.md): Mojang's vanilla 1.20.1 boat, horse, pig and strider with a player
+// steering, against VehicleA-C. Needs Java 17. Opt-in: ./gradlew :live-test:oracle20Test
+val oracle20 = sourceSets.create("oracle20")
+val vanilla20Mapped = file("$liveCache/oracle/vanilla-1.20.1-mapped.jar")
+
+val prepareVanilla20 = tasks.register<JavaExec>("prepareVanilla20") {
+    description = "Downloads the vanilla 1.20.1 client and renames it with Mojang's mappings for the vehicle oracle."
+    classpath = sourceSets["main"].runtimeClasspath + specialSource
+    mainClass.set("com.rajozost.anticheat.live.PrepareVanilla20")
+    args(liveCache)
+    outputs.file(vanilla20Mapped)
+    onlyIf { !vanilla20Mapped.exists() }
+}
+val vanilla20Libraries = fileTree("$liveCache/oracle/lib-1.20.1") {
+    include("*.jar")
+    builtBy(prepareVanilla20)
+}
+
+dependencies {
+    "oracle20Implementation"(project(":core"))
+    "oracle20Implementation"(platform("org.junit:junit-bom:5.10.3"))
+    "oracle20Implementation"("org.junit.jupiter:junit-jupiter")
+    "oracle20RuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    "oracle20Implementation"(files(vanilla20Mapped) { builtBy(prepareVanilla20) })
+    "oracle20Implementation"(vanilla20Libraries)
+}
+
+tasks.named<JavaCompile>("compileOracle20Java") {
+    // Test code only: 1.20.1's own classes are Java 17.
+    options.release.set(17)
+    options.compilerArgs.removeAll(listOf("-Xlint:all"))
+}
+
+tasks.register<Test>("oracle20Test") {
+    description = "Vehicle oracle: vanilla 1.20.1 vehicles with a player steering against VehicleA-C."
+    group = "verification"
+    testClassesDirs = oracle20.output.classesDirs
+    classpath = oracle20.runtimeClasspath
+    workingDir = layout.buildDirectory.dir("oracle20").get().asFile.also { it.mkdirs() }
+    listOf("oracle.seeds", "oracle.ticks").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
 }
 
 tasks.register<Test>("oracleTest") {

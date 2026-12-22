@@ -1,0 +1,133 @@
+package com.rajozost.anticheat.core.movement.vehicle;
+
+/**
+ * One tick of a vehicle its rider moves ({@code docs/CLIENT-VEHICLES.md}), on a modern server: what the client may do
+ * from the motion the last tick left. Read in Mojang's code of 1.16.5, 1.20.1, 1.21.1 and 1.21.4, which share these
+ * numbers: {@code AbstractBoat.floatBoat/controlBoat} and {@code LivingEntity.travel} with a player steering.
+ *
+ * <p>A tick's displacement is the motion it moved with, unless something stopped it, and then the motion on that axis is
+ * gone ({@code Entity.move}). So the last displacement never is less than the motion the next tick starts from.
+ * Pure functions, no state.
+ */
+public final class VehiclePhysics {
+
+    /** {@code AbstractBoat.floatBoat}: what is left of the motion in air and on water. */
+    public static final double BOAT_AIR = 0.9F;
+    /** {@code controlBoat}: forward, turning on the spot, back; forward and back at once is their sum. */
+    private static final double BOAT_FORWARD = 0.04F;
+    private static final double BOAT_TURN = 0.005F;
+    private static final double[] BOAT_KEYS = {0.0D, BOAT_FORWARD, BOAT_TURN, -BOAT_TURN, BOAT_FORWARD - BOAT_TURN};
+
+    /**
+     * {@code LivingEntity.aiStep}: a client's mount loses this much more at the start of its tick, as every mob does
+     * there ({@code !isEffectiveAi()}). In all four releases read; judged with and without it, since a release that
+     * asks who steers would leave it out.
+     */
+    private static final double CLIENT_DRAG = 0.98D;
+    private static final double AIR_DRAG = 0.91F;
+    private static final double FALL_DRAG = 0.98F;
+    /** {@code LivingEntity.getFrictionInfluencedSpeed}: the ground's share of the speed is this over friction³. */
+    private static final double GROUND_SPEED = 0.21600002F;
+    /** {@code getFlyingSpeed} with a player steering. */
+    private static final double AIR_SPEED = 0.1F;
+    /** {@code travelInFluid}: the least drag (Dolphin's Grace) and the least push. */
+    private static final double FLUID_DRAG = 0.96F;
+    private static final double FLUID_PUSH = 0.02F;
+    /** {@code Entity.updateFluidHeightAndDoFluidPushing}: a current's push each tick, before drag and keys. */
+    private static final double CURRENT = 0.014D;
+    /** {@code AbstractHorse.executeRidersJump}: the forward push of a full jump. */
+    public static final double JUMP_PUSH = 0.4F;
+    /** {@code aiStep}: a motion below this stops. */
+    private static final double CUTOFF = 0.003D;
+    /** Slipperiness of blocks without one of their own, and the highest there is (blue ice). */
+    public static final double PLAIN_SLIP = 0.6F;
+    public static final double MAX_SLIP = 0.989F;
+
+    private VehiclePhysics() {
+    }
+
+    /** A boat's free fall from the last tick's {@code y}, or from one the server has just set. */
+    public static double boatFall(double y, double gravity) {
+        return y - gravity;
+    }
+
+    /**
+     * How far {@code dy} is from a mount's free fall, with or without {@link #CLIENT_DRAG}; {@code raw}: the server has
+     * just set {@code y}, which has had no gravity and drag yet.
+     */
+    public static double mountFallMiss(double y, double gravity, boolean raw, double dy) {
+        double moved = raw ? y : (y - gravity) * FALL_DRAG;
+        return Math.min(Math.abs(dy - cut(moved)), Math.abs(dy - cut(moved * CLIENT_DRAG)));
+    }
+
+    /**
+     * How far {@code (dx, dz)} is from any move a boat in free air makes from the motion {@code (mx, mz)}, looking
+     * {@code yaw}: every key gives one exact push along the look.
+     */
+    public static double boatMiss(double mx, double mz, double dx, double dz, float yaw) {
+        double rad = yaw * (Math.PI / 180.0D);
+        double sin = -Math.sin(rad);
+        double cos = Math.cos(rad);
+        double rx = dx - mx * BOAT_AIR;
+        double rz = dz - mz * BOAT_AIR;
+        double best = Double.MAX_VALUE;
+        for (double push : BOAT_KEYS) {
+            double ex = rx - sin * push;
+            double ez = rz - cos * push;
+            best = Math.min(best, ex * ex + ez * ez);
+        }
+        return Math.sqrt(best);
+    }
+
+    /**
+     * How much farther {@code (dx, dz)} is than a steered mount in free air gets from {@code (mx, mz)}: its push is
+     * {@code speed / 10} in any direction. {@code raw}: the server has just set the motion (no drag yet).
+     */
+    public static double mountMiss(double mx, double mz, double dx, double dz, double speed, boolean raw) {
+        double drag = raw ? 1.0D : AIR_DRAG;
+        double off = Math.min(away(mx * drag, mz * drag, dx, dz),
+                away(mx * drag * CLIENT_DRAG, mz * drag * CLIENT_DRAG, dx, dz));
+        return off - speed * AIR_SPEED;
+    }
+
+    /**
+     * The longest horizontal move from the motion {@code last} (its length), whatever way it steers.
+     *
+     * @param solid a block may be under it, the slipperiest {@code slip} (only a boat keeps more on a slippery one);
+     *              {@code fluid} water or lava may be there, {@code water} water
+     * @param raw   no drag is taken: a mount's motion the server has just set, a boat's as it comes into water
+     * @param stood it certainly stood on a block when the drag was taken: {@code slip} is the least there is of it
+     */
+    public static double reach(boolean boat, double last, double speed, boolean solid, double slip, boolean fluid,
+                               boolean water, boolean raw, boolean stood) {
+        if (fluid) {
+            last += CURRENT;
+        }
+        if (boat) {
+            // The drag and the push are applied to every motion alike, before the move.
+            return last * (raw ? 1.0D : stood ? slip : solid ? Math.max(BOAT_AIR, slip) : BOAT_AIR) + BOAT_FORWARD;
+        }
+        // The drag is of what it stood on the tick before, the push of what it stands on now.
+        double drag = stood ? slip * AIR_DRAG : AIR_DRAG;
+        double push = speed * AIR_SPEED;
+        if (solid || fluid) {
+            // A strider stands on lava. Slipperier ground pushes less.
+            push = Math.max(push, speed * (GROUND_SPEED / (PLAIN_SLIP * PLAIN_SLIP * PLAIN_SLIP)));
+        }
+        if (water) {
+            drag = FLUID_DRAG;
+            push = Math.max(push, FLUID_PUSH);
+        }
+        return last * (raw ? 1.0D : drag) + push;
+    }
+
+    private static double away(double mx, double mz, double dx, double dz) {
+        double ex = dx - cut(mx);
+        double ez = dz - cut(mz);
+        return Math.sqrt(ex * ex + ez * ez);
+    }
+
+    private static double cut(double v) {
+        return Math.abs(v) < CUTOFF ? 0.0D : v;
+    }
+}

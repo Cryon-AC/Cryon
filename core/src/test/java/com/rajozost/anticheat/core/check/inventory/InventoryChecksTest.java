@@ -75,6 +75,23 @@ class InventoryChecksTest {
         assertTrue(checks.failures() > 0);
     }
 
+    @Test
+    void clickInFlightWhenTheServerClosesTheWindowOpensNothing() {
+        ctx.serverTransaction(nanos, 0, (short) -1, false);
+        ctx.clientTransaction(nanos, 0, (short) -1, true);
+        ctx.serverOpenWindow(nanos, 3);
+        ctx.serverCloseWindow(nanos, 3);
+        ctx.clientWindowClick(nanos, 3, 0, 0, 0); // sent before the client saw the S2E, which it answers with nothing
+        ctx.serverTransaction(nanos, 0, (short) -2, false);
+        ctx.clientTransaction(nanos, 0, (short) -2, true);
+        move(0.22D, 40);
+        assertEquals(0, checks.failures());
+        // A click after the client certainly saw the close does.
+        ctx.clientWindowClick(nanos, 0, 36, 0, 0);
+        move(0.22D, 40);
+        assertTrue(checks.failures() > 0);
+    }
+
     private void look(float yaw, float pitch, int ticks) {
         for (int i = 0; i < ticks; i++) {
             nanos += TICK;
