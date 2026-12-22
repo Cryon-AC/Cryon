@@ -14,8 +14,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
-/** BacktrackH: the answer after a tick's entity moves against the one right before them. */
-class BacktrackSplitChecksTest {
+/** BacktrackF's SplitHold: the answer after a tick's entity moves against the one right before them. */
+class SplitHoldTest {
 
     private static final long MS = 1_000_000L;
     private static final int TARGET = 7;
@@ -24,7 +24,7 @@ class BacktrackSplitChecksTest {
     private static final class Line {
         final List<Violation> violations = new ArrayList<>();
         final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "line");
-        final BacktrackSplitChecks checks = new BacktrackSplitChecks(CheckConfig::defaults, violations::add);
+        final BacktrackWaitChecks checks = new BacktrackWaitChecks(CheckConfig::defaults, violations::add);
         /** Time between two frames, and the first one. */
         double frameMs = 5;
         double firstFrameMs = 3;
@@ -40,7 +40,7 @@ class BacktrackSplitChecksTest {
             return firstFrameMs + Math.ceil((at - firstFrameMs) / frameMs) * frameMs;
         }
 
-        BacktrackSplitChecks run(int ticks) {
+        BacktrackWaitChecks run(int ticks) {
             ctx.addListeners(checks);
             ctx.serverSpawnPlayer(0, TARGET, 64, 2048, 0);
             List<double[]> events = new ArrayList<>(); // time, order, kind, value
@@ -83,7 +83,7 @@ class BacktrackSplitChecksTest {
         }
     }
 
-    private static BacktrackSplitChecks line(Consumer<Line> tweak) {
+    private static BacktrackWaitChecks line(Consumer<Line> tweak) {
         Line l = new Line();
         tweak.accept(l);
         return l.run(600);
@@ -100,7 +100,7 @@ class BacktrackSplitChecksTest {
             int seen = 0;
             for (double phase = 2.5; phase < 50; phase += 5) {
                 double p = phase;
-                BacktrackSplitChecks c = line(l -> {
+                BacktrackWaitChecks c = line(l -> {
                     l.holdMs = hold;
                     l.tickPhaseMs = p;
                 });
@@ -124,13 +124,13 @@ class BacktrackSplitChecksTest {
             for (double first = 0; first < frame; first += frame / 23) {
                 for (double gap : new double[]{1, 6, 12, 20}) {
                     double f = first;
-                    BacktrackSplitChecks c = line(l -> {
+                    BacktrackWaitChecks c = line(l -> {
                         l.frameMs = frame;
                         l.firstFrameMs = f;
                         l.gapMs = gap;
                     });
                     assertEquals(0, c.failures(), frame + " ms frames from " + f + ", gap " + gap);
-                    assertTrue(c.judged() > 400);
+                    assertTrue(c.splitJudged() > 400);
                 }
             }
         }
@@ -139,14 +139,14 @@ class BacktrackSplitChecksTest {
     /** Outside fights a hold gains nothing, and is not judged. */
     @Test
     void nothingIsJudgedWithoutAttacks() {
-        BacktrackSplitChecks c = line(l -> {
+        BacktrackWaitChecks c = line(l -> {
             l.holdMs = 60;
             l.attacks = false;
         });
-        assertEquals(0, c.judged());
+        assertEquals(0, c.splitJudged());
     }
 
-    private static BacktrackSplitChecks simulated(long seed, double lineMs, Consumer<NetworkSimulation.Config> tweak) {
+    private static BacktrackWaitChecks simulated(long seed, double lineMs, Consumer<NetworkSimulation.Config> tweak) {
         NetworkSimulation.Config c = new NetworkSimulation.Config();
         c.seed = seed * 7919L;
         c.movingTarget = true;
@@ -155,8 +155,8 @@ class BacktrackSplitChecksTest {
         c.down.baseMs = c.up.baseMs = lineMs / 2 + seed * 3;
         tweak.accept(c);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-        BacktrackSplitChecks checks = new BacktrackSplitChecks(CheckConfig::defaults,
-                v -> assertEquals(CheckType.BACKTRACK_H, v.check));
+        BacktrackWaitChecks checks = new BacktrackWaitChecks(CheckConfig::defaults,
+                v -> assertEquals(CheckType.BACKTRACK_F, v.check));
         ctx.addListeners(checks);
         new NetworkSimulation(c, ctx).run();
         return checks;
@@ -168,14 +168,14 @@ class BacktrackSplitChecksTest {
             for (long seed = 1; seed <= 3; seed++) {
                 for (int fps : new int[]{15, 20, 40, 144}) {
                     for (double[] net : new double[][]{{0, 0}, {15, 0.04}, {40, 0.02}, {60, 0.01}}) {
-                        BacktrackSplitChecks c = simulated(seed, line, n -> {
+                        BacktrackWaitChecks c = simulated(seed, line, n -> {
                             n.fps = fps;
                             n.down.jitterMs = n.up.jitterMs = net[0];
                             n.down.loss = n.up.loss = net[1];
                         });
                         assertEquals(0, c.failures(), line + " ms, seed " + seed + ", " + fps + " fps, jitter " + net[0]
                                 + ", loss " + net[1]);
-                        assertTrue(c.maxEvidence() < BacktrackSplitChecks.EVIDENCE - 3, "evidence " + c.maxEvidence());
+                        assertTrue(c.splitEvidence() < SplitHold.EVIDENCE - 3, "evidence " + c.splitEvidence());
                     }
                 }
             }
@@ -187,13 +187,13 @@ class BacktrackSplitChecksTest {
         for (double line : new double[]{20, 80, 150}) {
             for (long seed = 1; seed <= 3; seed++) {
                 for (long hold : new long[]{75, 100, 150}) {
-                    BacktrackSplitChecks c = simulated(seed, line, n -> {
+                    BacktrackWaitChecks c = simulated(seed, line, n -> {
                         n.down.jitterMs = n.up.jitterMs = 10;
                         n.cheat = NetworkSimulation.Cheat.SPLIT_BACKTRACK;
                         n.cheatMs = hold;
                     });
                     assertTrue(c.violations() > 0, line + " ms, seed " + seed + ", hold " + hold + ": evidence "
-                            + c.maxEvidence());
+                            + c.splitEvidence());
                 }
             }
         }

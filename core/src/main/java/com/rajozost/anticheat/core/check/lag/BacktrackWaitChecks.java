@@ -48,6 +48,9 @@ import java.util.function.Supplier;
  * answer was due (written + floor) and before it must differ between the two as well, by {@value #MIN_SKIPPED_MS} ms
  * (measured: legit at most 3.7, cheats from 10.3).
  *
+ * <p>Second rule, for a client that holds only what comes after the other players' moves: {@link SplitHold}, on the same
+ * buffer.
+ *
  * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions and {@value #TARGETS} targets.
  */
 public final class BacktrackWaitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
@@ -78,6 +81,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.BACKTRACK_F);
+    private final SplitHold split;
 
     // Per transaction (sequence modulo RING): which sequence the slot holds, its delay over the floor once answered,
     // and the stratum once its next move is known.
@@ -122,6 +126,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     public BacktrackWaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
+        this.split = new SplitHold(config, sink, check);
         java.util.Arrays.fill(slotSeq, -1L);
         java.util.Arrays.fill(slotCluster, -1L);
         java.util.Arrays.fill(chainId, -1);
@@ -152,6 +157,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         }
         target = attack.targetId;
         lastAttack = attack.arrivalNanos;
+        split.onAttack(lastAttack);
         int c = chain(target);
         if (c < 0) {
             // A new target takes the chain attacked longest ago, from scratch.
@@ -171,6 +177,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
 
     @Override
     public void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos) {
+        split.onEntityMove(seqBefore);
         int c = chain(entityId);
         if (c < 0 || !player.self().hasPosition()) {
             return;
@@ -223,6 +230,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        split.onTransactionAck(player, sequence, rttNanos, nanos);
         long floor = player.latency().floorNanos(nanos);
         if (floor < 0) {
             return;
@@ -333,6 +341,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         lastTick = nanos;
+        split.onClientTick(nanos);
     }
 
     public long pairs() {
@@ -346,6 +355,21 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     /** Highest combined t since the warm-up (for the trace statistics). */
     public double maxZ() {
         return maxZ;
+    }
+
+    /** Answers {@link SplitHold} judged. */
+    public long splitJudged() {
+        return split.judged();
+    }
+
+    /** Those that came late. */
+    public long splitLate() {
+        return split.late();
+    }
+
+    /** Its highest evidence (for the trace statistics). */
+    public int splitEvidence() {
+        return split.maxEvidence();
     }
 
     public long failures() {

@@ -106,13 +106,12 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
      */
     private static final long HELD_REPEAT_NANOS = 400_000_000L;
     /**
-     * The first failure in {@link #STALLS_APART_NANOS} has this share of its weight: a lost segment now and then is
+     * The first failure of a hold has this share of its weight: a lost segment now and then is
      * a line's, whatever its length (measured: docs/checks/backtrack-fakelag.md). It gets the rest back when the player
      * turns out to hold answers more often than a line loses segments ({@link AttackResult#heldOften}) within
      * {@link #WITHHELD_NANOS}.
      */
     private static final double STALL_WEIGHT = 0.2D;
-    private static final long STALLS_APART_NANOS = 5_000_000_000L;
     private static final long WITHHELD_NANOS = 60_000_000_000L;
     /** Weight kept back from failures since {@link #withheldNanos} was last more than {@link #WITHHELD_NANOS} ago. */
     private double withheld;
@@ -350,11 +349,10 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
                 || sameHold && (!a.answersHeld || since < HELD_REPEAT_NANOS)) {
             return 0.0D;
         }
-        boolean alone = !sameHold && (heldViewSerial < 0L || since > STALLS_APART_NANOS);
         heldViewAcked = a.ackedSequenceAtArrival;
         heldViewSerial = a.heldSerial;
         heldViewNanos = a.arrivalNanos;
-        return alone && !a.heldOften ? STALL_WEIGHT : 1.0D;
+        return sameHold || a.heldOften ? 1.0D : STALL_WEIGHT;
     }
 
     private static String heldViewDetail(AttackResult a) {

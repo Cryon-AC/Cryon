@@ -176,7 +176,7 @@ public final class AttackResult {
     public double freshPointDistance = Double.NaN;
     /** Which stretch of ticks held beyond the window came last, counted from 1 (0: none yet). */
     public long heldSerial;
-    /** Whether so many of those began in the last minute that no line explains them (BacktrackE's weight). */
+    /** Whether those begin more often in fights than this client's line explains (BacktrackE's weight; {@code HoldRate}). */
     public boolean heldOften;
     /**
      * Whether an answer was held beyond the window when the attack arrived; false with a fresh view to judge

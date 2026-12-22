@@ -31,7 +31,6 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
-import com.rajozost.anticheat.core.check.lag.BacktrackSplitChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -332,7 +331,7 @@ class CorpusTest {
             case "Regen":
                 return true;
             default:
-                return t == CheckType.BACKTRACK_E || t == CheckType.BACKTRACK_H || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                return t == CheckType.BACKTRACK_E || t == CheckType.BACKTRACK_F || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
                         || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
         }
     }
@@ -471,7 +470,6 @@ class CorpusTest {
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
         BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
         BacktrackStepChecks backtrackStep = new BacktrackStepChecks(cfg, rate);
-        BacktrackSplitChecks backtrackSplit = new BacktrackSplitChecks(cfg, rate);
         FlushChecks flush = new FlushChecks(cfg, rate);
         CrasherChecks crasher = new CrasherChecks(cfg, rate);
         WTapChecks wtap = new WTapChecks(cfg, rate);
@@ -707,7 +705,6 @@ class CorpusTest {
             ctx.addAttackListener(tickBase);
             ctx.addListeners(backtrackWait);
             ctx.addListeners(backtrackStep);
-            ctx.addListeners(backtrackSplit);
             ctx.addListeners(flush);
             ctx.addListeners(wtap);
             ctx.addFlagListener(hitSelect);
@@ -959,15 +956,13 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
                         crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
             } else if (BacktrackWaitChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f)", t.id(), backtrackWait.failures(),
-                        backtrackWait.violations(), backtrackWait.pairs(), backtrackWait.maxZ()));
+                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f; %d of %d answers after moves late, evidence"
+                        + " %d)", t.id(), backtrackWait.failures(), backtrackWait.violations(), backtrackWait.pairs(),
+                        backtrackWait.maxZ(), backtrackWait.splitLate(), backtrackWait.splitJudged(),
+                        backtrackWait.splitEvidence()));
             } else if (BacktrackStepChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d of %d fights stepped)", t.id(), backtrackStep.failures(),
                         backtrackStep.violations(), backtrackStep.steppedFights(), backtrackStep.judgedFights()));
-            } else if (BacktrackSplitChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d of %d answers late, evidence %d)", t.id(),
-                        backtrackSplit.failures(), backtrackSplit.violations(), backtrackSplit.late(),
-                        backtrackSplit.judged(), backtrackSplit.maxEvidence()));
             } else if (FlushChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d of %d stalls ended by an attack)", t.id(), flush.failures(),
                         flush.violations(), flush.hits(), flush.judged()));
@@ -1131,7 +1126,6 @@ class CorpusTest {
         if (label.equals("legit")) {
             assertEquals(0, backtrackWait.failures(), "BacktrackF failed a legit trace");
             assertEquals(0, backtrackStep.failures(), "BacktrackG failed a legit trace");
-            assertEquals(0, backtrackSplit.failures(), "BacktrackH failed a legit trace");
             assertEquals(0, flush.failures(), "FakeLagD failed a legit trace");
         }
         // No trace released an item it was not using, aimed silently, or crashed (exact or far beyond any client).
@@ -1240,7 +1234,6 @@ class CorpusTest {
                         : TowerChecks.judges(t) ? tower.failures()
                         : BacktrackWaitChecks.judges(t) ? backtrackWait.failures()
                         : BacktrackStepChecks.judges(t) ? backtrackStep.failures()
-                        : BacktrackSplitChecks.judges(t) ? backtrackSplit.failures()
                         : FlushChecks.judges(t) ? flush.failures()
                         : TickBaseChecks.judges(t) ? tickBase.failures(t)
                         : CrasherChecks.judges(t) ? crasher.failures(t)
@@ -1311,7 +1304,6 @@ class CorpusTest {
                         : TowerChecks.judges(t) ? tower.violations()
                         : BacktrackWaitChecks.judges(t) ? backtrackWait.violations()
                         : BacktrackStepChecks.judges(t) ? backtrackStep.violations()
-                        : BacktrackSplitChecks.judges(t) ? backtrackSplit.violations()
                         : FlushChecks.judges(t) ? flush.violations()
                         : TickBaseChecks.judges(t) ? tickBase.violations(t)
                         : CrasherChecks.judges(t) ? crasher.violations(t)

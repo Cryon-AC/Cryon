@@ -37,7 +37,6 @@ import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
-import com.rajozost.anticheat.core.check.lag.BacktrackSplitChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -225,7 +224,7 @@ final class InfoCommand {
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || BacktrackSplitChecks.judges(type) || FlushChecks.judges(type)
+                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
                     || AntiFireballChecks.judges(type) || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
@@ -905,8 +904,9 @@ final class InfoCommand {
         }
         BacktrackWaitChecks backtrackWait = session.check(BacktrackWaitChecks.class);
         if (backtrackWait != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d failed / %d flags"
-                    + " (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(), backtrackWait.failures(),
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d of %d answers after"
+                    + " moves late, %d failed / %d flags (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(),
+                    backtrackWait.splitLate(), backtrackWait.splitJudged(), backtrackWait.failures(),
                     backtrackWait.violations(), backtrackWait.buffer()));
         }
         BacktrackStepChecks backtrackStep = session.check(BacktrackStepChecks.class);
@@ -916,12 +916,6 @@ final class InfoCommand {
                     + " %d failed / %d flags", backtrackStep.judgedFights(), backtrackStep.steppedFights(),
                     last == Long.MIN_VALUE ? "-" : String.format(Locale.ROOT, "%+.0fms", last / 1e6), backtrackStep.failures(),
                     backtrackStep.violations()));
-        }
-        BacktrackSplitChecks backtrackSplit = session.check(BacktrackSplitChecks.class);
-        if (backtrackSplit != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackH %d of %d answers after moves late,"
-                    + " %d failed / %d flags (buffer %.2f)", backtrackSplit.late(), backtrackSplit.judged(),
-                    backtrackSplit.failures(), backtrackSplit.violations(), backtrackSplit.buffer()));
         }
         FlushChecks flush = session.check(FlushChecks.class);
         if (flush != null) {

@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.HitPointResult;
 import com.rajozost.anticheat.core.latency.CalmJitter;
+import com.rajozost.anticheat.core.latency.HoldRate;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -139,15 +140,10 @@ final class AttackQueue {
     /** Ticks on which an answer began to be held beyond the window ({@link AttackResult#heldSerial}). */
     private long heldSerial;
     private boolean heldTick;
-    /** When the last {@link #OFTEN_HOLDS} of them began, by serial. */
-    private final long[] heldStarts = new long[OFTEN_HOLDS];
-    /**
-     * So many holds beyond the window in {@link #OFTEN_NANOS} are the client's doing. The window is what the calm
-     * answers of the same connection stay within in all but a tenth of the seconds ({@link CalmJitter}), at most 6 a
-     * minute; measured, lines with up to 4 % loss begin 4 a minute, a Backtrack 7-110 (docs/checks/backtrack-fakelag.md).
-     */
-    static final int OFTEN_HOLDS = 12;
-    static final long OFTEN_NANOS = 60_000_000_000L;
+    /** The same for {@link #holdRate}. */
+    private boolean pausedTick;
+    /** Whether those come more often in fights than while calm ({@link AttackResult#heldOften}). */
+    private final HoldRate holdRate = new HoldRate();
 
     /**
      * The newest own transaction a client that answers within its window had answered by the tick whose flying packet
@@ -157,6 +153,8 @@ final class AttackQueue {
         long acked = latency.ackedSequence();
         long fresh = acked;
         long floor = latency.floorNanos(nanos);
+        boolean calm = calmJitter.calm(nanos);
+        boolean paused = false;
         // Most ticks end here: nothing has waited longer than the smallest window.
         if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + PlayerContext.freshToleranceNanos) {
             long window = window(nanos, floor);
@@ -165,11 +163,17 @@ final class AttackQueue {
                 dated = nanos;
             }
             fresh = Math.max(acked, latency.sequenceSentBy(dated - floor - window));
+            // A bad line's window forgets its calm in a long fight and falls back to the unknown one: its calm pauses
+            // count from there on, not only those beyond the window it had then.
+            paused = fresh > acked || calm && window > PlayerContext.unknownWindowNanos
+                    && latency.sequenceSentBy(dated - floor - PlayerContext.unknownWindowNanos) > acked;
         }
         boolean held = fresh > acked;
         if (held && !heldTick) {
-            heldStarts[(int) (heldSerial++ % OFTEN_HOLDS)] = nanos;
+            heldSerial++;
         }
+        holdRate.onTick(nanos, calm, paused && !pausedTick);
+        pausedTick = paused;
         heldTick = held;
         return fresh;
     }
@@ -451,9 +455,7 @@ final class AttackQueue {
             r.freshPointDistance = Double.NaN;
             int fresh = pendingFreshCount[i];
             r.heldSerial = heldSerial;
-            // heldStarts[heldSerial % OFTEN_HOLDS] is the oldest of the last OFTEN_HOLDS starts.
-            r.heldOften = heldSerial >= OFTEN_HOLDS
-                    && pendingNanos[i] - heldStarts[(int) (heldSerial % OFTEN_HOLDS)] <= OFTEN_NANOS;
+            r.heldOften = holdRate.oftenerThanLine();
             r.answersHeld = freshSeq > pendingAcked[i];
             TrackedPlayer within = r.status == AttackResult.Status.OK ? target.fresh() : null;
             if (r.status == AttackResult.Status.OK && followsFresh(target)) {

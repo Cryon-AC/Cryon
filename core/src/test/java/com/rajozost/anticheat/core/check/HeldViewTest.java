@@ -35,7 +35,8 @@ class HeldViewTest {
             results.add(copy);
         });
         ctx.serverJoinGame(0, 1);
-        for (; now < 10_000; now += 50) {
+        // A calm minute: a line that never held an answer.
+        for (; now < 60_000; now += 50) {
             tick(0, false);
         }
         // 2 blocks ahead of a client that stands still and looks at it.
@@ -101,13 +102,15 @@ class HeldViewTest {
         assertEquals(new ArrayList<>(), violations);
     }
 
-    /** A Backtrack holds in hit after hit: the third hold in a few seconds. */
+    /** A Backtrack holds in hit after hit: some eight in a row without a clean hit between them. */
     @Test
     void holdsOneAfterTheOtherAreReported() {
-        holdAndHit(1);
-        holdAndHit(1);
-        assertEquals(new ArrayList<>(), violations);
-        holdAndHit(1);
+        int holds = 0;
+        while (violations.isEmpty() && holds < 20) {
+            holdAndHit(1);
+            holds++;
+        }
+        assertTrue(holds >= 6 && holds <= 10, holds + " holds");
         assertEquals(1, violations.size());
         assertEquals(CheckType.BACKTRACK_E, violations.get(0).check);
         assertEquals(1, checks.violations(CheckType.BACKTRACK_E));
@@ -129,26 +132,40 @@ class HeldViewTest {
     }
 
     /**
-     * A Backtrack that holds often and seldom hits with it (LiquidBounce's Smart with a chance): 15 holds a minute, a
-     * hit on every fifth. Two such hits tell nothing until the holds are more than any line's; then they count in full.
+     * A Backtrack that holds often and seldom hits with it (LiquidBounce's Smart with a chance): a hold every 2.2 s, a hit
+     * on every fifth. Such hits tell nothing until the holds are more than the line's; then they count in full.
      */
     @Test
     void rareHitsOfAClientThatHoldsOftenAreReported() {
-        for (int i = 1; i <= 15; i++) {
-            if (i % 5 == 0) {
+        int holds = 0;
+        while (violations.isEmpty() && holds < 40) {
+            if (++holds % 5 == 0) {
                 holdAndHit(3);
             } else {
                 ticks(8, 0, true);
                 ticks(20, 0, false);
             }
-            for (int k = 0; k < 6; k++) {
+            for (int k = 0; k < 2; k++) {
                 attack();
                 ticks(8, 0, false);
             }
-            assertEquals(i < 15 ? 0 : 1, violations.size(), "after " + i + " holds");
         }
-        assertEquals(3, checks.failedAttacks(CheckType.BACKTRACK_E));
+        assertTrue(holds >= 12 && holds <= 20, holds + " holds");
+        assertEquals(holds / 5, checks.failedAttacks(CheckType.BACKTRACK_E));
         assertEquals(1, checks.violations(CheckType.BACKTRACK_E));
+    }
+
+    /** Holds as often while calm: the line is bad, and stays quiet however long it fights. */
+    @Test
+    void aLineThatHoldsWhileCalmTooIsNotReported() {
+        for (int i = 0; i < 40; i++) {
+            ticks(8, 0, true);
+            ticks(20, 0, false);
+        }
+        for (int i = 0; i < 40; i++) {
+            holdAndHit(1);
+        }
+        assertFalse(results.get(results.size() - 1).heldOften);
     }
 
     /** Every packet 400 ms late through a fight with a target that steps in and out: the client never catches up. */
@@ -163,26 +180,51 @@ class HeldViewTest {
         assertTrue(checks.violations(CheckType.BACKTRACK_E) >= 1);
     }
 
-    /** Everything is answered right before the hit, which is still aimed at the old view. */
+    /**
+     * Everything is answered right before the hit, which is still aimed at the old view: as after a lost segment, so it is
+     * neither refused nor reported before the holds are more than the line's.
+     */
     @Test
     void hitsRightAfterTheClientCaughtUpAddUp() {
-        for (int i = 1; i <= 6; i++) {
+        for (int i = 1; i <= 14; i++) {
             ticks(8, 12, true);
             answerHeld(now - 25);
             attack();
             AttackResult a = results.get(results.size() - 1);
             assertFalse(a.answersHeld, "answered before the hit");
-            assertEquals(HitValidator.BACKTRACK, HitValidator.verdict(CheckConfig.defaults(), a));
+            assertEquals(a.heldOften ? HitValidator.BACKTRACK : HitValidator.ALLOW,
+                    HitValidator.verdict(CheckConfig.defaults(), a));
             assertEquals(i, checks.failedAttacks(CheckType.BACKTRACK_E));
-            assertEquals(i < 3 ? 0 : i - 2, violations.size(), "after " + i + " hits");
+            if (i <= 5) {
+                assertFalse(a.heldOften, "after " + i + " hits");
+                assertEquals(new ArrayList<>(), violations, "after " + i + " hits");
+            }
             ticks(8, -12, false);
             ticks(12, 0, false);
+        }
+        assertTrue(results.get(results.size() - 1).heldOften);
+        assertTrue(checks.violations(CheckType.BACKTRACK_E) >= 3);
+    }
+
+    /** Wi-Fi that pauses for 100-400 ms every 5 or 10 s, in fights and out of them. */
+    @Test
+    void wifiPausesAreNotReported() {
+        for (double perSecond : new double[]{0.1, 0.2}) {
+            assertEquals(0, flags(CheckType.BACKTRACK_E, 60, c -> {
+                c.down.baseMs = c.up.baseMs = 20;
+                c.down.jitterMs = c.up.jitterMs = 10;
+                c.down.burstsPerSecond = perSecond;
+            }), perSecond + " pauses per second");
         }
     }
 
     private static int flags(CheckType type, Consumer<NetworkSimulation.Config> tweak) {
+        return flags(type, 3, tweak);
+    }
+
+    private static int flags(CheckType type, int seeds, Consumer<NetworkSimulation.Config> tweak) {
         int caught = 0;
-        for (long seed = 1; seed <= 3; seed++) {
+        for (long seed = 1; seed <= seeds; seed++) {
             NetworkSimulation.Config c = new NetworkSimulation.Config();
             c.seed = seed * 7919L;
             c.movingTarget = true;

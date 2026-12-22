@@ -51,7 +51,6 @@ import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
-import com.rajozost.anticheat.core.check.lag.BacktrackSplitChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -432,7 +431,7 @@ public final class CheckService implements ViolationSink {
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
             CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
-            CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.BACKTRACK_H, CheckType.FAKELAG_D,
+            CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E);
 
@@ -441,7 +440,7 @@ public final class CheckService implements ViolationSink {
      * with mitigate false in config.yml before the file was cut down to the owner's own changes (2026-12-16).
      */
     private static final Set<CheckType> NO_MITIGATE = EnumSet.of(
-            CheckType.HITBOX_C, CheckType.KILLAURA_H, CheckType.BACKTRACK_F, CheckType.BACKTRACK_G, CheckType.BACKTRACK_H, CheckType.FAKELAG_D,
+            CheckType.HITBOX_C, CheckType.KILLAURA_H, CheckType.BACKTRACK_F, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.VELOCITY_D,
             CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
             CheckType.CRITICALS_E,
@@ -1497,8 +1496,8 @@ public final class CheckService implements ViolationSink {
             session.register(new HitSelectChecks(cfg, sink));
             session.register(new ShiftChecks(cfg, sink));
             session.context().addAttackListener(checks);
-            // BacktrackH: every release answers a tick's transactions in the first frame that has them.
-            session.register(new BacktrackSplitChecks(cfg, sink));
+            // BacktrackF: every release answers a tick's transactions in the first frame that has them, before its ticks.
+            session.register(new BacktrackWaitChecks(cfg, sink));
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             session.register(new AutoBlockChecks(cfg, sink, via));
@@ -1550,12 +1549,11 @@ public final class CheckService implements ViolationSink {
         TimerChecks timer = session.register(new TimerChecks(cfg, sink));
         // TickBase: ticks paused while frames ran (answers), then a full burst and a hit; O(1) per packet.
         session.register(new TickBaseChecks(cfg, sink));
-        // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping); O(1) per packet.
+        // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping), and the answer after a
+        // tick's entity moves against the one right before them; O(1) per packet.
         session.register(new BacktrackWaitChecks(cfg, sink));
         // BacktrackG: the fastest answer per second while fighting against the calm level, over several fights.
         session.register(new BacktrackStepChecks(cfg, sink));
-        // BacktrackH: the answer after a tick's entity moves against the one right before them; O(1) per packet.
-        session.register(new BacktrackSplitChecks(cfg, sink));
         // FakeLagD: stalls whose burst ends with the player's only attack, against the player's own clicking.
         session.register(new FlushChecks(cfg, sink));
         session.register(new KillAuraChecks(cfg, sink, session.camera()));

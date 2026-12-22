@@ -3,18 +3,16 @@ package com.rajozost.anticheat.core.check.lag;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.combat.AttackListener;
-import com.rajozost.anticheat.core.combat.AttackResult;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * BacktrackH: the answer to the transaction written right after the other players' moves comes later than the one
- * written right before them, tick after tick. See {@code docs/checks/backtrack-fakelag.md}.
+ * BacktrackF's second rule ({@link BacktrackWaitChecks} owns it and its buffer): the answer to the transaction written
+ * right after the other players' moves comes later than the one written right before them, tick after tick. See
+ * {@code docs/checks/backtrack-fakelag.md}.
  *
  * <p>The server writes a transaction at the start of a tick and one more after the tick's entity moves, normally a few
  * milliseconds later. The client answers both in the first frame that has them, so the second answer comes when the
@@ -24,7 +22,7 @@ import java.util.function.Supplier;
  * <p>A pair is judged while fighting (an own attack in the last {@value #COMBAT_MS} ms) when both were answered in
  * order and the server wrote them at most {@value #MAX_GAP_MS} ms apart. The second answer is late when
  * <ul>
- *   <li>it came more than {@value #MIN_APART_MS} ms (+ {@code margin}) after the first: longer than a frame at 40 fps.
+ *   <li>it came more than {@value #MIN_APART_MS} ms after the first: longer than a frame at 40 fps.
  *   A client at 60 or 40 fps stays in step with the server's ticks, so its frames can begin between the two for
  *   seconds on end;</li>
  *   <li>it lost more to the first than the two were written apart. A frame of {@code T} ms begins between packets
@@ -41,8 +39,7 @@ import java.util.function.Supplier;
  *
  * <p>O(1) per move, answer and tick, no allocation.
  */
-public final class BacktrackSplitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
-        PlayerContext.TickListener, AttackListener {
+final class SplitHold {
 
     static final int COMBAT_MS = 2000;
     static final int MAX_GAP_MS = 24;
@@ -58,7 +55,7 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.BACKTRACK_H);
+    private final SubCheck check;
 
     /** Per sequence (modulo {@link #RING}): the sequence itself when a player moved right after it was written. */
     private final long[] movedAfter = new long[RING];
@@ -82,32 +79,22 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
     private int runLate;
     private long runLost;
 
-    public BacktrackSplitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+    SplitHold(Supplier<CheckConfig> config, ViolationSink sink, SubCheck check) {
         this.config = config;
         this.sink = sink;
+        this.check = check;
         Arrays.fill(movedAfter, -1L);
     }
 
-    /** Hitting a mob is fighting too, an attack on an id the client was never sent is not. */
-    @Override
-    public boolean acceptsMobs() {
-        return true;
+    void onAttack(long nanos) {
+        lastAttack = nanos;
     }
 
-    @Override
-    public void onAttack(PlayerContext player, AttackResult attack) {
-        if (attack.status != AttackResult.Status.UNKNOWN_TARGET) {
-            lastAttack = attack.arrivalNanos;
-        }
-    }
-
-    @Override
-    public void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos) {
+    void onEntityMove(long seqBefore) {
         movedAfter[(int) (seqBefore & (RING - 1))] = seqBefore;
     }
 
-    @Override
-    public void onClientTick(PlayerContext player, long nanos) {
+    void onClientTick(long nanos) {
         lastTick = nanos;
         if (nanos - lastAnswer <= SAME_FRAME_MS * MS) {
             withTick = true;
@@ -116,8 +103,7 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
         }
     }
 
-    @Override
-    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+    void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         long before = sequence - 1L;
         boolean pair = before == lastSequence && movedAfter[(int) (before & (RING - 1))] == before;
         // What the second answer lost to the first: the answers' distance less that of the transactions.
@@ -136,12 +122,12 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
         if (!pair || gap > MAX_GAP_MS * MS || lastAttack == Long.MIN_VALUE || nanos - lastAttack > COMBAT_MS * MS) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.BACKTRACK_H);
+        CheckSettings s = config.get().get(check.type);
         if (!s.enabled) {
             return;
         }
         judged++;
-        if (ticked || lost <= gap || apart <= MIN_APART_MS * MS + (long) (s.margin * MS)) {
+        if (ticked || lost <= gap || apart <= MIN_APART_MS * MS) {
             evidence -= ticked ? WITH_TICK : released ? 0 : ON_TIME;
             if (evidence <= 0) {
                 clear();
@@ -170,33 +156,17 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
     }
 
     /** Pairs judged. */
-    public long judged() {
+    long judged() {
         return judged;
     }
 
     /** Pairs whose second answer was late. */
-    public long late() {
+    long late() {
         return late;
     }
 
     /** Highest evidence seen (for the trace statistics). */
-    public int maxEvidence() {
+    int maxEvidence() {
         return maxEvidence;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.BACKTRACK_H;
     }
 }
