@@ -361,7 +361,7 @@ final class WallService implements Listener {
             lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             if (phase.glitchConfirmed(lane.predictionWorld, now)) {
                 session.markMoveFail(now);
-                session.requestSetback();
+                session.requestSetback(true);
             }
         }
         PredictionChecks prediction = session.check(PredictionChecks.class);
@@ -523,9 +523,13 @@ final class WallService implements Listener {
                 player.getLocation(here);
                 back.setYaw(here.getYaw());
                 back.setPitch(here.getPitch());
-                player.setFallDistance(0.0F);
+                double fromY = here.getY();
+                float fallen = player.getFallDistance();
                 resyncBlocks(session, player, back.getX(), back.getY(), back.getZ(), now);
                 if (SetbackTeleport.send(player, back, here, keepRotation(session))) {
+                    if (here.getY() == back.getY()) {
+                        player.setFallDistance(SetbackRules.fallAtStall(fallen, fromY, back.getY()));
+                    }
                     setbackSent(session, now);
                     session.setbackOnItsWay();
                     // Where the server put the player (another plugin may have redirected the teleport).
@@ -536,7 +540,8 @@ final class WallService implements Listener {
                 return;
             }
         }
-        if (session.takeSetback()) {
+        int asked = session.takeSetback();
+        if (asked != 0) {
             session.setbackRequests++;
             if (player.isDead() || player.isInsideVehicle() || player.hasPermission(CheckService.BYPASS_PERMISSION)) {
                 session.setbackExempt++;
@@ -564,14 +569,23 @@ final class WallService implements Listener {
             Location to = new Location(null, 0, 0, 0);
             if (!session.safe(player.getWorld(), to)) {
                 session.setbackNoSafe++;
+            } else if ((asked & Session.SETBACK_PLACE) == 0 && SetbackRules.liftsOutOfFall(player.isOnGround(),
+                    player.getFallDistance(), player.getLocation(here).getY(), to.getY())) {
+                // The fall itself is real: back on the ledge would be the cheat's gain. It goes on falling.
+                session.setbackLift++;
             } else if (!mayTeleport(session, player, now)) {
                 session.setbackHeld++;
             } else {
                 player.getLocation(here);
                 to.setYaw(here.getYaw());
                 to.setPitch(here.getPitch());
+                double fromY = here.getY();
+                float fallen = player.getFallDistance();
                 resyncBlocks(session, player, to.getX(), to.getY(), to.getZ(), now);
                 if (SetbackTeleport.send(player, to, here, keepRotation(session))) {
+                    if (here.getY() == to.getY()) {
+                        player.setFallDistance(SetbackRules.fallAtSafe(fallen, fromY, to.getY()));
+                    }
                     setbackSent(session, now);
                     session.setbackOnItsWay();
                 } else {
@@ -698,6 +712,8 @@ final class WallService implements Listener {
      */
     private void predictionSetback(Session session, Player player, long now) {
         player.getLocation(here);
+        double fromY = here.getY();
+        float fallen = player.getFallDistance();
         Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
                 here.getYaw(), here.getPitch());
         resyncBlocks(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
@@ -713,6 +729,9 @@ final class WallService implements Listener {
         double mx = setbackTarget[3];
         double my = setbackTarget[4];
         double mz = setbackTarget[5];
+        if (here.getY() == to.getY()) {
+            player.setFallDistance(SetbackRules.fallAtTarget(fallen, fromY, to.getY(), my));
+        }
         if (mx != 0.0D || my != 0.0D || mz != 0.0D) {
             session.sendSelfVelocity(mx, my, mz);
         }

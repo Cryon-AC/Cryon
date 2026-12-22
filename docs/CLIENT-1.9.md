@@ -94,7 +94,7 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   two, for ViaVersion's 1.21+ ones too) until the next packet: a `C08` with face 255 makes them use rotations
   (`clientUseRotation`), anything else passes them on, as use rotations if they repeat the rotation last sent (a tick's
   own position-and-look packet has turned), otherwise as flying packets (it may be the 20-tick position refresh with a
-  turn). A 1.17-1.20.6 use rotation never gives a tick back (`useTicks`, entity optional tick: 1.21+ only).
+  turn). A 1.17-1.20.6 use rotation never gives a tick back (`stillUseRotations`, entity optional tick: 1.21+ only).
 - **1.21.2+ keys** (from 2026-12-22): `LocalPlayer.tick` sends `PLAYER_INPUT` (forward, backward, left, right, jump,
   shift, sprint key: `self.InputKeys`) after the tick's movement and before its movement packet, only when the keys
   differ from the last sent ones; a respawn keeps them (ViaVersion sets "keep entity data" on every 1.8 respawn, and the
@@ -205,8 +205,14 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
   move threshold. `adjacent()` needs nothing but the fall (world-free); `adjacentInOpenAir()` also uses the rise and
   the horizontal speed where the open-air test has cleared the walls; `adjacentInFreeFall()` also needs the move
   before to be the air step from the one before it (no flight hover, no 1.13+ water sink, no ladder or cobweb).
-- TimerB judges a skipping client only over ticks proven adjacent in a free fall and resets its balance otherwise
-  (Grim's NegativeTimer resets on point-three ticks).
+- TimerB judges a skipping client only over ticks proven adjacent, in a free fall or by a move too large to follow a
+  skipped tick (`PlayerContext.movedEveryTick`), and keeps its balance over the others (Grim's NegativeTimer resets on
+  point-three ticks). From 1.12.2 the client's timer has no clock sync, so no freeze allowance and 100 ms of margin.
+- Paper 1.8.8 ticks the player for every flying packet: idle packets beyond ViaVersion's own (`IdlePacketListener`) and
+  use rotations no client sends are extra ticks (TimerA, FastEatA, FastBowA, RegenA). The gaps between the client's
+  answers bound its longest frame, and with it TimerA's catch-up time (`docs/checks/timer.md`).
+- A teleport answer has onGround false whatever the client's own is; the client compares later ticks with its own
+  (`SelfState.tickGround`).
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
@@ -385,11 +391,18 @@ SpeedA-C, FlyA/B and StepA/B judge every 1.9+ client with the same model as 1.8.
 | Entity pushing | server only | the client pushes itself (`LivingEntity.pushEntities`): Speed does not judge near players and mobs (`MotionView.unpushed`) |
 | Friction and slime | `floor(y) - 1` at the centre | 1.15+ `floor(y - 0.5000001)`, 1.20+ the supporting block: every column under the box must be plain at both layers (`plainFloorUnder`); beds count as slime (1.12+ bounce) |
 | Push out of blocks | feet + 0.5 and + 1.5 | from 1.14 the whole height of the box |
+| Soul sand | x0.4 when the box is in its cell (0.875 high) | 1.15+ x0.4 after the move also when the block at `floor(y - 0.5000001)` is soul sand (1.20+ the supporting block): feet up to half a block above its cell. The tick after it is not judged by SpeedB, KeepSprint and VelocityC/H/J (`MotionView.soulSandUnder`) |
+| Step | down to at most the start height | 1.14-1.20.6 down by the lift plus the fall: over a corner and off its edge it ends lower than it began (`Protocols.stepFalls`, PhaseB/D) |
 
 Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end): 408 legit runs of 6,000 ticks (24
 seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
 flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
 the 1.8.9 model, 0 with the branches. Not tested on a live server with a real 1.9+ client yet.
+
+The same runs on soul sand, snow layers, ladders, vines, fences, walls and panes, half of them with stairs, chests,
+doors, trapdoors and farmland too (11 releases, 4 seeds each, with PredictionA, Velocity and NoSlow as well): 0 failures. Before these rules SpeedB confirmed 94 false flags in 24 runs on
+1.15.2, 1.16.5 and 1.18.2 (soul sand), VelocityC 9 in 44 runs (soul sand), PhaseD 2 (the step that ends lower) and FlyA
+failed 3 times at the top of a ladder after idle ticks (the start's height now also comes from the last sent one).
 
 ## KillAura and AutoClicker (from 2026-12-21)
 
@@ -919,7 +932,8 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
 
 Checks (version branches, only flags, also with ViaVersion on the proxy through `LateVersion`):
 
-- Unchanged on 1.9+: A, C, H, I, N, O, P, R, T, U, V.
+- Unchanged on 1.9+: A, C, H, I, N, O, P, R, U, V.
+- **T**: the idle filler can come between an ABORT and the START it belongs to.
 - **B**: ViaVersion's idle filler is no proof that the client kept ticking.
 - **D**: a rotation repeating one from a use-shaped packet (`tickMaybeUse`) is not judged.
 - **E**: idle fillers are not counted.
@@ -931,7 +945,7 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
 - **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in. KillAuraA follows the same swing rule.
+  swing in, and the idle filler does not end the tick between a dig and its swing. KillAuraA follows the same swing rule.
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
@@ -1024,7 +1038,7 @@ Read from `DeathScreen`, `LocalPlayer.aiStep`/`tick`, `ClientPacketListener`, `F
   of 0.0002 or more from 1.18.2 on: CriticalsE judges those by the movement.
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x
   for 3 ticks, then 1.5x) is caught on 1.8.9 and 1.21.2+ with the tick end, not on 1.9-1.21.1: its slow ticks look like
-  skipped ones, and TimerB judges such a client only over ticks proven adjacent.
+  skipped ones, and TimerB judges such a client only over ticks a free fall or the size of the move proves adjacent.
 - 26.3 clients (protocol 777) see other players through the stepped interpolation ("26.2 to 26.4.1"), which the entity
   model does not follow (judged with the 1.21.9+ rules, "Other entities"): it queues moves instead of restarting, so
   Reach/Hitbox/Misplace may fail them after bursts. Needs a 26.3 branch in `TrackedPlayer` (the queued path and its

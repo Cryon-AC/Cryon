@@ -197,7 +197,7 @@ the red team:
   would let a cheater clear TimerB/C evidence by respawning.
 - One `grantClock` for 32 grants (§7): a grant is only made when the frame changes, after all older ones are settled,
   so at most one is live. `takeExcessTick` (§12): single writer, read right after its flying packet on the network
-  thread; other readers use `excessThisTick`.
+  thread; other readers use `excessTicks` (cumulative).
 - 1 % slow band and 0.1 % drift allowance (§8): by design (the vanilla clock sync wobbles); confirmed by `timer-slow`.
 - The first tick gap was measured from 0 when the ticks before the first answer were skipped (§9): fixed, harmless
   before (the first tick only starts the checks). `Math.pow` runs only while a freeze allowance absorbs, `String.format`
@@ -457,11 +457,12 @@ movement, so after a teleport to the last sent position (a freeze plugin telepor
 flying packet of its own; each teleport answer of such a client gives TimerB one tick back
 (`TimerTickEndTest`: an answer every 2nd tick, 0 failures with it, over 100 without). ViaVersion's rotation packet
 before a 1.21+ use-item packet is not a tick (`clientUseRotation`, `docs/CLIENT-1.9.md`); when it has the rotation last
-sent it may be the only flying packet of an idle tick, and TimerB gets that tick back (`useTicks`; a use every 4th
-tick while standing still: 0 failures). The position-and-look packet a 1.17-1.20.6 client sends itself before each
-use-item packet is not a tick either and never stands for one (`UseRotationsTest`: walking with a use every 4th tick,
-0 failures; as flying packets, before 2026-12-22, they were extra ticks). Only flags: their ticks are not dropped (`timer-drop`), until a live test with
-1.21 clients.
+sent it may be the only flying packet of an idle tick, and TimerB gets that tick back (`stillUseRotations`; a use every
+4th tick while standing still: 0 failures), unless the span's movement shows that every tick sent a packet of its own
+(`movedEveryTick`): else ten right clicks a second hid a 0.8x timer. The position-and-look packet a 1.17-1.20.6 client
+sends itself before each use-item packet is not a tick either and never stands for one (`UseRotationsTest`: walking with
+a use every 4th tick, 0 failures; as flying packets, before 2026-12-22, they were extra ticks). Only flags: their ticks
+are not dropped (`timer-drop`), until a live test with 1.21 clients.
 
 ## 1.9+ clients that skip idle ticks (from 2026-12-21)
 
@@ -471,9 +472,11 @@ own 50 ms clock. They are now judged (only flags) instead of skipped:
 
 - A status-only packet with unchanged onGround is not a tick (`PlayerContext.tickStatusOnly`): TimerA/C count only
   ticks the client really sent, which a fast timer still speeds up.
-- TimerB judges only ticks that `TickGaps.adjacentInFreeFall()` proves came right after the previous one (the fall
-  between them is larger than a skipped tick could hide) and resets the balance after any other tick (as Grim's
-  NegativeTimer on point-three ticks). A skipping client gets the full margin (no calm share). From 2026-12-22 (#302)
+- TimerB judges only ticks proven to have come right after the previous one: `TickGaps.adjacentInFreeFall()` (the fall
+  between them is larger than a skipped tick could hide) or, from 2026-12-22, `PlayerContext.movedEveryTick()` (the
+  player moved farther than a tick after a skipped one can: walking, sprinting, jumping). An unproven tick keeps the
+  balance and moves its clock up to the present, so the slowness of a sprint adds up across the stops in between (Grim's
+  NegativeTimer starts over). From 2026-12-22 (#302)
   the fall must be a free one: the move into the previous packet is the air step `(dy - 0.08) * 0.98` from the move
   before it. Without the world the fall alone also "proved" a hover in flight (dy 0) and a 1.13+ player sinking in
   water (0.025 a tick, under the threshold), which skip ticks: 2 of 300 fuzzer version seeds (1.14.4 and 1.9, both
@@ -485,8 +488,55 @@ TimerC 2 with or without the filler. Timer 0.6 while falling: TimerB 104 (112 be
 starts one packet later in each fall). Hovering or sinking in water at 80 ± 40 ms, 3 seeds x 300 s: 0 failures (543
 TimerB failures in one hover seed before). Packet fuzzer, 300 version seeds: TimerB 0 (2 before). The
 real 1.21.9+ trace (`ViaTraceTest`, 2,821 ticks): 0 failures (139 TimerB failures when read as a 1.8 client).
-Limitations: for these clients TimerB has far fewer judgeable ticks than for 1.8.9 (only proven-adjacent ones, in a
-free fall).
+
+## 1.9+ clients: slow timers, held ticks and hidden player ticks (from 2026-12-22)
+
+`ModernTimerSimulation` is a 1.9-1.21 client behind ViaVersion (its timer and frames, movement threshold, position
+reminder, tick end, idle filler, use rotations, teleports; freezes, stalls on either side of ViaVersion) with cheats;
+`TimerModernClientTest` runs it. What it showed, and the rules since:
+
+- **Margins of TimerB.** From 1.12.2 (protocol 340) the client's timer is plain elapsed time, without the 1.8.9 clock
+  sync that dips after a freeze: no freeze allowance, and a third of the margin (100 ms) instead of the whole one within
+  30 s of a freeze and for clients that skip ticks. 1.9-1.12.1 keep the whole margin and the allowance. A client that
+  reports every tick has the calm share as before. 1.8.9 and 1.7 are unchanged.
+- **Catch-up time only for a frame that long.** The answers to the plugin's transactions are written once a frame, so
+  their gaps bound the longest frame a 1.9+ client can have had. A catch-up grant (TimerA) is limited to it: ticks held
+  back while standing still and released on the first step got the whole grant before, because their silence looks like
+  idling.
+- **Packets that tick the player without being a tick.** Paper 1.8.8 runs a player tick for every flying packet, so
+  extra ones speed up eating, bow draw and regeneration. Each counts as an extra tick (a TimerA failure) and in
+  `excessTicks()`, which FastEatA, FastBowA and RegenA take off:
+  - a status-only packet that changes nothing (`IdlePacketListener`), when ViaVersion's filler is off or hidden from the
+    plugin, or more than ViaVersion's own rule allows (one per 50 ms without a flying packet, counted from the clock
+    the client's last answer proved, 1 s and 50 ms of slack);
+  - a use rotation (the position-and-look before a use item) while the client certainly uses the item already, or more
+    than 50 a second over a 1 s bank.
+- **A use during a teleport.** The packet a 1.17+ client sends with a right click between a teleport and its answer was
+  taken as a tick (0 legit TimerA failures now; 504 of 960 simulated runs with right clicks and teleports failed
+  TimerA or TimerC before).
+- **onGround after a teleport.** A 1.9+ client answers a teleport with onGround false but keeps its own state, so the
+  packets after it are compared with the ground of the last real tick (`SelfState.tickGround`), not with the answer's.
+
+Measured (40 ± 10 ms, 60 fps, mean time to the first flag in 4 runs of 110 s; "-": never). Before, a client with
+ViaVersion's tick end was judged in every tick already:
+
+| Cheat | 1.9-1.12.1 | 1.12.2+ | 1.21.2+ tick end | Before (skipping / tick end) |
+|---|---|---|---|---|
+| 0.9x sprinting | 9 s | 4 s | 4 s | - / 8 s |
+| 0.8x sprint jumping | 13 s | 7 s | 2 s | - / 4 s |
+| 0.8x, all kinds of movement | 25 s | 6 s | 2 s | - / 4 s |
+| 0.9x with 5 right clicks a second | 49 s | 22 s | 15 s | - / 26 s |
+| TimerRange (3 ticks 0.45x, 5 ticks 1.5x, every 43) | 1 of 4 runs | 40 s | 11 s | - / 17 s |
+| 10 ticks held while idle, run at the first step | 6-10 s | 3-10 s | 3-6 s | - / - |
+| 5 ticks held | 17 s | 17-23 s | 8 s | - / - |
+| 1 status-only packet more a tick | 0.1 s | 0.1 s | 1 s | - / 1 s |
+| 3 use rotations a tick (1.17+) | | 5 s | 5 s | - / - |
+| 6 ticks 0.67x, 10 ticks 1.43x | 4 s | 4 s | 4 s | the same |
+| 1.05x | 6 s | 6-9 s | 4 s | the same |
+
+Legit: 53,760 runs of 200 s (ping 2-300 ms, jitter 0-200 ms, 5-240 fps, freezes, stalls on both sides of ViaVersion,
+teleports, right clicks): no TimerA or TimerB failure, no flag; single unconfirmed TimerC failures at 300 ± 200 ms, as
+before. The largest TimerB balance from 1.12.2 on is 93 ms of the 100. Corpus and simulator baseline unchanged.
 
 ## Limitations
 

@@ -84,7 +84,10 @@ public final class PlayerPhysics {
      * collision, step or edge moves the player farther than this along the ground.
      */
     public double freeH;
-    /** A horizontal component was clipped, the step was taken, or sneaking held the player at an edge. */
+    /**
+     * A horizontal component was clipped, the step was taken (also one that ended lower: a knockback up from the ground
+     * ducks under a ceiling's edge), or sneaking held the player at an edge.
+     */
     public boolean bumped;
     /** Sneaking held the player at an edge: the move no longer shows the motion along that axis. */
     public boolean edged;
@@ -781,6 +784,7 @@ public final class PlayerPhysics {
         // 1.7.10: EntityPlayerSP sets ySize to 0.2 while the sneak key is held, moveEntity first multiplies it by 0.4,
         // and the step needs ySize < 0.05 unless the player sneaks on the ground.
         boolean stepTried = stepOk && (!legacy || ySize < 0.05F || onGround && sneaking) && (ox != dx || oz != dz);
+        boolean stepped = false;
         if (stepTried) {
             double keepX = dx;
             double keepY = dy;
@@ -882,6 +886,8 @@ public final class PlayerPhysics {
                 bMaxX = kMaxX;
                 bMaxY = kMaxY;
                 bMaxZ = kMaxZ;
+            } else {
+                stepped = true;
             }
         }
         // resetPositionToBB
@@ -890,7 +896,7 @@ public final class PlayerPhysics {
         z = (bMinZ + bMaxZ) / 2.0D;
         collidedHorizontally = ox != dx || oz != dz;
         clipH = Math.max(Math.abs(ox - dx), Math.abs(oz - dz));
-        if (collidedHorizontally || dy > oy) {
+        if (collidedHorizontally || dy > oy || stepped) {
             floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && dy <= 0.0D;
             bumped = true;
         }
@@ -1457,6 +1463,7 @@ public final class PlayerPhysics {
         double rz = cZ;
         boolean vClip = oy != ry;
         boolean stepTried = (onGround || vClip && oy < 0.0D) && (ox != rx || oz != rz);
+        boolean stepped = false;
         if (stepTried) {
             double step = (double) STEP_F;
             if (Protocols.candidateStep(protocol)) {
@@ -1476,6 +1483,7 @@ public final class PlayerPhysics {
                         rx = cX;
                         ry = cY + lift;
                         rz = cZ;
+                        stepped = true;
                         break;
                     }
                 }
@@ -1502,6 +1510,7 @@ public final class PlayerPhysics {
                     rx = ax;
                     ry = ay + cY;
                     rz = az;
+                    stepped = true;
                 }
             }
         }
@@ -1519,7 +1528,7 @@ public final class PlayerPhysics {
         boolean zClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rz - oz) >= (double) 1.0E-5F : oz != rz;
         collidedHorizontally = xClip || zClip;
         clipH = Math.max(Math.abs(ox - rx), Math.abs(oz - rz));
-        if (collidedHorizontally || ry > oy) {
+        if (collidedHorizontally || ry > oy || stepped) {
             floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && ry <= 0.0D;
             bumped = true;
         }
