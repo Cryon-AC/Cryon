@@ -1244,6 +1244,8 @@ class MovementPredictorTest {
                 int forward = r.nextInt(12) == 0 ? 0 : 1;
                 boolean sprinting = sprint && forward == 1;
                 client.yaw = yaw;
+                // EntityPlayer.onLivingUpdate sets jumpMovementFactor after the move, from this tick's sprint.
+                client.airSprinting = client.sprinting;
                 client.sprinting = sprinting;
                 client.moveSpeed = sprinting ? (float) (0.1D * 1.3D) : 0.1F;
                 client.tick(w, forward, 0, false, false);
@@ -1260,9 +1262,8 @@ class MovementPredictorTest {
                 }
                 t.unknown = false;
                 t.reset = answered;
-                t.noJudge = answered;
                 if (answered) {
-                    t.resetMotionZero = true;
+                    t.resetKeeps = 0;
                     t.setbackGround = 0;
                     t.resetX = targetX;
                     t.resetY = 64.0D;
@@ -1320,6 +1321,7 @@ class MovementPredictorTest {
                 client.motionX = 0.0D;
                 client.motionY = 0.0D;
                 client.motionZ = 0.0D;
+                client.placed();
                 acceptedX = targetX;
                 acceptedZ = targetZ;
                 answered = true;

@@ -50,8 +50,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@code S08} relative flags of yaw and pitch (1.8: Y_ROT 0x08, X_ROT 0x10). */
     public static final int RELATIVE_YAW = 0x08;
     public static final int RELATIVE_PITCH = 0x10;
-    /** X, Y and Z bits of the S08 relative-flags field. */
-    private static final int RELATIVE_POSITION_FLAGS = 0x07;
+    /** X (1), Y (2) and Z (4) bits of the S08 relative-flags field. */
+    public static final int RELATIVE_POSITION = 0x07;
     /** C07 actions START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK. */
     private static final int DIG_START = 0;
     private static final int DIG_ABORT = 1;
@@ -179,6 +179,9 @@ public final class PlayerContext implements ConnectionEvents {
     private final WindowState window = new WindowState();
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
+    private int newEntities;
+    /** Own velocities written ({@code S12} for this player, {@code S27}). */
+    private long serverMotions;
     /** When the last velocity or explosion for this player was written ({@code nanos} of its event). */
     private long serverMotionNanos = Long.MIN_VALUE;
     /**
@@ -1005,6 +1008,7 @@ public final class PlayerContext implements ConnectionEvents {
             postActionThisTick = -1;
             deadActionThisTick = -1;
             illegalAbilitiesThisTick = -1;
+            teleports.endTick();
             strayDigThisTick = -1;
             window.endTick();
             inputKeysThroughout = inputKeys;
@@ -1870,13 +1874,15 @@ public final class PlayerContext implements ConnectionEvents {
         serverMotionSeq = latency.sentSequence();
         // Every S08 sets the client's rotation (relative flags add to it, and setRotation wraps yaw to +-360).
         recordServerRotation();
-        if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
-            // Relative positions cannot be matched to an exact answer; treat the attacker state as unknown until the
-            // next full position. Relative rotation flags do not matter: the position is still absolute.
-            self.reset();
-            return;
+        int flags = relativeFlags;
+        if ((flags & RELATIVE_POSITION) != 0 && legacyClient()) {
+            // 1.7.10's S08 has no relative axes: ViaRewind adds the last position the client reported.
+            x += (flags & 1) != 0 ? self.baseX() : 0.0D;
+            y += (flags & 2) != 0 ? self.baseY() : 0.0D;
+            z += (flags & 4) != 0 ? self.baseZ() : 0.0D;
+            flags &= ~RELATIVE_POSITION;
         }
-        teleports.add(latency.sentSequence(), x, y, z, yaw, pitch, relativeFlags);
+        teleports.add(latency.sentSequence(), x, y, z, yaw, pitch, flags, serverMotions);
     }
 
     @Override
@@ -1954,6 +1960,7 @@ public final class PlayerContext implements ConnectionEvents {
     /** The client processed the last S07: what follows comes from its new player entity. */
     private void respawnProcessed() {
         respawnPending = false;
+        newEntities++;
         teleports.respawnProcessed();
         self.reset();
     }
@@ -2060,6 +2067,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
+        serverMotions++;
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
         double x = velX / 8000.0D;
         double y = velY / 8000.0D;
@@ -2083,6 +2091,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
+        serverMotions++;
         for (MotionListener listener : listeners.motion) {
             try {
                 listener.onServerExplosion(this, motionX, motionY, motionZ);
@@ -2845,6 +2854,59 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
     public long teleportAnswers() {
         return teleports.answers();
+    }
+
+    /**
+     * During {@link TickListener} callbacks: the axes ({@link #RELATIVE_POSITION} bits) whose motion every teleport
+     * answered since the last tick left alone, relative ones ({@code handlePlayerPosLook} clears the motion of an
+     * absolute axis only). All of them if none was answered.
+     */
+    public int teleportAnswerKeeps() {
+        return teleports.answerKeeps();
+    }
+
+    /**
+     * Own velocities ({@link #serverMotions}) written before the teleport answered last: the client handled them before
+     * it.
+     */
+    public long teleportAnswerMotions() {
+        return teleports.answerMotions();
+    }
+
+    /** Own velocities written before the last answered teleport with an absolute x: it cleared what they set of it. */
+    public long teleportClearedX() {
+        return teleports.clearedX();
+    }
+
+    public long teleportClearedY() {
+        return teleports.clearedY();
+    }
+
+    public long teleportClearedZ() {
+        return teleports.clearedZ();
+    }
+
+    /**
+     * Own velocities written before the first teleport the client has not answered ({@link Long#MAX_VALUE} with none):
+     * it handles its packets in order, so none written later has reached it.
+     */
+    public long pendingTeleportMotions() {
+        return teleports.pendingMotions();
+    }
+
+    /** Teleports given up without an answer matched to them: where the client went, and when, is not known. */
+    public long lostTeleports() {
+        return teleports.lost();
+    }
+
+    /** Respawns the client has processed: a change means that its packets come from a new player entity. */
+    public int newEntities() {
+        return newEntities;
+    }
+
+    /** Own velocities written so far ({@code S12} for this player, {@code S27}), counted before the listeners run. */
+    public long serverMotions() {
+        return serverMotions;
     }
 
     /** x of the last teleport answer; see {@link #teleportAnswers()}. */

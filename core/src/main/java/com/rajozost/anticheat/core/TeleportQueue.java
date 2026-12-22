@@ -34,9 +34,18 @@ final class TeleportQueue {
     private final float[] pitches = new float[CAPACITY * ROTATIONS];
     private final int[] rotations = new int[CAPACITY];
     private final int[] rotationFlags = new int[CAPACITY];
+    /** The S08's relative axes ({@link PlayerContext#RELATIVE_POSITION} bits): xs, ys, zs are added to the client's. */
+    private final int[] relative = new int[CAPACITY];
+    // The own velocities (S12, S27) written before the entry's first S08 and before its last repeat.
+    private final long[] motionsFirst = new long[CAPACITY];
+    private final long[] motionsLast = new long[CAPACITY];
     private int count;
+    /** The first of the head's repeats was answered. */
+    private boolean headAnswered;
 
     private long unanswered;
+    /** S08s given up without an answer matched to them: where the client was put, and when, is not known. */
+    private long lost;
     /** Of {@link #unanswered}: in a lost setback burst ({@link #burstLost}), with skipped transactions. */
     private long unansweredAfterSkip;
     /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
@@ -59,6 +68,13 @@ final class TeleportQueue {
     private double answerY;
     private double answerZ;
     private long answers;
+    /** Axes every S08 answered since the last tick left the motion of (relative ones). */
+    private int answerKeeps = PlayerContext.RELATIVE_POSITION;
+    /** Own velocities written before the S08 answered last, and before the last one absolute on each axis. */
+    private long answerMotions;
+    private long clearedX;
+    private long clearedY;
+    private long clearedZ;
     /** Entries ever added and ever removed: the head's serial is {@code removedEntries}. */
     private long addedEntries;
     private long removedEntries;
@@ -88,8 +104,7 @@ final class TeleportQueue {
         // position packet (onGround false) and drops that answer (Protocols.ridingTeleportConfirmedByTranslator).
         boolean confirmed = hasPos && !hasLook && !onGround && ridingModern();
         boolean answerShape = hasPos && (hasLook || confirmed) && (!onGround || owner.legacyClient());
-        boolean atHead = answerShape && count > 0 && latency.ackedSequence() >= seqs[0]
-                && x == xs[0] && z == zs[0] && (y == ys[0] || owner.legacyClient() && y == legacyAnswerY(ys[0]));
+        boolean atHead = answerShape && count > 0 && latency.ackedSequence() >= seqs[0] && headAt(x, y, z);
         // The pending teleport comes first when this C06 is also exactly its answer: at join a plugin's teleport and the
         // join S08 go to the same place within one server tick (no transaction between), the client answers the first
         // and falls in its unloaded chunk before the second arrives; that answer is not a late one to the first.
@@ -97,6 +112,7 @@ final class TeleportQueue {
                 && !(atHead && rotationMatches(yaw, pitch))) {
             teleportAnswer = true;
             answeredSeq = -1;
+            answerKeeps = 0;
         } else if (atHead) {
             if (!confirmed && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
                     && !rotationMatches(yaw, pitch)) {
@@ -120,10 +136,13 @@ final class TeleportQueue {
                     respawnAnswered = true;
                 }
                 answerRotation(nanos, !confirmed, yaw, pitch);
+                answerMotion(relative[0], repeats[0] > 0 ? motionsFirst[0] : motionsLast[0]);
                 if (repeats[0] > 0) {
                     repeats[0]--;
+                    headAnswered = true;
                 } else {
-                    answeredSeq = seqs[0];
+                    // Relative to where the client was: no second answer can be told from a move.
+                    answeredSeq = relative[0] != 0 ? -1L : seqs[0];
                     answeredX = x;
                     answeredY = y;
                     answeredZ = z;
@@ -144,6 +163,49 @@ final class TeleportQueue {
     }
 
     /**
+     * Whether a client that handled the first pending S08 answers from here: at its position, a relative axis added to
+     * the client's own ({@code handlePlayerPosLook}: {@code d0 += posX}), which is the last reported one or, omitted,
+     * within its radius of it.
+     */
+    private boolean headAt(double x, double y, double z) {
+        int rel = relative[0];
+        if (rel == 0) {
+            return x == xs[0] && z == zs[0] && (y == ys[0] || owner.legacyClient() && y == legacyAnswerY(ys[0]));
+        }
+        if (!self.hasPosition()) {
+            return ((rel & 1) != 0 || x == xs[0]) && ((rel & 2) != 0 || y == ys[0]) && ((rel & 4) != 0 || z == zs[0]);
+        }
+        double slack = self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS + 1.0E-9D;
+        return axisAt(x, xs[0], (rel & 1) != 0, self.baseX(), slack)
+                && axisAt(y, ys[0], (rel & 2) != 0, self.baseY(), slack)
+                && axisAt(z, zs[0], (rel & 4) != 0, self.baseZ(), slack);
+    }
+
+    private static boolean axisAt(double v, double sent, boolean relative, double own, double slack) {
+        return relative ? v == sent + own || Math.abs(v - (sent + own)) <= slack : v == sent;
+    }
+
+    /** {@code handlePlayerPosLook}: an absolute axis clears the motion, whatever the velocities before it set. */
+    private void answerMotion(int rel, long motions) {
+        answerKeeps &= rel;
+        answerMotions = motions;
+        if ((rel & 1) == 0) {
+            clearedX = motions;
+        }
+        if ((rel & 2) == 0) {
+            clearedY = motions;
+        }
+        if ((rel & 4) == 0) {
+            clearedZ = motions;
+        }
+    }
+
+    /** The tick that starts from the answers since the last one has begun: {@link #answerKeeps} starts over. */
+    void endTick() {
+        answerKeeps = PlayerContext.RELATIVE_POSITION;
+    }
+
+    /**
      * An own transaction was answered: {@code acked} is the new acknowledged sequence; {@code skipped} if that answer
      * skipped older pending transactions (BadPacketsA). Only a lost setback burst ({@link #burstLost}) is set apart then:
      * a client that drops a teleport and a transaction answer with it ignored the teleport.
@@ -161,11 +223,13 @@ final class TeleportQueue {
                 // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
                 answerRotation(deferredAnswerNanos, true, deferredAnswerYaw, deferredAnswerPitch);
                 unanswered += repeats[0];
-            } else if (!ridingModern()) {
+            } else if (!ridingModern() && relative[0] == 0) {
                 unanswered += 1 + repeats[0];
             }
+            // A relative one is answered from the client's own position, which a rider does not send.
             // A 1.21.2+ client riding answers at its seat, which only ViaVersion 5.13.1+ turns into the target:
             // with an older translator nothing matches, so such a teleport is not counted as ignored.
+            lost++;
             removeFirst();
         }
         if (burst) {
@@ -178,31 +242,40 @@ final class TeleportQueue {
      * to the place of the last teleport answer. The client was already told to stand there and took it.
      */
     boolean burstLost(long acked) {
-        int lost = 0;
+        int left = 0;
         for (int i = 0; i < count && acked > seqs[i]; i++) {
-            if (answers == 0 || xs[i] != answerX || ys[i] != answerY || zs[i] != answerZ) {
+            if (answers == 0 || relative[i] != 0 || xs[i] != answerX || ys[i] != answerY || zs[i] != answerZ) {
                 return false;
             }
-            lost += 1 + repeats[i];
+            left += 1 + repeats[i];
         }
-        return lost >= BURST;
+        return left >= BURST;
     }
 
-    /** An {@code S08} with an absolute position, written after transaction {@code seq}. */
-    void add(long seq, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+    /**
+     * An {@code S08} written after transaction {@code seq} and after {@code motions} own velocities; the position bits of
+     * {@code relativeFlags} mark coordinates added to the client's own.
+     */
+    void add(long seq, double x, double y, double z, float yaw, float pitch, int relativeFlags, long motions) {
         int last = count - 1;
-        if (last >= 0 && seqs[last] == seq && respawnEntry != addedEntries
+        int axes = relativeFlags & PlayerContext.RELATIVE_POSITION;
+        if (last >= 0 && seqs[last] == seq && respawnEntry != addedEntries && relative[last] == axes
                 && xs[last] == x && ys[last] == y && zs[last] == z) {
             // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
             // the client answers every one, and none of those answers may count as a tick.
             repeats[last]++;
+            motionsLast[last] = motions;
             addRotation(last, yaw, pitch, relativeFlags);
             return;
         }
         if (count == CAPACITY) {
+            lost++;
             removeFirst();
         }
         repeats[count] = 0;
+        relative[count] = axes;
+        motionsFirst[count] = motions;
+        motionsLast[count] = motions;
         rotations[count] = 0;
         rotationFlags[count] = relativeFlags & RELATIVE_ROTATION;
         addRotation(count, yaw, pitch, relativeFlags);
@@ -235,12 +308,16 @@ final class TeleportQueue {
 
     private void removeFirst() {
         answerDeferred = false;
+        headAnswered = false;
         removedEntries++;
         System.arraycopy(seqs, 1, seqs, 0, count - 1);
         System.arraycopy(xs, 1, xs, 0, count - 1);
         System.arraycopy(ys, 1, ys, 0, count - 1);
         System.arraycopy(zs, 1, zs, 0, count - 1);
         System.arraycopy(repeats, 1, repeats, 0, count - 1);
+        System.arraycopy(relative, 1, relative, 0, count - 1);
+        System.arraycopy(motionsFirst, 1, motionsFirst, 0, count - 1);
+        System.arraycopy(motionsLast, 1, motionsLast, 0, count - 1);
         System.arraycopy(rotations, 1, rotations, 0, count - 1);
         System.arraycopy(rotationFlags, 1, rotationFlags, 0, count - 1);
         System.arraycopy(yaws, ROTATIONS, yaws, 0, (count - 1) * ROTATIONS);
@@ -362,6 +439,35 @@ final class TeleportQueue {
 
     long answers() {
         return answers;
+    }
+
+    int answerKeeps() {
+        return answerKeeps;
+    }
+
+    long answerMotions() {
+        return answerMotions;
+    }
+
+    long clearedX() {
+        return clearedX;
+    }
+
+    long clearedY() {
+        return clearedY;
+    }
+
+    long clearedZ() {
+        return clearedZ;
+    }
+
+    /** Own velocities written before the first S08 not answered yet (none: {@link Long#MAX_VALUE}). */
+    long pendingMotions() {
+        return count == 0 ? Long.MAX_VALUE : headAnswered ? motionsLast[0] : motionsFirst[0];
+    }
+
+    long lost() {
+        return lost;
     }
 
     double answerX() {
