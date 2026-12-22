@@ -64,14 +64,16 @@ final class VersionHold {
 
     /**
      * Families judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels),
-     * and Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), Scaffold, Tower and
-     * FastPlace, whose version branches read the release from the context on every tick or click. Only what they
+     * and Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), Scaffold, Tower,
+     * FastPlace, Interact, FastBreak, AutoTool and Nuker, whose version branches read the release from the context on
+     * every tick, click or dig. Only what they
      * report after the version is known counts (held reports were judged as 1.8 and are dropped by {@link #settle}).
      */
     static boolean versionFree(String family) {
         return "Client".equals(family) || "Timer".equals(family) || "Velocity".equals(family)
                 || "Prediction".equals(family) || "Scaffold".equals(family) || "Tower".equals(family)
-                || "FastPlace".equals(family);
+                || "FastPlace".equals(family) || "Interact".equals(family) || "FastBreak".equals(family)
+                || "AutoTool".equals(family) || "Nuker".equals(family);
     }
 
     /**

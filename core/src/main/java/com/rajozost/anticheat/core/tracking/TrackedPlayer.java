@@ -219,6 +219,14 @@ public final class TrackedPlayer {
         return poses && flagsAcked && (flags & SNEAKING) != 0 ? CROUCHING_HEIGHT : standingHeight;
     }
 
+    /**
+     * The lowest height the client may show now: the crouching one while the viewer gives poses and the sneak bit is
+     * set or its last change may not be processed yet, else standing (a cover must hold in either pose).
+     */
+    public double minHeight() {
+        return poses && ((flags & SNEAKING) != 0 || !flagsAcked) ? CROUCHING_HEIGHT : standingHeight;
+    }
+
     private static final int SNEAKING = 2;
 
     /** {@code S0F} type if this is a mob, -1 for a player. */

@@ -1416,8 +1416,9 @@ public final class CheckService implements ViolationSink {
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
-            // across it). So do Scaffold, Tower and FastPlace (BlockPick: the release's eye heights, look and inside
-            // hits; spans that may hold skipped ticks counted at their most and never taken for one tick). The rest
+            // across it). So do Scaffold, Tower, FastPlace, Interact, FastBreak, AutoTool and Nuker (BlockPick: the
+            // release's eye heights, look and inside hits; BreakSpeed: its tool rules; spans that may hold skipped
+            // ticks counted at their most and never taken for one tick). The rest
             // of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
@@ -1433,10 +1434,17 @@ public final class CheckService implements ViolationSink {
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+            // The release's break speeds (BreakSpeed: its tool and hardness rules) and dig order; spans that may hold
+            // skipped ticks are counted at their most.
+            session.register(new FastBreakChecks(cfg, sink));
+            session.register(new AutoToolChecks(cfg, sink));
             session.register(new FastPlaceChecks(cfg, sink));
             // Its click targets are drained by WallService against the world, as a 1.8 client's are.
             session.register(new ScaffoldChecks(cfg, sink));
+            // The release's pick (BlockPick, pick border); InteractA drained by WallService.
+            session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
             session.register(new TowerChecks(cfg, sink));
+            session.register(new NukerChecks(cfg, sink));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1851,7 +1859,8 @@ public final class CheckService implements ViolationSink {
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
                 || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("Scaffold")
-                || family.equals("Tower") || family.equals("FastPlace");
+                || family.equals("Tower") || family.equals("FastPlace") || family.equals("FastBreak")
+                || family.equals("AutoTool") || family.equals("Interact") || family.equals("Nuker");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
