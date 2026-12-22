@@ -441,9 +441,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             // No candidate look enters the block (InteractD judges that) or the look is the server's: the nearest point.
             double low = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeLow[i], eyeZ[i], cell);
             double high = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeHigh[i], eyeZ[i], cell);
-            distance = Math.min(low, high);
+            distance = Math.min(low, high) - slack[i];
         }
-        double excess = distance - reach[i] - slack[i] - s.margin;
+        double excess = distance - reach[i] - s.margin;
         if (!s.enabled) {
             return;
         }
@@ -467,9 +467,13 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
 
     /**
      * InteractC: the shortest distance at which a candidate look ray enters the dug block's cell (the client's pick
-     * stops at the block reach, and every 1.8 block box lies in its cell), or {@link Intersections#MISS}.
+     * stops at the block reach, and every 1.8 block box lies in its cell), or {@link Intersections#MISS}. The cell is
+     * grown by the slack: from an eye that far off, the ray enters it no later than the client's own ray entered the
+     * cell. Taking the slack off the distance instead is too little along a wall, where an eye 0.03 to the side moves
+     * the entry by several times that.
      */
     private double entry(int i) {
+        scratch.copyFrom(cell).expand(slack[i]);
         double best = Intersections.MISS;
         int eyeCount = eyeHigh[i] == eyeLow[i] ? 1 : 2;
         for (int e = 0; e < eyeCount; e++) {
@@ -485,7 +489,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                     for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                         LookVector.variant(trig, yaws[a], pitches[b], look);
                         best = Math.min(best, Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y,
-                                look.z, cell));
+                                look.z, scratch));
                     }
                 }
             }
