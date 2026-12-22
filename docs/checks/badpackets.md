@@ -175,6 +175,12 @@ Measured: all uploaded traces and the corpus, 2,157 releases judged, **0 failure
 second release and the mid-session start. No cheat trace yet. A failure weighs 2, the second is confirmed. Alerts only,
 ban-vl 0.
 
+**1.9+ clients.** The server's flag byte with the use bit starts a use on them (`docs/CLIENT-1.9.md`, "The server's flag
+byte"). After a tap shorter than the round trip it arrives when the key is up, and the client releases a second time
+without a `C08`. Each such byte excuses one release: the first that arrives after the client may have processed it.
+Before (2026-12-22, `ModernAutoBlockTest`): a legit 1.9.4 blockhitter failed 6 times in 2 minutes at 50 ms ping; now 0 on
+6 releases, 4 ViaVersion settings and 0-300 ms. A release spam is still caught at every ping.
+
 ## BadPacketsJ: NoRotate (2026-11-22)
 
 `NetHandlerPlayClient.handlePlayerPosLook` sets the position and rotation from the `S08` with

@@ -93,6 +93,12 @@ shield packets a 1.9.4 client fails A 28 times in 2 minutes at 25 ms; with only 
 every tick) is confirmed by A in every mode and release at every network; unblock and re-block in one tick by B
 (1.12.2, 1.16.5, 1.21.4). The real 1.21.9+ trace (`ViaTraceTest`, 49 judged clicks): 0 failures.
 
+**The flag byte (2026-12-22).** The byte of a release, or of any flag change the server sent before it read the next
+`C08`, stops the use the client has started since (`docs/CLIENT-1.9.md`, "The server's flag byte"); with the key held it
+clicks again after 4 ticks, without a release. A no longer counts a use as going on once the client may have processed such
+a byte. Before: 64 failures of A in 2 minutes for a legit 1.21.4 blockhitter at 150 ms ping; now 0 in the simulation above,
+which sends the byte and starts and stops the use by it.
+
 ## Measured (2026-12-05)
 
 | Set | A judged clicks | A failures | B judged release ticks | B failures |

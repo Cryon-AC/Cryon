@@ -58,7 +58,7 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
      * it answered the {@code VIA_MARGIN}th transaction written after the moment: 3 covers two queued writes (100 ms
      * of backlog on the event loop). {@code ModernAutoBlockTest} fails with 1 when a write is queued.
      */
-    static final int VIA_MARGIN = 3;
+    public static final int VIA_MARGIN = 3;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -165,6 +165,19 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
             useKind = ConnectionEvents.USE_NONE;
             return;
         }
+        serverEndSeq = player.latency().sentSequence();
+        if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
+            useEndSeq = serverEndSeq;
+        }
+    }
+
+    @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        if (using) {
+            return;
+        }
+        // The flag byte of an earlier release (or of any flag change before the server read the C08) ends the use on
+        // the client, which then clicks again without a release while the key is held.
         serverEndSeq = player.latency().sentSequence();
         if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
             useEndSeq = serverEndSeq;

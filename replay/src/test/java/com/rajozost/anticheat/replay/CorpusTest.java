@@ -307,6 +307,7 @@ class CorpusTest {
             case "Speed":
             case "Fly":
             case "Step":
+            case "NoSlow":
             case "Aim":
             case "AutoClicker":
             case "AutoBlock":
@@ -405,7 +406,9 @@ class CorpusTest {
         CriticalsChecks criticals = new CriticalsChecks(cfg, rate);
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
         KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, rate);
-        NoSlowChecks noSlow = new NoSlowChecks(cfg, rate);
+        // 1.9+: sword blocks as a server with ViaVersion's default settings gives them.
+        int swords = via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0;
+        NoSlowChecks noSlow = new NoSlowChecks(cfg, rate, swords);
         // The test server's floors are plain blocks (no ice or slime).
         MotionView plainOpenAir = new MotionView() {
             @Override
@@ -456,8 +459,7 @@ class CorpusTest {
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
         PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
-        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate,
-                via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0);
+        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate, swords);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);

@@ -1,0 +1,92 @@
+package com.rajozost.anticheat.core.check.prediction;
+
+import com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.Outcome;
+import com.rajozost.anticheat.core.movement.ModernBlocks;
+import com.rajozost.anticheat.core.sim.ModernClientSimulation;
+import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
+import com.rajozost.anticheat.core.version.Protocols;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.RELEASES;
+import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.SURFACE_RELEASES;
+import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.TICKS;
+import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.run;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Legit 1.9+ clients of every release against the movement checks (a class of its own, so the test forks share the runs
+ * with {@link ModernMovementChecksTest}): knockback, hunger, edges, ceilings and skipped idle ticks.
+ */
+class ModernMovementLegitTest {
+
+    @Test
+    void legitClientOfEveryReleaseFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        for (int protocol : RELEASES) {
+            for (boolean tickEnd : new boolean[] {false, true}) {
+                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
+                    continue;
+                }
+                for (long seed = 1; seed <= 4; seed++) {
+                    // Seeds 3 and 4 hold the jump key (bunny hops; 4 under a ceiling everywhere): the delay every time.
+                    long s = seed;
+                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> {
+                        sim.holdJump = s >= 3;
+                        sim.ceilingAll = s == 4;
+                    });
+                    assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
+                    assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
+                    assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
+                    if (!o.flags.isEmpty()) {
+                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
+                                + o.details);
+                    }
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
+     * Knockbacks that 100 random runs met once each: one stopped by a ceiling 0.0006 in over the box (VelocityA), one
+     * after idle ticks that had left the plain floor for ice (VelocityJ), one beside a ceiling's edge that a start 0.03
+     * off would have ducked under with a step (PredictionA), one that flew 1.2 blocks in a tick onto a vine with the
+     * jump key held (PredictionA).
+     */
+    @Test
+    void legitKnockbackAtAnEdgeFailsNothing() {
+        int everything = ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | ModernClientSimulation.SHAPES;
+        int[][] runs = {{107, 11, 0}, {210, 12, 0}, {340, 19, 0}, {767, 18, everything}};
+        for (int[] run : runs) {
+            Outcome o = run(run[0], run[1], Cheat.NONE, false, run[2], ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES,
+                    sim -> { });
+            assertTrue(o.flags.isEmpty(), run[0] + " seed " + run[1] + " " + o.flags + " " + o.details);
+        }
+    }
+
+    /**
+     * Soul sand (1.15+ it slows from half a block below the feet too), snow layers, ladders and vines, fences, walls and
+     * panes; and the same with stairs, chests, doors, trapdoors and farmland between them.
+     */
+    @Test
+    void legitClientOnEverySurfaceFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        for (int protocol : SURFACE_RELEASES) {
+            for (long seed : new long[] {11, 12, 14, 15}) {
+                int shapes = seed > 12 ? ModernClientSimulation.SHAPES : 0;
+                Outcome o = run(protocol, seed, Cheat.NONE, false,
+                        ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | shapes,
+                        ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> { });
+                assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
+                assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
+                if (!o.flags.isEmpty()) {
+                    failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+}

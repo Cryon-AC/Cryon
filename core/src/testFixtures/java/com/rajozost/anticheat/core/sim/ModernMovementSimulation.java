@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
 import java.util.ArrayDeque;
@@ -20,7 +21,8 @@ import java.util.Random;
  * position past the release's threshold or every 20 ticks, a rotation if it turned, the on-ground alone if it changed
  * (1.21.2+ also the wall), nothing in an idle tick unless the translator ends every tick. The server sends a transaction
  * every tick, knockback and hunger now and then; a ceiling over one side makes head hitters; the network has a ping of 50-200 ms with jitter and kept order.
- * A {@link Cheat} changes what the client does. Deterministic for a seed.
+ * With {@link #itemUse} it also draws bows, eats and blocks with a sword, by the keys and by the flag byte ViaVersion
+ * turns into its hand state. A {@link Cheat} changes what the client does. Deterministic for a seed.
  */
 public final class ModernMovementSimulation {
 
@@ -55,7 +57,9 @@ public final class ModernMovementSimulation {
         /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): StepB. */
         FAST_FALL,
         /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
-        NO_STOP
+        NO_STOP,
+        /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): NoSlowA and NoSlowB. */
+        NO_SLOW
     }
 
     public static final int SELF = 1;
@@ -64,6 +68,20 @@ public final class ModernMovementSimulation {
     private static final int KIND_TX = 0;
     private static final int KIND_VELOCITY = 1;
     private static final int KIND_FOOD = 2;
+    /** The own flag byte ({@code S1C}): the sprint flag and ViaVersion's hand state. */
+    private static final int KIND_FLAGS = 3;
+    /** The server finished the food ({@code S19} status 9). */
+    private static final int KIND_EATEN = 4;
+    /** ViaVersion's own packet for the off hand: 1 the shield for a sword block, 0 none. */
+    private static final int KIND_SHIELD = 5;
+    private static final int IN_USE = 0;
+    private static final int IN_END = 1;
+    private static final int IN_SPRINT = 2;
+    private static final int EAT_TICKS = 32;
+    private static final int[] HOTBAR = {ConnectionEvents.USE_BOW, ConnectionEvents.USE_CONSUME,
+        ConnectionEvents.USE_BLOCK};
+    private static final int FLAG_SPRINT = 8;
+    private static final int FLAG_USE = 16;
     private static final int HOVER_TICKS = 8;
 
     public final Arena arena;
@@ -71,6 +89,18 @@ public final class ModernMovementSimulation {
     public boolean holdJump;
     /** The ceiling over every open cell of the arena, not only one side. */
     public boolean ceilingAll;
+    /**
+     * The client uses the items in its hotbar ({@code Minecraft.handleKeybinds}: {@code C08}, {@code C07}, {@code C09}) and
+     * the server answers with its flag byte. Otherwise an item only slows the movement, without a packet.
+     */
+    public boolean itemUse;
+    /** With {@link #itemUse}: ViaVersion on the server gives the client sword blocks ({@code SwordBlocking} bits). */
+    public int swordBlocks = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
+    /** Ticks that ended with an item in use, uses sent, and uses the flag byte stopped or started. */
+    public long usingTicks;
+    public long uses;
+    public long flagStops;
+    public long flagStarts;
     public long ticks;
     public long packets;
     public long idle;
@@ -106,6 +136,27 @@ public final class ModernMovementSimulation {
     /** HOVER, AIR_GROUND: ticks of this fall still held in the air (-1: none until the next landing). */
     private int hoverLeft = HOVER_TICKS;
     private long half;
+    /** Random numbers of {@link #itemUse}, apart from the movement's. */
+    private final Random ur;
+    /** Client packets on their way through the server's queue: {arrival nanos, kind, value}. */
+    private final ArrayDeque<long[]> toServer = new ArrayDeque<>();
+    // The client's hand.
+    private boolean using;
+    private boolean usingShield;
+    private boolean shield;
+    private boolean useKey;
+    private boolean useClick;
+    private boolean useTap;
+    private int useDelay;
+    private int slot;
+    private int usingSlot;
+    private int lastSlot;
+    private int sentSlot;
+    // The server's flags of the player.
+    private int serverUse = ConnectionEvents.USE_NONE;
+    private int serverEating;
+    private boolean serverSprint;
+    private int serverFlags;
 
     public ModernMovementSimulation(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd,
                                     ConnectionEvents sink) {
@@ -123,6 +174,7 @@ public final class ModernMovementSimulation {
         this.sink = sink;
         this.r = new Random(seed * 1_000_003L + protocol);
         this.cr = new Random(seed * 7_919L + protocol);
+        this.ur = new Random(seed * 104_729L + protocol);
         this.via = via;
         this.arena = new Arena(seed, features);
     }
@@ -145,6 +197,10 @@ public final class ModernMovementSimulation {
         sink.serverJoinGame(nanos, SELF);
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
         sink.serverHealth(nanos, 20.0F, 12);
+        if (itemUse) {
+            sink.clientHeldItemChange(nanos, slot);
+            sink.serverSelfFlags(nanos, -1);
+        }
         ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
         PlayerPhysics client = new PlayerPhysics();
         client.x = 12.0;
@@ -181,6 +237,8 @@ public final class ModernMovementSimulation {
         boolean sprintKey = true;
         boolean sprint = false;
         boolean prevSprint = false;
+        // The sprint modifier: setSprinting sets it with the flag, the server's flag byte only overwrites the flag.
+        boolean fast = false;
         boolean minorLast = false;
         int food = 12;
         float yaw = r.nextFloat() * 360.0F;
@@ -215,6 +273,14 @@ public final class ModernMovementSimulation {
                     client.motionY = vy;
                     client.motionZ = vz;
                     knockbacks++;
+                } else if (p[1] == KIND_FLAGS) {
+                    sprint = (p[2] & FLAG_SPRINT) != 0;
+                    handState((p[2] & FLAG_USE) != 0);
+                } else if (p[1] == KIND_EATEN) {
+                    using = false;
+                } else if (p[1] == KIND_SHIELD) {
+                    shield = p[2] == 1;
+                    using &= shield || !usingShield;
                 } else {
                     food = (int) p[2];
                 }
@@ -246,6 +312,7 @@ public final class ModernMovementSimulation {
                 if (r.nextInt(25) == 0) {
                     item = !item;
                 }
+                useKeys();
                 if (r.nextInt(40) == 0) {
                     sprintKey = !sprintKey || r.nextInt(3) != 0;
                 }
@@ -263,6 +330,15 @@ public final class ModernMovementSimulation {
             if (!fed) {
                 hungryTicks++;
             }
+            if (itemUse) {
+                item = use(at) && cheat != Cheat.NO_SLOW;
+                if (using) {
+                    usingTicks++;
+                    if (cheat == Cheat.NO_SLOW && (forward != 0 || strafe != 0)) {
+                        cheatTicks++;
+                    }
+                }
+            }
             // LocalPlayer.aiStep: the crouching pose is the shift key of the tick before (1.14+); the input is scaled
             // by it (or the key itself up to 1.13.2) and by an item in use.
             boolean slow = pose ? prevSneak : sneak;
@@ -270,6 +346,7 @@ public final class ModernMovementSimulation {
             if (protocol == Protocols.V1_21_4 && sprint && (slow || item)) {
                 // shouldStopSprinting: the crouching pose or an item in use, before the input is scaled.
                 sprint = false;
+                fast = false;
             }
             if (item) {
                 impulse *= 0.2F;
@@ -281,6 +358,7 @@ public final class ModernMovementSimulation {
             boolean canStart = !sprint && impulse >= 0.8F && fed && !item;
             if (canStart && sprintKey) {
                 sprint = true;
+                fast = true;
             }
             if (sprint) {
                 boolean stop;
@@ -300,6 +378,7 @@ public final class ModernMovementSimulation {
                         wallStops++;
                     }
                     sprint = false;
+                    fast = false;
                 }
             }
             switch (cheat) {
@@ -347,7 +426,7 @@ public final class ModernMovementSimulation {
             client.sprinting = sprint;
             client.crouched = prevSneak;
             client.sneaking = sneak;
-            client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
+            client.moveSpeed = (itemUse ? fast : sprint) ? (float) (0.1D * 1.3D) : 0.1F;
             client.exactBox = false;
             if (cheat == Cheat.NO_JUMP_DELAY && jump && client.jumpTicks > 0) {
                 client.jumpTicks = 0;
@@ -440,6 +519,90 @@ public final class ModernMovementSimulation {
         }
     }
 
+    /** The keys of {@link #itemUse}: the use key held, let go and tapped, another slot now and then. */
+    private void useKeys() {
+        if (!itemUse) {
+            return;
+        }
+        if (useKey ? ur.nextInt(30) == 0 : ur.nextInt(12) == 0) {
+            useKey = !useKey;
+            useClick = useKey;
+        } else if (useKey && ur.nextInt(25) == 0) {
+            useTap = true;
+        }
+        if (ur.nextInt(120) == 0) {
+            slot = ur.nextInt(3);
+        }
+    }
+
+    /** {@code LocalPlayer.onSyncedDataUpdated}: the flag byte starts or stops the use, with the main hand. */
+    private void handState(boolean flag) {
+        if (flag && !using) {
+            using = true;
+            usingShield = false;
+            usingSlot = slot;
+            flagStarts++;
+        } else if (!flag && using) {
+            using = false;
+            flagStops++;
+        }
+    }
+
+    /**
+     * {@code Minecraft.tick} up to the player's move: the slot the last tick changed to is sent, then a release or a use by
+     * the keys; a use in the main hand ends with a changed slot ({@code LivingEntity.updatingUsingItem}). True while an
+     * item is in use.
+     */
+    private boolean use(long at) {
+        if (sentSlot != lastSlot) {
+            sendSlot(at, lastSlot);
+        }
+        lastSlot = slot;
+        if (useDelay > 0) {
+            useDelay--;
+        }
+        boolean tap = useTap;
+        useTap = false;
+        if (using) {
+            useClick = tap;
+            if (tap || !useKey) {
+                sendSlot(at, slot);
+                sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+                toServer.add(new long[] {at, IN_END, 0});
+                deliver(at, KIND_SHIELD, 0, 0, 0);
+                using = false;
+            }
+        } else if (useClick || useKey && useDelay == 0) {
+            useClick = false;
+            useDelay = 4;
+            sendSlot(at, slot);
+            int item = HOTBAR[slot];
+            uses++;
+            sink.traceItemUse(at, item);
+            sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            toServer.add(new long[] {at, IN_USE, item});
+            int sword = SwordBlocking.of(protocol, swordBlocks);
+            usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
+            usingSlot = slot;
+            using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
+            if (usingShield && !shield) {
+                deliver(at, KIND_SHIELD, 1, 0, 0);
+            }
+        }
+        using &= usingShield || usingSlot == slot;
+        return using;
+    }
+
+    /** {@code MultiPlayerGameMode.ensureHasSentCarriedItem}. */
+    private void sendSlot(long at, int selected) {
+        if (sentSlot != selected) {
+            sentSlot = selected;
+            sink.clientHeldItemChange(at, selected);
+            toServer.add(new long[] {at, IN_END, 0});
+            deliver(at, KIND_SHIELD, 0, 0, 0);
+        }
+    }
+
     /** What the cheat changes before the move; true while it holds the player in the air. */
     private boolean beforeMove(PlayerPhysics client, int forward, int strafe, boolean sprint, boolean slowed) {
         boolean keys = forward != 0 || strafe != 0;
@@ -523,6 +686,7 @@ public final class ModernMovementSimulation {
         if (sprint != sent) {
             sink.clientEntityAction(at, sprint ? ConnectionEvents.ACTION_START_SPRINTING
                     : ConnectionEvents.ACTION_STOP_SPRINTING);
+            toServer.add(new long[] {at, IN_SPRINT, sprint ? 1 : 0});
         }
         return sprint;
     }
@@ -575,10 +739,37 @@ public final class ModernMovementSimulation {
                 sink.serverHealth(t, 20.0F, 4);
                 deliver(t, KIND_FOOD, 4, 0, 0);
             }
+            if (itemUse) {
+                serverUse(t);
+            }
             short id = tx;
             tx = (short) (tx == Short.MIN_VALUE ? -1 : tx - 1);
             sink.serverTransaction(t, 0, id, false);
             deliver(t, KIND_TX, id, 0, 0);
+        }
+    }
+
+    /** The server's item use ({@code EntityPlayer.setItemInUse}) and its flag byte, sent when it changed. */
+    private void serverUse(long t) {
+        while (!toServer.isEmpty() && toServer.peek()[0] < t) {
+            long[] p = toServer.poll();
+            if (p[1] == IN_SPRINT) {
+                serverSprint = p[2] == 1;
+            } else {
+                serverUse = p[1] == IN_USE ? (int) p[2] : ConnectionEvents.USE_NONE;
+                serverEating = EAT_TICKS;
+            }
+        }
+        if (serverUse == ConnectionEvents.USE_CONSUME && --serverEating < 0) {
+            serverUse = ConnectionEvents.USE_NONE;
+            deliver(t, KIND_EATEN, 0, 0, 0);
+            sink.serverSetSlot(t, 0, 36 + 1);
+        }
+        int flags = (serverSprint ? FLAG_SPRINT : 0) | (serverUse != ConnectionEvents.USE_NONE ? FLAG_USE : 0);
+        if (flags != serverFlags) {
+            serverFlags = flags;
+            sink.serverSelfFlags(t, flags);
+            deliver(t, KIND_FLAGS, flags, 0, 0);
         }
     }
 
