@@ -37,6 +37,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -492,7 +493,7 @@ public final class CheckMenu implements Listener {
                             stat("Failed", String.valueOf(s.failed)),
                             stat("Confirmed", String.valueOf(s.confirmed)),
                             stat("Highest VL", "x" + s.maxCount),
-                            stat("Furthest over the limit", String.format("+%.3f", s.maxMagnitude)),
+                            stat("Furthest over the limit", String.format(Locale.ROOT, "+%.3f", s.maxMagnitude)),
                             stat("Last", HistoryText.date(s.lastMillis)))), s.confirmed > 0));
         }
         List<PlayerHistory.Entry> recent = h.recent();
@@ -502,7 +503,7 @@ public final class CheckMenu implements Listener {
             lines.add(stat("Time", HistoryText.date(e.millis)));
             if (!e.ban()) {
                 lines.add(stat("VL", "x" + e.count + (e.confirmed ? ChatColor.RED + " confirmed" : "")));
-                lines.add(stat("Over the limit", String.format("+%.3f", e.magnitude)));
+                lines.add(stat("Over the limit", String.format(Locale.ROOT, "+%.3f", e.magnitude)));
                 lines.add(stat("Ping", e.pingMs < 0 ? "-" : e.pingMs + " ms"));
             }
             lines.add(ChatColor.GRAY + (e.ban() ? "Reason:" : "Evidence:"));

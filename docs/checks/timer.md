@@ -458,7 +458,9 @@ flying packet of its own; each teleport answer of such a client gives TimerB one
 (`TimerTickEndTest`: an answer every 2nd tick, 0 failures with it, over 100 without). ViaVersion's rotation packet
 before a 1.21+ use-item packet is not a tick (`clientUseRotation`, `docs/CLIENT-1.9.md`); when it has the rotation last
 sent it may be the only flying packet of an idle tick, and TimerB gets that tick back (`useTicks`; a use every 4th
-tick while standing still: 0 failures). Only flags: their ticks are not dropped (`timer-drop`), until a live test with
+tick while standing still: 0 failures). The position-and-look packet a 1.17-1.20.6 client sends itself before each
+use-item packet is not a tick either and never stands for one (`UseRotationsTest`: walking with a use every 4th tick,
+0 failures; as flying packets, before 2026-12-22, they were extra ticks). Only flags: their ticks are not dropped (`timer-drop`), until a live test with
 1.21 clients.
 
 ## 1.9+ clients that skip idle ticks (from 2026-12-21)
