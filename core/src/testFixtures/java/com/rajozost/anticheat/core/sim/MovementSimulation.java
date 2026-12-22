@@ -224,6 +224,10 @@ public final class MovementSimulation {
     public boolean lavaPool;
     /** The ladder up the plateau is vines instead (red team: FastLadder on vines). */
     public boolean vines;
+    /** AntiHunger/NoGround: the share of on-ground ticks reported in the air, position as is (0: vanilla). */
+    public double noGroundChance;
+    /** Ticks noGroundChance reported in the air. */
+    public int noGroundTicks;
     /** Jesus "Solid" on a share of the ticks at the water's surface: held on it, on-ground (0: vanilla). */
     public double jesusChance;
     /** Ticks jesusChance held the client on the water. */
@@ -1362,6 +1366,10 @@ public final class MovementSimulation {
                     }
                     ground = true;
                 }
+            }
+            if (noGroundChance > 0.0D && p.onGround && xr.nextDouble() < noGroundChance) {
+                noGroundTicks++;
+                ground = false;
             }
             if (cheat == Cheat.NOFALL && !p.onGround && p.motionY < 0) {
                 ground = true;

@@ -316,10 +316,10 @@ final class InfoCommand {
         if (noSlow != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " NoSlowA %d item uses (%d ticks in use), %d judged (%d "
                             + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced, %d slot "
-                            + "switches; while using: %d attacks, %d new uses, %d sprint starts",
+                            + "switches, %d at an edge; while using: %d attacks, %d new uses, %d sprint starts",
                     noSlow.uses(), noSlow.usingTicks(), noSlow.judged(), noSlow.passes(), noSlow.failures(),
                     noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
-                    noSlow.switchedTicks(),
+                    noSlow.switchedTicks(), noSlow.edgeTicks(),
                     noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
         }
         SpeedChecks speed = session.check(SpeedChecks.class);
