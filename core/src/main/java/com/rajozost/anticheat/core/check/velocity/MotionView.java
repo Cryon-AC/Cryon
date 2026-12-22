@@ -40,6 +40,17 @@ public interface MotionView {
     }
 
     /**
+     * True if soul sand below a 1.15+ client whose feet are at {@code x, y, z} may have slowed it: from 1.15 the move
+     * that ended there leaves 0.4 of its horizontal motion ({@code Entity.getBlockSpeedFactor}) also when only the block
+     * at {@code floor(y - 0.5000001)} is soul sand (from 1.20 the one that supports the box, so any column under it):
+     * feet up to half a block above its cell, which neither {@link #calm} nor {@link #clear} looks into. When in doubt,
+     * true.
+     */
+    default boolean soulSandUnder(double x, double y, double z, long ackedSequence) {
+        return false;
+    }
+
+    /**
      * True only if nothing in the box can have moved the client further than its own input and motion: no liquid
      * (flow), no moving piston, and the player cannot fly or ride. Unlike {@link #clear}, blocks that only stop or slow
      * a move (walls, ladders, cobweb, soul sand) are allowed. When in doubt, false.

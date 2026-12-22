@@ -44,6 +44,27 @@ class ModernKeepSprintTest {
             return true;
         }
     };
+    /** Every fourth block along z is soul sand; clear, since the player only walks along its edge or hops over it. */
+    private static final MotionView SOUL_SAND = new MotionView() {
+        @Override
+        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean soulSandUnder(double x, double y, double z, long acked) {
+            return Math.floor(y - 0.5000001D) < GROUND && (soulSand(z - 0.33D) || soulSand(z + 0.33D));
+        }
+    };
+
+    private static boolean soulSand(double z) {
+        return Math.floorMod((long) Math.floor(z), 4L) == 0;
+    }
 
     static final class Result {
         int hits;
@@ -87,6 +108,11 @@ class ModernKeepSprintTest {
      */
     static Result simulate(int protocol, float viaSpeed, long seed, int seconds, double chance, double kept,
                            boolean holdsSprintKey, int downMs, int jitterMs) {
+        return simulate(protocol, viaSpeed, seed, seconds, chance, kept, holdsSprintKey, downMs, jitterMs, PLAIN);
+    }
+
+    static Result simulate(int protocol, float viaSpeed, long seed, int seconds, double chance, double kept,
+                           boolean holdsSprintKey, int downMs, int jitterMs, MotionView view) {
         Random rnd = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
@@ -100,7 +126,7 @@ class ModernKeepSprintTest {
         ctx.addAttackListener(checks);
         ctx.addMotionListener(checks);
         ctx.addFlagListener(checks);
-        ctx.addTickListener((p, n) -> checks.drain(PLAIN));
+        ctx.addTickListener((p, n) -> checks.drain(view));
         ctx.addAttackListener((p, a) -> r.charges[a.charge]++);
 
         PriorityQueue<Event> wire = new PriorityQueue<>();
@@ -297,6 +323,12 @@ class ModernKeepSprintTest {
             } else {
                 onGround = false;
             }
+            if (view == SOUL_SAND && y - 0.5000001D < GROUND && soulSand(z) && z - Math.floor(z) < 0.3D) {
+                // Entity.move (1.15+): the block at floor(y - 0.5000001) slows what the next tick carries, here while
+                // the stone beside the soul sand still holds the player, and in the first tick of a hop.
+                mx *= 0.4F;
+                mz *= 0.4F;
+            }
             mx *= friction;
             mz *= friction;
             my = (my - 0.08D) * 0.98D;
@@ -335,7 +367,7 @@ class ModernKeepSprintTest {
         while (!wire.isEmpty()) {
             wire.poll().action.run();
         }
-        checks.drain(PLAIN);
+        checks.drain(view);
         r.judged = checks.judged();
         r.confirmed = checks.violations();
         r.lowFailed = checks.failures(CheckType.KEEPSPRINT_B);
@@ -370,6 +402,19 @@ class ModernKeepSprintTest {
                 System.out.printf("protocol %d speed %.1f legit: %d judged, %d charged and %d uncharged sprint hits%n",
                         protocol, via, sums[0], sums[1], sums[2]);
             }
+        }
+    }
+
+    @Test
+    void soulSandBelowTheFeetIsNoStrongerSlowdown() {
+        for (int protocol : new int[]{578, Protocols.V1_16_2, Protocols.V1_21, Protocols.V1_21_11}) {
+            for (long seed = 1; seed <= 6; seed++) {
+                Result r = simulate(protocol, 20.0F, seed, 60, 0.0D, 0.6D, true, 40, 30, SOUL_SAND);
+                assertTrue(r.judged > 20, "protocol " + protocol + ": too few hits judged: " + r.judged);
+                assertEquals(0, r.failed, "protocol " + protocol + " seed " + seed + ": " + r.details);
+            }
+            Result cheat = simulate(protocol, 20.0F, 3, 60, 1.0D, 1.0D, true, 40, 30, SOUL_SAND);
+            assertTrue(cheat.confirmed > 0, "protocol " + protocol + ": KeepSprint not confirmed beside soul sand");
         }
     }
 

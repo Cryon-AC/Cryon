@@ -202,7 +202,8 @@ is not known; a vanilla client slows on each of them. No legit 1.9+ PvP trace ye
 
 - Server-side flag echoes from causes the plugin cannot see (being set on fire, invisibility from another plugin):
   their echo can stop a key-held sprint unseen. Rare; the buffer absorbs single hits.
-- Movement changes not modelled (soul sand is caught by `clear`, but custom movement plugins are not).
+- Movement changes not modelled (soul sand is caught by `clear`, and by `soulSandUnder` where it slows a 1.15+ client
+  from up to half a block below the feet, but custom movement plugins are not).
 - Not live-tested next to walls yet: offline every move counts as open air. KeepSprintB is the more exposed of the two
   (a block always slows, never speeds up).
 

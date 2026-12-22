@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
@@ -84,6 +85,7 @@ public final class ModernMovementSimulation {
     private final int protocol;
     private final long seed;
     private final int tickCount;
+    private final int via;
     private final Cheat cheat;
     private final boolean tickEnd;
     private final ConnectionEvents sink;
@@ -105,6 +107,12 @@ public final class ModernMovementSimulation {
 
     public ModernMovementSimulation(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd,
                                     ConnectionEvents sink) {
+        this(protocol, seed, ticks, cheat, tickEnd, 0, 0, sink);
+    }
+
+    /** {@code features}: the {@link Arena}'s; {@code via}: what is known of ViaVersion ({@link ModernBlocks#of}). */
+    public ModernMovementSimulation(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd, int features,
+                                    int via, ConnectionEvents sink) {
         this.protocol = protocol;
         this.seed = seed;
         this.tickCount = ticks;
@@ -113,7 +121,8 @@ public final class ModernMovementSimulation {
         this.sink = sink;
         this.r = new Random(seed * 1_000_003L + protocol);
         this.cr = new Random(seed * 7_919L + protocol);
-        this.arena = new Arena(seed);
+        this.via = via;
+        this.arena = new Arena(seed, features);
     }
 
     public void run() {
@@ -134,7 +143,7 @@ public final class ModernMovementSimulation {
         sink.serverJoinGame(nanos, SELF);
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
         sink.serverHealth(nanos, 20.0F, 12);
-        ModernBlocks w = new ModernBlocks().of(arena, protocol);
+        ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
         PlayerPhysics client = new PlayerPhysics();
         client.x = 12.0;
         client.y = 1.0;
@@ -166,6 +175,7 @@ public final class ModernMovementSimulation {
         boolean sneak = false;
         boolean prevSneak = false;
         boolean item = false;
+        boolean sentItem = false;
         boolean sprintKey = true;
         boolean sprint = false;
         boolean prevSprint = false;
@@ -188,9 +198,18 @@ public final class ModernMovementSimulation {
                         answers[answerCount++] = (short) p[2];
                     }
                 } else if (p[1] == KIND_VELOCITY) {
-                    client.motionX = p[2] / 8000.0D;
-                    client.motionY = p[3] / 8000.0D;
-                    client.motionZ = p[4] / 8000.0D;
+                    double vx = p[2] / 8000.0D;
+                    double vy = p[3] / 8000.0D;
+                    double vz = p[4] / 8000.0D;
+                    if (Protocols.lowPrecisionVelocity(protocol)) {
+                        double scale = LowPrecisionVelocity.scale(vx, vy, vz);
+                        vx = LowPrecisionVelocity.component(vx, scale);
+                        vy = LowPrecisionVelocity.component(vy, scale);
+                        vz = LowPrecisionVelocity.component(vz, scale);
+                    }
+                    client.motionX = vx;
+                    client.motionY = vy;
+                    client.motionZ = vz;
                     knockbacks++;
                 } else {
                     food = (int) p[2];
@@ -357,6 +376,15 @@ public final class ModernMovementSimulation {
             } else if (cheat == Cheat.NO_GROUND && client.onGround && cr.nextBoolean()) {
                 ground = false;
                 cheatTicks++;
+            }
+            // Minecraft.handleKeybinds, before the tick: the item in use starts or is let go.
+            if (item != sentItem) {
+                if (item) {
+                    sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                } else {
+                    sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+                }
+                sentItem = item;
             }
             // LocalPlayer.tick/sendPosition: the shift key and the sprint, then the movement packet.
             if (shiftFirst) {

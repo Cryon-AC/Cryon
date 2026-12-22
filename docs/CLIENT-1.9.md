@@ -362,11 +362,18 @@ SpeedA-C, FlyA/B and StepA/B judge every 1.9+ client with the same model as 1.8.
 | Entity pushing | server only | the client pushes itself (`LivingEntity.pushEntities`): Speed does not judge near players and mobs (`MotionView.unpushed`) |
 | Friction and slime | `floor(y) - 1` at the centre | 1.15+ `floor(y - 0.5000001)`, 1.20+ the supporting block: every column under the box must be plain at both layers (`plainFloorUnder`); beds count as slime (1.12+ bounce) |
 | Push out of blocks | feet + 0.5 and + 1.5 | from 1.14 the whole height of the box |
+| Soul sand | x0.4 when the box is in its cell (0.875 high) | 1.15+ x0.4 after the move also when the block at `floor(y - 0.5000001)` is soul sand (1.20+ the supporting block): feet up to half a block above its cell. The tick after it is not judged by SpeedB, KeepSprint and VelocityC/H/J (`MotionView.soulSandUnder`) |
+| Step | down to at most the start height | 1.14-1.20.6 down by the lift plus the fall: over a corner and off its edge it ends lower than it began (`Protocols.stepFalls`, PhaseB/D) |
 
 Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end): 408 legit runs of 6,000 ticks (24
 seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
 flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
 the 1.8.9 model, 0 with the branches. Not tested on a live server with a real 1.9+ client yet.
+
+The same runs on soul sand, snow layers, ladders, vines, fences, walls and panes, half of them with stairs, chests,
+doors, trapdoors and farmland too (11 releases, 4 seeds each, with PredictionA, Velocity and NoSlow as well): 0 failures. Before these rules SpeedB confirmed 94 false flags in 24 runs on
+1.15.2, 1.16.5 and 1.18.2 (soul sand), VelocityC 9 in 44 runs (soul sand), PhaseD 2 (the step that ends lower) and FlyA
+failed 3 times at the top of a ladder after idle ticks (the start's height now also comes from the last sent one).
 
 ## KillAura and AutoClicker (from 2026-12-21)
 

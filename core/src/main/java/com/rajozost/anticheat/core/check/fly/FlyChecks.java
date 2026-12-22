@@ -573,8 +573,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                     // Only a stop explains this move up: a ceiling, or the drag of a liquid at the previous tick's
                     // start (0.8 per tick, not 0.98: knockback in water). After a liquid the next motion follows
                     // from this move.
-                    double dy = target - (fromLo + fromHi) / 2.0D;
-                    add(target, target, (dy - GRAVITY) * DRAG);
+                    observed(target, fromLo, fromHi);
                     if (overflow) {
                         count = 0;
                         return;
@@ -592,14 +591,25 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         fail(player, self, acked, miss, fromGround, Math.min(fromLo, toLo), Math.max(fromHi, toHi), detail);
         // Follow on from where it is: as observed, or, without a position, as if it had been stopped there.
         if (exact) {
-            double dy = target - (fromLo + fromHi) / 2.0D;
-            add(target, target, (dy - GRAVITY) * DRAG);
-            if (dy >= -EPSILON) {
+            if (observed(target, fromLo, fromHi) >= -EPSILON) {
                 add(target, target, RESET_MOTION);
             }
         } else {
             add(target - omitted, target + omitted, RESET_MOTION);
         }
+    }
+
+    /**
+     * The motion that follows from an exact move to {@code target} as observed; returns the move. After idle ticks that
+     * may have run (1.9+) the start is a range: also from the last sent height, in case none did.
+     */
+    private double observed(double target, double fromLo, double fromHi) {
+        double dy = target - (fromLo + fromHi) / 2.0D;
+        add(target, target, (dy - GRAVITY) * DRAG);
+        if (ghosts > 0 && prevExact) {
+            add(target, target, (target - prevY - GRAVITY) * DRAG);
+        }
+        return dy;
     }
 
     /** Adds the hypothesis clipped to what the packet allows: the exact height, or the 0.03 around the last one. */
