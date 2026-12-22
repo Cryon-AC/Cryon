@@ -189,6 +189,41 @@ class BacktrackStepChecksTest {
         }
     }
 
+    private static void quickClicks(NetworkSimulation.Config c, double jitterMs) {
+        c.postTransaction = true;
+        c.fps = 37;
+        c.attackChance = 0.6;
+        c.down.jitterMs = c.up.jitterMs = jitterMs;
+    }
+
+    /**
+     * Fuzzer seed 251 (2026-12-22): with quick clicks and ping only a few answers of a second were sent after the newest
+     * hit that had arrived. The fastest of those stands above the fastest of a calm second's 40 on a jittery line.
+     */
+    @Test
+    void quickClicksOnAJitteryLineNeverFail() {
+        for (long seed = 1; seed <= 60; seed++) {
+            BacktrackStepChecks g = run(seed, 80, c -> quickClicks(c, 40));
+            assertEquals(0, g.failures(), "seed " + seed + ": " + g.steppedFights() + " of " + g.judgedFights()
+                    + " fights stepped");
+        }
+    }
+
+    @Test
+    void quickClicksDoNotHideTheBacktrack() {
+        for (double line : new double[]{80, 190, 300}) {
+            for (long seed : SEEDS) {
+                BacktrackStepChecks g = run(seed, line, c -> {
+                    quickClicks(c, 20);
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 25;
+                });
+                assertTrue(g.failures() > 0, "Backtrack 25 ms at " + line + " ms, seed " + seed + ": "
+                        + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+            }
+        }
+    }
+
     @Test
     void highFloorBacktrackFails() {
         // At 300 ms only some seeds judge 3 fights in time (2 of 2 stepped on seed 2).

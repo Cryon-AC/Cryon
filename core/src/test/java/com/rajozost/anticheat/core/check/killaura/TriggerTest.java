@@ -35,6 +35,7 @@ class TriggerTest {
         ctx.addFlagListener(checks);
         ctx.addItemUseListener(checks);
         ctx.addPlaceListener(checks);
+        ctx.addDigListener(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
         ctx.serverTransaction(2, 0, (short) -1, false);
@@ -232,5 +233,34 @@ class TriggerTest {
         }
         assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
+
+    @Test
+    void handWhoseClicksHitTheFloorBetweenHitsPasses() {
+        // Fuzzer (2026-12-22): the target slips out over the floor and the hand keeps clicking: a START, its swing and
+        // the ABORT of the released key, no attack and no miss. A triggerbot does not press the key there.
+        assertEquals(0, hitsAndSlips(true), raised.toString());
+        assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
+    }
+
+    @Test
+    void triggerbotOverTheFloorFails() {
+        assertTrue(hitsAndSlips(false) > 0);
+    }
+
+    /** Hits every 3rd tick, the target out of the crosshair for 12 of every 60 ticks. */
+    private long hitsAndSlips(boolean clicksTheFloor) {
+        for (int i = 0; i < 900; i++) {
+            boolean off = i % 60 >= 46 && i % 60 < 58;
+            if (off && clicksTheFloor && i % 60 == 51) {
+                ctx.clientDigging(t++, 0);
+                ctx.clientSwing(t++);
+                ctx.clientDigging(t++, 1);
+                tick(OFF);
+            } else {
+                tick(off ? OFF : ON, i % 3 == 0 && !off, true);
+            }
+        }
+        return checks.failures(CheckType.KILLAURA_I);
     }
 }

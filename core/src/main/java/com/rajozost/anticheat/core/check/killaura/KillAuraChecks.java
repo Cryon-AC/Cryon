@@ -446,6 +446,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     public void onDig(PlayerContext player, int action, long nanos) {
         if (action == ConnectionEvents.DIG_START) {
             digOpen = true;
+            trigger.onBlockClick();
         } else if (action == ConnectionEvents.DIG_ABORT || action == ConnectionEvents.DIG_FINISH) {
             digOpen = false;
             if (digAttacks > 0) {

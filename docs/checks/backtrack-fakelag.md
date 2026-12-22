@@ -438,6 +438,8 @@ Backtracks that know this check (`flush-*`, `split-*` and `pulse-backtrack-*` in
   ten, so a line passes it at most 6 times a minute; the client's holds come on top. From 12 in the last minute
   (`AttackResult.heldOften`) a failure counts fully, gives back what the failures of the last minute were discounted by,
   and the hits in between pass nothing.
+  Its hits are then also judged on the points the target passed within the window at the hit's arrival, not only on the
+  copy: a lag switch holds the client's own packets as well, so the tick the copy steps with is itself late.
 
 | Holds beyond the window per minute of fighting (network simulator) | |
 |---|---|
@@ -462,9 +464,11 @@ Backtracks that know this check (`flush-*`, `split-*` and `pulse-backtrack-*` in
 | 100 ms on a 160 ms line (inside the window) | 0 | 0 |
 
 The price is a hold by chance. Smart Backtrack 500 ms after 12 % of the hits (60 ms per hit on average) for 60 s of
-fighting is confirmed in 95 / 65 / 50 % of the sessions on 20 / 80 / 150 ms lines, 97 / 85 / 72 % at 17 %, 100 / 100 /
-97 % at 25 %; before, 91-98 % at 12 %, by the rule that also confirmed up to a quarter of the lossy legit sessions and every long
-one. The hits themselves are refused either way.
+fighting is confirmed in 97 / 77 / 67 % of the sessions on 20 / 80 / 150 ms lines, 97 / 97 / 87 % at 17 %, 100 % at
+25 %; before, 91-98 % at 12 %, by the rule that also confirmed up to a quarter of the lossy legit sessions and every long
+one. A lag switch (the line held both ways every 1.5 s for up to the setting) is confirmed in 55 % of the sessions at
+150 ms and every one from 173 ms on a 20 ms line, 40 / 97 / 100 % at 220 / 250 / 300 ms on a 150 ms line. The hits
+themselves are refused either way.
 
 Packet fuzzer: FUZZ_RESULT. Simulator: each cheat loses the first, now quiet, failures
 (`backtrack-vape-latency100` 29 → 28, `lagrange-drip-delay300` 11 → 9); `lagrange-drip-delay302`,

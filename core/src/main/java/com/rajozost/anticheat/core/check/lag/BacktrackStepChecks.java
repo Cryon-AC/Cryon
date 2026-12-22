@@ -284,9 +284,10 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             calmFastest[calmNext] = calmMin;
             calmNext = (calmNext + 1) % CALM_SECONDS;
         }
-        if (combatAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightSeconds < FIGHT_SECONDS_CAP
+        if (heldAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightSeconds < FIGHT_SECONDS_CAP
                 && (!slowFrames || fightCalmSlow)) {
-            fightFastest[fightSeconds++] = combatMin;
+            // The fastest of a few answers says little next to the fastest of a calm second's 20-40.
+            fightFastest[fightSeconds++] = 2 * combatAnswers >= secondKept ? combatMin : heldMin;
         }
         if (heldAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightHeldSeconds < FIGHT_SECONDS_CAP) {
             fightHeld[fightHeldSeconds++] = heldMin;
