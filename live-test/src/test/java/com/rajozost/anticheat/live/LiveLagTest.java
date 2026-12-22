@@ -140,6 +140,10 @@ class LiveLagTest {
 
         Lagged(String name, boolean legit, double x, double z, float yaw, Bot.Script script, LagProxy.Profile profile,
                 String... checks) {
+            if (name.length() > 16) {
+                // The server closes a login with a longer name before it answers (an EOF at the bot's login).
+                throw new IllegalArgumentException("a player name has at most 16 characters: " + name);
+            }
             this.name = name;
             this.legit = legit;
             this.x = x;
@@ -233,11 +237,11 @@ class LiveLagTest {
         Lagged fixed = new Lagged("LagVeloFixed6", false, 3300.5, 300.5, 90.0F, Cheats.velocity(), worst,
                 "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "PredictionA");
         fixed.measure = Measure.PUSHED;
-        fixed.twin = "LagVeloFixedTwin6";
+        fixed.twin = "LagFixedTwin6";
         fixed.seed = seed + 2;
         fixed.fixedKnockback = true;
         r.add(fixed);
-        Lagged fixedTwin = new Lagged("LagVeloFixedTwin6", true, 3300.5, 400.5, 90.0F, new Dummy(), worst);
+        Lagged fixedTwin = new Lagged("LagFixedTwin6", true, 3300.5, 400.5, 90.0F, new Dummy(), worst);
         fixedTwin.seed = seed + 2;
         fixedTwin.fixedKnockback = true;
         r.add(fixedTwin);
