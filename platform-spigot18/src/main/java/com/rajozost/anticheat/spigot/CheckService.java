@@ -125,7 +125,9 @@ public final class CheckService implements ViolationSink {
      * Default for {@code punishment.ban-command}; {@code {player}}, {@code {check}}, {@code {vl}} and
      * {@code {detail}} (the evidence of the violation that reached the VL, e.g. the reach distance) are replaced.
      */
-    public static final String DEFAULT_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
+    public static final String DEFAULT_BAN_COMMAND = "ban {player} [Cryon] Unfair advantage ({check})";
+    /** The default {@code punishment.ban-command} before the rename. */
+    static final String OLD_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
     /** Default for {@code punishment.ban-minutes}: an auto-ban lasts this long; 0 = the ban command (permanent). */
     public static final long DEFAULT_BAN_MINUTES = 15L;
     /** Default for {@code mitigation.cancel-hits-ms}. */
@@ -537,6 +539,17 @@ public final class CheckService implements ViolationSink {
                 plugin.getLogger().info("config.yml: " + KICK_MESSAGE_PATH + " was an old default, now the new one");
             }
         }
+        // The defaults from before the rename name the plugin Cryon; an owner's own text stays.
+        if (OLD_BAN_COMMAND.equals(file.getString("punishment.ban-command"))) {
+            file.set("punishment.ban-command", DEFAULT_BAN_COMMAND);
+            migrated = true;
+            plugin.getLogger().info("config.yml: punishment.ban-command was the old default, now " + DEFAULT_BAN_COMMAND);
+        }
+        if ("AntiCheat".equals(file.getString("discord.username"))) {
+            file.set("discord.username", "Cryon");
+            migrated = true;
+            plugin.getLogger().info("config.yml: discord.username was the old default AntiCheat, now Cryon");
+        }
         // 1.9+ clients were let in (judged by Reach/Hitbox only) until 2026-12-16; once, the old default false becomes
         // true, so an owner who sets it false again afterwards keeps it.
         if (!file.getBoolean(VERSION_KICK_MIGRATION)) {
@@ -896,12 +909,14 @@ public final class CheckService implements ViolationSink {
             UUID id = context.uuid();
             String message = ChatTheme.PREFIX + ChatColor.RED + "Your hits do not count above " + limit + " CPS"
                     + ChatColor.WHITE + " - click below " + limit + " CPS.";
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                Player p = Bukkit.getPlayer(id);
-                if (p != null) {
-                    p.sendMessage(message);
-                }
-            });
+            if (plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    Player p = Bukkit.getPlayer(id);
+                    if (p != null) {
+                        p.sendMessage(message);
+                    }
+                });
+            }
         }
         return true;
     }
@@ -1398,6 +1413,7 @@ public final class CheckService implements ViolationSink {
             // one, as 1.8 does (PlayerContext.clientTickEnd).
             // Timer and Velocity judge every 1.9+ client as version branches of the same checks (their release's
             // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
+            // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
             // across it). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
@@ -1409,6 +1425,9 @@ public final class CheckService implements ViolationSink {
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
+            // PredictionA and VelocityD with the release's movement code (PlayerPhysics version branches, the blocks it
+            // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService. Only flags.
+            session.register(new PredictionChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
@@ -1709,6 +1728,10 @@ public final class CheckService implements ViolationSink {
 
     /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
     void broadcast(String message) {
+        // Disabled (reload, shutdown): the scheduler refuses the task and the network thread would throw.
+        if (!plugin.isEnabled()) {
+            return;
+        }
         Bukkit.getScheduler().runTask(plugin, MainTick.timed(Perf.Part.ALERTS, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
@@ -1811,9 +1834,9 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura and AutoClicker on a 1.9+ client (ViaVersion, on this server or the proxy) only alert
-     * and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or
-     * ban comes from them.
+     * Timer, Velocity, KillAura, AutoClicker and Prediction on a 1.9+ client (ViaVersion, on this server or the proxy)
+     * only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit
+     * cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
@@ -1821,7 +1844,7 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker");
+                || family.equals("AutoClicker") || family.equals("Prediction");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
@@ -1916,8 +1939,8 @@ public final class CheckService implements ViolationSink {
 
     private static String format(Violation v) {
         return v.playerName + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
-                + String.format(" buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
-                v.pingNanos < 0 ? "-" : String.format("%.1fms", v.pingNanos / 1e6)) + v.detail;
+                + String.format(Locale.ROOT, " buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
+                v.pingNanos < 0 ? "-" : String.format(Locale.ROOT, "%.1fms", v.pingNanos / 1e6)) + v.detail;
     }
 
     /**

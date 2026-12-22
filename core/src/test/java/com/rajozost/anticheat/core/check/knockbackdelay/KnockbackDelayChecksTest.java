@@ -5,6 +5,8 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -40,6 +42,12 @@ class KnockbackDelayChecksTest {
          * hold or hitch can start at the knockback itself). Off: the tick's transaction is the one before.
          */
         boolean sameFlush;
+        /**
+         * As a 1.8.9 client: packets run at the start of a frame and their answers go out before that frame's flyings
+         * (client reference P1), so after a freeze the answer arrives first. Off: the flyings arrive first (the order
+         * this simulation had before 2026-12-21, under which a freeze ending with the answer was always seen).
+         */
+        boolean answersFirst = true;
 
         Wire(long downMs, long upMs) {
             this.downMs = downMs;
@@ -85,7 +93,8 @@ class KnockbackDelayChecksTest {
                 events.add(new long[]{processed + upMs, order++, 1, id});
                 id--;
             }
-            events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[1]));
+            events.sort(Comparator.<long[]>comparingLong(e -> e[0])
+                    .thenComparingLong(e -> answersFirst && e[2] == 1 ? 0 : 1).thenComparingLong(e -> e[1]));
 
             PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
             KnockbackDelayChecks checks = new KnockbackDelayChecks(CheckConfig::defaults, v -> failures.add(v.toString()));
@@ -327,13 +336,17 @@ class KnockbackDelayChecksTest {
      * client that also froze its ticks for each hold passed every knockback. Such frozen holds now never pass, and
      * KnockbackDelayE judges them against the connection's own rate of them on its other answer pairs.
      */
-    @Test
-    void holdsBehindStoppedTicksFailKnockbackDelayE() {
+    @ParameterizedTest(name = "answers first: {0}")
+    @ValueSource(booleans = {true, false})
+    void holdsBehindStoppedTicksFailKnockbackDelayE(boolean answersFirst) {
+        // Answers first (2026-12-21): the freeze ends with the answer, before any flying shows it. It used to be
+        // taken for a smooth hold, so these were never frozen ("0 frozen of 78").
         for (long delay : new long[]{150, 400}) {
             for (double share : new double[]{1.0D, 0.3D}) {
                 Random rnd = new Random(delay);
                 Wire w = new Wire(30, 30);
                 w.sameFlush = true;
+                w.answersFirst = answersFirst;
                 knockbacks(w, 60_000, rnd);
                 for (long k : w.knockbacks) {
                     if (rnd.nextDouble() < share) {

@@ -1,4 +1,4 @@
-// Copyright (C) GrimAC contributors (https://github.com/GrimAnticheat/Grim), GPL-3.0
+// Copyright (C) 2021 DefineOutside
 package com.rajozost.anticheat.replay.grim;
 
 import com.rajozost.anticheat.geometry.Aabb;

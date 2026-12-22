@@ -358,10 +358,11 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             long smallLimit = SMALL_ONSET_MS * MS + Math.round(b.margin * MS);
             long sent = nanos - rttNanos;
             boolean overLimit = onset > limit;
-            boolean smooth = (overLimit || onset > LONG_ONSET_MS * MS) && smooth(sent, onset, ONSET_MS * MS);
+            boolean smooth = (overLimit || onset > LONG_ONSET_MS * MS)
+                    && smooth(sent, nanos, onset, ONSET_MS * MS);
             boolean held = overLimit && smooth;
             boolean overSmall = onset > smallLimit;
-            boolean slow = overSmall && smooth(sent, onset, SMALL_ONSET_MS * MS);
+            boolean slow = overSmall && smooth(sent, nanos, onset, SMALL_ONSET_MS * MS);
             boolean longHold = onset > LONG_ONSET_MS * MS && smooth;
             // Held while the client stopped ticking: no evidence for A-C, and no pass either (KnockbackDelayE).
             boolean frozen = overLimit && !smooth;
@@ -499,10 +500,22 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     /**
      * True if the client kept ticking while the second answer was held: no gap between flying packets since it was
      * sent above {@value #SMOOTH_GAP_MS} ms, and the hold longer than the longest gap by {@code by} beyond a tick.
+     *
+     * <p>Two clocks meet here, both the server's {@code System.nanoTime()}. {@code sent} is a write time: the answer's
+     * read time {@code now} minus its round trip, so exactly when the second transaction was written. The flying times
+     * are read times. The window therefore starts when the server wrote the transaction, not when the client got it
+     * (a one-way trip later), and also holds the flyings the client sent up to a round trip before it saw the
+     * knockback. Those can only add gaps, so the mix errs towards "not smooth" (a frozen hold, KnockbackDelayE) and
+     * never makes a frame hitch look smooth. The onset (a difference of two round trips) and the gaps (differences of
+     * read times) are both durations on the same clock, so they compare directly; the uplink's jitter is in both.
+     *
+     * <p>The window ends at this answer, not at the newest flying: a 1.8.9 client answers at the start of a frame
+     * (client reference P1) and sends that frame's flyings after it, so after a freeze the answer arrives before any
+     * flying of the frame that ends it. The gap from the newest flying to the answer is the freeze itself.
      */
-    private boolean smooth(long sent, long onset, long by) {
+    private boolean smooth(long sent, long now, long onset, long by) {
         int n = Math.min(flyingCount, FLYING_CAPACITY);
-        long max = 0;
+        long max = flyingCount > 0 ? now - lastFlying : 0L;
         long next = lastFlying;
         for (int k = 1; k < n; k++) {
             long t = flyings[(flyingCount - 1 - k) % FLYING_CAPACITY];
