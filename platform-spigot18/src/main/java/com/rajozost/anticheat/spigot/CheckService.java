@@ -1429,7 +1429,13 @@ public final class CheckService implements ViolationSink {
             // PredictionA and VelocityD with the release's movement code (PlayerPhysics version branches, the blocks it
             // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with them
             // JumpA, GroundSpoofA/B, SprintA-C and FastLadderA by the release's rules. Only flags (no NoFall debt).
-            session.register(new PredictionChecks(cfg, sink));
+            // PhaseA-D with the release's lowest box, axis order, move threshold and shapes (no glitch guard), drained
+            // first, so a move Phase fails is Phase's alert.
+            PhaseChecks modernPhase = new PhaseChecks(cfg, sink);
+            session.register(modernPhase);
+            PredictionChecks modernPrediction = new PredictionChecks(cfg, sink);
+            modernPrediction.setMoveOwner(modernPhase);
+            session.register(modernPrediction);
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
@@ -1841,7 +1847,7 @@ public final class CheckService implements ViolationSink {
 
     /**
      * Timer, Velocity, KillAura, AutoClicker, Prediction and the movement checks inside it (GroundSpoof, Jump, Sprint,
-     * FastLadder) on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version branches
+     * FastLadder) and Phase on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version branches
      * are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
@@ -1851,7 +1857,8 @@ public final class CheckService implements ViolationSink {
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
                 || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("GroundSpoof")
-                || family.equals("Jump") || family.equals("Sprint") || family.equals("FastLadder");
+                || family.equals("Jump") || family.equals("Sprint") || family.equals("FastLadder")
+                || family.equals("Phase");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

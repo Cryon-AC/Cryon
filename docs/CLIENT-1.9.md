@@ -181,9 +181,10 @@ before it (held at an edge, or at rest), since its motion may be another. A velo
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch judge 1.9+ too (below); NoSlowB,
+From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch, and PhaseA-D, judge 1.9+ too
+(below); NoSlowB,
 InventoryWalkC, KillAuraH, CriticalsE, WTapC and the NoFall debt still read 1.8.9 rules the branches do not have. Only
-flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint and FastLadder families for 1.9+ (no setback target
+flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint, FastLadder and Phase families for 1.9+ (no setback target
 is held, no ban).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
@@ -229,6 +230,12 @@ holding the jump key): 0 GroundSpoof/Jump/Sprint failures. NoFall (GroundSpoofA)
 a wall started a sprint after a knockback) and the 1.18+ minor wall judged with the first keys the search landed with (in
 a corner every key ends alike). The 1.12.2 seed holding the jump key at a sneak edge on a pillar fails PredictionA once
 (0.0014, the jump tick's clamp); handed to the PredictionA audit.
+
+## Phase (from 2026-12-22)
+
+PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6 swimming/crawling from 1.13), both
+horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
+the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
 
 ## KillAura and AutoClicker (from 2026-12-21)
 

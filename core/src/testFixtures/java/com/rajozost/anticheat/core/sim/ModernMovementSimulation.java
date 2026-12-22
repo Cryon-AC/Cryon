@@ -36,7 +36,9 @@ public final class ModernMovementSimulation {
         /** Sprints crouched: starts it 1.14+, keeps it where sneaking stops it (1.8 rules, 1.21.4): SprintC. */
         SNEAK_SPRINT,
         /** Jumps again as soon as it lands while the key is held (NoJumpDelay): JumpA. */
-        NO_JUMP_DELAY
+        NO_JUMP_DELAY,
+        /** Walks on into a wall that stopped it on the ground, as if it were not there (Phase/NoClip): PhaseA/B. */
+        PHASE
     }
 
     public static final int SELF = 1;
@@ -80,6 +82,8 @@ public final class ModernMovementSimulation {
     private int velocityIn = 60;
     private int hungerIn = 400;
     private int hungerLeft;
+    /** PHASE: moves into walls left (each is set back by nothing here, so a few keep it inside the arena). */
+    private int phaseLeft = 40;
     private long half;
 
     public ModernMovementSimulation(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd,
@@ -300,6 +304,12 @@ public final class ModernMovementSimulation {
             double bx = client.x;
             double bz = client.z;
             client.tick(w, forward, strafe, jump, item);
+            if (cheat == Cheat.PHASE && client.collidedHorizontally && client.onGround && phaseLeft-- > 0) {
+                // Into the wall: the move it asked for, without the clip.
+                client.x = bx + client.wantedX;
+                client.z = bz + client.wantedZ;
+                cheatTicks++;
+            }
             if (client.jumpTicks == 10) {
                 jumps++;
             }

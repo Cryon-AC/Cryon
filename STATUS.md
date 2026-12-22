@@ -264,7 +264,9 @@ at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 m
 2026-12-22 also GroundSpoofA/B, JumpA, SprintA/B/C and FastLadderA (each release's sprint, sneak-pose, minor-wall and
 idle-tick rules on its own prediction, only flags): 13 simulated releases with skipped ticks, ping, knockback, hunger and
 head hitters 0 legit failures, NoFall/NoGround/OmniSprint/wall sprint/sneak sprint/NoJumpDelay flagged on every one
-(`ModernMovementChecksTest`). Version branches for the other checks follow in phases (aim, movement, live test per
+(`ModernMovementChecksTest`). From 2026-12-22 also PhaseA-D (the release's lowest box, 1.14+ axis order, move
+threshold, `ModernBlocks` shapes; flag only): 0 legit failures, walking into walls flagged on every release. Version
+branches for the other checks follow in phases (aim, movement, live test per
 version); 1.21.x first.
 
 Not checks, but in `main`:

@@ -4,6 +4,9 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -45,7 +48,8 @@ class ModernMovementChecksTest {
 
     /** The checks this engine judges 1.9+ clients with besides PredictionA and VelocityD (their own tests). */
     static final EnumSet<CheckType> MOVEMENT = EnumSet.of(CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B,
-            CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.FASTLADDER_A);
+            CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.FASTLADDER_A,
+            CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D);
 
     static Outcome run(int protocol, long seed, Cheat cheat, boolean tickEnd,
                        Consumer<ModernMovementSimulation> tweak) {
@@ -58,7 +62,10 @@ class ModernMovementChecksTest {
             }
         };
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
+        PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
+        prediction.setMoveOwner(phase);
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
+        ctx.addTickListener(phase);
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
@@ -66,7 +73,12 @@ class ModernMovementChecksTest {
         ctx.addHealthListener(prediction);
         ModernMovementSimulation sim = new ModernMovementSimulation(protocol, seed, TICKS, cheat, tickEnd, ctx);
         tweak.accept(sim);
-        ctx.addTickListener((p, nanos) -> prediction.drain(sim.arena));
+        // As WallService: Phase first (full cubes through WallA's view, every shape through the world), then PredictionA.
+        BlockView view = (x, y, z, acked) -> BlockShapes.fullCube(sim.arena.state(x, y, z) >>> 4);
+        ctx.addTickListener((p, nanos) -> {
+            phase.drain(view, sim.arena, false);
+            prediction.drain(sim.arena);
+        });
         sim.run();
         out.sim = sim;
         out.prediction = prediction;
@@ -129,6 +141,11 @@ class ModernMovementChecksTest {
     @Test
     void sneakSprintIsSprintC() {
         expect(Cheat.SNEAK_SPRINT, CheckType.SPRINT_C);
+    }
+
+    @Test
+    void phaseIsPhaseA() {
+        expect(Cheat.PHASE, CheckType.PHASE_A);
     }
 
     @Test
