@@ -545,8 +545,10 @@ bridge itself. A tick without a movement packet becomes a status-only flying pac
 
 - Nothing is given back to TimerB for teleport answers: ViaVersion counts one as its tick's movement, the client's own
   tick end does not.
-- 1.14.4+ timers only divide elapsed time by the tick length (`Timer.advanceTime`; 1.14.4, 1.20.5 and 1.21.11 read), so
-  there is no `timeSyncAdjustment` dip and a freeze gives TimerB no allowance: the calm margin always applies.
+- The client's timer is the one of every 1.12.2+ client (`Protocols.steadyTimer`, above): no dip, no freeze allowance.
+- The server ticks no player for a packet, so a status-only packet or a use rotation is no extra tick for TimerA, and a
+  move that proves "no tick skipped" (`movedEveryTick`) is not used there: riptide, wind charges and elytra move a player
+  in ways that are not followed yet. Both matter to 1.20.5-1.21.1 clients only.
 - `/tick rate`, `freeze` and `step` (`ClientboundTickingStatePacket`, `TickingStepPacket`): the client ticks every
   `max(50 ms, 1 s / rate)`, and every 50 ms while frozen (`Minecraft.getTickTargetMillis`). `latency/TickRate` keeps the
   shortest and longest length the client may run until the change is proven applied: a transaction written after it is

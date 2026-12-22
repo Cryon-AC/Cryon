@@ -218,7 +218,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   pr. server, valgt én gang ved opstart (`P/engine/ServerEngines`; 1.8.8: `P/engine/legacy/LegacyEngine`; moderne:
   source set `modern`, Java 17, `ModernEngine`, egne `ModernIn/OutboundBridge`, kun med `-Dcryon.modernServer=true`;
   checks i `CheckService.attachModern`, kun flag; `/tick rate`: `C/latency/TickRate`; egen rækkevidde, størrelse og
-  positur: `C/self/ModernSelf`, andres: `serverEntityPose/Attribute` → `TrackedPlayer`, positioner i 1/4096 og doubles); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
+  positur: `C/self/ModernSelf`, andres: `serverEntityPose/Attribute` → `TrackedPlayer`, positioner i 1/4096 og doubles;
+  serverens rotationer uden teleport: `C/ServerTurns`; fuzzer: `PacketFuzzTest.modernServer`, broerne
+  `ModernBridgeFuzzTest`); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
   checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.

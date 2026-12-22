@@ -267,17 +267,30 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   no latency anomaly, no packet of another phase and no plugin error in the server log. They also play through
   `/tick rate` 10, 40 and 7, a freeze, and a third client joins at rate 10: none of the three may be flagged.
 - The two also fight: they see each other as `RemotePlayer` shows other players (`ModernPlayer`, on `ClientEntityView`),
-  run circles of 0.2 blocks a tick, sneak, aim at a random point of the box and hit only what their own pick finds
-  within their reach. After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least
-  90 % of their hits must be judged, some from beyond 3 blocks, and none flagged.
-- Six clients cheat and must each be flagged by their own check and no other: 1.1x timer (TimerA or C), 0.8x timer
-  (TimerB), every 20th ping unanswered (BadPacketsA), a teleport ignored (BadPacketsM), hits from up to 4.2 blocks
-  (ReachA or B) and hits on boxes grown by 0.3 (HitboxA).
+  run circles of 0.2 blocks a tick, sneak, follow the other with a hand (`ModernHand`: reaction time, whole mouse counts,
+  9 clicks a second with human gaps) and hit only what their own pick finds within their reach. Meanwhile `/rotate` turns
+  them, absolutely, relatively and to face the other; every such rotation the client answered must be in its session.
+  After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least 90 % of their hits must
+  be judged, some from beyond 3 blocks, and none flagged (a single unconfirmed AimD, equal turns by chance, is no flag).
+- Ten clients cheat. Each must be flagged by its own check (first in `CHEATS`), and by no check that its cheat does not
+  explain:
+
+| Client | Cheat | Must flag |
+|---|---|---|
+| TIMER_FAST, TIMER_SLOW | 1.1x and 0.8x timer | TimerA, TimerB |
+| DROPS_PINGS | every 20th ping unanswered | BadPacketsA |
+| IGNORES_TP | a teleport ignored | BadPacketsM |
+| REACH | hits from up to 4.2 blocks | ReachA |
+| HITBOX | hits on boxes grown by 0.3 | HitboxA |
+| NO_SWING | attacks without a swing | KillAuraA |
+| MULTI | hits everyone near in one tick | KillAuraB |
+| SNAP | looks at its target only for the tick of a hit | KillAuraG |
+| CLICKER | a click in every tick | AutoClickerD |
 
 - `/cryon trace` records both clients. One of them first places obsidian, puts an end crystal on it with the off hand,
   swaps its hands, digs, draws a bow and clicks in its inventory (`ModernClient.startWork`): the trace must hold exactly
-  those clicks with their items and blocks. The replay of each trace must judge the hits the server judged, without a
-  failure (`ModernTrace`).
+  those clicks with their items and blocks. The replay of each trace through every check of a modern server must judge the
+  hits the server judged, without a failure (`ModernTrace`).
 - The clients run frames as vanilla does: the packets that came since the last frame, then the ticks that are due, at most
   10. `-Dlive.seconds=300` makes the fight longer; stopping and continuing the test process or the server meanwhile
   (`kill -STOP`, `-CONT`) shows what a freeze does to the checks.

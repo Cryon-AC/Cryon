@@ -146,6 +146,12 @@ between a dig and its swing. A 1.9+ client swings right after each START/FINISH,
 filler; a swing after another attack or dig is not that dig's. Fuzzer with the filler, 180 seeds: 0 flags (before: 7
 seeds).
 
+## Modern servers (from 2026-12-22)
+
+A, B and C also judge clients on a modern server (only flags): the client's own packets arrive untranslated, so B needs no
+exception for a dropped swing there. D and E are 1.8's. 2,000 fuzzed connections and the live test on Paper 1.21.11: 0
+flags.
+
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot

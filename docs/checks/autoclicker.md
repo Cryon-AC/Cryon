@@ -528,3 +528,17 @@ code, the packet bridge, the corpus and the red team:
 | SubCheck array indexed by ordinal distance | Kept (O(1)); `judgedChecksAreTheTenConsecutiveTypes` guards the order |
 | Per-tick config lookups, `String.format` on failures, footprint | No: `CheckConfig.get` is an array index; formatting only on a failure; about 1.2 kB per player |
 
+## Modern servers (from 2026-12-22)
+
+On a modern server (only flags; every client, no position needed) clicks are counted from the packets of 1.21.11:
+
+- An attack counts as the click, its swing directly after it does not count again. A swing that belongs to a right click
+  (`USE_ITEM_ON`, `USE_ITEM`, 1.15+ `INTERACT`), to a drop or to a dig is no click.
+- The server's blocks are not read yet, so `PlayerContext.endUnseenDig` follows a dig by the client's own rules: a client
+  that digs swings in every tick, so a tick without a swing, or with an attack, has ended it. A block that breaks at once
+  (START alone) is one click.
+- `ResumedDig` (a held button that goes back to its block) looks from the eye at the player's current `scale`. Before, a
+  legit player the server had resized gave AutoClickerI in the packet fuzzer.
+
+Measured: 2,000 fuzzed connections 0 flags; on a real Paper 1.21.11 a click in every tick gives AutoClickerD, E and I,
+hands at 9 clicks a second none.
