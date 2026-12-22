@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.velocity;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.geometry.VanillaMath;
@@ -389,7 +390,8 @@ class VelocityChecksTest {
             double cos = VanillaMath.cos(f);
             boolean keysHeld = !(kbTick && (kbKeys == KEYS_NONE || kbKeys == KEYS_PHANTOM_JUMP));
             if (onGround && (forceJump || (keysHeld && rnd.nextInt(8) == 0))) {
-                my = 0.42F;
+                // 1.21.2+ keeps a higher motion (a knockback's).
+                my = clientProtocol >= Protocols.V1_21_2 ? Math.max((double) 0.42F, my) : (double) 0.42F;
                 if (sprinting) {
                     mx -= sin * 0.2F;
                     mz += cos * 0.2F;

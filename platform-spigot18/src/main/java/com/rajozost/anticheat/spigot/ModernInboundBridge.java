@@ -97,13 +97,20 @@ final class ModernInboundBridge implements PacketListener {
                     loc.getPitch())) {
                 return; // CrasherD: not a number or outside the world: kept out of the checks' models
             }
-            if (hasPos && hasLook && session.protocol() < Protocols.V1_21 && session.offerUse(now, loc.getX(),
-                    loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(), flying.isOnGround())) {
-                // 1.20.5-1.20.6: maybe the client's own before a use-item packet (UseRotations): the next packet tells.
+            boolean answer = session.takeConfirmed();
+            if (hasPos && hasLook && !answer
+                    && (session.protocol() < Protocols.V1_21 || session.engine().protocol() < Protocols.V1_21)
+                    && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
+                            flying.isOnGround())) {
+                // Maybe one before a use-item packet (UseRotations): a 1.20.5-1.20.6 client's own, or ViaVersion's for
+                // a 1.21+ client on such a server. The next packet tells.
                 if (session.blocks() != null) {
                     session.blocks().aimed(loc.getYaw(), loc.getPitch());
                 }
                 return;
+            }
+            if (!answer) {
+                session.ticked();
             }
             long answers = session.context().packetAnswers();
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
@@ -183,6 +190,7 @@ final class ModernInboundBridge implements PacketListener {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
+            session.teleportConfirmed();
             sink.clientTeleportConfirm(now, new WrapperPlayClientTeleportConfirm(event).getTeleportId());
         } else if (type == PacketType.Play.Client.CONFIGURATION_ACK) {
             // The client left the play phase, after its answers to everything before: the server takes it out of the

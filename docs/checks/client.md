@@ -93,9 +93,11 @@ Until one of them answers, at most 2 s after the session's first tick, the sessi
 - 1.7 (ViaRewind on the proxy): judged too; every check uses 1.7.10's rules from then on (`PlayerContext.clientVersion`,
   recorded in traces).
 - 1.9+: the held violations are dropped except ClientA-C (forbidden brand, mod, channel), ClientE names the version,
-  and `client-version.kick` kicks it a tick later. With `kick: false` its checks keep running (set up for 1.8) but only
-  the Client checks count; ReachA/B and HitboxA/B come from a second set (`LateViaCombat`, from 2026-12-20) that is
-  idle until then and judges with the release's geometry, as for ViaVersion on this server (`docs/CLIENT-1.9.md`).
+  and `client-version.kick` kicks it a tick later. With `kick: false` its checks keep running. Those that read the
+  release with every packet judge it by its own rules from then on (`LateVersion`); their reports count from a second
+  after the naming, so nothing read as 1.8 does. Reach, Hitbox, Misplace, BacktrackE, KillAura, Aim and AutoClicker come
+  from a second set (`LateViaCombat`) that is idle until then, as for ViaVersion on this server (`docs/CLIENT-1.9.md`).
+  Not judged: KeepSprint (the attack speed ViaVersion writes on the proxy is not known here).
 - Unknown: like 1.9+, kicked by `kick-unknown`.
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
