@@ -154,6 +154,8 @@ public class Bot {
     /** A screen is open (inventory or a container): keys are up. */
     public boolean screenOpen;
     public boolean usingItem;
+    /** {@code EntityPlayer.itemInUse}: the use ends when another stack object is in hand. */
+    private int[] usedStack;
     private int leftClickCounter;
     private int rightClickDelay;
 
@@ -851,6 +853,7 @@ public class Bot {
                     .writeByte(0).writeByte(0).writeByte(0));
             if (isSword(held[0]) || isFood(held[0])) {
                 usingItem = true;
+                usedStack = held;
             }
         }
     }
@@ -905,9 +908,25 @@ public class Bot {
         send(C_PLACE, b);
     }
 
+    /** Up to 1.8.9 the use compares the stack by identity, 1.9+ by item. */
+    private boolean stillInHand() {
+        int[] hand = inventory[36 + heldSlot];
+        return hand == usedStack || swingAfterAttack && hand != null && usedStack != null && hand[0] == usedStack[0];
+    }
+
     private void stopUsingItem() {
         syncHeldItem();
         send(C_DIGGING, new Buf().writeByte(5).writePosition(0, 0, 0).writeByte(0));
+        usingItem = false;
+    }
+
+    /**
+     * Cheat: another slot and back within one server tick, which ends the use for this client only (the server finds the
+     * same stack in hand at its next tick and goes on).
+     */
+    public void flickSlot() {
+        send(C_HELD_ITEM, new Buf().writeShort((heldSlot + 1) % 9));
+        send(C_HELD_ITEM, new Buf().writeShort(heldSlot));
         usingItem = false;
     }
 
@@ -935,7 +954,8 @@ public class Bot {
     }
 
     private static boolean isFood(int id) {
-        return id == 260 || id == 297 || id == 320 || id == 364 || id == 366 || id == 391 || id == 393 || id == 400;
+        return id == 260 || id == 297 || id == 320 || id == 364 || id == 366 || id == 391 || id == 393 || id == 400
+                || id == 322;
     }
 
     private void setSprinting(boolean s) {
@@ -970,6 +990,9 @@ public class Bot {
 
     /** {@code EntityPlayerSP.onUpdate}: onLivingUpdate (sprint rules, movement), then onUpdateWalkingPlayer. */
     private void playerUpdate() {
+        if (usingItem && !stillInHand()) {
+            usingItem = false; // EntityPlayer.onUpdate: clearItemInUse, no C07
+        }
         // isMovementBlocked: a dead player gets no input.
         boolean noInput = screenOpen || health <= 0.0F;
         int keyForward = noInput ? 0 : forward;
@@ -1248,6 +1271,17 @@ public class Bot {
                 RemotePlayer r = players.get(eid);
                 if (r != null) {
                     r.teleport(in.readInt(), in.readInt(), in.readInt());
+                }
+                break;
+            }
+            case 0x1A: { // Entity Status: 9 = the own meal is finished, 2 = hurt
+                int eid = in.readInt();
+                int status = in.readByte();
+                RemotePlayer r = players.get(eid);
+                if (eid == entityId && status == 9) {
+                    usingItem = false;
+                } else if (r != null && status == 2) {
+                    r.hurts++;
                 }
                 break;
             }

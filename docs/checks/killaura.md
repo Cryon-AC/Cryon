@@ -217,9 +217,12 @@ stack in hand; what ends it in the model but not there hid every attack that fol
   plugin's `updateInventory`), but not at most meals: attacks fail from the 3rd such meal on, while they are at least
   half of the meals (counted per meal of the server that lasted 10 transactions, the last 32). Not needed for sword
   blocks: `mitigation.sword-block-fix` ends those at the first hit.
+- *Fewer than half of the meals* flag nobody, but gain nothing either: `mitigation.item-use-fix` ends the server's meal
+  at the first hit that lands in it ([Inventory](inventory.md#item-use-fix-mitigationitem-use-fix)).
 
 Red team (`aura-blocking-click`, `aura-eating-click`, `-swap`, `-resync`, 40 and 250 ms), attacks per minute that pass
-every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory.
+every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory. Those
+rest only pass the checks: with the item use fix (default) no meal with a landed hit in it is ever finished.
 Corpus and archive: 0 failures; only 7 of their meals carry the server's
 flag byte (recorded from 2026-12-19), none looked over early, so this rule still needs traces with eating.
 

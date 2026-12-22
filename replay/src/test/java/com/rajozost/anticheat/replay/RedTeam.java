@@ -1635,7 +1635,8 @@ final class RedTeam {
                     KillAuraSimulation.Busy.BLOCK, ping));
             list.add(busy("aura-digging-" + ms, "Aura mens en blok graves (nuker/bed breaker)" + at,
                     KillAuraSimulation.Busy.DIG, ping));
-            // The use made to look over on the client while the server goes on with it.
+            // The use made to look over on the client while the server goes on with it. What is left of the meals only
+            // passes the checks: mitigation.item-use-fix ends the server's meal at the first hit (LiveServerTest).
             list.add(busy("aura-blocking-click-" + ms, "Aura mens sværdet blokerer, skjult af et inventory-klik" + at,
                     KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.CLICK, ping));
             list.add(busy("aura-eating-click-" + ms, "Aura mens der spises, skjult af et inventory-klik" + at,

@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
@@ -250,8 +251,8 @@ public final class PlayerContext implements ConnectionEvents {
     private double moveAttribute = ClientSpeed.DEFAULT_BASE;
     private double moveAttributeBefore = ClientSpeed.DEFAULT_BASE;
     private boolean selfFlagsReported;
-    /** Last own flag byte the server wrote ({@link #serverUsesItem()}). */
-    private int serverFlags;
+    /** Item uses the server goes on with behind an attack, and its own flag for them ({@link #serverUsesItem()}). */
+    private final StaleUse staleUse = new StaleUse();
     /**
      * {@code PlayerControllerMP.isHittingBlock}: set by a START, cleared by ABORT and FINISH. clickBlock leaves it as it
      * was when it breaks the block at once (creative, or hardness 0: grass, flowers, torches) and sends no ABORT later.
@@ -1177,6 +1178,7 @@ public final class PlayerContext implements ConnectionEvents {
         boolean swung = !modern && swingArmed;
         swingArmed = false;
         attacksThisTick++;
+        staleUse.onAttack();
         // The charge of this attack is known to the listeners (attackCharge().last()).
         byte attackCharge = charge.onAttack(latency.ackedSequence());
         flagPacket(nanos, FlagCause.ATTACK, entityId);
@@ -1300,6 +1302,7 @@ public final class PlayerContext implements ConnectionEvents {
                 abortPacket = clientPackets;
             }
         } else if (action == DIG_RELEASE_USE_ITEM) {
+            staleUse.onRelease();
             flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
@@ -1389,6 +1392,7 @@ public final class PlayerContext implements ConnectionEvents {
             usedItem = nextUsedItem;
             usedData = nextUsedData;
             nextUsedItem = -1;
+            staleUse.onUse();
             flagPacket(nanos, FlagCause.USE_ITEM, -1);
             for (ItemUseListener listener : listeners.itemUse) {
                 try {
@@ -2050,7 +2054,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverSelfFlags(long nanos, int flags) {
         selfFlagsReported = true;
-        serverFlags = Math.max(0, flags);
+        staleUse.onServerFlags(Math.max(0, flags));
         if (flags < 0) {
             return;
         }
@@ -2084,7 +2088,12 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** The server's own view (own {@code S1C}, bit 16): this player is eating, drinking, blocking or drawing a bow. */
     public boolean serverUsesItem() {
-        return (serverFlags & 16) != 0;
+        return staleUse.serverUses();
+    }
+
+    /** The use the server goes on with although the client attacked in it; {@link StaleUse#take()} from any thread. */
+    public StaleUse staleUse() {
+        return staleUse;
     }
 
     @Override
