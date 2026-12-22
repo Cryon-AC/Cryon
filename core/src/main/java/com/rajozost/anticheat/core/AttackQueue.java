@@ -630,7 +630,8 @@ final class AttackQueue {
     private double hullDistance(MobHulls.Hull hull) {
         hull.positionBox(hullScratch);
         geometry.eyeRange(self.sneaking(), self.eyeHeightUncertain(), eyeScratch);
-        double w = MobSizes.halfWidth(hull.type);
+        int protocol = owner.protocol();
+        double w = MobSizes.halfWidth(hull.type, protocol);
         eyeBoxScratch[0] = self.baseX();
         eyeBoxScratch[1] = self.baseY() + eyeScratch[0];
         eyeBoxScratch[2] = self.baseZ();
@@ -639,7 +640,7 @@ final class AttackQueue {
         eyeBoxScratch[5] = self.baseZ();
         return geometry.boxPointDistance(eyeBoxScratch, geometry.omissionSlack(self.positionExact()),
                 hullScratch[0] - w, hullScratch[1], hullScratch[2] - w, hullScratch[3] + w,
-                hullScratch[4] + MobSizes.height(hull.type), hullScratch[5] + w);
+                hullScratch[4] + MobSizes.height(hull.type, protocol), hullScratch[5] + w);
     }
 
     /** Where a dismount puts a rider of {@code vehicleId} ({@link RidingReach#dismountBox}); false if not tracked. */

@@ -254,6 +254,36 @@ class TrackedPlayerVersionTest {
     }
 
     @Test
+    void mobBoxesAreTheViewersRelease() {
+        // A cow: 0.9 by 1.3 on 1.7 and 1.8, 1.4 from 1.9. A villager 1.8 then 1.95; an iron golem 2.9 then 2.7.
+        int[][] cases = {
+                // type, protocol, width * 100, height * 100
+                {92, Protocols.V1_7_6, 90, 130}, {92, Protocols.V1_8, 90, 130}, {92, 340, 90, 140}, {92, 778, 90, 140},
+                {120, Protocols.V1_7_6, 60, 180}, {120, Protocols.V1_8, 60, 180}, {120, 107, 60, 195},
+                {99, Protocols.V1_8, 140, 290}, {99, 774, 140, 270},
+                {54, Protocols.V1_7_6, 60, 180}, {54, Protocols.V1_8, 60, 195}, {54, 774, 60, 195},
+                {51, Protocols.V1_7_6, 72, 234}, {51, 498, 70, 240},
+                {101, Protocols.V1_7_6, 30, 70}, {101, Protocols.V1_8, 60, 70}, {101, 774, 40, 50},
+                {101, Protocols.V26_1, 49, 60},
+        };
+        for (int[] c : cases) {
+            TrackedPlayer m = new TrackedPlayer(1, c[0], 0, 0, 0, 0);
+            m.setVersion(c[1]);
+            String at = MobSizes.name(c[0]) + " on " + Protocols.name(c[1]);
+            assertEquals(c[2] / 200.0, m.halfWidth(), 1e-6, at);
+            assertEquals(c[3] / 100.0, m.height(), 1e-6, at);
+        }
+        // ViaRewind shows an endermite to 1.7 as a squid, which moves on its own: not tracked there.
+        assertFalse(MobSizes.tracked(67, Protocols.V1_7_6));
+        assertTrue(MobSizes.tracked(67, Protocols.V1_8));
+        assertTrue(MobSizes.tracked(67, 340));
+        // A player's box does not depend on the release here (the crouching pose is separate).
+        TrackedPlayer p = new TrackedPlayer(2, 0, 0, 0, 0);
+        p.setVersion(774);
+        assertEquals(0.3, p.halfWidth(), 1e-6);
+    }
+
+    @Test
     void sharedRulesPerFactCombination() {
         assertTrue(UpdateRules.of(Protocols.V1_8) == UpdateRules.V1_8);
         assertTrue(UpdateRules.of(Protocols.UNKNOWN) == UpdateRules.V1_8);

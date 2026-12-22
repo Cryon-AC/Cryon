@@ -548,6 +548,51 @@ public final class VanillaCombatSimulation {
         eInc = stepsRemainingTicks > 0.0F ? 1 : 0;
     }
 
+    // The mob's box in the viewer's own release, written down from the decompiled clients (1.7.10 setSize, 1.9.4 and
+    // 1.12.2 setSize, 1.14.4-26.4 EntityType sized) for the types the tests use, independently of MobSizes' tables;
+    // other types as 1.8.9.
+    private float clientMobWidth() {
+        boolean legacy = cfg.protocol == 4 || cfg.protocol == 5;
+        boolean modern = cfg.protocol > 47;
+        switch (cfg.mobType) {
+            case 54: // zombie
+                return 0.6F;
+            case 92: // cow
+                return 0.9F;
+            case 99: // iron golem
+                return 1.4F;
+            case 101: // rabbit (a chicken on 1.7)
+                return legacy ? 0.3F : modern ? (cfg.protocol >= 775 ? 0.49F : 0.4F) : 0.6F;
+            case 120: // villager
+                return 0.6F;
+            default:
+                return (float) (MobSizes.halfWidth(cfg.mobType) * 2.0);
+        }
+    }
+
+    private double clientMobHalfWidth() {
+        return (double) (clientMobWidth() / 2.0F);
+    }
+
+    private double clientMobHeight() {
+        boolean legacy = cfg.protocol == 4 || cfg.protocol == 5;
+        boolean modern = cfg.protocol > 47;
+        switch (cfg.mobType) {
+            case 54:
+                return legacy ? 1.8F : 1.95F;
+            case 92:
+                return modern ? 1.4F : 1.3F;
+            case 99:
+                return modern ? 2.7F : 2.9F;
+            case 101:
+                return legacy ? 0.7F : modern ? (cfg.protocol >= 775 ? 0.6F : 0.5F) : 0.7F;
+            case 120:
+                return modern ? 1.95F : 1.8F;
+            default:
+                return MobSizes.height(cfg.mobType);
+        }
+    }
+
     /** The interpolation's target is already this, and 1.21.9+ keep a running interpolation with the same target. */
     private boolean clientKeeps(double tx, double ty, double tz) {
         return cfg.protocol >= 773 && eInc > 0 && eTx == tx && eTy == ty && eTz == tz;
@@ -730,10 +775,9 @@ public final class VanillaCombatSimulation {
                     bZ -= mz / md * cfg.boxShift;
                 }
             }
+            double mobHalf = cfg.mobType >= 0 ? clientMobHalfWidth() : 0.0;
             Aabb box = (cfg.mobType >= 0
-                    ? new Aabb().set(bX - MobSizes.halfWidth(cfg.mobType), eY, bZ - MobSizes.halfWidth(cfg.mobType),
-                    bX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
-                    bZ + MobSizes.halfWidth(cfg.mobType))
+                    ? new Aabb().set(bX - mobHalf, eY, bZ - mobHalf, bX + mobHalf, eY + clientMobHeight(), bZ + mobHalf)
                     : new Aabb().setPlayer(bX, eY, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;

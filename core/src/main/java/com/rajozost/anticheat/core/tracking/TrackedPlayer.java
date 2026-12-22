@@ -118,8 +118,8 @@ public final class TrackedPlayer {
     /** {@code S0F} type of a tracked mob, or -1 for a player. */
     private final int mobType;
     /** Box half width and height as the client's {@code Entity.setPosition} builds it. */
-    private final double halfWidth;
-    private final double standingHeight;
+    private double halfWidth;
+    private double standingHeight;
     /** The height now: {@link #CROUCHING_HEIGHT} while the client certainly shows the crouching pose, else standing. */
     private double height;
     /** A 1.14+ player's box in the crouching pose ({@code Player.POSES}: 0.6 by 1.5F). */
@@ -265,6 +265,12 @@ public final class TrackedPlayer {
      */
     public void setVersion(int protocol) {
         rules = UpdateRules.of(protocol);
+        if (mobType >= 0) {
+            // A mob's box is its type's in the viewer's release (MobSizes); a mob does not crouch.
+            halfWidth = MobSizes.halfWidth(mobType, protocol);
+            standingHeight = MobSizes.height(mobType, protocol);
+            height = standingHeight;
+        }
     }
 
     /** {@code S0F} type if this is a mob, -1 for a player. */

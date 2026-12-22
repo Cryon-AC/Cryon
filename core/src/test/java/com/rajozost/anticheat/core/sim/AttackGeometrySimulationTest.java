@@ -213,8 +213,9 @@ class AttackGeometrySimulationTest {
                     cfg.rotationChance = 0.35;
                     cfg.viaTeleportRotation = (variant & 2) != 0;
                     if (variant >= 4) {
-                        // A zombie: mobs weigh a rotation-only packet's step with their update interval, 3 (26.4+).
-                        cfg.mobType = 54;
+                        // Mobs (26.4+: a rotation-only packet's step weighs their update interval, 3) with each
+                        // release's own box: a zombie (1.7: 1.8 high), a cow (1.9+: 1.4 high), a villager (1.9+: 1.95).
+                        cfg.mobType = variant == 4 ? 54 : (protocol & 1) == 0 ? 92 : 120;
                     }
                     for (AttackResult r : run(cfg).results) {
                         statuses.merge(r.status, 1, Integer::sum);
