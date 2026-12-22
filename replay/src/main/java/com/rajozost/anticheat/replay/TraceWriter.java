@@ -801,9 +801,10 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
-    public void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
         try {
             head(TraceFormat.TRACE_SCAN, nanos);
+            out.writeBoolean(reset);
             out.writeInt(x0);
             out.writeShort(y0);
             out.writeInt(z0);

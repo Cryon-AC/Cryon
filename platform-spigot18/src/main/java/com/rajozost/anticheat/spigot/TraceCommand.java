@@ -273,6 +273,7 @@ final class TraceCommand {
             org.bukkit.Location at = player.getLocation();
             int n = blocks.scan(player.getWorld(), at.getX(), at.getY(), at.getZ());
             boolean box = blocks.takeNewBox();
+            boolean scanReset = blocks.boxReset();
             int bx0 = blocks.boxX0();
             int by0 = blocks.boxY0();
             int bz0 = blocks.boxZ0();
@@ -290,7 +291,7 @@ final class TraceCommand {
                 }
                 long now = System.nanoTime();
                 if (box) {
-                    writer.traceScan(now, bx0, by0, bz0, bx1, by1, bz1);
+                    writer.traceScan(now, scanReset, bx0, by0, bz0, bx1, by1, bz1);
                 }
                 for (int i = 0; i < cells.length; i += 4) {
                     writer.traceBlock(now, cells[i], cells[i + 1], cells[i + 2], cells[i + 3]);

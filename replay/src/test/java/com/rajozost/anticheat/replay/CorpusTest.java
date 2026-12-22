@@ -646,8 +646,7 @@ class CorpusTest {
                 @Override
                 public void traceBlock(long nanos, int x, int y, int z, int state) {
                     super.traceBlock(nanos, x, y, z, state);
-                    blocks.block(x, y, z, state);
-                    wallView.written(nanos, x, y, z);
+                    TraceBlockView.block(blocks, wallView, nanos, x, y, z, state);
                 }
 
                 @Override
@@ -657,10 +656,9 @@ class CorpusTest {
                 }
 
                 @Override
-                public void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
-                    super.traceScan(nanos, x0, y0, z0, x1, y1, z1);
-                    blocks.scan(x0, y0, z0, x1, y1, z1);
-                    wallView.scan(nanos, x0, y0, z0, x1, y1, z1);
+                public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+                    super.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
+                    TraceBlockView.scan(blocks, wallView, nanos, reset, x0, y0, z0, x1, y1, z1);
                 }
 
                 @Override

@@ -261,6 +261,7 @@ final class ReplayService {
         TraceBlocks b = scanBlocks[i];
         int n = b.scan();
         boolean box = b.takeNewBox();
+        boolean scanReset = b.boxReset();
         int bx0 = b.boxX0();
         int by0 = b.boxY0();
         int bz0 = b.boxZ0();
@@ -279,7 +280,7 @@ final class ReplayService {
             }
             long t = System.nanoTime();
             if (box) {
-                r.traceScan(t, bx0, by0, bz0, bx1, by1, bz1);
+                r.traceScan(t, scanReset, bx0, by0, bz0, bx1, by1, bz1);
             }
             for (int k = 0; k < cells.length; k += 4) {
                 r.traceBlock(t, cells[k], cells[k + 1], cells[k + 2], cells[k + 3]);

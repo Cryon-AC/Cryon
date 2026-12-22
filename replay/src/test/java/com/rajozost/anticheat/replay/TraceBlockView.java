@@ -67,6 +67,29 @@ final class TraceBlockView implements BlockView {
         }
     }
 
+    /** A {@code traceBlock} record into both. */
+    static void block(TraceWorld world, TraceBlockView view, long nanos, int x, int y, int z, int state) {
+        world.block(x, y, z, state);
+        view.written(nanos, x, y, z);
+    }
+
+    /** A {@code traceScan} record into both: on a reset everything known before is void first. */
+    static void scan(TraceWorld world, TraceBlockView view, long nanos, boolean reset, int x0, int y0, int z0, int x1,
+                     int y1, int z1) {
+        if (reset) {
+            world.forgetBlocks();
+            view.forget();
+        }
+        world.scan(x0, y0, z0, x1, y1, z1);
+        view.scan(nanos, x0, y0, z0, x1, y1, z1);
+    }
+
+    /** {@code traceScan} with reset: what was written and read before is void. */
+    void forget() {
+        written.clear();
+        scanned.clear();
+    }
+
     /** True if the trace names its scan boxes (from 2026-12-22): air is then known, not inferred. */
     boolean scans() {
         return scans;

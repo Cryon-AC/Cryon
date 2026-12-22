@@ -156,11 +156,12 @@ public final class TraceFormat {
     public static final byte TRACE_ENTITY_VIEW = 72;
 
     /**
-     * Trace-only record (not a packet): {@code int x0, short y0, int z0, int x1, short y1, int z1}, the box of cells the
-     * platform scans around the player from now on; a cell in it with no {@code TRACE_BLOCK} is air (from 2026-12-22).
+     * Trace-only record (not a packet): {@code boolean reset, int x0, short y0, int z0, int x1, short y1, int z1}, the
+     * box of cells the platform scans around the player from now on; a cell in it with no {@code TRACE_BLOCK} is air;
+     * {@code reset}: all blocks known before are void (from 2026-12-22). 73 to 76 are taken by open PRs.
      * See {@code ConnectionEvents.traceScan}.
      */
-    public static final byte TRACE_SCAN = 73;
+    public static final byte TRACE_SCAN = 77;
 
     private TraceFormat() {
     }

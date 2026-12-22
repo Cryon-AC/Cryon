@@ -337,7 +337,7 @@ public final class TraceReader {
                 sink.traceChunk(nanos, in.readUnsignedByte(), in.readInt(), in.readInt());
                 break;
             case TraceFormat.TRACE_SCAN:
-                sink.traceScan(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readShort(),
+                sink.traceScan(nanos, in.readBoolean(), in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readShort(),
                         in.readInt());
                 break;
             case TraceFormat.TRACE_ENTITY_VIEW:

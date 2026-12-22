@@ -280,9 +280,11 @@ public interface ConnectionEvents {
      * Trace-only: the platform read every cell of the box {@code x0..x1, y0..y1, z0..z1} (inclusive) around the player
      * in this server tick and wrote each block there that was new or changed ({@link #traceBlock}); a cell in the box
      * that no block was written for is air. Written when the box moves (from 2026-12-22), so a replay knows which air
-     * the server had, and since when.
+     * the server had, and since when. {@code reset}: the platform forgot what it had written (new world, a full memory,
+     * a new segment), so everything known before is void and the blocks written after this are the whole world; the box
+     * is then empty ({@code y1 < y0}) if its chunks were not all loaded.
      */
-    default void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
+    default void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
     }
 
     /**

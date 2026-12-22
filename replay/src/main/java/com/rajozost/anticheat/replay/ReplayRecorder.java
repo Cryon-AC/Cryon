@@ -1045,11 +1045,11 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
-    public void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
         if (!begin(nanos)) {
             return;
         }
-        writer.traceScan(nanos, x0, y0, z0, x1, y1, z1);
+        writer.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
         end(nanos);
     }
 
