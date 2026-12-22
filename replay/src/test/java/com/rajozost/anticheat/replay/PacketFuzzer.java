@@ -194,6 +194,11 @@ final class PacketFuzzer {
     private final PlayerPhysics p = new PlayerPhysics();
     private float yaw;
     private float pitch;
+    /**
+     * Where the client shows the other player at the end of each tick (x, y, z; null while it has none), if set before
+     * {@link #run}.
+     */
+    java.util.List<double[]> shown;
     /** {@code rotationYawHead} at tick start: the yaw sent at the end of the previous tick (T6). */
     private float headYaw;
     private float sentYaw;
@@ -247,6 +252,8 @@ final class PacketFuzzer {
     private int digAway;
     private float digAwayYaw;
     private float digAwayPitch;
+    /** Ticks the crosshair stays on the other player in the middle of a dig. */
+    private int digPlayer;
     /** Where on the block the crosshair rests: a hand comes back to another point than it left. */
     private float digAimYaw;
     private float digAimPitch;
@@ -686,7 +693,6 @@ final class PacketFuzzer {
         double ex = p.x;
         double ey = p.y + eye;
         double ez = p.z;
-        int hitsThisTick = 0;
         boolean releasedUse = false;
         if (using && (--useLeft <= 0 || screen || intent != I_BLOCK)) {
             // onStoppedUsingItem: the sword let go (C07 status 5 at the origin, face down).
@@ -711,16 +717,7 @@ final class PacketFuzzer {
                         clickBlock(at);
                         resetBlockRemoving(at);
                     } else if (hit.type == Hit.ENTITY) {
-                        sync(at);
-                        send(at, Pk.attack(TARGET));
-                        if (p.sprinting && hitsThisTick == 0) {
-                            // V5: a knockback hit slows and stops the sprint; with the sprint key down it starts
-                            // again in the same tick (no C0B).
-                            p.motionX *= 0.6D;
-                            p.motionZ *= 0.6D;
-                            hitStopped = true;
-                        }
-                        hitsThisTick++;
+                        attackTarget(at);
                     } else {
                         leftLock = 10;
                     }
@@ -748,6 +745,9 @@ final class PacketFuzzer {
         move(at);
         // The other player's interpolation step, after ours (it joined later, so it is later in the entity list).
         target.tick();
+        if (shown != null) {
+            shown.add(cTarget ? new double[]{target.x, target.y, target.z} : null);
+        }
         headYaw = yaw;
     }
 
@@ -871,10 +871,8 @@ final class PacketFuzzer {
                 if (cTarget) {
                     double dx = target.x - p.x;
                     double dz = target.z - p.z;
-                    double dy = target.y + 0.9D - (p.y + 1.62D);
-                    wantYaw = (float) Math.toDegrees(Math.atan2(-dx, dz)) + aimNoiseYaw * 0.3F;
-                    wantPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
-                            + aimNoisePitch * 0.3F;
+                    wantYaw = targetYaw() + aimNoiseYaw * 0.3F;
+                    wantPitch = targetPitch() + aimNoisePitch * 0.3F;
                     if (!goal && dx * dx + dz * dz > 6.0D) {
                         forward = 1;
                     }
@@ -913,6 +911,11 @@ final class PacketFuzzer {
                     if (digAway > 0) {
                         wantYaw += digAwayYaw;
                         wantPitch += digAwayPitch;
+                    }
+                    if (digPlayer > 0 && cTarget) {
+                        forward = 0;
+                        wantYaw = targetYaw();
+                        wantPitch = targetPitch();
                     }
                 }
                 break;
@@ -970,6 +973,17 @@ final class PacketFuzzer {
         return v < lo ? lo : v > hi ? hi : v;
     }
 
+    /** The yaw to the other player's middle. */
+    private float targetYaw() {
+        return (float) Math.toDegrees(Math.atan2(p.x - target.x, target.z - p.z));
+    }
+
+    private float targetPitch() {
+        double dx = target.x - p.x;
+        double dz = target.z - p.z;
+        return (float) -Math.toDegrees(Math.atan2(target.y + 0.9D - (p.y + 1.62D), Math.sqrt(dx * dx + dz * dz)));
+    }
+
     private int nearestPlaced() {
         int best = 0;
         double bestD = Double.MAX_VALUE;
@@ -1002,6 +1016,16 @@ final class PacketFuzzer {
         } else if (r.nextInt(80) == 0) {
             releaseDigKey(at);
             return;
+        } else if (hit.type == Hit.ENTITY && leftLock <= 0 && digRandom.nextInt(3) == 0) {
+            // The key let go and pressed again on the player in front of the block (clickMouse), then held on: back on
+            // the block the client digs on without a START.
+            if (!modern) {
+                send(at, Pk.swing());
+            }
+            attackTarget(at);
+            if (modern) {
+                send(at, Pk.swing());
+            }
         }
         if (fresh) {
             // clickMouse: the swing, then clickBlock on the block under the crosshair; 1.9+ startAttack swings after it.
@@ -1062,6 +1086,19 @@ final class PacketFuzzer {
         send(at, Pk.swing());
     }
 
+    /** PlayerControllerMP.attackEntity and the player's own slowdown (once a tick here). */
+    private void attackTarget(long at) {
+        sync(at);
+        send(at, Pk.attack(TARGET));
+        if (p.sprinting) {
+            // V5: a knockback hit slows and stops the sprint; with the sprint key down it starts again in the same tick
+            // (no C0B).
+            p.motionX *= 0.6D;
+            p.motionZ *= 0.6D;
+            hitStopped = true;
+        }
+    }
+
     /** clickBlock: aborts the block it was on, starts this one (no damage yet). */
     private void clickBlock(long at) {
         if (digging && hittingPosition()) {
@@ -1113,7 +1150,7 @@ final class PacketFuzzer {
         int y = regrowY;
         int z = regrowZ;
         if (placed >= MAX_PLACED || world.state(x, y, z) != 0 || boxTouches(p.x, p.y, p.z, x, y, z)
-                || (cTarget && boxTouches(tX, tY, tZ, x, y, z))
+                || (cTarget && boxTouches(target.x, target.y, target.z, x, y, z))
                 || targetSpawned && boxTouches(sx / 32.0D, sy / 32.0D, sz / 32.0D, x, y, z)) {
             return;
         }
@@ -1127,15 +1164,9 @@ final class PacketFuzzer {
         placed++;
     }
 
-    /** Another point of the block to aim at. */
-    private void newDigAim() {
-        digAimYaw = (digRandom.nextFloat() - 0.5F) * 12.0F;
-        digAimPitch = (digRandom.nextFloat() - 0.5F) * 12.0F;
-    }
-
     /**
      * What a hand does while it holds the attack key on a block: the crosshair slips off for a moment, goes to another
-     * block, or the hotbar slot changes (same or other item).
+     * block or to the other player (who gets hit), or the hotbar slot changes (same or other item).
      */
     private void distractDig() {
         if (digAway > 0) {
@@ -1143,6 +1174,9 @@ final class PacketFuzzer {
         }
         if (digOther > 0) {
             digOther--;
+        }
+        if (digPlayer > 0) {
+            digPlayer--;
         }
         if (!digKey) {
             return;
@@ -1158,7 +1192,16 @@ final class PacketFuzzer {
             digOtherIndex = digRandom.nextInt(placed);
         } else if (k < 8) {
             slot = digRandom.nextInt(9);
+        } else if (k < 11 && digPlayer == 0) {
+            digPlayer = 3 + digRandom.nextInt(10);
+            newDigAim();
         }
+    }
+
+    /** No hand comes back to the exact spot on the block. */
+    private void newDigAim() {
+        digAimYaw = (digRandom.nextFloat() - 0.5F) * 12.0F;
+        digAimPitch = (digRandom.nextFloat() - 0.5F) * 12.0F;
     }
 
     /** A C07 with the platform's dig target for START and FINISH (the held item; dirt under it). */

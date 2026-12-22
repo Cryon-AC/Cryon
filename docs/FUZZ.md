@@ -26,6 +26,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | Test | Seeds (base) | Asserts |
 |---|---|---|
 | `vanilla` | 1, 2, ... | No violation from any check the model covers (see "Not modelled"), except the capped known false positives; no exception; every requested packet type was sent. |
+| `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
@@ -120,7 +121,7 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
 Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back, a new aim point per block and
-blocks that come back; the other dig sequences gave the same seeds other fights (BacktrackE 10 before, 14 after, every
+blocks that come back, and hits on the opponent in the middle of a dig; the other dig sequences gave the same seeds other fights (BacktrackE 10 before, 14 after, every
 one right after a TCP stall).
 
 | Check | Cause | Cap (of 300) | Issue |
@@ -132,6 +133,9 @@ one right after a TCP stall).
 | Finding | Where | Proof |
 |---|---|---|
 | InteractD: a coarse mouse (steps of 0.20-0.44 degrees) came back to the exact look of a dig by chance (4 of 1,200 seeds, one failure each, 0 confirmed); ScaffoldI has the same rule for block clicks | `MouseStep.returnWeight` (#325): such a return counts only with another one within a minute | `MouseStepTest`, `InteractReturnTest`, `ScaffoldChecksTest`; 0 of 600 seeds after |
+| BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323) | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |
+| A hit on the opponent in front of an aborted block, the button held on: back on the block the client digs on without a START, and AutoClickerI read a swing a tick as clicks (4 of 300 vanilla seeds once the generator hits in the middle of digs) | `ResumedDig`: only a START or the FINISH ends the resumed dig (#323) | `DigClickTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
+| Generator: teleported entities (S18) were lifted 1/64 block, which only 1.7.10 does (1,124 ticks outside the tracked view, 1 MisplaceA flag) | `PacketFuzzer` | `trackedViewHoldsWhatTheClientShows`: 0 misses after |
 | BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |

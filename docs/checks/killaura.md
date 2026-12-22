@@ -9,10 +9,10 @@ only).
 
 | Check | Fails when | Judged per | Magnitude |
 |---|---|---|---|
-| KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, or after its tick's flying packet ("post") | attack | 1 |
+| KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, after its tick's flying packet ("post"), or in the middle of a dig | attack | 1 |
 | KillAuraB | two different players are attacked in one client tick | client tick with attacks | 1 |
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
-| KillAuraE | an attack while an item is in use, in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
+| KillAuraE | an attack while an item is in use (sword block, bow, eating, drinking), in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing (switch aura) | client tick with attacks | 1 |
 | KillAuraN | 5 yaw turns in a row are one share of the angle left to a player other than the current target (AimH's rule), and that player is attacked within 10 ticks (smoothed switch aura) | target switch | 1 |
@@ -54,6 +54,15 @@ and transaction answers but no flying packets, so the span can hold many ticks. 
 the platform stamps every camera packet onto another entity with the transaction sequence (`CameraWatch`), and a span
 is skipped when the client may have processed one since the previous flying packet. Spans with spectator mode possible
 at either end are skipped too (`KillAuraPacketTest`).
+
+**In the middle of a dig (2026-12-22, #323).** The mouse-over that gave the attack its entity is still the tick's when
+`sendClickBlockToController` runs after the clicks. It is no block, so `resetBlockRemoving` sends `C07 ABORT` in the
+attack's own tick (left out only while an item is in use, i.e. after a `C08` of that tick). A `C07` START in an earlier
+tick, an attack in a tick without `C07` or `C08`, and then an ABORT or FINISH with no START between them is an aura
+next to a nuker or bed breaker. Judged at that ABORT or FINISH, which proves the dig was open (a block broken at once
+leaves none), once per dig. A dig the held button resumed after its ABORT (`docs/checks/badpackets.md`, BadPacketsX)
+sends none and is not judged. 1.8.x clients only. Red team (`aura-digging-40ms/-250ms`): 75-76 attacks a minute passed
+every check before, 0 after. 0 failures on the corpus, the archive and 1,300 fuzz seeds.
 
 ## KillAuraB: several targets in one tick
 
@@ -157,12 +166,12 @@ So a 1.8.9 client never sends:
 
 - a release and an attack in the same tick (either order): the release tick drops the clicks;
 - a `C08` (item use or block click) before an attack in the same tick;
-- an attack while a sword block or bow draw from an earlier tick is still going.
+- an attack while a use (sword block, bow draw, eating, drinking) from an earlier tick is still going.
 
 The last needs to know that the use is still going. It starts with a `C08` (face 255) whose item the server knows to
-be a sword or a bow (`traceItemUse`); food and potions also end without a packet when finished, so they are not
-judged. It ends with a release, a slot change, a drop, a window click that may move the stack in hand (moving it
-ends the use without a packet) or any server packet that may replace the stack in hand (`S2F`, `S30`, `S09`, death,
+be a sword, a bow, food or a potion (`traceItemUse`). Food and potions also end without a client packet when finished
+(see 2026-12-22 below). It ends with a release, a slot change, from 1.9 a window click that may move the stack in hand
+(which ends the use without a packet) or any server packet that may replace the stack in hand (`S2F`, `S30`, `S09`, death,
 respawn) once the client may have processed it. The sword loses durability on every hit, so a hit is followed by an
 `S2F`: a block sent before the client processed such a packet (it answered no transaction written after it yet) is not
 judged either, because that packet ends it on the client. The sword block fix (`mitigation.sword-block-fix`) also ends
@@ -185,6 +194,34 @@ failed on the old code, and the same in AutoBlockA, KillAuraJ and BadPacketsG (t
 
 Measured after the change: `CorpusTest` (238) and `SimulatorTest` (corpus, archive, synthetic) unchanged, 0 new
 failures.
+
+**Eating and drinking (2026-12-22, #323).** Until then an aura could hit through a golden apple: only blocks and bows
+were judged. The server ends a meal itself, 32 ticks after it handled the `C08`, and only then writes `S19`, so a client
+that has answered at most 30 transactions written after the `C08` (at least one per server tick) surely still eats, at
+any ping or server lag; the bound NoSlow and PredictionA use. An attack or right click on a player (KillAuraJ) in that
+time fails as during a block. Red team (`aura-eating-40ms/-250ms`): 48-65 attacks a minute passed every check before,
+0 after (`aura-blocking` was 0 already). 0 failures on the corpus and the archive (the fuzzer's client does not eat).
+
+**A use that only looks over (2026-12-22, #323).** The server keeps a use going until its own player tick finds another
+stack in hand; what ends it in the model but not there hid every attack that followed:
+
+- *A click on the slot in hand.* A mode 3 click does nothing in survival, but it counted as "may have moved the sword".
+  Up to 1.8.9 no such click exists during a use: the inventory key opens `GuiInventory` in the key loop of `runTick`,
+  `setIngameNotInFocus` lets every key go, and the item-use part of the same tick, which runs behind that screen too
+  (`allowUserInput`), sends `C07` RELEASE because the use key is up. Read in the 1.8.9 and 1.7.10 clients. The click no
+  longer ends a use there (KillAuraE/J, AutoBlockA, BadPacketsG); 1.9+ clients keep the old rule.
+- *A slot change out and back in one server tick, or a resent inventory, during a meal.* Both end the client's meal, not
+  the server's. The packets are vanilla, so the proof is the server's: its own flag byte (`S1C` to the player itself,
+  bit 16) still says "using" 6 transactions and 6 client ticks after the client's meal ended, with no `C08` since. A
+  legit player can get there (a slot flicked out and back within 50 ms, or the use key let go within 4 ticks after a
+  plugin's `updateInventory`), but not at most meals: attacks fail from the 3rd such meal on, while they are at least
+  half of the meals (counted per meal of the server that lasted 10 transactions, the last 32). Not needed for sword
+  blocks: `mitigation.sword-block-fix` ends those at the first hit.
+
+Red team (`aura-blocking-click`, `aura-eating-click`, `-swap`, `-resync`, 40 and 250 ms), attacks per minute that pass
+every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory.
+Corpus and archive: 0 failures; only 7 of their meals carry the server's
+flag byte (recorded from 2026-12-19), none looked over early, so this rule still needs traces with eating.
 
 Creative mode (2026-11-17): only the two same-tick rules are judged. The creative client replaces the stack in hand
 itself (pick block, creative inventory, `C10`), which ends a block without a packet; alfa in gmc failed KillAuraE x95
@@ -446,8 +483,8 @@ before the `C08` block, so the server sees an entity right click, but they build
 
 A right click fails when its INTERACT has no INTERACT_AT on the same entity directly before it, an INTERACT_AT on a
 tracked player has no INTERACT directly after it (any packet but a keep-alive between them counts), the hit point is
-off both boxes, it came in the tick of a release, or while a sword block or bow draw from an earlier tick surely goes
-on (KillAuraE's model: not in creative, no click that may have moved the stack in hand, no server packet the client may
+off both boxes, it came in the tick of a release, or while a use (from 2026-12-22 also eating and drinking) from an
+earlier tick surely goes on (KillAuraE's model: not in creative, no click that may have moved the stack in hand, no server packet the client may
 have processed that replaced it). Known
 aura habits it catches: the target's absolute position as the hit point (LiquidBounce-style `positionVector`), `(0, 0,
 0)` or the eye point (inside the box), INTERACT alone, or INTERACT_AT alone. An aura that ray-traces its own hit

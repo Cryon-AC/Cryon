@@ -199,6 +199,10 @@ public final class NetworkSimulation {
          * to the server's 50 ms ticks: every transaction waits the same part of a frame.
          */
         public boolean steadyFrames;
+        /** Frames differ from the interval by up to this share, unless {@link #steadyFrames}. */
+        public double frameJitter = 0.2;
+        /** The frame rate during {@link #fights} (a heavy scene), 0 for {@link #fps}. */
+        public double fightFps;
         /** TRANSACTION_DELAY: release held transactions only in a frame that runs a tick. */
         public boolean cheatOnTick;
         /** Windows [from, to) ms with this frame interval instead (tabbed out, a slow PC). */
@@ -908,9 +912,10 @@ public final class NetworkSimulation {
                     frameAt = release(cfg.freezes, t);
                     continue;
                 }
-                double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs : 1000.0 / cfg.fps;
+                double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs
+                        : 1000.0 / (cfg.fightFps > 0 && inside(cfg.fights, t) ? cfg.fightFps : cfg.fps);
                 frameAt = cfg.steadyFrames ? Math.max(frameAt + interval, t + 1)
-                        : t + interval * (0.8 + 0.4 * random.nextDouble());
+                        : t + interval * (1.0 - cfg.frameJitter + 2.0 * cfg.frameJitter * random.nextDouble());
                 if (cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick && t - tickBase >= tickMs) {
                     gateRelease(t);
                 }

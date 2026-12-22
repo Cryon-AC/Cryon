@@ -250,6 +250,8 @@ public final class PlayerContext implements ConnectionEvents {
     private double moveAttribute = ClientSpeed.DEFAULT_BASE;
     private double moveAttributeBefore = ClientSpeed.DEFAULT_BASE;
     private boolean selfFlagsReported;
+    /** Last own flag byte the server wrote ({@link #serverUsesItem()}). */
+    private int serverFlags;
     /**
      * {@code PlayerControllerMP.isHittingBlock}: set by a START, cleared by ABORT and FINISH. clickBlock leaves it as it
      * was when it breaks the block at once (creative, or hardness 0: grass, flowers, torches) and sends no ABORT later.
@@ -1930,6 +1932,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverSelfFlags(long nanos, int flags) {
         selfFlagsReported = true;
+        serverFlags = Math.max(0, flags);
         if (flags < 0) {
             return;
         }
@@ -1949,6 +1952,11 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean selfFlagsReported() {
         return selfFlagsReported;
+    }
+
+    /** The server's own view (own {@code S1C}, bit 16): this player is eating, drinking, blocking or drawing a bow. */
+    public boolean serverUsesItem() {
+        return (serverFlags & 16) != 0;
     }
 
     @Override
@@ -2443,7 +2451,7 @@ public final class PlayerContext implements ConnectionEvents {
      * swing and a slot sync every tick, without a new START ({@link ResumedDig}).
      */
     public boolean mayResumeDig() {
-        return resumedDig.possible();
+        return resumedDig.mayHold();
     }
 
     /**
@@ -2658,8 +2666,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * Window clicks this tick that may have moved a sword or bow in hand, which ends its use on the client without a
-     * packet (KillAuraE/J, AutoBlockA, BadPacketsG). Only clicks in the own inventory (window 0) on the hotbar slot in
-     * hand, or a number-key swap ({@code mode} 2) with that slot, can: a sword or bow is a stack of one, so no shift
+     * packet (KillAuraE/J, AutoBlockA, BadPacketsG). Always 0 up to 1.8.9: the inventory key lets every key go
+     * ({@code setIngameNotInFocus}) and {@code runTick}, which reads the use key behind that screen too
+     * ({@code GuiInventory.allowUserInput}), releases the item in that same tick, so a click in window 0 comes after a
+     * {@code C07} release; until 2026-12-22 one click without effect (mode 3 in survival) hid a whole block. From 1.9:
+     * only clicks in the own inventory (window 0) on the hotbar slot in hand, or a number-key swap ({@code mode} 2) with that slot, can: a sword or bow is a stack of one, so no shift
      * click, drag or double click elsewhere can merge into it or collect it, and any other window was opened with an
      * {@code S30} that already ended the use on the client before it could click there. A click on any other slot or
      * in a window the server never opened (which it ignores) moved nothing; until 2026-12-20 (review) every click
@@ -2671,7 +2682,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** The click may move the stack in the held hotbar slot (any hotbar slot while the held slot is unknown). */
     private boolean movesHand(int windowId, int slot, int button, int mode) {
-        if (windowId != 0) {
+        if (windowId != 0 || !Protocols.newerThan18(protocol)) {
             return false;
         }
         if (heldSlot < 0) {

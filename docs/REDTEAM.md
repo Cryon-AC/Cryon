@@ -244,6 +244,11 @@ What it means:
   (`docs/checks/wtap.md`), which leaves a module room on a share of its hits. What stays open is what a hand does too: a
   blockhit after the hit, a stop in the hit tick with a start late enough for a double tap (no sprint key) to explain
   it (the sprint is back 4+ ticks after the hit), and HitSelect on the server's hurt time.
+- **Aura while the player eats, blocks or digs** (2026-12-22, #323): `KillAuraSimulation.Busy` (a golden apple, a
+  2-second sword block or a 23-tick dig every 5 s of a fight) and `Hide` (how the aura makes the use look over), scope
+  KillAura, PacketOrder, FastBreak and AutoBlock. Before, 48-65 attacks a minute passed while eating, 75 while digging
+  and up to 114 behind an inventory click; KillAuraA/E close all of them but an aura that hits through fewer than half
+  of its meals after a slot flick (8-9 a minute) or a resent inventory (3) (`docs/checks/killaura.md`).
 - **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
   mouse counts** are closed to rounding.
 - **Movement as motion** (ai:claude-2, 2026-12-20, `motionCheat`): `MovementSimulation.motionBranch`/`motionScale`,
