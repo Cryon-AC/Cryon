@@ -35,7 +35,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | TimerRange | LBn FDP | `sim-bypass-timerrange` | TimerB | ✅ |
 | Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | unit (`CriticalsHopTest`) | CriticalsA-E, GroundSpoofB | ⏳ #82 |
 | Velocity, AntiKnockback (Simple, Cancel, Reverse, Jump reset, Delay, transaction modes) | all | `velocity-*` (+ #258) | VelocityA-J, KnockbackDelayA-E, PredictionA | ✅ #248 |
-| KeepSprint | LBn FDP RV | unit | KeepSprintA/B | ⏳ no owner |
+| KeepSprint | LBn FDP RV | corpus `keepsprint-*` (Vape, Slinky; retain 0.6-1.0) | KeepSprintA/B | ✅ |
 | SuperKnockback, WTap, MoreKB (Packet, WTap, SprintTap) | LB LBn FDP RV | `sim-wtap-module-*`, `wtap-*` | WTapA-E | ✅ |
 | HitSelect | RV VS | `sim-hitselect-10`, `hitselect-10` | HitSelectA/B | ✅ |
 | AutoClicker (jitter, butterfly, drag, "human") | LB LBn RV VS AU MT | `sim-autoclicker-*`, `clicker-*` | AutoClickerA-J | ✅ |
@@ -94,7 +94,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | FastUse, FastEat (Instant, NCP, Timer) | LB LBn FDP | `sim-fastuse-*` | FastEatA, TimerA, BadPacketsE | ✅ |
 | Regen, Zoot | LB FDP | `sim-regen-100`, `sim-regen-10` | RegenA, TimerA, BadPacketsE | ✅ |
 | PotionSaver | LB | none public | Timer, Blink | 🔒 #241 |
-| AutoFish | LB LBn FDP MT WU | `sim-autofish` | AutoFishA (AutoFishB live) | ✅ |
+| AutoFish | LB LBn FDP MT WU | `sim-autofish`, `sim-autofish-baits` | AutoFishA, AutoFishB | ✅ |
 | AutoRespawn | LB LBn FDP MT WU | `sim-autorespawn` | AutoRespawnA | ✅ |
 | NoRotate (NoRotateSet) | LB LBn FDP MT | `sim-norotate` | BadPacketsJ | ✅ |
 | Derp, HeadRoll, Spinbot | LB FDP WU | `sim-derp` (toggled) | BadPacketsC | 🔒 #223 |

@@ -115,11 +115,17 @@ public final class AutomationSimulation {
         /** Module delay between actions, ms ({@code -1}: the module's default). */
         public long moduleDelayMs = -1;
         public long offsetNanos;
+        /**
+         * Fishing: the plugin's AutoFishB bait as {@code FishBaitService} sends it (silent variant: a one-tick dip no
+         * human sees), 2-5 s after a cast, at most every 20-40 s, never close to a real bite.
+         */
+        public boolean baits;
     }
 
     private static final long MS = 1_000_000L;
     private static final int SELF = 1;
     private static final int HORSE = 40;
+    private static final int HOOK = 41;
     private static final int SWORD_SLOT = 0;
 
     private static final int POTION = 373;
@@ -154,6 +160,7 @@ public final class AutomationSimulation {
     private static final int DOWN_BITE = 4;
     private static final int DOWN_RESPAWN = 5;
     private static final int DOWN_TELEPORT = 6;
+    private static final int DOWN_BAIT = 7;
 
     private static final class Packet {
         final int kind;
@@ -210,6 +217,8 @@ public final class AutomationSimulation {
     private boolean hookOut;
     private long biteAt = -1;
     private long biteUntil = -1;
+    private long baitAt = -1;
+    private long nextBaitAt;
     private int serverSlot;
     private double serverX = 0.5D;
     private long nextTeleportAt = 5_000;
@@ -354,6 +363,15 @@ public final class AutomationSimulation {
             } else if (biteUntil >= 0 && t > biteUntil) {
                 biteUntil = -1;
                 biteAt = t + 5_000 + hand.nextInt(15_000);
+            } else if (baitAt >= 0 && t >= baitAt) {
+                baitAt = -1;
+                if (biteUntil < 0 && biteAt - t > 2_000) {
+                    // The silent bait (variant 0, dip 0.06 = 480/8000) and the plugin's transaction after it.
+                    sink.serverFishSignal(nanos, ConnectionEvents.FISH_BAIT, HOOK, 0, 0, 480);
+                    send(down, t, DOWN_BAIT, 0);
+                    postTransaction(t, nanos);
+                    nextBaitAt = t + 20_000 + hand.nextInt(20_000);
+                }
             }
         }
     }
@@ -548,6 +566,9 @@ public final class AutomationSimulation {
                 hookOut = true;
                 biteAt = t + 5_000 + hand.nextInt(15_000);
                 biteUntil = -1;
+                if (cfg.baits && t >= nextBaitAt) {
+                    baitAt = t + 2_000 + hand.nextInt(3_000);
+                }
             } else {
                 hookOut = false;
                 if (biteUntil >= 0 && t <= biteUntil) {
@@ -555,6 +576,7 @@ public final class AutomationSimulation {
                 }
                 biteAt = -1;
                 biteUntil = -1;
+                baitAt = -1;
             }
         }
     }
@@ -601,6 +623,12 @@ public final class AutomationSimulation {
                     break;
                 case DOWN_BITE:
                     biteSeenTick = tick;
+                    break;
+                case DOWN_BAIT:
+                    // Only a module reads the hook's motion closely enough to see a one-tick dip.
+                    if (cfg.module == Module.AUTOFISH) {
+                        biteSeenTick = tick;
+                    }
                     break;
                 case DOWN_RESPAWN:
                     awaitingRespawn = false;

@@ -78,7 +78,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, LagScore, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
-| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
+| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -182,12 +182,13 @@ with a third of that as jitter, 30 and 144 fps, 3 seeds; not in the baseline).
 | `fastbow` | FastBow: use, 20 look packets and release every tick the bow is held | FastBowA 335, TimerA, BadPacketsD/E/I, AutoBlockA |
 | `bowaimbot-silent` | BowAimbot, silent: the tick before the release looks 30-60 degrees away | FastBowB 21 |
 | `autofish` | AutoFish: reels in the tick after the bite, casts again 500 ms later | AutoFishA 44 |
+| `autofish-baits` | the same with the plugin's silent baits (2-5 s after a cast, at most every 20-40 s) | AutoFishA 39, AutoFishB 15 |
 | `autorespawn` | AutoRespawn: respawns in the first tick after the death | AutoRespawnA 10 |
 | `perfect-horse-jump` | PerfectHorseJump: full jump power whatever the key | HorseJumpA 61 |
 | `norotate` | NoRotate: teleports answered with the own rotation | BadPacketsJ 16 |
 | `derp` | Derp, headless and spinning, toggled on 20 s of every 60 s | BadPacketsC 5 |
 
-AutoFishB's bait is sent by the plugin and judged at once; the replay does not send it, so it is not counted here.
+AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 Modules that need the movement engine (AntiHunger, KeepSprint) or the world (place and dig modules) are profiled in
 `RedTeam` and the build simulations, not here; the coverage map lists which ones still have no profile.
 

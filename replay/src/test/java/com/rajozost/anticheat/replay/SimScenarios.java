@@ -712,6 +712,24 @@ final class SimScenarios {
                 }));
         s.add(automation("sim-autofish", "cheat", "AutoFishA", "AutoFish: reels in the tick after the bite, casts again"
                 + " 500 ms later", 321, Activity.FISH, Module.AUTOFISH, c -> c.durationMs = 600_000));
+        s.add(automation("sim-legit-fish-baits", "legit", "-", "fishing by hand with the plugin's silent baits (AutoFishB),"
+                + " 2-5 s after a cast, at most every 20-40 s", 333, Activity.FISH, Module.NONE, c -> {
+                    c.durationMs = 600_000;
+                    c.baits = true;
+                }));
+        s.add(automation("sim-legit-fish-baits-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 334,
+                Activity.FISH, Module.NONE, c -> {
+                    c.durationMs = 600_000;
+                    c.baits = true;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-autofish-baits", "cheat", "AutoFishA,AutoFishB", "AutoFish against the silent baits: the"
+                + " one-tick dip reads as a bite", 335, Activity.FISH, Module.AUTOFISH, c -> {
+                    c.durationMs = 600_000;
+                    c.baits = true;
+                }));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
