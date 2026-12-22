@@ -21,9 +21,22 @@ No other source file contains code copied from another project. The four `grim/`
 the plugin jar and exist only so `GrimBenchmarkTest` ([docs/GRIM-BENCHMARK.md](docs/GRIM-BENCHMARK.md)) can measure Cryon
 against Grim on the same inputs.
 
-Licenses verified on 2026-12-11 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus
-(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), Adventure and examination (MIT, checked 2026-12-21), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
-two source files carry no copyright header of their own, so ours names the GrimAC contributors.
+Copyright lines: a file keeps the one-line notice of the source it was copied from. `GrimReach.java` and
+`GrimEntity.java` carry `Copyright (C) 2021 DefineOutside`, the notice of Grim's `Reach.java` and
+`ReachInterpolationData.java`. The other sources (`LegacyFastMath`, `OptifineFastMath`, `Timer`, `TimerLimit`,
+`NegativeTimer`, `GrimPlayer`, `LatencyUtils`, `TransactionOrder`, `BadPacketsO`, `CheckManagerListener`) carry no
+copyright header of their own, so ours names the GrimAC contributors. The sine tables in the two `FastMath` files are
+computed at class load from OptiFine's formula; no OptiFine code or data is in this repository.
+
+Licenses verified on 2026-12-22 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus,
+Hawk, Nemesis, Medusa, LiquidBounce (all GPL-3.0), KarhuAC (MIT), PacketEvents (GPL-3.0), bStats Metrics (MIT),
+Adventure and examination (MIT), ViaVersion (GPL-3.0), BungeeCord and SpecialSource (BSD-3-Clause), Velocity API
+(`api/`, MIT), Shadow (Apache-2.0), FML 1.7.10 (LGPL-2.1, MCP data excluded, see Dependencies). All are compatible
+with GPL-3.0 for the use made of them.
+
+Audit (2026-12-22): every source file was compared line by line with the sources of GrimAC, Updated-NoCheatPlus, Hawk,
+Nemesis and Medusa. Apart from the files above, the only shared lines are PacketEvents/Bukkit API boilerplate (event
+handler signatures, wrapper constructors).
 
 ## Ideas (no code copied)
 
@@ -142,10 +155,16 @@ for reading only (Vineflower); no Minecraft code is in this project.
 |---|---|---|
 | [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access. Shaded into the plugin jar unchanged, relocated to `com.rajozost.anticheat.libs.packetevents` (as Grim does), so servers need no separate plugin and another plugin's PacketEvents never meets ours. |
 | [Adventure](https://github.com/KyoriPowered/adventure) 4.26.1, [examination](https://github.com/KyoriPowered/examination) 1.3.0 | MIT | PacketEvents' text and NBT types. Shaded unchanged, relocated to `com.rajozost.anticheat.libs.kyori`; their license texts ship in the jar under `META-INF/licenses/`. |
+| [bStats Metrics](https://github.com/Bastian/bstats-metrics) (inside `packetevents-spigot`) | MIT | Bundled by PacketEvents in its own jar and shaded with it (relocated to `com.rajozost.anticheat.libs.packetevents.impl.bstats`). Cryon never starts it, so no metrics are sent; the license text ships in the jar under `META-INF/licenses/bstats-MIT.txt`. |
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
 | BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
 | JUnit 5 | EPL-2.0 | Tests only. |
+| [JMH](https://github.com/openjdk/jmh) 1.37 | GPL-2.0 with Classpath Exception | Benchmarks only (`replay/src/jmh/`). |
+| SnakeYAML 1.33, Guava 17.0, Commons Lang 2.6 | Apache-2.0 | Tests only (the Bukkit config classes need them on the test classpath). |
+| [Shadow](https://github.com/GradleUp/shadow) 8.3.9 | Apache-2.0 | Build only: shades and relocates PacketEvents. |
+| Paper 1.8.8 (PaperSpigot), PacketEvents plugin jar | GPL-3.0 (Paper's patches; the server contains Mojang code) | Live test only (`docs/LIVE-TEST.md`): downloaded at test time, never committed or shipped. |
 | [SpecialSource](https://github.com/md-5/SpecialSource) 1.11.4 | BSD-3-Clause | Physics oracle only (`docs/PHYSICS-ORACLE.md`): renames the downloaded vanilla 1.8.8 server for the test JVM. |
 | Spigot BuildData mappings (1.8.8) | Spigot | Physics oracle only: the names SpecialSource applies; cloned at test time, not committed. |
-| Minecraft 1.8.8 server (Mojang) | Mojang EULA | Physics oracle only: downloaded at test time (SHA-256 checked), run in the test JVM as the reference for `PlayerPhysics`; never committed or shipped. |
+| Minecraft 1.8.8 and 1.7.10 servers (Mojang) | Mojang EULA | Physics oracles only: downloaded at test time (SHA-256 checked), run in the test JVM as the reference for `PlayerPhysics`; never committed or shipped. |
+| FML 1.7.10 `conf/` (`joined.srg`) with MCP `methods.csv`/`fields.csv` | FML: LGPL-2.1; MCP data: not redistributable | 1.7 physics oracle only (`PrepareVanilla17`): the names applied to the 1.7.10 server, downloaded from FML's repository at test time (SHA-256 checked); never committed or shipped, so nothing of MCP is redistributed. |
 | Gradle wrapper | Apache-2.0 | Build only. |
