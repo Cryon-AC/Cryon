@@ -476,13 +476,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         boolean walking = prevOnGround || airSprintNow ? self.sprintKnown() && !self.sprinting() : prevWalking;
         double walkAccel = prevOnGround ? clientSpeed.maxWalk() * groundMultiplier : WALK_AIR_ACCEL;
         double excessC = walking ? bestWalk - walkAccel - EPSILON : Double.NaN;
-        String detailC = !(excessC > 0.0D) ? null : String.format("moved with input %.4f = x%.2f of walking (%s) "
-                + "while not sprinting", bestWalk, bestWalk / walkAccel, prevOnGround ? "ground" : "air");
-        String detailA = excessA <= 0.0D ? null : String.format("moved %.3f, vanilla at most %.3f + %.4f input "
-                        + "(%s%s, input %.4f = x%.2f)", Math.sqrt(dx * dx + dz * dz), Math.sqrt(mx * mx + mz * mz),
-                accel, prevOnGround ? "ground" : "air", boosted ? ", sprint jump" : "", bestA, bestA / accel);
-        String detailB = !(excessB > 0.0D) ? null : String.format("input %.4f points %.4f off every key direction "
-                + "(%s)", bestR, bestB, prevOnGround ? "ground" : "air");
         Judgement j = obtain();
         double[] box = j.box;
         box[0] = boxMinX;
@@ -491,7 +484,16 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         box[3] = boxMaxX;
         box[4] = boxMaxY;
         box[5] = boxMaxZ;
-        j.set(excessA, excessB, excessC, detailA, detailB, detailC, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
+        j.moved = Math.sqrt(dx * dx + dz * dz);
+        j.motion = Math.sqrt(mx * mx + mz * mz);
+        j.accel = accel;
+        j.boosted = boosted;
+        j.inputA = bestA;
+        j.inputB = bestR;
+        j.offB = bestB;
+        j.inputC = bestWalk;
+        j.walkAccel = walkAccel;
+        j.set(excessA, excessB, excessC, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
                 prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
         j.protocol = protocol;
         enqueue(j);
@@ -619,16 +621,16 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             }
             judged++;
             if (sa.enabled) {
-                a.judge(sa, j.excessA, j.detailA, j);
+                a.judge(sa, j.excessA, j);
             }
             if (sc.enabled && !Double.isNaN(j.excessC)) {
                 walked++;
-                c.judge(sc, j.excessC, j.detailC, j);
+                c.judge(sc, j.excessC, j);
             }
             if (sb.enabled && !Double.isNaN(j.excessB)
                     && view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)) {
                 directed++;
-                b.judge(sb, j.excessB, j.detailB, j);
+                b.judge(sb, j.excessB, j);
             }
         }
     }
@@ -711,16 +713,18 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     // ---- state -------------------------------------------------------------------------------------------------
 
     private final class Buffer {
+        final CheckType type;
         final SubCheck check;
         long passes;
         double maxExcess;
         double maxSeen = Double.NEGATIVE_INFINITY;
 
         Buffer(CheckType type) {
+            this.type = type;
             check = new SubCheck(type);
         }
 
-        void judge(CheckSettings s, double excess, String detail, Judgement j) {
+        void judge(CheckSettings s, double excess, Judgement j) {
             maxSeen = Math.max(maxSeen, excess);
             if (excess <= 0.0D) {
                 passes++;
@@ -733,7 +737,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             }
             maxExcess = Math.max(maxExcess, excess);
             double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
-            check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, excess, detail);
+            check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, excess, j.detail(type));
         }
     }
 
@@ -745,9 +749,16 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double excessB;
         /** SpeedC: input beyond walking while the client said it is not sprinting; NaN when it may be sprinting. */
         double excessC;
-        String detailA;
-        String detailB;
-        String detailC;
+        /** What {@link #detail} names: written as text only for a failure (a flying player exceeds SpeedA every tick). */
+        double moved;
+        double motion;
+        double accel;
+        boolean boosted;
+        double inputA;
+        double inputB;
+        double offB;
+        double inputC;
+        double walkAccel;
         final double[] box = new double[6];
         boolean groundFriction;
         /** On the ground where the judged move started: the previous move ended on that floor. */
@@ -766,15 +777,25 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         /** The client's release when the tick was judged. */
         int protocol = Protocols.V1_8;
 
-        void set(double excessA, double excessB, double excessC, String detailA, String detailB, String detailC,
-                 boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ,
+        String detail(CheckType type) {
+            String where = onGroundAtStart ? "ground" : "air";
+            switch (type) {
+                case SPEED_B:
+                    return String.format("input %.4f points %.4f off every key direction (%s)", inputB, offB, where);
+                case SPEED_C:
+                    return String.format("moved with input %.4f = x%.2f of walking (%s) while not sprinting", inputC,
+                            inputC / walkAccel, where);
+                default:
+                    return String.format("moved %.3f, vanilla at most %.3f + %.4f input (%s%s, input %.4f = x%.2f)",
+                            moved, motion, accel, where, boosted ? ", sprint jump" : "", inputA, inputA / accel);
+            }
+        }
+
+        void set(double excessA, double excessB, double excessC, boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ,
                  double startX, double startY, double startZ, long acked, UUID player, String name, long pingNanos) {
             this.excessA = excessA;
             this.excessB = excessB;
             this.excessC = excessC;
-            this.detailA = detailA;
-            this.detailB = detailB;
-            this.detailC = detailC;
             this.groundFriction = groundFriction;
             this.onGroundAtStart = onGroundAtStart;
             this.floorX = floorX;

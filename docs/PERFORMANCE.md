@@ -48,8 +48,13 @@ tracking (`TrackedPlayer`) costs what it costs on a crowded server. Runs as its 
 (report in the log and the step summary) and opt-in locally:
 
 ```
-SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*' [-Dload.players=200 -Dload.visible=20,199 -Dload.ticks=1200 -Dload.spread=16]
+SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*' [-Dload.players=200 -Dload.visible=20,199 -Dload.ticks=1200 -Dload.spread=16 -Dload.modern=30]
 ```
+
+The first load runs once more with 30 % 1.9-1.21 clients (`-Dload.modern` for one share only): the packet fuzzer's
+vanilla clients, one per release, through the checks `attach` gives a ViaVersion client, with CPU and allocation split
+per client group. They are played by a class loader of their own: the fuzzer's world class in the same `PlayerPhysics`
+made the measured checks' block reads megamorphic and PredictionA 28 % dearer, which no server sees.
 
 Reports per scenario: packet CPU per server tick (the network threads; trace decoding subtracted by a second run with a
 no-op sink), main-thread drain time per server tick (p50/p99/max), allocation (KB per tick, MB/s, GCs), heap retained per
@@ -345,8 +350,12 @@ the runner's speed cancels out; allocation is measured in separate short forks w
 new allocation, even one C2 might hide on some runs. Over its time budget, everything is measured once more and the
 better run counts. A run whose own error (JMH's 99.9 % interval) is above 10 % cannot tell 10 % apart, so its error is
 allowed on top: `ModernMovementBench` compiles to 31 or 39 µs per tick, by fork (run 463: a base with one of each,
-±17 %, failed a head that had not touched it). On CI every `ReplayBench` and `TrackedPlayerBench` row is within 5 %, so
-their limit stays 10 %.
+±17 %, failed a head that had not ±17 %, failed a head that had not touched it). On CI every `ReplayBench` and `TrackedPlayerBench` row is within 5 %, so
+their limit stays 10 %. Two forks that agree on the slower code still missed the budget by 19 % (run 506, base and head
+with the same plugin code; the base's own two forks 14.7 and 21.6 µs; `-Xbatch` and C2 alone vary as much). So
+`ModernMovementBench` is judged by its work: the one-tick simulations `MovementPredictor` runs per packet, exact and the
+same on every machine, may rise 10 %; its time may rise 50 %, for a simulation that itself becomes much dearer (the
+code it shares with 1.8 is held to 10 % by `ReplayBench family=Prediction`).
 
 Only one machine's numbers are comparable. Between two GitHub runners the same code's time ratios differed by up to
 39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027, `KillAura` 1.49 and 1.79), and the runner's JDK 17 allocated about
@@ -516,3 +525,27 @@ member) on every insert, but only the coarse merge reads it. Now only with `coar
 coarse, 2 forks): 2,201 → 1,863 ns per entity tick (-15 %); coarse unchanged (121 ns). `ServerLoadTest` 100 players,
 99 visible: packets 15.8-17.0 → 14.6-16.1 ms per server tick, fingerprint identical (`f21bce6b2e7c595d`).
 Tried and dropped: remembering the last merge group (no gain); deferring the nearest root to after the scan (slower).
+
+### The 1.9-1.21 batch (#319) against main (2026-12-22)
+
+`ServerLoadTest`, 200 players, 20 visible, 1,200 ticks, Java 8, 4 cores, the two versions run in turn; main cdd3b21,
+batch 9d1e30e plus the changes below. A single run's CPU moves by up to 20 %, so read the times as "no difference
+found"; allocation and heap repeat within 2 %.
+
+| | main | batch |
+|---|---|---|
+| 1.8.9 only: allocation per client tick | 1,080 B | 1,053 B |
+| 1.8.9 only: heap per player | 466 KB | 488 KB |
+| 1.8.9 only: `ReplayBench family=all` (JDK 21, before the changes below) | 1,010 and 1,124 ms | 1,070 and 1,072 ms |
+| 30 % 1.9+: a 1.8.9 player per server tick, packets / drains | 84-87 / 77-80 µs | 84-91 / 64-70 µs |
+| 30 % 1.9+: a 1.9+ player per server tick, packets / drains | 85-86 / 63-65 µs | 103-115 / 64-65 µs |
+| 1.9+ only: heap per player | 317 KB | 398 KB |
+
+A 1.9+ player now passes over 20 more checks, which is its extra packet time and heap. Changed:
+- SpeedA-C and FlyA wrote their violation text on the network thread for every move beyond the limit, before the main
+  thread knew whether flight, water or a block explains it. A player who may fly (creative, spectator, `/fly`) exceeds
+  it every tick, so each tick formatted two or three strings nobody read. The text is now written when the check fails.
+  Packet allocation of a 1.9+ player (some of the fuzzer's fly): 440 → 60 B per tick; every violation text unchanged.
+- InteractA's ray buffer (7 KB for every player) is sized by the digs a player makes.
+- The heap figure no longer counts the test's own block world, which checks keep through the last view they read (in the
+  plugin that is the drain lane's view, shared by all players).
