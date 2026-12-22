@@ -1771,7 +1771,7 @@ public final class CheckMenu implements Listener {
                 + " received them, again and again (FakeLag only in fights). Low ping only.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_C, "The game's ping far above the network's own ping (the proxy's TCP measurement): packets held back in the client (FakeLag/Backtrack). Requires Cryon-Proxy.");
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Skipped transactions or answered one that was never sent.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8 or a hit on itself.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8, or a hit or right click on itself.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sent the same rotation or the same hotbar slot again unchanged.");
         CHECK_TEXT.put(CheckType.HITSELECT_A, "No click in the 9 ticks after 20 hits in a row (target within reach), next hit in tick 10-12 at least 18 times.");
         CHECK_TEXT.put(CheckType.HITSELECT_B, "Stood by a player without clicking, got hit and clicked within 1 tick, 3 of 4 times (waits for the first hit).");

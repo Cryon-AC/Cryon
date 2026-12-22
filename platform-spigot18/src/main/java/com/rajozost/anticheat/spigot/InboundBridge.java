@@ -8,6 +8,7 @@ import com.github.retrooper.packetevents.event.UserLoginEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -470,6 +471,10 @@ final class InboundBridge implements PacketListener {
             Vector3f rawCursor = place.getCursorPosition();
             int cursorBytes = (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16
                     | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8 | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF);
+            ItemStack carried = place.getItemStack().orElse(null);
+            if (carried == null || carried.getType() == null || carried.getType() == ItemTypes.AIR) {
+                cursorBytes |= ConnectionEvents.RAW_PLACE_NO_ITEM;
+            }
             sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
                     cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {

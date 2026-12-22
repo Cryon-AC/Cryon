@@ -282,7 +282,7 @@ public enum CheckType {
     /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */
     BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking"),
     /** A pitch beyond +-90, a hotbar slot outside 0-8 or an attack on itself: values a 1.8.9 client cannot send. */
-    BADPACKETS_C("BadPackets", "C", "pitch, slot or attack target a client cannot send"),
+    BADPACKETS_C("BadPackets", "C", "pitch, slot, attack or right-click target a client cannot send"),
     /** A rotation or held-item slot sent again unchanged; the 1.8.9 client sends both only when they change. */
     BADPACKETS_D("BadPackets", "D", "rotation or held slot sent again unchanged"),
     /** 21+ movement packets in a row without a position; the 1.8.9 client sends one at least every 20 ticks. */

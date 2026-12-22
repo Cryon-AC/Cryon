@@ -88,7 +88,7 @@ is confirmed.
 
 | Check | Fails | Client rule |
 |---|---|---|
-| BadPacketsC | a pitch beyond +-90 (only judged when the last one was within), a `C09` slot outside 0-8, an attack on its own entity | `setAngles` clamps the pitch; `currentItem` is 0-8; `getMouseOver` never returns the camera entity |
+| BadPacketsC | a pitch beyond +-90 (only judged when the last one was within), a `C09` slot outside 0-8, an attack or (from 2026-12-22) a right click (`INTERACT`/`INTERACT_AT`) on its own entity | `setAngles` clamps the pitch; `currentItem` is 0-8; `getMouseOver` never returns the camera entity |
 | BadPacketsD | a `C05`/`C06` rotation equal to the last one sent, or a `C09` to the slot of the last `C09` | `onUpdateWalkingPlayer` sends a rotation only when it differs from `lastReportedYaw/Pitch`; `syncCurrentPlayItem` sends a slot only when it differs from `currentPlayerItem` |
 | BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position |
 | BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; 0 on all traces, see `wtap.md` |
@@ -435,8 +435,20 @@ fill fields that the vanilla client sets to fixed values differently. Typically 
 - `C08` item use (`new C08PacketPlayerBlockPlacement(stack)`) is always sent at -1, -1, -1 with cursor 0. A block click
   has face 0-5 and cursor `(int) (f * 16)` for a point inside the block's box, i.e. at most 16.
 - `C0B` is always sent for the player's own entity. Only the horse jump has a value (`aux`), all others have 0.
+- (2026-12-22) A `C08` item use always carries the held stack: `rightClickMouse` calls `sendUseItem` only with
+  `getCurrentItem() != null`, and the packet writes that stack. A common NoSlow packet is
+  `C08(-1, -1, -1, 255, null)`, which no vanilla client sends. The bridge marks a `C08` with no item (absent or air)
+  in bit 24 of the raw cursor field (`RAW_PLACE_NO_ITEM`); a block click with an empty hand is vanilla and not judged.
+- (2026-12-22) `C07` ABORT names DOWN, or the face of a START sent right after it. `PlayerControllerMP.clickBlock`
+  aborts the old block with the new block's face and sends the new START on that face from the same method;
+  `resetBlockRemoving` aborts with DOWN. So an ABORT with face 1-5 must be followed by START with that face as the
+  very next main-thread packet (`PlayerContext.clientPackets()`; a keep-alive answer comes from the network thread
+  and may come between). Fails at the next `C07` or at the end of the tick if the START never came. Packet miners
+  and nukers that abort on the hit face send exactly that. 1.7.10 has the same `clickBlock`; ViaRewind rewrites its
+  face-255 abort to DOWN.
 
-Exact, no margin.
+Exact, no margin. The last two rules come from the Grim comparison (#268: Grim's BadPacketsU and PositionBreakB,
+ideas only, own implementation on the raw fields).
 
 **Buffer.** Like P. Alerts only, ban-vl 0.
 
