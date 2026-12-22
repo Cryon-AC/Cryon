@@ -219,6 +219,19 @@ public final class BlockSync {
      * changed it on the client, and only if it is a block that changes there ({@link ClickEffects#activation}).
      */
     private static final long ACT_ONLY = 2048;
+    /** A click on the block right above ({@link #ACTIVATE_BELOW}) no block change was written for since. */
+    private static final long UNANSWERED = 4096;
+    /**
+     * {@link #UNANSWERED} on a wooden door's lower half ({@link #reconcile}): the client flipped it, and a server that
+     * does not handle the click (spawn protection, a teleport not answered yet) sends only the clicked upper half
+     * back. The client keeps it flipped until a block change for it, however long that takes.
+     */
+    private static final long DOOR_HALF = 8192;
+    /** {@link #ACTIVATE_BELOW} clicks waiting for {@link #reconcile}. */
+    private static final int DOOR_CLICKS = 16;
+    private final long[] doorClicks = new long[DOOR_CLICKS];
+    private int doorClickCount;
+    private final long[] drainedDoors = new long[DOOR_CLICKS];
 
     /**
      * {@link #blockClicked}'s {@code activation}: not known whether the click ran {@code onBlockActivated} here (a
@@ -406,6 +419,7 @@ public final class BlockSync {
             pistonBlockSent(x, y, z, state, sequence, nanos);
         }
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
+        b[FLAGS] &= ~(UNANSWERED | DOOR_HALF);
         b[LAST_STATE] = state;
         if (state >>> 4 == 36) {
             b[FLAGS] |= SENT_MOVING;
@@ -583,7 +597,7 @@ public final class BlockSync {
         }
         if (fresh || (b[FLAGS] & CLICK_ONLY) != 0) {
             // An earlier click that set nothing changed nothing.
-            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & (CLICKED | ACT_ONLY));
+            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & (CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF));
             b[FIRST_DIG] = nanos;
             b[PLACE_STATE] = state;
         } else {
@@ -663,6 +677,12 @@ public final class BlockSync {
             b[FLAGS] = CLICK_ONLY;
         }
         clicked(b, fresh, activation, nanos);
+        if (activation == ACTIVATE_BELOW) {
+            b[FLAGS] |= UNANSWERED;
+            if (doorClickCount < DOOR_CLICKS) {
+                doorClicks[doorClickCount++] = blockKey(x, y, z);
+            }
+        }
         b[FLAGS] |= CLICKED;
         b[LAST_CLICK] = nanos;
     }
@@ -1003,7 +1023,7 @@ public final class BlockSync {
     }
 
     private static boolean settled(long[] b, long acked, long now) {
-        return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS;
+        return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS && (b[FLAGS] & DOOR_HALF) == 0;
     }
 
     /**
@@ -1196,6 +1216,7 @@ public final class BlockSync {
         chunks.clear();
         clearBlocks();
         clickCount = 0;
+        doorClickCount = 0;
         overflowed = false;
         changesSincePrune = 0;
         queued = 0;
@@ -1215,6 +1236,7 @@ public final class BlockSync {
         boolean lost;
         long[] lostSections;
         int nLost;
+        doorHalves(world);
         synchronized (this) {
             if (queued == 0 && !queueOverflowed && lostQueued == 0) {
                 return;
@@ -1274,6 +1296,36 @@ public final class BlockSync {
         // After the events that fit: their sections may hold anything until chunk data replaces them.
         for (int i = 0; i < nLost; i++) {
             loseSection(lostSections[i]);
+        }
+    }
+
+    /** Main thread: which of the blocks under an activating click are a wooden door's lower half ({@link #DOOR_HALF}). */
+    private void doorHalves(WorldStates world) {
+        int n;
+        synchronized (this) {
+            n = doorClickCount;
+            if (n == 0) {
+                return;
+            }
+            System.arraycopy(doorClicks, 0, drainedDoors, 0, n);
+            doorClickCount = 0;
+        }
+        for (int i = 0; i < n; i++) {
+            long key = drainedDoors[i];
+            int x = (int) (key >> 38);
+            int y = (int) (key << 26 >> 52);
+            int z = (int) (key << 38 >> 38);
+            int lower = world.state(x, y, z);
+            if (lower <= 0 || ClickEffects.activation(lower, false, true) != ClickEffects.TOGGLES
+                    || world.state(x, y + 1, z) >>> 4 != lower >>> 4) {
+                continue;
+            }
+            synchronized (this) {
+                long[] b = blocks.get(key);
+                if (b != null && (b[FLAGS] & UNANSWERED) != 0) {
+                    b[FLAGS] |= DOOR_HALF;
+                }
+            }
         }
     }
 
@@ -1349,7 +1401,7 @@ public final class BlockSync {
             return false;
         }
         long[] b = blocks.get(blockKey(x, y, z));
-        return b == null || (b[SEQ] < ackedSequence && now - b[NANOS] >= WINDOW_NANOS);
+        return b == null || settled(b, ackedSequence, now);
     }
 
     /** {@link #clientState}: the client holds the world's state or air (bit 30 set on the state). */
@@ -1400,7 +1452,7 @@ public final class BlockSync {
             return -1;
         }
         long[] b = blocks.get(blockKey(x, y, z));
-        if (b == null || (b[SEQ] < ackedSequence && now - b[NANOS] >= WINDOW_NANOS)) {
+        if (b == null || settled(b, ackedSequence, now)) {
             return world;
         }
         timed = true;
@@ -1617,7 +1669,7 @@ public final class BlockSync {
         long flags = b[FLAGS];
         if (b[NANOS] - changeNanos < 0) {
             // Only clicks that set nothing or their echoes before the change: the client held the old state.
-            if ((flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | SENT_AIR | SENT_SOLID)) != 0) {
+            if ((flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF | SENT_AIR | SENT_SOLID)) != 0) {
                 return -1;
             }
             if (b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0) {

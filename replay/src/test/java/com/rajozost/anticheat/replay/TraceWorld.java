@@ -49,6 +49,8 @@ final class TraceWorld implements PredictionWorld {
     private LongIntMap loads = new LongIntMap();
     private LongIntMap unloads = new LongIntMap();
     private boolean chunksReported;
+    /** {@link #newWorldWithoutChunks}: the columns come from where the client stood. */
+    private boolean columnsInferred;
     /**
      * The sequence of the last new client world: {@link #NO_WORLD} if the trace saw none, MAX_VALUE if the platform did
      * not follow it.
@@ -96,6 +98,26 @@ final class TraceWorld implements PredictionWorld {
             loads = new LongIntMap();
             unloads = new LongIntMap();
             newWorld = kind == ConnectionEvents.CHUNK_NEW_WORLD ? sequence : Long.MAX_VALUE;
+        }
+    }
+
+    /**
+     * The client entered a new world in a trace from before the chunk records (2026-12-21): which columns it has got is
+     * not known until it stands in or beside them. Until its column comes it sinks (-0.098 a tick) in the loaded one the
+     * replay would see.
+     */
+    void newWorldWithoutChunks() {
+        if (!chunksReported || columnsInferred) {
+            chunk(ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED, 0, 0, 0L);
+            columnsInferred = true;
+        }
+    }
+
+    private void inferColumns(int bx, int bz) {
+        for (int i = -1; i <= 1; i++) {
+            for (int k = -1; k <= 1; k++) {
+                chunk(ConnectionEvents.CHUNK_LOAD | ConnectionEvents.CHUNK_ANSWERED, (bx >> 4) + i, (bz >> 4) + k, 0L);
+            }
         }
     }
 
@@ -230,6 +252,9 @@ final class TraceWorld implements PredictionWorld {
         int bx = floor(x);
         int by = floor(y);
         int bz = floor(z);
+        if (columnsInferred && onGround) {
+            inferColumns(bx, bz);
+        }
         if (recorded) {
             for (int i = -3; i <= 3; i++) {
                 for (int j = -2; j <= 3; j++) {

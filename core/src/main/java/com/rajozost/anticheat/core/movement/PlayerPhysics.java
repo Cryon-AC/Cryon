@@ -75,6 +75,16 @@ public final class PlayerPhysics {
     /** The jump key this tick (1.14+ climbs with it, {@code LivingEntity.jumping}). */
     private boolean jumpKey;
     public boolean uncertain;
+    /**
+     * {@link #uncertain} before the move: a block not known decides its motion (a flow, the friction, a ladder), not only
+     * what stops it.
+     */
+    boolean unsureMotion;
+    /**
+     * The move stopped vertically on slime, which turns a fall around (as fast as it was) and leaves a lift as it is:
+     * the position does not show that motion.
+     */
+    public boolean bounced;
     /** The move asked for this tick (after sneaking at an edge) and how it was changed by blocks. */
     public double wantedX;
     public double wantedY;
@@ -99,8 +109,6 @@ public final class PlayerPhysics {
      * of the motion from before the move).
      */
     public boolean ceilingHeld;
-    /** The move ended on slime that bounced it: the position no longer shows the vertical motion, which goes on. */
-    boolean bounced;
     // ---- predictor controls -----------------------------------------------------------------------------------------
     /** Vanilla's sine table. */
     public static final int TRIG_VANILLA = 0;
@@ -127,11 +135,30 @@ public final class PlayerPhysics {
     /** {@link #ySize} where this tick's {@code posY} was computed (the last move's end). */
     private float ySizeAtPosY;
     /**
-     * The box is the client's own to the ulp: a teleport rebuilt it from this position ({@code setPosition}, +- 0.3F),
-     * so a wall it overlaps by an ulp is one {@code calculateXOffset}/{@code calculateZOffset} ignore: compared
-     * without {@link #TOUCH} on the horizontal axes (the vertical extent is the sent y itself).
+     * The box is the client's own to the ulp on this axis: {@code setPosition} rebuilt it from {@link #boxX},
+     * {@link #boxY}, {@link #boxZ} at a teleport (+- 0.3F, + 1.8F), and it has not moved along the axis since. A block it
+     * overlaps by an ulp is one {@code calculateXOffset}, {@code calculateYOffset} and {@code calculateZOffset} ignore,
+     * for as long as it stands there: compared without {@link #TOUCH}. 1.13+ clips within 1E-7 either way.
      */
-    public boolean exactBox;
+    private boolean exactX;
+    private boolean exactY;
+    private boolean exactZ;
+    private double boxX;
+    private double boxY;
+    private double boxZ;
+    /**
+     * The last move was clipped to a face so near the world's zero on this axis that the clip may have rounded past it:
+     * {@code box + (face - box)} is an ulp off the face when the box came from farther out than the face lies (from
+     * 0.19 to -0.0625: -0.06250000000000003), and {@code calculateXOffset} and {@code calculateZOffset} ignore a face
+     * the box is past. Until the player moves along the axis. Up to 1.12 (1.13+ clips within 1E-7).
+     */
+    private boolean slipX;
+    private boolean slipZ;
+    /** The axes on which the next move's hit is the other one than its own box says ({@link #grazes}). */
+    int grazed;
+    /** Takes the box to be past the faces it touches on this axis ({@link #slipX}). Input of the next tick. */
+    boolean pastX;
+    boolean pastZ;
     /**
      * The client's protocol ({@code Protocols}), from the view {@link #tick} reads ({@link BlockStates#protocol}): 1.9+
      * clients move by their release's code (version branches, {@code docs/CLIENT-1.9.md}).
@@ -200,6 +227,7 @@ public final class PlayerPhysics {
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;
+        otherMotionY = o.otherMotionY;
         flying = o.flying;
         flySpeed = o.flySpeed;
         flyToggle = o.flyToggle;
@@ -207,6 +235,8 @@ public final class PlayerPhysics {
         inLava = o.inLava;
         onLadder = o.onLadder;
         uncertain = o.uncertain;
+        unsureMotion = o.unsureMotion;
+        bounced = o.bounced;
         wantedX = o.wantedX;
         wantedY = o.wantedY;
         wantedZ = o.wantedZ;
@@ -215,11 +245,20 @@ public final class PlayerPhysics {
         edged = o.edged;
         floorOnly = o.floorOnly;
         ceilingHeld = o.ceilingHeld;
-        bounced = o.bounced;
         trig = o.trig;
         legacy = o.legacy;
         ySize = o.ySize;
-        exactBox = o.exactBox;
+        exactX = o.exactX;
+        exactY = o.exactY;
+        exactZ = o.exactZ;
+        boxX = o.boxX;
+        boxY = o.boxY;
+        boxZ = o.boxZ;
+        slipX = o.slipX;
+        slipZ = o.slipZ;
+        pastX = o.pastX;
+        pastZ = o.pastZ;
+        grazed = o.grazed;
         protocol = o.protocol;
         crouched = o.crouched;
         fallDistance = o.fallDistance;
@@ -244,11 +283,11 @@ public final class PlayerPhysics {
         jumpKey = jump;
         boolean modern = Protocols.newerThan18(protocol);
         uncertain = (body & BODY_UNSURE) != 0;
+        bounced = false;
         bumped = false;
         edged = false;
         floorOnly = false;
         ceilingHeld = false;
-        bounced = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
         // with holds the player: EntityPlayer.isPushedByWater).
         boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
@@ -460,6 +499,14 @@ public final class PlayerPhysics {
         return motionY + 0.6000000238418579D - posY + d;
     }
 
+    /** {@code moveEntityWithHeading}: a liquid lifts a player against a wall out of it. */
+    static final double LIFT = 0.30000001192092896D;
+    /**
+     * The vertical motion the last tick would have left had the lift after the move gone the other way: in a liquid
+     * ({@link #LIFT}, {@link #inWater} or {@link #inLava} at its start) or, where it ends on a ladder or vine, the climb.
+     */
+    double otherMotionY;
+
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
         // EntityLivingBase.moveEntityWithHeading: a flying player takes neither liquid branch (isInWater still holds).
         if (Protocols.modernCollision(protocol)) {
@@ -483,8 +530,10 @@ public final class PlayerPhysics {
             motionY *= 0.800000011920929D;
             motionZ *= (double) f1;
             motionY -= 0.02D;
+            otherMotionY = LIFT;
             if (collidedHorizontally && offsetFree(w, motionX, exitY(y0), motionZ)) {
-                motionY = 0.30000001192092896D;
+                otherMotionY = motionY;
+                motionY = LIFT;
             }
             return;
         } else if (inLava() && !flying) {
@@ -496,8 +545,10 @@ public final class PlayerPhysics {
             motionY *= 0.5D;
             motionZ *= 0.5D;
             motionY -= 0.02D;
+            otherMotionY = LIFT;
             if (collidedHorizontally && offsetFree(w, motionX, exitY(y0), motionZ)) {
-                motionY = 0.30000001192092896D;
+                otherMotionY = motionY;
+                motionY = LIFT;
             }
             return;
         }
@@ -549,9 +600,12 @@ public final class PlayerPhysics {
             ceilingHeld = true;
         }
         // 1.14+: (horizontalCollision || jumping) && onClimbable(); before, the wall only.
+        double other = 0.2D;
         if ((collidedHorizontally || jumpKey && protocol >= Protocols.V1_14) && onLadder(w)) {
+            other = motionY;
             motionY = 0.2D;
         }
+        otherMotionY = (other - 0.08D) * DRAG;
         // The client sinks at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded on it
         // (moveEntityWithHeading, isRemote). Truncation, not floor: for a negative coordinate just below a chunk edge
         // that is the neighbouring chunk, which the moves read nowhere else.
@@ -729,14 +783,52 @@ public final class PlayerPhysics {
     private double bMaxX;
     private double bMaxY;
     private double bMaxZ;
+    /** How far a block may reach into the box, per axis, and still only touch it ({@link #box}). */
+    private double marginX;
+    private double marginY;
+    private double marginZ;
+
+    /** A teleport set this position ({@code Entity.setPosition}): {@link #exactX}. */
+    public void placed() {
+        exactX = true;
+        exactY = true;
+        exactZ = true;
+        slipX = false;
+        slipZ = false;
+        boxX = x;
+        boxY = y;
+        boxZ = z;
+    }
+
+    /** Whether the client's box may be an ulp past a face it touches: bit 0 along x, bit 1 along z. */
+    int slips() {
+        return (slipX ? 1 : 0) | (slipZ ? 2 : 0);
+    }
+
+    /** Whether a move of {@code d} that clipped the box to {@code edge} may have rounded past it. */
+    private static boolean slipped(double d, double edge) {
+        return Math.abs(edge) > TOUCH && Math.getExponent(d) >= Math.getExponent(edge);
+    }
 
     private void box() {
-        bMinX = x - HALF_WIDTH;
-        bMinY = y;
-        bMinZ = z - HALF_WIDTH;
-        bMaxX = x + HALF_WIDTH;
-        bMaxY = y + height();
-        bMaxZ = z + HALF_WIDTH;
+        boolean rebuilt = protocol < Protocols.V1_13;
+        exactX = exactX && rebuilt && Math.abs(x - boxX) <= TOUCH;
+        exactY = exactY && rebuilt && Math.abs(y - boxY) <= TOUCH;
+        exactZ = exactZ && rebuilt && Math.abs(z - boxZ) <= TOUCH;
+        // The position is the middle of the box, which can be an ulp from the one it was built from.
+        double cx = exactX ? boxX : x;
+        double cy = exactY ? boxY : y;
+        double cz = exactZ ? boxZ : z;
+        bMinX = cx - HALF_WIDTH;
+        bMinY = cy;
+        bMinZ = cz - HALF_WIDTH;
+        bMaxX = cx + HALF_WIDTH;
+        bMaxY = cy + height();
+        bMaxZ = cz + HALF_WIDTH;
+        double touch = shapeTouch();
+        marginX = pastX ? -TOUCH : exactX ? 0.0D : touch;
+        marginY = exactY ? 0.0D : rebuilt ? TOUCH_Y : touch;
+        marginZ = pastZ ? -TOUCH : exactZ ? 0.0D : touch;
     }
 
     /**
@@ -766,6 +858,7 @@ public final class PlayerPhysics {
     }
 
     private void move(BlockStates w, double dx, double dy, double dz) {
+        unsureMotion = uncertain;
         freeH = Math.sqrt(dx * dx + dz * dz);
         if (legacy) {
             ySize *= 0.4F;
@@ -853,6 +946,10 @@ public final class PlayerPhysics {
         }
         bMinX += dx;
         bMaxX += dx;
+        if (pastX && dx != 0.0D) {
+            // Off the face, or well into its block.
+            marginX = TOUCH;
+        }
         for (int i = 0; i < boxes.size(); i++) {
             dz = zOffset(i, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, dz);
         }
@@ -872,6 +969,9 @@ public final class PlayerPhysics {
             double kMaxX = bMaxX;
             double kMaxY = bMaxY;
             double kMaxZ = bMaxZ;
+            if (pastX) {
+                marginX = -TOUCH;
+            }
             double stepHeight = legacy ? LEGACY_STEP_HEIGHT : STEP_HEIGHT;
             dy = stepHeight;
             collide(w, sMinX + Math.min(0, ox), sMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
@@ -971,8 +1071,19 @@ public final class PlayerPhysics {
         x = (bMinX + bMaxX) / 2.0D;
         y = bMinY;
         z = (bMinZ + bMaxZ) / 2.0D;
-        collidedHorizontally = ox != dx || oz != dz;
+        boolean hitX = (ox != dx) != ((grazed & FACE_X) != 0);
+        boolean hitZ = (oz != dz) != ((grazed & FACE_Z) != 0);
+        collidedHorizontally = hitX || hitZ;
+        grazed = 0;
         clipH = Math.max(Math.abs(ox - dx), Math.abs(oz - dz));
+        if (ox != 0.0D || dx != 0.0D) {
+            slipX = ox != dx && protocol < Protocols.V1_13 && slipped(dx, ox < 0.0D ? bMinX : bMaxX);
+            pastX = false;
+        }
+        if (oz != 0.0D || dz != 0.0D) {
+            slipZ = oz != dz && protocol < Protocols.V1_13 && slipped(dz, oz < 0.0D ? bMinZ : bMaxZ);
+            pastZ = false;
+        }
         if (collidedHorizontally || dy > oy || stepped) {
             floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && dy <= 0.0D;
             bumped = true;
@@ -1001,21 +1112,26 @@ public final class PlayerPhysics {
             uncertain = true;
         }
         int underId = under >>> 4;
+        bounced = underId == 165 && collidedVertically && !sneaking;
+        if (bounced && oy > 0.0D) {
+            // A jump and a bounce stopped by a ceiling or a step alike go on with different motions.
+            bumped = true;
+            floorOnly = false;
+        }
         // EntityLivingBase.updateFallState: out of water, the moved box is tested again (and pushed along the flow)
         // before the collided axes stop; the push then takes the branch's friction. A fall into water is pushed twice.
         if (!inWater && waterPush(w, !flying)) {
             inWater = true;
         }
-        if (ox != dx) {
+        if (hitX) {
             motionX = 0.0D;
         }
-        if (oz != dz) {
+        if (hitZ) {
             motionZ = 0.0D;
         }
         if (oy != dy) {
             // Block.onLanded: slime bounces (unless sneaking), everything else stops.
             if (underId == 165 && !sneaking) {
-                bounced = true;
                 if (motionY < 0.0D) {
                     motionY = -motionY;
                 }
@@ -1177,17 +1293,20 @@ public final class PlayerPhysics {
 
     /**
      * {@code getCollidingBoundingBoxes(...).isEmpty()} for a box offset from the player's: boxes that reach into it by
-     * no more than {@link #TOUCH} do not count (horizontally only without {@link #exactBox}). The client's box ends
-     * exactly on a block it was clipped to; rebuilt from the position it can reach an ulp into that block (a player held against a wall over the edge of the block
-     * below would otherwise find it under the box and not be held by sneaking).
+     * no more than {@link #TOUCH} do not count, except along an axis with the client's own box ({@link #exactX}). The
+     * client's box ends exactly on a block it was clipped to; rebuilt from the position it can reach an ulp into that
+     * block (a player held against a wall over the edge of the block below would otherwise find it under the box and not
+     * be held by sneaking).
      */
     private boolean empty(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
                           double maxZ) {
         collide(w, minX, minY, minZ, maxX, maxY, maxZ);
-        double h = exactBox ? 0.0D : TOUCH;
+        double hx = marginX;
+        double hy = marginY;
+        double hz = marginZ;
         for (int i = 0; i < boxes.size(); i++) {
-            if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h && maxY > boxes.minY(i) + TOUCH
-                    && minY < boxes.maxY(i) - TOUCH && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
+            if (maxX > boxes.minX(i) + hx && minX < boxes.maxX(i) - hx && maxY > boxes.minY(i) + hy
+                    && minY < boxes.maxY(i) - hy && maxZ > boxes.minZ(i) + hz && minZ < boxes.maxZ(i) - hz) {
                 return false;
             }
         }
@@ -1200,6 +1319,11 @@ public final class PlayerPhysics {
      * 0.3F = 51.00000000000001), where calculateXYZOffset would ignore the wall. Boxes this close count as touching.
      */
     private static final double TOUCH = 1.0E-9D;
+    /**
+     * The same for the feet and head: the sent y is the box's bottom itself, only its height carries rounding. A jump key
+     * in water and its sink leave a player 8.9E-10 below the floor ({@code 0.04F - 0.02}), who then runs into its edge.
+     */
+    private static final double TOUCH_Y = 1.0E-11D;
 
     /** How far a box may reach into another and still be stopped by it: {@code VoxelShape.collideX} allows 1.0E-7. */
     private double shapeTouch() {
@@ -1208,16 +1332,17 @@ public final class PlayerPhysics {
 
     private double yOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        double t = shapeTouch();
-        double h = exactBox && t == TOUCH ? 0.0D : t;
-        if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h
-                && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
-            if (d > 0.0D && maxY <= boxes.minY(i) + t) {
+        double hx = marginX;
+        double hy = marginY;
+        double hz = marginZ;
+        if (maxX > boxes.minX(i) + hx && minX < boxes.maxX(i) - hx
+                && maxZ > boxes.minZ(i) + hz && minZ < boxes.maxZ(i) - hz) {
+            if (d > 0.0D && maxY <= boxes.minY(i) + hy) {
                 double e = boxes.minY(i) - maxY;
                 if (e < d) {
                     d = e;
                 }
-            } else if (d < 0.0D && minY >= boxes.maxY(i) - t) {
+            } else if (d < 0.0D && minY >= boxes.maxY(i) - hy) {
                 double e = boxes.maxY(i) - minY;
                 if (e > d) {
                     d = e;
@@ -1229,16 +1354,17 @@ public final class PlayerPhysics {
 
     private double xOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        double t = shapeTouch();
-        double h = exactBox && t == TOUCH ? 0.0D : t;
-        if (maxY > boxes.minY(i) + t && minY < boxes.maxY(i) - t
-                && maxZ > boxes.minZ(i) + h && minZ < boxes.maxZ(i) - h) {
-            if (d > 0.0D && maxX <= boxes.minX(i) + h) {
+        double hx = marginX;
+        double hy = marginY;
+        double hz = marginZ;
+        if (maxY > boxes.minY(i) + hy && minY < boxes.maxY(i) - hy
+                && maxZ > boxes.minZ(i) + hz && minZ < boxes.maxZ(i) - hz) {
+            if (d > 0.0D && maxX <= boxes.minX(i) + hx) {
                 double e = boxes.minX(i) - maxX;
                 if (e < d) {
                     d = e;
                 }
-            } else if (d < 0.0D && minX >= boxes.maxX(i) - h) {
+            } else if (d < 0.0D && minX >= boxes.maxX(i) - hx) {
                 double e = boxes.maxX(i) - minX;
                 if (e > d) {
                     d = e;
@@ -1250,16 +1376,17 @@ public final class PlayerPhysics {
 
     private double zOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                            double d) {
-        double t = shapeTouch();
-        double h = exactBox && t == TOUCH ? 0.0D : t;
-        if (maxX > boxes.minX(i) + h && minX < boxes.maxX(i) - h
-                && maxY > boxes.minY(i) + t && minY < boxes.maxY(i) - t) {
-            if (d > 0.0D && maxZ <= boxes.minZ(i) + h) {
+        double hx = marginX;
+        double hy = marginY;
+        double hz = marginZ;
+        if (maxX > boxes.minX(i) + hx && minX < boxes.maxX(i) - hx
+                && maxY > boxes.minY(i) + hy && minY < boxes.maxY(i) - hy) {
+            if (d > 0.0D && maxZ <= boxes.minZ(i) + hz) {
                 double e = boxes.minZ(i) - maxZ;
                 if (e < d) {
                     d = e;
                 }
-            } else if (d < 0.0D && minZ >= boxes.maxZ(i) - h) {
+            } else if (d < 0.0D && minZ >= boxes.maxZ(i) - hz) {
                 double e = boxes.maxZ(i) - minZ;
                 if (e > d) {
                     d = e;
@@ -1530,6 +1657,7 @@ public final class PlayerPhysics {
      * sneak edge with {@link #aboveGround}; a crouching or crawling pose under blocks is uncertain).
      */
     private void moveModern(BlockStates w, double dx, double dy, double dz) {
+        unsureMotion = uncertain;
         freeH = Math.sqrt(dx * dx + dz * dz);
         box();
         if (inWeb) {
@@ -1714,6 +1842,11 @@ public final class PlayerPhysics {
             // Block.updateEntityAfterFallOn: slime bounces, unless sneaking.
             bounced = !sneaking && onSlime(w);
             motionY = bounced ? Math.abs(motionY) : 0.0D;
+            if (bounced && oy > 0.0D) {
+                // A jump and a bounce stopped by a ceiling or a step alike go on with different motions.
+                bumped = true;
+                floorOnly = false;
+            }
         }
         if (protocol < Protocols.V1_21_2) {
             stepOnSlime(w);
@@ -2505,6 +2638,7 @@ public final class PlayerPhysics {
      */
     private boolean handleWater(BlockStates w, boolean pushed) {
         inLava = lavaAround(w);
+        box();
         return waterPush(w, pushed);
     }
 
@@ -2513,7 +2647,6 @@ public final class PlayerPhysics {
      * push only if {@code pushed} ({@code isPushedByWater}: not flying); the water counts either way.
      */
     private boolean waterPush(BlockStates w, boolean pushed) {
-        box();
         double minX = bMinX + 0.001D;
         double minY = bMinY + 0.4000000059604645D + 0.001D;
         double minZ = bMinZ + 0.001D;
@@ -2680,7 +2813,6 @@ public final class PlayerPhysics {
         return BlockShapes.blocksMovement(id);
     }
 
-    /** {@code isOffsetPositionInLiquid}: no collision box and no liquid in the box moved by the offset. */
     /**
      * True if a collision box starts right above the head (within {@link #TOUCH}): flying against it, inputs that push
      * up and inputs that do not end in the same place, with different vertical motions.
@@ -2689,6 +2821,110 @@ public final class PlayerPhysics {
         box();
         collide(w, bMinX, bMaxY, bMinZ, bMaxX, bMaxY + TOUCH, bMaxZ);
         return boxes.size() > 0;
+    }
+
+    /**
+     * The axes along which the motion points into a wall the body touches (within {@link #TOUCH}): bit 0 x, bit 1 z. A
+     * move the wall stopped there would have left none.
+     */
+    int wallsAhead(BlockStates w) {
+        boolean before = uncertain;
+        box();
+        int ahead = 0;
+        if (motionX != 0.0D) {
+            collide(w, motionX > 0.0D ? bMaxX : bMinX - TOUCH, bMinY + TOUCH, bMinZ + TOUCH,
+                    motionX > 0.0D ? bMaxX + TOUCH : bMinX, bMaxY - TOUCH, bMaxZ - TOUCH);
+            ahead = boxes.size() > 0 ? 1 : 0;
+        }
+        if (motionZ != 0.0D) {
+            collide(w, bMinX + TOUCH, bMinY + TOUCH, motionZ > 0.0D ? bMaxZ : bMinZ - TOUCH, bMaxX - TOUCH,
+                    bMaxY - TOUCH, motionZ > 0.0D ? bMaxZ + TOUCH : bMinZ);
+            ahead |= boxes.size() > 0 ? 2 : 0;
+        }
+        uncertain = before;
+        return ahead;
+    }
+
+    static final int FACE_X = 1;
+    static final int FACE_Z = 2;
+    static final int FACE_FEET = 4;
+    static final int FACE_HEAD = 8;
+    static final int ALL_FACES = 15;
+
+    /**
+     * Where a block, whatever it is, could have stopped the client at this position: the sides of its box, its feet and
+     * its head that are on the grid of 1/16 every block's faces lie on.
+     */
+    int faces(double x, double y, double z) {
+        int faces = face(x - HALF_WIDTH) || face(x + HALF_WIDTH) ? FACE_X : 0;
+        faces |= face(z - HALF_WIDTH) || face(z + HALF_WIDTH) ? FACE_Z : 0;
+        faces |= face(y) ? FACE_FEET : 0;
+        return faces | (face(y + HEIGHT)
+                || protocol >= Protocols.V1_9 && (face(y + (double) 1.65F) || face(y + (double) 1.5F)) ? FACE_HEAD : 0);
+    }
+
+    /** On the grid, within what 1.13+ clips to. */
+    private static boolean face(double v) {
+        return Math.abs(v * 16.0D - Math.rint(v * 16.0D)) <= 1.0E-5D;
+    }
+
+    /**
+     * The axes ({@link #FACE_X}, {@link #FACE_Z}) along which this move, from {@code fromX}, {@code fromZ}, reached a wall
+     * with its last {@link #TOUCH}: whether it was stopped there (and lifted, on a ladder) or just ended there was decided
+     * by the client's own box, an ulp from the one built from its position. Up to 1.12 (1.13+ clips within 1E-7).
+     */
+    int grazes(BlockStates w, double fromX, double fromZ) {
+        int full = Math.abs(wantedX) > TOUCH && Math.abs(x - fromX - wantedX) <= TOUCH ? FACE_X : 0;
+        full |= Math.abs(wantedZ) > TOUCH && Math.abs(z - fromZ - wantedZ) <= TOUCH ? FACE_Z : 0;
+        if (full == 0 || protocol >= Protocols.V1_13) {
+            return 0;
+        }
+        int hit = collidedHorizontally ? (motionX == 0.0D ? FACE_X : 0) | (motionZ == 0.0D ? FACE_Z : 0) : 0;
+        return full & (hit | wallsAhead(w));
+    }
+
+    /** Whether a side of the body touches a block (within {@link #TOUCH}): a push that way ends the move against it. */
+    boolean touchesWall(BlockStates w) {
+        boolean before = uncertain;
+        box();
+        collide(w, bMinX - TOUCH, bMinY + TOUCH, bMinZ + TOUCH, bMaxX + TOUCH, bMaxY - TOUCH, bMaxZ - TOUCH);
+        boolean touches = boxes.size() > 0;
+        if (!touches) {
+            collide(w, bMinX + TOUCH, bMinY + TOUCH, bMinZ - TOUCH, bMaxX - TOUCH, bMaxY - TOUCH, bMaxZ + TOUCH);
+            touches = boxes.size() > 0;
+        }
+        uncertain = before;
+        return touches;
+    }
+
+    /**
+     * Whether the headroom of a rise of {@code rise} depends on where within {@code margin} of this position the player
+     * stands: a ceiling's edge lies inside the margin. A side where a block closes the body in does not count (what is
+     * over that block is a wall going on, no ceiling). Does not change this object's state but its scratch list.
+     */
+    public boolean ceilingEdge(BlockStates w, double rise, double margin) {
+        boolean before = uncertain;
+        box();
+        double minX = empty(w, bMinX - margin, bMinY, bMinZ, bMinX, bMaxY, bMaxZ) ? bMinX - margin : bMinX;
+        double maxX = empty(w, bMaxX, bMinY, bMinZ, bMaxX + margin, bMaxY, bMaxZ) ? bMaxX + margin : bMaxX;
+        double minZ = empty(w, bMinX, bMinY, bMinZ - margin, bMaxX, bMaxY, bMinZ) ? bMinZ - margin : bMinZ;
+        double maxZ = empty(w, bMinX, bMinY, bMaxZ, bMaxX, bMaxY, bMaxZ + margin) ? bMaxZ + margin : bMaxZ;
+        boolean edge = headroom(w, minX, minZ, maxX, maxZ, rise)
+                < headroom(w, bMinX + margin, bMinZ + margin, bMaxX - margin, bMaxZ - margin, rise);
+        uncertain = before;
+        return edge;
+    }
+
+    /** The lowest bottom of a block over the head of {@link #box}, at most {@code rise} up, over the given ground. */
+    private double headroom(BlockStates w, double minX, double minZ, double maxX, double maxZ, double rise) {
+        collide(w, minX, bMaxY, minZ, maxX, bMaxY + rise, maxZ);
+        double lowest = bMaxY + rise;
+        for (int i = 0; i < boxes.size(); i++) {
+            if (boxes.minY(i) >= bMaxY - TOUCH) {
+                lowest = Math.min(lowest, boxes.minY(i));
+            }
+        }
+        return lowest;
     }
 
     /**
@@ -2734,8 +2970,14 @@ public final class PlayerPhysics {
     /** {@link #sweepFree}: taken off the swept box's top and bottom so a floor or ceiling it rests on does not count. */
     private static final double SWEEP_HAIR = 1.0E-7D;
 
+    /**
+     * {@code isOffsetPositionInLiquid} right after the move, for the box it left: a side held against a wall is exactly
+     * on its face, so whether the row of blocks from there on counts is not left to an ulp of a rebuilt box.
+     */
     private boolean offsetFree(BlockStates w, double dx, double dy, double dz) {
-        box();
+        if (protocol >= Protocols.V1_13) {
+            box();
+        }
         double minX = bMinX + dx;
         double minY = bMinY + dy;
         double minZ = bMinZ + dz;
@@ -2745,8 +2987,8 @@ public final class PlayerPhysics {
         if (!empty(w, minX, minY, minZ, maxX, maxY, maxZ)) {
             return false;
         }
-        // World.isAnyLiquid: floor(min) to floor(max), inclusive. 1.7.10 starts one block lower on each axis whose
-        // min is negative.
+        // World.isAnyLiquid: floor(min) to floor(max), inclusive; from 1.9 to before ceil(max). 1.7.10 starts one block
+        // lower on each axis whose min is negative.
         int x0 = floor(minX) - (legacy && minX < 0.0D ? 1 : 0);
         int y0 = floor(minY) - (legacy && minY < 0.0D ? 1 : 0);
         int z0 = floor(minZ) - (legacy && minZ < 0.0D ? 1 : 0);

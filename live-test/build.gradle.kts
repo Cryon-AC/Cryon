@@ -28,7 +28,7 @@ tasks.named<Test>("test") {
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.fps", "live.serverArgs")
+    listOf("live.java", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.fps", "live.serverArgs")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
     enabled = System.getenv("LIVE_TEST") == "1"
@@ -115,7 +115,7 @@ tasks.register<Test>("oracleTest") {
     workingDir = layout.buildDirectory.dir("oracle").get().asFile.also { it.mkdirs() }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-report.md").get().asFile.absolutePath)
-    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
@@ -129,7 +129,7 @@ tasks.register<Test>("oracle17Test") {
     workingDir = layout.buildDirectory.dir("oracle17").get().asFile.also { it.mkdirs() }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-1.7-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-1.7-report.md").get().asFile.absolutePath)
-    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }

@@ -277,11 +277,22 @@ final class RedTeam {
         }
         floorSearch = null;
         floorConfirm = null;
+        Integer falseFlags = null;
         if (a.floor) {
             floorSearch = evaluate(a, a.vanilla, a.seeds, true).flags;
             floorConfirm = evaluate(a, a.vanilla, confirm, true).flags;
+            if (a.prediction) {
+                // The floor is what an unmodified client raises, and PredictionA has none: a part of the cheat left on
+                // in the vanilla setting would hide the check that catches it, and anything else is a false flag.
+                floorSearch.remove("PredictionA");
+                falseFlags = floorConfirm.remove("PredictionA");
+            }
         }
         Hole hole = new Hole(a, evaluate(a, a.vanilla, a.seeds, false));
+        if (falseFlags != null) {
+            hole.vanilla.flags.merge("PredictionA", falseFlags, Integer::sum);
+            hole.vanilla.seedsPassed = 0;
+        }
         hole.floor = floorSearch;
         if (!hole.vanilla.passed()) {
             hole.seconds = (System.nanoTime() - start) / 1e9;
@@ -1411,8 +1422,15 @@ final class RedTeam {
                 "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> sim.pauseEvery = 12,
                 (sim, x) -> sim.burst = x[0]));
         list.add(movementCheat("speed-omit", "Speed med hver anden position udeladt (look-only)", "% hurtigere",
-                new Param("speed", 1.0, 1.6, false), 0.002, sim -> sim.omitEvery = 2,
-                (sim, x) -> sim.groundSpeed = x[0]));
+                new Param("speed", 1.0, 1.6, false), 0.002, sim -> { },
+                (sim, x) -> {
+                    sim.groundSpeed = x[0];
+                    sim.omitEvery = x[0] > 1.0 ? 2 : 0;
+                }));
+        // Only the omission: the client moved more than 0.03, which 1.8.9 always sends (EntityPlayerSP).
+        list.add(movementCheat("position-omit", "Positioner udeladt (look-only), ellers vanilla", "pr. 1.000 ticks",
+                new Param("omitted", 0.0, 100.0, false), 0.5, sim -> { },
+                (sim, x) -> sim.omitEvery = x[0] > 0.0 ? (int) Math.round(1000.0 / x[0]) : 0));
         list.add(movementCheat("sneak-speed", "Sneak i fuld fart (sneak meldt 70 % af tiden)", "% hurtigere",
                 new Param("speed", 1.0, 3.0, false), 0.002, sim -> sim.sneakShare = 0.7,
                 (sim, x) -> sim.sneakSpeed = x[0]));
@@ -1434,7 +1452,8 @@ final class RedTeam {
                     sim.vines = true;
                     sim.branch = MovementSimulation.BRANCH_LADDER;
                 }, (sim, x) -> sim.branchSpeed = x[0]));
-        // The same with every other position sent look-only: the start is only known to within the slack.
+        // The same with every other position sent look-only: the start is only known to within the slack. The vanilla
+        // setting sends them all (before 2026-12-22 its omissions were in the floor, and PredictionA's flags with them).
         list.add(branchCheat("water-speed-omit", "WaterSpeed med hver anden position udeladt",
                 MovementSimulation.BRANCH_WATER, 2.0, 2));
         list.add(branchCheat("ladder-speed-omit", "FastLadder med hver anden position udeladt",
@@ -1954,12 +1973,14 @@ final class RedTeam {
         return branchCheat(id, cheat, branch, max, 0);
     }
 
-    /** {@code omitEvery}: every this many ticks a moved position is sent look-only (0: never). */
+    /** {@code omitEvery}: with the cheat on, every this many ticks a moved position is sent look-only (0: never). */
     private static Attack branchCheat(String id, String cheat, int branch, double max, int omitEvery) {
         return movementCheat(id, cheat, "% hurtigere", new Param("speed", 1.0, max, false), 0.002, sim -> {
             sim.branch = branch;
-            sim.omitEvery = omitEvery;
-        }, (sim, x) -> sim.branchSpeed = x[0]);
+        }, (sim, x) -> {
+            sim.branchSpeed = x[0];
+            sim.omitEvery = x[0] > 1.0 ? omitEvery : 0;
+        });
     }
 
     /**

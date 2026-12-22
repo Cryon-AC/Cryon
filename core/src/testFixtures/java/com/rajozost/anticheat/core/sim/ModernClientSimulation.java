@@ -482,7 +482,6 @@ public final class ModernClientSimulation {
             client.sneaking = sneak;
             client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
             client.jumpTicks = 0;
-            client.exactBox = false;
             double bx = client.x;
             double by = client.y;
             double bz = client.z;
