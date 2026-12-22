@@ -849,6 +849,9 @@ skipped tick to explain what it saw takes it from its own clock, and a taken tic
 true for every client whose ticks follow its clock: the delays of the last second's packets, and the client's own time
 (every packet and every taken tick is 50 ms of it, between the last transaction it answered and now, 11 ticks of
 catch-up allowed). A check judges as soon as no tick is left, and otherwise takes one instead of leaving the span out.
+After an uplink stall of more than a second none of the last packets came in time, so there only the second bound counts
+(from 2026-12-22, `SkippedTicks.allowance`, "When a span is proven one tick"): a vanilla player who placed or dug blocks
+during the stall failed FastPlaceB, FastBreakA and NukerA (`SkippedTickAttackTest.vanillaInAStallPasses`).
 
 - **ScaffoldA-I**: `version.BlockPick` holds the release's pick: eye heights (sneaking 1.27 from 1.14, swimming 0.4 from
   1.13 while sprint is possible, a flying 1.14+ player with shift standing), look formula and pick yaw (≤1.10 the head

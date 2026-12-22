@@ -287,7 +287,8 @@ flagged on every release.
 From 2026-12-22 (#243) the burst after an uplink stall of more than a second is no longer read as single ticks
 (`SkippedTicks.most`, the client's transaction answers): PredictionA, SpeedA-C and FlyA failed 1.9-1.21.1 clients there
 (534 failures in six simulated hours of walking with stalls of 1.2 and 2.5 s, now 0), ReachA, ReachB and HitboxB too
-(234 in six hours of fighting, now 0), and every check that needs a span proven one tick trusted it.
+(234 in six hours of fighting, now 0), FastPlaceB, FastBreakA and NukerA where a player built or dug during the stall,
+and every check that needs a span proven one tick trusted it.
 From 2026-12-22 (#261) also KillAuraD, F, G, M, N and AimA-O, only flags: each packet's turn is one tick's, the windows count
 the most ticks a span may hold, runs break at a possible skipped tick; crosshair half width 0.3, the release's eyes;
 1.11+ one-frame snaps at low FPS not judged (KillAuraF/G), AimD 7 of 20 for 1.13-1.20.4 (a turn per cursor event),
