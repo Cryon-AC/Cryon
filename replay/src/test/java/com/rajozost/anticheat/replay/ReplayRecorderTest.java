@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.version.ViaSettings;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -77,6 +79,36 @@ class ReplayRecorderTest {
         }
         // Every attack in the window resolves as it did live (the keyframe restores the targets).
         assertEquals(results.size(), same, same + " of " + results.size() + " attacks identical");
+    }
+
+    /** The keys of a 1.21.2+ client are sent only when they change: a capture starts with the ones held then. */
+    @Test
+    void captureStartsWithTheKeysAndViaSettingsHeld() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        PlayerContext live = new PlayerContext(uuid, "live");
+        List<ReplayRecorder.Capture> out = new ArrayList<>();
+        ReplayRecorder recorder = new ReplayRecorder(live, out::add, SECOND, SECOND, 3600 * SECOND, 1 << 16);
+        ConnectionEventsTee sink = new ConnectionEventsTee(recorder, live);
+        int settings = ViaSettings.DEFAULTS & ~ViaSettings.HITBOX_MARGIN;
+        sink.clientVersion(0L, 774);
+        sink.clientViaSettings(0L, settings);
+        sink.clientInput(0L, InputKeys.STATE);
+        sink.clientInput(SECOND / 10, InputKeys.FORWARD | InputKeys.SPRINT);
+        for (long t = SECOND / 2; t <= 10 * SECOND; t += SECOND / 20) {
+            sink.clientFlying(t, true, 0.5D, 64.0D, 0.5D, true, 0F, 0F, true);
+            if (t == 8 * SECOND) {
+                assertTrue(recorder.trigger(t, "TimerA"));
+            }
+        }
+        assertEquals(1, out.size());
+        PlayerContext replayed = new PlayerContext(uuid, "replayed");
+        new TraceReader(new ByteArrayInputStream(out.get(0).trace)).replay(replayed);
+        assertEquals(774, replayed.protocol());
+        assertTrue(replayed.inputReported());
+        assertEquals(InputKeys.FORWARD | InputKeys.SPRINT, replayed.inputKeys());
+        assertEquals(0, replayed.inputPackets(), "the keyframe is no packet");
+        assertTrue(replayed.viaSettingsReported());
+        assertEquals(settings, replayed.viaSettings());
     }
 
     @Test

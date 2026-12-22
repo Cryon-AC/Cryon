@@ -83,6 +83,22 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   (`clientUseRotation`), anything else passes them on, as use rotations if they repeat the rotation last sent (a tick's
   own position-and-look packet has turned), otherwise as flying packets (it may be the 20-tick position refresh with a
   turn). A 1.17-1.20.6 use rotation never gives a tick back (`useTicks`, entity optional tick: 1.21+ only).
+- **1.21.2+ keys** (from 2026-12-22): `LocalPlayer.tick` sends `PLAYER_INPUT` (forward, backward, left, right, jump,
+  shift, sprint key: `self.InputKeys`) after the tick's movement and before its movement packet, only when the keys
+  differ from the last sent ones; a respawn keeps them (ViaVersion sets "keep entity data" on every 1.8 respawn, and the
+  new player starts from the old one's last sent keys). ViaVersion cancels it on a 1.8 server (a steer packet while
+  riding; from 1.21.6 the shift key becomes the sneak `C0B`). `ViaInputTap`, a Netty handler right in front of
+  ViaVersion's `via-decoder` (decompressed frames of the client's own protocol), reads it first: a two-byte frame
+  with the id of `Protocols.playerInputPacketId` (0x28 for 1.21.2, 0x29 for 1.21.4-1.21.5, 0x2A for 1.21.6-1.21.11,
+  0x2B for 26.x), no copy and no allocation, every frame passed on unchanged, on the event loop before ViaVersion and
+  PacketEvents see the same frame (wire order). Reported as `clientInput` (trace record 73; the first record, with
+  `InputKeys.STATE`, says the stream reports keys and none are held), `PlayerContext.inputKeys()` are then the keys of
+  each movement packet's tick; `/ac info` shows the count. Only with ViaVersion on this server (behind a proxy-side
+  ViaVersion the server sees 1.8 frames). No check reads them yet: PredictionA, Sprint, NoSlow and InventoryWalk can.
+- **ViaVersion's options** (from 2026-12-22): the ones in `research/modern-clients.md` section 3 are read once at
+  startup from its `config.yml` (`ViaConfig`, defaults for a missing key; the hitbox margin only on 5.7.0+), logged
+  (`Client versions: ViaVersion's options the checks follow: ...`) and reported per translated session
+  (`clientViaSettings`, `version.ViaSettings`, trace record 74). Without the record the checks assume the defaults.
 - Attack speed is set to 20 for the own player (no cooldown), swing packets lose their hand and a 1.9+ client swings
   after the attack, `ACCEPT_TELEPORTATION` is dropped (the C06 answer passes), 1.17+ ping/pong become transactions.
   The clicks and the attack order are used by KillAura and AutoClicker (below); teleports follow in a later phase.

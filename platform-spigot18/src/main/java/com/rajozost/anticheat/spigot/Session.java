@@ -237,10 +237,11 @@ public final class Session {
     private double safeZ;
 
     /**
-     * @param viaTickEnd ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
-     *                   {@code AntiCheatPlugin.viaTickEnd})
+     * @param viaTickEnd  ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
+     *                    {@code AntiCheatPlugin.viaTickEnd})
+     * @param viaSettings the options of ViaVersion on this server ({@code ViaSettings} bits), or -1 without it
      */
-    Session(User user, boolean viaTickEnd) {
+    Session(User user, boolean viaTickEnd, int viaSettings) {
         this.user = user;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
@@ -254,6 +255,9 @@ public final class Session {
             context.clientVersion(System.nanoTime(), protocol);
             if (viaTickEnd && Protocols.sendsTickEnd(protocol)) {
                 context.clientTickEnd(System.nanoTime());
+            }
+            if (viaSettings >= 0) {
+                context.clientViaSettings(System.nanoTime(), viaSettings);
             }
         }
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.
@@ -277,6 +281,18 @@ public final class Session {
             useRotations.flush(context.self(), sink);
         }
     }
+
+    /**
+     * Network thread, before ViaVersion: a 1.21.2+ client's keys ({@link ViaInputTap}). The packets held for a use
+     * were followed by this one, so they go first.
+     */
+    void clientInput(long nanos, int flags) {
+        flushUse();
+        sink.clientInput(nanos, flags);
+    }
+
+    /** The {@link ViaInputTap} in this connection's pipeline, or null. */
+    volatile ViaInputTap inputTap;
 
     /** Network thread: a use-item packet follows the held ones at once: they were written for it. */
     void takeUse() {

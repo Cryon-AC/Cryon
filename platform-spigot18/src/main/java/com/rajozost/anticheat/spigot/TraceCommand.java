@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.TraceWriter;
 import org.bukkit.Bukkit;
@@ -169,6 +170,13 @@ final class TraceCommand {
                     if (ctx.tickEndReported()) {
                         writer.clientTickEnd(now);
                     }
+                }
+                if (ctx.viaSettingsReported()) {
+                    writer.clientViaSettings(now, ctx.viaSettings());
+                }
+                if (ctx.inputReported()) {
+                    // The keys held now: the client sends them again only when they change.
+                    writer.clientInput(now, InputKeys.STATE | ctx.inputKeys());
                 }
                 // The S1C echoes of the own flags are reported from here on (WTapC).
                 writer.serverSelfFlags(now, -1);

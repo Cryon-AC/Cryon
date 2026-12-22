@@ -142,6 +142,10 @@ class TraceRoundTripTest {
             writer.serverEntityFlags(2L, 42, 0xAA);
             writer.clientTickEnd(3L);
             writer.clientUseRotation(4L, 1.5D, 64.0D, -2.25D, 90.5F, -12.0F, true);
+            writer.clientViaSettings(5L, 0x5A5A);
+            writer.clientInput(6L, 0x100);
+            writer.clientInput(7L, 0x7F);
+            writer.clientInput(8L, 0x1FF);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -160,9 +164,19 @@ class TraceRoundTripTest {
                                           boolean onGround) {
                 seen.add(nanos + " " + x + " " + y + " " + z + " " + yaw + " " + pitch + " " + onGround);
             }
+
+            @Override
+            public void clientViaSettings(long nanos, int settings) {
+                seen.add(nanos + " via " + settings);
+            }
+
+            @Override
+            public void clientInput(long nanos, int flags) {
+                seen.add(nanos + " input " + flags);
+            }
         });
-        assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true"),
-                seen);
+        assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true",
+                "5 via 23130", "6 input 256", "7 input 127", "8 input 511"), seen);
     }
 
     @Test

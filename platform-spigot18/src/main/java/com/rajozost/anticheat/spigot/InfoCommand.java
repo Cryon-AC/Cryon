@@ -87,7 +87,8 @@ final class InfoCommand {
                 ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer and Velocity (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, only Reach/Hitbox, Timer and Velocity (flag only)"
-                + (ctx.skipsTicks() ? ", skips idle ticks" : ""))
+                + (ctx.skipsTicks() ? ", skips idle ticks" : "")
+                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets)" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {

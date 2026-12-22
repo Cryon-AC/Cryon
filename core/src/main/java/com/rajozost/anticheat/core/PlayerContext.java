@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobHulls;
@@ -19,6 +20,7 @@ import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.UUID;
@@ -207,6 +209,13 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link #useTicks} counted since the previous tick-ending flying packet. */
     private boolean useTickThisTick;
     private boolean tickEnd;
+    /** {@link #clientInput}: the keys ({@code InputKeys}) held, whether they are reported, and the packets so far. */
+    private int inputKeys;
+    private boolean inputReported;
+    private long inputPackets;
+    /** {@link #clientViaSettings}: ViaVersion on this server's options ({@code ViaSettings} bits). */
+    private int viaSettings = ViaSettings.DEFAULTS;
+    private boolean viaSettingsReported;
     /** Ticks a client that skips idle ticks may have run without a flying packet ({@link #coverSkippedTicks}). */
     private final SkippedTicks skippedTicks = new SkippedTicks();
     /** Acknowledged sequence at the last simulated entity tick: where a skipped tick since then can start. */
@@ -1310,6 +1319,21 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void clientInput(long nanos, int flags) {
+        inputReported = true;
+        inputKeys = flags & InputKeys.ALL;
+        if ((flags & InputKeys.STATE) == 0) {
+            inputPackets++;
+        }
+    }
+
+    @Override
+    public void clientViaSettings(long nanos, int settings) {
+        viaSettings = settings & ViaSettings.ALL;
+        viaSettingsReported = true;
+    }
+
+    @Override
     public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
         // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
@@ -1405,6 +1429,34 @@ public final class PlayerContext implements ConnectionEvents {
     /** A tick may end without a flying packet ({@link Protocols#skipsTicks}): 1.9+ unless {@link #clientTickEnd}. */
     public boolean skipsTicks() {
         return Protocols.skipsTicks(protocol, tickEnd);
+    }
+
+    /** The translator reports this 1.21.2+ client's keys ({@link #clientInput}): {@link #inputKeys} are exact. */
+    public boolean inputReported() {
+        return inputReported;
+    }
+
+    /**
+     * The keys ({@code InputKeys} bits) of the last {@link #clientInput}: at a flying packet, the keys of its tick (the
+     * input of a tick precedes its movement packet and holds until the next). 0 when not {@link #inputReported}.
+     */
+    public int inputKeys() {
+        return inputKeys;
+    }
+
+    /** {@link #clientInput} packets so far (not the state records at the start of a stream). */
+    public long inputPackets() {
+        return inputPackets;
+    }
+
+    /** ViaVersion's options on this server ({@code ViaSettings}): its defaults unless {@link #viaSettingsReported}. */
+    public int viaSettings() {
+        return viaSettings;
+    }
+
+    /** {@link #clientViaSettings} was reported: ViaVersion on this server translates this client. */
+    public boolean viaSettingsReported() {
+        return viaSettingsReported;
     }
 
     @Override

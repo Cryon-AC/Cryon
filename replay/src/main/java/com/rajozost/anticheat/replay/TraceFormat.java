@@ -155,6 +155,19 @@ public final class TraceFormat {
      */
     public static final byte TRACE_ENTITY_VIEW = 72;
 
+    /**
+     * {@code short flags}: a 1.21.2+ client's {@code PLAYER_INPUT} keys, read before ViaVersion; with bit 8 set no
+     * packet but the keys held when the stream starts reporting them (from 2026-12-22). See
+     * {@code ConnectionEvents.clientInput}.
+     */
+    public static final byte CLIENT_INPUT = 73;
+
+    /**
+     * {@code int settings}: the options of ViaVersion on the server ({@code ViaSettings} bits); right after
+     * {@link #CLIENT_VERSION} (from 2026-12-22). See {@code ConnectionEvents.clientViaSettings}.
+     */
+    public static final byte CLIENT_VIA_SETTINGS = 74;
+
     private TraceFormat() {
     }
 }

@@ -178,6 +178,24 @@ public final class Protocols {
     }
 
     /**
+     * The id of the serverbound {@code PLAYER_INPUT} packet (keys, one byte) in the client's own protocol, or -1 before
+     * 1.21.2 and for a number not listed (ViaVersion's {@code ServerboundPackets1_21_2}, {@code 1_21_4},
+     * {@code 1_21_5}, {@code 1_21_6} and {@code 26_1}/{@code 26_3}; the same packet in each).
+     */
+    public static int playerInputPacketId(int protocol) {
+        if (protocol < V1_21_2 || protocol > 779) {
+            return -1;
+        }
+        if (protocol == V1_21_2) {
+            return 0x28;
+        }
+        if (protocol <= V1_21_5) {
+            return 0x29;
+        }
+        return protocol <= V1_21_11 ? 0x2A : 0x2B;
+    }
+
+    /**
      * 1.9+: a tick without movement or rotation sends no packet, so a flying packet does not end every tick. Not when
      * the translator turns the tick end into a flying packet for such a tick ({@code tickEnd}: ViaVersion 5.13+ on
      * this server for a 1.21.2+ client, {@code PlayerContext.clientTickEnd}).

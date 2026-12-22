@@ -396,6 +396,26 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientInput(long nanos, int flags) {
+        try {
+            head(TraceFormat.CLIENT_INPUT, nanos);
+            out.writeShort(flags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientViaSettings(long nanos, int settings) {
+        try {
+            head(TraceFormat.CLIENT_VIA_SETTINGS, nanos);
+            out.writeInt(settings);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
             double newDiameter, long lerpMillis, int worldSize) {
         try {
