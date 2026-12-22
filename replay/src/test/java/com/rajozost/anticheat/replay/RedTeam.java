@@ -97,6 +97,11 @@ final class RedTeam {
          * generator runs once more into a {@link com.rajozost.anticheat.core.PlayerContext} with the trace's blocks.
          */
         boolean prediction;
+        /**
+         * A 1.9+ client through ViaVersion: its trace goes into the checks the plugin registers for one
+         * ({@link ModernClientReplay}), with its release's geometry, instead of a 1.8.9 client's.
+         */
+        boolean modern;
 
         Attack(String id, String cheat, String unit, Param[] params, double[] vanilla, double[] resolution,
                ToDoubleFunction<double[]> advantage, String[] scope, long[] seeds, Generator generator) {
@@ -476,6 +481,8 @@ final class RedTeam {
             Map<String, Integer> counts;
             if (judge != null) {
                 counts = judge.flags(a, trace);
+            } else if (a.modern) {
+                counts = ModernClientReplay.flags(cfg, a.scope, trace);
             } else {
                 SimulatorTest.Result r = SimulatorTest.replay(a.id, "cheat", "-", "-", a.scope, cfg,
                         () -> new ByteArrayInputStream(trace));
@@ -704,6 +711,51 @@ final class RedTeam {
     static final String[] LAG_SCOPE = java.util.Arrays.stream(SimScenarios.NETWORK_SCOPE)
             .filter(f -> !f.equals("AutoClicker")).toArray(String[]::new);
 
+    /** What {@link ModernClientReplay} judges a 1.9+ client's hits with (the simulator's chance clicker is no hand). */
+    static final String[] MODERN_COMBAT_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer"};
+
+    /**
+     * Reach, Hitbox and a box grown upwards only (the eye of another pose explains such a hit when the check allows it)
+     * as a 1.9+ client that ViaVersion translates: 1.12.2 (skips idle ticks, leaves out moves up to 0.03), 1.21.1 (skips
+     * idle ticks) and 1.21.11 (every tick has a flying packet, picks with its item).
+     */
+    private static void modernReach(List<Attack> list) {
+        String[] names = {"1.12.2", "1.21.1", "1.21.11"};
+        int[] protocols = {340, 767, 774};
+        for (int i = 0; i < names.length; i++) {
+            int protocol = protocols[i];
+            boolean tickEnd = Protocols.skipsTicks(protocol, false) && !Protocols.skipsTicks(protocol, true);
+            for (double[] line : new double[][]{{40, 15}, {150, 40}}) {
+                String on = names[i] + "-" + (int) line[0] + "ms";
+                String who = " på " + names[i] + ", " + (int) line[0] + " ms";
+                BiConsumer<VanillaCombatSimulation.Config, double[]> client = (c, x) -> {
+                    c.protocol = protocol;
+                    c.tickEnd = tickEnd;
+                };
+                list.add(modern(new Attack("via-reach-" + on, "Reach" + who, "blokke over 3,0",
+                        new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0}, new double[]{0.01},
+                        x -> x[0] - 3.0, MODERN_COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], client.andThen((c, x) -> c.reach = x[0])))));
+                list.add(modern(new Attack("via-hitbox-" + on, "Hitbox (større boks)" + who, "blokke pr. side",
+                        new Param[]{new Param("expand", 0.0, 0.6, false)}, new double[]{0.0}, new double[]{0.005},
+                        x -> x[0], MODERN_COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], client.andThen((c, x) -> c.hitboxExpand = x[0])))));
+                list.add(modern(new Attack("via-hitbox-top-" + on, "Hitbox (kun højere, sigter over hovedet)" + who,
+                        "blokke op", new Param[]{new Param("top", 0.0, 1.5, false)}, new double[]{0.0},
+                        new double[]{0.01}, x -> x[0], MODERN_COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], client.andThen((c, x) -> {
+                            c.hitboxTop = x[0];
+                            c.aimHeight = 1.8 + x[0] / 2.0;
+                        })))));
+            }
+        }
+    }
+
+    private static Attack modern(Attack a) {
+        a.modern = true;
+        return a;
+    }
+
     static List<Attack> all() {
         List<Attack> list = new ArrayList<>();
         // Reach and Hitbox: the vanilla combat simulation (mouse-over, interpolation, send rules).
@@ -788,6 +840,7 @@ final class RedTeam {
                     c.targetSpeed = 0.45;
                     c.moveAccel = 0.1;
                 })));
+        modernReach(list);
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
@@ -988,6 +1041,22 @@ final class RedTeam {
                     c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
                     c.blinkHoldsKeepAlives = true;
                 }));
+        // Lengths drawn per blink give BlinkC and BlinkD no equal ones, two shorter ones between the long ones hide those
+        // among them (BlinkF), a line held both ways (Slinky Both, a lag switch) gives no answers on time, and one blink
+        // per 20 s no second one soon after. Blinks to move, without a hit in them (BacktrackE judges those); the lag
+        // switch fights on. Each at a low ping and at 150 ms, where a lost packet stalls a legit player longer (a delay
+        // held from login on gives a cheat the same room).
+        for (int ping : new int[]{20, 150}) {
+            list.add(blink("blink-random-" + ping + "ms", "Blink af skiftende længde hvert 4. s", ping, 4_000, 0, false,
+                    false));
+            list.add(blink("blink-mixed-" + ping + "ms", "Blink hvert 4. s, to af tre 240 ms kortere", ping, 4_000, 240, false,
+                    false));
+            list.add(blink("blink-both-" + ping + "ms", "Blink begge veje af skiftende længde hvert 4. s", ping, 4_000, 0, true,
+                    false));
+            list.add(blink("blink-rare-" + ping + "ms", "Blink af skiftende længde hvert 20. s", ping, 20_000, 0, false,
+                    false));
+            list.add(blink("lagswitch-" + ping + "ms", "Lag switch begge veje hvert 1,5 s i kamp", ping, 1_500, 0, true, true));
+        }
         list.add(network("pingspoof", "PingSpoof (keep-alives og transactions holdt)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
                 (c, x) -> {
@@ -1763,6 +1832,33 @@ final class RedTeam {
      * hitches, past the 320 degrees BadPacketsV knows no hand to reach.
      */
     private static final String[] BUSY_SCOPE = {"KillAura", "PacketOrder", "FastBreak", "AutoBlock"};
+
+    /** How much the drawn lengths of {@link #blink} differ: few of them come within BlinkD's 8 ms of each other. */
+    private static final int BLINK_SPREAD_MS = 150;
+
+    /**
+     * Every own packet held (keep-alive answers too), {@code both}: the server's as well, for a length drawn per blink
+     * from the {@value #BLINK_SPREAD_MS} ms below the setting (two of three {@code mixMs} shorter still), one every
+     * {@code everyMs}: without any fight, or only started in fights. The advantage is the mean length.
+     */
+    private static Attack blink(String id, String cheat, int pingMs, long everyMs, long mixMs, boolean both,
+                                boolean inFights) {
+        return network(id, cheat, "ms i snit", pingMs, new Param[]{new Param("maxMs", 0, 2000, true)}, new double[]{0},
+                new double[]{10}, x -> Math.max(0.0D, (x[0] + Math.max(0.0D, x[0] - BLINK_SPREAD_MS)) / 2.0D
+                        - mixMs * 2.0D / 3.0D), (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = (long) x[0];
+                    c.cheatMinMs = Math.max(1, (long) x[0] - BLINK_SPREAD_MS);
+                    c.blinkEveryMs = Math.max(everyMs, (long) x[0] + 50);
+                    c.blinkHoldsKeepAlives = true;
+                    c.blinkMixMs = mixMs;
+                    c.blinkHoldsIncoming = both;
+                    c.blinkInFights = inFights;
+                    if (!inFights) {
+                        c.fights = new long[0][];
+                    }
+                });
+    }
 
     private static Attack measured(Attack a) {
         a.measured = true;

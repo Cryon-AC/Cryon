@@ -13,6 +13,24 @@ reach-20-150ms	0.005859	blokke over 3,0	reach 3.006	3/5	0.012: HitboxB 1 Misplac
 hitbox-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-blockhit-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: MisplaceA 256 MisplaceB 2
+via-reach-1.12.2-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 4
+via-hitbox-1.12.2-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 4
+via-hitbox-top-1.12.2-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 15
+via-reach-1.12.2-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
+via-hitbox-1.12.2-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-hitbox-top-1.12.2-150ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 4
+via-reach-1.21.1-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2
+via-hitbox-1.21.1-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-hitbox-top-1.21.1-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 4
+via-reach-1.21.1-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
+via-hitbox-1.21.1-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-hitbox-top-1.21.1-150ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 1
+via-reach-1.21.11-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
+via-hitbox-1.21.11-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-hitbox-top-1.21.11-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 1
+via-reach-1.21.11-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
+via-hitbox-1.21.11-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-hitbox-top-1.21.11-150ms	0.005859	blokke op	top 0.006	5/5	0.012: HitboxA 1
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
 timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
 timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
@@ -53,6 +71,16 @@ reach-stalls-40ms	0.000000	blokke over 3,0	reach 3, stallMs 0	5/5	0.012: HitboxC
 reach-fasttarget-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
 blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
 blink-slinky	456.000000	ms	holdMs 456, everyMs 4264	5/5	457: BlinkD 1
+blink-random-20ms	410.000000	ms i snit	maxMs 485	5/5	418: BlinkF 2
+blink-mixed-20ms	446.000000	ms i snit	maxMs 681	3/5	453: BlinkF 1
+blink-both-20ms	402.000000	ms i snit	maxMs 477	5/5	410: BlinkD 1
+blink-rare-20ms	504.000000	ms i snit	maxMs 579	5/5	512: BlinkF 1
+lagswitch-20ms	66.500000	ms i snit	maxMs 133	5/5	70.5: BacktrackE 1
+blink-random-150ms	543.000000	ms i snit	maxMs 618	5/5	550: BlinkF 3
+blink-mixed-150ms	594.000000	ms i snit	maxMs 829	5/5	602: BlinkF 3
+blink-both-150ms	808.000000	ms i snit	maxMs 883	5/5	816: BlinkF 1
+blink-rare-150ms	629.000000	ms i snit	maxMs 704	4/5	637: BlinkF 2
+lagswitch-150ms	168.000000	ms i snit	maxMs 243	5/5	175: BacktrackE 1
 pingspoof	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 16
 pingspoof-keepalive	44.000000	ms	holdMs 44	5/5	48: PingSpoofA 1
 pingspoof-transaction	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 14

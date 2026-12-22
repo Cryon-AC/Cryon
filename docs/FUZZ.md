@@ -121,11 +121,11 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
 Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back and hits on the opponent in the
-middle of a dig (more fights: BacktrackE 10 → 15).
+middle of a dig (more fights: BacktrackE 10 → 11).
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 15 | #132, #261 |
+| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 11 | #132, #261 |
 | InteractD | With a coarse mouse (steps of 0.4 degrees and more) the look can come back to the exact angles of an earlier dig by chance (one failure each, 0 confirmed). | 2 | #325 |
 
 ## Found and fixed

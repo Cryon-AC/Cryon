@@ -21,11 +21,12 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
 ## How it searches
 
 - **Generators** (core `testFixtures`, same as `SimulatorTest`): `BridgeSimulation` (scaffold, tower, eagle; see
-  below), `VanillaCombatSimulation` (reach, hitbox),
+  below), `VanillaCombatSimulation` (reach, hitbox; the `via-*` attacks are 1.12.2, 1.21.1 and 1.21.11 clients, judged
+  by the checks and geometry a 1.9+ client gets, `ModernClientReplay`),
   `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
-  to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
-  `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
+  to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand`,
+  `hitboxTop` with `aimHeight` (a box grown upwards only) and `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
   and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
@@ -71,6 +72,11 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Cheat | Max advantage without a flag | Setting | Next step caught by |
 |---|---|---|---|
 | Blink that holds the keep-alive answers too (Slinky) | **456 ms** every 4.3 s (449 before 2026-12-20) | | BlinkD |
+| Blink of changing length held both ways (Slinky Both), every 4 s, 20 / 150 ms line | **402 / 808 ms** on average (402 / 925 before 2026-12-22) | drawn from the 150 ms below the longest | BlinkD / BlinkF |
+| Blink of changing length, every 4 s, 20 / 150 ms line | **410 / 543 ms** on average (512 / 918 before 2026-12-22) | same | BlinkF |
+| Same, two of three 240 ms shorter | **446 / 594 ms** on average (446 / 984 before 2026-12-22) | same | BlinkF |
+| Blink of changing length, every 20 s, 20 / 150 ms line | **504 / 629 ms** on average (598 / 1,879 before 2026-12-22) | same | BlinkF |
+| Lag switch in fights (line held both ways every 1.5 s), 20 / 150 ms line | **67 / 168 ms** on average | same | BacktrackE |
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
 | Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
@@ -125,6 +131,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
+| Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |
+| A box grown upwards only, aiming over the head, as the same clients (2026-12-22, #236) | **closed** (0.006 caught, on 1.21.11 at 150 ms 0.012; before, 1.21.1 1.5, the most searched, 1.21.11 0.47, 1.12.2 0.029) | | HitboxA |
 | Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
 | PingSpoof (keep-alives + transactions) | **closed** (4 ms caught; 94 ms before PingSpoofH, 2026-12-20) | | PingSpoofH |
@@ -204,6 +212,11 @@ What it means:
   spaced minimum of 420 ms (gain: 456 → about 420) is within reach of one Windows retransmission (300 ms minimum
   timeout + the round trip + the server's delayed ACK + up to a tick), and the traces have no legit loss at a low
   floor to show otherwise, so it stays at 500 until a real packet-loss trace at low ping exists.
+  Lengths drawn per blink (`blink-random`, `blink-mixed`, `blink-both`, `blink-rare`, ai:claude-2, 2026-12-22, without a
+  hit in them) keep out of BlinkC's and BlinkD's equal lengths, and nothing judged them above an 80 ms floor. BlinkF now
+  takes stalls longer than one lost packet makes them when the answers in them are on time, and judges at any floor with
+  a minimum that grows with it (`docs/checks/backtrack-fakelag.md`). What is left at 20 ms is one timeout again; held
+  both ways there are no answers on time, and only the length counts. A lag switch in fights is BacktrackE's at any ping.
 - **Clickers** (2026-12-20, `docs/checks/autoclicker.md` "Red team"): eight clickers built to look human. The best
   (in-client tick draws, humanized delays) pass at 15-16 CPS; AutoClickerA under adaptive strictness and H stop the
   next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4 and bounded
