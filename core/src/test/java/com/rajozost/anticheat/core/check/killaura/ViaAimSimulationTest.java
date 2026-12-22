@@ -171,7 +171,7 @@ class ViaAimSimulationTest {
         assertTrue(missed.isEmpty(), String.join("\n", missed));
     }
 
-    private static List<Object[]> auras(int protocol) {
+    static List<Object[]> auras(int protocol) {
         List<Object[]> list = new ArrayList<>();
         list.add(new Object[]{new Profile().named("rotate visible").aura(Aura.ROTATE_VISIBLE),
                 new CheckType[]{CheckType.KILLAURA_D}});

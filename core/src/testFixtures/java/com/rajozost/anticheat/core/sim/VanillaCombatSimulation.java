@@ -33,6 +33,11 @@ public final class VanillaCombatSimulation {
     public static final class Config {
         public long seed = 1;
         public int ticks = 2000;
+        /**
+         * Where in the server's tick the client's ticks run, as a share of it; below 0: the seed's first draw (seeds
+         * close to each other give nearly the same one).
+         */
+        public double tickPhase = -1.0D;
         public double reach = 3.0;
         public double baseLatencyMs = 40;
         public double jitterMs = 15;
@@ -84,6 +89,11 @@ public final class VanillaCombatSimulation {
          */
         public long ackHoldMs;
         public long ackHoldFromTick = 600;
+        /**
+         * With a hold: only the answers to transactions written right after a target update are held (and what must
+         * follow them in order), so every other round trip stays the connection's own.
+         */
+        public boolean ackHoldAfterMoves;
         /**
          * With a hold: a hit farther than 3.0 is only taken when the same ray also enters, within 3.0, the box this
          * client showed {@link #ackHoldMs} earlier (where the server thinks it is shown), as a cheat that knows its
@@ -173,6 +183,15 @@ public final class VanillaCombatSimulation {
          * the normal pick only.
          */
         public boolean holdsItem = true;
+        /**
+         * The server's own protocol: a modern one (1.20.5+) sends the target's moves in 1/4096 blocks and its spawn and
+         * position syncs in blocks ({@code ServerEntity.sendChanges}), and its items have no attack range.
+         */
+        public int serverProtocol = 47;
+        /** Modern server: chance per odd server tick that the target takes another pose (its metadata). */
+        public double poseChance;
+        /** Modern server: chance per odd server tick of a new scale for the target or the attacker, or a new reach. */
+        public double attributeChance;
     }
 
     /** The blocks a client ray-traces. */
@@ -240,6 +259,17 @@ public final class VanillaCombatSimulation {
     private double targetX = 2.0, targetY = 64.0, targetZ = 2.0;
     private double targetVx, targetVz;
     private int sentFx, sentFy, sentFz;
+    /** Modern server: the last position it sent ({@code VecDeltaCodec}'s base on the server). */
+    private double sentX, sentY, sentZ;
+    /** The player's own reach, eye scale and the target's box, as the client has them. */
+    private double cRange = 3.0;
+    private float cScale = 1.0F;
+    private float cScaleNext = 1.0F;
+    private int ePose;
+    private float eScale = 1.0F;
+    private float eScaleNext = 1.0F;
+    private float eWidth = 0.6F;
+    private float eHeight = 1.8F;
 
     // Packets in flight to the client: delivery time and an action on the client.
     private final ArrayDeque<long[]> toClientTimes = new ArrayDeque<>();
@@ -309,9 +339,9 @@ public final class VanillaCombatSimulation {
     }
 
     /** The client writes an answer now, or later while it withholds them (in order). */
-    private void answer(WireEvent e) {
+    private void answer(WireEvent e, boolean afterMove) {
         long release = currentFrameTime;
-        if (cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick) {
+        if (cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick && (afterMove || !cfg.ackHoldAfterMoves)) {
             release += cfg.ackHoldMs * 1_000_000L;
         }
         if (currentFrameTime < eventHoldUntil) {
@@ -347,9 +377,13 @@ public final class VanillaCombatSimulation {
     /** Runs the simulation and replays the server-side wire log into {@code sink}. */
     public void run(ConnectionEvents sink) {
         long serverTime = 0;
-        long clientTime = 1_000_000L + (long) (random.nextDouble() * TICK); // client tick phase offset
+        double phase = random.nextDouble();
+        long clientTime = 1_000_000L + (long) ((cfg.tickPhase >= 0.0D ? cfg.tickPhase : phase) * TICK);
         long nextClientTick = clientTime;
 
+        if (cfg.serverProtocol != 47) {
+            wire.add(new Timed(serverTime, order++, (s, n) -> s.serverVersion(n, cfg.serverProtocol)));
+        }
         if (cfg.protocol != 47) {
             final int protocol = cfg.protocol;
             wire.add(new Timed(serverTime, order++, (s, n) -> s.clientVersion(n, protocol)));
@@ -357,7 +391,7 @@ public final class VanillaCombatSimulation {
                 wire.add(new Timed(serverTime, order++, (s, n) -> s.clientTickEnd(n)));
             }
         }
-        if (cfg.teleportEveryTicks > 0 || cfg.moveAccel > 0) {
+        if (cfg.teleportEveryTicks > 0 || cfg.moveAccel > 0 || cfg.serverProtocol != 47) {
             wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
         }
         if (cfg.swimming) {
@@ -418,6 +452,20 @@ public final class VanillaCombatSimulation {
         if (respawn) {
             toClient(now, (s, n) -> s.serverDestroyEntities(n, new int[]{TARGET_ID}), () -> eSpawned = false);
         }
+        if (modernServer()) {
+            sentX = targetX;
+            sentY = targetY;
+            sentZ = targetZ;
+            final double x = targetX, y = targetY, z = targetZ;
+            toClient(now, (s, n) -> s.serverEntitySpawn(n, TARGET_ID, -1, x, y, z), () -> {
+                view.spawnAt(x, y, z);
+                eSpawned = true;
+                ePose = ConnectionEvents.POSE_STANDING;
+                eScale = eScaleNext = 1.0F;
+                targetBox();
+            });
+            return;
+        }
         toClient(now, (s, n) -> {
             if (cfg.mobType >= 0) {
                 s.serverSpawnMob(n, TARGET_ID, cfg.mobType, sx, sy, sz);
@@ -455,17 +503,90 @@ public final class VanillaCombatSimulation {
             lastSentPitch = 0F;
             positionTicks = 0;
             startEventHold();
-            answer((s, n) -> s.clientFlying(n, true, x, y, z, true, 0F, 0F, false));
+            answer((s, n) -> s.clientFlying(n, true, x, y, z, true, 0F, 0F, false), false);
         });
+    }
+
+    private boolean modernServer() {
+        return cfg.serverProtocol != 47;
+    }
+
+    /** {@code ServerEntity.sendChanges} for a player: a relative move in 1/4096 blocks, or a position sync. */
+    private void moveTargetModern(long now) {
+        targetY += (random.nextDouble() - 0.5) * 0.2;
+        final long dx = Math.round(targetX * 4096.0) - Math.round(sentX * 4096.0);
+        final long dy = Math.round(targetY * 4096.0) - Math.round(sentY * 4096.0);
+        final long dz = Math.round(targetZ * 4096.0) - Math.round(sentZ * 4096.0);
+        if (random.nextDouble() < cfg.teleportChance) {
+            final double x = targetX, y = targetY, z = targetZ;
+            toClient(now, (s, n) -> s.serverEntityPosition(n, TARGET_ID, x, y, z, true, true), () -> view.sync(x, y, z));
+        } else {
+            toClient(now, (s, n) -> s.serverEntityDelta(n, TARGET_ID, (int) dx, (int) dy, (int) dz, true),
+                    () -> view.delta(dx, dy, dz));
+        }
+        sentX = targetX;
+        sentY = targetY;
+        sentZ = targetZ;
+    }
+
+    private void poseTarget(long now) {
+        final int pose = new int[]{ConnectionEvents.POSE_STANDING, ConnectionEvents.POSE_CROUCHING,
+                ConnectionEvents.POSE_SWIMMING, ConnectionEvents.POSE_FALL_FLYING,
+                ConnectionEvents.POSE_SLEEPING}[random.nextInt(5)];
+        toClient(now, (s, n) -> s.serverEntityPose(n, TARGET_ID, pose), () -> {
+            ePose = pose;
+            targetBox();
+        });
+    }
+
+    private void changeAttribute(long now) {
+        int which = random.nextInt(3);
+        final double value = which == 0 ? 2.0 + random.nextInt(9) * 0.5 : 0.5 + random.nextInt(7) * 0.25;
+        final int id = which == 2 ? TARGET_ID : SELF_ID;
+        final int attribute = which == 0 ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : ConnectionEvents.ATTRIBUTE_SCALE;
+        toClient(now, (s, n) -> s.serverEntityAttribute(n, id, attribute, value), () -> {
+            if (which == 0) {
+                cRange = value;
+            } else if (which == 1) {
+                cScaleNext = (float) value;
+            } else {
+                eScaleNext = (float) value;
+            }
+        });
+    }
+
+    /** {@code LivingEntity.tick}: a new scale reaches the box and the eye here ({@code refreshDirtyAttributes}). */
+    private void tickScales() {
+        cScale = cScaleNext;
+        if (eScale != eScaleNext) {
+            eScale = eScaleNext;
+            targetBox();
+        }
+    }
+
+    /** {@code Avatar.POSES} and {@code LivingEntity.getDimensions}. */
+    private void targetBox() {
+        if (ePose == ConnectionEvents.POSE_SLEEPING) {
+            eWidth = 0.2F;
+            eHeight = 0.2F;
+            return;
+        }
+        boolean low = ePose == ConnectionEvents.POSE_SWIMMING || ePose == ConnectionEvents.POSE_FALL_FLYING;
+        eWidth = 0.6F * eScale;
+        eHeight = (low ? 0.6F : ePose == ConnectionEvents.POSE_CROUCHING ? 1.5F : 1.8F) * eScale;
     }
 
     private short nextTxId = -1;
 
     private void sendTransaction(long now) {
+        sendTransaction(now, false);
+    }
+
+    private void sendTransaction(long now, boolean afterMove) {
         final short id = nextTxId;
         nextTxId = nextTxId == Short.MIN_VALUE ? -1 : (short) (nextTxId - 1);
         toClient(now, (s, n) -> s.serverTransaction(n, 0, id, false), () -> answer(
-                (s, n) -> s.clientTransaction(n, 0, id, true)));
+                (s, n) -> s.clientTransaction(n, 0, id, true), afterMove));
     }
 
     private void serverTick(int tick, long now, short unused) {
@@ -505,6 +626,29 @@ public final class VanillaCombatSimulation {
         }
         targetX += targetVx;
         targetZ += targetVz;
+        if (modernServer()) {
+            boolean sent = tick % 2 == 0;
+            if (sent) {
+                moveTargetModern(now);
+            } else {
+                if (random.nextDouble() < cfg.rotationChance) {
+                    sent = true;
+                    toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), view::rotation);
+                }
+                if (random.nextDouble() < cfg.poseChance) {
+                    sent = true;
+                    poseTarget(now);
+                }
+                if (random.nextDouble() < cfg.attributeChance) {
+                    sent = true;
+                    changeAttribute(now);
+                }
+            }
+            if (sent && cfg.postTransaction) {
+                sendTransaction(now);
+            }
+            return;
+        }
         if (tick % 2 == 0) {
             int fx = floor32(targetX), fy = floor32(targetY), fz = floor32(targetZ);
             final int ddx = fx - sentFx, ddy = fy - sentFy, ddz = fz - sentFz;
@@ -526,7 +670,7 @@ public final class VanillaCombatSimulation {
             sentFy = fy;
             sentFz = fz;
             if (cfg.postTransaction) {
-                sendTransaction(now);
+                sendTransaction(now, true);
             }
         } else if (cfg.rotationChance > 0 && random.nextDouble() < cfg.rotationChance) {
             toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), view::rotation);
@@ -628,7 +772,7 @@ public final class VanillaCombatSimulation {
             return;
         }
         double dx = view.x - cPosX, dz = view.z - cPosZ;
-        double dy = (view.y + cfg.aimHeight) - (cPosY + eyeHeight());
+        double dy = (view.y + (modernServer() ? 0.5 * eHeight : cfg.aimHeight)) - (cPosY + eyeHeight());
         float wantYaw = (float) (Math.toDegrees(Math.atan2(-dx, dz)) + random.nextGaussian() * cfg.aimNoiseDeg);
         float wantPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
                 + random.nextGaussian() * cfg.aimNoiseDeg);
@@ -740,7 +884,10 @@ public final class VanillaCombatSimulation {
                 }
             }
             double mobHalf = cfg.mobType >= 0 ? clientMobHalfWidth() : 0.0;
-            Aabb box = (cfg.mobType >= 0
+            double half = (double) (eWidth / 2.0F);
+            Aabb box = (modernServer()
+                    ? new Aabb().set(bX - half, view.y, bZ - half, bX + half, view.y + (double) eHeight, bZ + half)
+                    : cfg.mobType >= 0
                     ? new Aabb().set(bX - mobHalf, view.y, bZ - mobHalf, bX + mobHalf, view.y + clientMobHeight(), bZ + mobHalf)
                     : new Aabb().setPlayer(bX, view.y, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
             box.maxY += cfg.hitboxTop;
@@ -748,7 +895,7 @@ public final class VanillaCombatSimulation {
             // finds the target, its hit point decides (Minecraft.startAttack), else the normal pick runs.
             double[] itemPoint = null;
             boolean itemStopped = false;
-            if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem) {
+            if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem && !modernServer()) {
                 Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0, headYaw, cPitch, new Vec3());
                 double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
                 double length = 3.0D + Math.max(0.0D, known);
@@ -773,6 +920,8 @@ public final class VanillaCombatSimulation {
             }
             boolean far = d > 3.0 + shift && d <= cfg.reach + shift && cfg.farHitChance < 1.0;
             double reach = (eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach) + shift;
+            // A modern client's reach is the server's attribute; a cheat adds its excess over 3.0 to it.
+            reach += cRange - 3.0;
             boolean allowed = true;
             if (cfg.smartReach && !(cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick)) {
                 reach = Math.min(reach, 3.0 + shift);
@@ -836,6 +985,7 @@ public final class VanillaCombatSimulation {
         }
         // Entity update: other player interpolation.
         view.tick();
+        tickScales();
         // Own movement (simple random walk), sneak toggles; nothing while idle.
         boolean idle = clientTick < idleUntilTick;
         if (!idle && cfg.idleChance > 0 && random.nextDouble() < cfg.idleChance) {
@@ -983,7 +1133,8 @@ public final class VanillaCombatSimulation {
         if (cfg.swimming) {
             return 0.4F;
         }
-        return sneaking ? Protocols.sneakEyeHeight(cfg.protocol) : (double) 1.62F;
+        double eye = sneaking ? Protocols.sneakEyeHeight(cfg.protocol) : (double) 1.62F;
+        return cScale == 1.0F ? eye : (double) ((float) eye * cScale);
     }
 
     private void toClient(long now, WireEvent serverWrite, Runnable clientAction) {

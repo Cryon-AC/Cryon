@@ -6,10 +6,12 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.HitPointResult;
 import com.rajozost.anticheat.core.latency.CalmJitter;
+import com.rajozost.anticheat.core.latency.HoldRate;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
@@ -45,6 +47,7 @@ final class AttackQueue {
     private final double[] eyeScratch = new double[2];
     private final double[] eyeBoxScratch = new double[6];
     private final AttackResult attackResult = new AttackResult();
+    private final AttackResult freshResult = new AttackResult();
     /** The geometry of a hit on a fireball (AntiFireball), kept apart: other listeners see it as UNKNOWN_TARGET. */
     private final AttackResult fireballResult = new AttackResult();
     private final CalmJitter calmJitter = new CalmJitter();
@@ -130,7 +133,65 @@ final class AttackQueue {
 
     /** A flying packet ended a client tick. */
     void onTick(long nanos) {
-        uplink.onTick(nanos);
+        tickDated = uplink.onTick(nanos);
+    }
+
+    /** {@link #uplink}'s date of the latest flying packet. */
+    private long tickDated;
+    /** Ticks on which an answer began to be held beyond the window ({@link AttackResult#heldSerial}). */
+    private long heldSerial;
+    private boolean heldTick;
+    /** The same for {@link #holdRate}. */
+    private boolean pausedTick;
+    /** Whether those come more often in fights than while calm ({@link AttackResult#heldOften}). */
+    private final HoldRate holdRate = new HoldRate();
+
+    /**
+     * The newest own transaction a client that answers within its window had answered by the tick whose flying packet
+     * just arrived ({@link #onTick}): at least the acknowledged one.
+     */
+    long freshSeqAtTick(long nanos) {
+        long acked = latency.ackedSequence();
+        long fresh = acked;
+        long floor = latency.floorNanos(nanos);
+        boolean calm = calmJitter.calm(nanos);
+        boolean paused = false;
+        // Most ticks end here: nothing has waited longer than the smallest window.
+        if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + PlayerContext.freshToleranceNanos) {
+            long window = window(nanos, floor);
+            long dated = tickDated;
+            if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
+                dated = nanos;
+            }
+            fresh = Math.max(acked, latency.sequenceSentBy(dated - floor - window));
+            // A bad line's window forgets its calm in a long fight and falls back to the unknown one: its calm pauses
+            // count from there on, not only those beyond the window it had then.
+            paused = fresh > acked || calm && window > PlayerContext.unknownWindowNanos
+                    && latency.sequenceSentBy(dated - floor - PlayerContext.unknownWindowNanos) > acked;
+        }
+        boolean held = fresh > acked;
+        if (held && !heldTick) {
+            heldSerial++;
+        }
+        holdRate.onTick(nanos, calm, paused && !pausedTick);
+        pausedTick = paused;
+        heldTick = held;
+        return fresh;
+    }
+
+    /** How far beyond its floor round trip this client may answer now (see {@link #freshView}). */
+    private long window(long nanos, long floor) {
+        long calm = calmJitter.allowanceNanos(nanos, floor);
+        long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
+                ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
+        if (floor > PlayerContext.highFloorNanos) {
+            // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
+            window = Math.max(window, calm < 0 ? Math.min(PlayerContext.maxCalmAllowanceNanos,
+                    PlayerContext.unknownWindowNanos + (long) ((floor - PlayerContext.highFloorNanos)
+                            * PlayerContext.highFloorUnknownWindowPerFloor))
+                    : (long) (floor * PlayerContext.highFloorWindowPerFloor));
+        }
+        return window;
     }
 
     /** A keep-alive answer arrived: the uplink is not silent. */
@@ -223,16 +284,7 @@ final class AttackQueue {
             pendingHeld[slot] = -1;
             return nanos;
         }
-        long calm = calmJitter.allowanceNanos(nanos, floor);
-        long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
-                ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
-        if (floor > PlayerContext.highFloorNanos) {
-            // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
-            window = Math.max(window, calm < 0 ? Math.min(PlayerContext.maxCalmAllowanceNanos,
-                    PlayerContext.unknownWindowNanos + (long) ((floor - PlayerContext.highFloorNanos)
-                            * PlayerContext.highFloorUnknownWindowPerFloor))
-                    : (long) (floor * PlayerContext.highFloorWindowPerFloor));
-        }
+        long window = window(nanos, floor);
         if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
             dated = nanos;
         }
@@ -259,9 +311,26 @@ final class AttackQueue {
     }
 
     /** The client's release and whether each of its ticks ends with a flying packet ({@link AttackGeometry#setVersion}). */
-    void setVersion(int protocol, boolean tickEnd) {
+    void setVersion(int protocol, boolean tickEnd, int serverProtocol) {
         geometry.setVersion(protocol, tickEnd);
         sneakAtArrival = Protocols.newerThan18(protocol);
+        if (serverProtocol != Protocols.V1_8) {
+            geometry.nativeItems();
+        }
+    }
+
+    /**
+     * How far the client may hit an entity, for a pick with everything written before transaction {@code processedSeq}
+     * processed (-1: what it answered). 1.8 clients: 6.0 in creative ({@code PlayerControllerMP.extendedReach}), else
+     * 3.0, and ViaVersion gives newer ones the same; a modern server tells the client its reach.
+     */
+    private double reach(boolean legacy, long processedSeq) {
+        ModernSelf modern = owner.modernSelf();
+        if (modern != null) {
+            return modern.entityRange(processedSeq);
+        }
+        return gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy, processedSeq)
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
     }
 
     /**
@@ -269,7 +338,13 @@ final class AttackQueue {
      * the last tick began (the pose follows a tick later), and it may fly with the abilities.
      */
     private void pose() {
-        geometry.setPose(maySprint(), owner.possiblyMayFly());
+        boolean low = maySprint();
+        ModernSelf modern = owner.modernSelf();
+        if (modern != null) {
+            low |= modern.lowPosePossible(latency.sentSequence());
+            geometry.setScale(modern.scale());
+        }
+        geometry.setPose(low, owner.possiblyMayFly());
     }
 
     private boolean maySprint() {
@@ -290,6 +365,9 @@ final class AttackQueue {
         AttackResult.Status evaluatedStatus = null;
         boolean evaluatedSneaking = false;
         boolean evaluatedSwimEye = false;
+        // The same for the fresh views (freshResult).
+        TrackedPlayer evaluatedFresh = null;
+        boolean evaluatedFreshSneaking = false;
         for (int i = 0; i < pendingCount; i++) {
             AttackResult r = attackResult;
             r.swimEye = false;
@@ -299,8 +377,7 @@ final class AttackQueue {
             // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0. A game-mode change
             // a client answering within the window would have processed counts as processed (review 2026-12-21: one
             // that held its answers kept creative reach or the spectator exemption for as long as it held them).
-            double reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy, freshSeq)
-                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+            double reachLimit = reach(legacy, freshSeq);
             r.targetId = pendingTargets[i];
             r.serial = pendingSerials[i];
             r.arrivalNanos = pendingNanos[i];
@@ -400,7 +477,29 @@ final class AttackQueue {
             r.freshRayDistance = Double.NaN;
             r.freshPointDistance = Double.NaN;
             int fresh = pendingFreshCount[i];
-            if (r.status == AttackResult.Status.HELD && fresh == 0) {
+            r.heldSerial = heldSerial;
+            r.heldOften = holdRate.oftenerThanLine();
+            r.answersHeld = freshSeq > pendingAcked[i];
+            TrackedPlayer within = r.status == AttackResult.Status.OK ? target.fresh() : null;
+            if (r.status == AttackResult.Status.OK && followsFresh(target)) {
+                // The hit on what a client that answers within its window shows (BacktrackE).
+                if (within != null) {
+                    if (within != evaluatedFresh || sneaking != evaluatedFreshSneaking) {
+                        freshResult.swimEye = false;
+                        geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                                sneaking, sneakUncertain, self.yaw(), self.pitch(), curYaw, curPitch,
+                                self.tickYaw(), self.tickPitch(), within, reachLimit, freshResult);
+                        evaluatedFresh = within;
+                        evaluatedFreshSneaking = sneaking;
+                    }
+                    r.setFresh(freshResult);
+                }
+                if (r.heldOften && fresh > 0 && !(r.freshRayDistance > reachLimit)) {
+                    // No line explains these holds, so this one is judged by when the hit arrived, not by when the
+                    // uplink clock says it was sent: a lag switch holds both ways and would be dated back every time.
+                    freshDistances(r, i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
+                }
+            } else if (r.status == AttackResult.Status.HELD && fresh == 0) {
                 // A client within the window shows what the branches show (evaluated above): the hit is judged on them.
                 r.freshAsShown();
             } else if (fresh > 0 && (r.status == AttackResult.Status.OK || r.status == AttackResult.Status.HELD)) {
@@ -447,6 +546,11 @@ final class AttackQueue {
     private double freshPoint(int i, int fresh, boolean sneaking, boolean sneakUncertain, TrackedPlayer target) {
         return geometry.pointDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), sneaking,
                 sneakUncertain, pendingFresh, i * MAX_FRESH_POINTS * 4, fresh, target.halfWidth(), target.height());
+    }
+
+    /** Whether {@link TrackedPlayer#fresh} is followed for this client's ticks and this target. */
+    private boolean followsFresh(TrackedPlayer target) {
+        return !owner.skipsTicks() && !target.queued();
     }
 
     /**
@@ -507,8 +611,7 @@ final class AttackQueue {
         if (target != null) {
             calmJitter.onAttack(nanos);
         }
-        r.reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        r.reachLimit = reach(legacy, -1L);
         pose();
         if (target == null) {
             r.status = AttackResult.Status.UNKNOWN_TARGET;
@@ -685,16 +788,14 @@ final class AttackQueue {
                 return Double.NaN;
             }
             pose();
-            return hullDistance(hull) - (gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH);
+            return hullDistance(hull) - reach(legacy, -1L);
         }
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
                 || owner.teleportedAfterPick(owner.teleportAnswers())
                 || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
-        double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        double limit = reach(legacy, -1L);
         pose();
         if (owner.anyRiding(entityId)) {
             return ridingReach.distance(entityId, target) - limit;
@@ -765,8 +866,7 @@ final class AttackQueue {
                 || owner.anyRiding(entityId) || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
-        double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        double limit = reach(legacy, -1L);
         pose();
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
         // is sent only while the box is within it, so that is judged.

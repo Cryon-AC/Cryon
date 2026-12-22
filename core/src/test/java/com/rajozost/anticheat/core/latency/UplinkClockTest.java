@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.latency;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UplinkClockTest {
 
@@ -57,24 +58,52 @@ class UplinkClockTest {
         assertEquals(burst, clock.onPacketInTick(burst));
     }
 
-    /**
-     * At a 20 ms floor a retransmission explains at most 440 ms of silence: a client silent for 650 ms (a Blink that
-     * holds everything) keeps the arrival of every packet after it, however many ticks it sends.
-     */
-    @Test
-    void silenceNoRetransmissionExplainsEarnsNoCredit() {
-        UplinkClock clock = new UplinkClock();
+    /** A 20 ms line whose client falls silent {@code silentMs} after {@code from} ms, then sends its ticks at once. */
+    private static long hitAfterSilence(UplinkClock clock, long from, long silentMs) {
         long floor = 20 * MS;
-        for (long t = 0; t <= 1000; t += 50) {
+        for (long t = from; t <= from + 1000; t += 50) {
             clock.onAnswer(t * MS, t * MS - floor, floor);
             clock.onTick(t * MS + 2 * MS);
         }
-        long burst = 1652 * MS;
-        for (int k = 1; k <= 12; k++) {
-            clock.onAnswer(burst, (1000 + 50 * k) * MS - floor, floor);
+        long burst = (from + 1002 + silentMs) * MS;
+        for (long t = 50; t + 100 <= silentMs; t += 50) {
+            clock.onAnswer(burst, (from + 1000 + t) * MS - floor, floor);
             clock.onTick(burst);
         }
-        assertEquals(burst, clock.onPacketInTick(burst));
+        return burst - clock.onPacketInTick(burst);
+    }
+
+    /**
+     * At a 20 ms floor two retransmission timeouts are 440 ms. A lost retransmission makes it three (660 ms, #132):
+     * credited once in 30 s, so a client that falls silent that long again and again (a Blink that holds everything)
+     * keeps the arrival of every packet after it, however many ticks it sends. Longer silences never earn credit.
+     */
+    @Test
+    void longSilencesEarnCreditOnce() {
+        UplinkClock clock = new UplinkClock();
+        assertTrue(hitAfterSilence(clock, 0, 400) > 0);
+        assertTrue(hitAfterSilence(clock, 1_450, 400) > 0, "short silences are always dated");
+        assertTrue(hitAfterSilence(clock, 2_900, 600) > 0, "the first lost retransmission");
+        long from = 4_550;
+        for (; from < 60_000; from += 1_650) {
+            assertEquals(0, hitAfterSilence(clock, from, 600), "a long silence again after " + from + " ms");
+        }
+        for (; from < 95_000; from += 1_450) {
+            assertTrue(hitAfterSilence(clock, from, 400) > 0);
+        }
+        assertTrue(hitAfterSilence(clock, from, 600) > 0, "30 s without one");
+        assertEquals(0, hitAfterSilence(new UplinkClock(), 0, 700), "beyond three timeouts");
+    }
+
+    /** The tick itself is dated as a hit in it is, one tick after the one before. */
+    @Test
+    void ticksInABurstAreDated() {
+        UplinkClock clock = new UplinkClock();
+        calm(clock, 1000);
+        long burst = 1500 * MS;
+        assertEquals(1052 * MS, clock.onTick(burst));
+        assertEquals(1102 * MS, clock.onTick(burst));
+        assertEquals(1560 * MS, clock.onTick(1560 * MS), "after the burst");
     }
 
     /** A slow client (ticks 60 ms apart) never runs ahead of the tick clock: every packet keeps its arrival. */

@@ -1616,7 +1616,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Incoming packets held back a large part of the time, also out of combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Incoming packets held back briefly from one hit to the next.");
         CHECK_TEXT.put(CheckType.BACKTRACK_F, "Answers were late when the opponent moved away next and early when it"
-                + " came closer: the client held packets until the next move (smart Backtrack), at any ping.");
+                + " came closer, or the answer sent after others moved was held back and the one before it not: the"
+                + " client claims to see others later (smart Backtrack), at any ping.");
         CHECK_TEXT.put(CheckType.BACKTRACK_G, "The fastest answer is slower in fight after fight than out of combat: a"
                 + " fixed Backtrack, from a few milliseconds in 3 fights to 60 ms+ in 2, at any ping.");
         CHECK_TEXT.put(CheckType.BACKTRACK_E, "Hits only land where the opponent stood longer ago than the player's "
@@ -1725,7 +1726,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOBLOCK_B, "Released (C07) and blocked (C08) in the same tick (vanilla only does one per tick). AutoBlock around the hit, NoSlow switch.");
         CHECK_TEXT.put(CheckType.PACKETORDER_A, "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.");
         CHECK_TEXT.put(CheckType.PACKETORDER_C, "Switched hotbar slot where a 1.8.9 client never sends it (only at the tick start or right before an attack, dig or use). NoSlow and AutoBlock switch modes.");
-        CHECK_TEXT.put(CheckType.PACKETORDER_D, "Opened the inventory, dropped an item or clicked a window in an order no tick sends (AutoArmor, InventoryCleaner, AutoPot).");
+        CHECK_TEXT.put(CheckType.PACKETORDER_D, "Opened the inventory, dropped an item or clicked a window in an order no tick sends, or fought in the tick a window closed (AutoArmor, InventoryCleaner, AutoPot, ChestStealer).");
         CHECK_TEXT.put(CheckType.PACKETORDER_E, "Picked up and shift-clicked items in the same tick (vanilla: all clicks of a tick see the same shift key). AutoArmor, InventoryCleaner, Refill.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");

@@ -590,14 +590,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     /**
      * Half the width the crosshair hits on a player, seen from the eye: {@code legacy} (the 0.6 box plus the 0.1 the
-     * 1.8 pick adds on each side) up to 1.8, the box's own {@link Aabb#PLAYER_HALF_WIDTH} from 1.9 (no pick border,
-     * {@link Protocols#pickBorder}), and {@code legacy} again for 1.21.11+, whose items pick with the same 0.1 margin
-     * ({@link Protocols#picksWithItemRange}).
+     * 1.8 pick adds on each side) up to 1.8, the target's own from 1.9 (no pick border, {@link Protocols#pickBorder}),
+     * with the same 0.1 margin again for 1.21.11+, whose items pick with it ({@link Protocols#picksWithItemRange}).
      */
-    static double crosshairHalfWidth(PlayerContext player, double legacy) {
+    static double crosshairHalfWidth(PlayerContext player, TrackedPlayer target, double legacy) {
         int protocol = player.protocol();
-        return Protocols.newerThan18(protocol) && !Protocols.picksWithItemRange(protocol)
-                ? Aabb.PLAYER_HALF_WIDTH : legacy;
+        if (!Protocols.newerThan18(protocol)) {
+            return legacy;
+        }
+        return Protocols.picksWithItemRange(protocol) ? target.halfWidth() + (legacy - Aabb.PLAYER_HALF_WIDTH)
+                : target.halfWidth();
     }
 
     /**

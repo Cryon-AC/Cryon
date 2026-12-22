@@ -20,6 +20,9 @@ attack (TCP order), so an attack while the answer is still on its way was aimed 
 When the client holds its answers longer than its window allows (the spawn or the teleport was sent before what a
 client answering within the BacktrackE window had answered), the attack is `HELD`: only BacktrackE judges it, on the
 fresh view (what a client within the window shows), and hit validation refuses it when it lands only beyond that.
+From 2026-12-22 (#336) that view is a second copy of the target's model, stepped with the answers such a client would
+have given by each tick (`TrackedPlayer.fresh`, `docs/checks/backtrack-fakelag.md`), not a set of points around its
+positions; the branches Reach and Hitbox judge are untouched.
 Before, holding the spawn's transaction (`NOT_ON_CLIENT`) or the teleport's `C06` (`NO_ATTACKER_STATE`) kept every
 such hit unjudged.
 ReachA only judges attacks where some ray hits; a full miss is HitboxA evidence. ReachB is weaker but independent of
@@ -526,6 +529,37 @@ an idling client grew without bound (over 10,000 blocks in `longIdleStretchesAnd
 judged on a ball that held any reach. Now the ball holds the same balls and targets with the radius they need, and
 covering them again keeps it. Simulated 1.12.2 reach cheat leaving out flying packets: reach 3.6 walking, every 5
 ticks, 42 % → 45 % of hits beyond 3.0; sprinting 55 % → 56 %; 0 legitimate failures.
+
+## Modern servers (from 2026-12-22)
+
+On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) 1.20.5+
+clients are judged by the same model, fed by the server's own packets instead of ViaVersion's translation of 1.8 ones:
+
+- **Positions** are as exact as the client's: relative moves in 1/4096 blocks on the base `VecDeltaCodec` keeps (an axis
+  that did not move keeps its exact value), position syncs in doubles, and 1.21.2+ teleport packets, which move the
+  shown target but not that base. The tracker keeps blocks in doubles for both servers (1/32 is exact in them).
+- **Reach** is the client's own `entity_interaction_range` (3.0; the server adds creative's 2.0 and whatever a plugin or
+  item changes), as it had it when it attacked; while a change is on its way the larger value counts.
+- **Box and eye**: other players' pose comes from the server (standing 1.8, crouching 1.5, gliding, swimming, crawling
+  and a riptide spin 0.6, sleeping and dying 0.2), their `scale` counts from their next tick; the own eye follows the
+  own scale and pose, and an elytra start at once.
+- **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
+- **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
+
+| Measured | Result |
+|---|---|
+| Simulated legit clients of every release 1.20.5-26.2, six networks (`ModernServerCombatTest`) | ~133,000 hits judged, 0 failures; the model's box around where the client shows its target is 0.0003 on average for clients that end every tick with a packet |
+| The same with a client of another release than its server (1.20.5-26.4 on 1.20.5-26.2, 35 pairs) | ~60,000 hits judged, 0 failures |
+| Two legit 1.21.11 clients on Paper 1.21.11 (`LiveModernServerTest`), running, sneaking, one with reach 4.5, one of scale 1.6 | 196 of 196 hits judged, 0 flags |
+| A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
+| A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
+
+Not judged yet: hits on mobs, clients before 1.20.5 (ViaBackwards: they know neither reach nor scale, and 1.8 is told
+1/32 positions), any client on a 26.3+ server (its moves carry steps of their own) and sessions that began after their player joined (`/reload`: the reach and
+scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
+with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
+only on spears, whose stab is another packet; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
+A hit only the swimming eye explains is judged with it: the server's blocks are not looked up yet (`SwimHits`).
 
 ## Red team of the 1.9+ branches (2026-12-22, #236)
 

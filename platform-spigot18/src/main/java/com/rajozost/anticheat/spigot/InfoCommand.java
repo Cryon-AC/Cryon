@@ -914,8 +914,9 @@ final class InfoCommand {
         }
         BacktrackWaitChecks backtrackWait = session.check(BacktrackWaitChecks.class);
         if (backtrackWait != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d failed / %d flags"
-                    + " (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(), backtrackWait.failures(),
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d of %d answers after"
+                    + " moves late, %d failed / %d flags (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(),
+                    backtrackWait.splitLate(), backtrackWait.splitJudged(), backtrackWait.failures(),
                     backtrackWait.violations(), backtrackWait.buffer()));
         }
         BacktrackStepChecks backtrackStep = session.check(BacktrackStepChecks.class);

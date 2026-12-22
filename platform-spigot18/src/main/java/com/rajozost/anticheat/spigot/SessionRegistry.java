@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -26,8 +28,8 @@ public final class SessionRegistry {
     private volatile boolean viaTickEnd;
     /** The options of ViaVersion on this server ({@code ViaSettings} bits), -1 without it (set once at enable). */
     private volatile int viaSettings = -1;
-    /** The server engine's protocol (set once at enable, before the first session). */
-    private volatile int serverProtocol = 47;
+    /** The server engine (set once at enable, before the first session). */
+    private volatile ServerEngine engine;
 
     SessionRegistry(CheckService checks) {
         this.checks = checks;
@@ -48,12 +50,24 @@ public final class SessionRegistry {
         viaSettings = settings;
     }
 
-    void serverProtocol(int protocol) {
-        serverProtocol = protocol;
+    void engine(ServerEngine engine) {
+        this.engine = engine;
+    }
+
+    ServerEngine engine() {
+        return engine;
+    }
+
+    /** Players who were online before the plugin and whose sessions start in the middle of theirs (a {@code /reload}). */
+    private final Set<UUID> online = ConcurrentHashMap.newKeySet();
+
+    void alreadyOnline(UUID player) {
+        online.add(player);
     }
 
     Session create(User user) {
-        Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, serverProtocol);
+        Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, engine);
+        session.startedLate(user.getUUID() != null && online.remove(user.getUUID()));
         checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);

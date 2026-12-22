@@ -9,6 +9,8 @@ val helper = sourceSets.create("helper")
 
 dependencies {
     "implementation"(project(":core"))
+    "implementation"(testFixtures(project(":core"))) // the modern client's view of other players
+    "testImplementation"(project(":replay")) // reads the traces the modern server records
     "helperCompileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
 }
 
@@ -28,9 +30,10 @@ tasks.named<Test>("test") {
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.fps", "live.serverArgs")
+    listOf("live.java", "live.modernJava", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.fps", "live.serverArgs")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
+    System.getenv("LIVE_MODERN_JAVA")?.let { systemProperty("live.modernJava", it) }
     enabled = System.getenv("LIVE_TEST") == "1"
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }

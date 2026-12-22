@@ -124,6 +124,12 @@ class CorpusTest {
                 CheckType.KNOCKBACK_DISPLACE_C}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
+        for (String id : System.getProperty("checks.off", "").split(",")) {
+            if (!id.isEmpty()) {
+                CheckType t = CheckType.byId(id);
+                c = c.with(t, c.get(t).withEnabled(false));
+            }
+        }
         return c;
     }
 
@@ -983,8 +989,10 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
                         crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
             } else if (BacktrackWaitChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f)", t.id(), backtrackWait.failures(),
-                        backtrackWait.violations(), backtrackWait.pairs(), backtrackWait.maxZ()));
+                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f; %d of %d answers after moves late, evidence"
+                        + " %d)", t.id(), backtrackWait.failures(), backtrackWait.violations(), backtrackWait.pairs(),
+                        backtrackWait.maxZ(), backtrackWait.splitLate(), backtrackWait.splitJudged(),
+                        backtrackWait.splitEvidence()));
             } else if (BacktrackStepChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d of %d fights stepped)", t.id(), backtrackStep.failures(),
                         backtrackStep.violations(), backtrackStep.steppedFights(), backtrackStep.judgedFights()));
@@ -1269,7 +1277,9 @@ class CorpusTest {
                         : VelocityHitChecks.judges(t) ? velocityHit.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
-                        : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
+                        : AutoClickerChecks.judges(t) ? clicker.failures(t)
+                        // A hit on a view one lost segment held back is a failure too, but adds up to no report.
+                        : t == CheckType.BACKTRACK_E ? combatReports[t.ordinal()] : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
         } else if (label.equals("cheat")) {

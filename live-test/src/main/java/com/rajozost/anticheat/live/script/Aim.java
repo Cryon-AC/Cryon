@@ -27,6 +27,9 @@ public final class Aim {
 
     /** Degrees still off the target at the last {@link #toward} (the larger of yaw and pitch). */
     public float error;
+    /** The turn of the last {@link #toward}, degrees. */
+    public float turnYaw;
+    public float turnPitch;
 
     public Aim(Random r) {
         this.r = r;
@@ -34,8 +37,13 @@ public final class Aim {
 
     /** Sets the bot's turn for this tick towards {@code yaw, pitch}. */
     public void toward(Bot b, float yaw, float pitch) {
-        float ey = Bot.wrap(yaw - b.yaw);
-        float ep = pitch - b.pitch;
+        toward(Bot.wrap(yaw - b.yaw), pitch - b.pitch);
+        b.turnYaw = turnYaw;
+        b.turnPitch = turnPitch;
+    }
+
+    /** Draws this tick's turn for a hand that is {@code ey, ep} degrees off. */
+    public void toward(float ey, float ep) {
         error = Math.max(Math.abs(ey), Math.abs(ep));
         double share = minShare + r.nextDouble() * (maxShare - minShare);
         double ty = ey * share + r.nextGaussian() * tremor;
@@ -53,8 +61,8 @@ public final class Aim {
         if (Math.abs(ep) < 0.4F && r.nextInt(3) > 0 && yawRest) {
             tp = 0.0D;
         }
-        b.turnYaw = (float) limit(ty, maxTurn);
-        b.turnPitch = (float) limit(tp, maxTurn * 0.6D);
+        turnYaw = (float) limit(ty, maxTurn);
+        turnPitch = (float) limit(tp, maxTurn * 0.6D);
     }
 
     /** A hand's speed is not a fixed cap: a turn beyond it is cut to a random 55-100 % of it. */

@@ -721,7 +721,8 @@ final class OutboundBridge implements PacketListener {
         }
     }
 
-    private static void schedulePostTransaction(PacketSendEvent event, Session session) {
+    /** Network thread: one own transaction after the burst of packets this one belongs to. */
+    static void schedulePostTransaction(PacketSendEvent event, Session session) {
         if (!session.claimPostTransaction()) {
             return;
         }

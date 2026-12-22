@@ -258,6 +258,8 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
 - Paper 1.8.8 ticks the player for every flying packet: idle packets beyond ViaVersion's own (`IdlePacketListener`) and
   use rotations no client sends are extra ticks (TimerA, FastEatA, FastBowA, RegenA). The gaps between the client's
   answers bound its longest frame, and with it TimerA's catch-up time (`docs/checks/timer.md`).
+- After an answer near the position it last reported in a tick, the client's next tick may be a status-only packet with
+  onGround false: the S08 took its motion, so it touches no ground (`SelfState.stoodAtAnswer`). It is a tick, not idle.
 - A teleport answer has onGround false whatever the client's own is; the client compares later ticks with its own
   (`SelfState.tickGround`).
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
@@ -1105,7 +1107,8 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
 - **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in. KillAuraA follows the same swing rule.
+  swing in. KillAuraA follows the same swing rule. **D**: only an attack in the tick the client closed a window; from
+  1.13, where input comes between the ticks, only when that tick holds a window click too (`docs/checks/packetorder.md`).
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
