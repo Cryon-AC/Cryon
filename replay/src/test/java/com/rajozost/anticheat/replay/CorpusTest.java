@@ -974,7 +974,7 @@ class CorpusTest {
         assertEquals(0, fastBow.failures(CheckType.FASTBOW_B), "FastBowB failed a trace");
         assertEquals(0, refill.failures(CheckType.REFILL_A), "RefillA failed a trace");
         if (!label.equals("cheat")) {
-            // The live PeterPleb cheater shift-clicks consecutive slots 50 ms after opening (refill-like), unconfirmed.
+            // The live india cheater shift-clicks consecutive slots 50 ms after opening (refill-like), unconfirmed.
             assertEquals(0, refill.failures(CheckType.REFILL_B), "RefillB failed a trace without a cheat client");
         }
         assertEquals(0, tower.failures(), "TowerA failed a trace");

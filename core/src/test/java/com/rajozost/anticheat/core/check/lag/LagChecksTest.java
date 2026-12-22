@@ -224,7 +224,7 @@ class LagChecksTest {
 
     /**
      * A Backtrack that holds the server's packets for a short delay right after a hit and lets them go when it hits
-     * again (PeterPleb, 2026-11-09: Delay 100, range 2.01-3.25). Holds of 45 ms every 2 s, from a hit on a tick to
+     * again (india, 2026-11-09: Delay 100, range 2.01-3.25). Holds of 45 ms every 2 s, from a hit on a tick to
      * the next hit two ticks later.
      */
     private static Wire hitTriggered(long holdEndAfterHitMs) {
