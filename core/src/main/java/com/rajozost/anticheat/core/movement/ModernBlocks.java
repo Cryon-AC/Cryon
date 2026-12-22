@@ -237,6 +237,11 @@ public final class ModernBlocks implements PredictionWorld {
     }
 
     @Override
+    public int serverState(int x, int y, int z) {
+        return map(world.serverState(x, y, z), protocol);
+    }
+
+    @Override
     public int protocol() {
         return protocol;
     }

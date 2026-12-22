@@ -19,9 +19,13 @@ public final class PutBacks {
      * it in its next tick, ViaVersion answers two ticks after that, a proxy somewhere in between.
      */
     private static final int WINDOW = 12;
-    /** Half the player's width, and its standing height (the largest pose), with room for rounding. */
-    private static final double HALF = 0.301D;
-    private static final double HEIGHT = 1.801D;
+    /** Half the player's width, and its standing height (the largest pose). */
+    private static final double HALF = 0.3D;
+    private static final double HEIGHT = 1.8D;
+    /** How far the client may be from the last position it sent (one left out is within its move threshold). */
+    private static final double LEFT_OUT = 2.0E-4D;
+    /** The client changes no block further (squared) from its feet to the block's centre: 5 from its eyes, and room. */
+    private static final double REACH = 81.0D;
     /**
      * How far (squared) the tick after it may lead from there, beyond the motion so far: a jump (Jump Boost too) and a
      * sprinting step; with a knockback, whatever that is.
@@ -40,6 +44,8 @@ public final class PutBacks {
     private final int[] reach = new int[SIZE];
     /** How high they reach above their cell's floor: fences, walls and gates half a block further. */
     private final double[] height = new double[SIZE];
+    /** Dug, so the server held a block there; else clicked, which may have changed nothing. */
+    private final boolean[] dug = new boolean[SIZE];
     private final double[] atX = new double[SIZE];
     private final double[] atY = new double[SIZE];
     private final double[] atZ = new double[SIZE];
@@ -59,18 +65,30 @@ public final class PutBacks {
     private double x;
     private double y;
     private double z;
+    private boolean fromDug;
+    private boolean loose;
+    private double fromX;
+    private double fromY;
+    private double fromZ;
     private long count;
 
     /**
      * The client changed the block at {@code cx, cy, cz}, up to {@code height} high (and {@code reach} cells above and
-     * below it), itself.
+     * below it), itself: {@code dug} a block the server held there, or clicked at whatever it is.
      */
-    public void changed(int cx, int cy, int cz, int reach, double height, SelfState self, long sentSequence) {
+    public void changed(int cx, int cy, int cz, int reach, double height, boolean dug, SelfState self,
+            long sentSequence) {
         if (!self.hasPosition()) {
             return;
         }
+        double dx = cx + 0.5D - self.x();
+        double dy = cy + 0.5D - self.y();
+        double dz = cz + 0.5D - self.z();
+        if (!(dx * dx + dy * dy + dz * dz <= REACH)) {
+            return;
+        }
         for (int i = 0; i < size; i++) {
-            if (cellX[i] == cx && cellY[i] == cy && cellZ[i] == cz && atX[i] == self.x() && atY[i] == self.y()
+            if (this.dug[i] == dug && cellX[i] == cx && cellY[i] == cy && cellZ[i] == cz && atX[i] == self.x() && atY[i] == self.y()
                     && atZ[i] == self.z()) {
                 sent[i] = sentSequence;
                 this.reach[i] = Math.max(this.reach[i], reach);
@@ -86,6 +104,7 @@ public final class PutBacks {
         cellZ[size] = cz;
         this.reach[size] = reach;
         this.height[size] = height;
+        this.dug[size] = dug;
         atX[size] = self.x();
         atY[size] = self.y();
         atZ[size] = self.z();
@@ -100,6 +119,7 @@ public final class PutBacks {
             cellZ[k] = cellZ[k + 1];
             reach[k] = reach[k + 1];
             height[k] = height[k + 1];
+            dug[k] = dug[k + 1];
             atX[k] = atX[k + 1];
             atY[k] = atY[k + 1];
             atZ[k] = atZ[k + 1];
@@ -109,10 +129,11 @@ public final class PutBacks {
 
     /**
      * A flying packet of a tick, before {@code self} takes it. {@code answered} if a teleport was answered since the last
-     * one: the client moved from there; {@code hit} if the client may just have taken a knockback.
+     * one: the client moved from there; {@code hit} if the client may just have taken a knockback; {@code loose} if it
+     * may have moved since the last position it sent.
      */
     public void beforeTick(SelfState self, boolean hasPos, double px, double py, double pz, long acked,
-            boolean answered, boolean hit) {
+            boolean answered, boolean hit, boolean loose) {
         possible = false;
         for (int i = size - 1; i >= 0; i--) {
             if (acked > sent[i] + WINDOW) {
@@ -123,9 +144,10 @@ public final class PutBacks {
             moved = false;
             return;
         }
-        double fromX = self.x();
-        double fromY = self.y();
-        double fromZ = self.z();
+        fromX = self.x();
+        fromY = self.y();
+        fromZ = self.z();
+        this.loose = loose;
         // What it moved in the tick before, if that one was reported.
         boolean motion = moved && !answered && fromX == lastX && fromY == lastY && fromZ == lastZ;
         double mx = motion ? movedX : 0.0D;
@@ -143,19 +165,32 @@ public final class PutBacks {
         }
         int best = -1;
         double bestFit = hit ? HIT : STEP;
+        int clicked = -1;
+        double clickedFit = bestFit;
+        double margin = loose ? LEFT_OUT : 0.0D;
         for (int i = 0; i < size; i++) {
-            if (!inside(i, fromX, fromY, fromZ) || atX[i] == fromX && atY[i] == fromY && atZ[i] == fromZ) {
+            if (!inside(i, fromX, fromY, fromZ, margin) || atX[i] == fromX && atY[i] == fromY && atZ[i] == fromZ) {
                 continue;
             }
             double fit = fit(px - atX[i], mx) + fit(py - atY[i], my) + fit(pz - atZ[i], mz);
-            if (fit <= bestFit) {
-                bestFit = fit;
-                best = i;
+            if (dug[i]) {
+                if (fit <= bestFit) {
+                    bestFit = fit;
+                    best = i;
+                }
+            } else if (fit <= clickedFit) {
+                clickedFit = fit;
+                clicked = i;
             }
+        }
+        if (clicked >= 0 && (best < 0 || clickedFit + LIKELY < bestFit)) {
+            best = clicked;
+            bestFit = clickedFit;
         }
         if (best < 0) {
             return;
         }
+        fromDug = dug[best];
         possible = true;
         x = atX[best];
         y = atY[best];
@@ -167,10 +202,11 @@ public final class PutBacks {
         }
     }
 
-    private boolean inside(int i, double px, double py, double pz) {
-        return px + HALF > cellX[i] && px - HALF < cellX[i] + 1.0D && pz + HALF > cellZ[i]
-                && pz - HALF < cellZ[i] + 1.0D && py + HEIGHT > cellY[i] - reach[i]
-                && py + 0.001D < cellY[i] + reach[i] + height[i];
+    private boolean inside(int i, double px, double py, double pz, double margin) {
+        double half = HALF + margin;
+        return px + half > cellX[i] && px - half < cellX[i] + 1.0D && pz + half > cellZ[i]
+                && pz - half < cellZ[i] + 1.0D && py + HEIGHT + margin > cellY[i] - reach[i]
+                && py - margin < cellY[i] + reach[i] + height[i];
     }
 
     /** How far (squared) a move along one axis is from standing still or going on as before, whichever is closer. */
@@ -187,6 +223,31 @@ public final class PutBacks {
     /** With {@link #possible}: its move fits that better than going on, and ends within a block of there. */
     public boolean closer() {
         return closer;
+    }
+
+    /**
+     * With {@link #possible}: out of a block it dug, which the server held there. Else out of one it clicked, which
+     * brought it back only if the server holds a block around {@link #fromX}, {@link #fromY}, {@link #fromZ}.
+     */
+    public boolean dug() {
+        return fromDug;
+    }
+
+    /** With {@link #possible}: it may have moved, within its move threshold, since it sent {@link #fromX}. */
+    public boolean loose() {
+        return loose;
+    }
+
+    public double fromX() {
+        return fromX;
+    }
+
+    public double fromY() {
+        return fromY;
+    }
+
+    public double fromZ() {
+        return fromZ;
     }
 
     public double x() {

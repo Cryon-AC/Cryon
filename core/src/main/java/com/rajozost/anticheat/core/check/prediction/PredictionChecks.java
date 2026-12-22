@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.movement.ServerBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.PutBacks;
@@ -109,6 +110,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** {@link MovementPredictor.Tick#back}, and {@link MovementPredictor.Tick#backLikely}. */
     private static final int PUT_BACK = 1 << 24;
     private static final int PUT_BACK_LIKELY = 1 << 25;
+    /** With {@link #PUT_BACK}: out of a block it only clicked; and it may have moved since the position it sent last. */
+    private static final int PUT_BACK_CLICKED = 1 << 26;
+    private static final int PUT_BACK_LOOSE = 1 << 27;
     /** With EFFECT_ALT: the attribute and Jump Boost are each unsure, the 4 combinations are tried (Tick#effectMix). */
     private static final int EFFECT_MIX = 1 << 18;
     /** {@link MovementPredictor.Tick#pending}. */
@@ -200,6 +204,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] qRX = new double[MAX_QUEUED];
     private final double[] qRY = new double[MAX_QUEUED];
     private final double[] qRZ = new double[MAX_QUEUED];
+    /** {@link #heldBy}; null until a client was put back after a click. */
+    private ServerBlocks serverBlocks;
     private final double[] qRSX = new double[MAX_QUEUED];
     private final double[] qRSY = new double[MAX_QUEUED];
     private final double[] qRSZ = new double[MAX_QUEUED];
@@ -687,7 +693,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         long putBacks = player.placements() - lastTeleportAnswers;
         PutBacks back = teleported ? null : player.putBack();
         if (back != null) {
-            flags |= putBacks != lastPutBacks ? PUT_BACK | PUT_BACK_LIKELY : PUT_BACK;
+            flags |= (putBacks != lastPutBacks ? PUT_BACK | PUT_BACK_LIKELY : PUT_BACK)
+                    | (back.dug() ? 0 : PUT_BACK_CLICKED) | (back.loose() ? PUT_BACK_LOOSE : 0);
         }
         lastPutBacks = putBacks;
         if (player.pendingTeleports() > 0) {
@@ -828,6 +835,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 qRX[i] = back.x();
                 qRY[i] = back.y();
                 qRZ[i] = back.z();
+                qRSX[i] = back.fromX();
+                qRSY[i] = back.fromY();
+                qRSZ[i] = back.fromZ();
             }
             if (teleported) {
                 // The client answered a teleport before this tick: it moved from there.
@@ -1525,6 +1535,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return sprintA.buffer();
     }
 
+    /** The client clicked a block and was then inside one the server holds: only that one can have come back around it. */
+    private boolean heldBy(PredictionWorld world, int i, int flags) {
+        if (serverBlocks == null) {
+            serverBlocks = new ServerBlocks();
+        }
+        return serverBlocks.around(world, qRSX[i], qRSY[i], qRSZ[i],
+                (flags & PUT_BACK_LOOSE) != 0 ? Protocols.movementThreshold(world.protocol()) : 0.0D);
+    }
+
     /** Fills {@link #tick} from the ring entry at {@link #read} (lock held). */
     private void load(PredictionWorld world) {
         int i = (int) (read % MAX_QUEUED);
@@ -1552,7 +1571,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.resetX = qRX[i];
         t.resetY = qRY[i];
         t.resetZ = qRZ[i];
-        t.back = (flags & PUT_BACK) != 0;
+        t.back = (flags & PUT_BACK) != 0 && ((flags & PUT_BACK_CLICKED) == 0 || heldBy(world, i, flags));
         t.backLikely = (flags & PUT_BACK_LIKELY) != 0;
         t.backX = qRX[i];
         t.backY = qRY[i];

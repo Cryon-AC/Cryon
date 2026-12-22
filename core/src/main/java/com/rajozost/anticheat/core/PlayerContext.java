@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.TickRate;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -1178,7 +1179,8 @@ public final class PlayerContext implements ConnectionEvents {
         }
         if (putBacks != null && !teleportAnswer) {
             putBacks.beforeTick(self, hasPos, x, y, z, latency.ackedSequence(),
-                    teleports.answers() != answersAtTickEnd, latency.ackedSequence() <= serverMotionSeq + 2);
+                    teleports.answers() != answersAtTickEnd, latency.ackedSequence() <= serverMotionSeq + 2,
+                    !self.positionExact() || skippedBeforeTick != 0);
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
@@ -1534,8 +1536,8 @@ public final class PlayerContext implements ConnectionEvents {
                 digging = diggingBeforeStart;
             }
         }
-        if (putBacks != null && blockId != 0) {
-            putBacks.changed(x, y, z, isDoor(blockId) ? 1 : 0, reachesUp(blockId) ? 1.5D : 1.0D, self,
+        if (putBacks != null && !BlockShapes.passable(blockId) && teleports.pending() == 0) {
+            putBacks.changed(x, y, z, isDoor(blockId) ? 1 : 0, reachesUp(blockId) ? 1.5D : 1.0D, true, self,
                     latency.sentSequence());
         }
         for (DigListener listener : listeners.dig) {
@@ -1559,9 +1561,9 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-        if (putBacks != null) {
+        if (putBacks != null && teleports.pending() == 0) {
             // A door, gate or trapdoor it may have opened; a door changes both halves.
-            putBacks.changed(x, y, z, 1, 1.5D, self, latency.sentSequence());
+            putBacks.changed(x, y, z, 1, 1.5D, false, self, latency.sentSequence());
         }
         for (PlaceListener listener : listeners.place) {
             try {

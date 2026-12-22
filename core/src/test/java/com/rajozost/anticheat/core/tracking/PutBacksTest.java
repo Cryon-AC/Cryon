@@ -126,4 +126,24 @@ class PutBacksTest {
         assertEquals(4.0D, backY);
         assertEquals(1L, player.placements());
     }
+
+    @Test
+    void notByAClickOutOfReachNorBeforeATeleportIsAnswered() {
+        PlayerContext player = client(Protocols.V1_21);
+        tick(player, 0.5D, 4.0D);
+        player.placeTarget(nanos, 12, 4, 0, 8, 8, 8);
+        for (double x = 0.5D; x < 11.5D; x += 1.0D) {
+            tick(player, x, 4.0D);
+        }
+        tick(player, 0.5D, 4.0D);
+        assertEquals(Double.NaN, backY);
+        player = client(Protocols.V1_21);
+        tick(player, 0.5D, 4.0D);
+        player.serverPlayerPosLook(nanos, 2.5D, 4.0D, 0.5D, 0.0F, 0.0F, 0);
+        dig(player, 1, 4, 0, STONE);
+        player.clientFlying(nanos, true, 2.5D, 4.0D, 0.5D, true, 0.0F, 0.0F, false);
+        tick(player, 2.2D, 4.0D);
+        tick(player, 0.7D, 4.0D);
+        assertEquals(Double.NaN, backY);
+    }
 }

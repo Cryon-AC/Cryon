@@ -803,4 +803,23 @@ class PhaseChecksTest {
         d.drain();
         assertEquals(0, d.flags.size());
     }
+
+    /** Against a wall, claimed a hair into it (less than counts as inside), and from there on through it. */
+    @Test
+    void aHairIntoAWallIsNoWayIn() {
+        for (double hair : new double[] {0.0D, 1.0E-12D, 1.0E-8D, 9.0E-8D}) {
+            World world = new World();
+            for (int y = 64; y < 66; y++) {
+                world.set(0, y, 5);
+            }
+            Drained d = new Drained(world);
+            for (double z = 5.0D - W + hair; z < 7.0D; z += 0.2D) {
+                d.send(0.5D, 64.0D, z);
+                d.drain();
+            }
+            d.drain();
+            d.drain();
+            assertTrue(d.checks.failures(CheckType.PHASE_A) > 0, "a hair of " + hair);
+        }
+    }
 }
