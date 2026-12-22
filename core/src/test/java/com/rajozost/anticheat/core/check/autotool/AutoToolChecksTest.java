@@ -122,4 +122,51 @@ class AutoToolChecksTest {
         assertEquals(1, checks.longestStreak());
         assertEquals(0, checks.failures());
     }
+
+    /** A module that switches on the dig: START with slot 0, next tick C09 to the pickaxe, ABORT and START again. */
+    private void lateDig() {
+        ctx.clientDigging(t, ConnectionEvents.DIG_START);
+        ctx.digTarget(t, x, 64, 0, STONE, 0, 0);
+        tick(1);
+        ctx.clientHeldItemChange(t, 1);
+        ctx.clientDigging(t, ConnectionEvents.DIG_ABORT);
+        ctx.clientDigging(t, ConnectionEvents.DIG_START);
+        ctx.digTarget(t, x, 64, 0, STONE, PICKAXE, 0);
+        tick(8);
+        ctx.clientDigging(t, ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(t, x++, 64, 0, STONE, PICKAXE, 0);
+        tick(3);
+        ctx.clientHeldItemChange(t, 0);
+        tick(10);
+    }
+
+    @Test
+    void autoToolOneTickLateFails() {
+        for (int i = 0; i < 8; i++) {
+            lateDig();
+        }
+        assertEquals(7, raised.size(), raised.toString());
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
+
+    @Test
+    void handNoticingTheWrongToolLaterPasses() {
+        // Clicks with the sword out, sees it, switches 3-6 ticks later (restart), then the next dig with the tool ready.
+        for (int i = 0; i < 8; i++) {
+            ctx.clientDigging(t, ConnectionEvents.DIG_START);
+            ctx.digTarget(t, x, 64, 0, STONE, SWORD, 0);
+            tick(3 + i % 4);
+            ctx.clientHeldItemChange(t, 1);
+            ctx.clientDigging(t, ConnectionEvents.DIG_ABORT);
+            ctx.clientDigging(t, ConnectionEvents.DIG_START);
+            ctx.digTarget(t, x, 64, 0, STONE, PICKAXE, 0);
+            tick(8);
+            ctx.clientDigging(t, ConnectionEvents.DIG_FINISH);
+            ctx.digTarget(t, x++, 64, 0, STONE, PICKAXE, 0);
+            tick(3);
+            ctx.clientHeldItemChange(t, 0);
+            tick(10);
+        }
+        assertEquals(0, raised.size(), raised.toString());
+    }
 }
