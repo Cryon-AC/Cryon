@@ -1200,7 +1200,7 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
-            teleports.onAcked(latency.ackedSequence());
+            teleports.onAcked(latency.ackedSequence(), anomaly > 0);
             if (respawnPending && latency.ackedSequence() > respawnSeq) {
                 respawnProcessed();
             }
@@ -2572,6 +2572,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */
     public long unansweredTeleports() {
         return teleports.unanswered();
+    }
+
+    /**
+     * Of {@link #unansweredTeleports()}: those proven only by a transaction answer that skipped older ones. The inbound
+     * stream lost a stretch of packets there (a vanilla client never skips; BadPacketsA judges that), and the teleport
+     * answers may have been in it.
+     */
+    public long unansweredTeleportsAfterSkip() {
+        return teleports.unansweredAfterSkip();
     }
 
     /**
