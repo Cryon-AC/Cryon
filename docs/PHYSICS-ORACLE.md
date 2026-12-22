@@ -194,6 +194,13 @@ ignore boxes the rebuilt player box reaches by no more than `TOUCH` (a client he
   5. The world border's wall is stone to `World.getCubes` only; every other read (liquid flow, ladders, the
      neighbours a fence or pane joins, `isOpenBlockSpace`) sees the real block. `BlockStates.borderWall` carries it;
      `BukkitPredictionWorld` no longer returns stone from `state`. The old model fails `world-border-fluids` 363 times.
+  6. Not physics but the search: it stopped at the first input that landed exactly where nothing held it back, but
+     sneaking at an edge, a key the edge holds back lands in the same place with another motion (no keys and a key
+     off the edge both stop dead). After a sneak hop from rest at an edge the legit air tick failed by 0.0014
+     (`MovementPredictorTest.heldBackAtAnEdgeIsATie`: 67 failures, now 0; found by the 1.9+ harness of #308 on
+     1.12.2). Now, where sneaking may hold a move back and an edge is within reach, the other inputs are tried for a
+     tie (`MovementPredictor.edgeMayHold`; a floor of full cubes as far as any input reaches stops early as before).
+     New scenario `holes-sneak-flicker` (new keys every tick by holes a block deep).
 - `PhysicsOracleTest` and the 1.7 oracle now also compare `inWeb` and `inWater` (the flags the next tick starts from).
 
 ### Blocks (`BlockOracleTest`, `BlockOracle17Test`)

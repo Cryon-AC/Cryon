@@ -34,6 +34,8 @@ final class Scenario {
     double back = 0.15;
     double strafe = 0.35;
     double radius = 6.0;
+    /** Most ticks one set of keys is held (1: new keys every tick). */
+    int hold = 10;
     /** Fly ({@code capabilities.isFlying}) the whole time. */
     boolean flying;
     /** Potion amplifiers (-1: none) and Depth Strider boots (0: none). */
@@ -64,6 +66,11 @@ final class Scenario {
 
     Scenario radius(double radius) {
         this.radius = radius;
+        return this;
+    }
+
+    Scenario hold(int hold) {
+        this.hold = hold;
         return this;
     }
 
@@ -125,7 +132,7 @@ final class Scenario {
 
         Input next(double x, double z) {
             if (left-- <= 0) {
-                left = 1 + r.nextInt(10);
+                left = 1 + r.nextInt(hold);
                 double dx = startX - x;
                 double dz = startZ - z;
                 boolean home = dx * dx + dz * dz > radius * radius;
@@ -430,6 +437,17 @@ final class Scenario {
                 }
             }
         })).keys(0.15, 0.85, 0.1, 0.05).radius(4));
+        // A floor with holes a block deep, sneaking almost always and new keys every tick (an item now and then): held
+        // at an edge often, by keys the last tick did not have.
+        s.add(new Scenario("holes-sneak-flicker", 0.5, 64, 0.5, both(floor(1, 0, 62, 12), (b, r) -> {
+            for (int x = -12; x <= 12; x++) {
+                for (int z = -12; z <= 12; z++) {
+                    if ((x == 0 && z == 0) || r.nextDouble() < 0.55) {
+                        b.put(x, 63, z, 1, 0);
+                    }
+                }
+            }
+        })).keys(0.08, 0.95, 0.1, 0.3).radius(5).hold(1));
         return Collections.unmodifiableList(s);
     }
 

@@ -577,7 +577,9 @@ compared, and every block state checked against vanilla (`docs/PHYSICS-ORACLE.md
 pushed by water nor caught by cobwebs (a toggle this tick uses the flight it began with); flight held by a ladder hides
 its motion; pumpkins, melons and barriers push a player out like stone; 1.7.10's powered fence gates facing south or
 north; and the world border's wall is stone only to collision (fluids, ladders and joining shapes along it read the real
-blocks).
+blocks). And the search: sneaking where an edge is within reach, an exact landing no longer ends it, since a key the edge
+holds back ends in the same place with another motion (a sneak hop from rest at an edge failed the next air tick by
+0.0014 on 1.8.9 and 1.12.2; `heldBackAtAnEdgeIsATie`).
 
 ## Physics oracle (2026-12-20)
 
