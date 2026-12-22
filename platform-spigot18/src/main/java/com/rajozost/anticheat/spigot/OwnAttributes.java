@@ -20,7 +20,7 @@ final class OwnAttributes {
         if (attribute == ConnectionEvents.ATTRIBUTE_SCALE) {
             scale = value;
             plainScale = plain;
-        } else {
+        } else if (attribute == ConnectionEvents.ATTRIBUTE_ENTITY_RANGE) {
             range = value;
             plainRange = plain;
         }

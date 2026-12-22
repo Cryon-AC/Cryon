@@ -61,4 +61,13 @@ class OwnAttributesTest {
         assertEquals(false, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21));
         assertEquals(2.0D, ctx.modernSelf().scale().latest());
     }
+
+    @Test
+    void anAttributeItDoesNotKnowIsNotTheRange() {
+        PlayerContext ctx = player(Protocols.V1_21_11);
+        OwnAttributes own = new OwnAttributes();
+        own.set(99, 8.0D, 4.5D);
+        assertEquals(false, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21_11));
+        assertEquals(3.0D, range(ctx));
+    }
 }

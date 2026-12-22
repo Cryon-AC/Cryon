@@ -100,7 +100,7 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   again and one let go ends with its first tick (`Protocols.respawnKeepsKeys`, taken as 1.16+; 1.8-1.15 start with
   neither). From 1.20 only if the packet keeps the entity data (bit 2 of `dataToKeep`), which ViaVersion always sets on a
   1.8.8 server and a vanilla server sets for a world change, not after a death (0, or 1 for the attributes with
-  `keepInventory`). `ModernOutboundBridge` reports it (`serverRespawnKeeps`, trace record 94). What is handed on up to
+  `keepInventory`). `ModernOutboundBridge` reports it (`serverRespawnKeeps`, trace record 96). What is handed on up to
   1.21.5 is the old player's pressed key, so none after two respawns without a tick between. From 1.21.6 it is
   the last sent `PLAYER_INPUT` instead; the last sent keys of 1.21.2-1.21.5 start empty in every new player
   (`Protocols.respawnKeepsInput`). ViaVersion makes the sneak action of a 1.21.6+ client's shift key only where it
