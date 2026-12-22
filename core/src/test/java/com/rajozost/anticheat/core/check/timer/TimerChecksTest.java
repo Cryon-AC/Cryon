@@ -670,6 +670,54 @@ class TimerChecksTest {
         }
     }
 
+    /** Two minutes of a full downlink (a download), then it empties: the lag may be old, but it is still the line's. */
+    @Test
+    void aLongCongestionThatEndsIsNotASlowTimer() {
+        for (long seed = 1; seed <= 10; seed++) {
+            TimerSimulation.Profile p = new TimerSimulation.Profile();
+            p.pingMs = 60;
+            p.jitterMs = 10;
+            List<double[]> extra = new ArrayList<>();
+            extra.add(new double[]{40_000, 160_000, 600});
+            for (double at = 160_000, wait = 580; wait > 0; at += 50, wait -= 20) {
+                extra.add(new double[]{at, at + 50, wait});
+            }
+            p.downlinkExtra = extra.toArray(new double[0][]);
+            Result r = simulate(p, seed, 1.0D, 0, 4 * MINUTE);
+            assertEquals(0, r.failedB, "seed " + seed + " failed TimerB, largest balance " + r.maxSlowNanos / 1e6 + " ms");
+        }
+    }
+
+    /**
+     * A cheat that answers late looks like a queue on the line, so the time it holds back is no loss. The ticks a slow
+     * timer did not run are, whenever the answers come: before #435 the pulses hid it for good.
+     */
+    @Test
+    void heldAnswersDoNotHideASlowTimer() {
+        for (double hold : new double[]{200, 500, 1000}) {
+            for (boolean pulses : new boolean[]{true, false}) {
+                for (double speed : new double[]{0.97D, 0.9D}) {
+                    for (long seed = 1; seed <= 4; seed++) {
+                        TimerSimulation.Profile p = new TimerSimulation.Profile();
+                        p.pingMs = 60;
+                        p.jitterMs = 10;
+                        List<double[]> extra = new ArrayList<>();
+                        for (double at = MINUTE; at < 4 * MINUTE; at += 2_000) {
+                            extra.add(new double[]{at, at + (pulses ? 1_000 : 2_000), hold});
+                        }
+                        p.downlinkExtra = extra.toArray(new double[0][]);
+                        Result r = simulate(p, seed, speed, MINUTE, 4 * MINUTE);
+                        // Held all the time, the hold itself has to be lost once more before the balance shows it.
+                        double limit = (0.2D + (pulses ? 0 : hold / 1000)) / (0.99D - speed) + 15;
+                        assertTrue(r.firstConfirmB >= 0 && r.firstConfirmB < limit, "answers held " + hold + " ms"
+                                + (pulses ? " every other second" : "") + ", speed " + speed + ", seed " + seed
+                                + ": confirmed after " + r.firstConfirmB + " s");
+                    }
+                }
+            }
+        }
+    }
+
     /** A line whose downlink holds everything back for a while now and then and then delivers it faster than it came. */
     private static TimerSimulation.Profile queues(double[] line, long seed, double durationMs) {
         TimerSimulation.Profile p = new TimerSimulation.Profile();
