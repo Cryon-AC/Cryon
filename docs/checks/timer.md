@@ -448,14 +448,14 @@ margin, although the client had not lost a tick. Now:
 - Ticks held up on the uplink come in one read with their answers between them. They get the rest of their gap back;
   before, every retransmission took it from the balance, and a slow timer on a lossy line stayed hidden.
 - Behind a queue of more than 150 ms the freeze allowance pays for the loss at once, not when the queue empties.
-- A tick held up on the uplink lies closer to the next one here than it did on the client. When the client freezes right
-  after it, `late` (the part of `waiting` that came with that tick) belongs to the freeze: the 150 ms limit and the
-  800 ms of a long freeze are taken on both together. Without this the freeze was credited twice (packet fuzzer, seed
-  142: a hitch of 429 ms behind a stall of 743 ms failed once). Simulated, a stall of up to 0.5 s and a freeze of up to
-  0.7 s every second: 54 of 60 legit sessions of 5 minutes failed, now 0; with freezes of up to 1.5 s, half-second
-  downlink stalls and 0.5 % loss on top 6 of 60, now 1, as many as before #434. Slow timers on these lines are
-  confirmed as soon as before #434 or sooner. `late` is at most the time since the tick before it, so answers held for
-  longer than that still come back in full.
+- A tick held up on the uplink lies closer to the next one here than it did on the client. When the client freezes
+  right after it, `late` (the part of `waiting` that came with that tick) belongs to the freeze: the 150 ms limit and
+  the 800 ms of a long freeze are taken on both together. Without this the freeze was credited twice (packet fuzzer,
+  seed 142: a hitch of 429 ms behind a stall of 743 ms failed once). Simulated, a stall of up to 0.5 s and a freeze of
+  up to 0.7 s every second: 54 of 60 legit sessions of 5 minutes failed, now 0; with freezes of up to 1.5 s,
+  half-second downlink stalls and 0.5 % loss on top 6 of 60, now 1, as many as before #434. A 10 % slow timer on these
+  lines is confirmed sooner than before #434 (29 instead of 37 s, 42 instead of 63 s). `late` is at most the time
+  since the tick before it, so answers held for longer than that still come back in full.
 
 A fixed floor of −100 ms was measured too: clients at 5 to 7 fps fail, since one of their frames moves the balance by
 150 ms.
