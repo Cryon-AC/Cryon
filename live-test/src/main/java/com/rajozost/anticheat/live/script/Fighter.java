@@ -118,6 +118,11 @@ public class Fighter implements Bot.Script {
         return Math.max(45.0D, g);
     }
 
+    /** The player it fights. */
+    public String targetName() {
+        return targetName;
+    }
+
     protected RemotePlayer target(Bot b) {
         return b.player(targetName);
     }

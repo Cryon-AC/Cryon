@@ -172,8 +172,7 @@ class LiveHumansTest {
             a.cpsMin = 5.5D;
             a.cpsMax = 12.0D;
             a.jumpChance = 0.04D;
-            a.motorNoise = 0.35D;
-            a.tremor = 0.7D;
+            a.skill = nextHand();
             Fighter c = new Fighter("SynPvpA" + t);
             c.cps = 10.5D;
             c.cpsDrift = 1.5D;
@@ -181,8 +180,7 @@ class LiveHumansTest {
             c.cpsMax = 14.0D;
             c.keepDistance = 2.7D;
             c.rightClickChance = 0.03D;
-            c.motorNoise = 0.35D;
-            c.tremor = 0.7D;
+            c.skill = nextHand();
             Human pa = new Human("SynPvpA" + t, "pvp", l, seed++, 0.5, GROUND, pvpZ + 0.5, -90.0F, a);
             Human pb = new Human("SynPvpB" + t, "pvp-blockhit", l, seed++, 4.5, GROUND, pvpZ + 0.5, 90.0F, c);
             pa.activity("attacks", 15, () -> pa.bot.attacksSent);
@@ -334,16 +332,14 @@ class LiveHumansTest {
                 a.cpsMin = 5.5D;
                 a.cpsMax = 13.0D;
                 a.jumpChance = 0.04D;
-                a.motorNoise = 0.35D;
-                a.tremor = 0.7D;
+                a.skill = nextHand();
                 Fighter b = new Fighter(an);
                 b.cps = 10.0D;
                 b.cpsDrift = 1.5D;
                 b.cpsMin = 6.5D;
                 b.cpsMax = 14.0D;
                 b.keepDistance = 2.7D;
-                b.motorNoise = 0.35D;
-                b.tremor = 0.7D;
+                b.skill = nextHand();
                 Human ha = new Human(an, "pvp", l, seed++, 0.5, GROUND, z + 0.5, -90.0F, a).client(pairs[k][0]);
                 Human hb = new Human(bn, "pvp", l, seed++, 4.5, GROUND, z + 0.5, 90.0F, b).client(pairs[k][1]);
                 ha.activity("attacks", 15, () -> ha.bot.attacksSent);
@@ -445,6 +441,7 @@ class LiveHumansTest {
         }
         List<String> problems = new ArrayList<>();
         StringBuilder report = new StringBuilder();
+        StringBuilder starts = new StringBuilder();
         Path out = dir.resolve(outName);
         try (TestServer server = new TestServer(out.resolve("server"), cache, java, plugin)) {
             String helper = System.getProperty("live.helper");
@@ -506,6 +503,31 @@ class LiveHumansTest {
                         x.yaw));
             }
             Thread.sleep(3000);
+            // A pair that does not stand opposite each other never fights: say why, and place it once more.
+            List<Human> astray = new ArrayList<>();
+            for (Human x : humans) {
+                String why = astray(x, humans);
+                if (why != null) {
+                    astray.add(x);
+                    starts.append("- ").append(x.name).append(": ").append(why).append('\n');
+                    server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f", x.name, x.x + 100.0D, x.y + 1.0D,
+                            x.z));
+                }
+            }
+            if (!astray.isEmpty()) {
+                Thread.sleep(1500);
+                for (Human x : astray) {
+                    server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name, x.x, x.y, x.z,
+                            x.yaw));
+                }
+                Thread.sleep(3000);
+                for (Human x : astray) {
+                    String why = astray(x, humans);
+                    if (why != null) {
+                        problems.add(x.name + " is not ready at its start: " + why);
+                    }
+                }
+            }
             for (Human x : humans) {
                 x.bot.go = true;
             }
@@ -635,6 +657,9 @@ class LiveHumansTest {
                         .append(" | ").append(result).append(" |\n");
             }
             Files.write(corpus.resolve("manifest.tsv"), manifest.toString().getBytes(StandardCharsets.UTF_8));
+            if (starts.length() > 0) {
+                report.append("\n### Bots placeret igen før start\n\n").append(starts);
+            }
             if (knownSeen.length() > 0) {
                 report.append("\n### Kendte falske flag (fejler ikke kørslen)\n\n").append(knownSeen);
             }
@@ -694,6 +719,31 @@ class LiveHumansTest {
         }
         if (check.equals("CriticalsC") && fps <= 35) {
             return "low frame rates, as in PacketFuzzTest.KNOWN (#82)";
+        }
+        return null;
+    }
+
+    /** Why a bot is not ready to start: it stands elsewhere, or does not see its opponent where that one stands. */
+    private static String astray(Human x, List<Human> humans) {
+        if (Math.abs(x.bot.p.x - x.x) > 1.0D || Math.abs(x.bot.p.z - x.z) > 1.0D) {
+            return String.format(Locale.ROOT, "stands at %.2f %.2f %.2f, not at %.2f %.2f %.2f", x.bot.p.x, x.bot.p.y,
+                    x.bot.p.z, x.x, x.y, x.z);
+        }
+        if (!(x.script instanceof Fighter)) {
+            return null;
+        }
+        String name = ((Fighter) x.script).targetName();
+        for (Human other : humans) {
+            if (other.name.equals(name)) {
+                RemotePlayer seen = x.bot.player(name);
+                if (seen == null) {
+                    return "does not see " + name;
+                }
+                if (Math.abs(seen.x - other.x) > 1.0D || Math.abs(seen.z - other.z) > 1.0D) {
+                    return String.format(Locale.ROOT, "sees %s at %.2f %.2f %.2f, not at %.2f %.2f %.2f", name, seen.x,
+                            seen.y, seen.z, other.x, other.y, other.z);
+                }
+            }
         }
         return null;
     }
