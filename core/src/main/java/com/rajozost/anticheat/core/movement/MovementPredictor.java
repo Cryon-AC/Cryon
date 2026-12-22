@@ -1214,7 +1214,7 @@ public final class MovementPredictor {
         proofs(w, t, bestScore, striderFrom, striderTo, otherGround, stateGround, mayJump, mayFly, mixedDigs,
                 freeBefore);
         if (t.exact) {
-            spread = follow(w, t, spread, slack, motionSlackBefore, pinned, mayJump, mayFly && mayWalk, mixedDigs,
+            spread = follow(w, t, spread, slack, motionSlackBefore, pinned, mayJump, mayFly, mayFly && mayWalk, mixedDigs,
                     anyStrider);
         } else {
             followLeftOut(w, t, bestScore, startSlack);
@@ -1442,7 +1442,8 @@ public final class MovementPredictor {
      * how far the motions of the inputs that end alike lie apart. {@code flightOpen}: flying and not were both possible.
      */
     private double follow(BlockStates w, Tick t, double spread, double slack, double motionSlackBefore, boolean pinned,
-                          boolean mayJump, boolean flightOpen, boolean mixedDigs, boolean anyStrider) {
+                          boolean mayJump, boolean mayFly, boolean flightOpen, boolean mixedDigs,
+                          boolean anyStrider) {
         double dx = t.x - best.x;
         double dy = t.y - best.y;
         double dz = t.z - best.z;
@@ -1549,7 +1550,10 @@ public final class MovementPredictor {
                 double mx = t.x - start.x;
                 double mz = t.z - start.z;
                 // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more.
-                double vertical = mayJump && posSlack > 0.0D ? MAX_SLACK : 0.08D;
+                // A client that stands where it last sent (a reminder) hid none: a jump that ends there hit a ceiling at
+                // once, which cleared it (not in flight).
+                double vertical = mayJump && posSlack > 0.0D && (mayFly || Math.abs(t.x - sentX) > LANDED
+                        || Math.abs(t.y - sentY) > LANDED || Math.abs(t.z - sentZ) > LANDED) ? MAX_SLACK : 0.08D;
                 if (offset > LANDED && Protocols.newerThan18(w.protocol())
                         && (trial.onLadder || trial.endsOnLadder(w))) {
                     // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move

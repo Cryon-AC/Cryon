@@ -117,6 +117,14 @@ public final class SelfState {
     }
 
     /**
+     * The last flying packet ended a tick (no teleport answer) in this rotation: the next tick sends a rotation only if
+     * it is another one ({@code lastReportedYaw}), whatever the client version.
+     */
+    public boolean reported(float yaw, float pitch) {
+        return hasLook && !answered && yaw == tickYaw && pitch == tickPitch;
+    }
+
+    /**
      * A new player entity (after a respawn) answered its first teleport: it starts with this onGround
      * ({@link #tickGround}), as ViaVersion's idle filler does.
      */
@@ -146,6 +154,21 @@ public final class SelfState {
     public void turned(float yaw, float pitch) {
         this.yaw = yaw;
         this.pitch = pitch;
+    }
+
+    /**
+     * True if the client's next player tick must send a position: it stands farther than the client's threshold from
+     * the last one a tick sent (only after a teleport answer, which leaves that reference alone), or no tick has sent
+     * one yet (the join's teleport).
+     */
+    public boolean owesPosition(double thresholdSquared) {
+        if (!hasOmitReference) {
+            return hasPosition;
+        }
+        double dx = x - omitX;
+        double dy = y - omitY;
+        double dz = z - omitZ;
+        return dx * dx + dy * dy + dz * dz > thresholdSquared;
     }
 
     /**
