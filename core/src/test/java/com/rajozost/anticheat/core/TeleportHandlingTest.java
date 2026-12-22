@@ -62,6 +62,27 @@ class TeleportHandlingTest {
     }
 
     @Test
+    void repeatedTeleportsOverManyTransactionsAreAnsweredWithoutTicks() {
+        // Spigot repeats a teleport for every late packet; at 300 ms ping 50 were on the way before the first answer.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        for (int i = 0; i < 50; i++) {
+            ctx.serverPlayerPosLook(i, 3, 65, 3, 0F, 0F, 0);
+            ctx.serverTransaction(i, 0, (short) (-1 - i), false);
+        }
+        for (int i = 0; i < 50; i++) {
+            ctx.clientFlying(100 + i, true, 3, 65, 3, true, 0F, 0F, false);
+            ctx.clientTransaction(100 + i, 0, (short) (-1 - i), true);
+        }
+        assertEquals(0, ticks.size());
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+        assertEquals(50, ctx.teleportAnswers());
+        ctx.clientFlying(200, true, 3, 65, 3, true, 0F, 0F, false);
+        assertEquals(1, ticks.size());
+    }
+
+    @Test
     void burstOfIdenticalTeleportsIsAnsweredWithoutTicks() {
         // A player stuck in a block: a plugin sends dozens of setbacks at once, more than the queue holds.
         List<Long> ticks = new ArrayList<>();

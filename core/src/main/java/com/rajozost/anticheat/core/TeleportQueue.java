@@ -23,10 +23,13 @@ final class TeleportQueue {
     private final ContextListeners listeners;
 
     private final long[] seqs = new long[CAPACITY];
+    // The transaction before the last teleport folded into an entry: seqs' own, unless the queue was full.
+    private final long[] lastSeqs = new long[CAPACITY];
     private final double[] xs = new double[CAPACITY];
     private final double[] ys = new double[CAPACITY];
     private final double[] zs = new double[CAPACITY];
-    // Further identical teleports (same position, no transaction between) folded into an entry; each gets an answer.
+    // Further identical teleports (same position, no transaction between unless the queue is full) folded into an
+    // entry; each gets an answer.
     private final int[] repeats = new int[CAPACITY];
     // The rotations an S08 (and its merged repeats) set: up to ROTATIONS distinct ones, -1 when more or when the
     // repeats' relative flags differ. Flags are the S08's relative rotation bits.
@@ -123,7 +126,7 @@ final class TeleportQueue {
                 if (repeats[0] > 0) {
                     repeats[0]--;
                 } else {
-                    answeredSeq = seqs[0];
+                    answeredSeq = lastSeqs[0];
                     answeredX = x;
                     answeredY = y;
                     answeredZ = z;
@@ -156,7 +159,7 @@ final class TeleportQueue {
         }
         // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
         // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
-        while (count > 0 && acked > seqs[0]) {
+        while (count > 0 && acked > lastSeqs[0]) {
             if (answerDeferred) {
                 // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
                 answerRotation(deferredAnswerNanos, true, deferredAnswerYaw, deferredAnswerPitch);
@@ -191,11 +194,14 @@ final class TeleportQueue {
     /** An {@code S08} with an absolute position, written after transaction {@code seq}. */
     void add(long seq, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
         int last = count - 1;
-        if (last >= 0 && seqs[last] == seq && respawnEntry != addedEntries
+        if (last >= 0 && (lastSeqs[last] == seq || count == CAPACITY) && respawnEntry != addedEntries
                 && xs[last] == x && ys[last] == y && zs[last] == z) {
             // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
-            // the client answers every one, and none of those answers may count as a tick.
+            // the client answers every one, and none of those answers may count as a tick. Spigot does so by itself, over
+            // many transactions: it repeats a teleport for each packet that reaches it 20 ticks later still unanswered,
+            // so a client on a slow line owes more answers than the queue holds entries.
             repeats[last]++;
+            lastSeqs[last] = seq;
             addRotation(last, yaw, pitch, relativeFlags);
             return;
         }
@@ -207,6 +213,7 @@ final class TeleportQueue {
         rotationFlags[count] = relativeFlags & RELATIVE_ROTATION;
         addRotation(count, yaw, pitch, relativeFlags);
         seqs[count] = seq;
+        lastSeqs[count] = seq;
         xs[count] = x;
         ys[count] = y;
         zs[count] = z;
@@ -237,6 +244,7 @@ final class TeleportQueue {
         answerDeferred = false;
         removedEntries++;
         System.arraycopy(seqs, 1, seqs, 0, count - 1);
+        System.arraycopy(lastSeqs, 1, lastSeqs, 0, count - 1);
         System.arraycopy(xs, 1, xs, 0, count - 1);
         System.arraycopy(ys, 1, ys, 0, count - 1);
         System.arraycopy(zs, 1, zs, 0, count - 1);
