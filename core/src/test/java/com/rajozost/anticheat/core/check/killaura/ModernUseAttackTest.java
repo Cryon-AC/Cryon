@@ -130,6 +130,37 @@ class ModernUseAttackTest {
         caught(Cheat.HIT_DIGGING, CheckType.KILLAURA_A, 0.3D);
     }
 
+    /** Auras' "interact" AutoBlock: a right click without its pair, or with a hit point off every box. */
+    @Test
+    void madeUpRightClicksAreKillAuraJ() {
+        for (int protocol : RELEASES) {
+            // From 26.1 one packet carries both, and ViaVersion splits it: the pair proves nothing there.
+            assertEquals(protocol < Protocols.V26_1 ? 1 : 0, rightClick(protocol, false, 0F, 0F, 0F, true), "alone");
+            assertEquals(protocol < Protocols.V26_1 ? 1 : 0, rightClick(protocol, true, 0.3F, 1F, 0F, false), "half");
+            assertEquals(1, rightClick(protocol, true, 0F, 0F, 0F, true) + rightClick(protocol, true, 0F, 1F, 0F, true),
+                    "the bottom face is one, the middle none");
+            assertEquals(0, rightClick(protocol, true, 0.3F, 1F, 0F, true), "vanilla");
+        }
+    }
+
+    private static int rightClick(int protocol, boolean at, float x, float y, float z, boolean interact) {
+        int[] flags = new int[1];
+        PlayerContext ctx = new PlayerContext(new UUID(protocol, 1), "t");
+        ctx.addListeners(new KillAuraChecks(CheckConfig::defaults,
+                v -> flags[0] += v.check == CheckType.KILLAURA_J ? 1 : 0));
+        ctx.clientVersion(0, protocol);
+        ctx.serverSpawnPlayer(1, 2, 3 * 32, 64 * 32, 0);
+        ctx.clientFlying(50_000_000L, true, 0, 64, 0, true, 0F, 0F, true);
+        if (at) {
+            ctx.clientInteractEntity(90_000_000L, 2, true, x, y, z);
+        }
+        if (interact) {
+            ctx.clientInteractEntity(90_000_000L, 2, false, Float.NaN, Float.NaN, Float.NaN);
+        }
+        ctx.clientFlying(100_000_000L, true, 0.2, 64, 0, false, 0F, 0F, true);
+        return flags[0];
+    }
+
     @Test
     void hitPointsOfEveryPoseAreVanilla() {
         int[] protocols = {Protocols.V1_9, 754, Protocols.V1_21_5, Protocols.V1_21_11};
