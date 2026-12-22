@@ -1295,7 +1295,6 @@ public final class MovementPredictor {
         return false;
     }
 
-    /** Ticks that started after idle ticks the client may have skipped ({@link #ghostSearch}). */
     /**
      * The most idle ticks the client may have run without a packet before the last tick: {@link Tick#ghosts}, or 0 when
      * the search proved none could have (1.8 always 0).
@@ -1304,6 +1303,7 @@ public final class MovementPredictor {
         return idleBound;
     }
 
+    /** Ticks that started after idle ticks the client may have skipped ({@link #ghostSearch}). */
     public long ghostTicks() {
         return ghostTicks;
     }

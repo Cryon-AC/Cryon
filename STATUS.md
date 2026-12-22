@@ -285,6 +285,12 @@ F/K/L and PacketOrderA/C on spans proven one tick), only flags: 0 flags on 300 f
 272, K 203, PacketOrderC 54). From 2026-12-22 (#302) also InventoryWalkA/B, ChestStealerA-C, RefillA/B, AutoPotA-C,
 FastEatA, FastBowA/B and RegenA (the C16 only up to 1.11.2, 1.13+ clicks between ticks, same-tick and rotation rules on
 spans proven one tick, tick counts as the most each span may hold), only flags.
+From 2026-12-22 the keys of
+1.21.2+ clients are read in front of ViaVersion (`ViaInputTap`, Via on this server) and judged exactly: JumpA
+(NoJumpDelay: a ground jump under 10 ticks after the last with the jump key down in every tick between), InventoryWalkC
+(keys down behind a proven window; sneak/sprint keys from 1.21.9) and SprintA (sprint without the forward impulse out
+of water, or with food certainly 6 or less), only flags; simulated 1.21.11 clients 0 legit failures, each cheat
+caught (`docs/checks/jump.md`, `inventory.md`, `sprint.md`). Needs a real 1.21.x trace with keys.
 
 Not checks, but in `main`:
 

@@ -118,4 +118,23 @@ class ProtocolsTest {
         assertEquals(40.0F, Protocols.teleportPitch(768, 400.0F), 0.0F);
         assertEquals(-90.0F, Protocols.teleportPitch(779, -100.0F), 0.0F);
     }
+
+    /** ViaVersion's serverbound enums: PLAYER_INPUT moved with the packets added before it. */
+    @Test
+    void playerInputIdPerRelease() {
+        assertEquals(-1, Protocols.playerInputPacketId(47));
+        assertEquals(-1, Protocols.playerInputPacketId(5));
+        assertEquals(-1, Protocols.playerInputPacketId(767));
+        assertEquals(0x28, Protocols.playerInputPacketId(768));
+        assertEquals(0x29, Protocols.playerInputPacketId(769));
+        assertEquals(0x29, Protocols.playerInputPacketId(770));
+        for (int p = 771; p <= 774; p++) {
+            assertEquals(0x2A, Protocols.playerInputPacketId(p), "protocol " + p);
+        }
+        for (int p = 775; p <= 779; p++) {
+            assertEquals(0x2B, Protocols.playerInputPacketId(p), "protocol " + p);
+        }
+        assertEquals(-1, Protocols.playerInputPacketId(780));
+        assertEquals(-1, Protocols.playerInputPacketId(Protocols.UNKNOWN));
+    }
 }

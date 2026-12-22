@@ -34,6 +34,8 @@ public final class Protocols {
     public static final int V1_21_2 = 768;
     public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
+    /** 1.21.9/1.21.10: a screen also lets go of toggled sprint and sneak ({@code ToggleKeyMapping.release}). */
+    public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
 
     private static final int[] NUMBERS = {
@@ -294,6 +296,24 @@ public final class Protocols {
     /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */
     public static boolean sendsTickEnd(int protocol) {
         return protocol >= V1_21_2;
+    }
+
+    /**
+     * The id of the serverbound {@code PLAYER_INPUT} packet (keys, one byte) in the client's own protocol, or -1 before
+     * 1.21.2 and for a number not listed (ViaVersion's {@code ServerboundPackets1_21_2}, {@code 1_21_4},
+     * {@code 1_21_5}, {@code 1_21_6} and {@code 26_1}/{@code 26_3}; the same packet in each).
+     */
+    public static int playerInputPacketId(int protocol) {
+        if (protocol < V1_21_2 || protocol > 779) {
+            return -1;
+        }
+        if (protocol == V1_21_2) {
+            return 0x28;
+        }
+        if (protocol <= V1_21_5) {
+            return 0x29;
+        }
+        return protocol <= V1_21_11 ? 0x2A : 0x2B;
     }
 
     /**

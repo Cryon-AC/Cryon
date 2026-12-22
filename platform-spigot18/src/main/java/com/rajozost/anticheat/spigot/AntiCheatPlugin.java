@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.util.TimeStampMode;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.Plugin;
@@ -121,12 +122,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
         Plugin via = getServer().getPluginManager().getPlugin("ViaVersion");
         boolean tickEnd = viaTickEnd(via);
         sessions.viaTickEnd(tickEnd);
+        int viaSettings = ViaConfig.read(via);
+        sessions.viaSettings(viaSettings);
         if (via != null) {
             getLogger().info(tickEnd
                     ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
                     + " Timer judges those clients."
                     : "Client versions: this server's ViaVersion (before 5.13) skips idle ticks of 1.21.2+ clients,"
                     + " as of 1.9-1.21.1: no Timer for them. Update ViaVersion to 5.13 or newer.");
+            getLogger().info("Client versions: ViaVersion's options the checks follow: "
+                    + ViaSettings.differences(viaSettings) + "; the keys of 1.21.2+ clients are read before"
+                    + " ViaVersion drops them.");
         }
         checks.load();
         checks.history().start();
@@ -141,6 +147,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         VersionGate versionGate = new VersionGate(this, sessions);
         ClientVersions versions = new ClientVersions(this, checks, versionGate);
         sessions.onCreate(versions::onCreate);
+        // 1.21.2+ keys, before this server's ViaVersion cancels them (none behind a proxy-side ViaVersion).
+        sessions.onCreate(session -> ViaInputTap.install(session, getLogger()));
         InboundBridge inboundBridge = new InboundBridge(sessions, checks);
         inboundBridge.setVersions(versions);
         inbound = PacketEvents.getAPI().getEventManager()
@@ -351,6 +359,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
             for (Session session : sessions.all()) {
                 diagnostics.keepProfile(session);
             }
+        }
+        for (Session session : sessions.all()) {
+            ViaInputTap.remove(session);
         }
         sessions.clear();
         checks.close();

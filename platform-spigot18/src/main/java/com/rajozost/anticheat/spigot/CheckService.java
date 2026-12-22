@@ -11,6 +11,9 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
+import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -1464,6 +1467,14 @@ public final class CheckService implements ViolationSink {
             session.register(new FastEatChecks(cfg, sink, modernTimer));
             session.register(new FastBowChecks(cfg, sink, modernTimer));
             session.register(new RegenChecks(cfg, sink, modernTimer));
+            if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
+                // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
+                // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
+                // impulse out of water, drained by WallService, or hungry) as exact version branches.
+                session.register(new JumpChecks(cfg, sink));
+                session.register(new InventoryWalkChecks(cfg, sink));
+                session.register(new SprintChecks(cfg, sink));
+            }
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1887,7 +1898,7 @@ public final class CheckService implements ViolationSink {
         return VIA_FLAG_ONLY.contains(check.family());
     }
 
-    /** The inventory families with 1.9+ version branches (InventoryWalkC is PredictionChecks', judged for 1.8 only). */
+    /** The inventory families with 1.9+ version branches (InventoryWalkC only from 1.21.2, by the keys sent). */
     static boolean inventoryFamily(String family) {
         return family.equals("InventoryWalk") || family.equals("ChestStealer") || family.equals("Refill")
                 || family.equals("AutoPot") || family.equals("FastEat") || family.equals("FastBow")

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.InputKeys;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -337,6 +338,12 @@ public final class ReplayRecorder implements ConnectionEvents {
         }
         if (ctx.tickEndReported()) {
             w.clientTickEnd(now);
+        }
+        if (ctx.viaSettingsReported()) {
+            w.clientViaSettings(now, ctx.viaSettings());
+        }
+        if (ctx.inputReported()) {
+            w.clientInput(now, InputKeys.STATE | ctx.inputKeys());
         }
         if (ctx.selfFlagsReported()) {
             w.serverSelfFlags(now, -1);
@@ -869,6 +876,24 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientTickEnd(nanos);
+        end(nanos);
+    }
+
+    @Override
+    public void clientInput(long nanos, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientInput(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void clientViaSettings(long nanos, int settings) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientViaSettings(nanos, settings);
         end(nanos);
     }
 

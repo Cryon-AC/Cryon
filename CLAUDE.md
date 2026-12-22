@@ -49,6 +49,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   Interact, Velocity, KeepSprint, NoSlow mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView)
   → P/ReplayService: blokke om flaggede spillere (P/TraceBlocks, læst i lanes).
 ```
+- `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
+  `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser to bytes pr. frame, sender alle videre.
 - `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces.
   Positioner i fixed-point (1/32). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
   skal komme ind her (samme kontrakt optages og afspilles). Nye metoder: `default` + ny record i trace-formatet.

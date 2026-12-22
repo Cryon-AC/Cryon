@@ -444,6 +444,25 @@ public interface ConnectionEvents {
     }
 
     /**
+     * {@code PLAYER_INPUT} of a 1.21.2+ client, read before ViaVersion on this server drops it (it passes it on only
+     * while riding, as a steer packet, and from 1.21.6 turns the shift key into the sneak {@code C0B} that follows):
+     * {@code flags} is the packet's byte, the keys ({@code self.InputKeys}) of the tick whose movement packet follows,
+     * sent only when they change (from 2026-12-22). With {@code InputKeys.STATE} set it is no packet: the stream
+     * reports this client's keys from here on, and the key bits are the ones held (none at the start of a connection,
+     * the current ones at the start of a trace).
+     */
+    default void clientInput(long nanos, int flags) {
+    }
+
+    /**
+     * Not a packet, a fact of the connection like {@link #clientVersion}, right after it: the options of ViaVersion on
+     * this server that change what reaches the checks ({@code version.ViaSettings} bits), read once at startup (from
+     * 2026-12-22). Absent when the server has no ViaVersion (a proxy translates, or the client is 1.8): the defaults.
+     */
+    default void clientViaSettings(long nanos, int settings) {
+    }
+
+    /**
      * {@code S44 WorldBorder}, 1.8 actions 0 set size ({@code newDiameter}), 1 lerp size ({@code oldDiameter},
      * {@code newDiameter}, {@code lerpMillis}), 2 set center ({@code centerX}, {@code centerZ}) and 3 initialize (all,
      * {@code worldSize} the absolute size); the warning actions are not passed. Fields an action lacks are 0.
