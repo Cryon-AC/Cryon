@@ -810,8 +810,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA and VelocityD only. The rest read 1.8.9 rules the version branches do not have
-            // (sprint and food rules, item and window proofs, fall damage, the ladder climb).
+            // 1.9+: PredictionA, VelocityD and CriticalsE (a hop the release's movement code does not make, under the
+            // server's own critical rule) only. The rest read 1.8.9 rules the version branches do not have (sprint and
+            // food rules, item and window proofs, fall damage, the ladder climb).
             jumpSettings = OFF;
             groundA = OFF;
             groundB = OFF;
@@ -820,7 +821,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             sprintB = OFF;
             sprintC = OFF;
             fix = OFF;
-            critE = OFF;
             noSlowB = OFF;
             invWalk = OFF;
             fastLadder = OFF;

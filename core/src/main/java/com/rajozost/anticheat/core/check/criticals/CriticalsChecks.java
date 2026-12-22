@@ -10,6 +10,8 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -66,7 +68,24 @@ import java.util.function.Supplier;
  * answers in the frame that runs its late ticks; a stalled uplink delivers the answer and the tick behind it together.
  * A lost packet does split ticks (TCP holds what follows until it is resent), but in the air and on the ground alike:
  * a held tick in the air (a critical) fails, next to an attack, when the share of held ticks in the air is at least
- * {@link #MIN_AIR_RATE} and {@link #HELD_RATIO} times the share on the ground. Not around teleports or riding.
+ * {@link #MIN_AIR_RATE}, {@link #HELD_RATIO} times the share on the ground and {@link #HELD_SIGMAS} deviations above
+ * it: a few lost packets in the air by chance are none. Not around teleports or riding.
+ *
+ * <h2>1.9+ clients (ViaVersion)</h2>
+ * The server's critical rule is its own (1.8), so only the client's send rule differs ({@code LocalPlayer.sendPosition},
+ * {@code docs/CLIENT-1.9.md}):
+ * <ul>
+ *   <li>A: the release's move threshold ({@link Protocols#movementThresholdSquared}: 0.03, from 1.18.2 0.0002). A client
+ *   that skips idle ticks ({@link PlayerContext#skipsTicks}) still sends its position after 20 ticks, also those it
+ *   ran without a packet, so its reminder is told by time ({@link #tooSoon}). For the others a use-item rotation that
+ *   may have been its tick's only packet counts as a tick ({@link PlayerContext#useTicks}).</li>
+ *   <li>B: unchanged (a landing is the same collision and onGround on every release).</li>
+ *   <li>C: 1.8 and 1.7 only.</li>
+ *   <li>D: for a client that skips idle ticks a tick is judged only when the fall proves it came right after the
+ *   previous packet ({@link TickGaps#adjacent}): an attack in an idle tick is followed by the next tick's packet. The
+ *   translator's idle packets are no ticks. Ground ticks cannot be proven, so the ground share is the prior alone.
+ *   1.21.2+ clients whose translator ends every tick are judged as 1.8.</li>
+ * </ul>
  */
 public final class CriticalsChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
         AttackListener {
@@ -95,6 +114,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     /** A jump falls for about 6 ticks plus the landing tick; shorter falls are mostly clock quantization. */
     static final int MIN_FALL_TICKS = 4;
     private static final long NO_FALL = Long.MIN_VALUE;
+    private static final long NO_CLOCK = Long.MIN_VALUE;
     /** The clock moves in steps of one transaction (one per server tick), so it may be short by up to one step. */
     static final long CLOCK_STEP_NANOS = 50_000_000L;
     /** Fewest ground stretches before their median replaces real time (1.0) as the baseline. */
@@ -106,7 +126,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     /** CriticalsD: an attack this soon (ms) after a flying packet was sent after that tick (KillAura's business). */
     static final double AFTER_TICK_MS = 5.0D;
     /** CriticalsD: judged ticks in the air and on the ground kept for the held rates. */
-    static final int AIR_WINDOW_D = 20;
+    static final int AIR_WINDOW_D = 40;
     static final int GROUND_WINDOW_D = 40;
     /** CriticalsD: fewest judged ticks in the air before a held rate is judged. */
     static final int MIN_AIR_TICKS_D = 10;
@@ -114,8 +134,16 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     static final double GROUND_PRIOR_HELD = 1.0D;
     static final double GROUND_PRIOR_TICKS = 10.0D;
     /** CriticalsD: least share of held ticks in the air, and how many times the ground's share it must be. */
-    static final double MIN_AIR_RATE = 0.25D;
+    static final double MIN_AIR_RATE = 0.2D;
     static final double HELD_RATIO = 1.5D;
+    /** CriticalsD: how far above the ground's share the held ticks in the air must be, in binomial deviations. */
+    static final double HELD_SIGMAS = 3.0D;
+    /**
+     * CriticalsA, a client that skips idle ticks: the most time from the last position to a step. Packet criticals send
+     * their steps in one burst. A vanilla reminder comes 20 ticks after the last position, about a second; a client that
+     * froze runs at most 10 of them at once ({@code Minecraft.runTick}), so never less than half a second.
+     */
+    static final long SKIP_STEP_NANOS = 450_000_000L;
 
     private static final int A = 0;
     private static final int B = 1;
@@ -138,6 +166,10 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     private double sentY;
     private double sentZ;
     private int ticksSinceSent;
+    private long sentNanos;
+    /** Client clock (write time of the latest answered transaction) at the last position, or {@link #NO_CLOCK}. */
+    private long sentClock = NO_CLOCK;
+    private long useTicks;
     private boolean groundValid;
     private double groundX;
     private double groundY;
@@ -173,6 +205,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     private int groundHeld;
     private double lastHeldRatio = Double.NaN;
     private double maxHeldRatio = Double.NaN;
+    private final TickGaps gaps = new TickGaps();
 
     // C.
     private boolean clockStarted;
@@ -219,9 +252,18 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             lastAttackTick = tick;
         }
         boolean unsure = unsure(player);
-        lag(player, nanos, unsure);
-        packets(player, attacked, unsure);
-        timer(player, nanos, attacked);
+        boolean skips = player.skipsTicks();
+        if (!skips) {
+            lag(player, nanos, unsure, true);
+        } else if (!player.tickStatusOnly()) {
+            // The translator's idle packets come from its own clock: no ticks for D.
+            gaps.onTick(true, player.protocol(), player.self(), player.attacksThisTick(), unsure);
+            lag(player, nanos, unsure, gaps.adjacent());
+        }
+        packets(player, nanos, attacked, unsure, skips);
+        if (!Protocols.newerThan18(player.protocol())) {
+            timer(player, nanos, attacked);
+        }
     }
 
     @Override
@@ -255,7 +297,8 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
 
     // ---- D -----------------------------------------------------------------------------------------------------
 
-    private void lag(PlayerContext player, long nanos, boolean unsure) {
+    /** {@code adjacent}: this packet came in the tick right after the previous one (always, unless ticks are skipped). */
+    private void lag(PlayerContext player, long nanos, boolean unsure, boolean adjacent) {
         long attackNanos = firstAttackNanos;
         long silentNanos = silentAnswerNanos;
         long answerNanos = lastAnswerNanos;
@@ -265,7 +308,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         silentAnswerNanos = Long.MIN_VALUE;
         lastFlyingNanos = nanos;
         lastFlyingAir = !player.self().onGround();
-        if (unsure || previous == Long.MIN_VALUE) {
+        if (unsure || previous == Long.MIN_VALUE || !adjacent) {
             return;
         }
         double margin = config.get().get(CheckType.CRITICALS_D).margin;
@@ -304,7 +347,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         double groundRate = (groundHeld + GROUND_PRIOR_HELD) / (groundTicksD + GROUND_PRIOR_TICKS);
         lastHeldRatio = airRate / groundRate;
         maxHeldRatio = Double.isNaN(maxHeldRatio) ? lastHeldRatio : Math.max(maxHeldRatio, lastHeldRatio);
-        if (airRate >= MIN_AIR_RATE && lastHeldRatio >= HELD_RATIO) {
+        double chance = groundRate * airTicksD
+                + HELD_SIGMAS * Math.sqrt(airTicksD * groundRate * (1.0D - groundRate));
+        if (airRate >= MIN_AIR_RATE && lastHeldRatio >= HELD_RATIO && airHeld >= chance) {
             // Lost packets often split a tick. Format diagnostics only when the rates support evidence.
             String detail;
             if (split) {
@@ -323,7 +368,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
 
     // ---- A and B -----------------------------------------------------------------------------------------------
 
-    private void packets(PlayerContext player, boolean attacked, boolean unsure) {
+    private void packets(PlayerContext player, long nanos, boolean attacked, boolean unsure, boolean skips) {
         SelfState self = player.self();
         if (unsure) {
             // The client compares with the last position it sent, which a teleport answer or riding does not update
@@ -333,7 +378,14 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             groundValid = false;
             return;
         }
-        ticksSinceSent++;
+        // A client that skips idle ticks counts them too; a use rotation may have been a tick's only packet (1.21+).
+        long uses = player.useTicks();
+        ticksSinceSent += 1 + (int) Math.min(FORCED_SEND_TICKS, uses - useTicks)
+                + (skips ? player.skippedBeforeTick() : 0);
+        useTicks = uses;
+        if (ticksSinceSent > FORCED_SEND_TICKS + 1) {
+            ticksSinceSent = FORCED_SEND_TICKS + 1;
+        }
         if (self.positionExact()) {
             double x = self.x();
             double y = self.y();
@@ -343,9 +395,13 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
                 double dy = y - sentY;
                 double dz = z - sentZ;
                 double sq = dx * dx + dy * dy + dz * dz;
-                if (sq <= MIN_SENT_MOVE_SQ && ticksSinceSent <= FORCED_SEND_TICKS) {
-                    evidence(A, String.format("position sent after moving %.2g blocks, %d ticks after the last",
-                            Math.sqrt(sq), ticksSinceSent));
+                if (sq <= Protocols.movementThresholdSquared(player.protocol()) && (skips ? tooSoon(nanos)
+                        : ticksSinceSent <= FORCED_SEND_TICKS)) {
+                    evidence(A, skips
+                            ? String.format("position sent after moving %.2g blocks, %.0f ms after the last",
+                                    Math.sqrt(sq), (nanos - sentNanos) / 1e6)
+                            : String.format("position sent after moving %.2g blocks, %d ticks after the last",
+                                    Math.sqrt(sq), ticksSinceSent));
                 }
                 if (!self.onGround() && groundValid && dy < 0.0D && Math.abs(y - groundY) <= GROUND_EPSILON
                         && horizontal(x - groundX, z - groundZ) <= GROUND_RADIUS) {
@@ -356,6 +412,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             sentX = x;
             sentY = y;
             sentZ = z;
+            sentNanos = nanos;
+            LatencyTracker latency = player.latency();
+            sentClock = latency.ackedSequence() == 0 ? NO_CLOCK : latency.lastAckNanos() - latency.lastRttNanos();
             ticksSinceSent = 0;
             if (self.onGround()) {
                 groundValid = true;
@@ -367,6 +426,17 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         if (attacked) {
             judgeEvidence(player);
         }
+    }
+
+    /**
+     * A client that skips idle ticks cannot have run the 20 ticks to its position reminder since its last position. Two
+     * proofs, either is enough: it had answered a transaction the server wrote at {@link #sentClock} before it sent
+     * that position, so all of them ran after that (whatever the network delayed); or the position just before came
+     * within the limit and the skipped-tick bound leaves no room for them (any ping).
+     */
+    private boolean tooSoon(long nanos) {
+        return sentClock != NO_CLOCK && nanos - sentClock <= SKIP_STEP_NANOS
+                || nanos - sentNanos <= SKIP_STEP_NANOS && ticksSinceSent <= FORCED_SEND_TICKS;
     }
 
     private void evidence(int i, String detail) {

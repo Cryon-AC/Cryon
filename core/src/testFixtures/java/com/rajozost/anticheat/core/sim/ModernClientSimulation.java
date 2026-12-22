@@ -19,7 +19,8 @@ import java.util.Random;
  */
 public final class ModernClientSimulation {
 
-    public enum Cheat { NONE, KB_IGNORE, KB_SCALE, SPEED_TINY, AIR_ACCEL }
+    /** {@code MINI_JUMP}: a hop of 0.2 instead of a jump, hitting as it falls (MiniJump criticals). */
+    public enum Cheat { NONE, KB_IGNORE, KB_SCALE, SPEED_TINY, AIR_ACCEL, MINI_JUMP }
 
     /** Receives each packet; {@code t} is reused for the next one. */
     public interface Sink {
@@ -126,6 +127,7 @@ public final class ModernClientSimulation {
         int forward = 0;
         int strafe = 0;
         boolean jump = false;
+        int hopTick = 0;
         boolean sneak = false;
         boolean prevSneak = false;
         boolean item = false;
@@ -168,6 +170,12 @@ public final class ModernClientSimulation {
             boolean wall = client.collidedHorizontally;
             boolean sprint = forward > 0 && !sneak && !item && r.nextInt(20) != 0 && !wall;
             int attacks = idleLeft == 0 && r.nextInt(25) == 0 ? 1 : 0;
+            if (cheat == Cheat.MINI_JUMP) {
+                // One hop every 16 ticks; its fourth packet goes down, the attack comes in the next tick.
+                hopTick = client.onGround && i % 16 == 0 ? 1 : hopTick == 0 ? 0 : hopTick + 1;
+                attacks = hopTick == 5 ? 1 : 0;
+                jump = false;
+            }
             t.unknown = false;
             t.reset = false;
             t.noJudge = false;
@@ -226,6 +234,9 @@ public final class ModernClientSimulation {
             double bx = client.x;
             double bz = client.z;
             boolean wasGround = client.onGround;
+            if (hopTick == 1) {
+                client.motionY = 0.2D;
+            }
             client.tick(w, forward, strafe, jump, item);
             prevSneak = sneak;
             prevSprint = sprint;

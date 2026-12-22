@@ -1416,9 +1416,10 @@ public final class CheckService implements ViolationSink {
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick), AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
-            // across it), AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick) and
-            // KeepSprint (only hits the attack charge surely let slow the sprint). The rest of the model (aim, HitboxC's
-            // aim interpretations) is still 1.8-specific.
+            // across it), AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick),
+            // KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the release's position
+            // send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8). The rest of the model (aim,
+            // HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1433,6 +1434,8 @@ public final class CheckService implements ViolationSink {
             // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
             // (AttackCharge: ViaVersion's attack speed, resets, item changes); judged on the main thread like 1.8.
             session.register(new KeepSprintChecks(cfg, sink));
+            // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
+            session.register(new CriticalsChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
@@ -1462,7 +1465,7 @@ public final class CheckService implements ViolationSink {
         session.register(new KillAuraChecks(cfg, sink, session.camera()));
         session.register(new AuraBaitChecks(cfg, sink));
         session.register(new InventoryChecks(cfg, sink));
-        // Needs one flying packet per tick and the 1.8.9 position-send rule.
+        // The 1.8.9 position-send rule (1.9+: the release's, above).
         session.register(new CriticalsChecks(cfg, sink));
         session.register(new LagChecks(cfg, sink));
         session.context().addTickListener(session::trackTick);
@@ -1843,8 +1846,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, AutoClicker, Prediction and KeepSprint on a 1.9+ client (ViaVersion, on this server or
-     * the proxy)
+     * Timer, Velocity, KillAura, AutoClicker, Prediction, KeepSprint and Criticals on a 1.9+ client (ViaVersion, on this
+     * server or the proxy)
      * only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit
      * cancel or ban comes from them.
      */
@@ -1854,7 +1857,8 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("KeepSprint");
+                || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("KeepSprint")
+                || family.equals("Criticals");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

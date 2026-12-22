@@ -88,7 +88,7 @@ final class InfoCommand {
                         + " (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker, PredictionA,"
-                        + " AutoBlock and KeepSprint (flag only)"
+                        + " AutoBlock, KeepSprint and Criticals (flag only)"
                 + (ctx.skipsTicks() ? ", skips idle ticks" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
