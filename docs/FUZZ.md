@@ -13,7 +13,7 @@ same bytes (`deterministic()` compares hashes) and every failure reproduces from
 ./gradlew :replay:fuzz                                     # CI job "Pakke-fuzzer": 300 seeds each, known caps checked
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.vanilla' -Dfuzz.seed=51     # one seed (reproduces a failure)
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.versions' -Dfuzz.seed=3000036   # a version seed (the version is the seed's)
-   [-Dfuzz.seeds=N] [-Dfuzz.offset=K] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=24000] [-Dfuzz.budget=60]
+   [-Dfuzz.seeds=N] [-Dfuzz.offset=K] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=36000] [-Dfuzz.budget=60]
 ./gradlew :replay:traceSummary -Dsummary=$PWD/replay/build/fuzz/fuzz-vanilla-51.actrace -Dsummary.check=CriticalsC
 ```
 
@@ -28,7 +28,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | `vanilla` | 1, 2, ... | No violation from any check the model covers (see "Not modelled"), except the capped known false positives; no exception; every requested packet type was sent. |
 | `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
-| `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
+| `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/3 of the run (12,000 ticks). At 6,000 ticks the buffers are not full yet: a 1.7.10 client with world events (11000002) holds 73,288 units there, then 82,689, 81,443, 82,333 and 82,717 at 24,000, 48,000, 72,000 and 96,000. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
 | `filled` | 6000001, ... | As `versions` for the releases that skip idle ticks (1.9-1.21.1), with ViaVersion on the proxy: its status-only packet for each idle tick (`simulate-pt`). |
 | `proxied` | 7000001, ... | As `versions` for every 1.9+ client whose version a proxy with ViaVersion names 0.1-2 s after the join: attached as 1.8, idle ticks filled as in `filled`. From a second after the naming only the checks in `LateVersion` count (`KNOWN_PROXIED` capped). |
@@ -223,4 +223,4 @@ None (2026-12-22, CI's 300 version seeds).
 
 Test code only; nothing runs in the plugin. Per seed of 2,400 ticks (2 min of play) about 0.05 s: vanilla 300 seeds
 15.9 s (9.3 µs per packet generated, written, read and replayed through every check), chaos 300 seeds 22.0 s
-(3.7 µs per packet), memory 2 × 24,000 ticks 3.0 s, on a 4-core CI-class machine.
+(3.7 µs per packet), memory 2 × 36,000 ticks 4.5 s, on a 4-core CI-class machine.

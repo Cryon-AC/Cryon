@@ -959,7 +959,7 @@ class PacketFuzzTest {
     }
 
     /**
-     * Long chaos runs: the reachable state at 1/4 of the run is the warm-up (every bounded buffer full), from there to
+     * Long chaos runs: the reachable state at 1/3 of the run is the warm-up (every bounded buffer full), from there to
      * the end it may grow by at most 10 % (plus 2,000 units for the entities and windows the run happens to hold).
      */
     @Test
@@ -990,7 +990,7 @@ class PacketFuzzTest {
     }
 
     private static void memoryRuns(String title, long[] ciSeeds, java.util.function.LongFunction<Client> pick) {
-        int ticks = Integer.getInteger("fuzz.memory.ticks", 24_000);
+        int ticks = Integer.getInteger("fuzz.memory.ticks", 36_000);
         List<String> problems = new ArrayList<>();
         List<Run> runs = new ArrayList<>();
         int[] total = new int[PacketFuzzer.KINDS.length];
@@ -998,7 +998,7 @@ class PacketFuzzTest {
         long[] seeds = one != null ? new long[]{Long.parseLong(one)} : ciSeeds;
         for (long seed : seeds) {
             Run r = run(seed, PacketFuzzer.Mode.CHAOS, pick.apply(seed), ticks,
-                    new int[]{ticks / 4, ticks / 2, ticks * 3 / 4, ticks});
+                    new int[]{ticks / 3, ticks * 2 / 3, ticks});
             runs.add(r);
             if (r.failure != null) {
                 problems.add(r.id() + ": threw " + stack(r.failure));

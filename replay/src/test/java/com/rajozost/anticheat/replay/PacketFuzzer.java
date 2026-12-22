@@ -1105,11 +1105,12 @@ final class PacketFuzzer {
         if (!Protocols.respawnKeepsInput(protocol, kept)) {
             sentKeys = 0;
         }
-        if (protocol < Protocols.V1_16) {
+        if (protocol >= Protocols.V1_8 && protocol < Protocols.V1_16) {
             // The old one's flags (DataWatcher.updateWatchedObjectsFromList), but a new attribute without the modifier.
             sprintsAtWalkSpeed = p.sprinting;
         } else if (!keepsKeys) {
-            p.sprinting = false; // otherwise the new player has the old one's flags (SynchedEntityData.assignValues)
+            // 1.7.10 copies nothing; otherwise the new player has the old one's flags (SynchedEntityData.assignValues).
+            p.sprinting = false;
         }
         p.airSprinting = false;
         p.sneaking = false;

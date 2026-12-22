@@ -28,7 +28,7 @@ tasks.register<Test>("traceSummary") {
 }
 
 // Packet fuzzer (docs/FUZZ.md), CI's own job: 300 seeds each of vanilla and chaos, the long memory runs.
-// ./gradlew :replay:fuzz [-Dfuzz.seeds=300] [-Dfuzz.seed=<n>] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=24000]
+// ./gradlew :replay:fuzz [-Dfuzz.seeds=300] [-Dfuzz.seed=<n>] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=36000]
 tasks.register<Test>("fuzz") {
     description = "Writes build/fuzz-report.md; failing seeds' traces in build/fuzz/."
     val test = project.the<SourceSetContainer>()["test"]
