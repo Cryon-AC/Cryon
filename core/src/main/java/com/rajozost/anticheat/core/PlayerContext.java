@@ -962,6 +962,11 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        if (teleportAnswer && skipsTicks() && attacks.waiting()) {
+            // Their ticks were idle (no packet ended them) and over before the client handled the S08: aimed from where
+            // and as it last reported itself, not from where the S08 put it.
+            resolveBeforeTickEnd(nanos, self.yaw(), self.pitch());
+        }
         if (teleportAnswer) {
             skippedTicks.answered(nanos);
         }
@@ -1637,16 +1642,21 @@ public final class PlayerContext implements ConnectionEvents {
         viaSettingsReported = true;
     }
 
-    @Override
-    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
-        // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
-        // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
+    /** Resolves the attacks that wait, aimed with this look, at a packet that does not end their tick. */
+    private void resolveBeforeTickEnd(long nanos, float yaw, float pitch) {
         cameraAwayThisTick = cameraMayBeAway();
         if (skipsTicks()) {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
         attacks.resolve(yaw, pitch, false);
+    }
+
+    @Override
+    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
+        // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
+        resolveBeforeTickEnd(nanos, yaw, pitch);
         useLook = yaw != self.yaw() || pitch != self.pitch();
         useLookYaw = yaw;
         useLookPitch = pitch;

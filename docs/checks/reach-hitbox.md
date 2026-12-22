@@ -606,6 +606,10 @@ server has no attack cooldown, and the hit is measured the same.
   same streams 30/29/22, 51/49/40, 34/28/17 and 53/48/40 %. Known holes: a walking cheat that leaves out packets
   moves too little for the proof, so its view stays a range of ticks; attacks beyond 16 in one span are only judged
   for reach, not for aim (a cheat could aim them anywhere).
+  - **A teleport after an idle tick**: attacks that wait when the answer to an `S08` arrives came from idle ticks that
+    were over before the client handled it, so they are judged there, from the last sent position and rotation. Before,
+    they were judged from where the teleport put the player (HitboxA on legit fights, two clicks in the tick
+    confirmed it): now 0 flags in 360 simulated fights with teleports on 9 releases.
   ViaVersion's rotation packet before a 1.21+ use-item packet judges the tick's pending attacks with its rotation and,
   when it may have been an idle tick's only packet, lets the entities be a tick on or not (`optionalTick`).
   With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
