@@ -49,8 +49,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private VelocityProbe velocityProbe;
     private MarginService margins;
     private TelemetryService telemetry;
-    /** True when onEnable refused this server version: nothing was started. */
-    private boolean refused;
+    /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
+    private ServerEngine engine;
+    private String refusal;
     private UploadService upload;
     private GuardCloneService guardClones;
     private ReportService reports;
@@ -59,10 +60,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
      * PacketEvents is shaded and relocated into this jar: our own instance (handlers named after this plugin), loaded
      * here and started in {@link #onEnable()}, with the standalone plugin's settings. Another plugin's PacketEvents,
      * shaded or standalone, is a separate instance in a separate class loader.
+     *
+     * <p>A refused server is left alone: {@code load()} puts a handler on the server's own channel, which only a
+     * started PacketEvents takes off again. Left there by a disabled plugin, it failed every new connection.
      */
     @Override
     public void onLoad() {
         PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
+        refusal = pickEngine();
+        if (refusal != null) {
+            return;
+        }
         PacketEvents.getAPI().getSettings()
                 .debug(false)
                 .checkForUpdates(false)
@@ -105,27 +113,31 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
     }
 
-    @Override
-    public void onEnable() {
-        getLogger().info("Build: " + getDescription().getVersion());
+    /** Picks {@link #engine}, or returns why this plugin must not run here. */
+    private String pickEngine() {
         if (getServer().getPluginManager().getPlugin(OLD_NAME) != null) {
             // The old jar under its old name would check every player a second time.
-            getLogger().severe("The old " + OLD_NAME + " jar is still in plugins/. Delete it and restart. Disabled.");
-            refused = true;
-            getServer().getPluginManager().disablePlugin(this);
-            return;
+            return "The old " + OLD_NAME + " jar is still in plugins/. Delete it and restart. Disabled.";
         }
         String server = getServer().getBukkitVersion();
         int protocol = serverProtocol();
-        ServerEngine engine = ServerEngines.select(protocol, release(server), Boolean.getBoolean(ServerEngines.MODERN_FLAG));
-        if (engine == null) {
-            // On a server no engine knows the checks would judge every player against the wrong server's rules.
-            getLogger().severe("This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
-                    + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
-                    + (ServerEngines.modern(protocol) ? "; -D" + ServerEngines.MODERN_FLAG + "=true starts the"
-                    + " experimental engine, which only flags and runs " + CheckService.MODERN_CHECKS : "")
-                    + ". Disabled.");
-            refused = true;
+        engine = ServerEngines.select(protocol, release(server), Boolean.getBoolean(ServerEngines.MODERN_FLAG));
+        if (engine != null) {
+            return null;
+        }
+        // On a server no engine knows the checks would judge every player against the wrong server's rules.
+        return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
+                + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
+                + (ServerEngines.modern(protocol) ? "; -D" + ServerEngines.MODERN_FLAG + "=true starts the"
+                + " experimental engine, which only flags and runs " + CheckService.MODERN_CHECKS : "")
+                + ". Disabled.";
+    }
+
+    @Override
+    public void onEnable() {
+        getLogger().info("Build: " + getDescription().getVersion());
+        if (refusal != null) {
+            getLogger().severe(refusal);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -412,7 +424,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     }
 
     /**
-     * The server's protocol as PacketEvents reads it from the server version (loaded in {@link #onLoad()}), or -1 if
+     * The server's protocol as PacketEvents reads it from the server version (which needs no {@code load()}), or -1 if
      * it cannot tell (a server newer than this PacketEvents).
      */
     private static int serverProtocol() {
@@ -425,8 +437,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (refused) {
-            terminatePacketEvents();
+        if (refusal != null) {
             return;
         }
         if (guardClones != null) {

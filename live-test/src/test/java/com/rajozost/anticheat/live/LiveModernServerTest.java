@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,9 +46,10 @@ class LiveModernServerTest {
         // Its clicks hit whether the crosshair is on the player or beside it (KillAuraI).
         CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "HitboxB", "ReachB", "KillAuraI"));
         CHEATS.put(ModernClient.Cheat.NO_SWING, Arrays.asList("KillAuraA"));
-        // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click.
+        // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click are more
+        // clicks than a hand makes, and several in one tick.
         CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraB", "KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
-                "ReachA", "ReachB", "AutoClickerA"));
+                "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerJ"));
         CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimJ"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
     }
@@ -91,6 +93,7 @@ class LiveModernServerTest {
             if (!refused) {
                 problems.add("without the flag the plugin was not refused");
             }
+            joinRefused(server, problems, report);
         }
         try (TestServer server = TestServer.modern(dir.resolve("server-modern"), cache, java, plugin)
                 .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")) {
@@ -239,6 +242,24 @@ class LiveModernServerTest {
             if (!trace.crystals.equals(Collections.singletonList("-192.5 -59.0 -196.5")) || trace.crystalsGone != 1) {
                 problems.add("the trace's crystals: " + trace.crystals + ", removed " + trace.crystalsGone);
             }
+        }
+    }
+
+    /** A server the plugin refuses is left as it was: players join it and play. */
+    private static void joinRefused(TestServer server, List<String> problems, StringBuilder report)
+            throws InterruptedException {
+        String played;
+        try {
+            ModernClient client = new ModernClient("127.0.0.1", server.port, "Modern0");
+            Thread.sleep(SECONDS * 200L);
+            played = client.closed() != null ? client.closed() : client.ticks() == 0 ? "no tick" : null;
+            client.disconnect();
+        } catch (IOException e) {
+            played = e.toString();
+        }
+        report.append("- En spiller joiner den afviste server: ").append(played == null ? "ja" : "NEJ").append('\n');
+        if (played != null) {
+            problems.add("nobody can join the server that refused the plugin: " + played);
         }
     }
 
