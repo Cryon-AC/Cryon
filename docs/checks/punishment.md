@@ -38,7 +38,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 | `punishment.memory-minutes` | `30` | Counters and score are kept across rejoins until the player has been without flags this long. |
 | `punishment.ban-minutes` | `15` | An auto-ban lasts this many minutes (Bukkit's ban list with expiry). 0 = permanent via `ban-command`. Used when `escalation` is empty. |
 | `punishment.escalation` | `[]` | Minutes for the 1st, 2nd, 3rd ... auto-ban of the same player; the last value applies to all later ones, 0 = permanent. Earlier bans are counted from the history (otherwise this uptime). E.g. `[60, 1440, 10080, 0]`. |
-| `punishment.ban-command` | `ban {player} [AntiCheat] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: ReachA 60, KillAuraD 44`). |
+| `punishment.ban-command` | `ban {player} [Cryon] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: ReachA 60, KillAuraD 44`). |
 
 ## Auto-ban: simple and advanced (`BanTracker`, core)
 

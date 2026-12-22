@@ -42,7 +42,7 @@ final class TraceStats extends NoOpConnectionEvents {
     }
 
     String summary() {
-        return String.format("%.0f s, %d ticks, %d swings, %d attacks, %d digging, %d block places",
+        return String.format(java.util.Locale.ROOT, "%.0f s, %d ticks, %d swings, %d attacks, %d digging, %d block places",
                 (System.nanoTime() - startNanos) / 1e9, ticks, swings, attacks, digs, places);
     }
 }

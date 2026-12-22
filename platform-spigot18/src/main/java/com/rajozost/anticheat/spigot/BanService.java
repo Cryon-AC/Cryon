@@ -69,7 +69,12 @@ final class BanService {
                 : Math.round(v.pingNanos / 1e6) + "ms");
         BanWave.Entry entry = new BanWave.Entry(v.player, v.playerName, verdict.trigger.id(), verdict.vl,
                 verdict.summary, v.detail, last, Math.max(0, bansThisUptime - 1), System.currentTimeMillis(),
-                "AntiCheat");
+                "Cryon");
+        if (!plugin.isEnabled()) {
+            plugin.getLogger().warning(v.playerName + " reached auto-ban (" + verdict.summary + ") while Cryon was"
+                    + " stopping; not banned");
+            return;
+        }
         Bukkit.getScheduler().runTask(plugin, () -> {
             Player target = Bukkit.getPlayer(v.player);
             if (target != null && target.hasPermission(CheckService.BYPASS_PERMISSION)) {
@@ -142,9 +147,9 @@ final class BanService {
         Player target = Bukkit.getPlayer(entry.player);
         if (minutes > 0) {
             // Bukkit's own ban list with an expiry: the player may join again once it has passed.
-            String reason = "[AntiCheat] Unfair advantage (" + entry.trigger + "), " + minutes + " min";
+            String reason = "[Cryon] Unfair advantage (" + entry.trigger + "), " + minutes + " min";
             Bukkit.getBanList(BanList.Type.NAME).addBan(entry.name, reason,
-                    new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "AntiCheat");
+                    new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "Cryon");
             if (target != null) {
                 target.kickPlayer(reason);
             }
