@@ -224,6 +224,22 @@ corpus, the archive or any other pattern. The legit walker (`legit-inventory-wal
 Modules that need the movement engine (AntiHunger, KeepSprint) or the world (place and dig modules) are profiled in
 `RedTeam` and the build simulations, not here; the coverage map lists which ones still have no profile.
 
+## Profiles for rules no profile made fire (2026-12-22)
+
+Measured before the checks are merged into fewer ones (#395): 24 rules had never fired on a trace, a synthetic pattern or
+a red team attack. 32 patterns cover them now:
+
+- `sim-aura-*` (`KillAuraSimulation`): attacks without a swing or after the flying packet, sprint packets around the
+  hit, two targets in one tick, camera locks, silent aim and switch auras. The hand is the simulation's default one, so
+  only the checks in `AURA_SCOPE` are judged.
+- The rest (`AutomationSimulation.Module`): disablers, hits with the inventory open, while dead or on a removed player,
+  AutoBlock per tick, ignored teleports, sprinting while blocking, digs without a swing, mixed window clicks, AutoTool,
+  AutoWeapon and crashers.
+
+What one check adds: `./gradlew :replay:consolidation` writes which checks fire, confirm and come first for every trace
+and red team attack to `replay/build/consolidation/`. `-Dchecks.off=<ids>` runs it, or `:replay:redTeam`, without
+those checks.
+
 ## Adding a pattern
 
 Add it to `SimScenarios.all()` with a fixed seed, a label (`legit`, `cheat`, `pending`), the checks that must raise
