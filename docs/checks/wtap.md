@@ -168,7 +168,7 @@ the busiest bundled hands judge 2,900-3,400 resets an hour):
   resets are locked; the highest trace 27 % (8 of 30; 16 % on the longest ones). Lag-1: a locked reset is followed by
   a locked one 8.1 % of the time, an unlocked one 7.6 %; a delay repeats 12.7 % against 12.1 % for independent draws
   (pooled), 2x at most in one trace (lag-1 correlation about 0.15). The most regular delay: 46 % at 2 ticks (19 of 41,
-  `backtrack-peterpleb`; upper bound 62 %).
+  `backtrack-india`; upper bound 62 %).
 - Model: each reset repeats the last one with chance rho, else is drawn fresh. Counted without the echo and double-tap
   excuses (so above what the check sees). Monte Carlo, 20,000 sessions each, for WTapD; exact for WTapE's run:
 
