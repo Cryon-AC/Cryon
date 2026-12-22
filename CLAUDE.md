@@ -167,6 +167,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af
   standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers).
+- `ServerApiGuardTest` (`docs/design/multi-server-version.md`): hver Bukkit-type/-metode, plugin-klasserne bruger, mod
+  Spigot API 1.17.1 og 26.4.1; 1.8-only brug (mangler, legacy-only, klasse↔interface) kun i klasserne i
+  `server-api/legacy-only.tsv` (må kun skrumpe) eller i `spigot.engine.legacy`. Bevidst ændring: `-Dserverapi.update=true`.
 - `RegistrationConsistencyTest`: fejler ved check-værdier i `config.yml`, en `RETIRED_DEFAULTS` = nuværende standard,
   eller manglende familie i menuen. `CheckFileValuesTest`: gammel lang config (`src/test/resources/migration/`) → nul
   check-værdier.
@@ -196,6 +199,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   main- eller netty-tråd.
 - Kopieret kode fra GPL-kompatible anticheats (fx Grim) er ok som base: kun den oprindelige copyright-linje i filen,
   al kredit og forklaring i `CREDITS.md` (linket fra README).
+- Moderne servere (Paper 1.20.5-26.x, plan og faser: `docs/design/multi-server-version.md`, #307): én `ServerEngine`
+  pr. server, valgt én gang ved opstart; ingen serverversion-grene pr. pakke; 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.
 - Øvrige docs: `docs/design/phase0-architecture.md`, `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.
