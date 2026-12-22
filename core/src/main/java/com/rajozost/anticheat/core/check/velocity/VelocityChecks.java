@@ -1119,10 +1119,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                     miss = Math.min(miss, -slack);
                 }
                 boolean closer = miss < p.verticalMiss;
-                // 1.9+: a cobweb around the tick the velocity did arrive in may leave another one closer to it (its
-                // slack), so a miss needs the space of every tick clear.
-                boolean spread = protocol >= Protocols.V1_9 && miss > 0.0D && p.verticalMiss > 0.0D
-                        && p.verticalMiss < Double.MAX_VALUE;
+                // A cobweb around the tick the velocity did arrive in may leave another one closer to it (its slack), so
+                // a miss needs the space of every tick clear.
+                boolean spread = miss > 0.0D && p.verticalMiss > 0.0D && p.verticalMiss < Double.MAX_VALUE;
                 if (closer || spread) {
                     double[] space = spread ? columnBox : p.verticalBox;
                     column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,

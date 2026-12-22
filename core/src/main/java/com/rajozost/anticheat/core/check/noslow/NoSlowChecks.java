@@ -584,9 +584,9 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             }
             if (!view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
+                    || (j.onGroundAtStart && !view.plainFloorFor(j.protocol, j.startX, j.startY, j.startZ, j.acked))
                     || (Protocols.newerThan18(j.protocol) && (j.groundFriction
                     && !view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked)
-                    || j.onGroundAtStart && !view.plainFloorFor(j.protocol, j.startX, j.startY, j.startZ, j.acked)
                     || !view.unpushed(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
                     || !view.noSpeedFactor(j.protocol, j.box[0], j.box[1], j.box[2], j.box[3], j.box[5], j.acked)))) {
                 // A block may explain it: neither pass nor fail.

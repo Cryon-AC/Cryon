@@ -491,6 +491,12 @@ class VanillaMovementTest {
         }, 0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 2.0, 0.15, 0.01, 0.05))));
         tests.add(scenario("sword blocks on ice", w -> w.fill(-6, FLOOR - 1, -6, 6, FLOOR - 1, 6, ICE, 0),
                 0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 4.0, 0.15, 0.01, 0.0))));
+        // A move that ends on slime loses 0.6 of its speed (BlockSlime) before the next one, wherever it began.
+        tests.add(scenario("sword blocks on and off slime", w -> {
+            for (int x = -6; x <= 6; x += 3) {
+                w.fill(x, FLOOR - 1, -6, x, FLOOR - 1, 6, SLIME, 0);
+            }
+        }, 0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 4.5, 0.05, 0.0, 0.0))));
         tests.add(scenario("sword blocks in water", w -> w.fill(-3, FLOOR - 2, -3, 3, FLOOR - 1, 3, WATER, 0),
                 0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 4.5, 0.5, 0.01, 0.0))));
         tests.add(scenario("sword blocks on stairs and slabs", w -> {
