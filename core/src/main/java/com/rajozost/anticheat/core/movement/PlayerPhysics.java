@@ -228,6 +228,7 @@ public final class PlayerPhysics {
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;
         otherMotionY = o.otherMotionY;
+        liftEither = o.liftEither;
         flying = o.flying;
         flySpeed = o.flySpeed;
         flyToggle = o.flyToggle;
@@ -292,6 +293,7 @@ public final class PlayerPhysics {
         edged = false;
         floorOnly = false;
         ceilingHeld = false;
+        liftEither = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
         // with holds the player: EntityPlayer.isPushedByWater).
         boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
@@ -510,6 +512,8 @@ public final class PlayerPhysics {
      * ({@link #LIFT}, {@link #inWater} or {@link #inLava} at its start) or, where it ends on a ladder or vine, the climb.
      */
     double otherMotionY;
+    /** Whether an ulp of the client's box decided that lift: {@link #otherMotionY} is as possible as {@link #motionY}. */
+    boolean liftEither;
 
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
         // EntityLivingBase.moveEntityWithHeading: a flying player takes neither liquid branch (isInWater still holds).
@@ -2433,8 +2437,10 @@ public final class PlayerPhysics {
             }
             motionY += -0.08D / 4.0D;
         }
+        otherMotionY = LIFT;
         if (collidedHorizontally && offsetFree(w, motionX, motionY + (double) 0.6F - y + y0, motionZ)) {
-            motionY = (double) 0.3F;
+            otherMotionY = motionY;
+            motionY = LIFT;
         }
         return true;
     }
@@ -3101,9 +3107,28 @@ public final class PlayerPhysics {
             maxY = Math.nextDown(maxY);
             maxZ -= TOUCH;
         }
-        for (int i = x0; i <= floor(maxX); i++) {
-            for (int j = y0; j <= floor(maxY); j++) {
-                for (int k = z0; k <= floor(maxZ); k++) {
+        int x1 = floor(maxX);
+        int y1 = floor(maxY);
+        int z1 = floor(maxZ);
+        if (liquidIn(w, x0, y0, z0, x1, y1, z1)) {
+            return false;
+        }
+        if (Protocols.newerThan18(protocol)) {
+            // Until 1.16.5 the client's own box, moved along with it, keeps the ulp for good: past the face it reaches
+            // the liquid there.
+            int xa = floor(minX - TOUCH);
+            int za = floor(minZ - TOUCH);
+            int xb = floor(maxX + 2.0D * TOUCH);
+            int zb = floor(maxZ + 2.0D * TOUCH);
+            liftEither = (xa < x0 || za < z0 || xb > x1 || zb > z1) && liquidIn(w, xa, y0, za, xb, y1, zb);
+        }
+        return true;
+    }
+
+    private boolean liquidIn(BlockStates w, int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int i = x0; i <= x1; i++) {
+            for (int j = y0; j <= y1; j++) {
+                for (int k = z0; k <= z1; k++) {
                     int s = w.state(i, j, k);
                     if (s == BlockStates.UNKNOWN) {
                         uncertain = true;
@@ -3111,12 +3136,12 @@ public final class PlayerPhysics {
                     }
                     int id = s >>> 4;
                     if (water(id) || lava(id)) {
-                        return false;
+                        return true;
                     }
                 }
             }
         }
-        return true;
+        return false;
     }
 
     private static double clamp(double v, double lo, double hi) {

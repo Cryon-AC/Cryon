@@ -1410,6 +1410,10 @@ public final class MovementPredictor {
                     liftedY = trial.otherMotionY;
                 }
             }
+            if (trial.liftEither) {
+                otherStart |= OTHER_LIFT;
+                liftedY = trial.otherMotionY;
+            }
         } else {
             state.copyFrom(best);
             settle = 0;
