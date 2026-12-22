@@ -84,6 +84,8 @@ class LiveHumansTest {
         String activity;
         IntSupplier activityCount;
         int activityMin;
+        /** The other one of a duel: together they must have hit {@link #PAIR_ATTACKS} times. */
+        Human rival;
         LagProxy proxy;
         Bot bot;
 
@@ -192,6 +194,9 @@ class LiveHumansTest {
         return h;
     }
 
+    /** Fewest attacks of a duel, both together. */
+    private static final int PAIR_ATTACKS = 30;
+
     /** Links of the PvP scenarios: steady and unsteady, up to 300 ms. */
     private static final Link[] PVP_LINKS = {
         new Link("clean", null),
@@ -258,8 +263,10 @@ class LiveHumansTest {
                             .frames(LOW_FPS[(i + k) % LOW_FPS.length], 0.15D);
                     Human hb = new Human(base + "b", style, l, seed++, 4.5, y, z + 0.5, 90.0F, b).client(client)
                             .frames(k % 2 == 0 ? 144 : 60, 0.03D);
-                    ha.activity("attacks", 15, () -> ha.bot.attacksSent);
-                    hb.activity("attacks", 15, () -> hb.bot.attacksSent);
+                    // Knockback II can keep one of them out of reach for most of the fight: the pair must have fought.
+                    ha.activity("attacks", 5, () -> ha.bot.attacksSent);
+                    hb.activity("attacks", 5, () -> hb.bot.attacksSent);
+                    ha.rival = hb;
                     if (bridge) {
                         ha.setup.add(String.format(Locale.ROOT, "fill -20 %d %d 25 %d %d stone", GROUND, z - 1, GROUND,
                                 z + 1));
@@ -592,6 +599,11 @@ class LiveHumansTest {
                 if (n < x.activityMin) {
                     problems.add(x.name + " did too little: " + n + " " + x.activity + " (at least " + x.activityMin
                             + String.format(Locale.ROOT, "), last at %.2f %.2f %.2f", x.bot.p.x, x.bot.p.y, x.bot.p.z));
+                    result = "FEJL: for lidt aktivitet";
+                }
+                if (x.rival != null && n + x.rival.activityCount.getAsInt() < PAIR_ATTACKS) {
+                    problems.add(x.name + " and " + x.rival.name + " did too little: "
+                            + (n + x.rival.activityCount.getAsInt()) + " attacks (at least " + PAIR_ATTACKS + ")");
                     result = "FEJL: for lidt aktivitet";
                 }
                 String file = String.format(Locale.ROOT, "synthetic-legit_%s_%s_%s_s%d.actrace", x.clientName(),
