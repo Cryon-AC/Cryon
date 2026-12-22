@@ -26,10 +26,11 @@ import java.util.function.Supplier;
  * the tick, the one after it answered by its end), and counts while the player was fighting (a hit on a player in the
  * {@value #FIGHT_TICKS} ticks before). The baseline is the player's own hit rate in the {@value #BEFORE_TICKS} ticks
  * before and {@value #AFTER_TICKS} after each knockback tick (too soon for a reaction). Among the last {@value #WINDOW}
- * knockbacks, a hit in the knockback tick fails when that many or more such hits are less likely than
- * {@code 10^-margin} under the baseline (binomial tail, the baseline with a prior of one hit in two ticks, raised by
- * two of its standard errors). O(1) per tick, fixed arrays; the tail sums up to {@value #WINDOW} terms once per
- * knockback.
+ * knockbacks, and among the last 120 and 300 once that many are recorded ({@link #WINDOWS}), a hit in the knockback tick
+ * fails when that many or more such hits are less likely than {@code 10^-margin} under the baseline (binomial tail, the
+ * baseline with a prior of one hit in two ticks, raised by two of its standard errors). O(1) per tick, fixed arrays;
+ * once per knockback the tails sum up to 40 + 120 + {@value #LONGEST} terms (a long window at or below its expected
+ * count is skipped).
  *
  * <p>1.9+ clients that skip idle ticks ({@code PlayerContext.skipsTicks}): a hit in a tick the client did not send is
  * counted with the next packet. Hits of one tick come after that frame's transaction answers, so a hit made before
@@ -42,6 +43,15 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
     /** Knockbacks judged together, and how many must be recorded before any is judged. */
     static final int WINDOW = 40;
     static final int MIN_SAMPLES = 20;
+    /**
+     * The windows judged, shortest first (#248): the last {@value #WINDOW} knockbacks (from {@value #MIN_SAMPLES} on),
+     * and the last 120 and 300 once that many are recorded. A module that adds its hit to only part of the knockback
+     * ticks, or over a fast clicker, moves the rate too little for 40 knockbacks to show it (12 cps with 60 % of the
+     * knockback ticks it would miss passed every time); over a longer fight it does not hide. Each window is the same
+     * test at the same margin.
+     */
+    static final int[] WINDOWS = {WINDOW, 120, 300};
+    static final int LONGEST = 300;
     /**
      * Ticks before and after the knockback tick whose hit rate is the baseline: next to it, so a hand's rhythm in the
      * fight is the same, and after it only ticks no hand can react in (a reaction takes 3+ ticks).
@@ -77,12 +87,14 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
     /** The last knockback placed in one tick, waiting for its ticks after; -1 if none. */
     private long placed = -1;
 
-    private final boolean[] hitRing = new boolean[WINDOW];
-    private final byte[] baseRing = new byte[WINDOW];
+    /** The last {@value #LONGEST} knockbacks: a hit in the knockback tick, and the hit ticks around it. */
+    private final boolean[] hitRing = new boolean[LONGEST];
+    private final byte[] baseRing = new byte[LONGEST];
     private int count;
     private int next;
-    private int hitsInWindow;
-    private int baseInWindow;
+    /** Per {@link #WINDOWS} entry: knockback ticks with a hit, and hit ticks around them, over that window. */
+    private final int[] hitsIn = new int[WINDOWS.length];
+    private final int[] baseIn = new int[WINDOWS.length];
 
     private long samples;
     private long kbHits;
@@ -210,39 +222,65 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
         }
         int now = hits[(int) (kb & (HISTORY - 1))];
         boolean hit = now > 0;
-        if (count == WINDOW) {
-            if (hitRing[next]) {
-                hitsInWindow--;
+        for (int w = 0; w < WINDOWS.length; w++) {
+            // The knockback leaving this window: the one recorded WINDOWS[w] knockbacks ago.
+            if (count >= WINDOWS[w]) {
+                int out = (next - WINDOWS[w] + LONGEST) % LONGEST;
+                if (hitRing[out]) {
+                    hitsIn[w]--;
+                }
+                baseIn[w] -= baseRing[out];
             }
-            baseInWindow -= baseRing[next];
-        } else {
+            if (hit) {
+                hitsIn[w]++;
+            }
+            baseIn[w] += base;
+        }
+        if (count < LONGEST) {
             count++;
         }
         hitRing[next] = hit;
         baseRing[next] = (byte) base;
-        next = (next + 1) % WINDOW;
+        next = (next + 1) % LONGEST;
         if (hit) {
-            hitsInWindow++;
             kbHits++;
         }
-        baseInWindow += base;
         baseTotal += base;
         samples++;
         if (count < MIN_SAMPLES) {
             return;
         }
-        double p = baseline(baseInWindow, count);
-        double log = log10Tail(count, hitsInWindow, p);
+        // The least likely window: the short one from MIN_SAMPLES on, the longer ones once full.
+        double log = 0.0D;
+        int n = 0;
+        int w = -1;
+        for (int i = 0; i < WINDOWS.length; i++) {
+            int len = i == 0 ? Math.min(count, WINDOWS[0]) : WINDOWS[i];
+            if (count < len) {
+                break;
+            }
+            double p = baseline(baseIn[i], len);
+            if (i > 0 && hitsIn[i] <= len * p) {
+                // At or below the expected count: the tail is about one half or more, far from any margin.
+                continue;
+            }
+            double l = log10Tail(len, hitsIn[i], p);
+            if (w < 0 || l < log) {
+                log = l;
+                n = len;
+                w = i;
+            }
+        }
         lowestLog = Math.min(lowestLog, log);
         CheckSettings s = config.get().get(CheckType.VELOCITY_G);
         if (!s.enabled) {
             return;
         }
         if (hit && log < -s.margin) {
-            double rate = (double) baseInWindow / (count * BASE_TICKS);
+            double rate = (double) baseIn[w] / (n * BASE_TICKS);
             check.fail(player, s, sink, -log / 10.0D, String.format("hit in the knockback tick %d of the last %d "
                     + "knockbacks, %.0f%% of the ticks before them (1 in 10^%.1f by chance), %d hit%s this time",
-                    hitsInWindow, count, 100.0D * rate, -log, now, now == 1 ? "" : "s"));
+                    hitsIn[w], n, 100.0D * rate, -log, now, now == 1 ? "" : "s"));
         } else if (!hit && log >= -s.margin) {
             // No pass while the window is significant: a module that hits a share of the knockback ticks only
             // cannot pay its failures back with the knockbacks it leaves alone.
@@ -282,7 +320,19 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
         return Math.min(0.0D, (lnFirst + Math.log(sum)) / Math.log(10.0D));
     }
 
+    /** ln(i!) for i up to {@value #LONGEST}: the windows' binomial coefficients in O(1) (#248). */
+    private static final double[] LN_FACTORIAL = new double[LONGEST + 1];
+
+    static {
+        for (int i = 2; i <= LONGEST; i++) {
+            LN_FACTORIAL[i] = LN_FACTORIAL[i - 1] + Math.log(i);
+        }
+    }
+
     private static double lnChoose(int n, int k) {
+        if (n <= LONGEST) {
+            return LN_FACTORIAL[n] - LN_FACTORIAL[k] - LN_FACTORIAL[n - k];
+        }
         double r = 0.0D;
         for (int i = 1; i <= k; i++) {
             r += Math.log((double) (n - k + i) / i);

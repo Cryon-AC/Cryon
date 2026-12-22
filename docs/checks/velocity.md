@@ -279,11 +279,14 @@ ticks right around it. A module hits it far more often than its own rhythm allow
   tick an infinite tail). The ticks after
   are too soon for a reaction; ticks further away were dropped because a hand's rhythm locked to the previous hit (the
   opponent hits every 10+ ticks) made them differ from the knockback tick in the simulator.
-- **Judged** at every knockback once 20 are recorded, over the last 40: the binomial tail P(hits in the knockback tick
-  >= observed) under the baseline raised by two standard errors (half of the baseline ticks counted as independent).
-  A hit in the knockback tick fails when the tail is below 10^-`margin` (6), weight 1; a knockback tick without a hit
-  takes `decay` (0.25) off. Threshold 2.5. Alerts only, ban-vl 0. O(1) per tick, fixed arrays; the tail is 40 terms
-  once per knockback.
+- **Judged** at every knockback once 20 are recorded, over the last 40, and from 2026-12-22 (#248) also over the
+  last 120 and the last 300 once that many are recorded: the binomial tail P(hits in the knockback tick >= observed)
+  under the baseline raised by two standard errors (half of the baseline ticks counted as independent). The least
+  likely window counts. A hit in the knockback tick fails when the tail is below 10^-`margin` (6), weight 1; a
+  knockback tick without a hit takes `decay` (0.25) off. Threshold 2.5. Alerts only, ban-vl 0. O(1) per tick, fixed
+  arrays (one ring of 300 knockbacks, a sum per window); once per knockback the tails sum at most 40 + 120 + 300
+  terms (binomial coefficients from a table of ln i!), and a long window at or below its expected count is skipped:
+  0.2 µs per knockback for the 40 window alone, 1.1-1.8 µs when all three are judged.
 
 **Measured** on all 169 traces in `/mnt/project-files/traces` (`VelocityHitDumpTest`, 1233 knockbacks in fights):
 humans hit the knockback tick in 49.5 % of them against 50.4 % of the ticks around (no reaction spike, the model
@@ -300,8 +303,28 @@ Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ti
 
 Hands (200 sessions, 5-17 cps, click jitter, burst or pause 3-9 ticks after each hit): 0 failures, worst 10^-3.2.
 
+**Longer windows (#248, 2026-12-22).** The red team of modern anti-knockback modes found the reduce module the one
+that still held: every coordinate is vanilla, so PredictionA and VelocityA-F accept it, and with 40 knockbacks a
+module that adds its hit to part of the knockback ticks, or over a fast hand, moves the rate too little. Fights caught
+out of 10 (`VelocityHitChecksTest` hand, module share of the knockback ticks the hand would miss):
+
+| cps, module share | 40 only, 2 min | 40/120/300, 2 min | 40 only, 5 min | 40/120/300, 5 min |
+|---|---|---|---|---|
+| 6, 30 % | 0 | 3 | 0 | 10 |
+| 9, 40 % | 1 | 6 | 1 | 10 |
+| 12, 50 % | 0 | 1 | 0 | 10 |
+| 12, 60 % | 0 | 6 | 0 | 10 |
+| 15, 60 % | 0 | 3 | 0 | 10 |
+| 15, 80 % | 0 | 10 | 0 | 10 |
+
+Hands over long fights (300 sessions of 10 min, about 1000 knockbacks each, 5-17 cps): 0 failures, worst 10^-3.55,
+the same as with 40 alone. `CorpusTest`, `SimulatorTest` and the packet fuzzer unchanged (see the PR). The traces in
+the repository hold few long fights (2 with 200+ placed knockbacks, worst 10^-1.0); the 169-trace set above is the
+one to rerun (`VelocityHitDumpTest -Dvgdump=<dirs>`) when it is at hand. Each window is the same test at the same
+margin, so three windows at most triple the chance of a false flag per knockback (10^-6 each).
+
 **Not caught**: a module over a clicker hitting 75 %+ of all ticks (the knockback tick is then hit anyway; the gain
-is small), and a module that adds its hit in fewer than about half the knockbacks it would miss.
+is small), and a module on a small share of the knockbacks, which needs a long fight to show.
 
 **Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within
 50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
