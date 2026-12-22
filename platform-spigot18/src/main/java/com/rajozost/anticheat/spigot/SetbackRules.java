@@ -6,8 +6,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 
 /**
  * How setbacks are sent (immutable, replaced as a whole on reload): the loop limit of {@link SetbackGovernor} and the
- * block resync around the target; and the pure rules for the safe position ({@link #failedWithin},
- * {@link #placesSafely}).
+ * block resync around the target; and the pure rule for the safe position ({@link #placesSafely}).
  */
 final class SetbackRules {
 
@@ -31,14 +30,6 @@ final class SetbackRules {
         this.maxUnanswered = maxUnanswered;
         this.windowNanos = windowNanos;
         this.resyncBlocks = resyncBlocks;
-    }
-
-    /**
-     * Whether a movement check failed less than {@code windowNanos} before {@code now}. {@code Long.MIN_VALUE} is
-     * "never": {@code now - Long.MIN_VALUE} overflows to a negative number, which would read as "just failed" forever.
-     */
-    static boolean failedWithin(long lastFail, long now, long windowNanos) {
-        return lastFail != Long.MIN_VALUE && now - lastFail < windowNanos;
     }
 
     /**

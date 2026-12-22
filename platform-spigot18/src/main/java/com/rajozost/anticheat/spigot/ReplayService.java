@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.rajozost.anticheat.replay.ReplayRecorder;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -278,7 +279,7 @@ final class ReplayService {
 
     private static boolean warm(Session s, long now, boolean test) {
         ReplayRecorder r = s.replay();
-        return r != null && (test || r.capturing() || now - s.lastFlagNanos() < WARM_NANOS);
+        return r != null && (test || r.capturing() || Stamps.within(s.lastFlagNanos(), now, WARM_NANOS));
     }
 
     /** Network thread: a capture is done; the file is written on the background thread. */

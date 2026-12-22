@@ -125,25 +125,6 @@ class SetbackRulesTest {
     }
 
     /**
-     * The safe position's "a movement check failed lately": a player who never failed has not failed lately, whatever
-     * {@code System.nanoTime()} reads (the old {@code now - Long.MIN_VALUE < window} overflowed to a negative number
-     * for every positive clock, so a player failing from its first tick never got a safe position and was never set
-     * back by the checks that use it).
-     */
-    @Test
-    void neverFailedIsNotFailedLately() {
-        long second = 1_000_000_000L;
-        long[] clocks = {1L, 123_456_789_000L, Long.MAX_VALUE / 2, Long.MAX_VALUE, 0L, -5L * second};
-        for (long now : clocks) {
-            assertTrue(now - Long.MIN_VALUE < second || now < 0, "the old test was broken for " + now);
-            assertFalse(SetbackRules.failedWithin(Long.MIN_VALUE, now, second), "never failed, at " + now);
-            assertTrue(SetbackRules.failedWithin(now, now, second));
-            assertTrue(SetbackRules.failedWithin(now - second + 1, now, second));
-            assertFalse(SetbackRules.failedWithin(now - second, now, second));
-        }
-    }
-
-    /**
      * Only a place the server chose becomes the safe position: not its own corrections and our setbacks (both
      * {@code UNKNOWN}), every other cause.
      */
