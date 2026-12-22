@@ -160,6 +160,10 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private boolean refValid;
     /** True while the reference is held at the last clean position after a failure. */
     private boolean held;
+    /** What the client had answered by the position before the one that is judged, and by that one. */
+    private long lastAcked = Long.MIN_VALUE;
+    private long thisAcked = Long.MIN_VALUE;
+    private long thisNanos = Long.MIN_VALUE;
     private double ax;
     private double ay;
     private double az;
@@ -388,6 +392,12 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                 head = (head + 1) % MAX_QUEUED;
                 size--;
             }
+            if (nanos != thisNanos) {
+                // Not a teleport's position and the move from it, which came with one tick.
+                lastAcked = thisAcked;
+                thisNanos = nanos;
+            }
+            thisAcked = acked;
             if (frozen || (flags & RESET) != 0) {
                 refValid = false;
                 held = false;
@@ -483,7 +493,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         double depth = hitDepth;
         double t = omitted + EPSILON;
         boolean step = (flags & STEP) != 0;
-        for (int i = world.returns(back) - 1; i >= 0; i--) {
+        for (int i = world.returns(lastAcked, back) - 1; i >= 0; i--) {
             ax = back[3 * i];
             ay = back[3 * i + 1];
             az = back[3 * i + 2];

@@ -35,10 +35,11 @@ public interface PredictionWorld extends BlockStates {
     }
 
     /**
-     * Where the client may have put its player back to since its last tick without a teleport of the server's
-     * ({@code ClientBlocks.returns}): three numbers each into {@code out}; returns how many.
+     * Where the client may have put its player back to since a packet of its that had answered transaction {@code since},
+     * without a teleport of the server's ({@code ClientBlocks.returns}): three numbers each into {@code out}; returns how
+     * many.
      */
-    default int returns(double[] out) {
+    default int returns(long since, double[] out) {
         return 0;
     }
 

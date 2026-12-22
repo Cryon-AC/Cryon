@@ -22,6 +22,7 @@ public final class ModernFighter extends ModernWalker {
     private boolean clicked;
     private volatile int open;
     private volatile int behind;
+    private volatile int cubes;
 
     public ModernFighter(float speed, long seed, boolean through) {
         super(speed, seed, Cheat.NONE);
@@ -37,6 +38,11 @@ public final class ModernFighter extends ModernWalker {
     /** Hits on a player behind a block: those of the cheat, or those it did not make. */
     public int behind() {
         return behind;
+    }
+
+    /** Those of {@link #behind} that go through a whole block, which hides more than its outline's edge. */
+    public int cubes() {
+        return cubes;
     }
 
     @Override
@@ -58,6 +64,9 @@ public final class ModernFighter extends ModernWalker {
         }
         if (distance > 0.0D && world.clip(x, y, z, look, Math.max(BLOCKS, reach)) <= distance) {
             behind++;
+            if (world.clip(x, y, z, look, distance, true) < distance) {
+                cubes++;
+            }
             return through;
         }
         open++;

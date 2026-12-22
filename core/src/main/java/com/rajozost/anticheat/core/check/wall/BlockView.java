@@ -37,10 +37,10 @@ public interface BlockView {
     }
 
     /**
-     * Where the client may have put its player back to since its last position packet, by itself: as {@code
-     * PredictionWorld.returns}, three numbers each into {@code out}; returns how many.
+     * Where the client may have put its player back to by itself since its last tick, which had answered {@code since}: as
+     * {@code PredictionWorld.returns}, three numbers each into {@code out}; returns how many.
      */
-    default int putBack(double[] out) {
+    default int putBack(long since, double[] out) {
         return 0;
     }
 

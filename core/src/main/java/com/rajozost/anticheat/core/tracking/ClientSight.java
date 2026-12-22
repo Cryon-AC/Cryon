@@ -49,8 +49,8 @@ public final class ClientSight implements BlockView {
     }
 
     @Override
-    public int putBack(double[] out) {
-        return world.returns(out);
+    public int putBack(long since, double[] out) {
+        return world.returns(since, out);
     }
 
     /** {@code Player.updatePlayerPose}, among the blocks of the tick it was in. */

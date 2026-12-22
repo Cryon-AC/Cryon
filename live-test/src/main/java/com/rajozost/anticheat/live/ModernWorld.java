@@ -258,14 +258,24 @@ public final class ModernWorld {
         return state;
     }
 
+    private static final double[] CUBE = {0.0D, 0.0D, 0.0D, 1.0D, 1.0D, 1.0D};
+
     /** {@code Entity.pick}: how far along the look the first block's outline is, or {@code far} if none is nearer. */
     double clip(double x, double y, double z, Vec3 look, double far) {
+        return clip(x, y, z, look, far, false);
+    }
+
+    /** {@link #clip}, or with {@code cubes} only over the blocks that fill their cell. */
+    double clip(double x, double y, double z, Vec3 look, double far, boolean cubes) {
         double nearest = far;
         Aabb box = new Aabb();
         for (int by = floor(Math.min(y, y + look.y * far)); by <= floor(Math.max(y, y + look.y * far)); by++) {
             for (int bx = floor(Math.min(x, x + look.x * far)); bx <= floor(Math.max(x, x + look.x * far)); bx++) {
                 for (int bz = floor(Math.min(z, z + look.z * far)); bz <= floor(Math.max(z, z + look.z * far)); bz++) {
                     double[] b = states.outline(state(bx, by, bz));
+                    if (cubes && !Arrays.equals(b, CUBE)) {
+                        continue;
+                    }
                     for (int i = 0; i < b.length; i += 6) {
                         box.set(bx + b[i], by + b[i + 1], bz + b[i + 2], bx + b[i + 3], by + b[i + 4], bz + b[i + 5]);
                         nearest = Math.min(nearest, Intersections.rayEntryDistance(x, y, z, look.x, look.y, look.z, box));

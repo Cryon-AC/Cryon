@@ -178,7 +178,7 @@ final class PoseHits {
                 blocks.asOf(hit.ackedSequenceAtArrival, hit.arrivalNanos);
                 s.pose = blocks.pose(hit.eyeX, hit.eyeY - hit.eyeSlack, hit.eyeZ, s.scale,
                         hit.eyeLow < hit.eyeLowUpright, hit.ackedSequenceAtArrival, s.lastAcked, s.lastNanos);
-                s.backCount = blocks.putBack(s.backs);
+                s.backCount = blocks.putBack(s.lastAcked, s.backs);
             } finally {
                 asked.decrementAndGet();
                 states.set(i, ANSWERED);

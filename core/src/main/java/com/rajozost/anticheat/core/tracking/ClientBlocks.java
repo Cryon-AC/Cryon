@@ -460,19 +460,36 @@ public final class ClientBlocks {
      * Where the client may have gone back to by the tick without a word of the server's: once it has the answer to an own
      * change and the block that it restores collides with its player, it puts the player where that stood as it made the
      * change ({@code ClientLevel.syncBlockState}). Three numbers each into {@code out}, the latest first; returns how
-     * many.
+     * many. Not what it surely did before a packet that had answered {@code since}: that one tells of it.
      */
-    public synchronized int returns(long answered, long tick, double[] out) {
+    public synchronized int returns(long since, long answered, long tick, double[] out) {
         int n = 0;
         for (int i = actions - 1; i >= 0 && predicts && 3 * n < out.length; i--) {
             int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionAnswer[a] <= answered && actionNanos[a] < tick && actionY[a] != NOWHERE && (n == 0
+            if (actionY[a] != NOWHERE && actionNanos[a] < tick && goesBack(i, since, answered) && (n == 0
                     || out[3 * n - 3] != actionStood[3 * a] || out[3 * n - 2] != actionStood[3 * a + 1]
                     || out[3 * n - 1] != actionStood[3 * a + 2])) {
                 System.arraycopy(actionStood, 3 * a, out, 3 * n++, 3);
             }
         }
         return n;
+    }
+
+    /**
+     * True if the client may have dropped what the {@code i}th action set after {@code since} and by {@code answered}: with
+     * the answer to it, or to a later one of the same cells that it made before that came. The later one holds the cell
+     * on, but the client still knows where it stood at the first ({@code BlockStatePredictionHandler}).
+     */
+    private boolean goesBack(int i, long since, long answered) {
+        int a = firstAction + i & MAX_ACTIONS - 1;
+        long until = actionAnswer[a];
+        for (int k = i + 1; k < actions && until < since; k++) {
+            int b = firstAction + k & MAX_ACTIONS - 1;
+            if (until >= actionAnswered[b] && away(b, actionX[a], actionY[a], actionZ[a]) <= 2 * NEIGHBOURS) {
+                until = Math.max(until, actionAnswer[b]);
+            }
+        }
+        return until >= since && until <= answered;
     }
 
     /** What the server's packets leave in the cell: the newest state the client has handled, or that and the next. */

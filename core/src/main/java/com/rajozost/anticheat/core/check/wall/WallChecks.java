@@ -144,13 +144,16 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final double[] looks;
         final double reach;
         final long ackedSequence;
+        /** Of the client's tick before. */
+        final long lastAcked;
         final boolean creative;
         final UUID player;
         final String name;
         final long pingNanos;
 
         Query(long nanos, int targetId, double[] eye, double feetY, Stance stance, double[][] targets, double[] looks,
-              double reach, long ackedSequence, boolean creative, UUID player, String name, long pingNanos) {
+              double reach, long ackedSequence, long lastAcked, boolean creative, UUID player, String name,
+              long pingNanos) {
             this.nanos = nanos;
             this.targetId = targetId;
             this.eye = eye;
@@ -160,6 +163,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             this.looks = looks;
             this.reach = reach;
             this.ackedSequence = ackedSequence;
+            this.lastAcked = lastAcked;
             this.creative = creative;
             this.player = player;
             this.name = name;
@@ -177,8 +181,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 moved[i + 1] += y;
                 moved[i + 2] += z;
             }
-            return new Query(nanos, targetId, moved, feet[at + 1], null, targets, looks, reach, ackedSequence, creative,
-                    player, name, pingNanos);
+            return new Query(nanos, targetId, moved, feet[at + 1], null, targets, looks, reach, ackedSequence, lastAcked,
+                    creative, player, name, pingNanos);
         }
 
         /** The same attack with the poses down to {@code pose} among the ones the client may have picked from. */
@@ -190,14 +194,14 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 // One that is inside a block keeps the pose it had, whatever its keys say.
                 all[4] = Math.max(all[4], stance.y + EYE_SLACK + stance.scale * SelfState.EYE_HEIGHT);
             }
-            return new Query(nanos, targetId, all, feetY, null, targets, looks, reach, ackedSequence, creative, player,
-                    name, pingNanos);
+            return new Query(nanos, targetId, all, feetY, null, targets, looks, reach, ackedSequence, lastAcked, creative,
+                    player, name, pingNanos);
         }
 
         /** The lowest pose the client may have picked from, {@link BlockView#UPRIGHT} if {@link #eye} covers it. */
         int pose(BlockView blocks) {
             return stance == null ? BlockView.UPRIGHT : blocks.pose((eye[0] + eye[3]) * 0.5D, stance.y,
-                    (eye[2] + eye[5]) * 0.5D, stance.scale, stance.swims, ackedSequence, stance.lastAcked,
+                    (eye[2] + eye[5]) * 0.5D, stance.scale, stance.swims, ackedSequence, lastAcked,
                     stance.lastNanos);
         }
     }
@@ -211,15 +215,13 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final double scale;
         /** It may have sprinted. */
         final boolean swims;
-        final long lastAcked;
         final long lastNanos;
 
-        Stance(double y, double scaleLow, double scale, boolean swims, long lastAcked, long lastNanos) {
+        Stance(double y, double scaleLow, double scale, boolean swims, long lastNanos) {
             this.y = y;
             this.scaleLow = scaleLow;
             this.scale = scale;
             this.swims = swims;
-            this.lastAcked = lastAcked;
             this.lastNanos = lastNanos;
         }
     }
@@ -361,8 +363,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         if (a.poseByWorld && (modern == null || !modern.lowPosePossible(player.latency().sentSequence()))) {
             eye[1] = a.eyeY + a.eyeLowUpright - a.eyeSlack - EYE_SLACK;
             stance = new Stance(a.eyeY - a.eyeSlack, modern == null ? 1.0D : modern.scale().low(),
-                    modern == null ? 1.0D : modern.scale().high(), a.eyeLow < a.eyeLowUpright, ackedAtLastTick,
-                    lastTickNanos);
+                    modern == null ? 1.0D : modern.scale().high(), a.eyeLow < a.eyeLowUpright, lastTickNanos);
         }
         double[][] targets = targetBoxes(target, box, a.targetBorder());
         if (!withinReach(eye, targets)) {
@@ -372,7 +373,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         }
         return new Query(a.arrivalNanos, a.targetId, eye, a.eyeY, stance, targets, looks(a), a.lookLimit(),
                 // From 1.20.5 on blocks are traced as far as entities at least (Player.pick).
-                a.ackedSequenceAtArrival, modern == null && a.reachLimit != AttackResult.SURVIVAL_REACH,
+                a.ackedSequenceAtArrival, ackedAtLastTick, modern == null && a.reachLimit != AttackResult.SURVIVAL_REACH,
                 player.uuid(), player.name(), player.latency().medianRttNanos());
     }
 
@@ -576,7 +577,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
 
     /** The walls hide the target also from wherever the client may have been put back to before it attacked. */
     private boolean hiddenFromBefore(Pending p, BlockView blocks) {
-        int n = blocks.putBack(backScratch);
+        int n = blocks.putBack(p.query.lastAcked, backScratch);
         if (n == 0) {
             return true;
         }

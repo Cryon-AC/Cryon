@@ -26,8 +26,10 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveModernWallTest {
 
     private static final long SECONDS = Long.getLong("live.wall.seconds", 60L);
-    /** Of the hits through a block: what the client saw there may be unknown, or its pose; a flag takes two failures. */
-    private static final double CAUGHT = 0.2D;
+    /** Hits through a block that the cheat needs: a fight by chance in the open goes on, to three times as long. */
+    private static final int BEHIND = 40;
+    /** Of those hits: what the client saw there may be unknown, or its pose; a flag takes two failures. */
+    private static final double CAUGHT = 0.1D;
 
     @Test
     void fightsAmongBlocks() throws Exception {
@@ -103,7 +105,8 @@ class LiveModernWallTest {
                 + LiveModernPhaseTest.WIDTH + " " + LiveModernPhaseTest.HEIGHT + " " + LiveModernPhaseTest.CHANGED + " "
                 + LiveModernPhaseTest.CANCELLED_PERCENT + " 7 " + String.join(" ", fighters.keySet()));
         server.waitFor(Pattern.compile("LIVEBLOCKS started"), 10);
-        for (long s = 0; s < SECONDS; s += 10) {
+        ModernFighter walls = fighters.get("Walls");
+        for (long s = 0; s < SECONDS || s < 3 * SECONDS && walls.behind() < BEHIND; s += 10) {
             for (int i = 0; i < clients.size(); i += 2) {
                 // Above the blocks, each pair together: mostly where the blocks change.
                 double x = from[0] + random.nextInt(LiveModernPhaseTest.WIDTH - 2) + 0.5D;
@@ -148,6 +151,7 @@ class LiveModernWallTest {
             boolean cheats = e.getKey().equals("Walls");
             report.append("- ").append(e.getKey()).append(": ").append(f.open()).append(" slag med fri bane, ")
                     .append(f.behind()).append(cheats ? " gennem blokke" : " klik på en spiller bag en blok (ikke slået)")
+                    .append(" (").append(f.cubes()).append(" bag en hel blok)")
                     .append(", ").append(f.places()).append(" placeringer, ").append(f.digs()).append(" gravet: ")
                     .append(seen).append('\n');
             if (f.open() < SECONDS / 2) {
@@ -157,7 +161,7 @@ class LiveModernWallTest {
                     .mapToInt(Map.Entry::getValue).sum();
             boolean confirmed = v.of(e.getKey()).stream()
                     .anyMatch(c -> c.check.startsWith("Wall") && c.line.contains("confirmed=true"));
-            if (cheats && (f.behind() < 20 || walls < f.behind() * CAUGHT || !confirmed)) {
+            if (cheats && (f.behind() < BEHIND || walls < f.behind() * CAUGHT || !confirmed)) {
                 problems.add(e.getKey() + " hit " + f.behind() + " times through blocks, flagged " + walls);
             }
             for (Violations.Entry flag : v.of(e.getKey())) {

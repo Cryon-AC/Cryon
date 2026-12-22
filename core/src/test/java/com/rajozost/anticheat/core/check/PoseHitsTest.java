@@ -44,7 +44,7 @@ class PoseHitsTest {
         }
 
         @Override
-        public int putBack(double[] out) {
+        public int putBack(long since, double[] out) {
             System.arraycopy(back, 0, out, 0, back.length);
             return back.length / 3;
         }
