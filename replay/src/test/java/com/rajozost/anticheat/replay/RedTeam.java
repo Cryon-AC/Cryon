@@ -1026,7 +1026,7 @@ final class RedTeam {
                     c.smartReach = true;
                 }))));
         // Red team 2026-12-22 (#336): only the answers right after the target's moves held, the ping left alone; every
-        // tick phase, as BacktrackH tells the two answers apart by the client's ticks.
+        // tick phase, as BacktrackF tells the two answers apart by the client's ticks.
         list.add(measured(new Attack("ackhold-split-reach-40ms",
                 "Reach skjult af ack-hold, kun svarene efter målets bevægelser holdt, 40 ms",
                 "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),

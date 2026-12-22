@@ -428,6 +428,12 @@ hand's flick looks like; AimI, KillAuraF, AimE catch it), Vape AimAssist angle 2
 confirmed; the assist pulls the live yaw back on before the click). Red team `aim-smoothing-mouse`: hole unchanged
 (0.826, caught at 0.841 by KillAuraI). Legit: 0 failures before and after.
 
+**Clicks on a block (2026-12-22, #336).** The attack key pressed on a block sends a START dig, not a swing into the air,
+so it was no click here: a hand that clicked at the floor each time the target slipped away had 50 hits, exits, and "no
+click off target". A START while no player is under the crosshair is now a click that hit nothing. Packet fuzzer, KillAuraI:
+9 of 6,000 version seeds and 2 of 6,000 vanilla seeds failed before, 0 now. A triggerbot over a floor still fails
+(`TriggerTest`).
+
 **Misses on target (2026-12-06, review B7).** A triggerbot can inject misses (swings without an attack) so that no
 window of 50 is miss-free. Its misses still come only while the crosshair is on a player; a human's come when the
 target slips out. Second rule: the last 100 clicks next to a player (within 40 s) had **not one click while the

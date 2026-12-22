@@ -13,7 +13,7 @@ client answers outside the game (PingSpoofE, PingSpoofF).
 | Classic TCPShield in front of BungeeCord/Velocity | no | no | no | no | no |
 | Windows server | no | no | no | yes | yes |
 
-Everywhere: BlinkA-F, FakeLagA-C, BacktrackA-H, PingSpoofA/B/G, LagScoreA.
+Everywhere: BlinkA-F, FakeLagA-C, BacktrackA-G, PingSpoofA/B/G, LagScoreA.
 
 ## ViaVersion belongs on the server, not the proxy
 

@@ -1242,7 +1242,9 @@ class CorpusTest {
                         : VelocityHitChecks.judges(t) ? velocityHit.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
-                        : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
+                        : AutoClickerChecks.judges(t) ? clicker.failures(t)
+                        // A hit on a view one lost segment held back is a failure too, but adds up to no report.
+                        : t == CheckType.BACKTRACK_E ? combatReports[t.ordinal()] : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
         } else if (label.equals("cheat")) {

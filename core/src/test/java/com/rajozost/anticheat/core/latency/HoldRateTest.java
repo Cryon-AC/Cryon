@@ -52,6 +52,19 @@ class HoldRateTest {
         }
     }
 
+    /** LagRange holds once a second from when an opponent is near, 4 s before the first hit: not the line's rate. */
+    @Test
+    void holdsRightBeforeTheFirstHitAreNotTheLines() {
+        HoldRate rate = new HoldRate();
+        int fighting = 0;
+        for (int tick = 0; tick < 2400 && !rate.oftenerThanLine(); tick++) {
+            boolean calm = tick < 80;
+            fighting += calm ? 0 : 1;
+            rate.onTick(tick * TICK, calm, tick % 20 == 10);
+        }
+        assertTrue(rate.oftenerThanLine() && fighting <= 25 * 20, fighting / 20 + " s");
+    }
+
     /** One pause that flaps begins several holds: one of them counts. */
     @Test
     void aFlappingPauseCountsOnce() {
