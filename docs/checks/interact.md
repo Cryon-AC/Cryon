@@ -37,6 +37,8 @@ block. The same eye and rotation candidates as Scaffold are used.
   the eye's slack): the pick stops at the first block it enters, so a Nuker/GhostHand that looks through a low wall
   at a block whose top shows over it is caught although some line of sight is open. Judged and confirmed as above;
   not when the server set the look. `InteractChecksTest` (low wall: through it fails, over it passes).
+  From the same day `CorpusTest` replays InteractA on every trace with blocks (`TraceBlockView`, as WallA): 49
+  interactions judged per preset, 0 failures.
 - **InteractB**: WallB's cover model (`PlayerCovers`, shared with WallB): the part of each other player's box every
   candidate position shares; players not certainly spawned on the client, being destroyed, ridden, dead, spectating
   or sleeping do not count. Skipped while the eye may be inside a player's box. From packets only (replayable).

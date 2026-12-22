@@ -366,7 +366,7 @@ class CorpusTest {
         AutoToolChecks autoTool = new AutoToolChecks(cfg, rate);
         FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, rate);
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
-        // InteractA needs blocks and is not replayed; B counts every other player as cover, as WallB.
+        // InteractA on traces with blocks only (as WallA); B counts every other player as cover, as WallB.
         InteractChecks interact = new InteractChecks(cfg, rate);
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
         FlyChecks fly = new FlyChecks(cfg, rate);
@@ -478,6 +478,7 @@ class CorpusTest {
                     }
                     gateCount[0] = 0;
                     walls.clear();
+                    interact.clear();
                     return;
                 }
                 // The server applies the tick's hits right after the network thread released them.
@@ -492,6 +493,7 @@ class CorpusTest {
                 }
                 gateCount[0] = 0;
                 walls.drain(wallView, nanos, WallChecks.NEVER, ++wallMark[0], wallMark[0]);
+                interact.drain(wallView, nanos, InteractChecks.NEVER, wallMark[0], wallMark[0]);
             });
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
@@ -737,6 +739,9 @@ class CorpusTest {
                     summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),
                             interact.failures(t), interact.violations(t), interact.digsJudged(),
                             interact.playerJudged()));
+                } else {
+                    summary.append(String.format(" %s %d/%d (%d judged with blocks)", t.id(), interact.failures(t),
+                            interact.violations(t), interact.wallJudged()));
                 }
             } else if (t == CheckType.PINGSPOOF_G) {
                 summary.append(String.format(Locale.ROOT, " %s %d/%d (%d windows, largest gap %.1f ms)", t.id(),
@@ -898,7 +903,8 @@ class CorpusTest {
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_C), "FastPlaceC failed a trace without FastPlace");
         // No trace dug or clicked blocks it could not pick (no Nuker, ghost hand or freecam).
-        for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D}) {
+        for (CheckType t : new CheckType[]{CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
+                CheckType.INTERACT_D}) {
             assertEquals(0, interact.failures(t), t.id() + " failed a trace without Nuker or ghost hand");
         }
         // No trace dropped or made up transaction answers, and the order is exact.
