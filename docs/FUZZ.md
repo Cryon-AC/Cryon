@@ -88,7 +88,6 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | KnockbackDelayD | A 430 ms frame hitch a few ticks after a knockback at 282 ms ping. | 1 | 1 | #124 |
 | NoSlowA | Sneaking at a block edge keeps the motion (vanilla's clamp does not zero it) while the position stands still; a jump while raising the sword carries it. | 1 | 2 | #41 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
-| VelocityB | Knockback into a block placed a few ticks before, during a downlink stall. | 0 | 0 (1 in 600 with the earlier generator) | #124 |
 
 ## Found and fixed
 
@@ -98,6 +97,7 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | WallA/WallC: an attack from a far claimed position walked every block layer between eye and target on the main thread (chaos and memory seeds hung) | `WallChecks.capture`: attacks beyond every reach are not judged (#136) | `WallChecksTest.attacksFromBeyondReachAreNotJudgedAndCostBoundedWork` (hangs without the fix); chaos 300 seeds and memory 0 hangs after |
 | Harness: speed/no-slow/keep-sprint views judged moves while flight was allowed; unbounded block loops for huge boxes and saturated coordinates | `CorpusTest` (as the plugin's `BukkitMotionView`: `mayFly`, `MAX_BLOCKS`, chunks only inside the world) | chaos seeds hung before |
 | Generator: one-tick W-taps every time (WTapA read them as automated resets); server catch-up ran ahead of the schedule | `PacketFuzzer` | WTapA 1 of 1,300 seeds before, 0 after |
+| VelocityB flagged a knockback into a block beside the player (the earlier generator, seed 337, 1 in 600): the client stood 0.018 off its last sent position after a move under the threshold | `VelocityChecks`: the x sweep box and VelocityA's column in the air include how far the tick's start may be from the last sent position, #252 | `VelocityOmittedStartTest` (fails before, 4 of 4); seed 337 of the earlier generator 0 flags after |
 
 ## Cost
 
