@@ -130,3 +130,4 @@ scaffold-gcd	0.000000	placeringer/min	turnSpeed 0	5/5	1.2: ScaffoldI 3
 scaffold-keeprot	0.000000	placeringer/min	turnSpeed 0	5/5	24: ScaffoldD 5
 scaffold-eagle	100.000000	% af kanterne timet af modulet	share 1	5/5	-
 tower-motion	0.000000	% af blokkene med ekstra hop	chance 0	5/5	0.781: PredictionA 1 TowerA 1
+tower-clip	0.000000	% af blokkene med clip	chance 0	5/5	0.781: PredictionA 2

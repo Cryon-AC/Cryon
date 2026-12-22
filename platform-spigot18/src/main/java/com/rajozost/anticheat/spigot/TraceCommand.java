@@ -140,7 +140,7 @@ final class TraceCommand {
         }
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
         // A running number first, so the files sort in the order they were recorded.
-        String number = String.format("%03d", nextTraceNumber());
+        String number = String.format(Locale.ROOT, "%03d", nextTraceNumber());
         File file = new File(traceDir, number + "_" + session.context().name() + "-" + stamp + ".actrace");
         try {
             TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),

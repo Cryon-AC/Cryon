@@ -69,6 +69,18 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   taken a tick there, and both are kept (`EntityTracker.optionalTick`), and TimerB gets a tick back. After a respawn
   ViaVersion's stored position is 0, 0, 0 until the client's next position; a use in that window passes as a normal
   flying packet; a respawn opens the loading screen (`startWaitingForNewLevel`), which blocks item use until then.
+- **1.17-1.20.6 use-item position**: `MultiPlayerGameMode.useItem` sends a position-and-look packet (current position,
+  rotation, onGround) before every `USE_ITEM`, for each hand it tries (decompiled 1.17.1 and 1.20.4; 1.16.5 sends
+  none). It does not update `LocalPlayer`'s last sent position or rotation, so it is never the tick's movement, and it
+  lies within the move threshold of the last sent position with the last sent onGround. ViaVersion passes it as a
+  `C06` and turns the use into a `C08` with face 255, but cancels the main hand's use while it fakes sword blocking
+  with a shield (`shield-blocking`): a sword click then sends `C06`, `C06`, `C08` (off hand), or a lone `C06` while the
+  client has no shield in its off hand yet. Before 2026-12-22 these were flying packets, an extra tick each (TimerA/C,
+  Velocity's knockback tick, the entity model, AutoClicker's spans). `version.UseRotations` holds such a `C06` (up to
+  two, for ViaVersion's 1.21+ ones too) until the next packet: a `C08` with face 255 makes them use rotations
+  (`clientUseRotation`), anything else passes them on, as use rotations if they repeat the rotation last sent (a tick's
+  own position-and-look packet has turned), otherwise as flying packets (it may be the 20-tick position refresh with a
+  turn). A 1.17-1.20.6 use rotation never gives a tick back (`useTicks`, entity optional tick: 1.21+ only).
 - Attack speed is set to 20 for the own player, with the tool modifiers zeroed, in each attribute packet the server
   sends for that player (`EntityPacketRewriter1_9`, `UPDATE_ATTRIBUTES`); before the first one the client's default
   of 4 holds (a 5-tick charge). The charge scales no damage on a 1.8 server; on the client it still decides whether

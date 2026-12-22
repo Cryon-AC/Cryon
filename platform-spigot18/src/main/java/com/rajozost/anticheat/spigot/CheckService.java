@@ -125,7 +125,9 @@ public final class CheckService implements ViolationSink {
      * Default for {@code punishment.ban-command}; {@code {player}}, {@code {check}}, {@code {vl}} and
      * {@code {detail}} (the evidence of the violation that reached the VL, e.g. the reach distance) are replaced.
      */
-    public static final String DEFAULT_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
+    public static final String DEFAULT_BAN_COMMAND = "ban {player} [Cryon] Unfair advantage ({check})";
+    /** The default {@code punishment.ban-command} before the rename. */
+    static final String OLD_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
     /** Default for {@code punishment.ban-minutes}: an auto-ban lasts this long; 0 = the ban command (permanent). */
     public static final long DEFAULT_BAN_MINUTES = 15L;
     /** Default for {@code mitigation.cancel-hits-ms}. */
@@ -537,6 +539,17 @@ public final class CheckService implements ViolationSink {
                 plugin.getLogger().info("config.yml: " + KICK_MESSAGE_PATH + " was an old default, now the new one");
             }
         }
+        // The defaults from before the rename name the plugin Cryon; an owner's own text stays.
+        if (OLD_BAN_COMMAND.equals(file.getString("punishment.ban-command"))) {
+            file.set("punishment.ban-command", DEFAULT_BAN_COMMAND);
+            migrated = true;
+            plugin.getLogger().info("config.yml: punishment.ban-command was the old default, now " + DEFAULT_BAN_COMMAND);
+        }
+        if ("AntiCheat".equals(file.getString("discord.username"))) {
+            file.set("discord.username", "Cryon");
+            migrated = true;
+            plugin.getLogger().info("config.yml: discord.username was the old default AntiCheat, now Cryon");
+        }
         // 1.9+ clients were let in (judged by Reach/Hitbox only) until 2026-12-16; once, the old default false becomes
         // true, so an owner who sets it false again afterwards keeps it.
         if (!file.getBoolean(VERSION_KICK_MIGRATION)) {
@@ -896,12 +909,14 @@ public final class CheckService implements ViolationSink {
             UUID id = context.uuid();
             String message = ChatTheme.PREFIX + ChatColor.RED + "Your hits do not count above " + limit + " CPS"
                     + ChatColor.WHITE + " - click below " + limit + " CPS.";
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                Player p = Bukkit.getPlayer(id);
-                if (p != null) {
-                    p.sendMessage(message);
-                }
-            });
+            if (plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    Player p = Bukkit.getPlayer(id);
+                    if (p != null) {
+                        p.sendMessage(message);
+                    }
+                });
+            }
         }
         return true;
     }
@@ -1714,6 +1729,10 @@ public final class CheckService implements ViolationSink {
 
     /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
     void broadcast(String message) {
+        // Disabled (reload, shutdown): the scheduler refuses the task and the network thread would throw.
+        if (!plugin.isEnabled()) {
+            return;
+        }
         Bukkit.getScheduler().runTask(plugin, MainTick.timed(Perf.Part.ALERTS, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
@@ -1921,8 +1940,8 @@ public final class CheckService implements ViolationSink {
 
     private static String format(Violation v) {
         return v.playerName + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
-                + String.format(" buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
-                v.pingNanos < 0 ? "-" : String.format("%.1fms", v.pingNanos / 1e6)) + v.detail;
+                + String.format(Locale.ROOT, " buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
+                v.pingNanos < 0 ? "-" : String.format(Locale.ROOT, "%.1fms", v.pingNanos / 1e6)) + v.detail;
     }
 
     /**

@@ -65,14 +65,14 @@ final class DiscordWebhook {
 
         static Settings read(FileConfiguration file) {
             return new Settings(file.getBoolean("discord.enabled", false), file.getString("discord.webhook-url", ""),
-                    file.getString("discord.username", "AntiCheat"), file.getBoolean("discord.alerts", true),
+                    file.getString("discord.username", "Cryon"), file.getBoolean("discord.alerts", true),
                     file.getBoolean("discord.confirmed-only", true), file.getInt("discord.min-player-percent", 0),
                     file.getBoolean("discord.bans", true), file.getLong("discord.batch-seconds", 10L));
         }
     }
 
     private final Logger log;
-    private volatile Settings settings = new Settings(false, "", "AntiCheat", true, true, 0, true, 10L);
+    private volatile Settings settings = new Settings(false, "", "Cryon", true, true, 0, true, 10L);
     /** Set after a 404/401: the URL is wrong, posting stops until the settings change. */
     private volatile boolean rejected;
     private final ArrayBlockingQueue<String> alertLines = new ArrayBlockingQueue<>(ALERT_BUFFER);
@@ -164,7 +164,7 @@ final class DiscordWebhook {
         if (!active()) {
             return false;
         }
-        return embeds.offer(DiscordPayload.embed(settings.username, "AntiCheat test", text, DiscordPayload.GREY));
+        return embeds.offer(DiscordPayload.embed(settings.username, "Cryon test", text, DiscordPayload.GREY));
     }
 
     // ---- worker thread ------------------------------------------------------------------------------------------------
