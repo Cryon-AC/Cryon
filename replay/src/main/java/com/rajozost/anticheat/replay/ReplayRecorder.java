@@ -608,6 +608,25 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTeleport(nanos, id, x, y, z, vx, vy, vz, yaw, pitch, relativeFlags);
+        end(nanos);
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientTeleportConfirm(nanos, id);
+        end(nanos);
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         if (!begin(nanos)) {
             return;
@@ -863,6 +882,25 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverVersion(long nanos, int protocol) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVersion(nanos, protocol);
+        end(nanos);
+    }
+
+    /** Also a moment after the join, when the proxy names the client's version ({@code ClientVersions}). */
+    @Override
+    public void clientVersion(long nanos, int protocol) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientVersion(nanos, protocol);
         end(nanos);
     }
 

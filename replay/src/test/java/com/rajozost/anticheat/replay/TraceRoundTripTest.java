@@ -258,6 +258,22 @@ class TraceRoundTripTest {
                 "clientTeleportConfirm[2, 7]"), seen);
     }
 
+    /** The contract's events are default methods: one left out of the tee or a recorder would be lost without a word. */
+    @Test
+    void everyEventReachesTracesAndReplays() {
+        List<String> missing = new ArrayList<>();
+        for (java.lang.reflect.Method event : ConnectionEvents.class.getMethods()) {
+            for (Class<?> sink : new Class<?>[]{ConnectionEventsTee.class, TraceWriter.class, ReplayRecorder.class}) {
+                try {
+                    sink.getDeclaredMethod(event.getName(), event.getParameterTypes());
+                } catch (NoSuchMethodException e) {
+                    missing.add(sink.getSimpleName() + "." + event.getName());
+                }
+            }
+        }
+        assertEquals(new ArrayList<>(), missing);
+    }
+
     @Test
     void flagRecordRoundTripsAndLeavesTheChecksAlone() throws Exception {
         UUID uuid = UUID.randomUUID();
