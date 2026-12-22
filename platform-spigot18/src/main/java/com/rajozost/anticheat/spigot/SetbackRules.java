@@ -15,7 +15,7 @@ final class SetbackRules {
     static final double DEFAULT_WINDOW_SECONDS = 5.0D;
 
     static final SetbackRules DEFAULT = new SetbackRules(DEFAULT_MAX_UNANSWERED,
-            (long) (DEFAULT_WINDOW_SECONDS * 1e9), true, true);
+            (long) (DEFAULT_WINDOW_SECONDS * 1e9), true, true, false);
 
     /**
      * At most this many setbacks the client has not processed (answered, or moved on past the transaction after it
@@ -31,12 +31,19 @@ final class SetbackRules {
      * server's last known rotation ({@link com.rajozost.anticheat.core.punish.SetbackRotation}). Not for 1.7 clients.
      */
     final boolean keepRotation;
+    /**
+     * The movement checks set 1.9+ clients back too ({@code mitigation.setback-newer-clients}). Off: they only flag
+     * them, as every check that judges a newer client ({@link CheckService#viaFlagOnly(String)}).
+     */
+    final boolean newerClients;
 
-    SetbackRules(int maxUnanswered, long windowNanos, boolean resyncBlocks, boolean keepRotation) {
+    SetbackRules(int maxUnanswered, long windowNanos, boolean resyncBlocks, boolean keepRotation,
+            boolean newerClients) {
         this.maxUnanswered = maxUnanswered;
         this.windowNanos = windowNanos;
         this.resyncBlocks = resyncBlocks;
         this.keepRotation = keepRotation;
+        this.newerClients = newerClients;
     }
 
     /**
@@ -141,6 +148,7 @@ final class SetbackRules {
                 DEFAULT_WINDOW_SECONDS));
         return new SetbackRules(max, (long) (window * 1e9),
                 file.getBoolean("mitigation.setback-resync-blocks", true),
-                file.getBoolean("mitigation.setback-keep-rotation", true));
+                file.getBoolean("mitigation.setback-keep-rotation", true),
+                file.getBoolean("mitigation.setback-newer-clients", false));
     }
 }

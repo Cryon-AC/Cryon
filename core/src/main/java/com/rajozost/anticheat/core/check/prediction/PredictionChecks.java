@@ -220,6 +220,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final long[] vSeq = new long[MAX_VELOCITIES];
     /** The transaction a legit client most likely answered in the frame it got the velocity ({@link #SAME_FRAME_NANOS}). */
     private final long[] vArrive = new long[MAX_VELOCITIES];
+    /** When each velocity was written ({@link #projectByClock}). */
+    private final long[] vNanos = new long[MAX_VELOCITIES];
     private final double[] vX = new double[MAX_VELOCITIES];
     private final double[] vY = new double[MAX_VELOCITIES];
     private final double[] vZ = new double[MAX_VELOCITIES];
@@ -265,6 +267,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final long[] pSerial = new long[MAX_VELOCITIES];
     /** {@link #vTick} of each pending velocity: when the client gets it ({@link #project}). */
     private final long[] pTick = new long[MAX_VELOCITIES];
+    private final long[] pNanos = new long[MAX_VELOCITIES];
     private int pSize;
     /**
      * Velocities pushed before this serial were folded into the S12 sent after the setback in flight
@@ -390,10 +393,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         long seq = l.sentSequence();
         long sent = l.lastSentNanos();
         long arrive = sent != Long.MIN_VALUE && player.serverMotionNanos() - sent < SAME_FRAME_NANOS ? seq : seq + 1L;
-        pushVelocity(seq, arrive, x, y, z, adds);
+        pushVelocity(seq, arrive, player.serverMotionNanos(), x, y, z, adds);
     }
 
-    private void pushVelocity(long seq, long arrive, double x, double y, double z, boolean adds) {
+    private void pushVelocity(long seq, long arrive, long nanos, double x, double y, double z, boolean adds) {
         synchronized (lock) {
             if (vSize == MAX_VELOCITIES) {
                 vHead = (vHead + 1) % MAX_VELOCITIES;
@@ -403,6 +406,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             vTick[i] = written;
             vSeq[i] = seq;
             vArrive[i] = arrive;
+            vNanos[i] = nanos;
             vX[i] = x;
             vY[i] = y;
             vZ[i] = z;
@@ -613,6 +617,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public void onClientTick(PlayerContext player, long nanos) {
         legacy = player.legacyClient();
         protocol = player.protocol();
+        skips = player.skipsTicks();
         int ghosts = 0;
         if (player.skipsTicks()) {
             if (player.tickStatusOnly()) {
@@ -828,8 +833,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
-    /** Main thread: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
+    /** As {@link #drain(PredictionWorld, long)} at the newest queued tick. */
     public void drain(PredictionWorld serverWorld) {
+        long newest;
+        synchronized (lock) {
+            newest = written == 0L ? 0L : qNanos[(int) ((written - 1L) % MAX_QUEUED)];
+        }
+        drain(serverWorld, newest);
+    }
+
+    /** Main thread, at {@code now}: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
+    public void drain(PredictionWorld serverWorld, long now) {
+        drainNanos = now;
         int version = protocol;
         boolean modern = Protocols.newerThan18(version);
         PredictionWorld world = legacy ? legacyWorld.of(serverWorld)
@@ -1597,6 +1612,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 System.arraycopy(pAdds, 1, pAdds, 0, pSize - 1);
                 System.arraycopy(pSerial, 1, pSerial, 0, pSize - 1);
                 System.arraycopy(pTick, 1, pTick, 0, pSize - 1);
+                System.arraycopy(pNanos, 1, pNanos, 0, pSize - 1);
                 pSize--;
                 velOptional = Math.max(0, velOptional - 1);
             }
@@ -1608,6 +1624,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             pAdds[pSize] = vAdds[vHead];
             pSerial[pSize] = vSerial[vHead];
             pTick[pSize] = vTick[vHead];
+            pNanos[pSize] = vNanos[vHead];
             pSize++;
             vHead = (vHead + 1) % MAX_VELOCITIES;
             vSize--;
@@ -1628,6 +1645,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                     }
                     takenSerial[r] = pSerial[k];
                     takenArrive[r] = pArrive[k];
+                    takenNanos[r] = pNanos[k];
                     takenX[r] = pX[k];
                     takenY[r] = pY[k];
                     takenZ[r] = pZ[k];
@@ -1643,6 +1661,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 pAdds[keep] = pAdds[k];
                 pSerial[keep] = pSerial[k];
                 pTick[keep] = pTick[k];
+                pNanos[keep] = pNanos[k];
                 keep++;
             }
             // Written in order, so the voided ones were the oldest: the optional prefix shrinks by as many.
@@ -1971,6 +1990,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             takenSerial[r] = pSerial[k];
             takenArrive[r] = pArrive[k];
+            takenNanos[r] = pNanos[k];
             takenX[r] = pX[k];
             takenY[r] = pY[k];
             takenZ[r] = pZ[k];
@@ -1985,6 +2005,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         System.arraycopy(pAdds, n, pAdds, 0, pSize - n);
         System.arraycopy(pSerial, n, pSerial, 0, pSize - n);
         System.arraycopy(pTick, n, pTick, 0, pSize - n);
+        System.arraycopy(pNanos, n, pNanos, 0, pSize - n);
         pSize -= n;
     }
 
@@ -2033,10 +2054,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private void fail(CheckSettings s, double excess) {
-        if (!Protocols.newerThan18(tick.protocol)) {
-            // 1.9+ only flags (its version branches are new): no setback target.
-            hold();
-        }
+        hold();
         maxOffset = Math.max(maxOffset, predictor.offset());
         double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
         MovementPredictor.Tick t = tick;
@@ -2102,6 +2120,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final PlayerPhysics ghostExact = new PlayerPhysics();
     private long ghostExactTick = -1L;
     private long ghostExactNext;
+    /** {@link #drain(PredictionWorld, long)}'s time. */
+    private long drainNanos;
+    /**
+     * The client skips idle ticks (1.9+ without the tick-end packet): its packets do not count its ticks, so the target
+     * is run on by the clock ({@link #projectByClock}). Written on the network thread.
+     */
+    private volatile boolean skips;
+    /** By the clock: when the packet of the ghost's last tick arrives; {@link #ghostExact}'s and {@link #sentExact}'s. */
+    private long ghostNanos;
+    private long ghostExactNanos;
+    private long sentExactNanos;
     /**
      * The ghost goes on from a sent target's exact state ({@link #replayFrom}): the S12s sent after our setbacks
      * ({@link #setbackS12}) are not velocities a legit client hit the same way got, as it was never set back.
@@ -2159,6 +2188,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int takenSize;
     private final long[] takenSerial = new long[MAX_TAKEN];
     private final long[] takenArrive = new long[MAX_TAKEN];
+    private final long[] takenNanos = new long[MAX_TAKEN];
     private final double[] takenX = new double[MAX_TAKEN];
     private final double[] takenY = new double[MAX_TAKEN];
     private final double[] takenZ = new double[MAX_TAKEN];
@@ -2178,6 +2208,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     static final long MAX_TAKEN_LATE = 3L;
     /** Most ticks a target is run on past its failed tick (2 s): a knockback is spent long before. */
     static final int MAX_PROJECTED = 40;
+    /** Most ticks a target is run on by the clock (5 s): a client that stands still is judged four packets late. */
+    static final int MAX_CLOCKED = 100;
     /** Most ticks of round trip the target runs on for (1.5 s). */
     static final long MAX_IN_FLIGHT = 30L;
     private static final long TICK_NANOS = 50_000_000L;
@@ -2227,6 +2259,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             queued = vSize > 0 ? vSerial[vHead] : velocitiesPushed;
         }
         sbFoldFrom = pSize > 0 ? pSerial[0] : queued;
+        ghostNanos = arrival(sbTick);
         if (sbProject && replayFrom(sbTick - answeredAt <= MAX_REPLAYED ? answeredAt
                 : usedAt == sbTick ? sbTick - takenLate() : sbTick)) {
             return;
@@ -2256,7 +2289,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      */
     private boolean replayFrom(long from) {
         boolean answered = from == answeredAt;
-        if (from >= sbTick && !answered || sbTick - from > MAX_TAKEN_LATE) {
+        // By the clock, a client that stood still when it refused the velocity may have got it any time since the packet
+        // before: that tick is replayed too, with the velocity when it arrived.
+        if (from >= sbTick && !answered && !(skips && usedAt == sbTick) || sbTick - from > MAX_TAKEN_LATE) {
             return false;
         }
         long next = sbFoldFrom;
@@ -2273,7 +2308,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             return false;
         }
         PlayerPhysics g = ghost;
-        if (answered && sentExactTick >= 0L && sbTick - sentExactTick <= MAX_PROJECTED && takenCovers(sentExactNext)) {
+        if (answered && sentExactTick >= 0L && takenCovers(sentExactNext)
+                && (skips ? arrival(sbTick) - sentExactNanos <= MAX_CLOCKED * TICK_NANOS
+                : sbTick - sentExactTick <= MAX_PROJECTED)) {
             // The last target followed a knockback. A legit client hit the same way was never set back: it took
             // every velocity in the tick it got it and played on. The replay goes on from the last state of that
             // client the server knew exactly (the newest tick that had arrived when the target was run on), now with
@@ -2284,6 +2321,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // 80 ghost ticks.
             g.copyFrom(sentExact);
             ghostTick = sentExactTick;
+            ghostNanos = sentExactNanos;
             ghostNext = sentExactNext;
             ghostContinued = true;
             return true;
@@ -2311,8 +2349,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             g.onGround = stGround[i];
         }
         ghostTick = from - 1L;
+        ghostNanos = answered ? arrival(from) : arrival(from - 1L);
         ghostNext = next;
         return true;
+    }
+
+    /** When tick {@code j}'s packet arrived. */
+    private long arrival(long j) {
+        synchronized (lock) {
+            return j < 0L || written - j > MAX_QUEUED ? drainNanos : qNanos[(int) (j % MAX_QUEUED)];
+        }
     }
 
     /** The taken velocities still hold every one from {@code serial} on (none fell out of {@link #MAX_TAKEN}). */
@@ -2380,6 +2426,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             sbProject = true;
             sbProjected++;
         }
+        if (skips) {
+            projectByClock(world);
+            return;
+        }
         long inFlight = inFlightTicks();
         long newest;
         long acked;
@@ -2438,10 +2488,100 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    /**
+     * {@link #project} for a client that skips idle ticks. Its packets do not tell how many ticks it played (an
+     * anti-knockback client that stands still sends one a second), so a target run on by packets stayed in the air while
+     * a legit client landed, and the next knockback lifted it from there. A legit client ticks every 50 ms whatever it
+     * sends: the ghost does too, up to the tick whose packet would arrive a round trip from now (the last before the
+     * {@code S08}), and takes a velocity in the first tick whose packet would arrive a round trip after it was written.
+     * Main thread, no allocation.
+     */
+    private void projectByClock(PredictionWorld world) {
+        long ping = Math.max(0L, pingNanos);
+        long acked;
+        long nanos;
+        synchronized (lock) {
+            int last = (int) ((read - 1) % MAX_QUEUED);
+            acked = qAcked[last];
+            nanos = qNanos[last];
+        }
+        world.at(acked, nanos);
+        long until = drainNanos + Math.min(ping, MAX_IN_FLIGHT * TICK_NANOS);
+        if (ghostNanos <= drainNanos) {
+            snapshotExact();
+        }
+        for (int k = 0; k < MAX_CLOCKED && ghostNanos + TICK_NANOS <= until; k++) {
+            long at = ghostNanos + TICK_NANOS;
+            ghostStep.copyFrom(ghost);
+            applyArrivedBy(ghostStep, at - ping);
+            ghostStep.tick(world, 0, 0, false, false);
+            if (ghostStep.uncertain) {
+                break;
+            }
+            ghost.copyFrom(ghostStep);
+            ghostNanos = at;
+            ghostNext = ghostStepNext;
+            if (at <= drainNanos) {
+                snapshotExact();
+            }
+        }
+        setTargetFromGhost();
+    }
+
+    /** {@link #applyGhostVelocities} by the clock: every velocity from {@link #ghostNext} on written by {@code nanos}. */
+    private void applyArrivedBy(PlayerPhysics g, long nanos) {
+        long next = ghostNext;
+        boolean skip = ghostContinued;
+        for (int k = 0; k < takenSize; k++) {
+            int r = (takenHead + k) % MAX_TAKEN;
+            if (takenSerial[r] < next) {
+                continue;
+            }
+            if (takenNanos[r] > nanos) {
+                ghostStepNext = next;
+                return;
+            }
+            if (!skip || !setbackS12(takenSerial[r])) {
+                applyVelocity(g, takenX[r], takenY[r], takenZ[r], takenAdds[r]);
+            }
+            next = takenSerial[r] + 1;
+        }
+        for (int k = 0; k < pSize; k++) {
+            if (pSerial[k] < next) {
+                continue;
+            }
+            if (pNanos[k] > nanos) {
+                ghostStepNext = next;
+                return;
+            }
+            if (!skip || !setbackS12(pSerial[k])) {
+                applyVelocity(g, pX[k], pY[k], pZ[k], pAdds[k]);
+            }
+            next = pSerial[k] + 1;
+        }
+        synchronized (lock) {
+            for (int k = 0; k < vSize; k++) {
+                int i = (vHead + k) % MAX_VELOCITIES;
+                if (vSerial[i] < next) {
+                    continue;
+                }
+                if (vNanos[i] > nanos) {
+                    break;
+                }
+                if (!skip || !setbackS12(vSerial[i])) {
+                    applyVelocity(g, vX[i], vY[i], vZ[i], vAdds[i]);
+                }
+                next = vSerial[i] + 1;
+            }
+        }
+        ghostStepNext = next;
+    }
+
     /** The ghost at the newest tick that arrived: every velocity before it in the tick the client got it. */
     private void snapshotExact() {
         ghostExact.copyFrom(ghost);
         ghostExactTick = ghostTick;
+        ghostExactNanos = ghostNanos;
         ghostExactNext = ghostNext;
     }
 
@@ -2676,6 +2816,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (projected && ghostExactTick >= 0L) {
             sentExact.copyFrom(ghostExact);
             sentExactTick = ghostExactTick;
+            sentExactNanos = ghostExactNanos;
             sentExactNext = ghostExactNext;
         } else {
             sentExactTick = -1L;

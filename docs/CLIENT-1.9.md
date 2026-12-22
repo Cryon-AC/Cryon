@@ -259,7 +259,8 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
   gap. VelocityD runs inside PredictionA for 1.9+ too (from #212, below).
-- Only flags: `punish()` skips Timer and Velocity for 1.9+ (no setback, no tick dropping, no ban) until a live test.
+- Only flags: `punish()` skips Timer and Velocity for 1.9+ (no tick dropping, no ban); a setback only with
+  `mitigation.setback-newer-clients` (off, "Setbacks" below).
 
 - Knockback of 1.21.9+ clients is rounded as their packet rounds it before any check sees it (`LowPrecisionVelocity`,
   `PlayerContext.serverEntityVelocity`).
@@ -352,8 +353,25 @@ still a miss.
 
 From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch (NoSlowB included), and PhaseA-D,
 judge 1.9+ too (below), CriticalsE and WTapC (`docs/checks/criticals.md`, `wtap.md`); InventoryWalkC, KillAuraH and the
-NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no setback target
-is held, no ban).
+NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no ban; a setback
+only with `mitigation.setback-newer-clients`).
+
+Setbacks (#370; `mitigation.setback-newer-clients`, off): with the switch on, the checks that set a 1.8 client back do
+the same to 1.9-1.21 clients; everything else stays flag-only. What differs:
+- The blocks a client holds were only followed on a real server for a session with `WallChecks` (1.8), so PredictionA,
+  Speed, Fly, Phase and the drained Velocity checks never judged a 1.9+ client there: every block was unknown. The
+  offline tests, which hand the blocks over themselves, did not show it. `OutboundBridge.followsBlocks` now also asks for
+  `PredictionChecks`.
+- A target run on along a refused knockback (`docs/checks/prediction.md`) counted packets. A 1.9-1.21.1 client that stands
+  still sends one a second, so an anti-knockback client was lifted a little higher by each hit (12.5 blocks).
+  `PredictionChecks.projectByClock` runs the target on by the clock.
+- 1.17+: the first tick after a teleport equals its answer and looked like the position packet of a use-item
+  (`UseRotations`), so the client still counted as near the place before the teleport: the next failure sent it back
+  there, once through a wall. While the client owes the position after an answer, that packet is its tick.
+- A client that stands still sends a reminder of the same position after ticks that left it out. That was taken for a
+  possible end of a hidden jump and loosened PredictionA by half a block for the next ticks, so one refused knockback
+  could hide the next (once for a whole run). A jump that ends no higher hit a ceiling, which cleared its motion.
+- Measured: `LiveLagTest` `vialag` (`docs/LIVE-TEST.md`).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
 by its own release's code over blocks the branches model, sending packets as 1.9+ does

@@ -130,6 +130,32 @@ class UseRotationsTest {
         }
     }
 
+    /**
+     * The first tick after a teleport's answer stands still, not on ground, in the answer's look: the same packet as the
+     * answer and as a use's. Without a use it is the tick that reports the new position; taken for a use, the ticks
+     * after it (without a position) counted as near the place before the teleport.
+     */
+    @Test
+    void theTickAfterATeleportAnswerIsNoUse() {
+        for (int protocol : new int[]{V1_17_1, V1_20_4, V1_21_1}) {
+            PlayerContext ctx = player(protocol);
+            StringBuilder kinds = new StringBuilder();
+            ConnectionEvents log = log(ctx, kinds);
+            UseRotations uses = new UseRotations();
+            ctx.serverPlayerPosLook(2, 3.5D, 70.0D, 0.5D, 20F, 5F, 0);
+            log.clientFlying(4, true, 3.5D, 70.0D, 0.5D, true, 20F, 5F, false);
+            assertEquals(1, ctx.teleportAnswers());
+            if (uses.offer(protocol, ctx.self(), 0, 5, 3.5D, 70.0D, 0.5D, 20F, 5F, false, log)) {
+                uses.flush(ctx.self(), log);
+            } else {
+                log.clientFlying(5, true, 3.5D, 70.0D, 0.5D, true, 20F, 5F, false);
+            }
+            assertEquals("FF", kinds.toString(), "protocol " + protocol);
+            log.clientFlying(6, false, 0, 0, 0, false, 0F, 0F, true);
+            assertEquals(3.5D, ctx.self().baseX(), "protocol " + protocol);
+        }
+    }
+
     @Test
     void anAnswerEqualToTheUseAfterItGoesOn() {
         PlayerContext ctx = player(V1_20_4);

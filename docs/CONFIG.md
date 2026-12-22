@@ -98,6 +98,7 @@ must follow the project migration policy.
 | `mitigation.setback-loop.window-seconds` | `5` | Only setbacks sent within this window count toward the limit; ≥0 seconds, 0 = all since the last processed one. | `SetbackRules` |
 | `mitigation.setback-resync-blocks` | `true` | Before each setback's `S08`, send the world's 3x3x3 around the target again (`S22`; settled blocks stay settled via `BlockSync.resent`; ghosts and moving pistons skipped); boolean. | `WallService` |
 | `mitigation.setback-keep-rotation` | `true` | Setbacks (safe position, PredictionA, Blink) send their `S08` with relative yaw/pitch 0, so the client keeps its own look instead of snapping to the server's last known rotation; not for 1.7 clients; boolean. | `WallService`, `OutboundBridge` |
+| `mitigation.setback-newer-clients` | `false` | The movement checks set 1.9-1.21 clients (ViaVersion) back too; off: they only flag them; boolean. | `CheckService` |
 | `mitigation.timer-drop` | `true` | Drop proven excess TimerA ticks; boolean. | `CheckService` |
 | `mitigation.blink-setback` | `true` | Allow configured Blink setbacks; boolean. | `CheckService` |
 

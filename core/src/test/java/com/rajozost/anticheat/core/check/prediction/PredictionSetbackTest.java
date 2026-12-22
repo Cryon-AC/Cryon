@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.punish.SetbackFlight;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -183,6 +184,28 @@ class PredictionSetbackTest {
         }
     }
 
+    /**
+     * A 1.9+ client (its protocol) that stands and looks around now and then, 0: the 1.8.9 client that runs. It sends nothing for a tick that
+     * neither turned it nor moved it farther than the threshold (a position after 20 such ticks), and the server drains every tick, not only
+     * when a packet comes.
+     */
+    int idleProtocol;
+    /** The standing client turns for this many of every 40 ticks (after its first 15, which it always turns). */
+    int lookTicks = 15;
+    private double reportedX = Double.NaN;
+    private double reportedY;
+    private double reportedZ;
+    private boolean reportedGround;
+    private int sinceReport;
+
+    private boolean reports(PlayerPhysics c) {
+        double dx = c.x - reportedX;
+        double dy = c.y - reportedY;
+        double dz = c.z - reportedZ;
+        sinceReport++;
+        return !(dx * dx + dy * dy + dz * dz <= Protocols.movementThresholdSquared(idleProtocol)) || sinceReport >= 20;
+    }
+
     private void flushUp() {
         while (!uplink.isEmpty() && (int) uplink.peekFirst()[0] <= tick) {
             ((Runnable) uplink.removeFirst()[1]).run();
@@ -319,7 +342,14 @@ class PredictionSetbackTest {
         Random r = new Random(seed);
         boolean jump = false;
         Cheat chosen = cheat;
+        if (idleProtocol != 0) {
+            ctx.clientVersion(nanos, idleProtocol);
+            client.protocol = idleProtocol;
+        }
         for (int i = 0; i < ticks; i++) {
+            if (idleProtocol != 0) {
+                checks.drain(serverWorld, nanos);
+            }
             cheat = i >= cheatFrom ? chosen : Cheat.NONE;
             flushUp();
             serverTick(i, knockbackEvery);
@@ -329,7 +359,10 @@ class PredictionSetbackTest {
             if (r.nextInt(12) == 0) {
                 jump = !jump && jumps;
             }
-            client.yaw += (float) (r.nextGaussian() * 4.0);
+            boolean look = idleProtocol == 0 || i < 15 || i % 40 < lookTicks;
+            if (look) {
+                client.yaw += (float) (r.nextGaussian() * 4.0);
+            }
             boolean sprint = !walk;
             client.airSprinting = client.sprinting;
             client.sprinting = sprint;
@@ -379,8 +412,21 @@ class PredictionSetbackTest {
             float fyaw = client.yaw;
             boolean fg = client.onGround;
             boolean gliding = cheat == Cheat.FLY && !fg && fy == before;
+            boolean idle = idleProtocol != 0;
+            boolean position = !idle || reports(client);
+            if (position) {
+                reportedX = fx;
+                reportedY = fy;
+                reportedZ = fz;
+                sinceReport = 0;
+            }
+            boolean skipped = !position && !look && fg == reportedGround;
+            reportedGround = fg;
             up(() -> {
-                ctx.clientFlying(nanos, true, fx, fy, fz, true, fyaw, 0.0F, fg);
+                if (skipped) {
+                    return;
+                }
+                ctx.clientFlying(nanos, position, fx, fy, fz, look, fyaw, 0.0F, fg);
                 noteAnswers();
                 glideSeen |= gliding;
             });
@@ -682,6 +728,77 @@ class PredictionSetbackTest {
                     + legit.maxY);
             assertEquals(cheat.checks.setbackTargets(), cheat.checks.projectedTargets(), "delay " + d);
         }
+    }
+
+    /**
+     * #370: a 1.9-1.21.1 client that stands still sends one packet a second, so its packets do not count its ticks. The
+     * target of a refused knockback, run on tick by packet, stayed in the air while a legit client landed, and the next
+     * knockback lifted it from there. By the clock no target is above a legit client's highest point.
+     */
+    @ParameterizedTest(name = "protocol {0}, transaction first: {1}")
+    @CsvSource({"340,false", "340,true", "754,false", "754,true", "763,false", "763,true"})
+    void refusedKnockbackOfAStandingNewerClientLiftsNoHigherThanLegit(int protocol, boolean pingerFirst) {
+        for (int d = 0; d <= 6; d++) {
+            PredictionSetbackTest legit = standing(protocol, d, pingerFirst, Cheat.NONE);
+            PredictionSetbackTest cheat = standing(protocol, d, pingerFirst, Cheat.ANTI_KB);
+            assertEquals(0, legit.setbackCount, "delay " + d + ": " + legit.firstFailure);
+            assertTrue(cheat.setbackCount > 10, "delay " + d + ": setbacks " + cheat.setbackCount);
+            // At 0 ms the knockback and the packet of the tick that takes it share an instant: the target may be the
+            // knockback's first tick ahead.
+            double early = d == 0 ? 0.36D : 1E-6;
+            assertTrue(cheat.maxTargetY <= legit.maxY + early, "delay " + d + ": target y " + cheat.maxTargetY
+                    + ", legit at most " + legit.maxY);
+            assertTrue(cheat.maxY <= legit.maxY + early, "delay " + d + ": y " + cheat.maxY + ", legit at most "
+                    + legit.maxY);
+            assertTrue(cheat.client.x >= 0.95D * legit.client.x, "delay " + d + ": pushed to " + cheat.client.x
+                    + ", legit " + legit.client.x);
+        }
+    }
+
+    /**
+     * #370: the same client over a jittery line, until its first setback (here there is none). A reminder at the
+     * position it already stood at, after ticks that left it out, was taken for a possible end of a hidden jump: that
+     * loosened the next ticks by half a block, a refused knockback passed within it and loosened them again (0-2 of 149
+     * failed for a client that looks around, and on the real server one was never set back in 60 s; now 68 or more).
+     */
+    @ParameterizedTest(name = "looks {0} of 40 ticks")
+    @ValueSource(ints = {0, 8, 20, 40})
+    void refusedKnockbackOfAStandingNewerClientDoesNotHideTheNext(int lookTicks) {
+        for (Cheat cheat : new Cheat[]{Cheat.NONE, Cheat.ANTI_KB}) {
+            for (int d = 0; d <= 6; d++) {
+                PredictionSetbackTest t = new PredictionSetbackTest();
+                t.setbacks = false;
+                t.lookTicks = lookTicks;
+                t.jitterUp = 2;
+                t.jitterDown = 2;
+                t.stallPercent = 2;
+                t.lineSeed = d;
+                stand(t, 754, d, false, cheat);
+                if (cheat == Cheat.NONE) {
+                    assertEquals(0, t.failures, "delay " + d + ": " + t.firstFailure);
+                } else {
+                    assertTrue(t.failures >= t.knockbacks / 3, "delay " + d + ": " + t.failures + " failures, "
+                            + t.knockbacks + " knockbacks");
+                }
+            }
+        }
+    }
+
+    private static PredictionSetbackTest standing(int protocol, int delay, boolean pingerFirst, Cheat cheat) {
+        PredictionSetbackTest t = new PredictionSetbackTest();
+        stand(t, protocol, delay, pingerFirst, cheat);
+        return t;
+    }
+
+    private static void stand(PredictionSetbackTest t, int protocol, int delay, boolean pingerFirst, Cheat cheat) {
+        t.idleProtocol = protocol;
+        t.delay = delay;
+        t.pingerFirst = pingerFirst;
+        t.jumps = false;
+        t.cheat = cheat;
+        t.cheatFrom = 60;
+        t.knockbackSchedule = true;
+        t.run(1500, 900 + delay, 0, true);
     }
 
     /**

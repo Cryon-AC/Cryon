@@ -41,7 +41,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * more than one ({@link #loop}). Positions are
  * the server's (LiveHelper {@code livepos}), setbacks the plugin's ({@code /ac info}) and the bot's own count of
  * {@code S08}. Known gaps with their own issue ({@link #KNOWN}) are reported, not failed. Report:
- * {@code live-test/build/live/live-lag-report.md}. Runs with {@code -Dlive.scenario=lag} (its own CI step).
+ * {@code live-test/build/live/live-lag-report.md}. Runs with {@code -Dlive.scenario=lag} (its own CI step);
+ * {@code -Dlive.scenario=vialag} plays {@link #viaRoles} the same way (report {@code live-vialag-report.md}).
  */
 class LiveLagTest {
 
@@ -148,6 +149,10 @@ class LiveLagTest {
         /** Phase: the wall's x. */
         int wallX;
         Bot bot;
+        /** Client protocol: 47 (1.8.9, {@link Bot}) or a {@link ModernBot} release through ViaVersion. */
+        int protocol = 47;
+        /** Stacks of dirt; a newer client holds them from the start (it does not read slots). */
+        int dirtStacks;
         LagProxy proxy;
         int s08AtGo;
         int s08Settled;
@@ -167,6 +172,8 @@ class LiveLagTest {
          * highest rise per hit (LiveHelper; NaN if the helper did not say).
          */
         double[] server;
+        /** Where the bot itself stood then: a setback that did not reach it as sent leaves the two apart. */
+        double[] clientEnd;
         /** Gets the same server velocity as the other such roles on a fixed schedule ({@code livekb}), not a hitter. */
         boolean fixedKnockback;
 
@@ -184,6 +191,11 @@ class LiveLagTest {
             this.script = script;
             this.profile = profile;
             expected.addAll(Arrays.asList(checks));
+        }
+
+        Lagged client(int p) {
+            protocol = p;
+            return this;
         }
 
         Lagged give(String item, int n) {
@@ -280,6 +292,76 @@ class LiveLagTest {
         return r;
     }
 
+    /**
+     * 1.9+ clients through ViaVersion (scenario {@code vialag}), with {@code mitigation.setback-newer-clients} on (off by
+     * default): each release's walker, fighter pair and builder under each lag, and the movement cheats that gain way
+     * or height with their legit twins.
+     */
+    static List<Lagged> viaRoles() {
+        List<Lagged> r = new ArrayList<>();
+        int[] releases = {ModernBot.V1_12_2, ModernBot.V1_16_5, ModernBot.V1_20_1, ModernBot.V1_21_4};
+        String[] tags = {"12", "16", "20", "21"};
+        long seed = 0x1F9;
+        int lane = 0;
+        for (int k = 0; k < releases.length; k++) {
+            int from = r.size();
+            for (int i = 0; i < PROFILES.length; i++) {
+                LagProxy.Profile p = PROFILES[i];
+                String n = tags[k] + "x" + 2 * (i + 1);
+                double z = -1000.5 - 100.0D * i - 400.0D * k;
+                r.add(new Lagged("ViaWalker" + n, true, 0.5, z, 0.0F, new Walker(0.5, z, 9), p));
+                r.add(new Lagged("ViaFighter" + n, true, 100.5, z, -90.0F, new Fighter("ViaTarget" + n), p));
+                Walker target = new Walker(103.5, z, 3);
+                target.inventory = false;
+                r.add(new Lagged("ViaTarget" + n, true, 103.5, z, 90.0F, target, p));
+                Lagged builder = new Lagged("ViaBuilder" + n, true, 200.5, z, 0.0F, new Builder(200.5, z), p);
+                builder.dirtStacks = 1;
+                r.add(builder);
+            }
+            LagProxy.Profile worst = PROFILES[PROFILES.length - 1];
+            Runner speed = new Runner(0);
+            speed.speed = 1.3D;
+            lane = course(r, "ViaSpeed" + tags[k], "ViaRunTwin" + tags[k], speed, new Runner(0),
+                    PROFILES[k % PROFILES.length], seed++, lane, "PredictionA", "SpeedA", "SpeedB", "SpeedC");
+            Runner glide = new Runner(0);
+            glide.jumpEvery = 15;
+            glide.glide = true;
+            Runner jumper = new Runner(0);
+            jumper.jumpEvery = 15;
+            lane = course(r, "ViaGlide" + tags[k], "ViaJumpTwin" + tags[k], glide, jumper, worst, seed++, lane, "FlyA",
+                    "FlyB", "PredictionA", "GroundSpoofA", "GroundSpoofB");
+            Runner timer = new Runner(0);
+            timer.timer = 1.05D;
+            lane = course(r, "ViaTimer" + tags[k], "ViaTimerTwin" + tags[k], timer, new Runner(0), worst, seed++, lane,
+                    "TimerA", "TimerB", "TimerC");
+            double wallZ = 0.5 + 100.0D * k;
+            Lagged phase = new Lagged("ViaPhase" + tags[k], false, 3000.5, wallZ, -90.0F, Cheats.phase(3003, wallZ),
+                    worst, "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA");
+            int bz = Bot.floor(wallZ);
+            phase.setup.add("fill 3003 " + GROUND + " " + (bz - 3) + " 3003 " + (GROUND + 2) + " " + (bz + 4)
+                    + " stone");
+            phase.measure = Measure.WALL;
+            phase.wallX = 3003;
+            phase.seed = seed++;
+            r.add(phase);
+            Lagged fixed = new Lagged("ViaVelo" + tags[k], false, 3300.5, 300.5 + 200.0D * k, 90.0F, Cheats.velocity(),
+                    worst, "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "PredictionA");
+            fixed.measure = Measure.PUSHED;
+            fixed.twin = "ViaVeloTwin" + tags[k];
+            fixed.seed = seed;
+            fixed.fixedKnockback = true;
+            r.add(fixed);
+            Lagged fixedTwin = new Lagged(fixed.twin, true, 3300.5, 400.5 + 200.0D * k, 90.0F, new Dummy(), worst);
+            fixedTwin.seed = seed++;
+            fixedTwin.fixedKnockback = true;
+            r.add(fixedTwin);
+            for (Lagged l : r.subList(from, r.size())) {
+                l.client(releases[k]);
+            }
+        }
+        return r;
+    }
+
     /** A cheat on a straight +x course and its legit twin in the next lane: same profile, seed and course. */
     private static int course(List<Lagged> r, String name, String twinName, Runner cheat, Runner legit,
             LagProxy.Profile p, long seed, int lane, String... checks) {
@@ -318,16 +400,23 @@ class LiveLagTest {
 
     @Test
     void lag() throws Exception {
-        if (!"lag".equals(System.getProperty("live.scenario"))) {
-            return;
+        String scenario = System.getProperty("live.scenario");
+        if ("lag".equals(scenario)) {
+            run(roles(), false, "lag");
+        } else if ("vialag".equals(scenario)) {
+            run(viaRoles(), true, "vialag");
         }
+    }
+
+    private void run(List<Lagged> all, boolean via, String outName) throws Exception {
         Path dir = Paths.get(System.getProperty("live.dir"));
         Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
+        // ViaVersion 5 needs Java 17+ (LiveHumansTest).
+        Path java = Paths.get(System.getProperty(via ? "live.java17" : "live.java",
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         Path plugin = Paths.get(System.getProperty("live.plugin"));
         long seconds = Long.getLong("live.lag.seconds", 60L);
-        List<Lagged> roles = roles();
+        List<Lagged> roles = new ArrayList<>(all);
         String only = System.getProperty("live.only");
         if (only != null && !only.isEmpty()) {
             List<String> names = Arrays.asList(only.split(","));
@@ -337,18 +426,32 @@ class LiveLagTest {
         List<String> knownProblems = new ArrayList<>();
         List<String> late = new ArrayList<>();
         StringBuilder report = new StringBuilder();
-        try (TestServer server = new TestServer(dir.resolve("lag"), cache, java, plugin)) {
+        try (TestServer server = new TestServer(dir.resolve(outName), cache, java, plugin)) {
             String helper = System.getProperty("live.helper");
             if (helper != null) {
                 server.helper(Paths.get(helper));
             }
-            server.start(null);
+            if (via) {
+                server.via(cache);
+            }
+            server.start(via ? "mitigation:\n  setback-newer-clients: true\n" : null);
             for (Lagged role : roles) {
                 server.command("ac trace " + role.name);
             }
             for (Lagged role : roles) {
                 role.proxy = new LagProxy(server.port, role.profile, role.seed * 7919L + role.name.hashCode());
-                role.bot = new Bot(role.name, role.seed != 0 ? role.seed : role.name.hashCode(), role.script);
+                long botSeed = role.seed != 0 ? role.seed : role.name.hashCode();
+                role.bot = role.protocol == 47 ? new Bot(role.name, botSeed, role.script)
+                        : new ModernBot(role.name, botSeed, role.script, role.protocol);
+                if (via) {
+                    for (Lagged other : roles) {
+                        role.bot.knowPlayer(other.name);
+                    }
+                }
+                for (int k = 0; k < role.dirtStacks; k++) {
+                    role.bot.inventory[36 + k] = new int[] {3, 64, 0};
+                    role.give("dirt", 64);
+                }
                 role.bot.sensitivity = 0.35F + (float) (role.bot.random.nextInt(6)) * 0.05F;
                 role.bot.fps = Integer.getInteger("live.fps", 60);
                 role.bot.connect("127.0.0.1", role.proxy.port);
@@ -421,6 +524,9 @@ class LiveLagTest {
                 role.setbackOutcomes = outcome[0] == null ? "?" : outcome[0];
             }
             Map<String, double[]> positions = positions(server);
+            for (Lagged role : roles) {
+                role.clientEnd = new double[] {role.bot.p.x, role.bot.p.y, role.bot.p.z};
+            }
             List<String> played = server.output(goLine);
             for (Lagged role : roles) {
                 role.server = positions.get(role.name);
@@ -500,6 +606,10 @@ class LiveLagTest {
                         mine.add("set back " + playSetbacks + " times, none kept the client's look");
                     }
                     measured = measure(role, byName.get(role.twin), mine);
+                }
+                double apart = apart(role);
+                if (apart > APART) {
+                    mine.add(String.format(Locale.ROOT, "stands %.3f from where the server has it", apart));
                 }
                 List<String> knownHere = new ArrayList<>();
                 for (String m : mine) {
@@ -595,7 +705,7 @@ class LiveLagTest {
             report.append("\n`violations.log` (").append(v.entries.size())
                     .append(" lines): artifact `live-test-build<run>`, `lag/plugins/Cryon/violations.log`; the"
                     + " traces of every bot beside it.\n");
-            Files.write(dir.resolve("live-lag-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+            Files.write(dir.resolve("live-" + outName + "-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
             System.out.println(report);
         } finally {
             for (Lagged role : roles) {
@@ -610,6 +720,18 @@ class LiveLagTest {
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
+    }
+
+    /** How far the settled client stands from its server position (a client sends no move below 0.03 a tick). */
+    static final double APART = 0.05D;
+
+    private static double apart(Lagged role) {
+        double[] s = role.server;
+        double[] c = role.clientEnd;
+        if (s == null || c == null) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return Math.sqrt((s[0] - c[0]) * (s[0] - c[0]) + (s[1] - c[1]) * (s[1] - c[1]) + (s[2] - c[2]) * (s[2] - c[2]));
     }
 
     /** The fixed pair: how many pushes brought a setback, and what each did ({@link #SETBACKS_PER_PUSH}). */

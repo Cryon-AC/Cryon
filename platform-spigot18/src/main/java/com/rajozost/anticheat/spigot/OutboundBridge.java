@@ -52,6 +52,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowItems;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
@@ -180,13 +181,13 @@ final class OutboundBridge implements PacketListener {
             sink.serverPlayerPosLook(now, look.getX(), look.getY(), look.getZ(), look.getYaw(), look.getPitch(),
                     look.getRelativeFlags().getMask());
         } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {
-            if (session.check(WallChecks.class) != null) {
+            if (followsBlocks(session)) {
                 WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
                 Vector3i p = change.getBlockPosition();
                 blockSent(session, p.getX(), p.getY(), p.getZ(), change.getBlockId(), now);
             }
         } else if (type == PacketType.Play.Server.BLOCK_ACTION) {
-            if (session.check(WallChecks.class) != null) {
+            if (followsBlocks(session)) {
                 WrapperPlayServerBlockAction action = new WrapperPlayServerBlockAction(event);
                 int id = action.getBlockTypeId();
                 if (id == 29 || id == 33) {
@@ -203,7 +204,7 @@ final class OutboundBridge implements PacketListener {
                 }
             }
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
-            if (session.check(WallChecks.class) != null) {
+            if (followsBlocks(session)) {
                 for (WrapperPlayServerMultiBlockChange.EncodedBlock b
                         : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
                     blockSent(session, b.getX(), b.getY(), b.getZ(), b.getBlockId(), now);
@@ -211,7 +212,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.EXPLOSION) {
             WrapperPlayServerExplosion explosion = new WrapperPlayServerExplosion(event);
-            if (session.check(WallChecks.class) != null) {
+            if (followsBlocks(session)) {
                 // The client removes these blocks itself when it handles the explosion.
                 for (Vector3i p : explosion.getRecords()) {
                     blockSent(session, p.getX(), p.getY(), p.getZ(), 0, now);
@@ -284,11 +285,11 @@ final class OutboundBridge implements PacketListener {
                 sink.serverRemoveEntityEffect(now, effect.getEntityId(), effect.getPotionType().getId(CLIENT));
             }
         } else if (type == PacketType.Play.Server.CHUNK_DATA) {
-            if (session.check(WallChecks.class) != null) {
+            if (followsBlocks(session)) {
                 chunkData(event, session, now);
             }
         } else if (type == PacketType.Play.Server.MAP_CHUNK_BULK) {
-            if (session.check(WallChecks.class) != null) {
+            if (followsBlocks(session)) {
                 chunkBulk(event, session, now);
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {
@@ -487,13 +488,22 @@ final class OutboundBridge implements PacketListener {
     }
 
     /**
+     * Whether a check of this session reads the blocks the client holds ({@link BlockSync}): the walls, or the movement
+     * checks, which 1.9+ clients have without the walls. Not followed, every block counts as unsettled to them and no
+     * tick is judged.
+     */
+    private static boolean followsBlocks(Session session) {
+        return session.check(WallChecks.class) != null || session.check(PredictionChecks.class) != null;
+    }
+
+    /**
      * {@code S01}/{@code S07}: the client builds a new world without chunks. Where this session's chunk data and
-     * unloads are followed (WallChecks registered), a column sent nothing since is empty on the client once it has
+     * unloads are followed ({@link #followsBlocks}), a column sent nothing since is empty on the client once it has
      * handled this ({@link BlockSync#column}). Returns the {@code traceChunk} kind for it, written after the packet's
      * own record (a trace starts with the join).
      */
     private static int newWorld(Session session) {
-        if (session.check(WallChecks.class) != null) {
+        if (followsBlocks(session)) {
             session.blockSync().clear(session.context().latency().sentSequence());
             return ConnectionEvents.CHUNK_NEW_WORLD;
         }

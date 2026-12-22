@@ -357,7 +357,7 @@ final class WallService implements Listener {
             session.blockSync().legacyClient(session.context().legacyClient());
             lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             long p0 = perf == null ? 0L : System.nanoTime();
-            prediction.drain(lane.predictionWorld);
+            prediction.drain(lane.predictionWorld, now);
             if (perf != null) {
                 Perf.detail(perf, PredictionChecks.class, System.nanoTime() - p0);
             }
