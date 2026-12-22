@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -383,7 +384,8 @@ class PacketFuzzTest {
               boolean chaos) {
             this.r = r;
             this.chaos = chaos;
-            prediction = new PredictionChecks(cfg, sink);
+            prediction = new PredictionChecks(cfg, sink,
+                    version.via() ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0);
             phase = new PhaseChecks(cfg, sink);
             prediction.setMoveOwner(phase);
             client = new ClientChecks(cfg, () -> ClientRules.DEFAULTS, sink, version.protocol, null);
