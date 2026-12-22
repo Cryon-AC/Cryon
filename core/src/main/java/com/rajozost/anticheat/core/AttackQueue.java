@@ -394,7 +394,7 @@ final class AttackQueue {
             r.freshPointDistance = Double.NaN;
             int fresh = pendingFreshCount[i];
             r.heldSerial = heldSerial;
-            r.heldNow = heldTick;
+            r.answersHeld = freshSeq > pendingAcked[i];
             TrackedPlayer within = r.status == AttackResult.Status.OK ? target.fresh() : null;
             if (r.status == AttackResult.Status.OK && followsFresh(target)) {
                 if (within != null) {

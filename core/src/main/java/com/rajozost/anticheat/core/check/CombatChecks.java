@@ -98,6 +98,18 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private long heldViewAcked = Long.MIN_VALUE;
     /** {@link AttackResult#heldSerial} at BacktrackE's last failure. */
     private long heldViewSerial = -1L;
+    private long heldViewNanos;
+    /**
+     * One hold is judged again only this long after its last failure, and only while it lasts: a stalled line that
+     * trickles gives one failure, a view held through a fight one after the other.
+     */
+    private static final long HELD_REPEAT_NANOS = 400_000_000L;
+    /**
+     * Weight of a hit right after the client caught up, still aimed at the old view: a TCP stall ends like that too,
+     * whenever a hit follows it within a few ticks, so it takes several (measured: docs/checks/backtrack-fakelag.md),
+     * and none is reported before they add up.
+     */
+    private static final double RELEASED_WEIGHT = 0.5D;
 
     /** Hits within reach per interpretation block of HitboxC (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
@@ -238,14 +250,32 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         // BacktrackE: a hit that connects only on the client's held-back view of the target.
         double held = HitValidator.backtrackExcess(a);
         if (held == held && a.minRayDistance <= a.reachLimit && !sameHeldView(cfg, held, a)) {
-            judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE,
-                    fails(cfg, CheckType.BACKTRACK_E, held) ? String.format(
+            judgeHeldView(player, cfg, held, a);
+        }
+    }
+
+    private void judgeHeldView(PlayerContext player, CheckConfig cfg, double held, AttackResult a) {
+        double share = a.answersHeld ? 1.0D : RELEASED_WEIGHT;
+        String detail = null;
+        if (fails(cfg, CheckType.BACKTRACK_E, held)) {
+            CheckSettings s = cfg.get(CheckType.BACKTRACK_E);
+            SubCheck c = checks[INDEX[CheckType.BACKTRACK_E.ordinal()]];
+            if (!a.answersHeld && c.buffer() + share * weight(held) < s.threshold) {
+                c.failQuietly(s, share * weight(held));
+                return;
+            }
+            String on = a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
+                    : String.format("%.3f", a.freshRayDistance);
+            detail = a.answersHeld ? String.format(
                     "hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms floor (window +%.0fms), "
                             + "ray %.3f on the held view, %s on its positions within the window",
                     (a.windowNanos + a.floorNanos) / 1e6, a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
-                    a.minRayDistance, a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
-                            : String.format("%.3f", a.freshRayDistance)) : null);
+                    a.minRayDistance, on) : String.format(
+                    "hit on a view held beyond the window (+%.0fms over the %.0fms floor), answered just before it: "
+                            + "ray %.3f on that view, %s on the target's positions within the window",
+                    a.windowNanos / 1e6, a.floorNanos / 1e6, a.minRayDistance, on);
         }
+        judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, share, detail);
     }
 
     /**
@@ -258,11 +288,13 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         if (!(held > cfg.get(CheckType.BACKTRACK_E).margin)) {
             return false;
         }
-        if (a.ackedSequenceAtArrival == heldViewAcked || !a.heldNow && a.heldSerial == heldViewSerial) {
+        if (a.ackedSequenceAtArrival == heldViewAcked || a.heldSerial == heldViewSerial
+                && (!a.answersHeld || a.arrivalNanos - heldViewNanos < HELD_REPEAT_NANOS)) {
             return true;
         }
         heldViewAcked = a.ackedSequenceAtArrival;
         heldViewSerial = a.heldSerial;
+        heldViewNanos = a.arrivalNanos;
         return false;
     }
 
@@ -503,7 +535,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         String detail = String.format("right click %.3f beyond reach (%s)%s", excess,
                 at ? "hit point" : "INTERACT without hit point",
                 mob == null ? "" : " on a " + MobSizes.name(mob.mobType()));
-        c.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT), excess, detail);
+        c.failWeighted(player, s, sink, weight(excess), excess, detail);
         reported(CombatAttribution.REACH);
         if (c.buffer() >= s.threshold) {
             attribution.confirmed(CombatAttribution.REACH);
@@ -519,8 +551,19 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         return s.enabled && magnitude > s.margin;
     }
 
+    /** A failure's buffer weight: 1 at the margin, 2 from {@link #FULL_WEIGHT_AT} beyond it. */
+    private static double weight(double magnitude) {
+        return 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
+    }
+
     private void judge(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, AttackResult a,
                        int owner, String detail) {
+        judge(player, cfg, type, magnitude, a, owner, 1.0D, detail);
+    }
+
+    /** {@code share}: of the full weight ({@link #RELEASED_WEIGHT}). */
+    private void judge(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, AttackResult a,
+                       int owner, double share, String detail) {
         CheckSettings s = cfg.get(type);
         if (!s.enabled) {
             return;
@@ -542,7 +585,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             com.rajozost.anticheat.core.tracking.TrackedPlayer mob = player.mobs().get(a.targetId);
             detail += " on a " + MobSizes.name(mob == null ? -1 : mob.mobType());
         }
-        double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
+        double weight = share * weight(magnitude);
         // Every failed attack is reported (owner requirement: each reach hit is shown) under the name of the cheat that
         // explains it; only confirmed ones count as violations for punishment.
         fail(player, s, c, owner, weight, magnitude, detail);
