@@ -303,7 +303,6 @@ class CorpusTest {
             case "Hitbox":
             case "Misplace":
             case "Timer":
-            case "KnockbackDelay":
             case "Client":
             case "Crasher":
             case "Prediction":
@@ -337,9 +336,23 @@ class CorpusTest {
             case "FastEat":
             case "FastBow":
             case "Regen":
+            case "Wall":
+            case "Backtrack":
+            case "FakeLag":
+            case "Blink":
+            case "TickBase":
+            case "PingSpoof":
+            case "KnockbackDelay":
+            case "LagScore":
+            case "KnockbackDisplace":
+            case "HitSelect":
+            case "Shift":
+            case "AutoFish":
+            case "HorseJump":
+            case "AutoRespawn":
                 return true;
             default:
-                return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                return WTapChecks.judges(t) || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
                         || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
         }
     }
@@ -403,7 +416,7 @@ class CorpusTest {
             if (firstFlagAt[0] < 0 && v.confirmed) {
                 firstFlagAt[0] = holder[0].evaluatedAttacks();
             }
-        }, !via);
+        });
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(cfg, rate);
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);

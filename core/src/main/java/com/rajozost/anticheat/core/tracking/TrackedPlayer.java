@@ -135,11 +135,16 @@ public final class TrackedPlayer implements PickTarget {
     private double height;
     /** A 1.14+ player's box in the crouching pose ({@code Player.POSES}: 0.6 by 1.5F). */
     public static final double CROUCHING_HEIGHT = (double) 1.5F;
+    /** A sneaking player's box in 1.9-1.13.2 ({@code EntityPlayer.updateSize}). */
+    public static final double SNEAKING_HEIGHT = (double) 1.65F;
     /** Flag byte last sent ({@link #onFlags}), the transaction before its last sneak change, and if that is acked. */
     private int flags;
     private long flagsSeq;
     private boolean flagsAcked = true;
     private boolean poses;
+    /** The viewer's client shrinks sneaking players (1.9-1.13.2), and whether this one was ever shown sneaking. */
+    private boolean shrinks;
+    private boolean sneaked;
 
     // Server-side fixed-point position in outbound order (the client's serverPosX/Y/Z after processing everything).
     private int serverX;
@@ -256,6 +261,7 @@ public final class TrackedPlayer implements PickTarget {
             height = standingHeight;
         }
         this.flags = flags;
+        sneaked |= (flags & SNEAKING) != 0;
     }
 
     /** The flag byte last sent ({@link #onFlags}), 0 before any. */
@@ -269,16 +275,27 @@ public final class TrackedPlayer implements PickTarget {
         height = pose();
     }
 
-    private double pose() {
-        return poses && flagsAcked && (flags & SNEAKING) != 0 ? CROUCHING_HEIGHT : standingHeight;
+    /** Whether the viewer shrinks a sneaking player to {@link #SNEAKING_HEIGHT} (1.9-1.13.2); never a mob. */
+    public void setShrinks(boolean on) {
+        shrinks = on && mobType < 0;
     }
 
     /**
-     * The lowest height the client may show now: the crouching one while the viewer gives poses and the sneak bit is
-     * set or its last change may not be processed yet, else standing (a cover must hold in either pose).
+     * The least height the client may show the box with now, for proofs that the box is in the way ({@link #height} is
+     * the greatest, for proofs that a ray missed it). 1.14+: the crouching one from the sneak flag until the client has
+     * certainly processed its end. 1.9-1.13.2 grow the box back only once it is free of blocks
+     * ({@code EntityPlayer.updateSize}), which a box 1/32 inside the wall it stands at is not: the sneaking one from the
+     * first sneak on.
      */
-    public double minHeight() {
-        return poses && ((flags & SNEAKING) != 0 || !flagsAcked) ? CROUCHING_HEIGHT : standingHeight;
+    public double certainHeight() {
+        if (poses) {
+            return (flags & SNEAKING) != 0 || !flagsAcked ? CROUCHING_HEIGHT : standingHeight;
+        }
+        return shrinks && sneaked ? SNEAKING_HEIGHT : standingHeight;
+    }
+
+    private double pose() {
+        return poses && flagsAcked && (flags & SNEAKING) != 0 ? CROUCHING_HEIGHT : standingHeight;
     }
 
     private static final int SNEAKING = 2;
@@ -1816,6 +1833,13 @@ public final class TrackedPlayer implements PickTarget {
         double y = state[o + Y];
         double z = state[o + Z];
         return out.set(x - halfWidth, y, z - halfWidth, x + halfWidth, y + height, z + halfWidth);
+    }
+
+    /** {@link #branchBox} with {@link #certainHeight}: the box the client shows at least. */
+    public Aabb certainBox(int index, Aabb out) {
+        branchBox(index, out);
+        out.maxY = state[index * STRIDE + Y] + certainHeight();
+        return out;
     }
 
     public double branchX(int index) {

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.tickbase;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -7,10 +8,13 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.timer.TimerSimulation;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -428,26 +432,72 @@ class TickBaseChecksTest {
         assertEquals(0, violations.size());
     }
 
+    /** Hitches or freezes, jitter, lost segments and frame rates by turns. */
+    private static TimerSimulation.Profile lagging(int seed) {
+        TimerSimulation.Profile p = new TimerSimulation.Profile();
+        p.pingMs = 10 + seed * 47 % 290;
+        p.jitterMs = seed % 4 * 6;
+        p.fps = new double[]{20, 30, 60, 144, 300}[seed % 5];
+        p.freezePerSecond = 1 + seed % 4;
+        p.freezeMinMs = 30;
+        p.freezeMaxMs = seed % 4 == 0 ? 3000 : 300;
+        p.packetLoss = seed % 3 * 0.01;
+        p.extraTransactionsPerSecond = seed % 2 * 15;
+        return p;
+    }
+
     /** An attack in every tick of a vanilla timer, with hitches or freezes of up to 3 s, jitter and lost segments. */
     @Test
     void vanillaTimersNeverConfirm() {
         long failures = 0;
         for (int seed = 1; seed <= 60; seed++) {
-            TimerSimulation.Profile p = new TimerSimulation.Profile();
-            p.pingMs = 10 + seed * 47 % 290;
-            p.jitterMs = seed % 4 * 6;
-            p.fps = new double[]{20, 30, 60, 144, 300}[seed % 5];
-            p.freezePerSecond = 1 + seed % 4;
-            p.freezeMinMs = 30;
-            p.freezeMaxMs = seed % 4 == 0 ? 3000 : 300;
-            p.packetLoss = seed % 3 * 0.01;
-            p.extraTransactionsPerSecond = seed % 2 * 15;
+            TimerSimulation.Profile p = lagging(seed);
             long run = seed * 7919L;
             TickBaseChecks c = simulated(ctx -> new TimerSimulation(p, run).run(600_000, 1.0D, 0, ctx));
             failures += c.failures(CheckType.TICKBASE_A) + c.failures(CheckType.TICKBASE_B);
             assertEquals(0, c.violations(CheckType.TICKBASE_A) + c.violations(CheckType.TICKBASE_B), "seed " + seed);
         }
         assertTrue(failures <= 1, failures + " failures in 10 hours");
+    }
+
+    /**
+     * The same timer on a 1.9-1.21.1 client: one tick in ten begins 1-6 ticks with nothing to send, the others turn. An
+     * attack in every tick it sends.
+     */
+    @Test
+    void idleTicksOfAModernClientNeverConfirm() {
+        long failures = 0;
+        for (int seed = 1; seed <= 60; seed++) {
+            TimerSimulation.Profile p = lagging(seed);
+            long run = seed * 7919L;
+            int protocol = seed % 2 == 0 ? Protocols.V1_9 : Protocols.V1_21;
+            TickBaseChecks c = simulated(ctx -> {
+                ctx.clientVersion(0, protocol);
+                new TimerSimulation(p, run).run(600_000, 1.0D, 0, skipping(ctx, new Random(run)));
+            });
+            failures += c.failures(CheckType.TICKBASE_A) + c.failures(CheckType.TICKBASE_B);
+            assertEquals(0, c.violations(CheckType.TICKBASE_A) + c.violations(CheckType.TICKBASE_B), "seed " + seed);
+        }
+        assertTrue(failures <= 1, failures + " failures in 10 hours");
+    }
+
+    /** Passes everything on, its status-only packets as a client that skips idle ticks would send them. */
+    private static ConnectionEvents skipping(PlayerContext ctx, Random rnd) {
+        int[] state = {0, 0};
+        return (ConnectionEvents) Proxy.newProxyInstance(TickBaseChecksTest.class.getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("clientFlying")) {
+                        return method.invoke(ctx, args);
+                    }
+                    if (state[0] > 0) {
+                        state[0]--;
+                    } else if (rnd.nextInt(10) == 0) {
+                        state[0] = rnd.nextInt(6);
+                    } else {
+                        ctx.clientFlying((Long) args[0], false, 0, 0, 0, true, ++state[1] * 0.5F, 0, true);
+                    }
+                    return null;
+                });
     }
 
     private static TickBaseChecks simulated(Consumer<PlayerContext> run) {

@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.tracking.Fireballs;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
@@ -13,6 +14,7 @@ import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.Combat;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
@@ -28,6 +30,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCombatEvent;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
@@ -300,6 +303,12 @@ final class OutboundBridge implements PacketListener {
             // Status 3 for the own entity: EntityLivingBase.handleStatusUpdate runs onDeath on the client.
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             if (status.getStatus() == 3 && status.getEntityId() == session.context().selfEntityId()) {
+                sink.serverSelfDeath(now);
+                schedulePostTransaction(event, session);
+            }
+        } else if (type == PacketType.Play.Server.COMBAT_EVENT) {
+            // A 1.9+ client opens the death screen on it (1.8.9 only once the health is 0).
+            if (Protocols.combatEventKills(session.protocol()) && namesDead(event, session.context().selfEntityId())) {
                 sink.serverSelfDeath(now);
                 schedulePostTransaction(event, session);
             }
@@ -691,6 +700,25 @@ final class OutboundBridge implements PacketListener {
             }
         }
         sink.serverWindowItems(now, windowId);
+    }
+
+    /**
+     * {@code S42} ENTITY_DIED for {@code self}. Read from the buffer: the 1.8 packet's message is plain text, which the
+     * wrapper parses as a component.
+     */
+    private static boolean namesDead(PacketSendEvent event, int self) {
+        Object used = event.getLastUsedWrapper();
+        if (used instanceof WrapperPlayServerCombatEvent) {
+            WrapperPlayServerCombatEvent combat = (WrapperPlayServerCombatEvent) used;
+            return combat.getCombat() == Combat.ENTITY_DEAD && combat.getPlayerId() == self;
+        }
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            return ByteBufHelper.readVarInt(buf) == Combat.ENTITY_DEAD.getId() && ByteBufHelper.readVarInt(buf) == self;
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
     }
 
     private static void schedulePostTransaction(PacketSendEvent event, Session session) {

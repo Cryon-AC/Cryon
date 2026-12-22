@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
@@ -54,6 +55,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #versions}, {@link #versionsChaos}, {@link #versionsMemory}: the same for 1.7.10 (ViaRewind) and the
  *       1.9-1.21 releases (ViaVersion, {@link #VERSIONS}), wired as the plugin wires each.</li>
  *   <li>{@link #filled}: the 1.9-1.21.1 releases with ViaVersion on the proxy, which fills their idle ticks.</li>
+ *   <li>{@link #proxied}: the 1.9-1.21 releases with ViaVersion on a proxy, which names the version after the join; the
+ *       checks {@link LateVersion} counts then.</li>
  * </ul>
  * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
  * its relatives, Phase, Inventory, AuraBait, GuardClone and Client.
@@ -119,6 +122,8 @@ class PacketFuzzTest {
         final int protocol;
         final boolean tickEnd;
         final boolean fills;
+        /** {@link PacketFuzzer#namedAfter}: above 0 for a client whose version the proxy names after the join. */
+        final long namedAfter;
         final String name;
         /** {@link PacketFuzzer#worldEvents}. */
         boolean worldEvents;
@@ -128,11 +133,20 @@ class PacketFuzzTest {
         }
 
         Client(int protocol, boolean tickEnd, boolean fills) {
+            this(protocol, tickEnd, fills, 0L);
+        }
+
+        Client(int protocol, boolean tickEnd, boolean fills, long namedAfter) {
             this.protocol = protocol;
             this.tickEnd = tickEnd;
             this.fills = fills;
+            this.namedAfter = namedAfter;
             this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
-                    + (fills ? "+filled" : "");
+                    + (fills ? "+filled" : "") + (namedAfter > 0L ? "+late" : "");
+        }
+
+        boolean counts(CheckType t) {
+            return namedAfter > 0L ? LateVersion.judged(t) : !via() || CorpusTest.registeredForVia(t);
         }
 
         Client withWorldEvents() {
@@ -203,6 +217,13 @@ class PacketFuzzTest {
                 + "0.00001), one failure, nothing confirmed; not from the filler, PredictionA's own"));
     }
 
+    /** The same for {@link #proxied}. */
+    static final Map<String, Known> KNOWN_PROXIED = new TreeMap<>();
+
+    static {
+        KNOWN_PROXIED.put("BlinkA", KNOWN.get("BlinkA"));
+    }
+
     /** Those of {@link #worlds}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
 
@@ -261,7 +282,8 @@ class PacketFuzzTest {
         String name = "fuzz-" + mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
-            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills);
+            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
+                    client.namedAfter);
             f.worldEvents = client.worldEvents;
             f.run(w);
             if (into != null) {
@@ -323,8 +345,17 @@ class PacketFuzzTest {
             CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
             byte[] bytes = run.trace;
             long[] clock = new long[1];
+            // Reports count from here: a second after the version is known, if it came late (VersionHold).
+            long[] countsFrom = {client.namedAfter == 0L ? Long.MIN_VALUE : Long.MAX_VALUE};
             ViolationSink record = v -> {
                 String id = v.check.id();
+                if (clock[0] < countsFrom[0]) {
+                    return;
+                }
+                if (!client.counts(v.check)) {
+                    run.unregistered.merge(id, 1, Integer::sum);
+                    return;
+                }
                 run.flags.merge(id, 1, Integer::sum);
                 if (v.confirmed) {
                     run.confirmed.merge(id, 1, Integer::sum);
@@ -334,19 +365,19 @@ class PacketFuzzTest {
                     run.firstDetail.put(id, String.valueOf(v.detail));
                 }
             };
-            ViolationSink unregistered = v -> run.unregistered.merge(v.check.id(), 1, Integer::sum);
-            Extra extra = new Extra(() -> cfg, v -> {
-                if (client.via() && !CorpusTest.registeredForVia(v.check)) {
-                    unregistered.onViolation(v);
-                } else {
-                    record.onViolation(v);
-                }
-            }, client, new Random(seed * 31L + mode.ordinal()), mode == PacketFuzzer.Mode.CHAOS);
+            Extra extra = new Extra(() -> cfg, record, client, new Random(seed * 31L + mode.ordinal()), mode == PacketFuzzer.Mode.CHAOS);
             ConnectionEvents tap = new NoOpConnectionEvents() {
                 @Override
                 public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook,
                                          float yaw, float pitch, boolean onGround) {
                     clock[0] = nanos;
+                }
+
+                @Override
+                public void clientVersion(long nanos, int protocol) {
+                    if (client.namedAfter > 0L) {
+                        countsFrom[0] = nanos + 1_000_000_000L;
+                    }
                 }
 
                 @Override
@@ -373,7 +404,7 @@ class PacketFuzzTest {
 
                         @Override
                         public void unregistered(Violation v) {
-                            unregistered.onViolation(v);
+                            record.onViolation(v);
                         }
 
                         @Override
@@ -582,6 +613,21 @@ class PacketFuzzTest {
     void filled() {
         vanillaRuns("Versions, idle ticks filled by the proxy", "filled", 6_000_001, PacketFuzzTest::filled,
                 KNOWN_FILLED);
+    }
+
+    /**
+     * {@link #versions} with ViaVersion on a proxy that names the version after the join ({@link
+     * PacketFuzzer#namedAfter}) and fills idle ticks: the checks were attached as for 1.8 and learn the release 0.1-2 s
+     * after the join. What they report until a second after that is dropped, then the checks of {@link LateVersion} count.
+     */
+    @Test
+    void proxied() {
+        vanillaRuns("Versions named late by the proxy", "proxied", 7_000_001, seed -> {
+            Client[] releases = Arrays.stream(VERSIONS).filter(Client::via).toArray(Client[]::new);
+            Client release = releases[(int) Math.floorMod(seed, (long) releases.length)];
+            return new Client(release.protocol, release.tickEnd, Protocols.skipsTicks(release.protocol, release.tickEnd),
+                    (100L + Math.floorMod(seed * 7919L, 1900L)) * 1_000_000L);
+        }, KNOWN_PROXIED);
     }
 
     /**

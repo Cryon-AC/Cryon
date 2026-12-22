@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
+import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
 
@@ -67,6 +68,20 @@ import java.util.function.Supplier;
  * other answer pairs, where every frame hitch and lag spike lands (v and v+1 share a flush and a frame, so a legit
  * knockback pair is held less often than they are), and fails as C does: that many frozen holds among the last
  * {@value #LONG_WINDOW} knockbacks with a binomial tail below {@code 10^-margin} under that rate.
+ *
+ * <h2>1.9+ clients</h2>
+ * A 1.9+ client (ViaVersion) answers transactions as 1.8.9 does, at the start of a frame before its ticks (1.17+ the
+ * ping that ViaVersion turns into one), so A-C and E judge it unchanged. It sends no flying packet in a tick that left it
+ * where it was ({@code PlayerContext.skipsTicks}), so a hold while it stands still has no smooth ticks and counts for E,
+ * on its knockbacks and its other answer pairs alike. ViaVersion's idle packets (proxy, or {@code nms-player-ticking:
+ * false}) are written on the translator's clock and are not its ticks. D counts ticks, and a late tick of such a
+ * client may have followed skipped ones: its arrival time cannot tell, and a proof from it would keep the late windows
+ * out of the reference, not the knockbacks. So a window counts (as a reference or a knockback alike) only when each of
+ * its ticks after the first one after the answer came one tick after the previous by its move alone
+ * ({@link TickGaps#exactFall}: free flight, which a knockback starts; {@link TickGaps#adjacent}: a fall; {@code
+ * PlayerContext.movedEveryTick}: farther than a tick after a skipped one can move), and its
+ * lateness is measured from that first tick: the first tick's own lateness (a knockback processed after idle ticks
+ * may follow them) is left out.
  */
 public final class KnockbackDelayChecks implements PlayerContext.MotionListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener {
@@ -166,18 +181,17 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     private final SubCheck e = new SubCheck(CheckType.KNOCKBACK_DELAY_E);
 
     private long lateTick;
+    /** Whether each of the latest ticks is proven to follow its predecessor by one tick (1.9+, see the class comment). */
+    private final boolean[] lateProven = new boolean[LATE_RING];
+    private final TickGaps gaps = new TickGaps();
+    private long gapAnswers = -1;
+    private int gapRespawns;
     private final long[] lateOffsets = new long[LATE_RING];
     private final long[] pendingBase = new long[LATE_PENDING];
     private final byte[] pendingKind = new byte[LATE_PENDING];
     private final int[] pendingRespawns = new int[LATE_PENDING];
     /** Last tick the player may have been dead at (the death screen stops or slows the ticks). */
     private long lateDeadTick = -1;
-    /**
-     * A client that skips idle ticks (1.9-1.21.1 through ViaVersion): the last tick its motion did not prove came right
-     * after the previous packet ({@code PlayerContext.movedEveryTick}). Ticks may be missing before it, which moves the
-     * schedule: a window over it is not counted.
-     */
-    private long lateUnprovenTick = -1;
     private int pendingHead;
     private int pendingSize;
     private long lastRefBase;
@@ -225,25 +239,35 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
         lastFlying = nanos;
         flyings[flyingCount % FLYING_CAPACITY] = nanos;
         flyingCount++;
         lateTick++;
         lateOffsets[(int) (lateTick & (LATE_RING - 1))] = nanos - lateTick * TICK_NANOS;
+        boolean proven = true;
+        if (player.skipsTicks()) {
+            // A 1.9+ client's tick proven one tick after the previous by its move alone, never by its arrival time.
+            boolean reset = player.teleportAnswers() != gapAnswers || player.respawns() != gapRespawns;
+            gapAnswers = player.teleportAnswers();
+            gapRespawns = player.respawns();
+            gaps.onTick(true, player.protocol(), player.self(), 0, reset);
+            proven = player.movedEveryTick() || gaps.exactFall() || gaps.adjacent();
+        }
+        lateProven[(int) (lateTick & (LATE_RING - 1))] = proven;
         if (player.possiblyDead(player.latency().ackedSequence())) {
             lateDeadTick = lateTick;
-        }
-        if (player.skipsTicks() && !player.movedEveryTick()) {
-            lateUnprovenTick = lateTick;
         }
         while (pendingSize > 0 && pendingBase[pendingHead] + LATE_TICKS <= lateTick) {
             int k = pendingHead;
             pendingHead = (pendingHead + 1) & (LATE_PENDING - 1);
             pendingSize--;
             // A death or respawn in the window stops the ticks for a reason of the server's.
-            // So do skipped idle ticks: the ones after the window's first tick are not on the schedule.
             if (pendingKind[k] != PENDING_VOID && lateDeadTick < pendingBase[k]
-                    && lateUnprovenTick <= pendingBase[k] && pendingRespawns[k] == player.respawns()) {
+                    && pendingRespawns[k] == player.respawns()) {
                 finishLate(player, pendingBase[k], pendingKind[k] == PENDING_KNOCKBACK, nanos);
             }
         }
@@ -290,14 +314,24 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     /** The lateness of the {@value #LATE_TICKS} ticks after {@code base}, as a reference or a knockback. */
     private void finishLate(PlayerContext player, long base, boolean knockback, long nanos) {
-        long origin = lateOffsets[(int) (base & (LATE_RING - 1))];
+        long first = base;
+        if (player.skipsTicks()) {
+            // A 1.9+ client: from the first tick after the answer, every later tick of the window proven by its move.
+            first = base + 1;
+            for (long t = first + 1; t <= base + LATE_TICKS; t++) {
+                if (!lateProven[(int) (t & (LATE_RING - 1))]) {
+                    return;
+                }
+            }
+        }
+        long origin = lateOffsets[(int) (first & (LATE_RING - 1))];
         if (player.latency().serverPausedNanos(origin + base * TICK_NANOS, nanos) > 0L) {
             // The server stood still (GC, a slow tick): it read the ticks late, not the client.
             return;
         }
         long prev = origin;
         long late = Long.MIN_VALUE;
-        for (long t = base + 1; t <= base + LATE_TICKS; t++) {
+        for (long t = first + 1; t <= base + LATE_TICKS; t++) {
             long o = lateOffsets[(int) (t & (LATE_RING - 1))];
             if (o - prev + TICK_NANOS > LATE_GAP_MS * MS) {
                 return;

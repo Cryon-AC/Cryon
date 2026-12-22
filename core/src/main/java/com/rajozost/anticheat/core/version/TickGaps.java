@@ -39,6 +39,8 @@ public final class TickGaps {
     private static final double EPSILON = 0.002D;
     /** Below this the client sets the motion y to 0 before it moves (1.8.9: 0.005; 1.9+: 0.003). */
     private static final double ZEROED = 0.005D;
+    /** Rounding of a move taken as the difference of two sent positions (doubles near the world's heights). */
+    private static final double EXACT = 1.0E-9D;
 
     private boolean has;
     private double lastX;
@@ -59,6 +61,7 @@ public final class TickGaps {
     private boolean adjacent = true;
     private boolean adjacentOpen = true;
     private boolean adjacentFall = true;
+    private boolean exactFall = true;
 
     /**
      * After the flying packet of a tick (the position in {@code self} is the packet's).
@@ -102,6 +105,14 @@ public final class TickGaps {
             adjacentFall = adjacent && !Double.isNaN(airDyBefore) && airStep(airDyBefore, airDy);
         }
         boolean exact = self.positionExact();
+        if (!skips) {
+            exactFall = true;
+        } else {
+            // The move into this packet is the next motion y of the move into the last one, to the rounding of the
+            // positions: as one tick moves (see exactFall()).
+            exactFall = has && exact && lastExact && !reset && !Double.isNaN(airDy)
+                    && Math.abs(self.y() - lastY - (airDy - GRAVITY) * DRAG) <= EXACT;
+        }
         if (has && exact && lastExact && !self.onGround() && !reset) {
             double dx = self.x() - lastX;
             double dz = self.z() - lastZ;
@@ -150,5 +161,20 @@ public final class TickGaps {
     static boolean airStep(double previous, double next) {
         double expected = (previous - GRAVITY) * DRAG;
         return Math.abs(next - expected) <= EPSILON || Math.abs(expected) < ZEROED && Math.abs(next) <= EPSILON;
+    }
+
+    /**
+     * The packet certainly came in the tick right after the previous one: the move into it is exactly
+     * {@code (dy - 0.08) * 0.98} of the move {@code dy} into the previous one, which left the client in the air. One
+     * tick of free flight moves so (1.8 and every later release: {@code motionY -= 0.08; motionY *= 0.98F}); two ticks
+     * move by the sum of two such motions, never by the first alone. If the move {@code dy} spanned skipped ticks,
+     * it matches only when they left the height as it was (standing before a jump or a knockback), and then
+     * {@code dy} was its last tick's motion. A ceiling, a landing, a liquid, a ladder, a cobweb, an effect (levitation,
+     * slow falling), a velocity or the near-zero motion a release clears before its tick ({@code 0.005} or
+     * {@code 0.003}) breaks the match: no proof, never a false one. No ceiling needs ruling out, so it also proves a
+     * rise, and it does not depend on when the packets arrived. Always true for a client that sends every tick.
+     */
+    public boolean exactFall() {
+        return exactFall;
     }
 }

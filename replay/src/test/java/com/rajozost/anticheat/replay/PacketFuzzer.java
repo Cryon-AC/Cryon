@@ -111,6 +111,12 @@ final class PacketFuzzer {
     final int protocol;
     /** A 1.21.2+ client whose ticks end with a flying packet (ViaVersion 5.13+ on the server). */
     final boolean tickEnd;
+    /**
+     * Above 0: ViaVersion runs on a proxy. The server attaches a 1.8 client and hears its version this many nanoseconds
+     * after the join, never that its ticks end with a packet, nor its keys.
+     */
+    final long namedAfter;
+    private long nameAt = Long.MAX_VALUE;
     private final boolean legacy;
     private final boolean modern;
     /** 1.9+ without {@link #tickEnd}: a tick that moved nothing sends nothing. */
@@ -327,10 +333,10 @@ final class PacketFuzzer {
     private final Hit hit = new Hit();
 
     PacketFuzzer(long seed, Mode mode, int ticks) {
-        this(seed, mode, ticks, Protocols.V1_8, false, false);
+        this(seed, mode, ticks, Protocols.V1_8, false, false, 0L);
     }
 
-    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, boolean fills) {
+    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, boolean fills, long namedAfter) {
         if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
             throw new IllegalArgumentException("only 1.21.2+ clients end their ticks: " + protocol);
         }
@@ -340,6 +346,7 @@ final class PacketFuzzer {
         this.protocol = protocol;
         this.target = new ClientEntityView(protocol, false, seed);
         this.tickEnd = tickEnd;
+        this.namedAfter = namedAfter;
         this.legacy = Protocols.legacy(protocol);
         this.modern = Protocols.newerThan18(protocol);
         this.skips = Protocols.skipsTicks(protocol, tickEnd);
@@ -352,7 +359,7 @@ final class PacketFuzzer {
         this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.w = new Random(seed * 0xD1B54A32D192ED03L ^ mode.ordinal());
         this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
-        this.keys = tickEnd && Protocols.playerInputPacketId(protocol) >= 0;
+        this.keys = tickEnd && namedAfter == 0L && Protocols.playerInputPacketId(protocol) >= 0;
     }
 
     /** Writes the whole connection to {@code out}. */
@@ -435,8 +442,12 @@ final class PacketFuzzer {
     // =====================================================================================================
 
     private void join(long t) {
-        sink.clientVersion(t, protocol);
-        if (tickEnd) {
+        if (namedAfter > 0L) {
+            nameAt = t + namedAfter;
+        } else {
+            sink.clientVersion(t, protocol);
+        }
+        if (tickEnd && namedAfter == 0L) {
             // A fact of the connection, right after the version (Session: ViaVersion 5.13+ ends 1.21.2+ ticks).
             sink.clientTickEnd(t);
         }
@@ -525,6 +536,10 @@ final class PacketFuzzer {
 
     private void serverTick(long t) {
         serverTicks++;
+        if (t >= nameAt) {
+            nameAt = Long.MAX_VALUE;
+            sink.clientVersion(t, protocol);
+        }
         // The plugin's Pinger: a transaction at the start of every tick.
         sink.serverTransaction(t, 0, tx, false);
         down(t, D_TX, tx, 0, 0, 0, 0);

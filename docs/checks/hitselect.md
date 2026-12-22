@@ -72,8 +72,8 @@ The server is 1.8, so its hurt resistance and the module are the same. Only flag
   rhythm keep their phase, so one who is hit just before the own click is due "reacts" at once every time: simulated,
   465 of 467 engagements failed with 10 ticks (seen first as one unconfirmed failure of a 1.12.2 bot in the live test).
   An axe's rhythm is up to 25 ticks. With 30: 0 failures (`cooldownRhythmsAreNoWaiting`).
-- **Reach.** Their pick ray hits the bare box, so "surely within 3 blocks" is measured to that, not to the box grown by
-  0.1.
+- **Reach.** Their pick ray hits the bare box, so "surely within 3 blocks" is measured to that (a sneaking target's is
+  lower), from every eye of the release, not to the box grown by 0.1.
 - **Skipped ticks.** A 1.9-1.21.1 client (1.21.2+ before ViaVersion 5.13) sends nothing in an idle tick, so the age of a
   click is a range (`PlayerContext.skippedSince`). HitSelectA counts a sample only if all of its range is early, on time
   or late; a player who slid on through a span skipped no tick in it (`PlayerContext.likelyGap`). HitSelectB takes a

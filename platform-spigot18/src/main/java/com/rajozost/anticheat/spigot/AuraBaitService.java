@@ -122,7 +122,7 @@ final class AuraBaitService implements Listener {
     String force(Player target, CommandSender staff) {
         Session session = sessions.get(target.getUniqueId());
         if (session == null || session.check(AuraBaitChecks.class) == null || session.user() == null) {
-            return "only native 1.8 clients can be tested";
+            return "this client is not checked, so it cannot be tested";
         }
         if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
                 || target.getGameMode() == org.bukkit.GameMode.SPECTATOR) {

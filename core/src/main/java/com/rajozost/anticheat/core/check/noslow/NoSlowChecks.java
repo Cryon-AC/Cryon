@@ -207,7 +207,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             unknownUses++;
         } else if (SureUse.judged(kind)) {
             uses++;
-            if (use.surely(player.latency().ackedSequence())) {
+            if (use.surely(player, player.latency().ackedSequence())) {
                 // Minecraft.runTick only sends a use while no item is in use: the client stopped using the last one
                 // without a release (NoItemRelease), or it never started. A fact for diagnostics; this use is judged.
                 reusesWhileUsing++;
@@ -245,7 +245,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             // The client switched slots in the tick of the pending move and stopped using its item before it.
             pending = null;
             switchedTicks++;
-        } else if (cause == PlayerContext.FlagCause.START_SPRINTING && use.surely(player.latency().ackedSequence())) {
+        } else if (cause == PlayerContext.FlagCause.START_SPRINTING && use.surely(player, player.latency().ackedSequence())) {
             // onLivingUpdate never starts a sprint while an item is in use: NoItemRelease after its unsent release.
             sprintsWhileUsing++;
         }
@@ -316,7 +316,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             motionHold--;
         }
 
-        boolean using = use.surely(acked);
+        boolean using = use.surely(player, acked);
         if (using) {
             usingTicks++;
         }

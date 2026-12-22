@@ -166,7 +166,10 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   on) cannot cause the next failure. Each cell is announced to `BlockSync.resent` first: where the client already
   holds the world's state, the write changes nothing and the block stays settled, so PredictionA still judges the
   ticks after the setback (a plain block change would leave the 27 blocks unknown for 3 s, and an unknown block makes
-  a tick unjudged and its motion relearned: the setback would hand the cheat free ticks). Skipped: unloaded chunks,
+  a tick unjudged and its motion relearned: the setback would hand the cheat free ticks). A block changed in the last
+  3 s settles 3 s after that change, however many setbacks send the same state again in between (until 2026-12-22 each
+  one started its 3 s over, so beside a block placed just before the first setback PredictionA judged nothing as long as
+  the setbacks went on: the live test's hover bot, on a platform built 3 s before). Skipped: unloaded chunks,
   ghosts (a block another plugin showed this player, such as a combat-tag wall, is never overwritten) and moving
   pistons (block 36 is only valid with the piston's tile entity).
 

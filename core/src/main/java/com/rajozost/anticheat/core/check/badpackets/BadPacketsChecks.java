@@ -366,6 +366,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long overtakenSeq = -1;
     /** Y: a tick-ending flying packet came since the last teleport, in the chunk of the one before. */
     private boolean silenceArmed;
+    /** The client's release as known at its last flying packet: a proxy names it up to 2 s after the join. */
+    private int silenceProtocol;
     private long silentFrom = Long.MIN_VALUE;
     private long silentLast;
     private int silenceFailed;
@@ -396,6 +398,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
      */
     private void judgeSilence(PlayerContext player, long sentNanos, long nanos) {
         if (!silenceArmed) {
+            return;
+        }
+        if (player.protocol() != silenceProtocol) {
+            // Armed by packets read as a 1.8 client's, maybe ViaVersion's for ticks in which a 1.21.4+ client still
+            // loads its world and sends nothing (Protocols.worldLoadTicks); now they are dropped.
+            silenceArmed = false;
             return;
         }
         if (silentFrom == Long.MIN_VALUE || nanos - silentLast > SILENCE_GAP_MS * MS) {
@@ -431,6 +439,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         silenceArmed = chunkX == tickChunkX && chunkZ == tickChunkZ;
         tickChunkX = chunkX;
         tickChunkZ = chunkZ;
+        silenceProtocol = player.protocol();
     }
 
     /** BadPacketsY: the longest failed stretch of answers without a flying packet. */

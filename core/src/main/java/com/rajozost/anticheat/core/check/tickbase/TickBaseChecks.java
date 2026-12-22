@@ -36,7 +36,9 @@ import java.util.function.Supplier;
  *
  * <p>A dead, respawning or teleported player and an unloaded chunk have frames without ticks too, but no ticks to make
  * up. So the pause counts when at least one of its ticks was made up, at once or within {@value #CATCH_UP_MS} ms
- * ({@value #FULL_BURST} of them when it holds a respawn, a teleport or another camera), and the client attacks before
+ * ({@value #FULL_BURST} of them when it holds a respawn, a teleport or another camera; every one on a client that skips
+ * idle ticks, unless its move proves that it skipped none: a due tick with nothing to send leaves no packet, but no later
+ * tick makes up for it), and the client attacks before
  * that or within {@value #ATTACK_AFTER_MS} ms after. The failure is TickBaseA's when the server wrote the last answered
  * transaction {@value #LEAD_MS} ms (+ {@code margin}) or more after the pause's first answer arrived ({@code lead}), else
  * TickBaseB's (a pause of 2 ticks, or longer ones at a high ping). O(1) per packet (O(30) in a proven pause), no
@@ -220,7 +222,8 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
             episodeProof = lastSent + floorNanos - lastFlying;
             boolean mayHaveNoTicks = player.teleportAnswers() != gapTeleports || player.lastRespawnSeq() >= gapAcked
                     || player.cameraAwayThisTick() || player.possiblyDead(player.latency().ackedSequence());
-            needed = (mayHaveNoTicks ? Math.max(2.0D, FULL_BURST * (episodeGap / TICK_NANOS)) : 2.0D)
+            needed = Math.max(2.0D, player.tickGap() > 0 ? episodeGap / (double) TICK_NANOS
+                    : mayHaveNoTicks ? FULL_BURST * (episodeGap / TICK_NANOS) : 0.0D)
                     - FRAME_NANOS / (double) TICK_NANOS;
             resumed = nanos;
             ticks = 1;

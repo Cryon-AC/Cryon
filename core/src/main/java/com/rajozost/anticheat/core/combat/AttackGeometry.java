@@ -111,6 +111,21 @@ public final class AttackGeometry {
     public static final double ITEM_LIMIT = (double) (3.0F + 0.1F);
     /** How much farther than the survival reach an item pick's hit point may be. */
     public static final double ITEM_MARGIN = ITEM_LIMIT - AttackResult.SURVIVAL_REACH;
+    /**
+     * The farthest an item pick's hit point lies from where the look enters the box grown by {@link #ITEM_BORDER}: at
+     * most a quarter (0.1 of 0.4) of the way from there to the centre of a player's box, 1.15 from its corners.
+     */
+    public static final double ITEM_DEPTH = 0.3D;
+
+    /**
+     * How much nearer to the eye an item pick's hit point may be, along the unit look, than where the look enters the
+     * box grown by {@link #ITEM_BORDER}: a quarter of the way to the centre of a player's box ({@link #ITEM_DEPTH}), of
+     * which only the part back along the look counts.
+     */
+    public static double itemDepth(double lookX, double lookY, double lookZ) {
+        return 0.25D * ((Aabb.PLAYER_HALF_WIDTH + ITEM_BORDER) * (Math.abs(lookX) + Math.abs(lookZ))
+                + (0.5D * Aabb.PLAYER_HEIGHT + ITEM_BORDER) * Math.abs(lookY));
+    }
 
     // Facts of the client's release (setVersion); the defaults are 1.8's.
     private double border = Aabb.COLLISION_BORDER;
@@ -218,6 +233,13 @@ public final class AttackGeometry {
         return n;
     }
 
+    /** The eye heights the client may have now ({@link #setPose} first), into {@code out} (3 or longer); how many. */
+    public int eyeHeights(boolean sneaking, boolean sneakUncertain, double[] out) {
+        int n = eyes(sneaking, sneakUncertain);
+        System.arraycopy(eyeHeights, 0, out, 0, n);
+        return n;
+    }
+
     /**
      * Rotation-free lower bound on the distance from the attacker's eye to {@code target}'s hitbox, over the eye
      * heights of its sneak state ({@link #evaluate}'s) and every target candidate, including the omission slack and
@@ -256,6 +278,26 @@ public final class AttackGeometry {
             }
         }
         return Math.max(0.0D, best);
+    }
+
+    /**
+     * Rotation-free upper bound on the distance from the attacker's eye to {@code target}'s hitbox, over the eye heights
+     * and every target candidate: at most the reach limit when the target was certainly within reach. A client that
+     * skips idle ticks may stand up to the omission threshold off its last sent position.
+     */
+    public double maxPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean sneaking,
+                                   boolean sneakUncertain, TrackedPlayer target) {
+        int eyeCount = eyes(sneaking, sneakUncertain);
+        double most = 0.0D;
+        for (int c = 0; c < target.branchCount(); c++) {
+            target.certainBox(c, tight).expand(border);
+            double radius = target.branchRadius(c);
+            for (int e = 0; e < eyeCount; e++) {
+                most = Math.max(most,
+                        Intersections.pointDistance(eyeBaseX, eyeBaseY + eyeHeights[e], eyeBaseZ, tight) + radius);
+            }
+        }
+        return skipsTicks ? most + omittedRadius : most;
     }
 
     /**
@@ -351,6 +393,10 @@ public final class AttackGeometry {
      * from the eye ({@code calculateIntercept} of the segment eye to eye + look x block reach), so for a legitimate
      * client branch position + hit point lies on one of these rays (in front of the eye). A shown target moved by
      * {@code d} is off by the part of {@code d} across the ray.
+     *
+     * <p>An item look ({@link #lookItem}) that only entered the box grown by {@link #ITEM_BORDER} puts the hit point
+     * where the line from that entry to the box's centre enters the real box ({@link #itemHitDistance}). The line runs
+     * through the hit point, so the entry is known exactly and must lie on the ray instead.
      */
     public double hitPointRayResidual(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                       boolean sneaking, boolean sneakUncertain,
@@ -360,6 +406,12 @@ public final class AttackGeometry {
         double slack = omission(positionExact) + reachSlack + HIT_POINT_SLACK;
         int eyeCount = eyes(sneaking, sneakUncertain);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
+        // The item pick's entry into the grown box, for the two heights the client may show the target with.
+        double tallest = target.height();
+        double least = target.certainHeight();
+        double kTall = itemPick ? itemEntryScale(hitX, hitY, hitZ, target.halfWidth(), tallest) : 0.0D;
+        double kLeast = !itemPick ? 0.0D : least == tallest ? kTall
+                : itemEntryScale(hitX, hitY, hitZ, target.halfWidth(), least);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
             double hx = target.branchX(c) + hitX - eyeBaseX;
@@ -368,19 +420,15 @@ public final class AttackGeometry {
             for (int e = 0; e < eyeCount; e++) {
                 double hy = target.branchY(c) + hitY - eyeBaseY - eyeHeights[e];
                 for (int l = 0; l < lookCount; l++) {
-                    double lx = lookX[l];
-                    double ly = lookY[l];
-                    double lz = lookZ[l];
-                    double along = hx * lx + hy * ly + hz * lz;
-                    double off;
-                    if (along <= 0.0D) {
-                        off = Math.sqrt(hx * hx + hy * hy + hz * hz);
-                    } else {
-                        // |h x l| / |l|: the look vector is unit only to float precision.
-                        double cx = hy * lz - hz * ly;
-                        double cy = hz * lx - hx * lz;
-                        double cz = hx * ly - hy * lx;
-                        off = Math.sqrt((cx * cx + cy * cy + cz * cz) / (lx * lx + ly * ly + lz * lz));
+                    double off = offRay(hx, hy, hz, l);
+                    if (lookItem[l]) {
+                        // Entry = centre + (hit - centre) * k, so it lies (k - 1) * (hit - centre) before the hit point.
+                        double k = kTall - 1.0D;
+                        off = Math.min(off, offRay(hx + hitX * k, hy + (hitY - 0.5D * tallest) * k, hz + hitZ * k, l));
+                        if (least != tallest) {
+                            k = kLeast - 1.0D;
+                            off = Math.min(off, offRay(hx + hitX * k, hy + (hitY - 0.5D * least) * k, hz + hitZ * k, l));
+                        }
                     }
                     off -= radius + slack;
                     if (off < best) {
@@ -390,6 +438,39 @@ public final class AttackGeometry {
             }
         }
         return Math.max(0.0D, best);
+    }
+
+    /** Distance of a point (relative to the eye) from the ray along look {@code l}; from the eye if it lies behind it. */
+    private double offRay(double x, double y, double z, int l) {
+        double lx = lookX[l];
+        double ly = lookY[l];
+        double lz = lookZ[l];
+        if (x * lx + y * ly + z * lz <= 0.0D) {
+            return Math.sqrt(x * x + y * y + z * z);
+        }
+        // |h x l| / |l|: the look vector is unit only to float precision.
+        double cx = y * lz - z * ly;
+        double cy = z * lx - x * lz;
+        double cz = x * ly - y * lx;
+        return Math.sqrt((cx * cx + cy * cy + cz * cz) / (lx * lx + ly * ly + lz * lz));
+    }
+
+    /**
+     * How many times farther from the box's centre than the hit point (relative to the target's position) the line
+     * through both leaves the box grown by {@link #ITEM_BORDER}: where the item pick entered it. 1 for a hit point that
+     * is not on the real box ({@link #HIT_POINT_SLACK}: the packet's float), which no margin hit gives.
+     */
+    private static double itemEntryScale(float hitX, float hitY, float hitZ, double halfWidth, double height) {
+        double x = Math.abs(hitX);
+        double y = Math.abs(hitY - 0.5D * height);
+        double z = Math.abs(hitZ);
+        double halfHeight = 0.5D * height;
+        if (!(Math.abs(Math.max(Math.max(x, z) - halfWidth, y - halfHeight)) <= HIT_POINT_SLACK)) {
+            return 1.0D;
+        }
+        // y / x: infinite for a hit point straight above, below or beside the centre, so that axis never bounds it.
+        return Math.min((halfHeight + ITEM_BORDER) / y,
+                Math.min((halfWidth + ITEM_BORDER) / x, (halfWidth + ITEM_BORDER) / z));
     }
 
     /**
@@ -593,6 +674,28 @@ public final class AttackGeometry {
     }
 
     /**
+     * Fills the eye and pick facts of {@code out} ({@link AttackResult#eyeX} and on), for proofs about a pick from this
+     * eye. Returns how many eye heights are possible.
+     */
+    public int eyeFacts(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact, boolean sneaking,
+                        boolean sneakUncertain, AttackResult out) {
+        int eyeCount = eyes(sneaking, sneakUncertain);
+        out.eyeX = eyeBaseX;
+        out.eyeY = eyeBaseY;
+        out.eyeZ = eyeBaseZ;
+        out.eyeSlack = omission(positionExact);
+        out.eyeLow = Math.min(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        // The swimming pose comes last, after one or two upright ones.
+        out.eyeLowUpright = Math.min(eyeHeights[0], eyeHeights[Math.max(0, swimPossible ? eyeCount - 2 : eyeCount - 1)]);
+        out.poseByWorld = swims;
+        out.pickBorder = border;
+        out.itemPick = itemPick;
+        out.lookFormula = lookFormula;
+        return eyeCount;
+    }
+
+    /**
      * Fills {@code out} for an attack on {@code target}.
      *
      * @param prevYaw   yaw reported at the end of the previous tick (vanilla interpretation)
@@ -634,15 +737,11 @@ public final class AttackGeometry {
         out.tickYaw = tickYaw;
         out.tickPitch = tickPitch;
 
-        out.baseX = eyeBaseX;
-        out.baseY = eyeBaseY;
-        out.baseZ = eyeBaseZ;
-
         // An omitted position puts the eye anywhere within the radius of the reported one: a ball, so the rays are
         // tested against the box grown by that ball (Intersections.rayEntryDistanceRounded), not by a cube.
         double positionSlack = omission(positionExact);
 
-        int eyeCount = eyes(sneaking, sneakUncertain);
+        int eyeCount = eyeFacts(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, out);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
 
         out.targetCandidates = target.branchCount();
@@ -871,7 +970,7 @@ public final class AttackGeometry {
             if (inset >= target.halfWidth() + border) {
                 return false;
             }
-            target.branchBox(c, box).expand(border - inset);
+            target.certainBox(c, box).expand(border - inset);
             if (itemPick) {
                 target.branchBox(c, itemBox).expand(target.branchRadius(c) + ITEM_BORDER + NUMERIC_SLACK);
             }

@@ -25,7 +25,7 @@ class SwimHitsTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> flags = new ArrayList<>();
-    private final CombatChecks checks = new CombatChecks(CheckConfig::defaults, flags::add, false);
+    private final CombatChecks checks = new CombatChecks(CheckConfig::defaults, flags::add);
     private short nextTx = -1;
     private long now = 1;
 

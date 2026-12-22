@@ -145,11 +145,12 @@ version branch and flag only (`CheckService.viaFlagOnly`). A-C and E need only t
 times of the client's own packets, which Via forwards in order (1.17+ answers a ping instead of a transaction, on the
 same thread and at the same point of the frame). Two branches:
 
-- A packet the translator writes for a tick the client skipped (`PlayerContext.tickIdlePacket`, on its own 50 ms clock)
-  is no tick of the client: it neither makes a freeze look smooth nor counts for D.
+- A packet the translator writes for a tick the client skipped (on its own 50 ms clock) never reaches the check
+  (`PlayerContext.clientFlying`): it neither makes a freeze look smooth nor counts for D.
 - A client that skips idle ticks (1.9-1.21.1, `PlayerContext.skipsTicks`): a skipped tick moves D's schedule, so a D
   window (reference or knockback) is counted only if every tick in it after the first is one the client's motion
-  proves came right after the one before (`PlayerContext.movedEveryTick`). Idle gaps make a hold look frozen (E, with
+  proves came right after the one before (`PlayerContext.movedEveryTick`, or free flight's exact next motion y,
+  `TickGaps`), and it is measured from that first tick. Idle gaps make a hold look frozen (E, with
   its own rate on the other answer pairs), never smooth. 1.21.2+ with the tick end sends every tick: D as for 1.8.9.
 
 Measured (`ModernVelocityTest`, a fight: a knockback about every second, explosions, two pushes in a tick, the
@@ -269,3 +270,7 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 
 Legit fights with knockback at 16 ms and with Clumsy, and Vape with a lower Chance. KnockbackDelayD: legit fights on
 a weak PC (low FPS in fights), and a real timer-around-knockback cheat.
+
+1.9+ in duels, `KnockbackDelayChecksTest`: 1.12.2/1.20.1 with and without
+the idle packet 0 failures (idle spans, bad connections, hitches, 20-minute duels), holds confirmed by A or E, a timer
+slowed after the knockback by D in at least 2 of 3 seeds once the fight's jumps gave 100 reference windows.

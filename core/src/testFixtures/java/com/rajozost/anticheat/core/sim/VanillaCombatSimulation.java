@@ -152,6 +152,20 @@ public final class VanillaCombatSimulation {
          * tick's held flying packet (KillAuraA and BadPacketsK see the answers between them).
          */
         public boolean flyingHoldBank;
+        /** Blocks around the fight: the client attacks only a target its ray meets before them. Null: none. */
+        public Blocks blocks;
+        /** Cheat: attacks through the blocks and the bystander. */
+        public boolean throughWalls;
+        /**
+         * Another player standing at {x, z} (y 64), who sneaks now and then: the client attacks whoever its ray meets
+         * first. Null: none.
+         */
+        public double[] bystander;
+        /**
+         * 1.9-1.13.2: the bystander's box, shrunk by a sneak, does not grow back ({@code EntityPlayer.updateSize}
+         * grows it only where it is free of blocks).
+         */
+        public boolean bystanderStaysLow;
         /**
          * 1.21.11+ ({@code Protocols.picksWithItemRange}): the client holds an item, to which ViaVersion gives an attack
          * range, so it picks with that first: the head yaw, the box grown by 0.1, a ray of 3 plus its motion along the
@@ -159,6 +173,12 @@ public final class VanillaCombatSimulation {
          * the normal pick only.
          */
         public boolean holdsItem = true;
+    }
+
+    /** The blocks a client ray-traces. */
+    public interface Blocks {
+        /** Distance from the eye along the unit look to where the ray stops, infinite if no block is in the way. */
+        double stop(double eyeX, double eyeY, double eyeZ, double lookX, double lookY, double lookZ);
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -203,6 +223,7 @@ public final class VanillaCombatSimulation {
     }
 
     private static final int TARGET_ID = 42;
+    public static final int BYSTANDER_ID = 43;
     private static final long TICK = 50_000_000L;
 
     private final Config cfg;
@@ -234,6 +255,9 @@ public final class VanillaCombatSimulation {
     private final ClientEntityView view;
     private boolean eSpawned;
     private long clientTick;
+    // The bystander: on the server, and the height the client shows (0 before the spawn arrived).
+    private boolean bSneaking;
+    private double bHeight;
 
     public VanillaCombatSimulation(Config cfg) {
         this.cfg = cfg;
@@ -341,6 +365,11 @@ public final class VanillaCombatSimulation {
                     (s, n) -> s.clientEntityAction(n, ConnectionEvents.ACTION_START_SPRINTING)));
         }
         spawnTarget(serverTime, false);
+        if (cfg.bystander != null) {
+            final int bx = floor32(cfg.bystander[0]), bz = floor32(cfg.bystander[1]);
+            toClient(serverTime, (s, n) -> s.serverSpawnPlayer(n, BYSTANDER_ID, bx, 64 * 32, bz),
+                    () -> bHeight = (double) 1.8F);
+        }
 
         short txId = 0;
         int serverTick = 0;
@@ -448,6 +477,15 @@ public final class VanillaCombatSimulation {
         }
         if (cfg.respawnEveryTicks > 0 && tick > 0 && tick % cfg.respawnEveryTicks == 0) {
             spawnTarget(now, true);
+            if (cfg.postTransaction) {
+                sendTransaction(now);
+            }
+        }
+
+        if (cfg.bystander != null && random.nextDouble() < 0.05) {
+            bSneaking = !bSneaking;
+            final int flags = bSneaking ? 2 : 0;
+            toClient(now, (s, n) -> s.serverEntityFlags(n, BYSTANDER_ID, flags), () -> bHeight = bystanderHeight(flags));
             if (cfg.postTransaction) {
                 sendTransaction(now);
             }
@@ -600,16 +638,22 @@ public final class VanillaCombatSimulation {
         cPitch = clamp(cPitch + (wantPitch - cPitch) * 0.5F, -90F, 90F);
     }
 
-    /** Distance along {@code look} from a point inside {@code box} to where the ray leaves it. */
     /** A 1.9+ player's vertical motion on flat ground after a tick: {@code (0 - 0.08) * 0.98}. */
     private static final double GROUND_MOTION_Y = (0.0D - 0.08D) * 0.98D;
 
     /**
      * The 1.21.11 item pick on one box ({@code AttackRange.getClosesetHit}, {@code ProjectileUtil.getHitEntitiesAlong}
      * and {@code getManyEntityHitResult}) for a ray of this length: the eye inside the box, the ray's entry into it, or
-     * from its entry into the box grown by the margin towards the box's centre. Null when it finds nothing.
+     * from its entry into the box grown by the margin towards the box's centre. An eye between the two boxes has no such
+     * entry ({@code AABB.clip} finds only faces ahead). Null when it finds nothing.
      */
-    static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
+    public static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
+        return itemPick(ex, ey, ez, look, real, length, null);
+    }
+
+    /** As above; a block of {@code blocks} (null: none) between the grown box and the centre may hide the box. */
+    private static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length,
+                                     Blocks blocks) {
         if (real.contains(ex, ey, ez)) {
             return new double[]{ex, ey, ez};
         }
@@ -619,7 +663,7 @@ public final class VanillaCombatSimulation {
         }
         Aabb grown = new Aabb().copyFrom(real).expand((double) 0.1F);
         double g = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, grown);
-        if (!(g <= length)) {
+        if (!(g <= length) || grown.contains(ex, ey, ez)) {
             return null;
         }
         double qx = ex + look.x * g;
@@ -630,12 +674,13 @@ public final class VanillaCombatSimulation {
         double dz = 0.5D * (real.minZ + real.maxZ) - qz;
         double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
         double u = Intersections.rayEntryDistance(qx, qy, qz, dx / l, dy / l, dz / l, real);
-        if (u == Intersections.MISS) {
+        if (u == Intersections.MISS || blocks != null && blocks.stop(qx, qy, qz, dx / l, dy / l, dz / l) < u) {
             return null;
         }
         return new double[]{qx + dx / l * u, qy + dy / l * u, qz + dz / l * u};
     }
 
+    /** Distance along {@code look} from a point inside {@code box} to where the ray leaves it. */
     private static double exitDistance(double ex, double ey, double ez, Vec3 look, Aabb box) {
         double t = Double.POSITIVE_INFINITY;
         if (look.x != 0.0D) {
@@ -702,15 +747,30 @@ public final class VanillaCombatSimulation {
             // 1.21.11+ with an item: ViaVersion's attack range picks first (LocalPlayer.raycastHitResult); when it
             // finds the target, its hit point decides (Minecraft.startAttack), else the normal pick runs.
             double[] itemPoint = null;
+            boolean itemStopped = false;
             if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem) {
                 Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0, headYaw, cPitch, new Vec3());
                 double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
-                itemPoint = itemPick(ex, ey, ez, head, box, 3.0D + Math.max(0.0D, known));
+                double length = 3.0D + Math.max(0.0D, known);
+                Blocks solid = cfg.throughWalls ? null : cfg.blocks;
+                double stop = solid == null ? Double.POSITIVE_INFINITY : solid.stop(ex, ey, ez, head.x, head.y, head.z);
+                itemPoint = itemPick(ex, ey, ez, head, box, Math.min(length, stop), solid);
+                double[] other = cfg.throughWalls || cfg.bystander == null || bHeight == 0.0D ? null
+                        : itemPick(ex, ey, ez, head, bystanderBox(), Math.min(length, stop), solid);
+                if (other != null && (itemPoint == null
+                        || distance(other, ex, ey, ez) <= distance(itemPoint, ex, ey, ez))) {
+                    itemPoint = null;
+                    itemStopped = true;
+                }
+                // Nothing but a block: the block is the mouse-over, and the normal pick does not run.
+                itemStopped |= itemPoint == null && stop <= length;
             }
             double shift = itemPoint == null ? 0.0D : AttackGeometry.ITEM_MARGIN;
             double d = itemPoint == null ? Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box)
-                    : Math.sqrt((itemPoint[0] - ex) * (itemPoint[0] - ex) + (itemPoint[1] - ey) * (itemPoint[1] - ey)
-                    + (itemPoint[2] - ez) * (itemPoint[2] - ez));
+                    : distance(itemPoint, ex, ey, ez);
+            if (itemStopped || itemPoint == null && !cfg.throughWalls && blocked(ex, ey, ez, look, d)) {
+                d = Double.POSITIVE_INFINITY;
+            }
             boolean far = d > 3.0 + shift && d <= cfg.reach + shift && cfg.farHitChance < 1.0;
             double reach = (eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach) + shift;
             boolean allowed = true;
@@ -757,8 +817,10 @@ public final class VanillaCombatSimulation {
             } else if (!flyingHolding && itemPoint == null && cfg.rightClickChance > 0 && d <= cfg.interactReach
                     && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
-                // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.
-                double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
+                // Eye inside the box: calculateIntercept from inside gives the exit face up to 1.12.2; from 1.13 the
+                // clip finds no entry face and the pick keeps the eye (Protocols.hitPointAtEyeInside).
+                double t = d != 0.0D ? d : Protocols.hitPointAtEyeInside(cfg.protocol) ? 0.0D
+                        : exitDistance(ex, ey, ez, look, box);
                 float hx = (float) (ex + look.x * t - sX);
                 float hy = (float) (ey + look.y * t - view.y);
                 float hz = (float) (ez + look.z * t - sZ);
@@ -876,6 +938,45 @@ public final class VanillaCombatSimulation {
             toServerAt(frameTime, e);
         }
         heldTickPackets.clear();
+    }
+
+    private static double distance(double[] point, double ex, double ey, double ez) {
+        return Math.sqrt((point[0] - ex) * (point[0] - ex) + (point[1] - ey) * (point[1] - ey)
+                + (point[2] - ez) * (point[2] - ez));
+    }
+
+    /** Whether the client's pick meets a block or the bystander no later than the target at distance {@code d}. */
+    private boolean blocked(double ex, double ey, double ez, Vec3 look, double d) {
+        if (d == Double.POSITIVE_INFINITY) {
+            return false;
+        }
+        if (cfg.blocks != null && cfg.blocks.stop(ex, ey, ez, look.x, look.y, look.z) <= d) {
+            return true;
+        }
+        if (cfg.bystander == null || bHeight == 0.0D) {
+            return false;
+        }
+        Aabb box = bystanderBox().expand(Protocols.pickBorder(cfg.protocol));
+        return Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box) <= d;
+    }
+
+    /** The bystander's box as the client shows it. */
+    private Aabb bystanderBox() {
+        Aabb box = new Aabb().setPlayer(floor32(cfg.bystander[0]) / 32.0, 64.0, floor32(cfg.bystander[1]) / 32.0);
+        box.maxY = box.minY + bHeight;
+        return box;
+    }
+
+    /** The box height each release gives a player with this flag byte. */
+    private double bystanderHeight(int flags) {
+        boolean sneaks = (flags & 2) != 0;
+        if (Protocols.othersCrouch(cfg.protocol)) {
+            return sneaks ? (double) 1.5F : (double) 1.8F;
+        }
+        if (Protocols.othersShrink(cfg.protocol)) {
+            return sneaks || cfg.bystanderStaysLow && bHeight < 1.7 ? (double) 1.65F : (double) 1.8F;
+        }
+        return (double) 1.8F;
     }
 
     private double eyeHeight() {
