@@ -459,6 +459,13 @@ detection moves and the simulator baseline is unchanged. `TriggerTest`'s synthet
 target; `handWhoseClicksAllHitAndMissAFewShortSlipsPasses` replays the bot (3 slips, 6 ticks off, 2.5 expected) and
 failed before.
 
+**Clicks on blocks (2026-12-22, issue #393).** A click with the crosshair on a block sends a swing and a `C07 START`,
+and its swing counts as digging, so a miss that landed on the floor or on a wall behind the opponent was no miss here.
+Packet fuzzer, seed 5740 (1.8.9): a hand that clicks through every slip was confirmed, "50 clicks next to a player in
+12.7 s all hit, while the crosshair left it 4 times (69 ticks off, 13.6 clicks expected there, none came)", with about
+20 clicks on blocks in those ticks. A tick with a `START` next to a player is now one click that missed. No detection
+moves on the corpus and the simulator baseline. `TriggerTest.humanWhoseMissesHitAWallPasses` failed before.
+
 **End crystals (1.9+ clients, 2026-12-22, `CrystalRhythmCheck`).** A crystal aura hits when the spawn arrives, or a fixed
 delay later. The first tick a crystal can be clicked in is exact: packets are processed and answered between ticks, so
 it is the tick whose answers include a transaction written after the spawn, if the tick before had not answered the one
