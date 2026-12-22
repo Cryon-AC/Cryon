@@ -56,7 +56,11 @@ import java.util.function.Supplier;
  * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
  * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
  * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
- * ({@link PlayerContext#swingMayBeDroppedInTick}). O(1) per packet, no allocation unless it reports.
+ * ({@link PlayerContext#swingMayBeDroppedInTick}). C also fails a slot change between two clicks of one tick:
+ * {@code Minecraft.handleKeybinds} reads the hotbar keys, then every attack click, then every use click, and a use sets
+ * {@code rightClickDelay}, so no held use follows it in that tick. Only a pick block, after all of them, could change the
+ * slot before the held use, on the server from 1.21.4. Anchor auras that charge and set off in one tick, attribute and
+ * mace swaps around a second hit. O(1) per packet, no allocation unless it reports.
  */
 public final class PacketOrderChecks implements PlayerContext.DigListener, PlayerContext.PlaceListener,
         PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener,
@@ -100,6 +104,9 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private boolean attackedThisTick;
     private int slotChecks;
     private String slotFailure;
+    /** 1.9+: a slot change between two clicks of the tick, whatever is being dug. */
+    private String clickSlotFailure;
+    private boolean usedThisTick;
     private long judgedSlotTicks;
     /** Client ticks since the latest dig START, ABORT or FINISH. */
     private int ticksSinceDig = Integer.MAX_VALUE;
@@ -133,12 +140,13 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int id) {
         if (cause == PlayerContext.FlagCause.ATTACK) {
-            syncAction(player, "an attack");
+            syncAction(player, "an attack", ATTACK);
             clickPhase("an attack");
             attackedThisTick = true;
             entity(ATTACK, id);
         } else if (cause == PlayerContext.FlagCause.USE_ITEM) {
-            syncAction(player, "an item use");
+            syncAction(player, "an item use", INTERACT);
+            usedThisTick = true;
         } else if (cause == PlayerContext.FlagCause.HELD_ITEM) {
             closeLoneSlot(player, "another slot change");
             if (player.actionsThisTick() > 1 || attackedThisTick) {
@@ -150,11 +158,17 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     }
 
     /** An action that syncs the slot first: a C09 directly before it is that sync. */
-    private void syncAction(PlayerContext player, String what) {
+    private void syncAction(PlayerContext player, String what, int click) {
         if (loneSlotPacket >= 0) {
             if (player.clientPackets() == loneSlotPacket + 1) {
                 slotChecks++;
                 loneSlotPacket = -1;
+                if (click != NONE && clickSlotFailure == null && Protocols.newerThan18(player.protocol())
+                        && (usedThisTick || attackedThisTick && (click == ATTACK
+                        || player.protocol() >= Protocols.V1_21_4))) {
+                    clickSlotFailure = String.format("switched to slot %d between %s and %s of one tick (the client reads"
+                            + " the hotbar keys before its clicks)", loneSlot, usedThisTick ? "a use" : "an attack", what);
+                }
             } else {
                 closeLoneSlot(player, what + " with other packets between");
             }
@@ -175,8 +189,9 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
 
     @Override
     public void onInteract(PlayerContext player, long nanos, int id, boolean at, float x, float y, float z) {
-        syncAction(player, "a right click");
+        syncAction(player, "a right click", INTERACT);
         clickPhase("an entity right click");
+        usedThisTick = true;
         entity(INTERACT, id);
     }
 
@@ -186,7 +201,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             closeLoneSlot(player, "a drop (dropOneItem does not sync the slot)");
             drop(player);
         } else {
-            syncAction(player, "a dig");
+            syncAction(player, "a dig", NONE);
             clickPhase(action == ConnectionEvents.DIG_RELEASE_USE_ITEM ? "an item release" : "a dig");
         }
         if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_ABORT
@@ -214,8 +229,9 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
 
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
-        syncAction(player, "a block click");
+        syncAction(player, "a block click", INTERACT);
         clickPhase("a block or item click (C08)");
+        usedThisTick = true;
         pendingDig = -1;
         block(PLACE, false, 0, 0, 0);
     }
@@ -426,14 +442,21 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private void judgeSlot(PlayerContext player, boolean oneTick) {
         int checks = slotChecks;
         String failure = slotFailure;
+        String clickFailure = clickSlotFailure;
         slotChecks = 0;
         slotFailure = null;
+        clickSlotFailure = null;
         attackedThisTick = false;
+        usedThisTick = false;
         // onPlayerDamageBlock syncs without a packet while the button is held on a block; adventure mode may refuse
         // the dig after the sync (clickBlock), spectator mode has no hotbar.
         boolean holdOnBlock = player.digging() || player.mayResumeDig() || ticksSinceDig <= DIG_HOLD_TICKS;
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
+        }
+        if (clickFailure != null) {
+            holdOnBlock = false; // a held button digs after every click of the tick
+            failure = clickFailure;
         }
         if (checks == 0 || !oneTick || holdOnBlock || player.gameMode().possibly(GameModeTracker.ADVENTURE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {

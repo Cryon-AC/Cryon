@@ -48,7 +48,8 @@ import java.util.function.Supplier;
  *       block whose top shows over it cannot dig it. Needs blocks, so judged on the main thread ({@link #drain}) like
  *       WallA, and confirmed on a later drain only if the wall still stands.</li>
  *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), from packets only.
- *       Skipped while the eye may be inside a player.</li>
+ *       Skipped while the eye may be inside a player. For 1.9+ clients an end crystal's box too: a crystal aura that
+ *       places the next crystal before its client can have lost the last one.</li>
  *   <li><b>InteractC</b>: the dug block is farther than the block reach: where a candidate look ray enters its cell
  *       (the pick stops at the reach), else its nearest point from either eye height (Nuker, BlockReach, freecam).
  *       Block clicks are ScaffoldC's.</li>
@@ -204,6 +205,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final float[] tickPitch = new float[MAX_PENDING];
     private final double[] reach = new double[MAX_PENDING];
     private final int[] coverOutcome = new int[MAX_PENDING];
+    private final boolean[] coverCrystal = new boolean[MAX_PENDING];
     private final long[] acked = new long[MAX_PENDING];
     private final long[] arrival = new long[MAX_PENDING];
     private final Aabb cell = new Aabb();
@@ -345,12 +347,15 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
-        if (config.get().get(CheckType.INTERACT_B).enabled && player.tickGapAt(pendingNanos) == 0) {
+        if (config.get().get(CheckType.INTERACT_B).enabled) {
             // A client that skips idle ticks may have moved the others on through ticks without a flying packet before
-            // this one, which the model only follows at the next: judged only where the span is certainly one tick.
+            // this one, which the model only follows at the next: players are covers only where the span is certainly
+            // one tick, end crystals (never moved) always.
             oneTarget[0] = target;
             covers.setBorder(Protocols.pickBorder(player.protocol()));
+            covers.setCrystalsOnly(player.tickGapAt(pendingNanos) != 0);
             coverOutcome[i] = covers.hiddenBehind(player, -1, eyes[i], oneTarget, occluders, false);
+            coverCrystal[i] = coverOutcome[i] >= 0 && covers.crystal(coverOutcome[i]);
         } else {
             coverOutcome[i] = PlayerCovers.SKIP;
         }
@@ -566,8 +571,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             return;
         }
         playerCheck.fail(player, s, sink, 1.0D, String.format(
-                "%s %d,%d,%d through player #%d: every line of sight enters that player's box first",
-                dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i], outcome));
+                "%s %d,%d,%d through %s #%d: every line of sight enters that %s box first",
+                dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i], coverCrystal[i] ? "end crystal" : "player",
+                outcome, coverCrystal[i] ? "crystal's" : "player's"));
     }
 
     /**

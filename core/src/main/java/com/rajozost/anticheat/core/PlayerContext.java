@@ -2900,6 +2900,11 @@ public final class PlayerContext implements ConnectionEvents {
         return clicksThisTick;
     }
 
+    /** Valid during {@link TickListener} callbacks: ticks since the last dig packet ({@code C07}), 0 for this tick's. */
+    public int ticksSinceDig() {
+        return ticksSinceDig;
+    }
+
     /** Valid during {@link TickListener} callbacks: attack packets of this tick, with or without an arm swing. */
     public int attacksThisTick() {
         return attacksThisTick;

@@ -137,6 +137,15 @@ an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`, 
 in which ViaVersion's `cancel-swing-in-inventory` (1.16+) may have dropped the swing (a window the server opened was
 open in its view). `PacketOrderVersionTest`; 300 fuzzer version seeds without a flag.
 
+**PacketOrderC, slot changes between clicks (1.9+, 2026-12-22).** `Minecraft.handleKeybinds` reads the hotbar keys, then
+every attack click, then every use click, then pick block, then a held use, and every use sets `rightClickDelay` to 4,
+which rules the held one out for that tick. So no slot change lies between two attacks, between two uses, or between a
+use and an attack of one tick, even when it comes directly before the click it belongs to. Between an attack and a use
+only a pick block could change the slot, on the client up to 1.21.3 (`Inventory.setPickedItem`), on the server from
+1.21.4. A drop is no click (it does not sync the slot), so a hotbar key and a drop before an attack pass. Judged on
+spans proven one tick, also while a block is dug (the held button digs after every click). This is an anchor aura that
+charges and sets off in one tick, or a weapon swap around a second hit. `PacketOrderVersionTest`; no trace yet.
+
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot

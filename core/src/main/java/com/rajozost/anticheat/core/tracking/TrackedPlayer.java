@@ -261,6 +261,19 @@ public final class TrackedPlayer {
         return ackedSeq > spawnSeq;
     }
 
+    /** The last own transaction written before the spawn packet. */
+    public long spawnSequence() {
+        return spawnSeq;
+    }
+
+    /**
+     * True if a client that answered the transactions up to {@code ackedSeq} surely has the entity: its spawn is
+     * processed, and its destroy is not written, or the transaction written before it is not answered yet.
+     */
+    public boolean surelyOnClient(long ackedSeq) {
+        return ackedSeq > spawnSeq && (destroySeq < 0L || ackedSeq < destroySeq);
+    }
+
     public void onRelativeMove(int dx, int dy, int dz, long seq) {
         serverX += dx;
         serverY += dy;

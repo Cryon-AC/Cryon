@@ -217,8 +217,9 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         }
         lastFailureNanos = nanos;
         check.fail(player, s, sink, 1.0D, String.format(
-                "attack #%d through player #%d: every line of sight enters that player's box first",
-                targetId, outcome));
+                "attack #%d through %s #%d: every line of sight enters that %s box first",
+                targetId, covers.crystal(outcome) ? "end crystal" : "player", outcome,
+                covers.crystal(outcome) ? "crystal's" : "player's"));
     }
 
     /**
@@ -244,8 +245,9 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         }
         lastFailureNanos = a.arrivalNanos;
         aimedCheck.fail(player, s, sink, 1.0D, String.format(
-                "attack #%d aimed through player #%d: every look ray that reaches it enters that player's box first",
-                a.targetId, outcome));
+                "attack #%d aimed through %s #%d: every look ray that reaches it enters that %s box first",
+                a.targetId, covers.crystal(outcome) ? "end crystal" : "player", outcome,
+                covers.crystal(outcome) ? "crystal's" : "player's"));
     }
 
     /**

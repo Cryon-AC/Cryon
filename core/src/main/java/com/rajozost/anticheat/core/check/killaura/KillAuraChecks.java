@@ -95,6 +95,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final RotationCheck rotation = new RotationCheck();
     private final SnapCheck snap = new SnapCheck();
     private final TriggerCheck trigger = new TriggerCheck();
+    /** KillAuraI on end crystals: created for the first 1.9+ tick. */
+    private CrystalRhythmCheck crystals;
     private final MultiTargetCheck multiTick = new MultiTargetCheck();
     private final AimHeuristics aim = new AimHeuristics();
     private final OvershootCheck overshoot = new OvershootCheck();
@@ -454,6 +456,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (count > 0 && !unknown && oneTick) {
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
+        if (crystals == null) {
+            crystals = new CrystalRhythmCheck();
+        }
+        crystals.onTick(player, cfg.get(CheckType.KILLAURA_I), targets, count, oneTick, unknown || spectator,
+                trigger.check(), sink);
         // The translator's idle filler is no tick of the client's: the next packet's gap covers it.
         aimTick(player, cfg, unknown, spectator, forced, !idle, player.tickGap(), unknown || spectator || !oneTick);
         jCount = 0;
@@ -597,6 +604,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             }
         }
         multi.pass(s);
+    }
+
+    /** KillAuraI: the current run of end crystals hit the same number of ticks after they appeared. */
+    int crystalStreak() {
+        return crystals == null ? 0 : crystals.streak();
+    }
+
+    /** KillAuraI: end crystals whose first tick was certain. */
+    public long crystalsJudged() {
+        return crystals == null ? 0L : crystals.judged();
     }
 
     private SubCheck sub(CheckType type) {

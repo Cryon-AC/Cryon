@@ -120,4 +120,62 @@ class PacketOrderVersionTest {
         tick(1);
         assertEquals(1, checks.failures(CheckType.PACKETORDER_B));
     }
+
+    /** An anchor aura's glowstone and trigger click on the anchor in one tick, the slot switched in between. */
+    @Test
+    void slotChangeBetweenTwoUsesFailsC() {
+        start(774); // 1.21.11
+        ctx.clientTickEnd(t);
+        ctx.clientHeldItemChange(t, 1); // a hotbar key, then the click: vanilla
+        place(2, 64, 0);
+        tick(1);
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_C));
+        ctx.clientHeldItemChange(t, 2);
+        place(2, 64, 0);
+        ctx.clientHeldItemChange(t, 3);
+        place(2, 64, 0);
+        tick(1);
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    @Test
+    void slotChangeBetweenTwoAttacksFailsC() {
+        start(774);
+        ctx.clientTickEnd(t);
+        ctx.clientHeldItemChange(t, 1);
+        attack(7);
+        tick(1);
+        attack(7);
+        ctx.clientHeldItemChange(t, 2);
+        attack(7);
+        tick(1);
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    /** Attack, pick block, held use: the pick changes the client's slot up to 1.21.3, the server's from 1.21.4. */
+    @Test
+    void pickBlockBetweenAttackAndHeldUsePassesUpTo1213() {
+        for (int protocol : new int[]{340, 768, 769}) {
+            PacketOrderVersionTest run = new PacketOrderVersionTest();
+            run.start(protocol);
+            run.oneSecond();
+            run.attack(7);
+            run.ctx.clientHeldItemChange(run.t, 4);
+            run.ctx.clientBlockPlace(run.t, 255);
+            run.tick(1);
+            assertEquals(protocol == 769 ? 1 : 0, run.checks.failures(CheckType.PACKETORDER_C), "protocol " + protocol);
+        }
+    }
+
+    /** A drop does not sync the slot, so the slot of a hotbar key of the same tick follows it. */
+    @Test
+    void hotbarKeyAndDropBeforeTheAttackPass() {
+        start(774);
+        ctx.clientTickEnd(t);
+        ctx.clientDigging(t, ConnectionEvents.DIG_DROP_ITEM);
+        ctx.clientHeldItemChange(t, 5);
+        attack(7);
+        tick(1);
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_C));
+    }
 }

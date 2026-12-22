@@ -149,8 +149,13 @@ from a screen.
 | CrystalAura: place and break in one tick | An entity and a block in one tick | PacketOrderA | Yes (#306) |
 | CrystalAura: attacks the id the next crystal will get | A click on an entity the client was not sent | BadPacketsC | Yes (2026-12-22) |
 | CrystalAura: reach, look, several crystals in a tick | Reach 3.0 and the look on the 2 x 2 box, one target per tick | ReachA/B, HitboxA/B, KillAuraB | Crystals in the End (2026-12-22) |
-| AnchorAura, BedAura: place, switch, charge, switch, use in one tick | A slot change after an action of the same tick | PacketOrderC, FastPlaceB | Yes (#306, #304); beds explode in the Nether and End |
-| Attribute swap, AutoWeapon: switch, hit, switch back in one tick | The same | PacketOrderC | Yes (#306) |
+| CrystalAura: places again before the last crystal is gone | The crosshair is on the crystal, not on the block behind it | InteractB | Crystals in the End (2026-12-22) |
+| CrystalAura: hits from the packet handler, outside the tick | Clicks come only from a tick | BadPacketsK | Yes (#306) |
+| CrystalAura: hits every crystal at the same delay | None; a hand's timing spreads | KillAuraI | Needs a modern server (2026-12-22) |
+| CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraF | Crystals in the End (2026-12-22) |
+| AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
+| AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
+| Attribute swap, AutoWeapon: switch, hit, switch back in one tick | A slot change after a click of the same tick | PacketOrderC | Yes (#306, 2026-12-22) |
 | AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA/B, InventoryWalkC | 1.21.2+ (2026-12-22) |
 | MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
 

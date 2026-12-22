@@ -233,6 +233,9 @@ project traces: the same 3 failures on `killaura-snap-alfa-01`, 0 elsewhere.
 it aims at; a hand that flicks across one player while hitting another is not a snap onto it). Corpus, archive and the
 simulator's synthetic patterns flag exactly as before. Unit test `SnapTest.snapOntoOnePlayerWhileAttackingAnotherPasses`.
 
+**End crystals (2026-12-22).** For 1.9+ clients an end crystal counts like a player: a turn of 15+ degrees in one tick
+onto its centre, then the attack on it. `SnapTest.snapOntoAnEndCrystalFailsFor19Only`.
+
 **What it does not catch.** An aura that turns over several ticks (smoothing), aims at a random point of the hitbox,
 or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
 
@@ -418,6 +421,18 @@ Measured on all corpus, archive and project traces at margin 3 and 2: every firs
 detection moves and the simulator baseline is unchanged. `TriggerTest`'s synthetic triggerbots expect 17-24 clicks off
 target; `handWhoseClicksAllHitAndMissAFewShortSlipsPasses` replays the bot (3 slips, 6 ticks off, 2.5 expected) and
 failed before.
+
+**End crystals (1.9+ clients, 2026-12-22, `CrystalRhythmCheck`).** A crystal aura hits when the spawn arrives, or a fixed
+delay later. The first tick a crystal can be clicked in is exact: packets are processed and answered between ticks, so
+it is the tick whose answers include a transaction written after the spawn, if the tick before had not answered the one
+written before it. The last **60** crystals (first hits) all hit the same number of ticks after they appeared, without a
+click on nothing or on a block in the 5 ticks before, fail; every 10 more fail again, the third is confirmed.
+A hand waits for the crystal (reaction times spread over several ticks) or clicks in the rhythm of its own placing.
+Both clicks are cut to ticks, so even two clicks exactly a multiple of 50 ms apart, off by 8 ms (the steadiest hands),
+are the same number of ticks apart 87 % of the time; the rest comes late or, too early, clicks on nothing. Crystals whose
+first tick is not certain are left out. Simulated (`CrystalRhythmTest`): 20,000 crystals at 29 rhythms, longest run 37;
+3,000 by reaction (180 ms, spread 25 ms), under 30; an aura at the spawn and one 100 ms later are confirmed. On a 1.8 server
+crystals stand in the End only, too few for a run.
 
 No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
 where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.

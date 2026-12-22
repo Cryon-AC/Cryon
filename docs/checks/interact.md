@@ -75,12 +75,23 @@ moved on through skipped ticks before it). A pick from inside the dug block hits
 previous rotation passes up to 1.10 and fails from 1.11, a line through a player's 0.1 border fails InteractB on 1.8 and
 passes from 1.9, random vanilla digs on 8 releases pass.
 
+**End crystals as covers (InteractB, 1.9+ clients, 2026-12-22).** A crosshair picks an end crystal like a player, its
+box is 2 x 2 and never moves, and it stays in the client's world until the client processed the server's destroy: no
+release takes it away itself when it is hit (1.21.11 `EndCrystal.hurtClient`, `MultiPlayerGameMode.attack`). A click or
+dig on a block fails when every line from the eye enters the box of a crystal the client surely has: its spawn is
+processed, and its destroy is not written, or the transaction written before it is not answered. An eye surely inside
+the box picks the crystal too (`ProjectileUtil.getEntityHitResult`); one that only may be inside is not judged against
+that crystal. The crystal never moves, so spans with skipped ticks are judged as well. This is the place order of a
+crystal aura that clicks the next base before the last crystal can be gone. Client mods that remove a crystal at the hit
+("crystal optimizer" mods) send the same packets: such a client is not vanilla, and it flags. `ModernInteractTest`.
+
 ## Skipped (honest limits)
 
 - Riding, possible spectator mode, camera on another entity (`S43`), and >8 interactions in one tick.
 - InteractA: slabs, stairs, fences, panes, glass panes, chests and other non-full blocks are not walls (as WallA). A
   wall with gaps or a diagonal wall is not proven. Blocks changed within 3 s are not walls.
-- InteractB: mobs, armor stands, boats etc. are not cover (packets carry no boxes for them).
+- InteractB: mobs, armor stands, boats etc. are not cover (packets carry no boxes for them); end crystals are for 1.9+
+  clients (above).
 - `C02` INTERACT on entities (villagers, item frames, armor stands, players) is not in the trace contract yet, so
   right-clicking entities through walls is not judged.
 - Freecam as such is not visible: a freecam that sends the frozen position every tick looks like a player standing

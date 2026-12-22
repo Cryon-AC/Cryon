@@ -238,4 +238,93 @@ class ModernInteractTest {
         assertEquals(2, checks.playerJudged());
         assertEquals(0, checks.failures(CheckType.INTERACT_B));
     }
+
+    // ---- end crystals as covers (InteractB) ------------------------------------------------------------------------
+
+    /** Clicks the middle of the top of the obsidian at (3, 63, 0), on which crystal #7 stands. */
+    private void clickBase() {
+        ctx.clientBlockPlace(now += MS, 1);
+        ctx.placeTarget(now, 3, 63, 0, 8, 16, 8);
+        tick();
+    }
+
+    private void crystal() {
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32 + 16, 64 * 32, 16);
+    }
+
+    /** A crystal aura that places again right after its hit: the crystal still stands there on the client. */
+    @Test
+    void clickOnTheBaseThroughItsCrystalFailsB() {
+        start(Protocols.V1_21_11);
+        clickBase();
+        assertEquals(0, checks.failures(CheckType.INTERACT_B));
+        crystal();
+        clickBase(); // not surely shown yet
+        assertEquals(0, checks.failures(CheckType.INTERACT_B));
+        roundTrip();
+        clickBase();
+        assertEquals(1, checks.failures(CheckType.INTERACT_B));
+        assertTrue(raised.get(0).detail.contains("end crystal #7"), raised.toString());
+    }
+
+    /** Written, but the transaction before it is not answered: the client still has the crystal. */
+    @Test
+    void destroyNotProcessedYetStillCovers() {
+        start(Protocols.V1_21_11);
+        crystal();
+        roundTrip();
+        short before = nextTransaction--;
+        ctx.serverTransaction(now += MS, 0, before, false);
+        ctx.serverDestroyEntities(now += MS, new int[]{7});
+        clickBase();
+        assertEquals(1, checks.failures(CheckType.INTERACT_B));
+        ctx.clientTransaction(now += MS, 0, before, true);
+        clickBase(); // it may be gone now
+        roundTrip();
+        clickBase();
+        assertEquals(1, checks.failures(CheckType.INTERACT_B));
+    }
+
+    /** The side of the base is open: the lines to it pass below the crystal's box. */
+    @Test
+    void sideOfTheBaseIsOpen() {
+        start(Protocols.V1_21_11);
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32 + 16, 65 * 32, 16);
+        roundTrip();
+        ctx.clientBlockPlace(now += MS, 4);
+        ctx.placeTarget(now, 3, 64, 0, 0, 2, 8);
+        tick();
+        assertEquals(1, checks.playerJudged());
+        assertEquals(0, checks.failures(CheckType.INTERACT_B));
+    }
+
+    /** An eye inside the crystal's box picks the crystal, whatever is behind it. */
+    @Test
+    void eyeInsideTheCrystalCannotClickABlock() {
+        start(Protocols.V1_21_11);
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 65 * 32, 16);
+        roundTrip();
+        clickBase();
+        assertEquals(1, checks.failures(CheckType.INTERACT_B));
+    }
+
+    /** At the edge of the box the eye may be on either side. */
+    @Test
+    void eyeAtTheCrystalsEdgePasses() {
+        start(Protocols.V1_21_11);
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16 - 32, 65 * 32, 16);
+        roundTrip();
+        clickBase();
+        assertEquals(0, checks.failures(CheckType.INTERACT_B));
+    }
+
+    /** Players and crystals of a 1.8.9 client: no crystal is tracked. */
+    @Test
+    void crystalOfA18ClientIsNoCover() {
+        start(Protocols.V1_8);
+        crystal();
+        roundTrip();
+        clickBase();
+        assertEquals(0, checks.playerJudged());
+    }
 }
