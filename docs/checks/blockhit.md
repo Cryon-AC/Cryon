@@ -29,3 +29,13 @@ floor (≤ 80 ms) and three episodes makes it rare; hence alerts only (ban-vl 0,
 
 **Trace tip.** A trace with a client doing it (`/ac trace <player>` while you get hit and block) can validate the
 limits and decide whether the check can stand alone.
+
+## 1.9+ clients (from 2026-12-22)
+
+They block with what ViaVersion gives them (a shield up to 1.21.3, the sword from 1.21.4; `docs/checks/autoblock.md`) and
+cannot attack while they do either. Only flags. A 1.9-1.21.1 client that stands and blocks sends no flying packet, so a
+gap between those is no hold. For a client that skips idle ticks the hold is a silence of everything: it answers the
+server's transaction every tick, moving or not. ViaVersion's idle packets are not the client's and do not end one.
+
+`ModernBlockHitTest`, 9 releases, pings of 10, 25 and 40 ms, walking and standing still: six held blocks are flagged
+everywhere; six ordinary blocks through a hit with 30 ms of jitter never fail. No real 1.9+ trace with blocks yet.

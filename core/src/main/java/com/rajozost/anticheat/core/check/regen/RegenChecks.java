@@ -33,9 +33,11 @@ public final class RegenChecks implements PlayerContext.HealthListener, PlayerCo
     private final TimerChecks timer;
     private final SubCheck check = new SubCheck(CheckType.REGEN_A);
 
-    private final boolean[] ring = new boolean[WINDOW_TICKS];
+    private final int[] ring = new int[WINDOW_TICKS];
     private int index;
     private int excessInWindow;
+    /** {@link TimerChecks#excessTicks()} already in the ring. */
+    private long seenExcess;
     private float lastHealth = Float.NaN;
     private long judged;
 
@@ -47,14 +49,11 @@ public final class RegenChecks implements PlayerContext.HealthListener, PlayerCo
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        boolean excess = timer.excessThisTick();
-        if (ring[index]) {
-            excessInWindow--;
-        }
+        long total = timer.excessTicks();
+        int excess = (int) (total - seenExcess);
+        seenExcess = total;
+        excessInWindow += excess - ring[index];
         ring[index] = excess;
-        if (excess) {
-            excessInWindow++;
-        }
         index = index + 1 == WINDOW_TICKS ? 0 : index + 1;
     }
 
@@ -70,10 +69,12 @@ public final class RegenChecks implements PlayerContext.HealthListener, PlayerCo
             return;
         }
         judged++;
-        if (excessInWindow > s.margin) {
-            check.fail(player, s, sink, excessInWindow, String.format(
+        // Extra player ticks since the last client tick came in none of their own (a 1.9+ client's).
+        long excess = excessInWindow + timer.excessTicks() - seenExcess;
+        if (excess > s.margin) {
+            check.fail(player, s, sink, excess, String.format(
                     "healed %.1f -> %.1f with %d of the last %d ticks beyond real time", previous, health,
-                    excessInWindow, WINDOW_TICKS));
+                    excess, WINDOW_TICKS));
         } else {
             check.pass(s);
         }

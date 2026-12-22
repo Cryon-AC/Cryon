@@ -370,6 +370,12 @@ slipperiness: not ice, packed ice or slime) with only air or plants without a bo
 `MovementPredictorTest`: 90,144 → 94,439 judged legit ticks, 0 failed. `autoclicker-held-alfa-01` 129 → 307 judged,
 `legit-alfa-after-autoclicker-off` 195 → 244, 0 failed.
 
+From 2026-12-22 every step that was taken sets `bumped`, also one that ended lower than the move asked: a knockback up
+from the ground against the edge of a ceiling ducks under it (lift to the ceiling, across, down to the floor). A start
+0.03 off ducked where the client rose, and the tick was judged (1 false flag in 100 simulated 1.9-1.12.2 runs).
+On 1.14+ the jump key, which climbs a ladder or vine, is also tried where a move of more than a block ends beside one
+(before only where it began: a knockback of 1.2 blocks in a tick onto a vine failed as FastLadder).
+
 ## Skipped windows judged (2026-12-20, #88)
 
 Four places where PredictionA followed the client without judging it, each now judged against a bounded set of

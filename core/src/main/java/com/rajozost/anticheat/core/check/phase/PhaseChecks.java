@@ -66,7 +66,8 @@ import java.util.function.Supplier;
  * The same rules with the release's box and paths ({@link Protocols}): the box swept and moved into is the lowest pose
  * the client may have ({@link Protocols#lowestBox}: 1.65 sneaking 1.9-1.12.2, 0.6 swimming or crawling from 1.13),
  * while a block either end's standing box touches is still left out (a taller pose only reaches more); 1.14+ also
- * tries z before x ({@code collideBoundingBox}); the left-out radius is the release's move threshold, and a tick after
+ * tries z before x ({@code collideBoundingBox}), and up to 1.20.6 a step also ends lower than it began (over a corner
+ * and off the edge, {@link Protocols#stepFalls}); the left-out radius is the release's move threshold, and a tick after
  * idle ticks the client may have run counts as one after a left-out position. PhaseC/D read only the shapes
  * {@link ModernBlocks} models for the release. Only flags (no glitch guard).
  *
@@ -165,6 +166,8 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private double height = HEIGHT;
     /** Main thread: 1.14+ also tries z before x. */
     private boolean zFirst;
+    /** 1.14-1.20.6: a step may end lower than it began ({@link Protocols#stepFalls}). */
+    private boolean stepFalls;
     /** Main thread: the shapes a 1.9+ client's release has, over the platform's world. */
     private final ModernBlocks modernWorld = new ModernBlocks();
     /** Main thread scratch: one block's collision boxes. */
@@ -308,6 +311,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         boolean modern = Protocols.newerThan18(version);
         height = Protocols.lowestBox(version);
         zFirst = Protocols.collisionAxesByMagnitude(version);
+        stepFalls = Protocols.stepFalls(version);
         double omitted = modern ? Protocols.movementThreshold(version) : OMITTED;
         PredictionWorld shapeWorld = modern && world != null ? modernWorld.of(world, version) : world;
         boolean guarded = guard && !modern;
@@ -465,7 +469,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         int bx = hitX;
         int by = hitY;
         int bz = hitZ;
-        if (step && dy >= -t && dy <= STEP_HEIGHT + t) {
+        if (stepPath(step, dy, t)) {
             // The step: up by a lift, x, z, then down to the final height. The fewest cells are swept at the lowest
             // lift and at the lift that just clears the cell layer at the feet.
             double h0 = Math.max(0.0D, dy);
@@ -481,6 +485,11 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         hitY = by;
         hitZ = bz;
         return true;
+    }
+
+    /** Whether a step may have led to {@code dy}: from or to the ground, up to 0.6 higher and, 1.14-1.20.6, lower too. */
+    private boolean stepPath(boolean step, double dy, double t) {
+        return (step && dy >= -t || stepFalls && dy < 0.0D) && dy <= STEP_HEIGHT + t;
     }
 
     /**
@@ -746,7 +755,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         int bx = hitX;
         int by = hitY;
         int bz = hitZ;
-        if (step && dy >= -t && dy <= STEP_HEIGHT + t) {
+        if (stepPath(step, dy, t)) {
             double lift = Math.max(0.0D, dy);
             for (int tries = 0; tries < 8 && lift <= STEP_HEIGHT; tries++) {
                 if (shapePathClear(world, t, lift, true, false, dx, dy, dz)) {

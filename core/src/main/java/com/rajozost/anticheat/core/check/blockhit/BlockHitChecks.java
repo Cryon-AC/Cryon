@@ -27,6 +27,11 @@ import java.util.function.Supplier;
  * {@value #BURST_TICKS} ticks of the gap the client released and attacked. Each episode adds 1, each tick removes
  * {@code decay} (0.002 = 0.04 a second), threshold 2.5: the third episode within about 25 s is confirmed. O(1) per
  * packet, no allocation unless it reports.
+ *
+ * <p>1.9+ clients block with the item ViaVersion gives them (its shield, or the sword from 1.21.4; the item-use events
+ * know) and cannot attack while using it either ({@code Minecraft.handleKeybinds}). One that skips idle ticks sends no
+ * flying packet while it stands and blocks, so its hold is a silence of everything it sends: it answers the server's
+ * transaction every tick whether it moves or not. The translator's idle packets are none of its own and do not end one.
  */
 public final class BlockHitChecks implements PlayerContext.ItemUseListener, PlayerContext.FlagListener,
         PlayerContext.MotionListener, PlayerContext.TransactionListener, PlayerContext.TickListener {
@@ -56,6 +61,14 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
     /** A release, and an attack after it, since the last flying packet. */
     private boolean releasedSinceTick;
     private boolean attackedSinceTick;
+
+    // A client that skips idle ticks: its last flying packet or transaction answer, and the silence before one.
+    private long lastPacket = -1;
+    private boolean blockingAtLastPacket;
+    private int hitsSincePacket;
+    /** The silence since the last flying packet that may be a hold, 0 for none. */
+    private long silence;
+    private int silenceHits;
 
     private boolean episode;
     private int episodeTicks;
@@ -100,6 +113,7 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
         // A hit's knockback, not a small push (plugin, piston): the same floor as KnockbackDelayChecks.
         if (Math.abs(y) >= MIN_KNOCKBACK || x * x + z * z >= MIN_KNOCKBACK * MIN_KNOCKBACK) {
             hitsSinceTick++;
+            hitsSincePacket++;
         }
     }
 
@@ -113,10 +127,32 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        if (player.skipsTicks()) {
+            packet(nanos);
+        }
         rttSinceTick = Math.max(rttSinceTick, rttNanos);
         if (episode) {
             episodeRtt = Math.max(episodeRtt, rttNanos);
         }
+    }
+
+    /** A packet of a client that skips idle ticks: notes the silence before it if hits landed on its block in it. */
+    private void packet(long nanos) {
+        long gap = lastPacket < 0 ? 0 : nanos - lastPacket;
+        if (silence == 0 && blockingAtLastPacket && hitsSincePacket > 0 && gap >= MIN_GAP_MS * MS
+                && gap <= MAX_GAP_MS * MS) {
+            silence = gap;
+            silenceHits = hitsSincePacket;
+        }
+        if (silence == 0) {
+            // Nothing held so far: a release, attack or late answer before now is not the burst's.
+            releasedSinceTick = false;
+            attackedSinceTick = false;
+            rttSinceTick = 0;
+        }
+        lastPacket = nanos;
+        hitsSincePacket = 0;
+        blockingAtLastPacket = blocking;
     }
 
     @Override
@@ -127,18 +163,26 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
     public void onClientTick(PlayerContext player, long nanos) {
         CheckSettings s = config.get().get(CheckType.BLOCKHIT_A);
         check.pass(s);
+        boolean skips = player.skipsTicks();
+        if (skips) {
+            if (player.tickStatusOnly()) {
+                return;
+            }
+            packet(nanos);
+        }
         if (episode && ++episodeTicks >= BURST_TICKS) {
             finish(player, s);
         }
-        long gap = lastFlying < 0 ? 0 : nanos - lastFlying;
-        if (!episode && s.enabled && blockingAtLastTick && hitsSinceTick > 0 && gap >= MIN_GAP_MS * MS
+        long gap = skips ? silence : lastFlying < 0 ? 0 : nanos - lastFlying;
+        int hits = skips ? silenceHits : hitsSinceTick;
+        if (!episode && s.enabled && (skips || blockingAtLastTick) && hits > 0 && gap >= MIN_GAP_MS * MS
                 && gap <= MAX_GAP_MS * MS) {
             long floor = player.latency().minRecentRttNanos();
             if (floor >= 0 && floor <= MAX_FLOOR_MS * MS) {
                 episode = true;
                 episodeTicks = 0;
                 episodeGap = gap;
-                episodeHits = hitsSinceTick;
+                episodeHits = hits;
                 episodeRtt = rttSinceTick;
                 episodeFloor = floor;
                 // The release and attack of this burst may have come just before its first flying packet.
@@ -149,6 +193,8 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
         blockingAtLastTick = blocking;
         lastFlying = nanos;
         hitsSinceTick = 0;
+        silence = 0;
+        silenceHits = 0;
         rttSinceTick = 0;
         releasedSinceTick = false;
         attackedSinceTick = false;

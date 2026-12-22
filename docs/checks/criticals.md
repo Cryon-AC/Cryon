@@ -60,6 +60,19 @@ it fails when `min(fall - 1, fall - ground) >= margin` (0.04), with the medians 
 stretches. Medians keep a lag spike or the vanilla slow-down after a freeze (it hits the ground too) from failing it.
 Weight 1-2, a passed fall removes `decay` (0.25).
 
+**Frame rate (2026-12-22).** A tick runs in the first frame after it is due, so a fall of 6 ticks at 22 fps takes 6 or 7
+frames of 46 ms, 8 % faster or 7 % slower than real time. The mean is right, but the median takes the more common one:
+4 % slower, which confirmed a legit 1.7.10 player (packet fuzzer; 1.8.9 the same at 22-36 fps). A tick on time is late by
+less than one frame however long the frames are; a slow timer comes later with every tick. So a fall whose ticks came at
+most one frame late counts as real time. The frame time is read from the client's last 24 tick intervals: `k` and `k + 1`
+frames, two narrow heaps a frame apart, the lower one at a multiple of that distance (the spread of the heaps adds three
+deviations for the line's jitter). Without two such heaps (high frame rates, 40 or 60 fps, plain jitter) or with longer ones than
+the frame limit's lowest setting gives (10 fps; packets held by a lag cheat) nothing changes.
+The margin is the same. Simulated, 60 s of jumping and hitting, 40 sessions a rate, 6 ms of jitter: legit sessions with
+a failure at 22 fps 37 before, 0 after; 28 fps 26 and 0; 34 fps 14 and 0; 0 at every rate from 12 to 240. Slowed falls:
+0.8x is confirmed at every rate, 0.9x from 23 fps, 0.95x from 60 fps in every session (below that a fall of 0.95x is
+within a frame of real time).
+
 ## CriticalsD: attacks let through while the movement is held
 
 Slinky's own documentation (docs.slinky.gg, Criticals) says the Packets mode does not change movement and is "entirely
