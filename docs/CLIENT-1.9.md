@@ -247,9 +247,66 @@ Measured:
 - Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
   it).
 
+## BadPackets and PacketOrder (from 2026-12-22)
+
+Facts (decompiled 1.9, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.19.2, 1.19.3, 1.21.3, 1.21.4 and 1.21.11 clients,
+ViaVersion 5.13's rewriters; `Protocols` names each one):
+
+- Transactions: 1.9-1.16.5 `handleContainerAck` is 1.8.9's rule (answers only an unaccepted `S32`, for window 0 or the
+  open one). From 1.17 ViaVersion turns an unaccepted `S32` into a ping (id `1 << 30 | window << 16 | action`), turns
+  the pong back into `C0F(window, action, true)` and drops an accepted `S32`; the ping is handled at the start of a
+  frame like 1.8.9's `S32`. So BadPacketsQ's canaries go to 1.7-1.16.5 clients only (`readsAcceptedTransactions`).
+- Window clicks: up to 1.12.2 `runTick` handles the open screen's input (`currentScreen.handleInput()`), so a `C0E`
+  belongs to a tick; from 1.13 it comes from GLFW callbacks after the frame's ticks (`windowClicksInTick`: no
+  BadPacketsK action). 1.9-1.16.5 count clicks with `++changeUid` like 1.8.9; from 1.17 the click carries a state id
+  and ViaVersion writes 0 (`clickCarriesCounter`: no BadPacketsS). 1.20.5-1.21.4 with ViaVersion's
+  `ignore-1_20_5-1_21_4-click-items` (on by default): right after each click ViaVersion writes its own
+  `C0F(window, 0, true)` (`translatorAnswersClicks`; not judged by Q).
+- Teleport answers: the yaw is `yaw % 360` up to 1.19.2 and as sent from 1.19.3; the pitch is `pitch % 360` on 1.8.9,
+  `clamp(pitch, -90, 90) % 360` on 1.9-1.19.2 (`absMoveTo`), as sent on 1.19.3-1.21.1 (`setXRot`), and
+  `clamp(pitch % 360, -90, 90)` from 1.21.2 (`teleportYaw`/`teleportPitch`, BadPacketsJ). A riding 1.21.2+ client does
+  not apply a teleport and answers at its seat; ViaVersion 5.13.1+ confirms the target with a `C04` (onGround false)
+  and drops that answer (`ridingTeleportConfirmedByTranslator`, BadPacketsM).
+- Use items: 1.17-1.20.6 send a position-and-look before every use (`useItem`), 1.21+ ViaVersion writes one at its
+  stored position (`UseRotations`); neither moves `xLast`, `positionReminder` or `yRotLast`. ViaVersion cancels a
+  sword's main-hand use while it fakes shield blocking (1.9-1.21.3); with no off hand yet that packet stays a flying
+  packet, and the tick's own flying packet repeats its rotation (`PlayerContext.tickMaybeUse`).
+- Swings: ViaVersion's `cancel-swing-in-inventory` (1.16+, on by default) drops a `C0A` while a window the server opened
+  is open in its view, from the `S2D` it passed on until a close either way, so also before the client processed the
+  `S2D` (`swingDroppedInWindow`, `PlayerContext.swingMayBeDroppedInTick`).
+- Ticks: a 1.9-1.21.1 client (and 1.21.2+ without the tick end) sends nothing in an idle tick, so a span between two
+  flying packets may hold several ticks, each with its own sprint/sneak update, `updateController`, pick and
+  `positionReminder` step; ViaVersion's idle filler is no tick (`TickSpans`, the KillAura rule).
+- Sword blocking does not exist from 1.9 (ViaVersion's shield), and from 1.14 an item use does not stop sprinting
+  (`itemUseStopsSprint`).
+
+Checks (version branches, only flags, also with ViaVersion on the proxy through `VersionHold.versionFree`):
+
+- Unchanged on 1.9+: A, C, H, I, N, O, P, R, T, U, V.
+- **B**: ViaVersion's idle filler is no proof that the client kept ticking.
+- **D**: a rotation repeating one from a use-shaped packet (`tickMaybeUse`) is not judged.
+- **E**: idle fillers are not counted.
+- **F**, **K**: judged on spans proven one tick (`TickSpans`); K counts no 1.13+ window click.
+- **G**: not judged (no sword blocking).
+- **J**: the release's rotation (above). **M**: the riding 1.21.2+ confirmation counts as the answer; without it such a
+  teleport is not counted as ignored.
+- **L**: the release's threshold (0.03, 2.0E-4 from 1.18.2), the reference only over spans proven one tick; a
+  use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
+- **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
+- **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
+  swing in. KillAuraA follows the same swing rule.
+
+Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
+one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
+PacketOrder (before: BadPacketsL 272 seeds, K 203, F 14, PacketOrderC 54); 300 vanilla 1.8.9 seeds unchanged.
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
+- BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
+  (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
+- 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
+  BadPacketsL and D excuse it at most every other tick-ending packet.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
   1.9-1.21.1 client may hold a skipped tick, and they judge little (no false flags, few detections); D and G judge
   with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at

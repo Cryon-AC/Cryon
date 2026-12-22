@@ -260,8 +260,13 @@ entities may be a tick on). From 2026-12-21 also KillAuraA (the swing directly a
 proven one tick) and AutoClickerA-J (only intervals of known length; skipped ticks shadow a second of spans but are
 counted once; D and G count intervals of unknown length with the window's tick budget), only flags: legit
 1.12.2/1.21.1 in 23 simulated profiles x 20 seeds 0 failures; every-tick, bounded and tight clickers caught as on 1.8.9
-at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). Version branches for the
-other checks follow in phases (aim, movement, live test per version); 1.21.x first.
+at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). From
+2026-12-22 (#302) also BadPacketsA-V and PacketOrderA-C, each rule with the release's packet facts (transactions and
+pings, 1.13+ window clicks outside the tick, 1.17+ click state ids, ViaVersion's 1.20.5-1.21.4 click answer, teleport
+rotation per release, the riding 1.21.2+ teleport confirmation, use rotations, dropped swings in server windows;
+F/K/L and PacketOrderA/C on spans proven one tick), only flags: 0 flags on 300 fuzzer version seeds (before: BadPacketsL
+272, K 203, PacketOrderC 54). Version branches for the other checks follow in phases (aim, movement, live test per
+version); 1.21.x first.
 
 Not checks, but in `main`:
 
