@@ -58,7 +58,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 .debug(false)
                 .checkForUpdates(false)
                 .timeStampMode(TimeStampMode.MILLIS)
-                .reEncodeByDefault(true);
+                // A packet is written again only when a listener changed it (markForReEncode). With true, every
+                // packet a listener read through a wrapper (every flying, entity move, transaction, ...) was encoded
+                // a second time on the network thread with the same bytes.
+                .reEncodeByDefault(false);
         PacketEvents.getAPI().load();
     }
 
