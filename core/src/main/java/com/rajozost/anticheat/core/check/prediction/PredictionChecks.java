@@ -551,7 +551,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             return;
         }
         // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.
+        boolean before = use.switchedBeforeMove(player);
         use.end(player, false);
+        if (!before) {
+            return;
+        }
         synchronized (lock) {
             if (written > read) {
                 qFlags[(int) ((written - 1) % MAX_QUEUED)] &= ~ITEM_SURE;
@@ -754,12 +758,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // EntityPlayerSP.onLivingUpdate: food > 6 || capabilities.allowFlying (the client's, from S39).
             flags |= HUNGRY;
         }
-        // InventoryWalkC: open at the end of the last tick and of this one, proven (C16 or a click) since it opened.
+        // InventoryWalkC: open at the end of the last tick and of this one, proven (C16 or a click) since it opened; or
+        // proven in this tick and not closed: runTick opens and clicks screens before the move, with the keys released.
         boolean windowOpen = player.windowCertainlyOpen();
-        if (player.windowProofsThisTick() > 0) {
+        boolean windowProof = player.windowProofsThisTick() > 0;
+        if (windowProof) {
             windowArmed = true;
         }
-        if (windowOpen && windowOpenLast && windowArmed) {
+        if (windowOpen && (windowOpenLast && windowArmed || windowProof)) {
             flags |= WINDOW_SURE;
         }
         if (!windowOpen) {

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.noslow;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
 /**
@@ -16,8 +17,16 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
  * that draw, and the one for the new draw starts it again: only the latter makes the use sure. A sword block of a client
  * whose sword does not block (1.9-1.21.3: ViaVersion's shield in the off hand, if any) is sure from that byte on too: a
  * client that uses nothing then starts to use the sword itself, with the same slowdown.
+ *
+ * <p>1.7/1.8: a server packet that ends the use does so when the client processes it, after it answered the transaction
+ * written before that packet: until that answer the use surely goes on, also one the client started meanwhile.
  */
 public final class SureUse {
+
+    /** Server ends under way that are told apart; a use sent behind more of them is not sure. */
+    private static final int MAX_ENDS = 16;
+    /** A pick block click (middle button) right after the use click of its tick is taken once in this many ticks. */
+    static final int PICK_TICKS = 40;
 
     /** {@link SwordBlocking} feature bits of this server's ViaVersion (0: none or unknown). */
     private final int via;
@@ -31,7 +40,16 @@ public final class SureUse {
     private boolean flagged;
     /** Transaction written before the flag byte that starts {@link #sent} again on the client, or -1. */
     private long restartSeq = -1;
-    /** A sure use that a server packet under way ends, its {@link #useSeq} and the transaction before that packet, or -1. */
+    /** Transactions written before the server ends the client has not certainly processed, oldest first. */
+    private final long[] ends = new long[MAX_ENDS];
+    private int endCount;
+    private boolean endsLost;
+    /** The server end that stops the current use, or -1: sure only before the client answered this transaction. */
+    private long untilSeq = -1;
+    /** {@code SelfState.tick} at the last {@code C08}, and at the last pick block click taken after one. */
+    private long startTick = -2;
+    private long pickTick = -PICK_TICKS;
+    /** 1.9+: a sure use that a server packet under way ends, its {@link #useSeq} and the transaction before that packet, or -1. */
     private int endingKind;
     private long endingUse;
     private long endingSeq = -1;
@@ -40,11 +58,21 @@ public final class SureUse {
         this.via = via;
     }
 
-    /** A {@code C08} item use. False if a server packet under way may end it as it starts: not sure then. */
+    /** A {@code C08} item use. False if a server packet under way may end it as it starts. */
     public boolean start(PlayerContext player, int itemKind) {
         boolean raced = judged(itemKind) && player.latency().ackedSequence() <= serverEndSeq;
         sent = judged(itemKind) ? itemKind : ConnectionEvents.USE_NONE;
         restartSeq = -1;
+        startTick = player.self().tick();
+        untilSeq = -1;
+        if (raced && !Protocols.newerThan18(player.protocol())) {
+            settleEnds(player.latency().ackedSequence());
+            untilSeq = endsLost || endCount == 0 ? -1 : ends[0];
+            raced = untilSeq < 0;
+            kind = raced ? ConnectionEvents.USE_UNCLEAR : itemKind;
+            useSeq = player.latency().sentSequence();
+            return false;
+        }
         kind = raced || itemKind == ConnectionEvents.USE_BLOCK && !blocks(player.protocol())
                 ? ConnectionEvents.USE_UNCLEAR : itemKind;
         // A new use of a consumable starts its 32 ticks again on the server.
@@ -59,17 +87,61 @@ public final class SureUse {
     }
 
     public void end(PlayerContext player, boolean fromServer) {
+        if (fromServer && !Protocols.newerThan18(player.protocol())) {
+            serverEndSeq = player.latency().sentSequence();
+            settleEnds(player.latency().ackedSequence());
+            if (endCount == MAX_ENDS) {
+                endsLost = true;
+            } else if (endCount == 0 || ends[endCount - 1] != serverEndSeq) {
+                ends[endCount++] = serverEndSeq;
+            }
+            if (judged(kind) && untilSeq < 0) {
+                untilSeq = serverEndSeq;
+            }
+            return;
+        }
         if (fromServer) {
             ending(player);
         } else {
             endingSeq = -1;
         }
+        untilSeq = -1;
         kind = ConnectionEvents.USE_NONE;
         sent = ConnectionEvents.USE_NONE;
         restartSeq = -1;
         if (fromServer) {
             serverEndSeq = player.latency().sentSequence();
         }
+    }
+
+    /** Drops the ends the client has processed: it answered a transaction written after them. */
+    private void settleEnds(long acked) {
+        int done = 0;
+        while (done < endCount && acked > ends[done]) {
+            done++;
+        }
+        if (done > 0) {
+            System.arraycopy(ends, done, ends, 0, endCount - done);
+            endCount -= done;
+        }
+        endsLost &= acked <= serverEndSeq;
+    }
+
+    /**
+     * A {@code C09} to another slot came right after a flying packet: true if the client may have switched, and stopped
+     * its use, before that tick's move. {@code runTick} handles the wheel and the number keys before the use click, so
+     * in the tick of the {@code C08} itself only a pick block click can still change the slot.
+     */
+    public boolean switchedBeforeMove(PlayerContext player) {
+        long tick = player.self().tick();
+        if (tick - startTick != 1 || Protocols.newerThan18(player.protocol())) {
+            return true;
+        }
+        if (tick - pickTick < PICK_TICKS) {
+            return false;
+        }
+        pickTick = tick;
+        return true;
     }
 
     /** The player's own flag byte to a 1.9+ client. */
@@ -92,6 +164,10 @@ public final class SureUse {
         if (restartSeq >= 0 && acked > restartSeq) {
             restartSeq = -1;
             kind = sent;
+        }
+        if (untilSeq >= 0 && acked >= untilSeq) {
+            untilSeq = -1;
+            kind = ConnectionEvents.USE_NONE;
         }
         if (kind == ConnectionEvents.USE_CONSUME) {
             return acked <= useSeq + NoSlowChecks.CONSUME_TRANSACTIONS;
