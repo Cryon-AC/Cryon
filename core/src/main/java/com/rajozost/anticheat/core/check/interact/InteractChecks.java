@@ -49,8 +49,8 @@ import java.util.function.Supplier;
  *       block whose top shows over it cannot dig it. Needs blocks, so judged on the main thread ({@link #drain}) like
  *       WallA, and confirmed on a later drain only if the wall still stands.</li>
  *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), from packets only.
- *       Skipped while the eye may be inside a player. For 1.9+ clients an end crystal's box too: a crystal aura that
- *       places the next crystal before its client can have lost the last one.</li>
+ *       Skipped while the eye may be inside a player. For 1.9+ clients the box of an end crystal they have not hit
+ *       too: a crystal aura that clicks a base through a crystal.</li>
  *   <li><b>InteractC</b>: the dug block is farther than the block reach: where a candidate look ray enters its cell
  *       (the pick stops at the reach), else its nearest point from either eye height (Nuker, BlockReach, freecam).
  *       Block clicks are ScaffoldC's.</li>

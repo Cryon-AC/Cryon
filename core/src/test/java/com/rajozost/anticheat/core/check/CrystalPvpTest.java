@@ -39,9 +39,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A legit 1.9-1.21.11 player in a crystal fight against every check that judges its clicks at once: it clicks both
  * buttons as fast as a hand does, whatever is under the crosshair, places crystals on four blocks around it, hits them,
  * flicks between the blocks, changes slots and clicks in its inventory, with ping, jitter and lost packets, half the
- * time behind a proxy whose ViaVersion writes idle packets ({@link IdlePacketTask}). The client is
- * {@code Minecraft.tick} (decompiled 1.12.2 and 1.21.11): one pick per tick, then the hotbar keys, the attack clicks,
- * the use clicks, the held button and the movement packet. Nothing may flag.
+ * time behind a proxy whose ViaVersion writes idle packets ({@link IdlePacketTask}), and half the time with a mod that
+ * takes a crystal away at the hit. The client is {@code Minecraft.tick} (decompiled 1.12.2 and 1.21.11): one pick per
+ * tick, then the hotbar keys, the attack clicks, the use clicks, the held button and the movement packet. Nothing may
+ * flag.
  */
 class CrystalPvpTest {
 
@@ -99,6 +100,8 @@ class CrystalPvpTest {
         private final Random r;
         /** ViaVersion runs on a proxy and writes its idle packets; else on the server, where none comes. */
         private final boolean proxy;
+        /** A "crystal optimizer" mod: a crystal is gone from the client's world as soon as it is hit. */
+        private final boolean optimizer;
         private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         private final ConnectionEvents in;
         private final List<Violation> raised = new ArrayList<>();
@@ -181,6 +184,7 @@ class CrystalPvpTest {
             this.protocol = protocol;
             this.r = new Random(protocol * 1000L + seed);
             this.proxy = seed % 2 == 0;
+            this.optimizer = (seed & 2) != 0;
             this.in = proxy && Protocols.playerInputPacketId(protocol) < 0 ? IdlePacketTask.before(ctx, seed) : ctx;
             this.oneWay = 5D + r.nextInt(80);
             this.jitter = r.nextInt(3) * 4D;
@@ -518,6 +522,9 @@ class CrystalPvpTest {
                 int id = hitCrystal;
                 syncSlot();
                 hits++;
+                if (optimizer) {
+                    crystals.remove(id);
+                }
                 send(() -> {
                     in.clientAttack(nanos(), id);
                     toServer.add(() -> serverHit(id));

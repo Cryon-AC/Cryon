@@ -24,10 +24,10 @@ import java.util.List;
  *
  * <p>For a 1.9+ client the end crystals it surely shows are covers too: pickable like a player, 2 x 2 blocks, and never
  * moved, so the cover is the whole box whatever ticks the client skipped. Its box takes the click until the client
- * processed the destroy: no release takes a crystal away by itself when it is hit ({@code EndCrystal.hurtClient}), a
- * crystal aura that clicks the next base at once does. An eye that is surely inside one picks it before any block (the
- * hit point is then the eye itself), so the block behind is covered; one that only may be inside makes it no cover for
- * a block.
+ * processed the destroy or attacked it: no release takes a crystal away by itself when it is hit
+ * ({@code EndCrystal.hurtClient}), but widely used mods ("crystal optimizer") do. An eye that is surely inside one picks
+ * it before any block (the hit point is then the eye itself), so the block behind is covered; one that only may be
+ * inside makes it no cover for a block.
  */
 public final class PlayerCovers {
 
@@ -315,7 +315,7 @@ public final class PlayerCovers {
             visitInside = true;
             return;
         }
-        if (p.entityId() == visitExclude || !p.surelyOnClient(visitAcked) || p.degraded()) {
+        if (p.entityId() == visitExclude || p.attacked() || !p.surelyOnClient(visitAcked) || p.degraded()) {
             return;
         }
         double[] core = nextCore();
