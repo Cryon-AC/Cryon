@@ -615,6 +615,18 @@ from `NetHandlerPlayClient`, each with a unit test (`TeleportMotionTest`: all fi
    63.00000000000001: the head is an ulp inside the block, which the client then ignores), and for as long as the player
    stands there, not for one tick (`PlayerPhysics.exactX/Y/Z`). 1.13+ clips within 1E-7 and is left alone.
 
+7. **An answer and a tick that look alike** (the fuzzer's teleport runs, off 0.0784): two `S08`s to one place, a tick
+   apart. The tick after the first answer ends there too, with no motion, and in 1.8.9's packet for it nothing says
+   which of the two it is; the real second answer then looks like a tick. Both are followed: the state after the answer
+   and the state after the tick are starts of the next one, which is judged exactly from each (`Tick.resetDoubt`,
+   `Tick.maybeAnswer`; `TeleportDoubtTest`). At most as many ticks as answers were matched may have been one, and none
+   once the transaction after the teleport is answered. A teleport with an id (modern servers) leaves no doubt.
+8. **1.9+: idle ticks after an answer** were not found: the position "last reported in a tick" was already the judged
+   tick's own, so no idle tick lay within 0.03 of it.
+9. **1.14+: the first idle tick of a run** took its crouching pose from its own sneak key instead of the tick before
+   (off 0.0037 when sneak was released in it; `IdleKeysTest`). **A new player entity** has its own sprint: its first
+   air speed was the old one's (off 0.0182 two ticks after a respawn with sprint pressed).
+
 With all of it known, **the tick after any teleport is judged** when the state before it was: strictly after a settled
 one, where it was free before (`theFirstTickAfterATeleportIsJudged`). Ticks before the answer are followed, not judged.
 After an answer that was not recognised (`lostTeleports`) and for a new player entity the prediction starts over.

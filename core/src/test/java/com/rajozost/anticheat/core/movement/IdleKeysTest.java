@@ -34,20 +34,25 @@ class IdleKeysTest {
 
     /** One tick sneaking with these keys, sent if it moved far enough. */
     private void tick(int forward, int strafe) {
+        tick(forward, strafe, true, false);
+    }
+
+    /** {@code reminder}: sent wherever it ended, as every 20th tick is. */
+    private void tick(int forward, int strafe, boolean sneak, boolean reminder) {
         client.moveSpeed = 0.1F;
         client.crouched = client.sneaking;
-        client.sneaking = true;
+        client.sneaking = sneak;
         client.tick(FLOOR, forward, strafe, false, false);
         double dx = client.x - sentX;
         double dz = client.z - sentZ;
-        if (dx * dx + dz * dz <= 9.0E-4D) {
+        if (!reminder && dx * dx + dz * dz <= 9.0E-4D) {
             hidden++;
             return;
         }
         t.ghosts = hidden;
         hidden = 0;
         t.exact = true;
-        t.sneaking = true;
+        t.sneaking = sneak;
         t.x = sentX = client.x;
         t.y = client.y;
         t.z = sentZ = client.z;
@@ -77,6 +82,25 @@ class IdleKeysTest {
         assertEquals(0, hidden);
         assertEquals(0.0D, predictor.offset(), 1.0E-9D);
         tick(-1, 1);
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
+    @Test
+    void theIdleTickThatReleasesSneakStillCrouches() {
+        client.x = 0.5D;
+        client.y = 1.0D;
+        client.z = 0.5D;
+        client.onGround = true;
+        for (int i = 0; i < 20; i++) {
+            tick(0, 0, true, true);
+        }
+        assertTrue(predictor.strict());
+        // The pose comes from the tick before: 0.3 of the speed once more, within the 0.03.
+        tick(1, 0, false, false);
+        assertEquals(1, hidden);
+        tick(1, 0, false, false);
+        assertEquals(0, hidden);
+        assertTrue(predictor.judged());
         assertEquals(0.0D, predictor.offset(), 1.0E-9D);
     }
 }
