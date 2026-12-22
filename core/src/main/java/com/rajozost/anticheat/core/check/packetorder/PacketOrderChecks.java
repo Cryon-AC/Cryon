@@ -33,7 +33,8 @@ import java.util.function.Supplier;
  *       {@code updateController} at the start of {@code runTick} (before any other action of the tick) and directly
  *       before the action that called it ({@code C02} attack/right click, {@code C07} release/dig, {@code C08}); the
  *       one exception is {@code onPlayerDamageBlock} while the attack button is held on a block, and it syncs before it
- *       digs, last of all in the tick: never after that tick's FINISH (AutoTool switching back). NoSlow and AutoBlock
+ *       digs, last of all in the tick: never after that tick's FINISH (AutoTool switching back), and in the 5 ticks on
+ *       a block after a break, whenever they come, with a swing directly after it and no dig. NoSlow and AutoBlock
  *       "switch" modes that send {@code C09} to another slot and straight back keep the server's item use and
  *       bypass the slowdown.</li>
  *   <li><b>PacketOrderD</b>: the inventory key, the drop key and the clicks in the wrong order. {@code runTick} lets
@@ -129,6 +130,14 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private int ticksSinceDig = Integer.MAX_VALUE;
     /** onPlayerDamageBlock's blockHitDelay after a break is 5 ticks; one more for the tick of the break. */
     private static final int DIG_HOLD_TICKS = 6;
+    /** {@code blockHitDelay} after a break. */
+    private static final int BLOCK_HIT_DELAY = 5;
+    /**
+     * The most {@code blockHitDelay} may still be: it counts down only in the ticks the held button is on a block
+     * ({@code onPlayerDamageBlock}), each of which syncs the slot and swings, however long ago the break. Every slot
+     * change let through for it takes one.
+     */
+    private int hitDelayLeft;
 
     // A: the first entity and block of the tick, and the first conflict found.
     private int entityKind;
@@ -204,11 +213,21 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             return;
         }
         slotChecks++;
-        if (slotFailure == null && player.slotSyncedByHiddenAttack() != loneSlotPacket) {
+        if (slotFailure == null && player.slotSyncedByHiddenAttack() != loneSlotPacket && !delayedDig(player)) {
             slotFailure = String.format("switched to slot %d after other actions of its tick, followed by %s (vanilla"
                     + " sends C09 only at the tick start or directly before its attack, dig or use)", loneSlot, next);
         }
         loneSlotPacket = -1;
+    }
+
+    /** The held button back on a block with {@code blockHitDelay} left: the sync, its swing, no dig, no click before. */
+    private boolean delayedDig(PlayerContext player) {
+        if (hitDelayLeft == 0 || attackedThisTick || usedThisTick
+                || player.lastSwingPacket() != loneSlotPacket + 1L) {
+            return false;
+        }
+        hitDelayLeft--;
+        return true;
     }
 
     @Override
@@ -237,6 +256,10 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH) {
             afterClose(player, "a dig", false);
             finishedThisTick |= action == ConnectionEvents.DIG_FINISH;
+            // (In creative the START breaks it and sets the delay.)
+            if (action == ConnectionEvents.DIG_FINISH || !player.digging()) {
+                hitDelayLeft = BLOCK_HIT_DELAY;
+            }
             digs++;
             lastDig = action;
             pendingDig = action;
