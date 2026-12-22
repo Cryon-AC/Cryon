@@ -10,6 +10,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
+import java.util.Locale;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -300,7 +301,7 @@ final class ReplayService {
         int number = nextNumber++;
         String checksPart = c.label.isEmpty() ? "flag" : c.label.replace(',', '+');
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
-        File file = new File(dir, String.format("%04d_%s-%s-%s.actrace", number, player, stamp, checksPart));
+        File file = new File(dir, String.format(Locale.ROOT, "%04d_%s-%s-%s.actrace", number, player, stamp, checksPart));
         try {
             File tmp = new File(dir, file.getName() + ".tmp");
             Files.write(tmp.toPath(), c.trace);

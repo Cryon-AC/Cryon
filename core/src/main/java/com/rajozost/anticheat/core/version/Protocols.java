@@ -132,6 +132,15 @@ public final class Protocols {
     }
 
     /**
+     * 1.17-1.20.6: {@code MultiPlayerGameMode.useItem} sends a position-and-look packet (the current position, rotation
+     * and onGround) before every use-item packet, also for a use that ViaVersion cancels (an off hand, a sword with
+     * {@code shield-blocking}). It is not the tick's movement: {@code LocalPlayer}'s last sent position and rotation stay.
+     */
+    public static boolean useSendsPosition(int protocol) {
+        return protocol >= V1_17 && protocol < V1_21;
+    }
+
+    /**
      * {@code EntityLivingBase.onLivingUpdate}: a motion component smaller than this is zeroed before the move, 0.005 up
      * to 1.8 and 0.003 from 1.9 ({@code LivingEntity.aiStep}).
      */

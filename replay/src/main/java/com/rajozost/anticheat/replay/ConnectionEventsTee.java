@@ -390,6 +390,13 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
+                                double maxY, double maxZ) {
+        first.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
+        second.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    @Override
     public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
         first.serverAbilities(nanos, flags, flySpeed, walkSpeed);
         second.serverAbilities(nanos, flags, flySpeed, walkSpeed);

@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 98 attacks
+./gradlew :replay:redTeam                                  # all attacks
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -87,6 +87,9 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Backtrack (all incoming held in fights), 80 ms / 20 ms | **4 ms / 8 ms** (28 at 80 ms before G judged floors over 80 ms) | | BacktrackG |
 | Backtrack in short fights (2 s every 10 s), 20 ms | **8 ms** | | BacktrackG |
 | Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
+| Modern movement modes (2026-12-22, #224): Strafe (the motion turned towards the keys in the air), LowHop, FastFall/ReverseStep, Step 1.0 on a share of the wall contacts | **closed** (0.005° strafe, any lower hop or faster fall, one step caught) | | PredictionA, FlyA |
+| Lava, vines, ladders down, slime, Jesus (2026-12-22, #224): faster in lava, up or down vines, down a ladder, a higher slime bounce, a lift in lava, Jesus Solid on a share of the surface ticks, a damage boost along the keys for 10 ticks after each hit | **closed** (0.2 % faster, any extra motion, one Jesus tick caught) | | PredictionA, GroundSpoofA |
+| Smart NoFall: the ground claimed once per fall over 3 blocks, with a pause between claims, position sent or look-only | **closed** (the first spoofed fall is caught; before #224 GroundSpoofA confirmed only a second failure within about a minute) | | GroundSpoofA, PredictionA |
 | Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails; with every other position left out 3-32 %, none holding on new seeds, `docs/checks/prediction.md`) | | PredictionA |
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **302 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
 | Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **4 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |

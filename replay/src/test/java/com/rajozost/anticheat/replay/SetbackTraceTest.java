@@ -23,7 +23,7 @@ class SetbackTraceTest {
 
     @Test
     void setbackBurstsAreNotTicks() throws IOException {
-        try (InputStream raw = SetbackTraceTest.class.getResourceAsStream("/traces/legit-stuck-in-block-setbacks.actrace")) {
+        try (InputStream raw = SetbackTraceTest.class.getResourceAsStream("/archive/legit-stuck-in-block-setbacks.actrace")) {
             assertNotNull(raw);
             TraceReader reader = new TraceReader(new BufferedInputStream(raw));
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());

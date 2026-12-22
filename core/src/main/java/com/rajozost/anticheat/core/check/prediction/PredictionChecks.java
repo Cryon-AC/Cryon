@@ -1024,8 +1024,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 claimed ? "in the air" : "on the ground", predictor.predictedMotionY(), fall,
                 gap < 0.0D ? "; no input ends there with the reported ground"
                         : String.format("; closest input with the reported ground ends %.5f away", gap));
-        (typeA ? groundA : groundB).failWeighted(uuid, name, pingNanos, s, sink, GROUND_WEIGHT,
-                gap < 0.0D ? 1.0D : gap, detail);
+        (typeA ? groundA : groundB).failWeighted(uuid, name, pingNanos, s, sink,
+                typeA ? GROUND_WEIGHT_A : GROUND_WEIGHT, gap < 0.0D ? 1.0D : gap, detail);
     }
 
     private boolean hungry;
@@ -1662,8 +1662,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] cZ = new double[MAX_VELOCITIES];
 
     // ---- GroundSpoof (main thread) ----------------------------------------------------------------------------------
-    /** Buffer added per GroundSpoof failure: the second one within the decay confirms. */
+    /** Buffer added per GroundSpoofB failure: the second one within the decay confirms. */
     static final double GROUND_WEIGHT = 2.0D;
+    /**
+     * Buffer added per GroundSpoofA failure: the threshold, so one confirms. A NoFall that claims the ground once per
+     * fall spaces its failures by the falls, and at one fall over 3 blocks in 40 s the decay emptied a weight of 2
+     * before the next one; the rule is exact (a 1.8.9 client never differs), so one failure is proof.
+     */
+    static final double GROUND_WEIGHT_A = 2.5D;
     private long groundJudged;
     private final SubCheck groundA = new SubCheck(CheckType.GROUNDSPOOF_A);
     private final SubCheck groundB = new SubCheck(CheckType.GROUNDSPOOF_B);
