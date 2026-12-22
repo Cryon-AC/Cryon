@@ -277,6 +277,15 @@ public final class KillAuraSimulation {
         public HumanHand.Skill humanHand;
         /** A legit player's clicks fitted to a corpus trace ({@link HumanClicks}) in place of {@code cps}. */
         public HumanClicks.Skill humanClicks;
+        /** Fights to play instead of the standing opponents and the strafing player ({@link Track}); null: those. */
+        public Track track;
+        /**
+         * An aim assist on top of {@link #humanHand} (Vape's and Slinky's AimAssist): in fights it turns this share of
+         * the angle left per 50 ms, frame by frame in whole mouse counts, on top of what the hand turns. 0: none.
+         */
+        public double assistShare;
+        /** The assist also pulls the pitch (to the middle of the body). */
+        public boolean assistPitch;
 
         /** The hand and clicks of fitted corpus players (either may be null), at the hand's sensitivity. */
         public Profile human(HumanHand.Skill hand, HumanClicks.Skill clicks) {
@@ -301,6 +310,44 @@ public final class KillAuraSimulation {
         @Override
         public String toString() {
             return name;
+        }
+    }
+
+    /**
+     * Fights as a player had them: where they stood and where they saw the opponent, tick by tick, in fights and on the
+     * way between them. The player walks the same way and the server sends moves that put the opponent there, so only
+     * the aim and the clicks are the simulation's. Index 0 is the first client tick.
+     */
+    public static final class Track {
+        public final double[] x;
+        public final double[] y;
+        public final double[] z;
+        public final double[] targetX;
+        public final double[] targetY;
+        public final double[] targetZ;
+        public final boolean[] fight;
+
+        public Track(int ticks) {
+            x = new double[ticks];
+            y = new double[ticks];
+            z = new double[ticks];
+            targetX = new double[ticks];
+            targetY = new double[ticks];
+            targetZ = new double[ticks];
+            fight = new boolean[ticks];
+        }
+
+        public int ticks() {
+            return x.length;
+        }
+
+        /** The simulated time that plays all of it. */
+        public double durationMs() {
+            return FIRST_FRAME_MS + 50.0D * ticks();
+        }
+
+        private int at(long tick) {
+            return (int) Math.max(0L, Math.min(x.length - 1L, tick));
         }
     }
 
@@ -345,6 +392,9 @@ public final class KillAuraSimulation {
         public long rotatedTicks;
         /** Ticks a 1.9+ client sent no flying packet for (no move, no turn). */
         public long skippedTicks;
+        /** Fight ticks whose crosshair ray entered the front player, and the sum of all fight ticks' yaw errors. */
+        public long aimedTicks;
+        public double yawErrorSum;
         /** Start of the first fight, in seconds from the join. */
         public double firstFightSeconds;
     }
@@ -355,6 +405,8 @@ public final class KillAuraSimulation {
 
     private static final double REACH = 3.0D;
     private static final double EYE = (double) 1.62F;
+    private static final double FIRST_FRAME_MS = 100.0D;
+    private static final double SPAWN_MS = 300.0D;
     private static final double STRAFE = 0.6D;
     private static final double STRAFE_PERIOD_TICKS = 60.0D;
     private static final int RELATIVE_YAW = 0x08;
@@ -380,6 +432,7 @@ public final class KillAuraSimulation {
     private static final int S_POSLOOK = 1;
     private static final int S_RESPAWN = 2;
     private static final int S_SPAWN = 3;
+    private static final int S_MOVE = 4;
 
     private static final class Down {
         final double arrival;
@@ -461,6 +514,9 @@ public final class KillAuraSimulation {
     private final List<Down> down = new ArrayList<>();
     private long order;
     private double lastDown;
+    /** Track: the packets of one server tick travel together. */
+    private double flushAt = Double.NaN;
+    private double flushWay;
     private double lastUp;
 
     // Fights and clicks, generated up front: [start, end) in ms, click times in ms.
@@ -522,6 +578,19 @@ public final class KillAuraSimulation {
     // Client view of the other players: FRONT and BACK, null until spawned.
     private final double[][] view = new double[2][];
     private final double[][] serverPositions = new double[2][];
+    // Track: the front player's position a tick earlier, where its last move leads, the steps left of the client's
+    // interpolation (otherPlayerMPPosRotationIncrements), the player's own position a tick earlier.
+    private final double[] viewBefore = new double[3];
+    private final double[] viewGoal = new double[3];
+    private int viewSteps;
+    private double xBefore;
+    private double yBefore;
+    private double zBefore;
+    /** Track: the front player's position as last sent (1/32 blocks). */
+    private final int[] sentFixed = new int[3];
+    /** Aim assist: the turn not yet a whole count. */
+    private double assistLeftX;
+    private double assistLeftY;
 
     // Camera.
     private boolean cinematicKey;
@@ -614,6 +683,10 @@ public final class KillAuraSimulation {
             double a = Math.toRadians(p.secondYawDeg);
             serverPositions[1] = new double[]{-2.2D * Math.sin(a), 64.0D, 2.2D * Math.cos(a)};
         }
+        if (p.track != null) {
+            serverPositions[0] = trackGoal(trackTick(SPAWN_MS));
+            serverPositions[1] = new double[]{0.0D, 64.0D, -200.0D};
+        }
         schedule();
         server();
         client();
@@ -626,27 +699,45 @@ public final class KillAuraSimulation {
     // ---- schedule -------------------------------------------------------------------------------------------------
 
     private void schedule() {
+        if (p.track != null) {
+            boolean[] fight = p.track.fight;
+            for (int i = 0; i < fight.length; i++) {
+                int from = i;
+                while (i < fight.length && fight[i]) {
+                    i++;
+                }
+                if (i > from) {
+                    fight(FIRST_FRAME_MS + 50.0D * from, FIRST_FRAME_MS + 50.0D * i);
+                }
+            }
+            return;
+        }
         double t = 4000.0D + rnd.nextDouble() * 2000.0D;
         while (t < p.durationMs - 3000.0D) {
             double end = t + p.fightMinMs + rnd.nextDouble() * (p.fightMaxMs - p.fightMinMs);
-            if (fights.isEmpty()) {
-                stats.firstFightSeconds = t / 1000.0D;
-            }
-            fights.add(new double[]{t, end});
-            double c = t + rnd.nextDouble() * 150.0D;
-            if (humanClicks != null) {
-                humanClicks.start(c);
-            }
-            while (c < end) {
-                clicks.add(c);
-                c += humanClicks != null ? humanClicks.interval()
-                        : p.clickMaxMs > 0.0D ? p.clickMinMs + rnd.nextDouble() * (p.clickMaxMs - p.clickMinMs)
-                        : Math.max(40.0D, -Math.log(1.0D - rnd.nextDouble()) * 1000.0D / p.cps);
-            }
-            if (humanClicks != null) {
-                humanClicks.stop(end);
-            }
+            fight(t, end);
             t = end + 1500.0D + rnd.nextDouble() * 2500.0D;
+        }
+    }
+
+    /** A fight and its clicks. */
+    private void fight(double t, double end) {
+        if (fights.isEmpty()) {
+            stats.firstFightSeconds = t / 1000.0D;
+        }
+        fights.add(new double[]{t, end});
+        double c = t + rnd.nextDouble() * 150.0D;
+        if (humanClicks != null) {
+            humanClicks.start(c);
+        }
+        while (c < end) {
+            clicks.add(c);
+            c += humanClicks != null ? humanClicks.interval()
+                    : p.clickMaxMs > 0.0D ? p.clickMinMs + rnd.nextDouble() * (p.clickMaxMs - p.clickMinMs)
+                    : Math.max(40.0D, -Math.log(1.0D - rnd.nextDouble()) * 1000.0D / p.cps);
+        }
+        if (humanClicks != null) {
+            humanClicks.stop(end);
         }
     }
 
@@ -679,10 +770,15 @@ public final class KillAuraSimulation {
         }
         int k = 0;
         boolean respawned = false;
-        double spawnAt = 300.0D;
+        double spawnAt = SPAWN_MS;
         double nextTeleport = p.teleportPerSecond > 0 ? 3000.0D + exp(1000.0D / p.teleportPerSecond) : Double.MAX_VALUE;
         for (double s = 50.0D; s < p.durationMs; s += 50.0D) {
             tx(s, k++);
+            if (p.track != null && s > spawnAt && ((long) (s / 50.0D) & 1L) == 0L) {
+                // Between two transactions, as the plugin's own pings enclose the server's entity moves.
+                trackMove(s);
+                tx(s, k++);
+            }
             if (s == spawnAt) {
                 for (int i = 0; i < 2; i++) {
                     spawn(s, i);
@@ -726,8 +822,55 @@ public final class KillAuraSimulation {
         int fx = (int) Math.floor(pos[0] * 32.0D);
         int fy = (int) Math.floor(pos[1] * 32.0D);
         int fz = (int) Math.floor(pos[2] * 32.0D);
+        if (i == 0) {
+            sentFixed[0] = fx;
+            sentFixed[1] = fy;
+            sentFixed[2] = fz;
+        }
         write(t, (s, n) -> s.serverSpawnPlayer(n, id, fx, fy, fz));
         down(t, S_SPAWN, (short) 0, id, fx / 32.0D, fy / 32.0D, fz / 32.0D, 0, 0, 0);
+    }
+
+    /** The client tick that plays a move sent at {@code t} (sent every other tick, on the way half the ping). */
+    private int trackTick(double t) {
+        return p.track.at(Math.round((t + p.pingMs / 2.0D + p.jitterMs / 2.0D - FIRST_FRAME_MS) / 50.0D + 0.5D));
+    }
+
+    /**
+     * Where the server must say the front player is for the client to see it where the track has it after client ticks
+     * {@code i} and {@code i + 1}: the client moves a third of the way there in the first and half the rest in the
+     * second ({@code EntityOtherPlayerMP.onLivingUpdate}).
+     */
+    private double[] trackGoal(int i) {
+        Track a = p.track;
+        int from = a.at(i - 1L);
+        int to = a.at(i + 1L);
+        return new double[]{a.targetX[from] + 1.5D * (a.targetX[to] - a.targetX[from]),
+                a.targetY[from] + 1.5D * (a.targetY[to] - a.targetY[from]),
+                a.targetZ[from] + 1.5D * (a.targetZ[to] - a.targetZ[from])};
+    }
+
+    /** EntityTrackerEntry: a relative move in 1/32 blocks (a teleport from 4 blocks) every other tick. */
+    private void trackMove(double t) {
+        double[] goal = trackGoal(trackTick(t));
+        int fx = (int) Math.floor(goal[0] * 32.0D);
+        int fy = (int) Math.floor(goal[1] * 32.0D);
+        int fz = (int) Math.floor(goal[2] * 32.0D);
+        int dx = fx - sentFixed[0];
+        int dy = fy - sentFixed[1];
+        int dz = fz - sentFixed[2];
+        if (dx == 0 && dy == 0 && dz == 0) {
+            return;
+        }
+        sentFixed[0] = fx;
+        sentFixed[1] = fy;
+        sentFixed[2] = fz;
+        if (Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))) < 128) {
+            write(t, (s, n) -> s.serverEntityRelativeMove(n, FRONT_ID, dx, dy, dz, true));
+        } else {
+            write(t, (s, n) -> s.serverEntityTeleport(n, FRONT_ID, fx, fy, fz, true));
+        }
+        down(t, S_MOVE, (short) 0, FRONT_ID, fx / 32.0D, fy / 32.0D, fz / 32.0D, 0, 0, 0);
     }
 
     private void posLook(double t, double px, double py, double pz, float pyaw, float ppitch, int flags) {
@@ -741,7 +884,11 @@ public final class KillAuraSimulation {
 
     private void down(double t, int type, short txId, int entityId, double px, double py, double pz, float pyaw,
                       float ppitch, int flags) {
-        double arrival = Math.max(lastDown, t + oneWay());
+        if (p.track == null || t != flushAt) {
+            flushAt = t;
+            flushWay = oneWay();
+        }
+        double arrival = Math.max(lastDown, t + flushWay);
         lastDown = arrival;
         down.add(new Down(arrival, type, txId, entityId, px, py, pz, pyaw, ppitch, flags));
     }
@@ -763,7 +910,7 @@ public final class KillAuraSimulation {
     // ---- client: frames -------------------------------------------------------------------------------------------
 
     private void client() {
-        double t = 100.0D;
+        double t = FIRST_FRAME_MS;
         lastTimerMs = t;
         int next = 0;
         cinematicKey = p.cinematic;
@@ -846,6 +993,18 @@ public final class KillAuraSimulation {
                 break;
             case S_SPAWN:
                 view[d.entityId == FRONT_ID ? 0 : 1] = new double[]{d.x, d.y, d.z};
+                if (d.entityId == FRONT_ID) {
+                    viewBefore[0] = d.x;
+                    viewBefore[1] = d.y;
+                    viewBefore[2] = d.z;
+                    viewSteps = 0;
+                }
+                break;
+            case S_MOVE:
+                viewGoal[0] = d.x;
+                viewGoal[1] = d.y;
+                viewGoal[2] = d.z;
+                viewSteps = 3;
                 break;
             default:
                 throw new IllegalStateException();
@@ -862,6 +1021,13 @@ public final class KillAuraSimulation {
             stats.fightTicks++;
         }
         updateKeys(t, fight);
+        if (fight && view[0] != null) {
+            double error = Math.toDegrees(Math.atan2(x - view[0][0], view[0][2] - z)) - yaw;
+            stats.yawErrorSum += Math.abs(error - 360.0D * Math.round(error / 360.0D));
+            if (rayEntry(0) != Intersections.MISS) {
+                stats.aimedTicks++;
+            }
+        }
 
         // Minecraft.runTick: mouse-over first, with the head yaw of the previous tick.
         int hit = mouseOver();
@@ -954,7 +1120,11 @@ public final class KillAuraSimulation {
         }
 
         // World.updateEntities -> EntityPlayerSP.onUpdate: onLivingUpdate, then onUpdateWalkingPlayer.
-        x = strafeCenterX + STRAFE * Math.sin(2.0D * Math.PI * tickIndex / STRAFE_PERIOD_TICKS);
+        if (p.track == null) {
+            x = strafeCenterX + STRAFE * Math.sin(2.0D * Math.PI * tickIndex / STRAFE_PERIOD_TICKS);
+        } else {
+            walkTrack();
+        }
         // W up or an item in use: forward input under 0.8, the sprint stops and does not start.
         boolean slowed = tickIndex >= resetFrom && tickIndex < resetUntil
                 || busySince >= 0 && p.busy != Busy.DIG;
@@ -1141,6 +1311,28 @@ public final class KillAuraSimulation {
             for (int i = 0; i < auraClicks; i++) {
                 click(FRONT_ID);
             }
+        }
+    }
+
+    /** Track: this tick's own position, and the front player's next step towards its last move. */
+    private void walkTrack() {
+        xBefore = x;
+        yBefore = y;
+        zBefore = z;
+        int i = p.track.at(tickIndex);
+        x = p.track.x[i];
+        y = p.track.y[i];
+        z = p.track.z[i];
+        double[] v = view[0];
+        if (v == null) {
+            return;
+        }
+        System.arraycopy(v, 0, viewBefore, 0, 3);
+        if (viewSteps > 0) {
+            for (int a = 0; a < 3; a++) {
+                v[a] += (viewGoal[a] - v[a]) / viewSteps;
+            }
+            viewSteps--;
         }
     }
 
@@ -1480,7 +1672,7 @@ public final class KillAuraSimulation {
     // ---- client: render -------------------------------------------------------------------------------------------
 
     private void render(double t, double dtMs, float partialTicks) {
-        double[] counts = hand(t, dtMs);
+        double[] counts = hand(t, dtMs, partialTicks);
         if (!legacyMouse()) {
             renderModern(t, counts);
             return;
@@ -1643,6 +1835,23 @@ public final class KillAuraSimulation {
         return (float) mouseStep();
     }
 
+    /** This frame's whole counts of the aim assist, added to the hand's in {@link #humanCounts}. */
+    private void assist(double dtMs, double targetYaw, double targetPitch, double step) {
+        double part = 1.0D - Math.pow(1.0D - p.assistShare, dtMs / 50.0D);
+        double error = targetYaw - yaw;
+        error -= 360.0D * Math.round(error / 360.0D);
+        assistLeftX += error * part / step;
+        int whole = (int) assistLeftX;
+        assistLeftX -= whole;
+        humanCounts[0] += whole;
+        if (p.assistPitch) {
+            assistLeftY -= (targetPitch - pitch) * part / step;
+            whole = (int) assistLeftY;
+            assistLeftY -= whole;
+            humanCounts[1] += whole;
+        }
+    }
+
     /** {@code Entity.setAngles}. */
     private void setAngles(float yawIn, float pitchIn) {
         yaw = (float) ((double) yaw + (double) yawIn * 0.15D);
@@ -1654,7 +1863,7 @@ public final class KillAuraSimulation {
      * The player's hand: moves the mouse towards the desired view (the front player in a fight, places nearby
      * otherwise), with tremor, and returns this frame's counts (whole, or at {@link Profile#mouseResolution} on 1.13+).
      */
-    private double[] hand(double t, double dtMs) {
+    private double[] hand(double t, double dtMs, float partialTicks) {
         boolean fight = fighting(t);
         if (fight && view[0] != null && p.aura == Aura.SMOOTH) {
             if (!p.smoothFrames || !p.smoothMouseCounts) {
@@ -1679,12 +1888,22 @@ public final class KillAuraSimulation {
             double dx = target[0] - x;
             double dy = target[1] + 0.9D - (y + EYE);
             double dz = target[2] - z;
+            if (p.track != null) {
+                // Both players where the frame draws them.
+                double back = 1.0D - partialTicks;
+                dx -= back * (target[0] - viewBefore[0] - (x - xBefore));
+                dy -= back * (target[1] - viewBefore[1] - (y - yBefore));
+                dz -= back * (target[2] - viewBefore[2] - (z - zBefore));
+            }
             double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
             targetYaw += 360.0D * Math.round((yaw - targetYaw) / 360.0D);
             double targetPitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
             float f = sensitivity * 0.6F + 0.2F;
             double step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
             human.frame(t, dtMs, targetYaw, targetPitch, yaw, pitch, step, humanCounts);
+            if (p.assistShare > 0.0D) {
+                assist(dtMs, targetYaw, targetPitch, step);
+            }
             return new double[]{humanCounts[0], humanCounts[1]};
         }
         humanFight = false;

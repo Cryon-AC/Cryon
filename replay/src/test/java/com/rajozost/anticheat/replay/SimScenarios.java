@@ -1187,6 +1187,21 @@ final class SimScenarios {
                         p.fightMaxMs = 12_000;
                     }));
         }
+        for (int i = 0; i < HumanHand.CORPUS.length; i++) {
+            int k = i;
+            String trace = HumanHand.CORPUS[i].trace;
+            String name = "sim-legit-fight-" + trace.replaceFirst("^legit-", "");
+            s.add(new Scenario(name + suffix, "legit", "-", humanKnown(name), "fitted hand of " + trace
+                    + " in 10 minutes of recorded fights, opponents moving", RedTeam.AIM_SCOPE,
+                    sink -> new KillAuraSimulation(fighter(k, FightTracks.session(k, 12_000)), 360 + k + offset).run(sink)));
+        }
+        s.add(new Scenario("sim-aimassist-hand" + suffix, "cheat", "AimP", "-", "an aim assist closes half the angle left per"
+                + " tick on top of a fitted hand, 10 minutes of recorded fights", RedTeam.AIM_SCOPE, sink -> {
+            KillAuraSimulation.Profile p = fighter(3, FightTracks.session(3, 12_000));
+            p.assistShare = 0.5D;
+            p.assistPitch = true;
+            new KillAuraSimulation(p, 380 + offset).run(sink);
+        }));
         for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
             HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
             double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
@@ -1206,15 +1221,40 @@ final class SimScenarios {
     }
 
     /**
+     * Fitted player {@code k} (its hand, clicks, and one of the lines and frame rates above) in recorded fights, whose
+     * opponents move ({@link FightTracks}).
+     */
+    static KillAuraSimulation.Profile fighter(int k, KillAuraSimulation.Track track) {
+        KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+        p.human(HumanHand.CORPUS[k % HumanHand.CORPUS.length], HumanClicks.CORPUS[k % HumanClicks.CORPUS.length]);
+        double[] line = HUMAN_LINES[k % HUMAN_LINES.length];
+        p.pingMs = line[0];
+        p.jitterMs = line[1];
+        p.fps = HUMAN_FPS[k % HUMAN_FPS.length];
+        p.track = track;
+        p.durationMs = track.durationMs();
+        return p;
+    }
+
+    /**
      * What the fitted players get here and not in their own traces ({@code docs/HUMAN-MODEL.md}, "In the simulator"):
      * the opponents stand still, so a hand that matches a player's fights rarely misses (KillAuraI: no clicks off the
      * target, unconfirmed) and corrects with less of the target's motion in AimM's fit (single windows at 0.18-0.21,
-     * unconfirmed).
+     * unconfirmed). In the recorded fights ({@code sim-legit-fight-*}) a hand fails one window or turn of a check about
+     * every half hour, never twice in a row, so none is confirmed.
      */
     private static String humanKnown(String name) {
         switch (name) {
             case "sim-legit-human-drop4-alfa":
                 return "KillAuraI";
+            case "sim-legit-fight-pvp-a-01":
+                return "AimD";
+            case "sim-legit-fight-drop4-alfa":
+                return "KillAuraF";
+            case "sim-legit-fight-velocity-LEGITCPS034":
+                return "AimM,KillAuraF";
+            case "sim-legit-fight-highping-200ms-25min":
+                return "AimI";
             case "sim-legit-human-lag75-delta002-02":
             case "sim-legit-human-velocity-LEGITCPS034":
                 return "AimM";

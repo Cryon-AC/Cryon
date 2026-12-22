@@ -17,8 +17,10 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Opt-in research tool for AimJ: one row per trace under -Daimreaction=<dir> (recursively) with the judged windows,
- * the largest lead of lags 0-1 over 3-5 and the failures. Output in -Daimreaction.out=<file>.
+ * Opt-in research tool for AimP: one row per trace under -Daimreaction=<dir>[,<dir>] (recursively) with the judged
+ * windows, the largest score, the most ticks the yaw tracked the target in one run with a frozen pitch (and the yaw
+ * turned on them), the mouse step learnt from calm turns and from every pitch change, and the failures. Output in
+ * -Daimreaction.out=<file>.
  */
 class AimReactionStatsTest {
 
@@ -30,7 +32,8 @@ class AimReactionStatsTest {
             collect(new File(dir), files);
         }
         try (PrintWriter out = new PrintWriter(System.getProperty("aimreaction.out", "aimreaction.tsv"), "UTF-8")) {
-            out.println("file\tjudged\tmax_lead\tfailures\tviolations");
+            out.println("file	windows	max_score	frozen_runs	longest_frozen	frozen_yaw	step	fallback_step"
+                    + "	failures	violations");
             for (File f : files) {
                 KillAuraChecks ka = new KillAuraChecks(CheckConfig::defaults, v -> { });
                 try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
@@ -46,8 +49,10 @@ class AimReactionStatsTest {
                 } catch (java.io.EOFException e) {
                     // A trace cut off when the server stopped: keep what was read.
                 }
-                out.printf("%s\t%d\t%.3f\t%d\t%d%n", f.getPath(), ka.judged(CheckType.AIM_J), ka.reactionLead(),
-                        ka.failures(CheckType.AIM_J), ka.violations(CheckType.AIM_J));
+                out.printf("%s\t%d\t%.2f\t%d\t%d\t%.1f\t%.5f\t%.5f\t%d\t%d%n", f.getPath(),
+                        ka.judged(CheckType.AIM_P), ka.reflexScore(), ka.judgedFrozenPitchRuns(),
+                        ka.longestFrozenPitchRun(), ka.longestFrozenPitchRunYaw(), ka.mouseStep(),
+                        ka.frozenPitchFallbackStep(), ka.failures(CheckType.AIM_P), ka.violations(CheckType.AIM_P));
             }
         }
     }
