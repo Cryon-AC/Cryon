@@ -138,7 +138,7 @@ class PacketFuzzTest {
     /**
      * The versions {@link #versions} cycles through by seed: 1.7.10 and one release per step in the 1.9+ facts
      * ({@code docs/CLIENT-1.9.md}: pick yaw 1.11, look 1.13, eye 1.14, threshold 1.18.2, use rotation 1.21, tick end
-     * 1.21.2 with and without ViaVersion 5.13, cutoff 1.21.5, sine 1.21.11).
+     * 1.21.2 with and without ViaVersion 5.13, cutoff 1.21.5, sine 1.21.11), and {@link #NEWEST}.
      */
     static final Client[] VERSIONS = {
             new Client(Protocols.V1_7_6, false), new Client(Protocols.V1_9, false), new Client(340, false),
@@ -147,7 +147,13 @@ class PacketFuzzTest {
             new Client(Protocols.V1_21_2, true), new Client(Protocols.V1_21_2, false),
             new Client(Protocols.V1_21_5, true), new Client(Protocols.V1_21_11, true)};
 
+    /** Every 15th seed instead, so the other seeds keep their release: the queue of 26.3 and the steps of 26.4. */
+    static final Client[] NEWEST = {new Client(Protocols.V26_3, true), new Client(Protocols.V26_4, true)};
+
     static Client version(long seed) {
+        if (seed % 15 == 0) {
+            return NEWEST[(int) (seed / 15 % NEWEST.length)];
+        }
         return VERSIONS[(int) Math.floorMod(seed, (long) VERSIONS.length)];
     }
 

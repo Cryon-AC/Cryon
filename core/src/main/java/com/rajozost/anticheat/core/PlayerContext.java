@@ -1709,7 +1709,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
-        if (!trackMobs || !MobSizes.tracked(type)) {
+        if (!trackMobs || !MobSizes.tracked(type, protocol())) {
             return;
         }
         if (mobs.size() >= MAX_MOBS) {

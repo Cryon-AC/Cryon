@@ -516,3 +516,10 @@ member) on every insert, but only the coarse merge reads it. Now only with `coar
 coarse, 2 forks): 2,201 → 1,863 ns per entity tick (-15 %); coarse unchanged (121 ns). `ServerLoadTest` 100 players,
 99 visible: packets 15.8-17.0 → 14.6-16.1 ms per server tick, fingerprint identical (`f21bce6b2e7c595d`).
 Tried and dropped: remembering the last merge group (no gain); deferring the nearest root to after the scan (slower).
+
+### 26.3 viewers' queue of steps (2026-12-22)
+
+A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and
+12 KB at the limit of 16; only for viewers on 26.3). Isolated, 50 entities that move every second tick with the last
+update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
+branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.
