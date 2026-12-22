@@ -1301,6 +1301,8 @@ public final class PlayerContext implements ConnectionEvents {
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd);
         entities.setPoses(Protocols.othersCrouch(protocol));
+        entities.setVersion(protocol);
+        mobs.setVersion(protocol);
     }
 
     @Override
@@ -1474,6 +1476,19 @@ public final class PlayerContext implements ConnectionEvents {
             mobHulls.onRelativeMove(entityId, deltaX, deltaY, deltaZ);
         }
         mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        if (player != null) {
+            entityMoved(entityId, nanos);
+        }
+    }
+
+    @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        TrackedPlayer player = entities.onRotation(entityId, latency.sentSequence());
+        if (mobHulls.size() > 0) {
+            promoteMob(entityId);
+            mobHulls.onRelativeMove(entityId, 0, 0, 0);
+        }
+        mobs.onRotation(entityId, latency.sentSequence());
         if (player != null) {
             entityMoved(entityId, nanos);
         }

@@ -19,12 +19,15 @@ public final class Protocols {
     public static final int V1_11 = 315;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
+    public static final int V1_15 = 573;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18_2 = 758;
+    public static final int V1_20_2 = 764;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
     public static final int V1_21_5 = 770;
+    public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
 
     private static final int[] NUMBERS = {
@@ -197,5 +200,85 @@ public final class Protocols {
     /** 1.21.11+: a spectator's attack comes without a swing (Grim {@code PacketOrderB}). */
     public static boolean spectatorAttacksWithoutSwing(int protocol) {
         return protocol >= V1_21_11;
+    }
+
+    // Other entities: how a release applies the server's position updates to what it shows (docs/CLIENT-1.9.md, "Other
+    // entities"), read from each release's packet listener and interpolation code. Used by TrackedPlayer.
+
+    /** A rotation-only packet restarts the 3 steps towards the server position (as a move without delta). */
+    public static final int ROTATION_TO_SERVER = 0;
+    /** A rotation-only packet restarts the 3 steps towards the shown position: the entity stops where it is. */
+    public static final int ROTATION_STOPS = 1;
+    /** A rotation-only packet restarts the 3 steps towards the running target, or the shown position without one. */
+    public static final int ROTATION_TO_TARGET = 2;
+
+    /**
+     * How far above {@code y / 32} a teleport ({@code S18}) puts its target: 1.7.10's {@code handleEntityTeleport} adds
+     * {@code 0.015625D} (1/64; ViaRewind passes the position on unchanged), 1.8+ adds nothing. Relative moves and spawns
+     * add nothing in either.
+     */
+    public static double teleportLift(int protocol) {
+        return legacy(protocol) ? 0.015625D : 0.0D;
+    }
+
+    /**
+     * 1.8-1.16.1: a teleport whose target is within 1/32 (y: 1/64) of the shown position keeps the shown position
+     * ({@code handleEntityTeleport}: 1.8 and 1.15-1.16.1 three steps towards it, 1.9-1.14.4 none). 1.7.10 and 1.16.2+
+     * always interpolate to the target.
+     */
+    public static boolean nearTeleportStays(int protocol) {
+        return !legacy(protocol) && protocol < V1_16_2;
+    }
+
+    /**
+     * What a rotation-only packet ({@code S16}) does to the position: up to 1.14.4 {@link #ROTATION_TO_SERVER}
+     * ({@code handleEntityMovement} with no delta), 1.15-1.20.1 {@link #ROTATION_STOPS} ({@code lerpTo(getX(), ...)}),
+     * 1.20.2-1.21.4 {@link #ROTATION_TO_TARGET} ({@code lerpTargetX()}: the running target while steps are left),
+     * 1.21.5-1.21.8 {@link #ROTATION_STOPS} again ({@code moveOrInterpolateTo(position(), ...)}), 1.21.9+
+     * {@link #ROTATION_TO_TARGET} ({@code moveOrInterpolateTo} without a position: {@code InterpolationHandler.position()}).
+     */
+    public static int rotationOnly(int protocol) {
+        if (protocol < V1_15) {
+            return ROTATION_TO_SERVER;
+        }
+        if (protocol < V1_20_2 || protocol >= V1_21_5 && protocol < V1_21_9) {
+            return ROTATION_STOPS;
+        }
+        return ROTATION_TO_TARGET;
+    }
+
+    /**
+     * 1.20.2+: an interpolation step is {@code Mth.lerp(1.0 / n, p, t)} ({@code lerpPositionAndRotationStep}, from
+     * 1.21.5 {@code InterpolationHandler.interpolate}); up to 1.20.1 {@code p + (t - p) / n}. Only the first of the three
+     * steps rounds differently (a half and a whole are exact in both).
+     */
+    public static boolean lerpsByFraction(int protocol) {
+        return protocol >= V1_20_2;
+    }
+
+    /**
+     * 1.21.2+: ViaVersion sends teleports as {@code ENTITY_POSITION_SYNC} ({@code EntityPacketRewriter1_21_2}), which the
+     * client applies at once, without interpolation, when the shown position is more than 64 blocks from the target
+     * ({@code distanceToSqr > 4096}).
+     */
+    public static boolean teleportSnapsFar(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.21.9+: an update that restates the running interpolation (its target position and rotation) changes nothing
+     * ({@code InterpolationHandler.interpolateTo}); before, every update restarts the 3 steps.
+     */
+    public static boolean keepsRestatedTarget(int protocol) {
+        return protocol >= V1_21_9;
+    }
+
+    /**
+     * ViaVersion 5.13.0+ (#5149) follows every teleport of a living entity to a 1.9-1.14.4 client with a rotation-only
+     * packet, which restarts the 3 steps towards the teleport's position: a near teleport then moves the entity after
+     * all. Whether the translating ViaVersion (on this server or a proxy) does is not known, so both are kept.
+     */
+    public static boolean teleportMayAddRotation(int protocol) {
+        return protocol >= V1_9 && protocol < V1_15;
     }
 }

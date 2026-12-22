@@ -87,6 +87,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        first.serverEntityRotation(nanos, entityId, onGround);
+        second.serverEntityRotation(nanos, entityId, onGround);
+    }
+
+    @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         first.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
         second.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);

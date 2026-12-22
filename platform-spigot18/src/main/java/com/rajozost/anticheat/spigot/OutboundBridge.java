@@ -127,9 +127,9 @@ final class OutboundBridge implements PacketListener {
                     fixed(move.getDeltaZ()), move.isOnGround());
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.ENTITY_ROTATION) {
-            // Look-only packets also restart the client's interpolation (NetHandlerPlayClient.handleEntityMovement).
+            // Look-only packets touch the client's interpolation differently per version (UpdateRules.rotationOnly).
             WrapperPlayServerEntityRotation rotation = new WrapperPlayServerEntityRotation(event);
-            sink.serverEntityRelativeMove(now, rotation.getEntityId(), 0, 0, 0, rotation.isOnGround());
+            sink.serverEntityRotation(now, rotation.getEntityId(), rotation.isOnGround());
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.ENTITY_TELEPORT) {
             WrapperPlayServerEntityTeleport teleport = new WrapperPlayServerEntityTeleport(event);

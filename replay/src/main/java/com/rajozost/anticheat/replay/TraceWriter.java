@@ -216,6 +216,17 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_ROTATION, nanos);
+            out.writeInt(entityId);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         try {
             head(TraceFormat.SERVER_ENTITY_TELEPORT, nanos);
