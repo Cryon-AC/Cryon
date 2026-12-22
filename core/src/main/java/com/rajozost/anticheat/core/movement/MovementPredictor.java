@@ -417,6 +417,7 @@ public final class MovementPredictor {
     private int bestEffCombo;
     private boolean bestStartGround;
     private boolean bestStartWeb;
+    private boolean bestStartSprint;
     private double bestMotionX;
     private double bestMotionY;
     private double bestMotionZ;
@@ -885,6 +886,15 @@ public final class MovementPredictor {
             }
             dig.air = bestAir;
         }
+        if (!landed && fuzzy && resetUnsure) {
+            // The first tick of a new player entity: the sprint its air speed comes from is not the last one's.
+            start.airSprinting = !start.airSprinting;
+            for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
+                start.flying = f == 0 ? flyFirst : !flyFirst;
+                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            }
+            start.airSprinting = !start.airSprinting;
+        }
         if (!landed && (webUnsure || fuzzy && (resetUnsure
                 || posSlack > 0.0D && start.webNear(w, posSlack + LANDED)))) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
@@ -1101,6 +1111,7 @@ public final class MovementPredictor {
         curVariant = -1;
         start.onGround = bestStartGround;
         start.inWeb = bestStartWeb;
+        start.airSprinting = bestStartSprint;
         start.motionX = bestMotionX;
         start.motionY = bestMotionY;
         start.motionZ = bestMotionZ;
@@ -1773,7 +1784,8 @@ public final class MovementPredictor {
                         prepareIdle(ghost, t, sprint, sneak, trig);
                         for (int n = 1; n <= (run < 9 ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
                             ghostPrev.copyFrom(ghost);
-                            ghost.crouched = ghostPrev.sneaking;
+                            // The first one's pose comes from the tick before the run, whose sneak may be the other.
+                            ghost.crouched = n == 1 ? from.sneaking : ghostPrev.sneaking;
                             ghost.tick(w, FORWARD[keys], STRAFE[keys], false, item);
                             simulations++;
                             if (ghost.uncertain) {
@@ -2093,6 +2105,7 @@ public final class MovementPredictor {
                                         bestEffCombo = effCombo;
                                         bestStartGround = start.onGround;
                                         bestStartWeb = start.inWeb;
+                                        bestStartSprint = start.airSprinting;
                                         bestMotionX = start.motionX;
                                         bestMotionY = start.motionY;
                                         bestMotionZ = start.motionZ;
