@@ -124,7 +124,7 @@ refined by least squares over every sample since the last sensitivity change (16
 | Condition | Why |
 |---|---|
 | A returned flick of at least `margin` deg as in A/B, held up to 10 ticks, the flicked ray missing | the displace pattern |
-| The jump away or the jump back (each one tick) is not whole steps: residual above `max(0.001, 16 ulps of the yaw) + turn/step * 3 * fit RMS` | no mouse made it |
+| The jump away or the jump back (each one tick) is not whole steps: residual above `max(0.001, 16 ulps of the yaw) + turn/step * (3 * fit RMS + the rounding of the calm turns)` | no mouse made it |
 | Every turn under 15 deg in the 10 ticks before the jump away was whole steps | a cinematic camera, OptiFine zoom or aim assist is off the steps on small turns too |
 
 Tolerances that reach a quarter step (very large yaw values, the estimate still poor) are not judged. Buffer as A/B,
@@ -150,6 +150,15 @@ on all 178 traces (corpus + archive, ping up to 340 ms, loss) the float of every
 frame of whole steps (`RotationFloatStatsTest`), under C's tolerance (16 ulps plus the fit error, at least 0.001 deg).
 The simulator (251 traces and patterns, 62 legit) has C flags only on the four Vape HitFlick traces. Alerts on,
 mitigate on, ban-vl 0. A HitFlick with GCD fix still passes C.
+
+### The learnt step's own rounding (2026-12-22)
+
+Simulated hands at a sensitivity under about 50 % failed C on 1.8.9, 1.12.2 and 1.20.5+ (18 of 6,000 on 1.21.1 at one
+frame per tick, 405 at seven). Slow calm turns of the same few counts all round the same way, so the learnt step was off
+by more than its scatter showed, and a flick there is a thousand counts and more. The step's error now includes the most
+the calm turns' rounding can have moved it (half an ulp per count, up to 50 frames a tick). 15 runs of 6,000 hands (five
+releases at 1, 7 and 30 frames per tick, any sensitivity, yaws up to 5,400): 0 failures. The four Vape HitFlick traces
+keep their flags.
 
 ### Known false-positive risks
 
@@ -177,13 +186,16 @@ Angle 270.
 
 ## 1.9+ clients (2026-12-22)
 
-The server knocks back with the yaw of the last flying packet before the attack, for every client. Up to 1.10 the
-client aims with that yaw too (the head yaw, MC-67665), so A-C judge 1.9-1.10 as 1.8.9. From 1.11 it aims with the yaw
-it sends after the attack (`Protocols.picksWithHeadYaw`): a hand that looks away for a tick and snaps back to hit sends
-exactly a displacing client's yaws, so A and B do not judge 1.11+, and C judges the added angle without the flicked
-ray, once the attack's tick is proven to be the one that sent the yaw after it (`tickGap` 0). C needs 1.8.9's mouse
-(a turn per frame in float), which 1.9-1.12.2 have; 1.13+ turn per cursor event in double or float and get their own
-model with AimK/AimL (#261). Holds count the most ticks they may span (an idle 1.9-1.21.1 tick sends nothing), and
+The server knocks back with the yaw of the last flying packet before the attack, for every client. Up to 1.10 the client
+aims with that yaw too (the head yaw, MC-67665), so A-C judge 1.9-1.10 as 1.8.9. From 1.11 it aims with the yaw it sends
+after the attack (`Protocols.picksWithHeadYaw`): a hand that looks away for a tick and snaps back to hit sends exactly a
+displacing client's yaws, so A and B do not judge 1.11+, and C judges the added angle without the flicked ray, once the
+attack's tick is proven to be the one that sent the yaw after it (`tickGap` 0). 1.13-1.20.4 round on every cursor event,
+and with one count per event always the same way, so C allows half an ulp for each event a mouse can have sent since the
+packet before the previous one (8 per millisecond, an 8000 Hz mouse). Without that allowance more than half of 6,000
+simulated hands failed. Holds count the most ticks they may span (an idle 1.9-1.21.1 tick sends nothing), and
 ViaVersion's idle packet is no tick. Only flags. `KnockbackDisplaceChecksTest`: 1.9, 1.11.2 and 1.12.2: an added angle
-fails C 30 of 30, a hand's hitflick and a smoothed camera 0; A fails a look-away-and-back on 1.8.9 and 1.9, not on
-1.11.2, 1.12.2 or 1.16.5; a 6-tick hold in 3 packets is not B.
+fails C 30 of 30, a hand's hitflick and a smoothed camera 0. Ten releases from 1.8.9 to 1.21.1 with their own mouse
+arithmetic, 1-40 counts per event, six sensitivities, stalled frames: a hand's flick 0 failures, 90-98 % of the added
+angles fail (sensitivity 35 % and up, yaw within a turn). A fails a look-away-and-back on 1.8.9 and 1.9, not on 1.11.2,
+1.12.2 or 1.16.5; a 6-tick hold in 3 packets is not B.

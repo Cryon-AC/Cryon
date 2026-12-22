@@ -1461,7 +1461,7 @@ public final class CheckService implements ViolationSink {
             session.register(new EntityWallChecks(cfg, sink, session.camera(), obstacles.view(session)));
             session.register(new KnockbackDelayChecks(cfg, sink));
             // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
-            // C where it turns as 1.8.9 (up to 1.12.2); holds counted in the ticks they may span.
+            // C on every release's mouse; holds counted in the ticks they may span.
             session.register(new KnockbackDisplaceChecks(cfg, sink));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             session.register(new PingSpoofChecks(cfg, sink));

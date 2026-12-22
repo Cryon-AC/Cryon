@@ -770,7 +770,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     /** The exact sensitivity and the float profile of the player's calm turns (see {@code docs/checks/aim.md}, AimK). */
+    public String floatProfile(int protocol) {
+        return rotation.floatProfile(protocol);
+    }
+
     public String floatProfile() {
-        return rotation.floatProfile();
+        return floatProfile(Protocols.V1_8);
     }
 }

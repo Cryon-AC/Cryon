@@ -369,8 +369,11 @@ Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags
 - KillAuraF and G for 1.11+: a snap (or jump) attacked in its own tick whose next tick did not turn, or held exactly
   before the return, is one frame of a low frame rate and not judged. An aura that re-aims in the next tick is.
 - AimD for 1.13-1.20.4: 7 equal turns in 20 instead of 6 (`AimHeuristics.REPEAT_LIMIT_EVENTS`).
-- AimK and AimL (the exact float of 1.8.9's frames) judge up to 1.12.2; 1.13+ turn in doubles or per event and need a
-  model of their own (next phase).
+- AimK (the float of a GCD fix) judges up to 1.12.2, where the sensitivity is a slider position whose exact step can be
+  looked up. From 1.13 it is any double, but turns made at once still share one step: AimL keeps the steps every turn of
+  the fight allows (`OneTurnFit`) and fails the run that never empties them. A mouse, rounded per cursor event or per
+  frame, empties them again and again. That covers whole counts and GCD fixes alike, so nothing AimK judges is lost.
+  Turns that events of one count each make as well tell nothing and are left out.
 
 Measured:
 
@@ -817,13 +820,13 @@ Read from `DeathScreen`, `LocalPlayer.aiStep`/`tick`, `ClientPacketListener`, `F
   deferral looks the same).
 - Wall for a client of the proxy's ViaVersion counts only what every joined state has in common (its settings are
   unknown). WallB and WallE keep the swimming eye for every sprinting 1.13+ client.
-- KnockbackDisplaceC on 1.13+: no model of the per-event mouse yet (with AimK/AimL); A and B cannot judge 1.11+.
+- KnockbackDisplaceA and B cannot judge 1.11+ (the flick is not the aim there); C can.
 - Reach, Hitbox and Misplace on 1.9-1.21.1 in spans that may hold a skipped tick (idle, or heavy jitter without the
   move proof): judged on every view such a tick allows, so a few hundredths of growth or misplace are caught less
   there than in proven spans. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
-  AimK and AimL judge only up to 1.12.2. With fractional cursor deltas (macOS, Wayland) the mouse step is not learnt,
-  and the checks that need it (KillAuraD, N, AimG, AimN, AimO's limit) judge less.
+  AimL needs a longer fight there than on 1.8.9 (most turns tell less). With fractional cursor deltas (macOS, Wayland) the mouse step is not learnt,
+  and the checks that need it (KillAuraD, N, AimG, AimL, AimN, AimO's limit, KnockbackDisplaceC) judge less.
 - WTapA/D on 1.9-1.21.1 need the hit and the next tick proven adjacent: with 80 ms of jitter a player who does not run
   has few such resets, and WTapA then takes minutes instead of seconds.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans

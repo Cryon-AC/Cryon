@@ -384,6 +384,16 @@ at 20 FPS everywhere is never judged; once-per-tick counts at every sensitivity 
 Red team: `aim-smoothing-mouse` 0.826 -> 0.016 of the angle per tick (caught above by AimD and AimL), the same floor
 as the GCD-fix variant.
 
+**1.13+ clients (2026-12-22).** The sensitivity is any double there, so its exact step cannot be looked up and AimK does
+not judge. `OneTurnFit` keeps the interval of steps that make every turn of the fight at once: a turn of `k` counts
+rounded once allows `(to - from ± half an ulp) / k`. An aura that turns at once, by whole counts or with a GCD fix, keeps
+a step for the whole run; a hand's turn, rounded per cursor event (1.13-1.20.4) or per frame (1.20.5+), empties the
+interval every few turns. Turns whose float one-count events make as well are left out. Judged only while 40 % of the
+last telling calm turns missed the step; run and buffer as above. `ViaAimSimulationTest`: 40 legit profiles x 20 seeds on
+1.14.4, 1.20.1 and 1.21.1: 0 failures, longest run of a judged player 144 (300 fail). The same rule on all 206 real
+1.8.9 traces with their exact sensitivity hidden: 0 failures, longest run 43. Smoothing auras at four shares, 64 fights of
+2 minutes each: failed / confirmed 53 / 39 on 1.14.4, 56 / 45 on 1.20.1, 61 / 54 on 1.21.1.
+
 **Not caught:** an assist that spreads its counts over the frames of the tick (Vape AimAssist; the red team's
 `aim-smoothing-frames`): bit-exact vanilla, so it is left to AimF, AimI, AimJ, KillAuraI and (from 2026-12-20) AimM. An assist that adds its
 counts once per tick on top of a hand that keeps turning (the hand's frames put the sum off one frame). An aura that
