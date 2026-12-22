@@ -80,6 +80,8 @@ final class InboundBridge implements PacketListener {
      */
     private final ConcurrentHashMap<User, List<Object[]>> pending = new ConcurrentHashMap<>();
     private static final int MAX_PENDING = 16;
+    /** Connections that logged in and have no session yet ({@link #beforeJoin}); removed at the first packet with one. */
+    private final ConcurrentHashMap<User, BeforeJoin> beforeJoin = new ConcurrentHashMap<>();
 
     /** PingSpoofF's join keep-alives; null behind BungeeCord or before the plugin has started it. */
     private volatile StatusPingProbe statusProbe;
@@ -161,8 +163,66 @@ final class InboundBridge implements PacketListener {
         }
     }
 
+    /**
+     * Network thread, before the session exists: the server's PLAY handler takes packets from the moment the login
+     * ends, the session starts in {@code PlayerJoinEvent}. Crasher judges what it can without one: at most
+     * {@link CrasherChecks#BEFORE_JOIN_PACKETS} packets (chat and tab completion within CrasherE's bursts), no window
+     * click the client never sends, no book edit or sign update (the client is not in the world yet). True if the
+     * packet was dropped (with CrasherA's/B's mitigation); counted either way and reported when the session starts.
+     */
+    private boolean beforeJoin(PacketReceiveEvent event, PacketTypeCommon type) {
+        BeforeJoin b = beforeJoin.get(event.getUser());
+        if (b == null) {
+            return false;
+        }
+        boolean flood;
+        boolean invalid = false;
+        synchronized (b) {
+            b.packets++;
+            if (type == PacketType.Play.Client.CHAT_MESSAGE) {
+                b.chats++;
+            } else if (type == PacketType.Play.Client.TAB_COMPLETE) {
+                b.tabs++;
+            }
+            flood = b.packets > CrasherChecks.BEFORE_JOIN_PACKETS || b.chats > CrasherChecks.BEFORE_JOIN_CHATS
+                    || b.tabs > CrasherChecks.BEFORE_JOIN_TABS;
+            if (!flood) {
+                if (type == PacketType.Play.Client.CLICK_WINDOW) {
+                    WrapperPlayClientClickWindow click = new WrapperPlayClientClickWindow(event);
+                    invalid = !CrasherChecks.validClick(click.getSlot(), click.getButton(),
+                            click.getWindowClickType().ordinal());
+                } else if (type == PacketType.Play.Client.UPDATE_SIGN) {
+                    invalid = true;
+                } else if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
+                    invalid = BookPayloads.isBook(new WrapperPlayClientPluginMessage(event).getChannelName());
+                }
+            }
+            if (flood) {
+                b.flood++;
+            } else if (invalid) {
+                b.invalid++;
+            }
+        }
+        if (flood && checks.punishments().mitigate(CheckType.CRASHER_A)
+                || invalid && checks.punishments().mitigate(CheckType.CRASHER_B)) {
+            event.setCancelled(true);
+            return true;
+        }
+        return false;
+    }
+
+    /** Packets of one connection before its session exists ({@link #beforeJoin}). */
+    private static final class BeforeJoin {
+        int packets;
+        int chats;
+        int tabs;
+        int flood;
+        int invalid;
+    }
+
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
+        beforeJoin.remove(event.getUser());
         pending.remove(event.getUser());
         sessions.remove(event.getUser());
     }
@@ -188,6 +248,15 @@ final class InboundBridge implements PacketListener {
             return;
         }
         if (session == null) {
+            if (type == PacketType.Login.Client.LOGIN_START) {
+                // A login under this instance: its PLAY packets before the session are judged (not those of players
+                // already online at a /reload, who get no session).
+                beforeJoin.putIfAbsent(event.getUser(), new BeforeJoin());
+                return;
+            }
+            if (type instanceof PacketType.Play.Client && !beforeJoin.isEmpty() && beforeJoin(event, type)) {
+                return;
+            }
             Object[] early = null;
             if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
                 WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);
@@ -232,6 +301,13 @@ final class InboundBridge implements PacketListener {
             }
         }
         long now = System.nanoTime();
+        if (!beforeJoin.isEmpty()) {
+            BeforeJoin dropped = beforeJoin.remove(event.getUser());
+            CrasherChecks c = session.check(CrasherChecks.class);
+            if (dropped != null && c != null && (dropped.flood > 0 || dropped.invalid > 0)) {
+                c.onBeforeJoin(session.context(), dropped.flood, dropped.invalid);
+            }
+        }
         ConnectionEvents sink = session.sink();
         if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
             // JOIN_GAME went out before the session existed, and onUserLogin's task can run after packets already read
