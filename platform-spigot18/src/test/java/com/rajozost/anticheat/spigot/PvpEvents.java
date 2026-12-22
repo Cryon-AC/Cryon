@@ -16,10 +16,9 @@ import java.util.Set;
 /**
  * Puts between the events of a simulated fight what its simulation leaves out, as a server and a vanilla client do it:
  * <ul>
- *   <li>A world change: respawn and teleport; the client answers after everything written before them, and no longer
+ *   <li>A world change: respawn and a teleport to where the player is (all of it relative); the client answers after everything written before them, and no longer
  *   hits a crystal of the old world. Half the time the crystals are sent again (the same place, loaded anew).</li>
  *   <li>Crystals that leave the player's sight and come back with the same id.</li>
- *   <li>Placing with the off hand: the main hand's click on the block comes first and does nothing.</li>
  * </ul>
  * Broken: one event in 100 is lost, repeated or swapped with the next.
  */
@@ -29,11 +28,9 @@ final class PvpEvents implements InvocationHandler {
     static final int TRACKED = 1;
     static final int OFFHAND = 2;
     static final int KINDS = 3;
-    private static final int END_CRYSTAL = 426;
 
     private final ConnectionEvents out;
     private final Random r;
-    private final boolean offhand;
     private final boolean broken;
     final int[] done = new int[KINDS];
 
@@ -43,20 +40,21 @@ final class PvpEvents implements InvocationHandler {
     /** World changes on the way: the transaction before each, the teleport's id, the crystals that go with it. */
     private final ArrayDeque<Object[]> changes = new ArrayDeque<>();
     private int transaction;
+    /** The simulation's number of the last block prediction, and the one before the client's present world. */
+    private int sequence;
+    private int before;
     private int teleport = 100;
     private double x = 0.5D;
     private double y = 64D;
     private double z = 0.5D;
     private float yaw = -90F;
     private float pitch;
-    private boolean swingWithOffhand;
     private Object[] held;
     private Method heldMethod;
 
-    PvpEvents(ConnectionEvents out, long seed, boolean offhand, boolean broken) {
+    PvpEvents(ConnectionEvents out, long seed, boolean broken) {
         this.out = out;
         this.r = new Random(seed);
-        this.offhand = offhand;
         this.broken = broken;
     }
 
@@ -120,6 +118,10 @@ final class PvpEvents implements InvocationHandler {
                     arrive(t, changes.poll());
                 }
                 return;
+            case "clientBlockSequence":
+                sequence = (Integer) a[1];
+                a = new Object[]{a[0], sequence - before};
+                break;
             case "clientAttack":
                 if (gone.contains((Integer) a[1])) {
                     return; // not there any more: a swing at nothing
@@ -136,22 +138,8 @@ final class PvpEvents implements InvocationHandler {
                     pitch = (Float) a[7];
                 }
                 break;
-            case "placeTarget":
-                if (offhand && r.nextInt(3) > 0) {
-                    pass(m, a);
-                    out.clientOffhand(t, ConnectionEvents.OFFHAND_USE_ON, END_CRYSTAL, ConnectionEvents.USE_NONE,
-                            (Integer) a[1], (Integer) a[2], (Integer) a[3], 1);
-                    swingWithOffhand = true;
-                    done[OFFHAND]++;
-                    return;
-                }
-                break;
-            case "clientSwing":
-                if (swingWithOffhand) {
-                    swingWithOffhand = false;
-                    out.clientOffhand(t, ConnectionEvents.OFFHAND_SWING, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
-                    return;
-                }
+            case "clientOffhand":
+                done[OFFHAND]++;
                 break;
             default:
         }
@@ -171,7 +159,7 @@ final class PvpEvents implements InvocationHandler {
         int id = teleport++;
         Set<Integer> old = new HashSet<>(crystals.keySet());
         out.serverRespawn(t);
-        out.serverTeleport(t, id, x, y, z, 0D, 0D, 0D, yaw, pitch, 0);
+        out.serverTeleport(t, id, 0D, 0D, 0D, 0D, 0D, 0D, 0F, 0F, 0x1F);
         if (r.nextBoolean()) {
             for (Object[] c : crystals.values()) {
                 spawn(t, c);
@@ -180,16 +168,18 @@ final class PvpEvents implements InvocationHandler {
         } else {
             crystals.clear();
         }
-        changes.add(new Object[]{transaction, id, old, x, y, z, yaw, pitch});
+        changes.add(new Object[]{transaction, id, old});
     }
 
     private void arrive(long t, Object[] change) {
         @SuppressWarnings("unchecked")
         Set<Integer> old = (Set<Integer>) change[2];
         gone.addAll(old);
+        if (r.nextBoolean()) {
+            before = sequence; // another dimension: a new ClientLevel counts its block predictions from 1
+        }
         out.clientTeleportConfirm(t, (Integer) change[1]);
-        out.clientFlying(t, true, (Double) change[3], (Double) change[4], (Double) change[5], true, (Float) change[6],
-                (Float) change[7], false);
+        out.clientFlying(t, true, x, y, z, true, yaw, pitch, false);
     }
 
     /** The server stops showing a crystal and shows it again some packets later in the same tick. */

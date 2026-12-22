@@ -105,14 +105,15 @@ class PvpBridgeFuzzTest {
         Random r = new Random(seed * 31L + fight);
         int protocol = CLIENTS[r.nextInt(CLIENTS.length)];
         String name = "fight " + fight + ", seed " + seed + ", client " + protocol;
+        // AnchorSimulation does not say where its clicks met the block, which InteractF judges.
         ModernWire wire = new ModernWire(protocol, Protocols.V1_21_11, SimulatedClient.SELF, v -> {
             if (v.check == CheckType.CRYSTALAURA_A || v.check == CheckType.ANCHORAURA_A
-                    || v.check == CheckType.AUTOTOTEM_A) {
+                    || v.check == CheckType.AUTOTOTEM_A || v.check == CheckType.INTERACT_F && fight != 1) {
                 flags.merge(v.check + " " + name + ": " + v.detail, 1, Integer::sum);
             }
         });
         ModernEncoder encoder = new ModernEncoder(wire, protocol, seed, false);
-        PvpEvents events = new PvpEvents(encoder.events(), r.nextLong(), fight == 0 && r.nextBoolean(), broken);
+        PvpEvents events = new PvpEvents(encoder.events(), r.nextLong(), broken);
         try {
             play(fight, r, protocol, ticks, events.sink());
             encoder.finish();
@@ -149,6 +150,7 @@ class PvpBridgeFuzzTest {
             c.oneWay = oneWay;
             c.jitter = jitter;
             c.hand = CrystalSimulation.Hand.values()[r.nextInt(5)];
+            c.offhand = r.nextInt(3) == 0;
             c.cps = 7D + r.nextInt(8);
             c.spread = 6D + r.nextInt(16);
             c.swing = r.nextInt(3) == 0 ? 20D + r.nextInt(60) : 0D;

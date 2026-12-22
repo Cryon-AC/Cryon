@@ -68,7 +68,7 @@ final class ModernEncoder implements InvocationHandler {
     private float[] point;
     private boolean diggingPending;
     private int digAction;
-    private int placeFace = Integer.MIN_VALUE;
+    private int placeFace = 1;
     long packets;
     /** Runs between two packets, never inside a pair that belongs together; null = nothing. */
     LongConsumer between;

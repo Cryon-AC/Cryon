@@ -155,7 +155,8 @@ clients on a 1.21.11 server, hands at 7-14 clicks a second, with what `PvpEvents
 middle of the fight (the crystals gone, or sent again), crystals that leave the player's sight and come back, and crystals
 placed with the off hand. 12 seeds for each fight in `:platform-spigot18:test`; `-Dpvp.fuzz.seeds=1000` for a sweep.
 
-- **Legit**: 0 flags of the three in 3,000 fights (368,000 crystal hits and places, 359,000 anchors, 329,000 totems judged).
+- **Legit**: 0 flags of the three in 3,000 fights, and none of `InteractF` in the crystal and totem fights (the anchor
+  simulation does not say where its clicks met the block). Half the world changes start the block predictions from 1 again.
 - **Module**: still flagged in every fight.
 - **Broken**: one event in 100 lost, repeated or swapped: no exception, and four times the length does not grow the session.
 

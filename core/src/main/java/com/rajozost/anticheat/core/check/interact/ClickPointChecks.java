@@ -151,7 +151,8 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
         int respawns = player.respawns();
         if (last == NO_NUMBER || sequence == last + 1 || sequence == 1 && respawns != worlds) {
             if (sequence == 1) {
-                worlds = respawns;
+                // The last respawn may still be on its way: then this is the first click of the world before it.
+                worlds = player.latency().ackedSequence() > player.lastRespawnSeq() ? respawns : respawns - 1;
             }
             last = sequence;
             stray = NO_NUMBER;

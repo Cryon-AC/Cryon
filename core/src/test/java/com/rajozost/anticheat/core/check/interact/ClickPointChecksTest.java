@@ -399,6 +399,26 @@ class ClickPointChecksTest {
         assertEquals(1, confirmed());
     }
 
+    /** The server sent the second respawn before the first world's first click arrived: each world counts from 1. */
+    @Test
+    void twoWorldsInOneRoundTrip() {
+        join(Protocols.V1_21_11);
+        ctx.clientBlockSequence(now, ++number);
+        ctx.clientBlockSequence(now, ++number);
+        ctx.serverRespawn(now);
+        ctx.serverTransaction(now, 0, (short) -500, false);
+        ctx.serverRespawn(now);
+        ctx.serverTransaction(now, 0, (short) -501, false);
+        ctx.clientBlockSequence(now, 1);
+        ctx.clientBlockSequence(now, 2);
+        ctx.clientTransaction(now, 0, (short) -500, true);
+        ctx.clientTransaction(now, 0, (short) -501, true);
+        ctx.clientBlockSequence(now, 1);
+        ctx.clientBlockSequence(now, 2);
+        tick();
+        assertEquals(0, raised.size());
+    }
+
     /** One wrong click counts once. */
     @Test
     void aClickFailsOnce() {
