@@ -1523,7 +1523,7 @@ public final class KillAuraSimulation {
             float f = sensitivity * 0.6F + 0.2F;
             double step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
             human.frame(t, dtMs, targetYaw, targetPitch, yaw, pitch, step, humanCounts);
-            return new int[]{humanCounts[0], humanCounts[1]};
+            return new double[]{humanCounts[0], humanCounts[1]};
         }
         humanFight = false;
         if (fight && view[0] != null) {
