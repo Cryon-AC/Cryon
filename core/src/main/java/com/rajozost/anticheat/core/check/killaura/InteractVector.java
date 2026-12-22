@@ -78,7 +78,11 @@ final class InteractVector {
         return true;
     }
 
-    /** As above on {@code target}: a modern server tells its pose and scale, so its box is known. */
+    /**
+     * As above on {@code target}: a modern server tells its pose and scale, so its box is known. Only for clients that
+     * apply them: one before 1.20.5 has no scale and shows an unscaled box, so KillAura must not judge its points on a
+     * scaled target (it is not attached for them, {@code CheckService.attachModern}).
+     */
     static boolean madeUp(int protocol, TrackedPlayer target, float x, float y, float z, boolean near) {
         return target.sized() ? AttackGeometry.hitPointMadeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
     }
