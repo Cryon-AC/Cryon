@@ -50,7 +50,7 @@ class LiveModernServerTest {
         // clicks than a hand makes, and several in one tick.
         CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraB", "KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
                 "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerJ"));
-        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimJ"));
+        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimP"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
     }
 

@@ -851,7 +851,7 @@ fighting.
 ## Modern servers (from 2026-12-22)
 
 On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) A, B, D, F, G,
-I, M and N and AimA-O judge 1.20.5+ clients by the same version branches, on what that server itself says:
+I, M and N and every Aim check judge 1.20.5+ clients by the same version branches, on what that server itself says:
 
 - **Turns by the server.** `ClientboundPlayerRotationPacket` (1.21.2+) turns the player without a teleport id and is
   answered at once with a look packet; `ServerTurns` matches the answer by the transactions around it, so neither the

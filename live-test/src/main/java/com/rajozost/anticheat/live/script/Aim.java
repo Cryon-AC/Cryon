@@ -57,7 +57,7 @@ public final class Aim {
             ty = 0.0D; // a hand at rest on the target does not twitch every tick
         }
         // The vertical axis rests only with the hand: a hand that moves the mouse sideways wobbles up and down too
-        // (real legit traces track at most 6 ticks with a frozen pitch, AimO). Same draws as before.
+        // (real legit traces track at most 6 ticks with a frozen pitch, AimP). Same draws as before.
         if (Math.abs(ep) < 0.4F && r.nextInt(3) > 0 && yawRest) {
             tp = 0.0D;
         }
