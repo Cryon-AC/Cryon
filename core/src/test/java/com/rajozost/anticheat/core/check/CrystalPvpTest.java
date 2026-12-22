@@ -230,7 +230,7 @@ class CrystalPvpTest {
                 in.clientTickEnd(nanos());
                 in.clientInput(nanos(), InputKeys.STATE);
             }
-            CombatChecks combat = new CombatChecks(CheckConfig::defaults, raised::add, false);
+            CombatChecks combat = new CombatChecks(CheckConfig::defaults, raised::add);
             ctx.addTickListener(combat);
             ctx.addAttackListener(combat);
             for (Object check : new Object[]{killAura, new FastBreakChecks(CheckConfig::defaults, raised::add),

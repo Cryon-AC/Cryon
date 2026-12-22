@@ -1,7 +1,7 @@
 # Inventory: InventoryWalkA-D and the sword block fix
 
 Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`, `windowProven()`);
-sword fix in `platform-spigot18/.../SwordBlockFix`.
+sword fix in `platform-spigot18/.../ItemUseFix`.
 
 ## Packets (recorded in traces since 2026-10-22)
 
@@ -138,3 +138,17 @@ NoItemRelease) and would take half damage from every hit. On an attack by a bloc
 closes, the server ends the block by replacing the stack in hand with an equal copy: `EntityHuman` ends item use on its
 next tick when the held stack is no longer the used one. Nothing is flagged; a legit client that blocks again sends a
 new `C08`.
+
+Not at thorns damage: its damager is the player who was hit and may be blocking (from 2026-12-22, both fixes).
+
+## Item use fix (`mitigation.item-use-fix`)
+
+The same for a meal, a drink or a drawn bow (2026-12-22, #323). A slot flicked out and back within one server tick, or a
+resent inventory, ends the client's use but not the server's: the player would eat and hit at once. The kernel notes an
+attack after a `C08` with no `C07` RELEASE since (`core/.../self/StaleUse`); no client sends one while it uses its item.
+If the server's own flag byte (`S1C`, bit 16) still says "using" when that attack lands, the stack in hand is replaced
+by an equal copy and the server's use ends in the same tick. Nothing is flagged, and an honest client loses nothing: its
+own meal was over already, and a new `C08` starts a new one on both sides.
+
+Measured on the live Paper 1.8.8 (`LiveServerTest`): `CheatGhostEater` lands hits in 15 meals, 0 finished (all of them
+without the fix); `LegitEater` eats 12 golden apples between its exchanges, 0 lost, 0 flags. Unit tests: `StaleUseTest`.

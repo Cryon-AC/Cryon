@@ -11,6 +11,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -91,5 +94,32 @@ class AimSensitivityTest {
         }
         System.out.print(out);
         assertTrue(repeats.isEmpty(), "AimD on a legit hand: " + repeats);
+    }
+
+    /**
+     * Ten minutes against a strafing player: AimH's run now and then fits a real player's hand by chance, more often with
+     * a coarse mouse step. These hands (fitted to the corpus) were confirmed at every sensitivity from 100 % on while a
+     * run weighed the same everywhere and only a turn without any share passed.
+     */
+    @Test
+    void fittedHandsInLongFightsAreNotSmoothing() {
+        List<String> confirmed = IntStream.of(0, 1, 3, 4, 5, 13).boxed()
+                .flatMap(hand -> Stream.of(0.5F, 0.6F, 0.75F, 1.0F).map(s -> new Object[]{hand, s})).parallel()
+                .map(o -> {
+                    Profile p = AimReflexTest.hand((Integer) o[0], 0.0D, 1, 10);
+                    p.sensitivity = (Float) o[1];
+                    int[] n = new int[1];
+                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                    KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, v -> {
+                        if (v.check == CheckType.AIM_H && v.confirmed) {
+                            n[0]++;
+                        }
+                    });
+                    ctx.addAttackListener(checks);
+                    ctx.addTickListener(checks);
+                    new KillAuraSimulation(p, 1L).run(ctx);
+                    return n[0] == 0 ? "" : "hand " + o[0] + " at " + o[1] + ": " + n[0];
+                }).filter(s -> !s.isEmpty()).collect(Collectors.toList());
+        assertTrue(confirmed.isEmpty(), "AimH on a legit hand: " + confirmed);
     }
 }

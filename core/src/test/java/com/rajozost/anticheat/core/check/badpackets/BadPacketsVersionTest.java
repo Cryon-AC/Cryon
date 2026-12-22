@@ -240,6 +240,8 @@ class BadPacketsVersionTest {
         assertEquals(0, failures(CheckType.BADPACKETS_J));
         teleport(-3, 7, 450.0F, 95.0F);
         teleportAnswer(-3, 7, 90.0F, 90.0F);
+        player.serverTransaction(0, 0, (short) -5, false);
+        answer(-5);
         assertEquals(1, failures(CheckType.BADPACKETS_J));
         version(768); // 1.21.2+: pitch % 360, then clamped
         teleport(-4, 8, 450.0F, 400.0F);

@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -20,6 +22,17 @@ import java.util.TreeSet;
  * beacon, barrier). Liquids and fire never stop the ray. Checked against Mojang's own
  * {@code World.rayTrace} for every state in {@code RayShapeOracleTest}.
  *
+ * <p>Releases ViaVersion translates for pick with their own block shapes (decompiled clients, docs/CLIENT-1.9.md):
+ * 1.9-1.12 trace {@code Block.getBoundingBox} of the state the client builds from its neighbours, 1.13+ clip the
+ * OUTLINE shape ({@code GameRenderer.pick}) of the state ViaVersion sends. {@link #shape(int, int)} keeps each box
+ * inside that release's shape in every state the client can hold for the 1.8 state: the shapes that hold without the
+ * neighbours (a fence's post, a stair's half, a gate as low as beside a wall), the parts newer releases still cover
+ * (plants and lily pads narrowed, young crops lower, 1.14+ beds on legs), and none where the shape moves or leans
+ * (flowers, 1.13+ stems, open doors and upper door halves). With the neighbours,
+ * {@link #connected(int, int, int, int, int, int, int)}, {@link #stairs(int, int, int)},
+ * {@link #gate(int, int, int, int)} and {@link #door(int, int, int, int)} add what those certainly give: a 1.9-1.12 client joins blocks itself, a 1.13+
+ * client holds the joined state ViaVersion sends ({@code serverside-blockconnections}, {@link #LINKS_ALL}).
+ *
  * <p>States are {@code id << 4 | data}. Shapes are indexes into one table, {@link #NONE} for none.
  */
 public final class RayShapes {
@@ -30,6 +43,10 @@ public final class RayShapes {
     private static final int STATES = 256 << 4;
     /** Shape index by state; 0 none. */
     private static final short[] BY_STATE = new short[STATES];
+    /** {@link #BY_STATE} for 1.9-1.12, 1.13 and 1.14+ clients ({@link #shape(int, int)}). */
+    private static final short[] BY_STATE_V1_9 = new short[STATES];
+    private static final short[] BY_STATE_V1_13 = new short[STATES];
+    private static final short[] BY_STATE_V1_14 = new short[STATES];
     /** Boxes per shape, {@code minX, minY, minZ, maxX, maxY, maxZ} each, in block-local coordinates. */
     private static final double[][] SHAPES;
     /** Shapes of closed and open doors by {@code facing | open << 2 | hingeBit << 3}. */
@@ -38,6 +55,8 @@ public final class RayShapes {
     /** Ids with a shape in some state (doors included), and ids whose shape depends on the data. */
     private static final boolean[] SHAPED = new boolean[256];
     private static final boolean[] DATA_MATTERS = new boolean[256];
+    /** {@link #DATA_MATTERS} in some release newer than 1.8 (young crops are lower there). */
+    private static final boolean[] DATA_MATTERS_NEWER = new boolean[256];
     /**
      * Near-face depths of every box, by {@code axis * 2} (positive direction: the box's minimum) or
      * {@code axis * 2 + 1} (negative: its maximum), in the order a ray along that direction meets them.
@@ -55,6 +74,23 @@ public final class RayShapes {
     /** Shapes by kind and {@code north | south << 1 | west << 2 | east << 3}. */
     private static final short[][] CONNECTED = new short[5][16];
     /**
+     * The same for 1.9-1.12 (one box over the connected arms) and 1.13+ (the runs along x and z), each inside the
+     * release's shape for every wider connection too: only the sides that certainly join are set.
+     */
+    private static final short[][] CONNECTED_V1_9 = new short[5][16];
+    private static final short[][] CONNECTED_V1_13 = new short[5][16];
+    /** Cobblestone walls that certainly keep their post (not a straight piece), 1.9-1.12 and 1.13+. */
+    private static final short[] POSTED_V1_9 = new short[16];
+    private static final short[] POSTED_V1_13 = new short[16];
+    private static final boolean[] STAIRS = new boolean[256];
+
+    /** A 1.13+ client's block states are not known to follow the neighbours: ViaVersion on a proxy, or its fix off. */
+    public static final int LINKS_NONE = 0;
+    /** ViaVersion joins door halves and stairs, but fences only to their own block (reduce-blockstorage-memory). */
+    public static final int LINKS_DOORS = 1;
+    /** ViaVersion sends 1.13+ clients every block joined to its neighbours (serverside-blockconnections). */
+    public static final int LINKS_ALL = 2;
+    /**
      * Blocks that are certainly opaque full cubes for 1.8.9's connection rules ({@code Material.isOpaque} and
      * {@code isFullCube}, not a gourd; {@code isFullBlock} for panes). Glass, leaves, ice, glowstone, sea lanterns,
      * TNT, lamps, spawners, pumpkins and melons are left out: they are not, or not on every client.
@@ -68,6 +104,7 @@ public final class RayShapes {
     private static final boolean[] NEVER_JOINS = new boolean[256];
 
     private static final double[] FULL = {0, 0, 0, 1, 1, 1};
+    private static final double[] NO_BOXES = {};
 
     static {
         List<double[]> shapes = new ArrayList<>();
@@ -149,6 +186,7 @@ public final class RayShapes {
             }
         }
         for (int id : new int[]{53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180}) {
+            STAIRS[id] = true;
             for (int data = 0; data < 16; data++) {
                 b.put(id, data, stairs(data));
             }
@@ -237,16 +275,24 @@ public final class RayShapes {
         for (int key = 0; key < 16; key++) {
             DOORS[key] = (short) b.intern(door(key & 3, (key & 4) != 0, (key & 8) != 0));
         }
+        releases(b);
         SHAPES = shapes.toArray(new double[0][]);
         for (int id = 0; id < 256; id++) {
             boolean any = DOOR[id];
             boolean varies = DOOR[id];
+            boolean variesNewer = DOOR[id];
             for (int data = 0; data < 16; data++) {
-                any |= BY_STATE[id << 4 | data] != NONE;
-                varies |= BY_STATE[id << 4 | data] != BY_STATE[id << 4];
+                int state = id << 4 | data;
+                any |= BY_STATE[state] != NONE;
+                varies |= BY_STATE[state] != BY_STATE[id << 4];
+                for (short[] table : new short[][]{BY_STATE_V1_9, BY_STATE_V1_13, BY_STATE_V1_14}) {
+                    any |= table[state] != NONE;
+                    variesNewer |= table[state] != table[id << 4];
+                }
             }
             SHAPED[id] = any;
             DATA_MATTERS[id] = varies;
+            DATA_MATTERS_NEWER[id] = variesNewer;
         }
         DEPTH_MASKS = new long[SHAPES.length][6];
         for (int d = 0; d < 6; d++) {
@@ -281,7 +327,243 @@ public final class RayShapes {
         }
     }
 
+    /**
+     * Fills the tables of newer releases from 1.8.9's, each box cut to what that release's shape holds in every state
+     * the client can show for the 1.8 state (1.12.2's {@code getBoundingBox}, 1.13.2-1.21.11's {@code getShape}).
+     */
+    private static void releases(Builder b) {
+        // 1.9-1.12: the client's own getActualState; shapes as 1.8.9's but these.
+        System.arraycopy(BY_STATE, 0, BY_STATE_V1_9, 0, STATES);
+        b.table = BY_STATE_V1_9;
+        for (int id : new int[]{53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180}) {
+            for (int data = 0; data < 16; data++) {
+                // Stairs trace their corner shapes (BlockStairs.collisionRayTrace over the actual state's boxes): the
+                // step may be an eighth, the half is always there (stairs(): the whole step).
+                b.put(id, data, (data & 4) == 0 ? box(0, 0, 0, 1, 0.5, 1) : box(0, 0.5, 0, 1, 1, 1));
+            }
+        }
+        for (int id : new int[]{107, 183, 184, 185, 186, 187}) {
+            for (int data = 0; data < 16; data++) {
+                // A gate between cobblestone walls is lower (IN_WALL: 13/16, 1.13+ too; gate(): the rest).
+                b.put(id, data, (data & 1) == 0 ? box(0, 0, 0.375, 1, 0.8125, 0.625)
+                        : box(0.375, 0, 0, 0.625, 0.8125, 1));
+            }
+        }
+        b.all(37, NO_BOXES); // flowers: moved by up to 4/16 with the position (getOffset)
+        b.all(38, NO_BOXES);
+        b.all(139, box(0.3125, 0, 0.3125, 0.6875, 0.875, 0.6875)); // cobblestone wall: a straight piece is 14/16 high
+        for (int c = 0; c < 16; c++) {
+            boolean n = (c & 1) != 0;
+            boolean so = (c & 2) != 0;
+            boolean w = (c & 4) != 0;
+            boolean e = (c & 8) != 0;
+            for (int kind = KIND_WOOD_FENCE; kind <= KIND_WALL; kind++) {
+                double half = kind == KIND_PANE ? 0.0625 : kind == KIND_WALL ? 0.1875 : 0.125;
+                double height = kind == KIND_WALL ? 0.875 : 1;
+                CONNECTED_V1_9[kind][c] = (short) b.intern(arms(n, so, w, e, half, height));
+                CONNECTED_V1_13[kind][c] = (short) b.intern(runs(n, so, w, e, half, height));
+            }
+            POSTED_V1_9[c] = (short) b.intern(arms(n, so, w, e, 0.25, 1));
+            POSTED_V1_13[c] = (short) b.intern(join(runs(n, so, w, e, 0.1875, 0.875),
+                    box(0.25, 0, 0.25, 0.75, 1, 0.75)));
+        }
+        // Clean bounds from 1.9 on (1.8.9's change while collision boxes are listed): the parts 1.13+ keep.
+        b.all(118, join(box(0, 0.1875, 0, 1, 1, 0.125), box(0, 0.1875, 0.875, 1, 1, 1), // cauldron: its four sides
+                box(0, 0.1875, 0, 0.125, 1, 1), box(0.875, 0.1875, 0, 1, 1, 1)));
+        b.all(154, join(box(0, 0.625, 0, 1, 1, 0.125), box(0, 0.625, 0.875, 1, 1, 1), // hopper: the bowl's sides
+                box(0, 0.625, 0, 0.125, 1, 1), box(0.875, 0.625, 0, 1, 1, 1), box(0, 0.625, 0, 1, 0.6875, 1)));
+        b.all(120, box(0, 0, 0, 1, 0.8125, 1)); // end portal frame
+        for (int id : new int[]{27, 28, 66, 157}) {
+            b.all(id, box(0, 0, 0, 1, 0.125, 1)); // rails, ascending ones from there up
+        }
+        b.all(55, box(0.1875, 0, 0.1875, 0.8125, 0.0625, 0.8125)); // redstone dust: the dot every connection keeps
+        b.all(111, box(0.0625, 0, 0.0625, 0.9375, 0.015625, 0.9375)); // lily pad: 1/16 in from each side
+        for (int data = 0; data < 16; data++) {
+            int age = data & 7;
+            // Crops grow from 2/16 (wheat by 2/16 an age, carrots and potatoes by 1/16): 1.8.9's 4/16 from age 1 or 2.
+            b.put(59, data, box(0, 0, 0, 1, age == 0 ? 0.125 : 0.25, 1));
+            double root = age == 0 ? 0.125 : age == 1 ? 0.1875 : 0.25;
+            b.put(141, data, box(0, 0, 0, 1, root, 1));
+            b.put(142, data, box(0, 0, 0, 1, root, 1));
+        }
+        // 1.13: shapes of the flattened states ViaVersion sends.
+        System.arraycopy(BY_STATE_V1_9, 0, BY_STATE_V1_13, 0, STATES);
+        b.table = BY_STATE_V1_13;
+        b.all(6, box(0.125, 0, 0.125, 0.875, 0.75, 0.875)); // saplings
+        b.all(31, box(0.125, 0, 0.125, 0.875, 0.8, 0.875)); // grass, ferns, shrubs
+        b.all(32, box(0.125, 0, 0.125, 0.875, 0.8, 0.875)); // dead bush
+        b.all(39, box(0.3125, 0, 0.3125, 0.6875, 0.375, 0.6875)); // mushrooms
+        b.all(40, box(0.3125, 0, 0.3125, 0.6875, 0.375, 0.6875));
+        b.all(81, box(0.0625, 0, 0.0625, 0.9375, 1, 0.9375)); // cactus: its outline is no longer the whole block
+        b.all(104, NO_BOXES); // stems: 2/16 wide, attached ones lean towards the fruit
+        b.all(105, NO_BOXES);
+        for (int data = 0; data < 16; data++) {
+            // Anvil: base, foot, neck and top.
+            double[] base = box(0.125, 0, 0.125, 0.875, 0.25, 0.875);
+            b.put(145, data, (data & 1) == 0
+                    ? join(base, box(0.25, 0.25, 0.1875, 0.75, 0.3125, 0.8125), box(0.375, 0.3125, 0.25, 0.625, 0.625, 0.75),
+                            box(0.1875, 0.625, 0, 0.8125, 1, 1))
+                    : join(base, box(0.1875, 0.25, 0.25, 0.8125, 0.3125, 0.75), box(0.25, 0.3125, 0.375, 0.75, 0.625, 0.625),
+                            box(0, 0.625, 0.1875, 1, 1, 0.8125)));
+            if (Integer.bitCount(data) > 1) {
+                // Vines on several sides: the plates, not their bounding box.
+                double[] plates = NO_BOXES;
+                for (int side = 1; side < 16; side <<= 1) {
+                    if ((data & side) != 0) {
+                        plates = join(plates, b.boxes(106, side));
+                    }
+                }
+                b.put(106, data, plates);
+            }
+            int facing = data & 7;
+            if (facing == 0 || facing == 5) {
+                // Ceiling and floor buttons: turned by the facing ViaVersion picks, only the middle is certain.
+                double t = (data & 8) == 0 ? 0.125 : 0.0625;
+                double[] button = facing == 0 ? box(0.375, 1 - t, 0.375, 0.625, 1, 0.625)
+                        : box(0.375, 0, 0.375, 0.625, t, 0.625);
+                b.put(77, data, button);
+                b.put(143, data, button);
+            }
+        }
+        // 1.14+: beds stand on legs (BedBlock: the base from 3/16 up).
+        System.arraycopy(BY_STATE_V1_13, 0, BY_STATE_V1_14, 0, STATES);
+        b.table = BY_STATE_V1_14;
+        b.all(26, box(0, 0.1875, 0, 1, 0.5625, 1));
+        b.table = BY_STATE;
+    }
+
     private RayShapes() {
+    }
+
+    private static short[] table(int protocol) {
+        if (!Protocols.newerThan18(protocol)) {
+            return BY_STATE;
+        }
+        return protocol >= Protocols.V1_14 ? BY_STATE_V1_14 : protocol >= Protocols.V1_13 ? BY_STATE_V1_13 : BY_STATE_V1_9;
+    }
+
+    /**
+     * The shape of {@code state} for a client of {@code protocol} (the 1.8 and 1.7 ones: {@link #shape(int)}), or
+     * {@link #NONE}. A fence's, pane's, wall's or stair's is the one without neighbours ({@link #connected},
+     * {@link #stairs(int, int, int)}).
+     */
+    public static int shape(int state, int protocol) {
+        return state < 0 || state >= STATES ? NONE : table(protocol)[state];
+    }
+
+    /** {@link #dataMatters(int)} for a client of {@code protocol}. */
+    public static boolean dataMatters(int id, int protocol) {
+        return Protocols.newerThan18(protocol) ? id >= 0 && id < 256 && DATA_MATTERS_NEWER[id] : dataMatters(id);
+    }
+
+    /** What the block states of a client of {@code protocol} hold of their neighbours, {@code via}: what Via sends. */
+    private static int links(int protocol, int via) {
+        return protocol < Protocols.V1_13 ? LINKS_ALL : via;
+    }
+
+    /**
+     * {@link #connected(int, int, int, int, int)} for a client of {@code protocol}; {@code links}: what this server's
+     * ViaVersion joins for 1.13+ clients ({@link #LINKS_ALL}). Newer releases only add arms with connections, so a side
+     * counts when its neighbour certainly joins in every release (the block itself, solid blocks, a gate across the
+     * side, glass for panes) and the rest keeps what every connection leaves. The neighbours' states need their data
+     * where the neighbour is a gate.
+     */
+    public static int connected(int state, int north, int south, int west, int east, int protocol, int links) {
+        if (!Protocols.newerThan18(protocol)) {
+            return connected(state, north, south, west, east);
+        }
+        int id = state >>> 4;
+        int kind = id >= 0 && id < 256 ? KIND[id] : KIND_NONE;
+        if (kind == KIND_NONE || links(protocol, links) != LINKS_ALL) {
+            return shape(state, protocol);
+        }
+        int jn = joinsNewer(kind, north, true);
+        int js = joinsNewer(kind, south, true);
+        int jw = joinsNewer(kind, west, false);
+        int je = joinsNewer(kind, east, false);
+        int sides = (jn > 0 ? 1 : 0) | (js > 0 ? 2 : 0) | (jw > 0 ? 4 : 0) | (je > 0 ? 8 : 0);
+        boolean flat = protocol < Protocols.V1_13;
+        // One side of an axis joined and the other not: a corner or an end, which keeps the post in every release.
+        if (kind == KIND_WALL && (jn >= 0 && js >= 0 && jn != js || jw >= 0 && je >= 0 && jw != je)) {
+            return (flat ? POSTED_V1_9 : POSTED_V1_13)[sides];
+        }
+        return (flat ? CONNECTED_V1_9 : CONNECTED_V1_13)[kind][sides];
+    }
+
+    /**
+     * 1 if {@code neighbour} joins a block of {@code kind} beside it in every release from 1.9 on (1.9-1.11's
+     * {@code canConnectTo}, 1.12's face shapes, ViaVersion's data for 1.13+), 0 if it joins in none (air), else -1.
+     */
+    private static int joinsNewer(int kind, int neighbour, boolean alongZ) {
+        if (neighbour < 0 || neighbour >>> 4 >= 256) {
+            return -1;
+        }
+        int id = neighbour >>> 4;
+        if (id == 0) {
+            return 0;
+        }
+        if (KIND[id] == kind || OPAQUE_FULL[id] || kind == KIND_PANE && (id == 20 || id == 95)) {
+            return 1;
+        }
+        // 1.12+ join a gate only at the ends of its bar (data 0 and 2: along x).
+        return kind != KIND_PANE && gate(id) && ((neighbour & 1) == 0) != alongZ ? 1 : -1;
+    }
+
+    /** True if a neighbour {@code id} joins by its data for a client of {@code protocol} (gates and stairs, 1.9+). */
+    public static boolean linkData(int id, int protocol) {
+        return Protocols.newerThan18(protocol) && (gate(id) || stair(id));
+    }
+
+    /**
+     * A fence gate's shape for a client of {@code protocol} from the blocks at both ends of its bar (west and east for
+     * data 0 and 2, else north and south; -1 where not certain): 1.9+ lower it only beside a cobblestone wall.
+     */
+    public static int gate(int state, int one, int other, int protocol) {
+        if (!gate(state >>> 4) || !Protocols.newerThan18(protocol) || one < 0 || other < 0 || one >>> 4 == 139
+                || other >>> 4 == 139) {
+            return shape(state, protocol);
+        }
+        return BY_STATE[state];
+    }
+
+    /** True if {@code id} is a stair: newer releases need the block ahead ({@link #stairs(int, int, int)}). */
+    public static boolean stair(int id) {
+        return id >= 0 && id < 256 && STAIRS[id];
+    }
+
+    /** The x step (or z step, {@code alongZ}) towards a stair's high side, by its data. */
+    public static int stairAhead(int data, boolean alongZ) {
+        int facing = data & 3;
+        return facing >> 1 != (alongZ ? 1 : 0) ? 0 : (facing & 1) == 0 ? 1 : -1;
+    }
+
+    /**
+     * A stair's shape for a client of {@code protocol} from the state on its high side ({@link #stairAhead}; -1 where
+     * the client's block is not certain). Newer releases trace the corner shapes, and only a stair of the same half
+     * across that side makes an outer corner (an eighth instead of the step): with anything else there, the step is
+     * whole, as in every inner corner.
+     */
+    public static int stairs(int state, int ahead, int protocol) {
+        int id = state >>> 4;
+        if (!stair(id) || !Protocols.newerThan18(protocol)) {
+            return shape(state, protocol);
+        }
+        boolean corner = ahead < 0 || stair(ahead >>> 4) && ((ahead ^ state) & 4) == 0 && ((ahead ^ state) & 2) != 0;
+        return corner ? shape(state, protocol) : BY_STATE[state];
+    }
+
+    /**
+     * {@link #door(int, int)} for a client of {@code protocol}. 1.13+ hold each half as a full state, which ViaVersion
+     * builds from both halves when it joins blocks ({@code links}). Without that, the lower half's own data gives the
+     * facing and whether it is open, which is all a closed door's shape needs; open doors and upper halves:
+     * {@link #NONE}.
+     */
+    public static int door(int state, int other, int protocol, int links) {
+        int shape = door(state, other);
+        if (shape == NONE || links(protocol, links) != LINKS_NONE) {
+            return shape;
+        }
+        return (state & 8) == 0 && (state & 4) == 0 ? shape : NONE;
     }
 
     /**
@@ -360,7 +642,8 @@ public final class RayShapes {
         return NEVER_JOINS[id] || KIND[id] != KIND_NONE || gate(id) ? 0 : -1;
     }
 
-    private static boolean gate(int id) {
+    /** True if {@code id} is a fence gate. */
+    public static boolean gate(int id) {
         return id == 107 || (id >= 183 && id <= 187);
     }
 
@@ -482,9 +765,7 @@ public final class RayShapes {
                 step = box(0, y0, 0, 1, y0 + 0.5, 0.5);
                 break;
         }
-        double[] both = Arrays.copyOf(base, 12);
-        System.arraycopy(step, 0, both, 6, 6);
-        return both;
+        return join(base, step);
     }
 
     /** Trapdoors: closed on the bottom or top (data bit 8), open against the side of its facing (bits 0-1). */
@@ -565,6 +846,24 @@ public final class RayShapes {
         return box(x0, 0, z0, x1, 1, z1);
     }
 
+    /** A post {@code half} wide each way, grown to each connected side: 1.9-1.12's box for fences, panes and walls. */
+    private static double[] arms(boolean n, boolean s, boolean w, boolean e, double half, double height) {
+        return box(w ? 0 : 0.5 - half, 0, n ? 0 : 0.5 - half, e ? 1 : 0.5 + half, height, s ? 1 : 0.5 + half);
+    }
+
+    /** 1.13+'s arms along x and along z, a box each. */
+    private static double[] runs(boolean n, boolean s, boolean w, boolean e, double half, double height) {
+        double[] x = arms(false, false, w, e, half, height);
+        double[] z = arms(n, s, false, false, half, height);
+        if (!n && !s) {
+            return x;
+        }
+        if (!w && !e) {
+            return z;
+        }
+        return join(x, z);
+    }
+
     /** {@code BlockWall.setBlockBoundsBasedOnState}: the post grows to each side; a straight piece is lower. */
     private static double[] wall(boolean n, boolean s, boolean w, boolean e) {
         double x0 = w ? 0 : 0.25;
@@ -582,6 +881,21 @@ public final class RayShapes {
             z1 = 0.6875;
         }
         return box(x0, 0, z0, x1, y1, z1);
+    }
+
+    /** One shape of all these boxes. */
+    private static double[] join(double[]... shapes) {
+        int n = 0;
+        for (double[] shape : shapes) {
+            n += shape.length;
+        }
+        double[] all = new double[n];
+        n = 0;
+        for (double[] shape : shapes) {
+            System.arraycopy(shape, 0, all, n, shape.length);
+            n += shape.length;
+        }
+        return all;
     }
 
     /** Skulls: on the floor (data 1), or on a wall facing 2 north, 3 south, 4 west, 5 east. */
@@ -617,9 +931,15 @@ public final class RayShapes {
     /** Fills {@link #BY_STATE} with interned shapes. */
     private static final class Builder {
         private final List<double[]> shapes;
+        /** The table {@link #put} fills: {@link #BY_STATE}, or a newer release's in {@link #releases}. */
+        short[] table = BY_STATE;
 
         Builder(List<double[]> shapes) {
             this.shapes = shapes;
+        }
+
+        double[] boxes(int id, int data) {
+            return shapes.get(table[id << 4 | data]);
         }
 
         void all(int id, double[] boxes) {
@@ -637,7 +957,7 @@ public final class RayShapes {
         }
 
         void put(int id, int data, double[] boxes) {
-            BY_STATE[id << 4 | data] = (short) intern(boxes);
+            table[id << 4 | data] = (short) (boxes.length == 0 ? NONE : intern(boxes));
         }
 
         int intern(double[] boxes) {

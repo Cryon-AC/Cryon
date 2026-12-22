@@ -102,6 +102,34 @@ class ScaffoldChecksTest {
         assertTrue(violations.isEmpty(), violations.toString());
     }
 
+    /**
+     * A setback, its answer and a tick that leaves out the position: the client stands within 0.03 of what it last
+     * reported itself, not of the teleport's place (its idle move back from there was not sent).
+     */
+    @Test
+    void clicksFromItsOwnPlaceAfterATeleportItWalkedAwayFrom() {
+        float yaw = 187.5F;
+        float pitch = 44.0F;
+        for (int i = 0; i < 10; i++) {
+            px = 0.5;
+            pz = 0.5;
+            flying(yaw, pitch);
+            t += 50 * MS;
+            player.serverPlayerPosLook(t, 0.5, 64.0, 0.75, yaw, pitch, 0);
+            player.serverTransaction(t, 0, (short) (-1 - i), false);
+            player.clientFlying(t, true, 0.5, 64.0, 0.75, true, yaw, pitch, false);
+            player.clientTransaction(t, 0, (short) (-1 - i), true);
+            for (int tick = 0; tick < 2; tick++) {
+                t += 50 * MS;
+                player.clientFlying(t, false, 0, 0, 0, true, yaw, pitch, true);
+            }
+            assertTrue(clickFloor(yaw, pitch));
+            flying(yaw, pitch);
+        }
+        assertTrue(checks.judged() >= 10, "judged " + checks.judged());
+        assertTrue(violations.isEmpty(), violations.toString());
+    }
+
     @Test
     void vanillaPickUsesPreviousYawAndLivePitch() {
         flying(10.0F, 70.0F);

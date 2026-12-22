@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.combat;
 
+import com.rajozost.anticheat.geometry.Aabb;
+
 /**
  * Geometry of one right click on a player ({@code C02 INTERACT_AT}), resolved at the end of its client tick like an
  * attack: where the client's own hit point puts the target against every legitimate view of it. Reused by
@@ -35,6 +37,13 @@ public final class HitPointResult {
     public int targetCandidates;
     /** True if the client may be in spectator mode (a right click there is no real interaction). */
     public boolean spectatorPossible;
+    /**
+     * The box the client's pick traced, for {@link AttackGeometry#hitPointMadeUp} and
+     * {@link AttackGeometry#outsideAxis}: its release's pick border ({@link AttackGeometry#border()}) and the target's
+     * height as the client shows it ({@code TrackedPlayer.height}). 1.8's until set.
+     */
+    public double border = Aabb.COLLISION_BORDER;
+    public double height = Aabb.PLAYER_HEIGHT;
 
     public void reset() {
         status = AttackResult.Status.OK;
@@ -45,5 +54,7 @@ public final class HitPointResult {
         attackerPositionApproximate = false;
         targetCandidates = 0;
         spectatorPossible = false;
+        border = Aabb.COLLISION_BORDER;
+        height = Aabb.PLAYER_HEIGHT;
     }
 }

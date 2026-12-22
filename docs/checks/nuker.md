@@ -73,6 +73,6 @@ NukerC comparisons. The native-coordinate boundary is covered by targeted `Nuker
 ## 1.9+ clients (2026-12-22, #303)
 
 Only flags (`docs/CLIENT-1.9.md`). Every release digs from one pick per tick and sends ABORT and FINISH only for its
-`destroyBlockPos` (from 1.14 it keeps its y after a break; the y -1 alias stays accepted). NukerA judges only spans
-that are certainly one tick (`PlayerContext.tickGap`): a 1.9-1.21.1 client may send several ticks' digs between two
-flying packets. NukerB takes fire as pickable from 1.16. NukerC is unchanged.
+`destroyBlockPos` (from 1.14 it keeps its y after a break; the y -1 alias stays accepted). A 1.9-1.21.1 client may send
+several ticks' digs between two flying packets: each further block of a span takes a skipped tick (`SkipClock`,
+`docs/CLIENT-1.9.md`), and NukerA fails at the block no tick is left for, also when no flying packet comes. NukerB takes fire as pickable from 1.16. NukerC is unchanged.

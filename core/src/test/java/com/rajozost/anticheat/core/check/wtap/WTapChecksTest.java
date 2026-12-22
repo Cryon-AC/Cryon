@@ -234,6 +234,19 @@ class WTapChecksTest {
         assertEquals(1, checks.noStopFailures());
     }
 
+    @Test
+    void sprintThroughAWorldChangeStartsAgain() {
+        // START was the last action; nothing is sent while the S07 is in flight, then the new entity starts sprinting.
+        ctx.serverRespawn(t++);
+        ticks(3);
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+        tick();
+        assertEquals(0, checks.noStopFailures(), raised.toString());
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+        tick();
+        assertEquals(1, checks.noStopFailures());
+    }
+
     // ---- WTapD ------------------------------------------------------------------------------------------------------
 
     @Test

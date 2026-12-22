@@ -727,6 +727,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             flyingSeen(player.latency());
             return;
         }
+        if (!hidden && Protocols.sendsTickEnd(player.protocol())) {
+            // A 1.21.2+ client sends one of its own when it begins or stops to touch a wall.
+            flyingSeen(player.latency());
+            return;
+        }
         CheckSettings s = config.get().get(CheckType.TIMER_A);
         if (!s.enabled || player.serverProtocol() != Protocols.V1_8) {
             return;

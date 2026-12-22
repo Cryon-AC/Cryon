@@ -120,6 +120,10 @@ public final class KnockbackOrderChecks implements PlayerContext.MotionListener,
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
         SelfState self = player.self();
         long answers = player.teleportAnswers();
         boolean sent = self.positionExact();
