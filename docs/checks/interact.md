@@ -59,7 +59,8 @@ Nuker): `version.BlockPick` gives the release's eye heights (1.27 crouching from
 formula, pick rotation (head yaw up to 1.10, the tick's own rotation from 1.11, the previous packet's too when the tick
 may have been skipped) and move threshold (a client that skips idle ticks never has an exact eye). InteractB uses the
 release's pick border (0 from 1.9) and, for a 1.14+ viewer, counts a sneaking player as cover only where its crouching
-box (1.5) covers too. A pick from inside the dug block hits it in every release. Unit tests (`ModernInteractTest`): the
+box (1.5) covers too, and only where the span up to the interaction is certainly one tick (a 1.9-1.21.1 client's
+others may have moved on through skipped ticks before it). A pick from inside the dug block hits it in every release. Unit tests (`ModernInteractTest`): the
 1.14+ crouching eye passes where 1.8's and 1.13's fail InteractD, a dig aimed with the previous rotation passes up to
 1.10 and fails from 1.11, a line through a player's 0.1 border fails InteractB on 1.8 and passes from 1.9, random vanilla
 digs on 8 releases pass.

@@ -77,8 +77,8 @@ class ModernInteractTest {
     }
 
     /**
-     * Sneaking, a slightly downward look (slope 0.11) east at block (3, 64, 0): from the 1.14+ crouching eye (65.27) the
-     * ray enters its west face at 64.995; from 1.8's sneaking eye (65.54) it passes over the block.
+     * Sneaking, a slightly downward look (slope 0.11) east at block (3, 64, 0): from the 1.14+ crouching eye (65.27)
+     * the ray enters its west face at 64.995; from 1.8's sneaking eye (65.54) it passes over the block.
      */
     private void crouchedDig() {
         sneak();

@@ -57,13 +57,15 @@ import java.util.function.Supplier;
  * <p>1.9+ clients (ViaVersion) are judged as version branches of the same pick ({@link BlockPick}): the release's eye
  * heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula and pick rotation (from 1.11 the tick's own,
  * and the previous packet's while the tick may have been an idle one without a flying packet), the release's move
- * threshold as slack on the eye, always for a client that skips idle ticks; InteractB with the release's pick border
- * (0 from 1.9) and the crouching box of a sneaking player for a 1.14+ viewer. A pick from inside the dug block hits
- * it in every release. ViaVersion drops off-hand block clicks and turns a click without a block into a face-255
- * {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
- * Nothing is judged while the player may ride, be in spectator mode or look through another
- * entity. Network thread: fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main
- * thread is allocated per interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
+ * threshold as slack on the eye, always for a client that skips idle ticks; InteractB with the release's pick border (0
+ * from 1.9) and the crouching box of a sneaking player for a 1.14+ viewer, only where the span up to the interaction is
+ * certainly one tick (the others' interpolation may have run on through skipped ticks). A pick from inside the dug
+ * block hits it in every release. ViaVersion drops off-hand block clicks and turns a click without a block into a
+ * face-255 {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
+ *
+ * <p>Nothing is judged while the player may ride, be in spectator mode or look through another entity. Network thread:
+ * fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main thread is allocated per
+ * interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
  */
 public final class InteractChecks implements PlayerContext.PlaceListener, PlayerContext.DigListener,
         PlayerContext.TickListener {
@@ -297,7 +299,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
-        if (config.get().get(CheckType.INTERACT_B).enabled) {
+        if (config.get().get(CheckType.INTERACT_B).enabled && player.tickGapAt(pendingNanos) == 0) {
+            // A client that skips idle ticks may have moved the others on through ticks without a flying packet before
+            // this one, which the model only follows at the next: judged only where the span is certainly one tick.
             oneTarget[0] = target;
             covers.setBorder(Protocols.pickBorder(player.protocol()));
             coverOutcome[i] = covers.hiddenBehind(player, -1, eyes[i], oneTarget, occluders, false);

@@ -335,7 +335,8 @@ Checks (version branches; only flags, also with ViaVersion on the proxy, `Versio
 
 - **InteractA-D**: `version.BlockPick` as Scaffold (eye heights, look formula, pick rotation, move threshold, every eye
   and rotation tried). InteractB with the release's pick border and, for a 1.14+ viewer, a cover only where the
-  crouching box holds too (`TrackedPlayer.minHeight`). InteractD's exact-return rule is unchanged: a tick without a
+  crouching box holds too (`TrackedPlayer.minHeight`), only where the span up to the interaction is certainly one tick
+  (the others' interpolation may have run on through skipped ticks before it). InteractD's exact-return rule is unchanged: a tick without a
   flying packet holds the look.
 - **FastBreakA**: the faster of 1.8's and the release's tool and hardness (`BreakSpeed.modernStrength/modernHardness`).
   A span between flying packets counts as many ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break
