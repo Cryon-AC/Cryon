@@ -13,6 +13,13 @@ reach-20-150ms	0.005859	blokke over 3,0	reach 3.006	3/5	0.012: HitboxB 1 Misplac
 hitbox-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-blockhit-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: MisplaceA 259 MisplaceB 2
+reach-headturn-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2 HitboxC 45 MisplaceB 3
+hitbox-headturn-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 2 HitboxC 45 MisplaceB 3
+reach-teleports-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 HitboxC 23 MisplaceB 2
+reach-teleports-1.7-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+reach-jitter-40ms	0.000000	blokke over 3,0	reach 3, jitterMs 15	5/5	0.011: HitboxC 6 MisplaceB 1
+reach-stalls-40ms	0.000000	blokke over 3,0	reach 3, stallMs 0	5/5	0.012: HitboxC 53 MisplaceB 1
+reach-fasttarget-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
 via-reach-1.12.2-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 4
 via-hitbox-1.12.2-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 4
 via-hitbox-top-1.12.2-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 15
@@ -43,53 +50,46 @@ smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1
 smart-backtrack-tick-20ms	0.000000	ms i snit pr. slag	maxMs 0, minShare 1, chance 1	5/5	0.794: BacktrackA 17
 selective-backtrack-20ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 2 MisplaceB 2
 fakelag-20ms	253.000000	ms længste faktiske hold	maxMs 598, minShare 0.094, recoilMs 314	2/5	292: FakeLagD 1
-backtrack-80ms	4.000000	ms	holdMs 4	5/5	8: BacktrackG 1
-smart-backtrack-80ms	21.158930	ms i snit pr. slag	maxMs 238, minShare 0.468, chance 0.121	5/5	21.2: BacktrackE 1
-smart-backtrack-tick-80ms	23.620888	ms i snit pr. slag	maxMs 500, minShare 0.875, chance 0.05	5/5	23.6: BacktrackE 1
+backtrack-80ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
+smart-backtrack-80ms	33.433109	ms i snit pr. slag	maxMs 500, minShare 1, chance 0.067	5/5	34.1: BacktrackF 4
+smart-backtrack-tick-80ms	54.883114	ms i snit pr. slag	maxMs 500, minShare 1, chance 0.11	5/5	55.6: BacktrackF 5
 selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1 MisplaceB 1
 fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, recoilMs 485	5/5	304: FakeLagD 3
 backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 backtrack-mob-20ms	294.000000	ms	holdMs 294	4/5	298: BacktrackE 4
 backtrack-continuous-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 4
-backtrack-filler-80ms	4.000000	ms	holdMs 4	5/5	8: BacktrackG 1
+backtrack-filler-80ms	12.000000	ms	holdMs 12	4/5	16: BacktrackG 1
 backtrack-mob-80ms	306.000000	ms	holdMs 306	5/5	310: BacktrackE 4
 backtrack-continuous-80ms	306.000000	ms	holdMs 306	5/5	310: BacktrackE 4
-backtrack-100ms	4.000000	ms	holdMs 4	5/5	8: BacktrackG 1
+backtrack-100ms	12.000000	ms	holdMs 12	3/5	16: BacktrackG 1
 backtrack-continuous-100ms	489.000000	ms	holdMs 489	5/5	493: BacktrackE 2
 flush-backtrack-20ms	36.000000	ms	holdMs 36	5/5	40: BacktrackA 38
-flush-backtrack-80ms	12.000000	ms	holdMs 12	5/5	16: BacktrackG 1
-split-backtrack-20ms	28.000000	ms	holdMs 28	5/5	32: BacktrackH 2
-split-backtrack-80ms	32.000000	ms	holdMs 32	5/5	36: BacktrackH 1
-pulse-backtrack-20ms	20.000000	ms	holdMs 20	3/5	24: BacktrackG 1
-pulse-backtrack-80ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
-smart-backtrack-150ms	28.941781	ms i snit pr. slag	maxMs 430, minShare 0.307, chance 0.103	3/5	29: BacktrackE 2
-smart-backtrack-twin-150ms	28.366010	ms i snit pr. slag	maxMs 29, minShare 1, chance 0.978	3/5	28.9: BacktrackF 1
+flush-backtrack-80ms	36.000000	ms	holdMs 36	4/5	40: BacktrackG 1
+split-backtrack-20ms	28.000000	ms	holdMs 28	5/5	32: BacktrackF 2
+split-backtrack-80ms	32.000000	ms	holdMs 32	5/5	36: BacktrackF 1
+pulse-backtrack-20ms	24.000000	ms	holdMs 24	5/5	28: BacktrackG 1
+pulse-backtrack-80ms	12.000000	ms	holdMs 12	5/5	16: BacktrackG 1
+smart-backtrack-150ms	54.910973	ms i snit pr. slag	maxMs 438, minShare 1, chance 0.125	4/5	55.1: BacktrackE 1
+smart-backtrack-twin-150ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	31.8: BacktrackF 2
 backtrack-shortfights-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 7
 ackhold-reach-40ms	0.691459	blokke over 3,0 (længste slag)	reach 3.957, holdMs 173	2/5	0.704: BacktrackE 12
-ackhold-split-reach-40ms	0.087089	blokke over 3,0 (længste slag)	reach 4.273, holdMs 11	5/5	0.127: BacktrackH 34
+ackhold-split-reach-40ms	0.087089	blokke over 3,0 (længste slag)	reach 4.273, holdMs 11	5/5	0.127: BacktrackF 34
 spawnhold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.019: HitboxB 2 MisplaceB 2
 teleporthold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.051: HitboxB 3 MisplaceB 2 ReachA 3 ReachB 2
 tickbank-20ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.013: HitboxB 2 MisplaceB 2
 tickbank-80ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.055: HitboxB 4 HitboxC 175 MisplaceB 3 TickBaseB 10
-reach-headturn-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2 HitboxC 45 MisplaceB 3
-hitbox-headturn-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 2 HitboxC 45 MisplaceB 3
-reach-teleports-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 HitboxC 23 MisplaceB 2
-reach-teleports-1.7-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
-reach-jitter-40ms	0.000000	blokke over 3,0	reach 3, jitterMs 15	5/5	0.011: HitboxC 6 MisplaceB 1
-reach-stalls-40ms	0.000000	blokke over 3,0	reach 3, stallMs 0	5/5	0.012: HitboxC 53 MisplaceB 1
-reach-fasttarget-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
 blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
 blink-slinky	474.000000	ms	holdMs 474, everyMs 5863	2/5	475: BlinkF 1
 blink-random-20ms	410.000000	ms i snit	maxMs 485	5/5	418: BlinkF 2
 blink-mixed-20ms	446.000000	ms i snit	maxMs 681	3/5	453: BlinkF 1
 blink-both-20ms	402.000000	ms i snit	maxMs 477	5/5	410: BlinkD 1
 blink-rare-20ms	504.000000	ms i snit	maxMs 579	5/5	512: BlinkF 1
-lagswitch-20ms	98.000000	ms i snit	maxMs 173	4/5	106: FakeLagA 2
+lagswitch-20ms	90.000000	ms i snit	maxMs 165	4/5	98: BacktrackE 1
 blink-random-150ms	543.000000	ms i snit	maxMs 618	5/5	550: BlinkF 3
 blink-mixed-150ms	594.000000	ms i snit	maxMs 829	5/5	602: BlinkF 3
 blink-both-150ms	808.000000	ms i snit	maxMs 883	5/5	816: BlinkF 1
 blink-rare-150ms	629.000000	ms i snit	maxMs 704	4/5	637: BlinkF 2
-lagswitch-150ms	144.000000	ms i snit	maxMs 219	4/5	152: BacktrackE 1
+lagswitch-150ms	160.000000	ms i snit	maxMs 235	4/5	168: BacktrackE 1
 pingspoof	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 16
 pingspoof-keepalive	44.000000	ms	holdMs 44	5/5	48: PingSpoofA 1
 pingspoof-transaction	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 14
@@ -102,8 +102,8 @@ clicker-butterfly	13.887693	CPS i snit	cps 13.888, pairMs 16.183, sigma 0.397	4/
 clicker-drag	12.571396	CPS i snit i kamp	dragCps 56.598, dragMs 233, gapMs 816	4/5	12.6: AutoClickerA 1
 clicker-burst	12.500000	CPS i rykkene	cps 12.5, spread 0.1, onMs 2250, offMs 6000	3/5	12.5: AutoClickerE 13
 clicker-ticks	15.558320	CPS i snit	p0 0.056, p2 0.118, pTail 0.073	4/5	15.6: AutoClickerA 1
-clicker-ticks-capped	15.512855	CPS i snit	p0 0.494, p2 0.172, pTail 0.171, tailMean 2.034	1/5	15.5: AutoClickerH 3
-aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 AimM 3 HitboxA 45 HitboxC 361
+clicker-ticks-capped	15.669020	CPS i snit	p0 0.25, p2 0.381, pTail 0.044, tailMean 1.781	4/5	15.7: AutoClickerA 1
+aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 27 AimM 3 HitboxA 45 HitboxC 361
 aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.031: AimD 51 AimN 7
 aim-smoothing-frames	0.116518	andel af vinklen pr. tick	share 0.117, spread 0.031, noiseDeg 2.102	0/5	0.125: AimM 10
 aim-smoothing-linear	5.472634	grader pr. tick	speedDeg 5.473, noiseDeg 2.606, noiseCorr 0.802	5/5	5.59: AimM 4
@@ -209,9 +209,9 @@ aura-eating-click-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
 aura-eating-swap-250ms	9.000000	slag/min	chance 0.09	3/5	10.4: KillAuraE 1
 aura-eating-resync-250ms	2.800000	slag/min	chance 0.109	4/5	3.4: KillAuraE 1
 scaffold-silent	0.000000	placeringer/min	turnSpeed 0, steer 0	5/5	0.4: ScaffoldI 1
-scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 39
+scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 38
 scaffold-keepy	0.000000	placeringer/min	turnSpeed 0	5/5	0.4: ScaffoldI 1
-scaffold-gcd	0.000000	placeringer/min	turnSpeed 0	5/5	1.2: ScaffoldI 3
+scaffold-gcd	0.000000	placeringer/min	turnSpeed 0	5/5	1.2: ScaffoldI 2
 scaffold-keeprot	0.000000	placeringer/min	turnSpeed 0	5/5	24: ScaffoldD 5
 scaffold-eagle	100.000000	% af kanterne timet af modulet	share 1	5/5	-
 tower-motion	0.000000	% af blokkene med ekstra hop	chance 0	5/5	0.781: PredictionA 1 TowerA 1

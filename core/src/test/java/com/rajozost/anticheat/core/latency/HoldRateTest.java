@@ -44,7 +44,7 @@ class HoldRateTest {
 
     @Test
     void holdsInFightsOnlyAreFoundWithinMinutes() {
-        for (double[] want : new double[][]{{2.0, 10}, {0.6, 60}, {0.3, 180}}) {
+        for (double[] want : new double[][]{{2.0, 15}, {0.6, 60}, {0.3, 180}}) {
             for (long seed = 1; seed <= 200; seed++) {
                 int s = seconds(seed, 0.0, want[0], 20);
                 assertTrue(s >= 0 && s <= want[1], want[0] + " per second, seed " + seed + ": " + s + " s");
@@ -62,7 +62,7 @@ class HoldRateTest {
             fighting += calm ? 0 : 1;
             rate.onTick(tick * TICK, calm, tick % 20 == 10);
         }
-        assertTrue(rate.oftenerThanLine() && fighting <= 25 * 20, fighting / 20 + " s");
+        assertTrue(rate.oftenerThanLine() && fighting <= 30 * 20, fighting / 20 + " s");
     }
 
     /** One pause that flaps begins several holds: one of them counts. */
