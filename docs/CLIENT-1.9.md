@@ -771,8 +771,40 @@ Read from `LocalPlayer.aiStep`/`sendPosition` (`EntityPlayerSP` up to 1.13.2) an
   reset (WTapA), the fixed delay (WTapE) and HitSelect are confirmed on every release and network; the locked reset with a
   random hold (WTapD, close to its margin on 1.8.9 too) at 40 ms only.
 
+## AutoFish, HorseJump and AutoRespawn (from 2026-12-22)
+
+Read from `DeathScreen`, `LocalPlayer.aiStep`/`tick`, `ClientPacketListener`, `FishingHook` and `SoundEngine` of 1.12.2,
+1.13.2, 1.14.4, 1.16.5, 1.18.2, 1.20.4, 1.21.4 and 1.21.11, and ViaVersion 5.13:
+
+| Fact | 1.8.9 | 1.9+ |
+|---|---|---|
+| Death screen buttons | work after 20 screen ticks | the same |
+| Death screen opens | in the first tick with the health at 0 | also when the combat event names the player dead (`S42` ENTITY_DIED) |
+| Flying packets while dead | one per tick until `deathTime` 20 | not usable: ViaVersion passes on 20 after the `S06`, an idle client skips them |
+| Respawn without the screen | never | 1.15+ when the server says so (ViaVersion's `use-1_15-instant-respawn`, off by default) |
+| Horse jump charge and power | counter, `(int) (power * 100)` | the same |
+| Keys while riding | `C05`, `C0C` every tick | the same up to 1.21.1; from 1.21.2 sent on a change, and ViaVersion repeats the last ones after each rotation, from "no key" at the mount |
+| Rod, hook, bite | splash, hook motion, use before the move | the same |
+| Sound at volume 0 | skipped | not played, but its subtitle is shown (1.12.2, 1.14.4, 1.21.11) |
+
+- **AutoRespawnA** and **AutoFishA/B** measure time instead of flying packets. What a client did in answer to a packet took
+  at most the time from writing the packet to the answer's arrival, less the fastest recent round trip. A late packet
+  makes that bound longer, never shorter, so lag cannot fail a legit player.
+- **AutoRespawnA**: 20 screen ticks take 19 tick lengths, less the length of the frame that opened the screen (a client
+  that stalled runs up to ten ticks at once); that frame began after the last answer of an earlier frame.
+- **AutoFishB**'s bait goes without the silent splash, which subtitles would show; the hook's motion is the same.
+- **HorseJumpA** from 1.21.2 knows the keys from the first `C0C` of a ride with one down, and forgets them when the jump
+  key goes up without a jump (the passengers were sent again).
+- **Measured** (`ViaAutoRespawnTest`, `ViaAutoFishTest`, `ViaHorseJumpTest`; frames, stalls, jitter, lost packets):
+  120,000 respawns by the fastest possible click on eight connections: 1 failure, on 300 ms ping with 150 ms jitter, 5 %
+  loss and 10 fps; none on the seven others. A respawn at once fails in 98-100 % of the deaths up to 120 ms ping, 92 %
+  at 200 ms with 80 ms jitter, 90 % when 3 % of the frames stall. Fishing by hand (reactions from 150 ms): 0 failures, a module is confirmed on every
+  release. 5 million ticks of riding and walking on ten releases: 0 failures; full power from a tap is confirmed.
+
 ## Known gaps
 
+- AutoRespawnA with ViaVersion on a proxy does not know its options: with `use-1_15-instant-respawn` on there, 1.15+
+  clients fail at every death. Turn the check off or the option off.
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x
   for 3 ticks, then 1.5x) is caught on 1.8.9 and 1.21.2+ with the tick end, not on 1.9-1.21.1: its slow ticks look like
   skipped ones, and TimerB judges such a client only over ticks proven adjacent.

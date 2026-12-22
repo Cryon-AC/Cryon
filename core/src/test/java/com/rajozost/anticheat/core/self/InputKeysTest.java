@@ -64,7 +64,7 @@ class InputKeysTest {
         assertEquals("use-1_8-hitbox-margin=false, change-1_9-hitbox=true",
                 ViaSettings.differences(ctx.viaSettings()));
         assertEquals("defaults", ViaSettings.differences(ViaSettings.DEFAULTS));
-        assertEquals(15, ViaSettings.count());
+        assertEquals(16, ViaSettings.count());
         assertEquals(ViaSettings.ALL, (1 << ViaSettings.count()) - 1);
     }
 }

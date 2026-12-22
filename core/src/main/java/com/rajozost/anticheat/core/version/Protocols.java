@@ -319,6 +319,27 @@ public final class Protocols {
     }
 
     /**
+     * 1.21.2+: the keys are sent when one changes, not with every riding tick; ViaVersion repeats the last ones it saw
+     * since the player mounted after each rotation packet ({@code ClientVehicleStorage}).
+     */
+    public static boolean sendsKeysOnChange(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.9+: the combat event that names the own player dead ({@code S42} ENTITY_DIED) opens the death screen; 1.8.9
+     * opens it only in a tick with the health at 0.
+     */
+    public static boolean combatEventKills(int protocol) {
+        return newerThan18(protocol);
+    }
+
+    /** 1.15+: the server can have the client respawn at once, without the death screen. */
+    public static boolean respawnsAtOnce(int protocol) {
+        return protocol >= V1_15;
+    }
+
+    /**
      * The id of the serverbound {@code PLAYER_INPUT} packet (keys, one byte) in the client's own protocol, or -1 before
      * 1.21.2 and for a number not listed (ViaVersion's {@code ServerboundPackets1_21_2}, {@code 1_21_4},
      * {@code 1_21_5}, {@code 1_21_6} and {@code 26_1}/{@code 26_3}; the same packet in each).

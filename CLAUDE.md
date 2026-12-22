@@ -5,7 +5,7 @@ Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 
 AutoClicker, AutoBlock, Aim, PredictionA/VelocityD, lag-familierne (Backtrack, FakeLag, Blink, TickBase, PingSpoof,
 KnockbackDelay, LagScore), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA, Scaffold, Tower, FastPlace,
 FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder og inventar-familierne (InventoryWalk A/B, ChestStealer,
-Refill, AutoPot, FastEat, FastBow, Regen), WTap A/B/D/E, HitSelect og Shift (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`; sværdblok:
+Refill, AutoPot, FastEat, FastBow, Regen), WTap A/B/D/E, HitSelect, Shift, AutoFish, HorseJump og AutoRespawn (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`; sværdblok:
 `C/version/SwordBlocking`; blokvalg: `C/version/BlockPick`; blokformer: `C/check/wall/RayShapes`; PredictionA kun på
 blokke `C/movement/ModernBlocks` modellerer; `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`,
 `P/VersionHold.versionFree`), med versionens egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra

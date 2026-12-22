@@ -304,6 +304,11 @@ the box is the eye), and a client that skips idle ticks has 1.8's exact eye and 
 simulated releases x 6 networks, 0 legit failures; misplace 0.05, a box grown 0.05 or moved 0.4 and right clicks to 3.6
 confirmed in every fight on every release. From 2026-12-22 (#261) also WallA to WallE with each release's block outlines,
 joins, pick border, eye and sneaking boxes (`docs/checks/wall.md`, "1.9+ clients").
+From 2026-12-22 (#261) also WTapA/B/D/E, HitSelectA/B and ShiftA (times counted in the ticks a client may have run, the
+release's double tap and item use), AutoFishA/B and AutoRespawnA (by time, bounded by the fastest round trip) and
+HorseJumpA (the keys ViaVersion repeats from 1.21.2), only flags. Simulated on five to ten releases from 1.9 to 1.21.11
+with jitter, lost packets and stalls: legit players do not get confirmed, the modules do (`docs/CLIENT-1.9.md`). They
+need real 1.9+ traces: a fishing trip, a horse ride and five fast respawns.
 
 Not checks, but in `main`:
 

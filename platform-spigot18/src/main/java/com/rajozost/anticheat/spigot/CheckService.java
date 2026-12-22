@@ -1496,6 +1496,11 @@ public final class CheckService implements ViolationSink {
             session.register(new WTapChecks(cfg, sink));
             session.register(new HitSelectChecks(cfg, sink));
             session.register(new ShiftChecks(cfg, sink));
+            // Reactions to a bite and the death screen's delay by time (idle and dead 1.9+ clients send no flying
+            // packets), the riding jump by the keys ViaVersion repeats.
+            session.register(new AutoFishChecks(cfg, sink));
+            session.register(new HorseJumpChecks(cfg, sink));
+            session.register(new AutoRespawnChecks(cfg, sink));
             if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
                 // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
                 // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
@@ -1915,6 +1920,7 @@ public final class CheckService implements ViolationSink {
             "KillAura", "Aim", "AutoClicker", "AutoBlock",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder", "WTap", "HitSelect", "Shift",
+            "AutoFish", "HorseJump", "AutoRespawn",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen"));
 
     /**

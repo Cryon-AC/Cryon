@@ -64,10 +64,11 @@ final class VersionHold {
     /**
      * Checks judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels), and
      * Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), Wall, Scaffold, Tower,
-     * FastPlace, Interact, FastBreak, AutoTool, Nuker, BadPackets, PacketOrder, WTap, HitSelect, Shift, the inventory
-     * families ({@link CheckService#inventoryFamily}) and the lag families with KnockbackDisplace ({@link #lagFamily}), whose
-     * version branches read the release from the context on every tick, attack, click, dig or packet. Only what they
-     * report after the version is known counts (held reports were judged as 1.8 and are dropped by {@link #settle}).
+     * FastPlace, Interact, FastBreak, AutoTool, Nuker, BadPackets, PacketOrder, WTap, HitSelect, Shift, AutoFish,
+     * HorseJump, AutoRespawn, the inventory families ({@link CheckService#inventoryFamily}) and the lag families with
+     * KnockbackDisplace ({@link #lagFamily}), whose version branches read the release from the context on every tick,
+     * attack, click, dig or packet. Only what they report after the version is known counts (held reports were judged as
+     * 1.8 and are dropped by {@link #settle}).
      */
     static boolean versionFree(CheckType check) {
         String family = check.family();
@@ -76,7 +77,8 @@ final class VersionHold {
                 || "FastPlace".equals(family) || "Interact".equals(family) || "FastBreak".equals(family)
                 || "AutoTool".equals(family) || "Nuker".equals(family) || "BadPackets".equals(family)
                 || "PacketOrder".equals(family) || "WTap".equals(family) || "HitSelect".equals(family)
-                || "Shift".equals(family) || CheckService.inventoryFamily(family)
+                || "Shift".equals(family) || "AutoFish".equals(family) || "HorseJump".equals(family)
+                || "AutoRespawn".equals(family) || CheckService.inventoryFamily(family)
                 || lagFamily(check);
     }
 

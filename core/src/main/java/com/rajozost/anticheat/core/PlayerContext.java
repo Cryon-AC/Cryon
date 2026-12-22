@@ -496,6 +496,11 @@ public final class PlayerContext implements ConnectionEvents {
         /** {@code C08} with face 255; {@code kind} is one of {@link ConnectionEvents#USE_UNKNOWN} ... USE_UNCLEAR. */
         void onItemUse(PlayerContext player, int kind);
 
+        /** As above with the packet's arrival time, for a check that measures time. */
+        default void onItemUse(PlayerContext player, int kind, long nanos) {
+            onItemUse(player, kind);
+        }
+
         /**
          * The client stops, or may have stopped, using its item. {@code fromServer}: a server packet that the client
          * processes later ({@code latency().sentSequence()} is the transaction written before it), so an item use that
@@ -1218,7 +1223,7 @@ public final class PlayerContext implements ConnectionEvents {
             flagPacket(FlagCause.USE_ITEM, -1);
             for (ItemUseListener listener : listeners.itemUse) {
                 try {
-                    listener.onItemUse(this, kind);
+                    listener.onItemUse(this, kind, nanos);
                 } catch (Throwable failure) {
                     ListenerFailures.failed(listener, failure);
                 }
