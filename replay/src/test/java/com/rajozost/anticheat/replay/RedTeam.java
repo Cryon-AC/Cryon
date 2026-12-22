@@ -1475,6 +1475,36 @@ final class RedTeam {
                     c.humanClicks = new HumanClicks.Skill("model", 1000.0D / x[0], x[1], x[2], x[3], HESITATION_MS,
                             0.0D, 0.0D);
                 }));
+        // A bounded clicker, hidden in the packets around it (2026-12-22): short fights with long breaks, clicks on the
+        // ground, and a sword block between the hits.
+        list.add(network("clicker-fights", "Autoclicker i korte kampe (3-8 s) med 35 s pause", "CPS", 20,
+                new Param[]{new Param("cps", 6, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("fightMs", 3000, 8000, true)},
+                new double[]{6, 0.3, 3000}, new double[]{0.1, 0.02, 250}, x -> x[0], (c, x) -> {
+                    boundedClicker(c, x[0], x[1]);
+                    c.fights = new long[(int) Math.ceil(60_000 / x[2])][]; // 60 s of clicking, as the other clickers
+                    long at = 20_000;
+                    for (int f = 0; f < c.fights.length; f++, at += 35_000) {
+                        c.fights[f] = new long[]{at, at += (long) x[2]};
+                    }
+                    c.durationMs = at;
+                }));
+        list.add(network("clicker-ground", "Autoclicker, en del af klikkene rammer jorden", "CPS på målet", 20,
+                new Param[]{new Param("cps", 6, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("ground", 0.0, 0.5, false)},
+                new double[]{6, 0.3, 0.0}, new double[]{0.1, 0.02, 0.01}, x -> x[0] * (1.0 - x[2]), (c, x) -> {
+                    boundedClicker(c, x[0], x[1]);
+                    c.groundShare = x[2];
+                }));
+        list.add(network("clicker-blockhit", "Autoclicker med et tick sværdblok efter en del af klikkene", "CPS i snit",
+                20, new Param[]{new Param("cps", 6, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("block", 0.0, 0.5, false)},
+                // A tick of the block swallows cps / 20 clicks.
+                new double[]{6, 0.3, 0.0}, new double[]{0.1, 0.02, 0.01}, x -> x[0] * (1.0 - x[2] * x[0] / 20.0),
+                (c, x) -> {
+                    boundedClicker(c, x[0], x[1]);
+                    c.blockShare = x[2];
+                }));
         for (int mode = 0; mode < 3; mode++) {
             // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front):
             // rounded by a "GCD fix", whole counts in one frame per tick, or whole counts spread over the frames.
@@ -2280,6 +2310,14 @@ final class RedTeam {
     /** Mean rate of {@link HumanClicks} without fatigue: {cps, cv, double share, hesitation share}. */
     private static double humanCps(double[] x) {
         return 1000.0D / (x[2] * 27.5D + (1.0D - x[2]) * 1000.0D / x[0] + x[3] * HESITATION_MS);
+    }
+
+    /** A BOUNDED clicker of this mean rate, its delays {@code spread} of the mean either way. */
+    private static void boundedClicker(NetworkSimulation.Config c, double cps, double spread) {
+        c.clicker = NetworkSimulation.Clicker.BOUNDED;
+        double mean = 1000.0 / cps;
+        c.cpsMax = 1000.0 / (mean * (1.0 - spread));
+        c.cpsMin = 1000.0 / (mean * (1.0 + spread));
     }
 
     private static Attack network(String id, String cheat, String unit, int pingMs, Param[] params, double[] vanilla,

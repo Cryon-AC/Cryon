@@ -29,7 +29,8 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   `hitboxTop` with `aimHeight` (a box grown upwards only) and `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
-  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
+  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.groundShare` and `blockShare` (clicks that hit
+  the ground, a tick of sword block after a click; 2026-12-22, #326), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
   `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` (a client whose frame rate falls, or that stutters, in fights) and
   `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), the Backtracks `FLUSH_ON_HIT`, `SPLIT_BACKTRACK` and
   `PULSE_BACKTRACK` with `postTransaction` (the transaction after a tick's moves, 2026-12-22, #336), `MovementSimulation.velocityHorizontal`
@@ -91,7 +92,10 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Butterfly emulation (two-finger pairs) | **13.9 CPS** | second press 16 ms after the first, sigma 0.4 | AutoClickerH |
 | Drag-click emulation | **12.6 CPS** over the fight | drags of 0.23 s at 56 CPS, 0.8 s apart | AutoClickerA |
 | Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
+| Autoclicker in fights of 3-8 s with 35 s between them, 60 s of clicking (2026-12-22, #326) | **16.0 CPS** (17.3 before; closes with time) | 63 ms ± 33 %, 4.5 s | AutoClickerH |
+| Autoclicker, part of its clicks on the ground (2026-12-22, #326) | **12.3 CPS** on the target (14.1 before) | none on the ground: the fixed delay below | AutoClickerE |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
+| Autoclicker with a tick of sword block after part of its clicks (2026-12-22, #326) | **8.0 CPS** | no block: the uniform delay below | AutoClickerH |
 | Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
 | Smart Backtrack, 80 ms line | **33 ms** per hit (47 before 2026-12-22) | after 7 % of the hits, 500 ms | BacktrackF |
 | Smart Backtrack, released in the client's tick, 80 / 20 ms line (2026-12-22, #131) | **55 ms** per hit / **closed** (42 before 2026-12-22, by the rule that also confirmed lossy legit lines) | after 11 % of the hits, 500 ms | BacktrackF / BacktrackA |
@@ -236,6 +240,9 @@ What it means:
   12.5 CPS. At tick resolution a program
   that draws a hand's gaps is a hand: as `SIMULATOR.md` says, going further needs per-player statistics and hand
   references at 15-20 CPS.
+  Since 2026-12-22 (#326) the clicks around a dig or a sword block count, and the windows outlast breaks of 30 s: over
+  one a failure needs several times the evidence, since a hand comes rested to every fight. Fixed and narrow delays are
+  caught in a few such fights; `clicker-fights` is what 60 s of clicking leaves.
 - **PingSpoof** (2026-12-20): the 94 ms hole (the 60 ms before it was AutoClickerH on the simulator's hand clicks,
   not a PingSpoof check) is closed by PingSpoofH: a tick that moved by a knockback before the answer to the
   transaction written ahead of the `S12` (`docs/checks/pingspoof.md`). The attacks now move by their knockback
