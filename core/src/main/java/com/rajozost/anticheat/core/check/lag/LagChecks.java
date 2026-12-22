@@ -361,6 +361,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long stallEnd;
     private long stallFloor;
     private long stallMaxRtt;
+    /** Flying packets in the stall's burst (the one that ended the gap and those within {@link #BURST_NANOS} of it). */
+    private int stallTicks;
+    /**
+     * The stall's client skips idle ticks (1.9+, {@link PlayerContext#skipsTicks}): a gap may be a span in which it
+     * neither moved nor turned, which ends with one packet; only a burst of two or more held ticks shows a hold.
+     */
+    private boolean stallSkips;
 
     private final long[][] episodes = new long[2][EPISODE_CAPACITY];
     private final int[] episodeCount = new int[2];
@@ -725,8 +732,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
         if (stall && nanos - stallEnd > BURST_NANOS) {
             finishStall(player);
+        } else if (stall) {
+            stallTicks++;
         }
         if (blink) {
             if (nanos - lastFlying <= BURST_NANOS) {
@@ -767,11 +780,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             long gap = nanos - lastFlying;
             long floor = floor(nanos);
             if (floor >= 0 && floor <= MAX_FLOOR_MS * MS) {
-                accountTime(nanos, gap);
+                // A client that skips idle ticks shows nothing of a hold over a gap longer than a smooth one (an idle
+                // span): that time is neither fighting nor calm time of the baselines, it only decays them.
+                accountTime(nanos, gap, !player.skipsTicks() || gap <= SMOOTH_GAP_MS * MS);
             }
             if (!stall && gap >= STALL_GAP_MS * MS && gap <= MAX_STALL_GAP_MS * MS
                     && floor >= 0 && floor <= MAX_FLOOR_MS * MS) {
                 stall = true;
+                stallTicks = 1;
+                stallSkips = player.skipsTicks();
                 stallStart = lastFlying;
                 stallEnd = nanos;
                 stallFloor = floor;
@@ -800,6 +817,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     private void finishStall(PlayerContext player) {
         stall = false;
+        if (stallSkips && stallTicks < 2) {
+            return;
+        }
         CheckSettings s = config.get().get(CheckType.FAKELAG_A);
         long excess = stallMaxRtt - stallFloor;
         if (excess > OUTBOUND_EXCESS_MS * MS + Math.round(s.margin * MS)) {
@@ -1263,7 +1283,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return max - min <= STEADY_SPREAD_MS * MS;
     }
 
-    private void accountTime(long nanos, long gap) {
+    /** Decays the baselines over {@code gap}; adds it to fighting or calm time if a hold in it could have been seen. */
+    private void accountTime(long nanos, long gap, boolean observed) {
         double dt = Math.min(gap, 1_000_000_000L) / 1e9;
         double keep = Math.exp(-dt / (double) BASELINE_TAU_SECONDS);
         combatSeconds *= keep;
@@ -1272,13 +1293,16 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             combatRateHolds[i] *= keep;
             calmRateHolds[i] *= keep;
         }
+        shareCalmSeconds *= keep;
+        calmHeldSeconds *= keep;
+        if (!observed) {
+            return;
+        }
         if (attackedSince(nanos - COMBAT_LEAD_NANOS)) {
             combatSeconds += dt;
         } else {
             calmSeconds += dt;
         }
-        shareCalmSeconds *= keep;
-        calmHeldSeconds *= keep;
         if (lastCombat == Long.MIN_VALUE || lastCombat < nanos - SHARE_COMBAT_NANOS) {
             shareCalmSeconds += dt;
         }

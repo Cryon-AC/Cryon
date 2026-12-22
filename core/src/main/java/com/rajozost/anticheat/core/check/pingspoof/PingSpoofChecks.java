@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -21,7 +22,12 @@ import java.util.function.Supplier;
  * transaction takes, and the anti-cheat writes one every tick.
  * <ul>
  *   <li><b>PingSpoofA</b>: a keep-alive answered after a transaction written after it. Magnitude: how many such
- *       transactions were answered first.</li>
+ *       transactions were answered first. 1.19.4+ ({@link Protocols#defersKeepAliveWhileFrozen}) answer a keep-alive
+ *       that came while the game sat in {@code glfwPollEvents} for over 200 ms (a dragged window) in the first tick
+ *       after it, behind the transactions that frame answered at its start and before that tick's movement packet; no
+ *       tick runs while the game is frozen. So such a keep-alive is judged only when a tick's flying packet came
+ *       between the first transaction answered ahead of it and its answer (TCP keeps that order whatever the network
+ *       does). A client that holds keep-alives while it plays sends ticks in between.</li>
  *   <li><b>PingSpoofB</b>: a keep-alive answer that matches no keep-alive the server wrote and has not answered yet,
  *       once ids are reliable ({@link LatencyTracker#keepAliveIdsReliable()}). Not id 0 while the client's terrain
  *       screen may be open ({@link PlayerContext#terrainScreenMayBeOpen()}): it sends that one itself. Nothing passes
@@ -101,6 +107,8 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     /** PingSpoofG: overtakes with a skipped frame needed in the window, and their share of all overtakes. */
     static final int G_MIN_SKIPS = 3;
     static final double G_SKIP_SHARE = 0.1D;
+    /** PingSpoofA, 1.19.4+: the transactions answered when the last tick's flying packet came. */
+    private long ackedAtTick = -1L;
     /** PingSpoofE: first judgement this long after the first answer with the status ping known, then every step. */
     static final int E_FIRST_SECONDS = 60;
     static final int E_STEP_SECONDS = 30;
@@ -133,6 +141,13 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private long gOvSeq = -1;
     private long gOvAnswered;
     private boolean gOvSkipped;
+    /**
+     * PingSpoofG, a client that skips idle ticks: the answer that closed an overtake without a skipped frame, until the
+     * next tick shows whether the client was ticking (counted) or idle (not judgeable); {@code Long.MIN_VALUE} if none.
+     */
+    private long gOvClosed = Long.MIN_VALUE;
+    /** PingSpoofG: a tick at most this long after such an answer shows the client was ticking (one tick, plus jitter). */
+    static final long G_TICKING_NANOS = 100_000_000L;
     private int gLastOvertakes;
     private int gLastSkips;
     private long gLastJudged = Long.MIN_VALUE;
@@ -283,8 +298,13 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         if (before <= 0 || latency.hasOverflowed()) {
             return;
         }
-        judged++;
         long ahead = latency.ackedSequence() - before;
+        if (ahead > 0 && ackedAtTick <= before && Protocols.defersKeepAliveWhileFrozen(player.protocol())) {
+            // No tick since the first transaction answered ahead of it: a 1.19.4+ client frozen in glfwPollEvents
+            // answers it in the first tick after the freeze, behind that frame's transaction answers.
+            return;
+        }
+        judged++;
         CheckSettings s = config.get().get(CheckType.PINGSPOOF_A);
         if (ahead <= 0 || !s.enabled) {
             pass(0, s);
@@ -343,6 +363,17 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
+        ackedAtTick = player.latency().ackedSequence();
+        if (gOvClosed != Long.MIN_VALUE) {
+            if (nanos - gOvClosed <= G_TICKING_NANOS) {
+                gOvertakes[gSlot(Math.floorDiv(gOvClosed, SECOND))]++;
+            }
+            gOvClosed = Long.MIN_VALUE;
+        }
         if (gOvSeq >= 0 && nanos - gOvAnswered > G_SKIP_AFTER_NANOS
                 && (lastTickNanos == Long.MIN_VALUE || nanos - lastTickNanos > G_SKIP_GAP_NANOS)) {
             gOvSkipped = true;
@@ -380,10 +411,17 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         referenceAck(player, 0, player.statusRttNanos(), rttNanos, nanos);
         referenceAck(player, 1, player.joinRttNanos(), rttNanos, nanos);
         if (gOvSeq >= 0 && sequence >= gOvSeq) {
-            int slot = gSlot(Math.floorDiv(nanos, SECOND));
-            gOvertakes[slot]++;
-            if (gOvSkipped) {
-                gSkips[slot]++;
+            if (gOvSkipped || !player.skipsTicks()) {
+                int slot = gSlot(Math.floorDiv(nanos, SECOND));
+                gOvertakes[slot]++;
+                if (gOvSkipped) {
+                    gSkips[slot]++;
+                }
+            } else if (lastTickNanos != Long.MIN_VALUE && gOvAnswered - lastTickNanos <= G_TICKING_NANOS) {
+                // A client that skips idle ticks may have run frames without a tick before this answer: the overtake
+                // counts only if it was ticking around it (a tick just before the keep-alive's answer and one right
+                // after this one), so that a held answer would have shown.
+                gOvClosed = nanos;
             }
             gOvSeq = -1;
         }

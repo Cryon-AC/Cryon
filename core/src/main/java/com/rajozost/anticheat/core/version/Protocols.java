@@ -283,6 +283,17 @@ public final class Protocols {
     }
 
     /**
+     * 1.19.4+: a keep-alive that arrives while the game has been inside {@code glfwPollEvents} for over 200 ms (a window
+     * dragged or resized) is answered in the first client tick after it, not at once on the network thread
+     * ({@code handleKeepAlive}: {@code sendWhen(..., () -> !RenderSystem.isFrozenAtPollEvents(), 1 min)}; the deferred
+     * answers go in {@code ClientPacketListener.tick} from {@code MultiPlayerGameMode.tick}, after the frame's own
+     * transaction answers). 1.19-1.19.3 and older answer at once.
+     */
+    public static boolean defersKeepAliveWhileFrozen(int protocol) {
+        return protocol >= V1_19_4;
+    }
+
+    /**
      * 1.9+: a click on an entity sends the attack, then its swing ({@code Minecraft.startAttack}: {@code attack}, then
      * {@code player.swing}); 1.8 swings first ({@code clickMouse}: {@code swingItem}, then {@code attackEntity}).
      */
