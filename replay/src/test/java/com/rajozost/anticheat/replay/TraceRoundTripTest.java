@@ -202,6 +202,32 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void rotationOnlyRecordRoundTripsAndOldReadersSeeAMoveOfZero() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "look", uuid, "")) {
+            writer.serverEntityRotation(5L, 77, true);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+                seen.add(nanos + " " + entityId + " " + onGround);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("5 77 true"), seen);
+        // A sink that only knows moves (the default) gets the S16 as a move of 0, as before the record existed.
+        List<String> moves = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityRelativeMove(long nanos, int entityId, int dx, int dy, int dz, boolean onGround) {
+                moves.add(entityId + " " + dx + " " + dy + " " + dz + " " + onGround);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("77 0 0 0 true"), moves);
+    }
+
+    @Test
     void clientVersionRecordRoundTripsAndMakesALegacyClient() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

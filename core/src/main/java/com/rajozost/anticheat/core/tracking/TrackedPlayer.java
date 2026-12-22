@@ -571,14 +571,24 @@ public final class TrackedPlayer {
             maxY = Math.max(maxY, y);
             maxZ = Math.max(maxZ, z);
         }
-        double dx = maxX - minX;
-        double dy = maxY - minY;
-        double dz = maxZ - minZ;
         double cx = (minX + maxX) * 0.5D;
         double cy = (minY + maxY) * 0.5D;
         double cz = (minZ + maxZ) * 0.5D;
-        // The ball around the box: rounding room as for a moved centre (enclose).
-        double radius = 0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz) + ENCLOSE_SLACK;
+        // The ball around every branch ball and target, centred on their box (not the ball around the box, whose
+        // radius grows by up to sqrt(3) each time a ball is covered again: an entity at rest under a client that idles
+        // would soon stand for anywhere). Covering the same balls again keeps the radius. Rounding room only where the
+        // centre moved (enclose).
+        double radius = 0.0D;
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            radius = Math.max(radius, reachFrom(cx, cy, cz, state[o + X], state[o + Y], state[o + Z], state[o + R]));
+            radius = Math.max(radius, reachFrom(cx, cy, cz, state[o + TX], state[o + TY], state[o + TZ], 0.0D));
+        }
+        for (long u = queueHead; u < queueTail && seqBefore[(int) u & queueMask] <= ackedHi; u++) {
+            int slot = (int) u & queueMask;
+            radius = Math.max(radius, reachFrom(cx, cy, cz, targetX[slot] / 32.0D, clientTargetY(slot),
+                    targetZ[slot] / 32.0D, 0.0D));
+        }
         for (int b = 0; b < branchCount; b++) {
             int o = b * STRIDE;
             if (state[o + CLOCK] <= beyond) {
@@ -589,6 +599,12 @@ public final class TrackedPlayer {
                 maxRadius = Math.max(maxRadius, radius);
             }
         }
+    }
+
+    /** How far from ({@code cx}, {@code cy}, {@code cz}) the ball at ({@code x}, {@code y}, {@code z}) reaches. */
+    private static double reachFrom(double cx, double cy, double cz, double x, double y, double z, double r) {
+        double d = squared(x - cx, y - cy, z - cz);
+        return d == 0.0D ? r : Math.sqrt(d) + r + ENCLOSE_SLACK;
     }
 
     /**
