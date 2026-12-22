@@ -260,8 +260,13 @@ entities may be a tick on). From 2026-12-21 also KillAuraA (the swing directly a
 proven one tick) and AutoClickerA-J (only intervals of known length; skipped ticks shadow a second of spans but are
 counted once; D and G count intervals of unknown length with the window's tick budget), only flags: legit
 1.12.2/1.21.1 in 23 simulated profiles x 20 seeds 0 failures; every-tick, bounded and tight clickers caught as on 1.8.9
-at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). Version branches for the
-other checks follow in phases (aim, movement, live test per version); 1.21.x first.
+at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). From
+2026-12-22 (#261) also KillAuraD, F, G, M, N and AimA-O, only flags: each packet's turn is one tick's, the windows count
+the most ticks a span may hold, runs break at a possible skipped tick; crosshair half width 0.3, the release's eyes;
+1.11+ one-frame snaps at low FPS not judged (KillAuraF/G), AimD 7 of 20 for 1.13-1.20.4 (a turn per cursor event),
+AimK/L up to 1.12.2. The simulation turns as each release's decompiled mouse code (1.12.2, 1.16.5, 1.20.1, 1.21.1,
+1.21.4): legit no more failures than 1.8.9 with the same hand, rotation auras, switch, smoothing and yaw-only assists
+confirmed on every release. The work goes on per the matrix in #261 (movement, inventory, building, packets).
 
 Not checks, but in `main`:
 
