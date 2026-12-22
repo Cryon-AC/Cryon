@@ -88,8 +88,8 @@ final class RedTeam {
         boolean floor;
         int floorSlack = FLOOR_SLACK;
         /**
-         * A legit player under a bad condition (server lag), not a cheat: the "advantage" is how bad the condition
-         * may get before a check raises a false flag, and a hole that shrinks is the regression.
+         * A legit player under a bad condition (server or client lag), not a cheat: the "advantage" is how bad the
+         * condition may get before a check raises a false flag, and a hole that shrinks is the regression.
          */
         boolean falsePositive;
         /**
@@ -850,6 +850,19 @@ final class RedTeam {
                         c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
                         c.cheatChance = x[2];
                     }));
+            // Released in the client's tick (a tick event), as most clients do: the held answers come where a slow
+            // frame's would.
+            list.add(network("smart-backtrack-tick-" + ping + "ms", "Smart Backtrack, pakkerne slippes i klientens tick",
+                    "ms i snit pr. slag", ping, new Param[]{new Param("maxMs", 0, 500, true),
+                            new Param("minShare", 0.0, 1.0, false), new Param("chance", 0.05, 1.0, false)},
+                    new double[]{0, 1.0, 1.0}, new double[]{5, 0.05, 0.05},
+                    x -> x[2] * x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.SMART_BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                        c.cheatChance = x[2];
+                        c.cheatOnTick = true;
+                    }));
             list.add(network("selective-backtrack-" + ping + "ms", "Selektiv Backtrack (kun målets bevægelser væk)",
                     "ms", ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
                     x -> x[0], (c, x) -> {
@@ -1244,6 +1257,17 @@ final class RedTeam {
         list.add(serverLag("serverlag-spikes", "Serverlag: korte stop hvert sekund (lag-spikes)", "ms stop",
                 new Param("stallMs", 0, 900, true), new double[]{0}, new double[]{5}, x -> x[0],
                 (c, x) -> c.serverStalls = stalls((long) x[0], 1_000, c.durationMs)));
+        // The player's own game slows down in fights (#131): an answer waits for its frame. Any flag is a false one.
+        list.add(serverLag("slowframes-fights", "Klientlag: billedraten falder kun i kampe", "fps under 60",
+                new Param("fps", 5.0, 60.0, false), new double[]{60.0}, new double[]{0.5}, x -> 60.0 - x[0],
+                (c, x) -> c.fightFps = x[0]));
+        list.add(serverLag("slowframes-stutter", "Klientlag: seks lange billeder i sekundet i kampe",
+                "ms længste billede", new Param("longestMs", 0, 300, true), new double[]{0}, new double[]{5},
+                x -> x[0], (c, x) -> {
+                    c.longFramesPerSecond = x[0] == 0 ? 0 : 6;
+                    c.longFrameMinMs = (long) x[0] / 2;
+                    c.longFrameMaxMs = (long) x[0];
+                }));
         // Velocity: the movement simulation's knockback, scaled.
         list.add(movement("velocity-horizontal", "Velocity, kun vandret knockback skåret", new double[]{1, 0}));
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
@@ -1680,7 +1704,7 @@ final class RedTeam {
         return measured(a);
     }
 
-    /** A legit player on a 20 ms line while the server lags as {@code tweak} sets. */
+    /** A legit player on a 20 ms line while the server or the player's own game lags as {@code tweak} sets. */
     private static Attack serverLag(String id, String what, String unit, Param p, double[] vanilla, double[] resolution,
                                     ToDoubleFunction<double[]> advantage,
                                     BiConsumer<NetworkSimulation.Config, double[]> tweak) {
