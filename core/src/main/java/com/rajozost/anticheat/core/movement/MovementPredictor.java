@@ -313,6 +313,8 @@ public final class MovementPredictor {
     /** The last tick's chosen flight: tried first when the client may have moved either way. */
     private boolean lastFlying;
     private int lastKeys;
+    /** The last tick with a movement key was explained by an item in use: tried first where either may be. */
+    private boolean lastItem;
     private int preferTrig;
     /** {@link #preferTrig} before this tick: what the client's legit ticks showed, for the searches after a miss. */
     private int trigBefore;
@@ -351,6 +353,10 @@ public final class MovementPredictor {
      */
     private final PlayerPhysics[] altStarts = {new PlayerPhysics(), new PlayerPhysics()};
     private int altStartCount;
+    /** {@link #altStartCount} before this tick: its start is one of them. */
+    private int startsKept;
+    /** Tests: tries every input on the floor too ({@link #floorDecides} never stops the search). */
+    boolean everyInput;
     /** The start being searched (0 {@link #state}, k {@code altStarts[k - 1]}) and the one the chosen tick came from. */
     private int curStart;
     private int bestStartIdx;
@@ -673,6 +679,7 @@ public final class MovementPredictor {
         // After a tick that ended alike with inputs that leave different states, each of them is a start (all exact).
         boolean pinned = altStartCount > 0;
         int starts = altStartCount;
+        startsKept = starts;
         altStartCount = 0;
         boolean mayFly = (t.fly & (ClientFlight.FLYING | ClientFlight.LANDING)) != 0;
         boolean mayWalk = (t.fly & ClientFlight.WALKING) != 0;
@@ -1000,6 +1007,7 @@ public final class MovementPredictor {
         start.flying = best.flying;
         lastFlying = best.flying;
         lastKeys = bestKeys;
+        lastItem = bestItem && bestKeys != 0 || lastItem && bestKeys == 0;
         trigBefore = preferTrig;
         if (t.exact && this.bestScore <= LANDED) {
             // Only a tick that lands exactly shows the sine table: within a slack, and in a cheat's move no input
@@ -1807,7 +1815,8 @@ public final class MovementPredictor {
                         for (int e = 0; e < effects(t); e++) {
                         effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
-                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
+                            // Either: as in the last tick first.
+                            boolean item = t.itemUse == 2 ? u == 0 == lastItem : t.itemUse == 1;
                             for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                 boolean jump = j == JUMP;
                                 if (!jump && e != 0 && jumpOnly(t, e)) {
@@ -1891,7 +1900,8 @@ public final class MovementPredictor {
                                         bestKeys = keys;
                                         bestJump = jump;
                                         bestJumpKey = j;
-                                        bestItem = item;
+                                        // Without keys an item changes nothing: it may have been in use.
+                                        bestItem = item || t.itemUse == 2 && keys == 0;
                                         bestSlowdowns = k;
                                         bestSprintSpeed = sprintSpeed;
                                         bestEffCombo = effCombo;
@@ -1911,7 +1921,9 @@ public final class MovementPredictor {
                                         // the edge holds a move back, another input may be held back to this very
                                         // place with another motion (one that never reached the edge stops alike).
                                         // As well while a knockback may have come in it that ends there too.
-                                        if ((t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
+                                        if ((t.exact ? score <= LANDED
+                                                && (!trial.bumped || !otherGround && floorDecides(w, t))
+                                                && !trial.inWater
                                                 && !trial.inLava && !trial.onLadder && !trial.endsOnLadder(w)
                                                 && !edgeMayHold(w, t)
                                                 : score == 0.0D)
@@ -1927,6 +1939,10 @@ public final class MovementPredictor {
                                         if (t.exact) {
                                             otherBlock(w, t, best, vel, k, trig, sprintSpeed, item, j, keys);
                                         }
+                                    } else if (item && score == bestScore && keys == bestKeys && j == bestJumpKey
+                                            && divergence(best, trial) == 0.0D) {
+                                        // The same with the item in use (a wall took the difference): maybe it was.
+                                        bestItem = true;
                                     }
                                 }
                             }
@@ -2032,9 +2048,7 @@ public final class MovementPredictor {
                 reach = Math.max(reach, v);
             }
         }
-        float speed = Math.max(Math.max(t.walkSpeed, t.sprintSpeed), Math.max(t.altWalkSpeed, t.altSprintSpeed));
-        // Ground acceleration is at most 1.0000001 x the speed (slipperiness 0.6 is the lowest); a flight's is 2 x its.
-        reach += Math.max(speed * 1.0001D, 2.0D * t.flySpeed) + 0.2D + LANDED;
+        reach += inputReach(t) + LANDED;
         x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH - reach);
         x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH + reach);
         z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH - reach);
@@ -2407,6 +2421,40 @@ public final class MovementPredictor {
         return false;
     }
 
+    /**
+     * True if no other input can end where {@link #trial} just landed and leave another state: a known start on open
+     * flat ground ({@link #PLAIN_FLOOR}), its floor under every cell any input reaches and nothing at body height
+     * there. The floor then only takes the fall, the same for every input without a jump; a jump leaves the floor by
+     * 0.2 at least; and no wall, step or edge hides a difference between two horizontal moves. Not with a velocity
+     * that may have been taken (whether it was is asked for too), a dug block or a piston.
+     */
+    private boolean floorDecides(BlockStates w, Tick t) {
+        if (everyInput || !trial.floorOnly || trial.flying || !start.onGround || start.inWeb || start.y != trial.y
+                || t.velocity != 0 || t.setbackGround != 0 || curVariant >= 0 || curStart < 0
+                || settle < SETTLED && startsKept == 0 || posSlack != 0.0D) {
+            return false;
+        }
+        int floorY = PlayerPhysics.floor(start.y) - 1;
+        if (start.y != floorY + 1) {
+            return false;
+        }
+        double reach = Math.sqrt(start.motionX * start.motionX + start.motionZ * start.motionZ)
+                + inputReach(t) + LANDED;
+        int x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH - reach);
+        int x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH + reach);
+        int z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH - reach);
+        int z1 = PlayerPhysics.floor(start.z + PlayerPhysics.HALF_WIDTH + reach);
+        return (x1 - x0 + 1) * (z1 - z0 + 1) <= 16
+                && openGround(w, floorY, x0, x1, z0, z1, floorY + 2) && dig.touched == 0 && dig.shared == 0;
+    }
+
+    /** The farthest an input moves the player beyond its motion: the acceleration and a sprint jump's push. */
+    private static double inputReach(Tick t) {
+        float speed = Math.max(Math.max(t.walkSpeed, t.sprintSpeed), Math.max(t.altWalkSpeed, t.altSprintSpeed));
+        // Ground acceleration is at most 1.0000001 x the speed (slipperiness 0.6 is the lowest); a flight's is 2 x its.
+        return Math.max(speed * 1.0001D, 2.0D * t.flySpeed) + 0.2D;
+    }
+
     private final BoxList edgeBoxes = new BoxList();
 
     /**
@@ -2595,9 +2643,11 @@ public final class MovementPredictor {
         int z0 = PlayerPhysics.floor(Math.min(start.z, best.z) - PlayerPhysics.HALF_WIDTH - m);
         int z1 = PlayerPhysics.floor(Math.max(start.z, best.z) + PlayerPhysics.HALF_WIDTH + m);
         int y1 = PlayerPhysics.floor(Math.max(start.y, best.y) + posSlack + PlayerPhysics.HEIGHT);
-        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 16) {
-            return false;
-        }
+        return (x1 - x0 + 1) * (z1 - z0 + 1) <= 16 && openGround(w, floorY, x0, x1, z0, z1, y1);
+    }
+
+    /** Plain full cubes at {@code floorY} in every column, and only air or plants above them up to {@code y1}. */
+    private static boolean openGround(BlockStates w, int floorY, int x0, int x1, int z0, int z1, int y1) {
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 if (w.borderWall(x, z) != 0) {
