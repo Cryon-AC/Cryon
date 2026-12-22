@@ -45,8 +45,9 @@ import java.util.function.Supplier;
  *       WallA, and confirmed on a later drain only if the wall still stands.</li>
  *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), from packets only.
  *       Skipped while the eye may be inside a player.</li>
- *   <li><b>InteractC</b>: the dug block is farther from both eye heights than the block reach (Nuker, BlockReach,
- *       freecam). Block clicks are ScaffoldC's.</li>
+ *   <li><b>InteractC</b>: the dug block is farther than the block reach: where a candidate look ray enters its cell
+ *       (the pick stops at the reach), else its nearest point from either eye height (Nuker, BlockReach, freecam).
+ *       Block clicks are ScaffoldC's.</li>
  *   <li><b>InteractD</b>: no ray from either eye height along any candidate rotation (as ScaffoldB) enters the dug
  *       block (Nuker, digging without turning). Skipped in a tick where the server set the rotation. Block clicks are
  *       ScaffoldB's.</li>
@@ -314,9 +315,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             if (dig) {
                 digsJudged++;
                 cell.set(blockX[i], blockY[i], blockZ[i], blockX[i] + 1, blockY[i] + 1, blockZ[i] + 1);
-                judgeReach(player, i, sc);
+                candidates(i, curYaw, curPitch);
+                judgeReach(player, i, sc, !forced);
                 if (!forced) {
-                    judgeLook(player, i, sd, curYaw, curPitch);
+                    judgeLook(player, i, sd);
                 }
             }
             if (sa.enabled && queued.get() < MAX_QUEUED && !near(arrival[i], lastForcedNanos)) {
@@ -429,11 +431,18 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i], outcome));
     }
 
-    /** InteractC: the dug block lies beyond the block reach from both eye heights. */
-    private void judgeReach(PlayerContext player, int i, CheckSettings s) {
-        double low = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeLow[i], eyeZ[i], cell);
-        double high = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeHigh[i], eyeZ[i], cell);
-        double distance = Math.min(low, high);
+    /**
+     * InteractC: the dug block lies beyond the block reach: the nearest entry of a candidate look ray when the look is
+     * the client's own and a ray enters, else the block's nearest point from both eye heights.
+     */
+    private void judgeReach(PlayerContext player, int i, CheckSettings s, boolean lookKnown) {
+        double distance = lookKnown ? entry(i) : Intersections.MISS;
+        if (distance == Intersections.MISS) {
+            // No candidate look enters the block (InteractD judges that) or the look is the server's: the nearest point.
+            double low = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeLow[i], eyeZ[i], cell);
+            double high = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeHigh[i], eyeZ[i], cell);
+            distance = Math.min(low, high);
+        }
         double excess = distance - reach[i] - slack[i] - s.margin;
         if (!s.enabled) {
             return;
@@ -446,18 +455,50 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 blockX[i], blockY[i], blockZ[i], distance, reach[i]));
     }
 
-    /** InteractD: no candidate ray enters the dug block. */
-    private void judgeLook(PlayerContext player, int i, CheckSettings s, float curYaw, float curPitch) {
-        if (!s.enabled) {
-            return;
-        }
-        scratch.copyFrom(cell).expand(slack[i] + s.margin);
+    /** The candidate rotations of dig {@code i}: yaw of the previous tick, this tick or the tick's own, pitch too. */
+    private void candidates(int i, float curYaw, float curPitch) {
         yaws[0] = prevYaw[i];
         yaws[1] = curYaw;
         yaws[2] = tickYaw[i];
         pitches[0] = curPitch;
         pitches[1] = prevPitch[i];
         pitches[2] = tickPitch[i];
+    }
+
+    /**
+     * InteractC: the shortest distance at which a candidate look ray enters the dug block's cell (the client's pick
+     * stops at the block reach, and every 1.8 block box lies in its cell), or {@link Intersections#MISS}.
+     */
+    private double entry(int i) {
+        double best = Intersections.MISS;
+        int eyeCount = eyeHigh[i] == eyeLow[i] ? 1 : 2;
+        for (int e = 0; e < eyeCount; e++) {
+            double ey = eyeBaseY[i] + (e == 0 ? eyeLow[i] : eyeHigh[i]);
+            for (int a = 0; a < 3; a++) {
+                if (a > 0 && (yaws[a] == yaws[0] || (a == 2 && yaws[2] == yaws[1]))) {
+                    continue;
+                }
+                for (int b = 0; b < 3; b++) {
+                    if (b > 0 && (pitches[b] == pitches[0] || (b == 2 && pitches[2] == pitches[1]))) {
+                        continue;
+                    }
+                    for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                        LookVector.variant(trig, yaws[a], pitches[b], look);
+                        best = Math.min(best, Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y,
+                                look.z, cell));
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    /** InteractD: no candidate ray enters the dug block. */
+    private void judgeLook(PlayerContext player, int i, CheckSettings s) {
+        if (!s.enabled) {
+            return;
+        }
+        scratch.copyFrom(cell).expand(slack[i] + s.margin);
         if (rays(i, false) == 0.0D) {
             lookCheck.pass(s);
             return;
@@ -465,7 +506,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         double miss = rays(i, true);
         lookCheck.fail(player, s, sink, miss, String.format(
                 "dug %d,%d,%d, the look missed the block by %.2f (yaw %.1f, pitch %.1f)",
-                blockX[i], blockY[i], blockZ[i], miss, curYaw, curPitch));
+                blockX[i], blockY[i], blockZ[i], miss, yaws[1], pitches[0]));
     }
 
     /**
