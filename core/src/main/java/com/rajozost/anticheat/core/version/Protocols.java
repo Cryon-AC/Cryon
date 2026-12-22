@@ -30,6 +30,7 @@ public final class Protocols {
     public static final int V1_21_2 = 768;
     public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
+    public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
 
     private static final int[] NUMBERS = {
@@ -132,6 +133,11 @@ public final class Protocols {
     /** Smallest move the client reports: {@code sqrt(9.0E-4) = 0.03} up to 1.18.1, {@code 2.0E-4} from 1.18.2. */
     public static double movementThreshold(int protocol) {
         return protocol >= V1_18_2 ? 2.0E-4D : 0.03D;
+    }
+
+    /** 1.21.9+: an entity velocity arrives rounded to 15 bits of the vector's scale ({@link LowPrecisionVelocity}). */
+    public static boolean lowPrecisionVelocity(int protocol) {
+        return protocol >= V1_21_9;
     }
 
     /** The client's own test, on the squared move: {@code > 9.0E-4}, from 1.18.2 {@code > Mth.square(2.0E-4)}. */

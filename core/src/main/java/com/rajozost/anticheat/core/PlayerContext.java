@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
@@ -1747,10 +1748,19 @@ public final class PlayerContext implements ConnectionEvents {
         }
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
-        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
+        double x = velX / 8000.0D;
+        double y = velY / 8000.0D;
+        double z = velZ / 8000.0D;
+        if (Protocols.lowPrecisionVelocity(protocol)) {
+            double scale = LowPrecisionVelocity.scale(x, y, z);
+            x = LowPrecisionVelocity.component(x, scale);
+            y = LowPrecisionVelocity.component(y, scale);
+            z = LowPrecisionVelocity.component(z, scale);
+        }
         for (MotionListener listener : listeners.motion) {
             try {
-                listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+                listener.onServerVelocity(this, x, y, z);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
