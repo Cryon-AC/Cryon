@@ -298,7 +298,7 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Sneak edge | box 1.0 down, on the ground | 1.11+ 0.6 down; 1.16.2+ also in the air within 0.6 minus the fall distance of ground; 1.20.5+ only the space under the feet |
 | Collision | y, x, z | 1.14+ y first, then z before x if `abs(x) < abs(z)`; `abs(d) < 1.0E-7` is 0 once a box is in the list; a move of `lengthSqr <= 1.0E-7` is not applied (1.21.2+ unless it lost less than that) |
 | Step | lift, across, down by the lift | 1.14-1.20.6: three tries (up and across, up from the box grown along the move then across), down by the requested y; 1.21+: each height of the boxes met (`collectCandidateStepUpHeights`), lowest first |
-| Clip | exact compare | 1.18.2+ an axis is clipped only if it lost `1.0E-5F` (`Mth.equal`) |
+| Clip | exact compare | 1.14+ `horizontalCollision` only if an axis lost `1.0E-5F` (`Mth.equal`; read in 1.14.4 and 1.16.5); the motion is cleared by the exact compare until 1.18.2, which uses `Mth.equal` for both |
 | Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block (a box over cells of different friction is not judged) |
 | Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)` (`DoubleIndexMath`) |
 | Ladder box | 2/16 deep | 3/16 deep (from #230) |
@@ -370,7 +370,11 @@ the same to 1.9-1.21 clients; everything else stays flag-only. What differs:
   there, once through a wall. While the client owes the position after an answer, that packet is its tick.
 - A client that stands still sends a reminder of the same position after ticks that left it out. That was taken for a
   possible end of a hidden jump and loosened PredictionA by half a block for the next ticks, so one refused knockback
-  could hide the next (once for a whole run). A jump that ends no higher hit a ceiling, which cleared its motion.
+  could hide the next (once for a whole run). A jump that ends where the client stood hit a ceiling, which cleared its
+  motion.
+- 1.14-1.18.1: our physics called a sideways move under `1.0E-7` (walking almost exactly along an axis) a wall. The live
+  bot, which moves by the same physics, stopped its sprint on flat ground and WTapC flagged it as soon as the blocks
+  were known. The check was right about the stop; no real client makes it. Fixed in the collision flag ("Clip" above).
 - Measured: `LiveLagTest` `vialag` (`docs/LIVE-TEST.md`).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)

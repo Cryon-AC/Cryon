@@ -949,10 +949,11 @@ public final class MovementPredictor {
                     // times 0.546 or 0.91, and a ground flip changes the vertical motion by up to 0.08.
                     double mx = t.x - start.x;
                     double mz = t.z - start.z;
-                    // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more. One that
-                    // ends no higher than the last sent position hit a ceiling at once, which cleared it (not in flight).
-                    double vertical = mayJump && posSlack > 0.0D && (mayFly || t.y - sentY > LANDED) ? MAX_SLACK
-                            : 0.08D;
+                    // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more. A client
+                    // that stands where it last sent (a reminder) hid none: a jump that ends there hit a ceiling at
+                    // once, which cleared it (not in flight).
+                    double vertical = mayJump && posSlack > 0.0D && (mayFly || Math.abs(t.x - sentX) > LANDED
+                            || Math.abs(t.y - sentY) > LANDED || Math.abs(t.z - sentZ) > LANDED) ? MAX_SLACK : 0.08D;
                     if (offset > LANDED && Protocols.newerThan18(w.protocol())
                             && (trial.onLadder || trial.endsOnLadder(w))) {
                         // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move

@@ -1524,12 +1524,16 @@ public final class PlayerPhysics {
             y += ry;
             z += rz;
         }
-        boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
-        boolean zClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rz - oz) >= (double) 1.0E-5F : oz != rz;
-        collidedHorizontally = xClip || zClip;
+        boolean xWall = Math.abs(rx - ox) >= (double) 1.0E-5F;
+        boolean zWall = Math.abs(rz - oz) >= (double) 1.0E-5F;
+        boolean xClip = Protocols.clipByEpsilon(protocol) ? xWall : ox != rx;
+        boolean zClip = Protocols.clipByEpsilon(protocol) ? zWall : oz != rz;
+        // Entity.horizontalCollision, which stops the sprint: Mth.equal since 1.14; only the motion went by the exact
+        // compare until 1.18.2 (a move under 1.0E-7 on flat ground is clipped to 0 but is no wall).
+        collidedHorizontally = xWall || zWall;
         clipH = Math.max(Math.abs(ox - rx), Math.abs(oz - rz));
-        if (collidedHorizontally || ry > oy || stepped) {
-            floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && ry <= 0.0D;
+        if (xClip || zClip || ry > oy || stepped) {
+            floorOnly = !bumped && !xClip && !zClip && !stepTried && oy < 0.0D && ry <= 0.0D;
             bumped = true;
         }
         if (flying && ry < oy) {

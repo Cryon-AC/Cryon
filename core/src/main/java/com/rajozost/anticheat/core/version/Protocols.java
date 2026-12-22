@@ -318,7 +318,10 @@ public final class Protocols {
         return protocol >= V1_21;
     }
 
-    /** 1.18.2+: an axis counts as clipped only if it lost at least {@code 1.0E-5F} ({@code Mth.equal}). */
+    /**
+     * 1.18.2+: an axis loses its motion only if the move lost at least {@code 1.0E-5F} ({@code Mth.equal}). The
+     * horizontal collision flag goes by it since 1.14.
+     */
     public static boolean clipByEpsilon(int protocol) {
         return protocol >= V1_18_2;
     }
