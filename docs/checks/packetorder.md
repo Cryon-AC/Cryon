@@ -77,6 +77,13 @@ longer fails.
 the slot before it digs, and nothing after it in the tick syncs. An AutoTool that takes the tool for the FINISH and
 switches back in that tick fails (`switchingBackInTheTickOfTheBreakFails`).
 
+**2026-12-22, wheel after a break:** `blockHitDelay` (5 after a break) counts down only in the ticks the held button is on
+a block. A player who breaks a block, looks away with the button down and comes back on a block a second later sends a
+slot sync and a swing there, without a dig, and that failed when the wheel had turned in two ticks in a row (packet
+fuzzer, 1 of 300 modern-server seeds). After a break, a `C09` directly followed by the swing passes, unless the tick
+holds an attack or use, which would have synced the slot before; at most 5 pass per break, as many as the delay has
+(`heldButtonBackOnABlockLongAfterABreakPasses`).
+
 **Slot changes between clicks on 1.8.9 and 1.7.10 (2026-12-22).** The 1.9+ rule below holds there too: `runTick` reads
 the wheel and the hotbar keys, then every attack click, every use click (`rightClickMouse` sets `rightClickDelayTimer`
 to 4), pick block, and last the held use, which the delay rules out after a use. So a slot change between two attacks,

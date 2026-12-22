@@ -10,6 +10,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -156,8 +159,7 @@ class GcdFixTest {
     }
 
     /**
-     * Slider steps where a turn spread over the frames often rounds to a fix's float. One window in 75,000 over every
-     * slider step reached 28 of 32 (slider 134, seed 900 here); a flag needs two within 50.
+     * Slider steps where a turn spread over the frames often rounds to a fix's float.
      */
     @Test
     void handIsNotFlaggedWhereItOftenLandsOnAFixByChance() {
@@ -174,6 +176,56 @@ class GcdFixTest {
                 assertEquals(0, checks.violations(CheckType.AIM_K), "slider " + slider + " seed " + seed);
             }
         }
+    }
+
+    /**
+     * At 150 % (0.75 in options.txt) turns of a few counts, frame by frame, round to a fix's float every time, and a
+     * steady hand on a strafing player turns by the same few counts tick after tick: up to 32 of 32 before
+     * {@link GcdFixCheck#framesMakeIt}.
+     */
+    @Test
+    void fewCountsThatRoundLikeAFixAreNoEvidence() {
+        LongAdder judged = new LongAdder();
+        List<String> failed = IntStream.of(0, 9, 10, 11, 12).parallel().mapToObj(hand -> {
+            KillAuraSimulation.Profile p = AimReflexTest.hand(hand, 0.0D, 1, 10);
+            p.sensitivity = 0.75F;
+            PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
+            KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, v -> { });
+            player.addListeners(checks);
+            new KillAuraSimulation(p, 1L).run(player);
+            judged.add(checks.judged(CheckType.AIM_K));
+            return checks.failures(CheckType.AIM_K) == 0 ? "" : "hand " + hand + ": " + checks.failures(CheckType.AIM_K);
+        }).filter(s -> !s.isEmpty()).collect(Collectors.toList());
+        assertTrue(failed.isEmpty(), "AimK on a legit hand: " + failed);
+        assertTrue(judged.sum() > 0, "no window judged");
+    }
+
+    /** A turn tells only where most ways to spread its counts over frames miss the fix's float. */
+    @Test
+    void turnTheFramesMakeIsNoEvidence() {
+        int candidate = MouseFloat.candidateOf(0.75F);
+        int alike = 0;
+        int telling = 0;
+        Random random = new Random(3L);
+        for (int i = 0; i < 200_000; i++) {
+            float from = 180.0F * random.nextFloat();
+            int k = 1 + random.nextInt(12);
+            float fixed = MouseFloat.formula(candidate, 4, from, k, false);
+            float ones = from;
+            for (int n = 0; n < k; n++) {
+                ones = MouseFloat.frame(candidate, ones, 1, false);
+            }
+            if (fixed == MouseFloat.frame(candidate, from, k, false)) {
+                continue;
+            }
+            if (GcdFixCheck.framesMakeIt(candidate, from, k, false, fixed)) {
+                alike++;
+            } else {
+                telling++;
+                assertTrue(k > 2 || ones != fixed, k + " counts from " + from + " make the fix's float");
+            }
+        }
+        assertTrue(alike > 0 && telling > 0, alike + " alike, " + telling + " telling");
     }
 
     @Test
