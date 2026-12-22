@@ -1416,7 +1416,9 @@ public final class CheckService implements ViolationSink {
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
-            // across it). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
+            // across it). So do Scaffold, Tower and FastPlace (BlockPick: the release's eye heights, look and inside
+            // hits; spans that may hold skipped ticks counted at their most and never taken for one tick). The rest
+            // of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1431,6 +1433,10 @@ public final class CheckService implements ViolationSink {
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+            session.register(new FastPlaceChecks(cfg, sink));
+            // Its click targets are drained by WallService against the world, as a 1.8 client's are.
+            session.register(new ScaffoldChecks(cfg, sink));
+            session.register(new TowerChecks(cfg, sink));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1834,7 +1840,7 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, AutoClicker and Prediction on a 1.9+ client (ViaVersion, on this server or the proxy)
+     * Timer, Velocity, KillAura, AutoClicker, Prediction, Scaffold, Tower and FastPlace on a 1.9+ client (ViaVersion, on this server or the proxy)
      * only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit
      * cancel or ban comes from them.
      */
@@ -1844,7 +1850,8 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker") || family.equals("Prediction");
+                || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("Scaffold")
+                || family.equals("Tower") || family.equals("FastPlace");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
