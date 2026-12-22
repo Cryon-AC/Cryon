@@ -295,6 +295,10 @@ class PacketOrderChecksTest {
     void switchingBackInTheTickOfTheBreakFails() {
         // Silent AutoTool: C09 to the tool, FINISH, C09 back, all in one tick. The held-button exception does not
         // cover it: onPlayerDamageBlock syncs before it sends FINISH and nothing after it in the tick syncs.
+        ctx.serverTransaction(t, 0, (short) -1, false);
+        ctx.clientTransaction(t, 0, (short) -1, true); // the join is processed
+        tick();
+        tick();
         for (int i = 0; i < 3; i++) {
             slot(3);
             swing();

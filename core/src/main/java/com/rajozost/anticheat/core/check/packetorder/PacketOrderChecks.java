@@ -447,7 +447,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
         }
-        if (switched != null && !player.cameraAwayThisTick()) {
+        if (switched != null && !player.cameraAwayThisTick() && !player.rotationForcedThisTick()) {
             failure = switched;
         } else if (holdOnBlock) {
             return;
