@@ -160,6 +160,39 @@ class ModernFastBreakTest {
         assertEquals(10, checks.failures());
     }
 
+    /**
+     * Held button, the tick before the START in the air: the START's tick deals no damage, so the air's fifth must not
+     * be counted for it in place of the last tick's full damage (each tick damages with the last move's ground).
+     */
+    @Test
+    void heldStartAfterAJumpPasses() {
+        client(Protocols.V1_21_2, true);
+        float full = (float) BreakSpeed.damage(STONE, DIAMOND_PICKAXE, 0);
+        int n = ticksToBreak(full);
+        for (int b = 0; b < 10; b++) {
+            int x = nextX++;
+            for (int d = 0; d < FastBreakChecks.BREAK_DELAY_TICKS; d++) {
+                swing(1);
+                boolean air = d == FastBreakChecks.BREAK_DELAY_TICKS - 1;
+                ctx.clientFlying(nanos, true, 8.0D, air ? 64.4D : 64, 0, false, 0, 0, !air);
+                nanos += TICK;
+            }
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+            ctx.digTarget(nanos, x, 64, 0, STONE, DIAMOND_PICKAXE, 0);
+            swing(1);
+            endTick();
+            for (int dealt = 1; dealt <= n; dealt++) {
+                if (dealt == n) {
+                    finish(x, STONE, DIAMOND_PICKAXE);
+                }
+                swing(1);
+                endTick();
+            }
+        }
+        assertEquals(10, checks.judged());
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+    }
+
     @Test
     void skippingFastBreakFails() {
         client(V1_12_2, false);

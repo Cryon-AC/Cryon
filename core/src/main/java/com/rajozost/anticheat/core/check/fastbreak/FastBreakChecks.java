@@ -106,7 +106,9 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             digging = !player.gameMode().possibly(GameModeTracker.CREATIVE);
             awaitingStart = digging;
             modern = Protocols.newerThan18(player.protocol());
-            swingsAtStart = player.swings();
+            // A swing earlier in the START's tick counts as that tick's: 1.8.9 swings before START, 1.9+ after it, and
+            // both swing once more after the tick's damage, so every order gives the START tick two.
+            swingsAtStart = player.swings() - (player.swungThisTick() ? 1 : 0);
             damageTicks = 0;
             if (modern && delay > 0) {
                 // The ticks it may have run since the last flying packet spent the break delay first.
@@ -128,8 +130,9 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             awaitingFinish = digging && !awaitingStart;
             if (awaitingFinish) {
                 if (modern) {
-                    // The ticks since the last flying packet up to this one: its own and those it may have skipped.
-                    span(player, player.tickGapAt(nanos));
+                    // The ticks since the last flying packet up to this one: its own and those it may have skipped;
+                    // the FINISH's tick swings after it.
+                    span(player, player.tickGapAt(nanos), 0);
                 } else if (damagePending) {
                     damage(player);
                 }
@@ -220,17 +223,21 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
 
     /**
      * A 1.9+ client's ticks since the last flying packet: the first one as prepared then, {@code gap} more before it
-     * (the break delay first). A tick deals damage only while the ticks since START stay within the swings since START.
+     * (the break delay first). A tick deals damage only while the ticks since START stay within the swings since START
+     * less {@code spare}: every digging tick swings once after its damage or delay, and the START's tick once more
+     * after a fresh click (none after a held button's START, which deals no damage), so at a tick's end the ticks
+     * since START are at most the swings less 1 ({@code spare} 1); at FINISH, whose own swing follows it, the swings
+     * ({@code spare} 0).
      */
-    private void span(PlayerContext player, int gap) {
+    private void span(PlayerContext player, int gap, int spare) {
         if (damagePending) {
-            damageWithin(player);
+            damageWithin(player, spare);
         }
         for (int i = 0; i < gap; i++) {
             if (delay > 0) {
                 delay--;
                 delayTicks++;
-            } else if (!damageWithin(player)) {
+            } else if (!damageWithin(player, spare)) {
                 // Out of swings, or broken already: more ticks change nothing.
                 break;
             }
@@ -238,8 +245,8 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     }
 
     /** One 1.9+ damage tick if a swing since START is left for it; false once none is, or the block is broken. */
-    private boolean damageWithin(PlayerContext player) {
-        if (progress >= 1.0F || damageTicks + delayTicks >= player.swings() - swingsAtStart) {
+    private boolean damageWithin(PlayerContext player, int spare) {
+        if (progress >= 1.0F || damageTicks + delayTicks >= player.swings() - swingsAtStart - spare) {
             return false;
         }
         damageTicks++;
@@ -254,7 +261,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
         if (digging && !awaitingStart) {
             if (modern) {
                 gap = player.tickGap();
-                span(player, gap);
+                span(player, gap, 1);
             } else if (damagePending) {
                 damage(player);
             }

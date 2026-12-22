@@ -68,3 +68,10 @@ unknown after many STARTs). No packet-mine cheat trace yet.
 Audit: 119 corpus and 58 archive traces replayed under each of defaults and ClaudeConfig; no NukerC failures.
 These traces provide 17 judged aborts/finishes per preset (all in pending traces); legit traces contain no judged
 NukerC comparisons. The native-coordinate boundary is covered by targeted `NukerChecksTest` cases.
+
+## 1.9+ clients (2026-12-22, #303)
+
+Only flags (`docs/CLIENT-1.9.md`). Every release digs from one pick per tick and sends ABORT and FINISH only for its
+`destroyBlockPos` (from 1.14 it keeps its y after a break; the y -1 alias stays accepted). NukerA judges only spans
+that are certainly one tick (`PlayerContext.tickGap`): a 1.9-1.21.1 client may send several ticks' digs between two
+flying packets. NukerB takes fire as pickable from 1.16. NukerC is unchanged.

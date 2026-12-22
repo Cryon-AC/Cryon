@@ -52,6 +52,18 @@ block. The same eye and rotation candidates as Scaffold are used.
 Slack (C, D): 0.03 when the last flying packet left the position out, plus 0.01 (float rounding). InteractD tries
 every rotation with the vanilla table, OptiFine Fast Math and accurate sine, each exactly. `margin` adds blocks. A/B use WallA's eye box (0.03 + 0.001).
 
+## 1.9+ clients (2026-12-22, #303)
+
+Judged as version branches of the same pick, only flags (`docs/CLIENT-1.9.md`, Interact, FastBreak, AutoTool and
+Nuker): `version.BlockPick` gives the release's eye heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look
+formula, pick rotation (head yaw up to 1.10, the tick's own rotation from 1.11, the previous packet's too when the tick
+may have been skipped) and move threshold (a client that skips idle ticks never has an exact eye). InteractB uses the
+release's pick border (0 from 1.9) and, for a 1.14+ viewer, counts a sneaking player as cover only where its crouching
+box (1.5) covers too. A pick from inside the dug block hits it in every release. Unit tests (`ModernInteractTest`): the
+1.14+ crouching eye passes where 1.8's and 1.13's fail InteractD, a dig aimed with the previous rotation passes up to
+1.10 and fails from 1.11, a line through a player's 0.1 border fails InteractB on 1.8 and passes from 1.9, random vanilla
+digs on 8 releases pass.
+
 ## Skipped (honest limits)
 
 - Riding, possible spectator mode, camera on another entity (`S43`), and >8 interactions in one tick.
