@@ -97,6 +97,85 @@ class BadPacketsChecksTest {
         assertEquals(1, checks.violations(CheckType.BADPACKETS_A));
     }
 
+    /**
+     * Two ticks, then transactions every 50 ms on a 30 ms line; the client answers in the frames {@code frameMs} apart and
+     * sends no flying packet.
+     */
+    private void silentFor(long ms, long frameMs) {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        silence(100, ms, frameMs);
+    }
+
+    private void silence(long from, long ms, long frameMs) {
+        int id = (int) (-from / 50);
+        int answered = id;
+        for (long t = from; t < from + ms; t += 10) {
+            if (t % 50 == 0) {
+                player.serverTransaction(t * MS, 0, (short) id--, false);
+            }
+            if (t % frameMs == 0) {
+                // Read what was written 30 ms ago or earlier.
+                while (answered > id && -answered * 50L + 30 <= t) {
+                    player.clientTransaction(t * MS + MS, 0, (short) answered--, true);
+                }
+            }
+        }
+    }
+
+    @Test
+    void answeringFramesWithoutMovementPacketsFailY() {
+        silentFor(3000, 10);
+        assertEquals(4, checks.failures(CheckType.BADPACKETS_Y));
+        assertTrue(checks.violations(CheckType.BADPACKETS_Y) > 0);
+    }
+
+    @Test
+    void longFramesProveNoTicksY() {
+        silentFor(6000, 600);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void oneFrozenFrameIsNoSilenceY() {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        send(-2, -100);
+        for (int id = -2; id >= -100; id--) {
+            player.clientTransaction(5000 * MS, 0, (short) id, true); // the first frame after a 5 s freeze
+        }
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void aDeadPlayerStopsTickingY() {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.serverSelfDeath(20 * MS);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        silence(100, 5000, 10);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void notJudgedUntilTheFirstTickAfterATeleportY() {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        player.serverPlayerPosLook(60 * MS, 500, 70, 500, 0, 0, 0);
+        player.clientFlying(90 * MS, true, 500, 70, 500, true, 0, 0, false);
+        silence(100, 5000, 10);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void aCameraOnAnotherEntitySendsNoneY() {
+        player.serverJoinGame(0, 7);
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        player.serverCamera(60 * MS, 99);
+        silence(100, 5000, 10);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
     /** Transactions from 0 ms, answered until 2 s, ticks throughout, a keep-alive every 2 s that is always answered. */
     private void stopAnswering(long untilMs) {
         int id = -1;
@@ -864,6 +943,25 @@ class BadPacketsChecksTest {
         }
         assertEquals(20, postFailures());
         assertTrue(checks.violations(CheckType.BADPACKETS_K) > 0);
+    }
+
+    /** The client's own answers, written on its network thread, land inside a tick only now and then. */
+    @Test
+    void oneAnswerInsideATickEveryFiveSecondsConfirmsK() {
+        send(-1, -300);
+        for (int i = 1; i <= 300; i++) {
+            boolean inside = i % 100 == 0;
+            if (!inside) {
+                answer(-i);
+            }
+            player.clientSwing(i * 50 * MS + 31 * MS);
+            if (inside) {
+                answer(-i);
+            }
+            tickAt(i * 50 + 40);
+        }
+        assertEquals(3, postFailures());
+        assertEquals(2, checks.violations(CheckType.BADPACKETS_K));
     }
 
     @Test

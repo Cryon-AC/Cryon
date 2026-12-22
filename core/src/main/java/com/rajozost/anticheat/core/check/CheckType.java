@@ -443,6 +443,8 @@ public enum CheckType {
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)"),
     /** Exact: C07 ABORT or FINISH with no START since the last one (disablers, packet miners). */
     BADPACKETS_X("BadPackets", "X", "stopped digging a block it never started"),
+    /** Answers transactions from running frames while sending no flying packet (movement packets cancelled). */
+    BADPACKETS_Y("BadPackets", "Y", "kept answering the server without sending its movement packets"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Hit on a large fireball no look of the tick met within reach (AntiFireball). */

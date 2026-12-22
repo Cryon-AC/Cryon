@@ -173,7 +173,7 @@ archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	-
 archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=68 VelocityF=64
 archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1
 archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	-
-archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=2 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
+archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=2 BadPacketsY=1 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
 archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
 archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	SpeedC=2 VelocityB=102 VelocityF=103
 archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
@@ -361,6 +361,8 @@ sim-disabler-abilities	cheat	BadPacketsO=1199
 sim-disabler-vehicle	cheat	BadPacketsR=1199
 sim-disabler-place	cheat	BadPacketsT=1199
 sim-disabler-dig	cheat	BadPacketsX=1198
+sim-potionsaver	cheat	BadPacketsY=96
+sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-
 sim-legit-inventory-walk-150ms	legit	-
 sim-invmove	cheat	InventoryWalkA=278

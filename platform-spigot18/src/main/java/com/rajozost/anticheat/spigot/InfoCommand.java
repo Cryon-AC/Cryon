@@ -749,6 +749,9 @@ final class InfoCommand {
                     badPackets.violations(CheckType.BADPACKETS_W)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsX digs stopped unstarted: %d failed / %d flags",
                     badPackets.failures(CheckType.BADPACKETS_X), badPackets.violations(CheckType.BADPACKETS_X)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsY longest answered silence %d ms: %d failed / %d flags",
+                    badPackets.longestSilenceMs(), badPackets.failures(CheckType.BADPACKETS_Y),
+                    badPackets.violations(CheckType.BADPACKETS_Y)));
         }
         WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {

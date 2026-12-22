@@ -227,6 +227,12 @@ Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one fr
 answer falls between them.
 
 
+**Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
+that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
+click and its flying packet is about a millisecond of every 50). `decay` is now 0.0005: two within about 150 s confirm.
+C, E, F and V passed on every tick or look the same way and got the same value. Corpus, archive and simulator: no flag
+moved, 0 legit. D and L keep 0.05: a trace that starts in the middle of a session fails them at its start.
+
 ## BadPacketsL: a position the client would have left out (2026-11-22)
 
 `EntityPlayerSP.onUpdateWalkingPlayer` sends the position only when
@@ -586,3 +592,33 @@ The state is learned from the first C07 START, ABORT or FINISH after a join or t
 FINISHes): 0 failures. The packet fuzzer's vanilla client (24 seeds) and every simulator pattern: 0. Caught:
 `sim-disabler-dig` (an ABORT every tick), 1,198 of 1,199 stops (the first one only learns). Unit tests in
 `BadPacketsChecksTest`.
+
+## BadPacketsY: answers without movement packets (2026-12-22)
+
+**Gap it closes.** Freecam and Freeze modules that cancel every `C03`, and PotionSaver, send no flying packet for seconds
+while transactions and keep-alives are answered on time. The server's player stands still. Timer judges only packets that
+arrive, Blink and TickBase judge the release, and here none comes.
+
+**The proof.** Transactions are answered at the start of a frame and the frame then runs its ticks, each with a flying
+packet, also when standing still. After the last flying packet one answer arrives at time `a`; a later answer is to a
+transaction written at `b`. The client wrote both from frames at least `b - a` apart (TickBaseA's proof), whatever the
+network did. 600 ms fails, and every further 600 ms again. Answers more than 500 ms apart restart the count: a frame that
+long runs few ticks, over a second none. A frozen game answers everything in one frame and proves nothing.
+
+A client that skips idle ticks (1.9-1.21.1) still sends a position every 20 ticks: 2.5 s there, and ViaVersion's idle
+filler does not count as a packet of the client.
+
+**Not judged:** dead (the client stops ticking 20 ticks after the death), riding, a camera on another entity, a respawn or
+world change since the last tick, until the first tick after a teleport, and right after entering a chunk (1.14+ clients
+stop in one they do not have).
+
+**Buffer.** Each failure adds 2, a flying packet removes 0.05 (threshold 2.5): the second failure of one silence confirms,
+after about 1.2 s. Alerts only, ban-vl 0.
+
+**Measured.** 187 corpus and archive traces: the longest such stretch of a living player is 282 ms on legit traces and 390 ms
+on a timer trace. One failure, unconfirmed, on `archive/velocity-test3022`: the player died (20 empty ticks after the killing
+hit, then silence until the respawn), and the trace predates the death record that excuses it. Caught:
+`sim-potionsaver`, `sim-freecam-cancel`.
+
+**Known false positives.** None. A client mod that answers transactions off the game thread and freezes for over 600 ms
+would fail; none was seen. Wanted: a Freecam or PotionSaver trace, and legit traces with a resource pack reload (F3+T).

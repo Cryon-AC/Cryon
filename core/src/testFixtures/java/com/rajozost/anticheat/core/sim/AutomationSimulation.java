@@ -147,7 +147,11 @@ public final class AutomationSimulation {
          */
         ANTIFIREBALL,
         /** AntiFireball with rotations off: hits it as soon as its box is within range, whatever the look. */
-        ANTIFIREBALL_NO_ROTATE
+        ANTIFIREBALL_NO_ROTATE,
+        /** PotionSaver: no flying packets for 15 s of every 30 s, everything else goes on. */
+        POTION_SAVER,
+        /** Freecam that cancels every movement packet: 45 s of every 90 s. */
+        FREECAM_CANCEL
     }
 
     public static final class Config {
@@ -983,7 +987,10 @@ public final class AutomationSimulation {
                 sendPitch = pitch;
                 break;
         }
-        flying(t, sendYaw, sendPitch);
+        if (!(cfg.module == Module.POTION_SAVER && t % 30_000 >= 15_000
+                || cfg.module == Module.FREECAM_CANCEL && t % 90_000 >= 45_000)) {
+            flying(t, sendYaw, sendPitch);
+        }
         for (Packet p : post) {
             send(up, t, p);
         }

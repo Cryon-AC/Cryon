@@ -823,6 +823,10 @@ final class SimScenarios {
                 Activity.IDLE, Module.DISABLER_PLACE, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-dig", "cheat", "BadPacketsX", "Disabler, digging mode: C07 ABORT every tick with no dig started", 346,
                 Activity.IDLE, Module.DISABLER_DIG, c -> c.durationMs = 60_000));
+        s.add(automation("sim-potionsaver", "cheat", "BadPacketsY", "PotionSaver: no movement packets 15 s of every 30 s", 349,
+                Activity.IDLE, Module.POTION_SAVER, c -> c.durationMs = 120_000));
+        s.add(automation("sim-freecam-cancel", "cheat", "BadPacketsY", "Freecam that cancels movement packets 45 s of every 90 s",
+                350, Activity.IDLE, Module.FREECAM_CANCEL, c -> c.durationMs = 180_000));
         s.add(automation("sim-legit-inventory-walk", "legit", "-", "walks a lane, opens the inventory on the way (keys"
                 + " released), clicks 1-3 items, closes after 0.8-2.5 s", 347, Activity.INVENTORY_WALK, Module.NONE,
                 c -> c.durationMs = 300_000));

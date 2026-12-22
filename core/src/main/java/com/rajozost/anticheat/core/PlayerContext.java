@@ -2106,8 +2106,8 @@ public final class PlayerContext implements ConnectionEvents {
         return entityId != -1 && entityId != selfEntityId;
     }
 
-    /** The client may have looked through another entity since its previous flying packet. */
-    private boolean cameraMayBeAway() {
+    /** The client may have looked through another entity since its previous flying packet: 1.8 sends none then. */
+    public boolean cameraMayBeAway() {
         return cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick()
                 || tickEnd && cameraElsewhere(cameraEntityId);
     }
@@ -2643,7 +2643,6 @@ public final class PlayerContext implements ConnectionEvents {
     public String name() {
         return name;
     }
-
 
     public LatencyTracker latency() {
         return latency;
