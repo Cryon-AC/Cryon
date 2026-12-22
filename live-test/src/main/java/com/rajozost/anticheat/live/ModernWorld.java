@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.live.net.Buf;
 
 import java.io.IOException;
@@ -49,22 +52,29 @@ public final class ModernWorld {
         private final String[] names;
         private final int[] table;
         private final double[][] boxes;
+        private final double[][] outlines;
         private final Map<String, Integer> ids = new HashMap<>();
 
-        /** Lines of id, the state in Cryon's table, the name and the collision boxes, in the order of the ids. */
+        /** Lines of id, the state in Cryon's table, the name, the collision boxes and the outline, in the ids' order. */
         public States(Path file) throws IOException {
             String[] lines = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).split("\n");
             names = new String[lines.length];
             table = new int[lines.length];
             boxes = new double[lines.length][];
+            outlines = new double[lines.length][];
             for (int i = 0; i < lines.length; i++) {
-                String[] parts = lines[i].split("\t");
+                String[] parts = lines[i].split("\t", -1);
                 table[i] = Integer.parseInt(parts[1]);
                 names[i] = parts[2].replace("Block{minecraft:", "").replace("}", "");
                 ids.put(names[i], i);
-                boxes[i] = parts.length < 4 ? new double[0]
-                        : Arrays.stream(parts[3].trim().split(" ")).mapToDouble(Double::parseDouble).toArray();
+                boxes[i] = numbers(parts[3]);
+                outlines[i] = numbers(parts[4]);
             }
+        }
+
+        private static double[] numbers(String line) {
+            return line.isEmpty() ? new double[0]
+                    : Arrays.stream(line.trim().split(" ")).mapToDouble(Double::parseDouble).toArray();
         }
 
         public String name(int id) {
@@ -79,6 +89,11 @@ public final class ModernWorld {
         /** The server's collision boxes of it in the cell, six numbers each. */
         double[] boxes(int id) {
             return boxes[id];
+        }
+
+        /** What the crosshair stops at, as {@link #boxes}. */
+        double[] outline(int id) {
+            return outlines[id];
         }
 
         int id(String name) {
@@ -241,6 +256,28 @@ public final class ModernWorld {
             state = states.joined(state, i, states.joins(state(x + SIDES[i][0], y, z + SIDES[i][1])));
         }
         return state;
+    }
+
+    /** {@code Entity.pick}: how far along the look the first block's outline is, or {@code far} if none is nearer. */
+    double clip(double x, double y, double z, Vec3 look, double far) {
+        double nearest = far;
+        Aabb box = new Aabb();
+        for (int by = floor(Math.min(y, y + look.y * far)); by <= floor(Math.max(y, y + look.y * far)); by++) {
+            for (int bx = floor(Math.min(x, x + look.x * far)); bx <= floor(Math.max(x, x + look.x * far)); bx++) {
+                for (int bz = floor(Math.min(z, z + look.z * far)); bz <= floor(Math.max(z, z + look.z * far)); bz++) {
+                    double[] b = states.outline(state(bx, by, bz));
+                    for (int i = 0; i < b.length; i += 6) {
+                        box.set(bx + b[i], by + b[i + 1], bz + b[i + 2], bx + b[i + 3], by + b[i + 4], bz + b[i + 5]);
+                        nearest = Math.min(nearest, Intersections.rayEntryDistance(x, y, z, look.x, look.y, look.z, box));
+                    }
+                }
+            }
+        }
+        return nearest;
+    }
+
+    private static int floor(double v) {
+        return (int) Math.floor(v);
     }
 
     void near(int x, int z) {

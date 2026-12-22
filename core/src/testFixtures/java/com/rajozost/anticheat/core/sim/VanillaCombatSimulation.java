@@ -138,6 +138,8 @@ public final class VanillaCombatSimulation {
          * (input, move, friction 0.546). Idle stretches drop the input, so the player slows down to a stop. 0: off.
          */
         public double moveAccel;
+        /** Chance per tick that the target is put 60 to 80 blocks away, or back. */
+        public double farTeleportChance;
         /** Chance per target update of a teleport ({@code S18}) instead of a relative move. */
         public double teleportChance = 0.02;
         /** Chance per odd server tick of a rotation-only packet ({@code S16}) for the target. */
@@ -258,6 +260,8 @@ public final class VanillaCombatSimulation {
     // Server-side target state.
     private double targetX = 2.0, targetY = 64.0, targetZ = 2.0;
     private double targetVx, targetVz;
+    /** How far {@link Config#farTeleportChance} has put it. */
+    private double targetFar;
     private int sentFx, sentFy, sentFz;
     /** Modern server: the last position it sent ({@code VecDeltaCodec}'s base on the server). */
     private double sentX, sentY, sentZ;
@@ -517,7 +521,8 @@ public final class VanillaCombatSimulation {
         final long dx = Math.round(targetX * 4096.0) - Math.round(sentX * 4096.0);
         final long dy = Math.round(targetY * 4096.0) - Math.round(sentY * 4096.0);
         final long dz = Math.round(targetZ * 4096.0) - Math.round(sentZ * 4096.0);
-        if (random.nextDouble() < cfg.teleportChance) {
+        if (random.nextDouble() < cfg.teleportChance || Math.abs(dx) > Short.MAX_VALUE
+                || Math.abs(dz) > Short.MAX_VALUE) {
             final double x = targetX, y = targetY, z = targetZ;
             toClient(now, (s, n) -> s.serverEntityPosition(n, TARGET_ID, x, y, z, true, true), () -> view.sync(x, y, z));
         } else {
@@ -626,6 +631,11 @@ public final class VanillaCombatSimulation {
         }
         targetX += targetVx;
         targetZ += targetVz;
+        if (cfg.farTeleportChance > 0 && random.nextDouble() < cfg.farTeleportChance) {
+            targetX -= targetFar;
+            targetFar = targetFar != 0 ? 0 : 60 + random.nextInt(20);
+            targetX += targetFar;
+        }
         if (modernServer()) {
             boolean sent = tick % 2 == 0;
             if (sent) {

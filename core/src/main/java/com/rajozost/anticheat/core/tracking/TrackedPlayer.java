@@ -97,9 +97,10 @@ public final class TrackedPlayer implements PickTarget {
     private static final double THIRD = 1.0D / 3.0D;
     /**
      * A branch's key: the number of updates it applied, shifted by this, or'd with its steps left. Steps left are 0-3,
-     * and on 26.4+ ({@link UpdateRules#stepped}) also {@link #STEPPED_B}, {@link #STEPPED_C}, {@link #STEPPED_D}.
+     * and on 26.4+ ({@link UpdateRules#stepped}) also {@link #STEPPED_B}, {@link #STEPPED_C}, {@link #STEPPED_D}; or'd
+     * with {@link #LOOSE}.
      */
-    private static final int INC_BITS = 3;
+    private static final int INC_BITS = 4;
     private static final long INC_MASK = (1L << INC_BITS) - 1L;
     // 26.4+ SteppedInterpolationHandler under ViaVersion (one step of weight 3 per move, startImmediately; 3 ticks):
     // per tick advanceByWeight = totalWeight / remainingTicks, the position moves by advanceByWeight / weight of the way
@@ -112,6 +113,12 @@ public final class TrackedPlayer implements PickTarget {
     private static final int STEPPED_C = 5;
     /** From 2 steps left: players (2, 2, 3) {@code (4F / 3F) / 2F}, mobs (2, 3, 3) {@code (5F / 3F) / 2F}. */
     private static final int STEPPED_D = 6;
+    /**
+     * With the steps left where the target is only known as the branch's position is, within its radius (1.21.2+, after
+     * a teleport of more than 64 blocks: {@link #snapped}): the radius stays until the next target. With no steps left:
+     * the client may have some, towards a target in the ball.
+     */
+    private static final int LOOSE = 8;
     /** {@code 1F / 3F}: the first step of a 26.4+ move. */
     private static final double STEPPED_THIRD = (double) (1.0F / 3.0F);
     private static final double PLAYER_B = (double) ((1.0F * 5.0F / 3.0F) / 3.0F);
@@ -122,7 +129,10 @@ public final class TrackedPlayer implements PickTarget {
     /** Steps per block of a modern server's relative move ({@code VecDeltaCodec}). */
     private static final double DELTA_STEPS = 4096.0D;
     /** 1.21.2+ snap a position sync farther than this from the shown position ({@code distanceToSqr > 4096}). */
-    private static final double SNAP_DISTANCE_SQUARED = 4096.0D;
+    static final double SNAP_DISTANCE = 64.0D;
+    private static final double SNAP_DISTANCE_SQUARED = SNAP_DISTANCE * SNAP_DISTANCE;
+    /** No way left is followed farther than this: longer than one within the view distance. */
+    private static final double MAX_WAY = 4096.0D;
 
     private final int entityId;
     /** How the viewer's release applies updates ({@link #setVersion}). */
@@ -212,6 +222,10 @@ public final class TrackedPlayer implements PickTarget {
      */
     private static final int RESYNC_TICKS = 3;
     private double maxRadius;
+    /** The last queued teleport that may put the client's entity elsewhere at once ({@link #snapped}), or -1. */
+    private long farTeleport = -1L;
+    /** Scratch of {@link #hullBox}. */
+    private double[] bounds;
     /** The branches' queues of steps for a 26.3 viewer ({@link UpdateRules#queued}); null for every other. */
     private StepRows steps;
     /** While the hull is kept for such a viewer: at most this many ticks of steps are left on the client. */
@@ -554,9 +568,17 @@ public final class TrackedPlayer implements PickTarget {
         mirror(kind, x, y, z, seq);
         // (A snap to the first place after a vehicle is in the ball of its steps.)
         if (!placed && rules.teleportSnapsFar && mayBeFarFrom(x, y, z)) {
-            // The client puts it there at once when it handles the update, not over 3 ticks: until the box of where
-            // it can be is resolved again, hits are judged on that box.
-            markDegraded();
+            // The client puts it there at once when it handles the update, not in its next tick: until every branch has
+            // ticked with it, hits are judged on the box of all positions ({@link #degraded}).
+            farTeleport = queueTail - 1;
+            if (freshActive) {
+                fresh.farTeleport = fresh.queueTail - 1;
+            }
+            if (hullActive) {
+                // What was left of the way may go on from there.
+                include(x, clientTargetY((int) farTeleport & queueMask), z, Math.min(MAX_WAY, Math.sqrt(squared(
+                        hullMaxX - hullMinX, hullMaxY - hullMinY, hullMaxZ - hullMinZ))));
+            }
         }
         if (rules.teleportMayAddRotation) {
             enqueue(KIND_MAYBE_ROTATION, seq);
@@ -579,7 +601,7 @@ public final class TrackedPlayer implements PickTarget {
             double r = state[o + R];
             far = Math.max(far, farthest(state[o + X] - r, state[o + Y] - r, state[o + Z] - r, state[o + X] + r,
                     state[o + Y] + r, state[o + Z] + r, x, y, z));
-            far = Math.max(far, squared(state[o + TX] - x, state[o + TY] - y, state[o + TZ] - z));
+            far = Math.max(far, squared(state[o + TX] - x, state[o + TY] - y, state[o + TZ] - z) + r * r);
             for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
                 far = Math.max(far, squared(steps.stepEnd(b, i, 0) - x, steps.stepEnd(b, i, 1) - y,
                         steps.stepEnd(b, i, 2) - z));
@@ -733,6 +755,7 @@ public final class TrackedPlayer implements PickTarget {
         System.arraycopy(from.state, 0, state, 0, branchCount * STRIDE);
         System.arraycopy(from.key, 0, key, 0, branchCount);
         maxRadius = from.maxRadius;
+        farTeleport = from.farTeleport;
         degraded = false;
         hullActive = false;
         cleanTicks = 0;
@@ -1091,7 +1114,7 @@ public final class TrackedPlayer implements PickTarget {
         for (int b = 0; b < branchCount; b++) {
             int o = b * STRIDE;
             include(state[o + X], state[o + Y], state[o + Z], state[o + R]);
-            include(state[o + TX], state[o + TY], state[o + TZ], 0.0D);
+            include(state[o + TX], state[o + TY], state[o + TZ], (key[b] & LOOSE) == 0L ? 0.0D : state[o + R]);
         }
         hullWork = 3.0D * (queueTail - queueHead);
         double left = 0.0D;
@@ -1132,12 +1155,13 @@ public final class TrackedPlayer implements PickTarget {
         for (int b = 0; b < branchCount; b++) {
             int o = b * STRIDE;
             double r = state[o + R];
-            minX = Math.min(minX, Math.min(state[o + X] - r, state[o + TX]));
-            minY = Math.min(minY, Math.min(state[o + Y] - r, state[o + TY]));
-            minZ = Math.min(minZ, Math.min(state[o + Z] - r, state[o + TZ]));
-            maxX = Math.max(maxX, Math.max(state[o + X] + r, state[o + TX]));
-            maxY = Math.max(maxY, Math.max(state[o + Y] + r, state[o + TY]));
-            maxZ = Math.max(maxZ, Math.max(state[o + Z] + r, state[o + TZ]));
+            double t = (key[b] & LOOSE) == 0L ? 0.0D : r;
+            minX = Math.min(minX, Math.min(state[o + X] - r, state[o + TX] - t));
+            minY = Math.min(minY, Math.min(state[o + Y] - r, state[o + TY] - t));
+            minZ = Math.min(minZ, Math.min(state[o + Z] - r, state[o + TZ] - t));
+            maxX = Math.max(maxX, Math.max(state[o + X] + r, state[o + TX] + t));
+            maxY = Math.max(maxY, Math.max(state[o + Y] + r, state[o + TY] + t));
+            maxZ = Math.max(maxZ, Math.max(state[o + Z] + r, state[o + TZ] + t));
             for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
                 minX = Math.min(minX, steps.stepEnd(b, i, 0));
                 minY = Math.min(minY, steps.stepEnd(b, i, 1));
@@ -1239,6 +1263,7 @@ public final class TrackedPlayer implements PickTarget {
      *       #steppedRotation}).</li>
      *   <li>26.4+ steps by float fractions and lands exactly on the target ({@link #steppedFraction}).</li>
      *   <li>ViaVersion's possible rotation-only packet after a teleport: both successors.</li>
+     *   <li>1.21.2+: a teleport from more than 64 blocks away puts it there at once ({@link #snapped}).</li>
      *   <li>1.21.9+: an update that restates the running target changes nothing if its rotation is the same too, which
      *       is not known for a move without delta or a teleport: both successors.</li>
      * </ul>
@@ -1273,7 +1298,7 @@ public final class TrackedPlayer implements PickTarget {
             if (kind == KIND_ROTATION) {
                 int rule = rules.rotationOnly;
                 if (rule == Protocols.ROTATION_STEPPED) {
-                    inc = steppedRotation(inc);
+                    inc = steppedRotation(inc & ~LOOSE) | inc & LOOSE;
                     continue;
                 }
                 if (rule == Protocols.ROTATION_TO_SERVER) {
@@ -1282,13 +1307,14 @@ public final class TrackedPlayer implements PickTarget {
                     tz = uz;
                     inc = 3;
                 } else if (rule == Protocols.ROTATION_TO_TARGET && inc > 0) {
-                    inc = 3;
+                    inc = inc == LOOSE ? LOOSE : 3 | inc & LOOSE;
                 } else {
-                    // Towards where it is shown: it stays (a ball's positions each stay where they are).
+                    // Towards where it is shown: it stays (a ball's positions each stay where they are, with steps
+                    // left that only a far teleport shows).
                     tx = px;
                     ty = py;
                     tz = pz;
-                    inc = r > 0.0D ? 0 : 3;
+                    inc = r == 0.0D ? 3 : rules.teleportSnapsFar ? 3 | LOOSE : 0;
                 }
                 continue;
             }
@@ -1314,7 +1340,24 @@ public final class TrackedPlayer implements PickTarget {
                     continue;
                 }
             }
-            if (rules.keepsRestatedTarget && inc > 0 && ux == tx && uy == ty && uz == tz) {
+            if (kind == KIND_TELEPORT && rules.teleportSnapsFar) {
+                double beyond = Math.sqrt(squared(px - ux, py - uy, pz - uz)) - SNAP_DISTANCE;
+                if (beyond + r > -ENCLOSE_SLACK) {
+                    snapped(next, coarse, px, py, pz, tx, ty, tz, r, clock, inc, u, count);
+                    if (beyond - r > ENCLOSE_SLACK) {
+                        return;
+                    }
+                }
+            }
+            if (inc >= LOOSE && rules.keepsRestatedTarget && squared(ux - tx, uy - ty, uz - tz) <= (r + ENCLOSE_SLACK)
+                    * (r + ENCLOSE_SLACK)) {
+                // As below, if its target is this one: the steps left lead there.
+                int left = inc & ~LOOSE;
+                emit(next, coarse, px, py, pz, ux, uy, uz, r, clock, left > 0 ? left : 1, u + 1, count);
+                if (left == 0) {
+                    emit(next, coarse, px, py, pz, ux, uy, uz, r, clock, 2, u + 1, count);
+                }
+            } else if (rules.keepsRestatedTarget && inc > 0 && ux == tx && uy == ty && uz == tz) {
                 // Restates the running target: a move without rotation (or a teleport with the same rotation) changes
                 // nothing, one with a new rotation restarts the steps.
                 emit(next, coarse, px, py, pz, tx, ty, tz, r, clock, 3, u + 1, count);
@@ -1328,6 +1371,11 @@ public final class TrackedPlayer implements PickTarget {
         // One interpolation step: p + (t - p) / inc (1.20.2+: p + (1 / inc) * (t - p)) and r * (1 - 1 / inc). Dividing
         // by 1 or 2 is exact and so is multiplying by 1/2 or 1, so those take the cheap form with the same result in
         // both; only a third rounds differently.
+        double loose = -1.0D;
+        if (inc >= LOOSE) {
+            loose = r;
+            inc &= ~LOOSE;
+        }
         if (rules.stepped && inc != 0) {
             double a = steppedFraction(inc);
             if (a >= 1.0D) {
@@ -1368,8 +1416,102 @@ public final class TrackedPlayer implements PickTarget {
             pz = pz + (tz - pz);
             r = r * 0.0D;
             inc = 0;
+        } else if (loose >= 0.0D) {
+            inc = LOOSE;
+        }
+        if (loose >= 0.0D) {
+            // The target is no more certain than the position was: at rest on it, it is one position in the ball.
+            r = loose;
+            inc = inc == 0 ? 0 : inc | LOOSE;
         }
         insert(next, coarse, px, py, pz, tx, ty, tz, r, clock, count << INC_BITS | inc);
+    }
+
+    /**
+     * {@link #emit} from update {@code u} on, a teleport that puts a branch in the given state there at once ({@code
+     * Entity.snapTo}). The steps left are not cancelled, they go on from there to the old target; from 1.21.5 on to the
+     * target moved by as much as the entity was, if it has room there ({@code InterpolationHandler.interpolate}). 26.4+
+     * keep the position on the way themselves: moved as the target is, or else the entity is back on the old way
+     * ({@code AbstractInterpolationHandler}).
+     */
+    private void snapped(Generation next, boolean coarse, double px, double py, double pz, double tx, double ty,
+                         double tz, double r, double clock, int inc, long u, long count) {
+        int slot = (int) u & queueMask;
+        double ux = targetX[slot];
+        double uy = clientTargetY(slot);
+        double uz = targetZ[slot];
+        if (rules.stepped) {
+            // At rest too: a turn on the spot is a way of 3 ticks, and one that speeds it up leaves ticks over.
+            backOnTheWay(next, coarse, px, py, pz, tx, ty, tz, r, clock, inc, u, count);
+        }
+        if (inc == 0) {
+            emit(next, coarse, ux, uy, uz, ux, uy, uz, 0.0D, clock, 0, u + 1, count);
+            if (rules.stepped && u + 1 < count && kinds[(int) (u + 1) & queueMask] == KIND_ROTATION) {
+                // The last step of a way can keep a rest of its weight (float rounding) until the next tick: a turn
+                // before that first goes back to its end, then here ({@code setStartingPoint} clears no steps).
+                emit(next, coarse, px, py, pz, ux, uy, uz, r + MERGE_DISTANCE, clock, 3 | LOOSE, u + 2, count);
+            }
+            return;
+        }
+        if (inc == LOOSE) {
+            // Any steps left lead from there to a place in the ball, or as far from there as two places in it are.
+            double way = 2.0D * r;
+            if (!rules.stepped) {
+                way = Math.max(way, Math.sqrt(squared(px - ux, py - uy, pz - uz)) + r);
+            }
+            emit(next, coarse, ux, uy, uz, ux, uy, uz, way, clock, LOOSE, u + 1, count);
+            return;
+        }
+        double error = inc >= LOOSE ? r : 0.0D;
+        if (!rules.stepped) {
+            emit(next, coarse, ux, uy, uz, tx, ty, tz, error, clock, inc, u + 1, count);
+        }
+        if (rules.snapShiftsTarget) {
+            error += r;
+            emit(next, coarse, ux, uy, uz, tx + (ux - px), ty + (uy - py), tz + (uz - pz), error, clock,
+                    error > 0.0D ? inc | LOOSE : inc, u + 1, count);
+        }
+    }
+
+    /**
+     * 26.4+: the branch in the given state that teleport {@code u} took elsewhere, where it had no room: its next tick
+     * takes it back on its way, unless an update after it starts another one from there (as if there was room). Where
+     * another teleport as far follows before that tick, what is left of every way in between can go along with it: the
+     * ball around all of that.
+     */
+    private void backOnTheWay(Generation next, boolean coarse, double px, double py, double pz, double tx, double ty,
+                              double tz, double r, double clock, int inc, long u, long count) {
+        int at = (int) u & queueMask;
+        double way = Math.sqrt(squared(px - targetX[at], py - clientTargetY(at), pz - targetZ[at]))
+                + Math.sqrt(squared(tx - px, ty - py, tz - pz)) + 2.0D * r;
+        long last = u;
+        boolean back = true;
+        for (long i = u + 1; i < count; i++) {
+            int slot = (int) i & queueMask;
+            if (kinds[slot] == KIND_ROTATION) {
+                inc = steppedRotation(inc & ~LOOSE) | inc & LOOSE;
+                continue;
+            }
+            double hop = Math.sqrt(squared(targetX[slot] - targetX[at], clientTargetY(slot) - clientTargetY(at),
+                    targetZ[slot] - targetZ[at]));
+            if (kinds[slot] == KIND_TELEPORT && hop > SNAP_DISTANCE) {
+                way += hop;
+                at = slot;
+                last = i;
+            } else {
+                back = false;
+                break;
+            }
+        }
+        if (last > u) {
+            double x = targetX[at];
+            double y = clientTargetY(at);
+            double z = targetZ[at];
+            emit(next, coarse, x, y, z, x, y, z, way, clock, LOOSE, last + 1, count);
+        }
+        if (back) {
+            emit(next, coarse, px, py, pz, tx, ty, tz, r, clock, inc, count, count);
+        }
     }
 
     /** 26.4+: the share of the way left a branch with {@code inc} steps left moves in its next tick (1: all of it). */
@@ -1482,7 +1624,7 @@ public final class TrackedPlayer implements PickTarget {
         if (count0 == MAX_BRANCHES && group < 0) {
             // Full: each kind becomes one branch, and if that leaves no room, kinds that differ only in steps left
             // become one at rest ({@link #compact}).
-            compact(next);
+            compact(next, rules.teleportSnapsFar ? LOOSE : 0L);
             count0 = next.count;
         }
         if (count0 == MAX_BRANCHES) {
@@ -1546,7 +1688,7 @@ public final class TrackedPlayer implements PickTarget {
      * and each other member in turn ({@link #enclose}; they share update count, steps left and target, so it shrinks as
      * they step on together). Leaves one branch per group, in group order. No allocation.
      */
-    private static void compact(Generation next) {
+    private static void compact(Generation next, long rest) {
         double[] ns = next.state;
         for (int g = 0; g < next.groups; g++) {
             int h = next.head[g] * STRIDE;
@@ -1586,17 +1728,18 @@ public final class TrackedPlayer implements PickTarget {
             if (next.key[i] < 0) {
                 continue;
             }
+            double own = targetDistance(ns, io, io) + ((next.key[i] & LOOSE) == 0L ? 0.0D : ns[io + R]);
             for (int j = i + 1; j < next.count; j++) {
                 int jo = j * STRIDE;
                 if (next.key[j] < 0 || next.key[j] >> INC_BITS != next.key[i] >> INC_BITS) {
                     continue;
                 }
                 double r = Math.max(ns[io + R], distance(ns, io, jo) + ns[jo + R]);
-                r = Math.max(r, targetDistance(ns, io, io));
-                r = Math.max(r, targetDistance(ns, io, jo));
+                r = Math.max(r, own);
+                r = Math.max(r, targetDistance(ns, io, jo) + ((next.key[j] & LOOSE) == 0L ? 0.0D : ns[jo + R]));
                 ns[io + R] = r;
                 ns[io + CLOCK] = Math.min(ns[io + CLOCK], ns[jo + CLOCK]);
-                next.key[i] = next.key[i] & ~INC_MASK;
+                next.key[i] = next.key[i] & ~INC_MASK | rest;
                 next.key[j] = -1L;
             }
             if (kept != i) {
@@ -1653,6 +1796,18 @@ public final class TrackedPlayer implements PickTarget {
     boolean turnsOnly(long u) {
         byte kind = kinds[(int) u & queueMask];
         return kind == KIND_ROTATION || kind == KIND_MAYBE_ROTATION;
+    }
+
+    /** Update {@code u} puts an entity shown more than {@link #SNAP_DISTANCE} away there at once. */
+    boolean snaps(long u) {
+        return kinds[(int) u & queueMask] == KIND_TELEPORT && rules.teleportSnapsFar;
+    }
+
+    static void ball(double[] out, int at, double x, double y, double z) {
+        out[at] = x;
+        out[at + 1] = y;
+        out[at + 2] = z;
+        out[at + 3] = 0.0D;
     }
 
     /** Update {@code u} is the first teleport after {@link #onPutOff}. */
@@ -2100,6 +2255,15 @@ public final class TrackedPlayer implements PickTarget {
      * grown by half the width, and by the height on top), in {@code out}. False, {@code out} unchanged, otherwise.
      */
     public boolean hullBox(Aabb out) {
+        if (!degraded && farTeleport >= queueHead && branchCount > 0) {
+            if (bounds == null) {
+                bounds = new double[6];
+            }
+            viewBounds(bounds);
+            out.set(bounds[0] - halfWidth, bounds[1], bounds[2] - halfWidth, bounds[3] + halfWidth,
+                    bounds[4] + height, bounds[5] + halfWidth);
+            return true;
+        }
         if (!degraded || !hullActive || !(hullMinX <= hullMaxX && hullMinY <= hullMaxY && hullMinZ <= hullMaxZ)) {
             return false;
         }
@@ -2150,9 +2314,12 @@ public final class TrackedPlayer implements PickTarget {
         return maxRadius;
     }
 
-    /** True if updates were lost because the client fell too far behind; geometry must not be trusted. */
+    /**
+     * True if updates were lost because the client fell too far behind, or while a teleport of more than 64 blocks is on
+     * its way to a 1.21.2+ client (which shows it there before its next tick): geometry must not be trusted.
+     */
     public boolean degraded() {
-        return degraded;
+        return degraded || farTeleport >= queueHead;
     }
 
     /** Number of queued updates that some branch has not applied yet. */

@@ -117,7 +117,8 @@ public final class ModernClient implements Connection.Listener {
         /** The clicks of a tick, before its position goes out. */
         void tick(int tick, Connection out) throws IOException;
 
-        float yaw(int tick);
+        /** Where it looks after the tick, {@code now} being where the mouse of a fight left it. */
+        float yaw(int tick, float now);
 
         /** The player's move of the tick, after the clicks: null if it stands still. */
         default Move move(int tick) {
@@ -126,6 +127,32 @@ public final class ModernClient implements Connection.Listener {
 
         /** The server put the player there. */
         default void placed(double x, double y, double z) {
+        }
+
+        /** The server's pose for the player ({@code Pose} id). */
+        default void told(int pose) {
+        }
+
+        /** The height of its eye now. */
+        default double eye() {
+            return 1.62F;
+        }
+
+        /** Held shift in the move of the tick. */
+        default boolean sneaks() {
+            return false;
+        }
+
+        /** In a fight, before the clicks of a tick: where it sees the other player. */
+        default void sees(double x, double y, double z) {
+        }
+
+        /**
+         * A click in a fight, along the look: the other player is {@code distance} away, farther than its reach if the
+         * crosshair is not on it. True if the click hits it.
+         */
+        default boolean hits(double x, double y, double z, Vec3 look, double distance, double reach) {
+            return distance <= reach;
         }
     }
 
@@ -405,8 +432,13 @@ public final class ModernClient implements Connection.Listener {
             attributes(in.readVarInt(), in);
         } else if (id == S_MOVE_ENTITY_POS || id == S_MOVE_ENTITY_POS_ROT || id == S_ENTITY_POSITION_SYNC
                 || id == S_MOVE_ENTITY_ROT || id == S_SET_ENTITY_DATA) {
-            ModernPlayer p = players.get(in.readVarInt());
+            int entity = in.readVarInt();
+            ModernPlayer p = players.get(entity);
             if (p == null) {
+                int pose = script != null && entity == selfId && id == S_SET_ENTITY_DATA ? ModernPlayer.pose(in) : -1;
+                if (pose != -1) {
+                    script.told(pose);
+                }
                 return;
             }
             if (id == S_ENTITY_POSITION_SYNC) {
@@ -462,6 +494,9 @@ public final class ModernClient implements Connection.Listener {
             snap(tick, target, box);
             return;
         }
+        if (script != null) {
+            script.sees(player.view.x, player.view.y, player.view.z);
+        }
         hand.yaw = yaw;
         hand.pitch = pitch;
         hand.follow(position[0], position[1] + eye(), position[2], player.view.x, player.view.y, player.view.z,
@@ -483,7 +518,8 @@ public final class ModernClient implements Connection.Listener {
                 continue;
             }
             double distance = distance(box);
-            if (distance <= range + (cheat == Cheat.REACH ? CHEAT_REACH : 0.0D)) {
+            if (script == null ? distance <= range + (cheat == Cheat.REACH ? CHEAT_REACH : 0.0D)
+                    : script.hits(position[0], position[1] + eye(), position[2], look(), distance, range)) {
                 attack(target);
                 if (distance > 3.0D) {
                     farHits++;
@@ -516,13 +552,17 @@ public final class ModernClient implements Connection.Listener {
     }
 
     private double eye() {
-        return (sneaking ? 1.27F : 1.62F) * scale;
+        return script != null ? script.eye() : (sneaking ? 1.27F : 1.62F) * scale;
+    }
+
+    private Vec3 look() {
+        return LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
     }
 
     /** How far along the look the box begins, grown for {@link Cheat#HITBOX}. */
     private double distance(Aabb box) {
         double grow = cheat == Cheat.HITBOX ? CHEAT_BOX : 0.0D;
-        Vec3 look = LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
+        Vec3 look = look();
         Aabb picked = new Aabb().set(box.minX - grow, box.minY - grow, box.minZ - grow, box.maxX + grow, box.maxY + grow,
                 box.maxZ + grow);
         return Intersections.rayEntryDistance(position[0], position[1] + eye(), position[2], look.x, look.y, look.z,
@@ -620,8 +660,7 @@ public final class ModernClient implements Connection.Listener {
     }
 
     /** {@code LocalPlayer.tick}: the keys go out when they change, before the position. */
-    private void sneak(int tick) throws IOException {
-        boolean key = opponent != null && tick % 60 >= 40;
+    private void sneak(boolean key) throws IOException {
         if (key != sneaking) {
             sneaking = key;
             connection.send(C_PLAYER_INPUT, new Buf().writeByte(key ? SHIFT : 0));
@@ -680,12 +719,15 @@ public final class ModernClient implements Connection.Listener {
             p.tick();
         }
         scale = nextScale;
-        sneak(t);
+        if (script == null) {
+            sneak(opponent != null && t % 60 >= 40);
+        }
         if (script != null) {
             script.tick(t, connection);
             Move move = script.move(t);
+            sneak(script.sneaks());
             position = c;
-            yaw = script.yaw(t);
+            yaw = script.yaw(t, yaw);
             still++;
             if (move != null) {
                 moved(move);

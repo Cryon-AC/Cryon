@@ -173,12 +173,39 @@ class TrackedPlayerVersionTest {
             p.setVersion(protocol);
             p.onTeleport(65 * 32, 64 * 32, 0, 0);
             assertEquals(protocol >= Protocols.V1_21_2, p.degraded(), "protocol " + protocol);
+            // Shown there before the client's next tick; that tick settles it.
+            p.tick(1);
+            assertFalse(p.degraded(), "protocol " + protocol);
+            assertArrayEquals(new double[]{protocol >= Protocols.V1_21_2 ? 65.0 : 65.0 / 3.0}, xs(p), 1e-12);
 
             TrackedPlayer near = new TrackedPlayer(2, 0, 64 * 32, 0, 0);
             near.setVersion(protocol);
             near.onTeleport(63 * 32, 64 * 32, 0, 0);
             assertFalse(near.degraded(), "protocol " + protocol);
         }
+    }
+
+    @Test
+    void farPositionSyncKeepsTheStepsLeft() {
+        // InterpolationHandler.interpolate: on to the old target, from 1.21.5 on to the one moved along, if it has room.
+        for (int protocol : new int[]{Protocols.V1_21_2, Protocols.V1_21_5, Protocols.V1_21_11}) {
+            TrackedPlayer p = movingTo3(protocol);
+            p.onTeleport(100 * 32, 0, 0, 1);
+            p.tick(2);
+            double old = 100.0 + 0.5 * (3.0 - 100.0);
+            double along = 100.0 + 0.5 * (3.0 - 1.0);
+            assertArrayEquals(protocol < Protocols.V1_21_5 ? new double[]{old} : new double[]{old, along}, xs(p), 1e-12,
+                    "protocol " + protocol);
+        }
+
+        // 26.4: the way itself goes along, or the entity is back on it.
+        TrackedPlayer p = new TrackedPlayer(1, 0, 0, 0, 0);
+        p.setVersion(Protocols.V26_4);
+        p.onRelativeMove(96, 0, 0, 0);
+        p.tick(1);
+        p.onTeleport(100 * 32, 0, 0, 1);
+        p.tick(2);
+        assertArrayEquals(new double[]{2.0, 101.0}, xs(p), 1e-6);
     }
 
     @Test

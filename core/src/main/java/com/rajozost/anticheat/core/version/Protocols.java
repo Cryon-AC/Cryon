@@ -773,6 +773,14 @@ public final class Protocols {
     }
 
     /**
+     * 1.21.5+: where a running interpolation leads moves along when the client puts the entity elsewhere
+     * ({@code InterpolationHandler.interpolate}), if the entity has room there.
+     */
+    public static boolean snapShiftsTarget(int protocol) {
+        return protocol >= V1_21_5;
+    }
+
+    /**
      * 1.21.9+: an update that restates the running interpolation (its target position and rotation) changes nothing
      * ({@code InterpolationHandler.interpolateTo}); before, every update restarts the 3 steps.
      */

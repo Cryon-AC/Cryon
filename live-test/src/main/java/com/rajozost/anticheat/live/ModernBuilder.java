@@ -102,7 +102,7 @@ public class ModernBuilder implements ModernClient.Script {
     }
 
     @Override
-    public float yaw(int tick) {
+    public float yaw(int tick, float now) {
         return tick * YAW;
     }
 
@@ -116,7 +116,12 @@ public class ModernBuilder implements ModernClient.Script {
                 || !world.loaded(x0 + sizeX - 1, z0 + sizeZ - 1)) {
             return;
         }
-        if (digging != null) {
+        if (busy()) {
+            if (digging != null) {
+                action(out, DIG_ABORT, digging[0], digging[1], digging[2], 0);
+                digging = null;
+            }
+        } else if (digging != null) {
             keepDigging(out);
         } else if (delay > 0) {
             delay--;
@@ -139,6 +144,11 @@ public class ModernBuilder implements ModernClient.Script {
         }
         seen.put(tick, now);
         world.log(x0, z0, "tick " + tick);
+    }
+
+    /** Its hand did something else in this tick. */
+    boolean busy() {
+        return false;
     }
 
     /** The cell of the region that it clicks next, if it does. */
