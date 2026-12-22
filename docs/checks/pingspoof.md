@@ -158,7 +158,7 @@ has not handled it, and that is exactly what PingSpoofD measures. The server was
 (one transaction per 100 ms).
 
 - A transaction is now only judged when a tick has come after the proof and before the answer. If the whole uplink
-  stands still (freeze, tabbed out with few fps, or outgoing FakeLag/Blink), BlinkA-F and FakeLagA judge it. PingSpoofD
+  stands still (freeze, tabbed out with few fps, or outgoing FakeLag/Blink), BlinkB, D-F and FakeLagA judge it. PingSpoofD
   judges what it is for: answers held while movement flows (ping spoof, FakeLag on incoming).
 - The hold time subtracts the server's own standstill: gaps of 150 ms+ between the server's own transactions
   (timestamped on the netty thread when they are encoded) minus one tick (`LatencyTracker.serverPausedNanos`). Meanwhile

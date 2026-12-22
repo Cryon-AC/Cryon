@@ -45,17 +45,17 @@ public final class ModernMovementSimulation {
         PHASE,
         /** Walks and sprints 35 % faster on the ground (Speed): SpeedA. */
         SPEED,
-        /** Turns its whole motion towards the keys in the air (Strafe/Bhop): SpeedB. */
+        /** Turns its whole motion towards the keys in the air (Strafe/Bhop): PredictionA. */
         STRAFE,
-        /** Moves at sprint speed while it tells the server it walks (NoStop): SpeedC. */
+        /** Moves at sprint speed while it tells the server it walks (NoStop): PredictionA. */
         SILENT_SPRINT,
         /** Stops falling for some ticks in the air (Fly/Hover): FlyA. */
         HOVER,
         /** As {@link #HOVER}, claiming to stand on the ground (Fly with ground spoof): FlyB. */
         AIR_GROUND,
-        /** Steps up a whole block in one tick (Step): StepA. */
+        /** Steps up a whole block in one tick (Step): PredictionA. */
         STEP,
-        /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): StepB. */
+        /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): PredictionA. */
         FAST_FALL,
         /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
         NO_STOP,

@@ -1,4 +1,6 @@
-# KnockbackDisplace: KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC
+# KnockbackDisplace: KnockbackDisplaceB, KnockbackDisplaceC
+
+Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 **A and B off by default (2026-11-17), C on again from 2026-12-19.** the owner: KnockbackDisplace stays off until it
 works properly live. A and B have `enabled: false`; an existing `config.yml` was switched off once

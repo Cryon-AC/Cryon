@@ -317,11 +317,7 @@ final class WallService implements Listener {
         if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
                 || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
                 || (fly != null && fly.hasQueued()) || (sprint != null && sprint.hasQueued())) {
-            long p0 = perf == null ? 0L : System.nanoTime();
-            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, speed, fly, sprint, now);
-            if (perf != null) {
-                Perf.detail(perf, VelocityChecks.class, System.nanoTime() - p0);
-            }
+            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, speed, fly, sprint, now, perf);
         }
         CombatChecks modernCombat = session.modernCombat();
         if (modernCombat != null && online != null && modernCombat.hasQueued()) {
@@ -357,7 +353,11 @@ final class WallService implements Listener {
             long p0 = perf == null ? 0L : System.nanoTime();
             // The glitch guard sets back (no alert) as PhaseC would, so it follows PhaseC's mitigation.
             boolean guard = !frozen && punishments.get().mitigate(CheckType.PHASE_C);
-            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen, guard);
+            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen, guard, session.phaseMarks);
+            if (phase.waiting()) {
+                // A failure counts on a later tick: until then the safe position stays on the near side.
+                session.markMoveFail(now);
+            }
             if (guard) {
                 if (phase.takeGlitchSeen()) {
                     // Hold the safe position on the near side until the server's answer decides.
@@ -422,30 +422,49 @@ final class WallService implements Listener {
     /** {@code player}: the session's online player this tick, or null. */
     private void drainMotion(BukkitMotionView motionView, Session session, Player player, VelocityChecks velocity,
                              KeepSprintChecks keepSprint,
-                             NoSlowChecks noSlow, SpeedChecks speed, FlyChecks fly, SprintChecks sprint, long now) {
+                             NoSlowChecks noSlow, SpeedChecks speed, FlyChecks fly, SprintChecks sprint, long now,
+                             ConcurrentHashMap<Class<?>, LongAdder[]> perf) {
         if (player == null) {
             return;
         }
+        long t = perf == null ? 0L : System.nanoTime();
         motionView.use(player, session.blockSync(), now, session.flightNanos());
+        t = spent(perf, BukkitMotionView.class, t);
         if (velocity != null) {
             velocity.drain(motionView);
+            t = spent(perf, VelocityChecks.class, t);
         }
         if (keepSprint != null) {
             keepSprint.drain(motionView);
+            t = spent(perf, KeepSprintChecks.class, t);
         }
         if (noSlow != null) {
             noSlow.drain(motionView);
+            t = spent(perf, NoSlowChecks.class, t);
         }
         if (speed != null) {
             speed.drain(motionView);
+            t = spent(perf, SpeedChecks.class, t);
         }
         if (fly != null) {
             fly.drain(motionView);
+            t = spent(perf, FlyChecks.class, t);
         }
         if (sprint != null) {
             // SprintA's 1.21.2+ branch (keys): water in the moved box may explain a sprint without forward.
             sprint.drain(motionView);
+            spent(perf, SprintChecks.class, t);
         }
+    }
+
+    /** {@code /ac perf detail}: the time since {@code from} was {@code type}'s; the time now. Nothing while it is off. */
+    private static long spent(ConcurrentHashMap<Class<?>, LongAdder[]> perf, Class<?> type, long from) {
+        if (perf == null) {
+            return 0L;
+        }
+        long now = System.nanoTime();
+        Perf.detail(perf, type, now - from);
+        return now;
     }
 
     /** ScaffoldF's, ScaffoldH's and NukerB's view of one session's clicks and digs, main thread; reused for every session. */

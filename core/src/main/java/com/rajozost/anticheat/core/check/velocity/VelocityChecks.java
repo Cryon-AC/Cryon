@@ -1970,7 +1970,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         return jCuts;
     }
 
-    /** VelocityA, B, C, E and F (VelocityD is the movement engine's: PredictionChecks). */
+    /** The Velocity checks. */
     public static boolean judges(CheckType type) {
         return type == CheckType.VELOCITY_A || type == CheckType.VELOCITY_B || type == CheckType.VELOCITY_C
                 || type == CheckType.VELOCITY_E || type == CheckType.VELOCITY_F || type == CheckType.VELOCITY_H

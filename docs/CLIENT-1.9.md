@@ -230,8 +230,8 @@ never assumed: those sessions get no KeepSprint.
 | Blindness stops a running sprint | 1.21.9+ |
 | The sprint runs out after 600 ticks | 1.8 only |
 
-BlockHitA, HitSelectA, B and ShiftA have no rule of the client's to follow, only its packets (skipped ticks) and its pick
-border: `docs/checks/blockhit.md`, `hitselect.md`, `shift.md`.
+BlockHitA and HitSelectA, B have no rule of the client's to follow, only its packets (skipped ticks) and its pick
+border: `docs/checks/blockhit.md`, `hitselect.md`.
 
 ## Timer and Velocity (from 2026-12-21)
 
@@ -265,7 +265,7 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
-  gap. VelocityD runs inside PredictionA for 1.9+ too (from #212, below).
+  gap. PredictionA judges the knockback for 1.9+ too (from #212, below).
 - Only flags: `punish()` skips Timer and Velocity for 1.9+ (no tick dropping, no ban); a setback only with
   `mitigation.setback-newer-clients` (off, "Setbacks" below).
 
@@ -291,9 +291,9 @@ ViaVersion on the proxy: the server sees protocol 47 and learns the version from
 From then on the same Reach/Hitbox rules apply (`LateViaCombat`); the proxy's idle task fills skipped ticks less
 evenly than the server's tick, so 1.9-1.21.1 stay behind the gate there too.
 
-## PredictionA and VelocityD (from 2026-12-21, #212)
+## PredictionA (from 2026-12-21, #212)
 
-PredictionA (and VelocityD, which runs inside it) predicts 1.9+ clients with their release's movement code: version
+PredictionA predicts 1.9+ clients with their release's movement code: version
 branches in `PlayerPhysics` (the release from `BlockStates.protocol()`, set by the `ModernBlocks` view), the same
 search and follow in `MovementPredictor`. The facts, per release (`Protocols`; from Grim's version branches, GPL-3.0,
 see CREDITS.md, checked against the decompiled clients where they were at hand):
@@ -441,7 +441,7 @@ position sent (`PlayerPhysics.skipped`). A swim that may have begun there is tri
 The movement code of eleven releases (1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4, 1.21.1, 1.21.4, 1.21.5,
 1.21.11) was run itself: Mojang's own player class, headless, on the blocks ViaVersion shows, pressing random keys like
 a player (chasing points, jumping, sprinting, sneaking, drawing a bow, knocked back, teleported), every packet through
-PredictionA/VelocityD, Phase, Speed, Fly, Step, NoSlow, Velocity, KeepSprint, GroundSpoof, Jump, Sprint, Timer and
+PredictionA, Phase, Speed, Fly, Step, NoSlow, Velocity, KeepSprint, GroundSpoof, Jump, Sprint, Timer and
 BadPackets. The arenas: pillars, slabs, ice, carpet, low ceilings; stairs, fences, walls, panes, doors, chests, ladders,
 vines, snow, soul sand, farmland; pools, flows and waterfalls of water or lava; cobwebs; slime. A vanilla client flags
 nothing, and 65-90 % of its ticks are judged. The clients are not in the repo (Mojang's code); what they sent is:
@@ -490,18 +490,17 @@ PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6
 horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
 the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
 
-## Speed, Fly and Step (from 2026-12-22)
+## Speed and Fly (from 2026-12-22)
 
-SpeedA-C, FlyA/B and StepA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`,
-`step.md`) and these branches; flag only.
+SpeedA and FlyA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`) and these branches; flag only.
 
 | Rule | 1.8.9 | 1.9+ |
 |---|---|---|
 | Motion cutoff | 0.005 per axis | 0.003 per axis; from 1.21.5 x and z together by their length (y alone) |
-| Ground / air acceleration | `moveFlying` | `Protocols.groundAcceleration`, `airSpeed`; from 1.19.4 SpeedC reads the sprint of the tick itself in the air too |
+| Ground / air acceleration | `moveFlying` | `Protocols.groundAcceleration`, `airSpeed`; from 1.19.4 the sprint of the tick itself counts in the air too |
 | Left-out position | within 0.03 | within the release's threshold (0.03; 0.0002 from 1.18.2) |
 | Idle ticks | always a flying packet | none, or the translator's filler, which is not a tick. A packet that may follow idle ticks: Speed also allows a start within the threshold with at most twice the threshold carried in (SpeedB does not judge it); FlyA tries every number of idle ticks up to the bound, each in the air within the threshold; StepA/B add the threshold |
-| Sneak edge | on the ground | from 1.16.2 in the air as well (SpeedA's bound, SpeedB not judged) |
+| Sneak edge | on the ground | from 1.16.2 in the air as well (SpeedA's bound) |
 | Crouched sprint jump | impossible | 1.14+ except 1.21.4: the bound at a sneak edge holds the 0.2 boost |
 | Entity pushing | server only | the client pushes itself (`LivingEntity.pushEntities`): Speed does not judge near players and mobs (`MotionView.unpushed`) |
 | Friction and slime | `floor(y) - 1` at the centre | 1.15+ `floor(y - 0.5000001)`, 1.20+ the supporting block: every column under the box must be plain at both layers (`plainFloorUnder`); beds count as slime (1.12+ bounce) |
@@ -1224,6 +1223,34 @@ Read from `DeathScreen`, `LocalPlayer.aiStep`/`tick`, `ClientPacketListener`, `F
   loss and 10 fps; none on the seven others. A respawn at once fails in 98-100 % of the deaths up to 120 ms ping, 92 %
   at 200 ms with 80 ms jitter, 90 % when 3 % of the frames stall. Fishing by hand (reactions from 150 ms): 0 failures, a module is confirmed on every
   release. 5 million ticks of riding and walking on ten releases: 0 failures; full power from a tap is confirmed.
+
+## Fireballs (from 2026-12-22, #363)
+
+AntiFireballA and B judge every 1.9+ client, only flags. `Fireballs.setVersion` picks the release's flight and packet
+rules; read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1,
+1.20.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1 and 26.4.1 clients:
+
+| Fact | Releases | Value | Where |
+|---|---|---|---|
+| Flight | ≤1.20.6 | starts still; moves, then `motion = (motion + acceleration) * 0.95F`, the acceleration being the spawn's speed normalised to 0.1 | `EntityFireball.onUpdate`, `AbstractHurtingProjectile.tick` |
+| | 1.21-1.21.1 | starts with the spawn's speed; moves, then `motion = (motion + normalize(motion) * 0.1) * 0.95F` | `accelerationPower` replaced the three acceleration fields |
+| | 1.21.2+ | the same speed-up, but before the move, and the move ends at the first block or entity in its way | `applyInertia`, then `getHitResultOnMoveVector` |
+| No speed in the spawn | ≤1.15.2 / 1.16+ | NaN / it stands still until a packet moves it | `recreateFromPacket`: `d != 0` |
+| Speed precision | ≤1.21.8 / 1.21.9+ | `short / 8000` / `LpVec3`, spawn and velocity | as for knockback |
+| Rotation-only packet | ≤1.14.4 / 1.15+ | puts it at the server's position / only turns it | "Other entities" (`Protocols.rotationOnly`) |
+| Teleport within 1/32 (1/64 high) | ≤1.16.1 / 1.16.2+ | ignored / moves it | `Protocols.nearTeleportStays` |
+| Moved into a block | 1.8 / 1.9+ | lifted out of it / stays | `setPositionAndRotation2` |
+| Interpolation | all | none | no release gives a projectile an interpolation handler |
+| Pickable | all | large fireball yes, small fireball and wither skull no | 1.20.5+ the `redirectable_projectile` tag, which ViaVersion fills with the large fireball |
+| Pick border | all | 1.0 | `getCollisionBorderSize`, `getPickRadius` |
+| Item pick | 1.21.11+ | the 1 x 1 box + 0.1F, always inside the normal pick's | "The 1.21.11+ item pick" |
+
+A client that skips idle ticks (`skipsTicks`) flies the fireball on in them. Each state is therefore a box from the
+fewest to the most ticks it can have run, the ticks counted by the same clock as an entity's (`SkippedTicks`), and a hit
+in the span may be before or after the packets of the span. A 1.21.2+ fireball may have stopped at a block or an entity:
+until a packet moves it, its box goes back to where it was last certain.
+
+Measured: `docs/checks/antifireball.md`.
 
 ## Known gaps
 

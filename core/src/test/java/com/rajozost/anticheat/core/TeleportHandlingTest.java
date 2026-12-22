@@ -196,6 +196,37 @@ class TeleportHandlingTest {
         }
     }
 
+    /** The same with three refused falls in one server tick (1.20.1): the extra answer comes right after another one. */
+    @Test
+    void answerAfterAnswersShiftedByAnUnseenJoinTeleportIsNoTick() {
+        for (int protocol : new int[]{47, 763}) {
+            PlayerContext c = new PlayerContext(UUID.randomUUID(), "t");
+            List<Long> ticks = new ArrayList<>();
+            c.clientVersion(0, protocol);
+            c.addTickListener((p, nanos) -> ticks.add(nanos));
+            c.serverPlayerPosLook(0, 3, 4, 3, 135F, 10F, 0); // the second join S08
+            c.clientFlying(1, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the first
+            c.clientFlying(2, true, 3, 4, 3, true, 135F, 10F, false); // its next tick
+            c.clientFlying(3, true, 3, 3.921599998474121, 3, false, 0F, 0F, false); // falls
+            for (int i = 0; i < 3; i++) {
+                c.serverPlayerPosLook(4, 3, 4, 3, 135F, 10F, 0);
+            }
+            c.serverTransaction(5, 0, (short) -1, false);
+            c.clientFlying(8, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the second join S08
+            c.clientFlying(9, true, 3, 4, 3, false, 0F, 0F, false); // its next tick
+            c.clientFlying(10, false, 0, 0, 0, false, 0F, 0F, true); // lands
+            int before = ticks.size();
+            for (int i = 0; i < 3; i++) {
+                c.clientFlying(11 + i, true, 3, 4, 3, true, 135F, 10F, false); // the answers to the three
+            }
+            assertEquals(before, ticks.size(), "protocol " + protocol);
+            assertEquals(true, c.self().tickGround(), "protocol " + protocol);
+            c.clientTransaction(14, 0, (short) -1, true);
+            assertEquals(0, c.pendingTeleports());
+            assertEquals(0, c.unansweredTeleports());
+        }
+    }
+
     /** A C06 in the earlier teleport's rotation is its late answer even when a teleport to the same place waits. */
     @Test
     void lateAnswerInTheEarlierRotationIsNotTheNextTeleportsAnswer() {

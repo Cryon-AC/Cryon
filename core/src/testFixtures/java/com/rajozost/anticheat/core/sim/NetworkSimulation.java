@@ -350,6 +350,13 @@ public final class NetworkSimulation {
         /** TICKS clicker: most clicks in any 20 ticks and in any 60 (a CPS limiter under AutoClickerA), 0 for none. */
         public int tickCap20;
         public int tickCap60;
+        /** A clicker's share of clicks that land on the ground ({@code C0A}, START, and ABORT: the button is up). */
+        public double groundShare;
+        /**
+         * A clicker that blocks with its sword after this share of its clicks, until the next tick: there vanilla lets
+         * go of the item and throws the presses away ({@code runTick}, {@code isUsingItem}).
+         */
+        public double blockShare;
         /** HUMAN clicker: the fitted player ({@link HumanClicks#CORPUS}). */
         public HumanClicks.Skill humanClicks = HumanClicks.CORPUS[0];
         /** Server lag: ms per server tick (50: 20 TPS). */
@@ -453,6 +460,9 @@ public final class NetworkSimulation {
     private static final int MOVE = 7;
     private static final int SWING = 8;
     private static final int FILLER_ATTACK = 9;
+    private static final int GROUND_CLICK = 10;
+    private static final int BLOCK = 11;
+    private static final int RELEASE = 12;
     private final ArrayDeque<long[]> downQueue = new ArrayDeque<>();
     private final ArrayDeque<long[]> upQueue = new ArrayDeque<>();
     /** Arrived at the client, not yet handled by a frame. */
@@ -1032,6 +1042,18 @@ public final class NetworkSimulation {
                         sink.clientSwing(nanos);
                         sink.clientAttack(nanos, FILLER);
                         break;
+                    case GROUND_CLICK:
+                        sink.clientSwing(nanos);
+                        sink.clientDigging(nanos, ConnectionEvents.DIG_START);
+                        sink.digTarget(nanos, 0, 63, 1, 1, 0, 0);
+                        sink.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+                        break;
+                    case BLOCK:
+                        sink.clientBlockPlace(nanos, 255);
+                        break;
+                    case RELEASE:
+                        sink.clientDigging(nanos, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+                        break;
                     case TX_ANSWER:
                         sink.clientTransaction(nanos, 0, (short) p[2], true);
                         break;
@@ -1192,6 +1214,22 @@ public final class NetworkSimulation {
             attacks = Math.max(attacks, 1);
             forceAttack = false;
         }
+        if (blocking) {
+            send(t, RELEASE, 0);
+            blocking = false;
+            attacks = 0;
+            misses = 0;
+        }
+        for (int i = cfg.groundShare > 0.0D ? attacks + misses : 0; i > 0; i--) {
+            if (cheatRandom.nextDouble() < cfg.groundShare) {
+                send(t, GROUND_CLICK, 0);
+                if (attacks > 0) {
+                    attacks--;
+                } else {
+                    misses--;
+                }
+            }
+        }
         for (int i = 0; i < misses; i++) {
             send(t, SWING, 0);
         }
@@ -1213,6 +1251,10 @@ public final class NetworkSimulation {
             if (cfg.cheat == Cheat.SMART_BACKTRACK) {
                 chancePassed = cheatRandom.nextDouble() < cfg.cheatChance;
             }
+        }
+        if (cfg.blockShare > 0.0D && attacks + misses > 0 && cheatRandom.nextDouble() < cfg.blockShare) {
+            send(t, BLOCK, 0);
+            blocking = true;
         }
         if (cfg.knockbackMoves) {
             // EntityLivingBase: small motion zeroed, the move (clipped by the floor), then gravity and drag.
@@ -1295,6 +1337,8 @@ public final class NetworkSimulation {
         return groundChanged || tickEnds() ? flags : -1;
     }
 
+    /** {@link Config#blockShare}: the sword is up since the last tick. */
+    private boolean blocking;
     // LOGNORMAL clicker.
     private double nextPress = -1;
     private double comboCps;

@@ -165,7 +165,7 @@ class ScoreboardTest {
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, sink);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, sink);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, sink);
-        FastBowChecks fastBow = new FastBowChecks(cfg, sink, timer);
+        FastBowChecks fastBow = new FastBowChecks(cfg, sink);
         try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());

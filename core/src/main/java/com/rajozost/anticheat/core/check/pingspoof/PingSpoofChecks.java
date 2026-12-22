@@ -481,7 +481,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         if (lastTickNanos == Long.MIN_VALUE || lastTickNanos - proof <= 0) {
             // No tick between the proof and the answer: the whole uplink was silent, not only the answers. A game
             // that froze (a hitch, a GC pause, tabbed out at a few frames per second) handles what it received at the
-            // start of its next frame, before that frame's ticks; an outbound hold is BlinkA-F's and FakeLagA's.
+            // start of its next frame, before that frame's ticks; an outbound hold is BlinkB-F's and FakeLagA's.
             frozenSkipped++;
             return;
         }

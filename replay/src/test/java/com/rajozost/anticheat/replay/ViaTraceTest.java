@@ -11,7 +11,6 @@ import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -110,9 +109,6 @@ class ViaTraceTest {
             ctx.addAttackListener(velocity);
             ctx.addMotionListener(velocity);
             ctx.addItemUseListener(velocity);
-            ctx.addTickListener(hits);
-            ctx.addAttackListener(hits);
-            ctx.addMotionListener(hits);
             KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults,
                     v -> failed.merge(v.check, 1, Integer::sum));
             ctx.addTickListener(keepSprint);
@@ -225,7 +221,7 @@ class ViaTraceTest {
     }
 
     /**
-     * WTapA, B, D, E, HitSelectA, B, BlockHitA and ShiftA judge 1.9+ clients as version branches: none fails on the
+     * WTapA, B, D, E, HitSelectA, B and BlockHitA judge 1.9+ clients as version branches: none fails on the
      * real 1.9+ trace, nor on the hands of the legit traces replayed as clients that skip idle ticks and that do not.
      */
     @Test
@@ -254,24 +250,22 @@ class ViaTraceTest {
                     v -> failed.add(v.check.id() + " " + v.detail));
             BlockHitChecks block = new BlockHitChecks(CheckConfig::defaults,
                     v -> failed.add(v.check.id() + " " + v.detail));
-            ShiftChecks shift = new ShiftChecks(CheckConfig::defaults, v -> failed.add(v.check.id() + " " + v.detail));
             ctx.addListeners(wtap);
             ctx.addListeners(select);
             ctx.addListeners(block);
-            ctx.addListeners(shift);
             reader.replay(ctx);
             System.out.printf("via hands %s as %s%s: WTapA %d resets (%d to skipped ticks), WTapD/E %d (best %d, run %d);"
-                            + " HitSelectA %d samples (%d left out, best %d), B %d; Shift %s; failures %s%n", resource,
+                            + " HitSelectA %d samples (%d left out, best %d), B %d; failures %s%n", resource,
                     Protocols.name(protocol), tickEnd ? " tick end" : "", wtap.judged(), wtap.gapExcused(),
                     wtap.lockJudged(), wtap.bestLocked(), wtap.bestDelayRun(), select.samples(),
-                    select.inexactSamples(), select.bestOnTime(), select.engagements(), shift.summary(), failed);
+                    select.inexactSamples(), select.bestOnTime(), select.engagements(), failed);
         }
         assertTrue(failed.isEmpty(), resource + " as " + Protocols.name(protocol) + " " + failed);
     }
 
     /**
-     * PredictionA and VelocityD judge 1.9+ clients by their release's movement code (CheckService.attach): the real
-     * 1.21.9+ trace's ticks are predicted and judged, and every knockback judged is explained (VelocityD). It is no
+     * PredictionA judges 1.9+ clients by their release's movement code (CheckService.attach): the real
+     * 1.21.9+ trace's ticks are predicted and judged. It is no
      * zero-failure proof for PredictionA: recorded without its blocks (its 5 failures touch walls that are missing; the
      * floor is inferred, as for the 1.8 traces whose failures PredictionTraceTest does not count) and from a cheat
      * that sends its own sprint packets around its hits; the legit proof is ModernMovementTest.
@@ -317,26 +311,22 @@ class ViaTraceTest {
             }));
         }
         System.out.printf("via reach-via-foxtrotplayer (1.21.9) %s: PredictionA judged %d strict %d failed %d,"
-                        + " max-pass %.2e; VelocityD judged %d failed %d; idle runs %d; failures %s%n",
+                        + " max-pass %.2e; idle runs %d; failures %s%n",
                 world.recorded() ? "blocks" : "infer", prediction.judged(), prediction.strict(),
-                prediction.failures(), prediction.maxPassed(), prediction.knockbackJudged(),
-                prediction.knockbackFailures(), prediction.ghostTicks(), failed);
+                prediction.failures(), prediction.maxPassed(),
+                prediction.ghostTicks(), failed);
         for (String d : details) {
             System.out.println("  " + d);
         }
         assertTrue(prediction.judged() > 300, "1.9+ ticks are judged");
         assertTrue(prediction.strict() > 150, "1.9+ ticks are judged strictly");
         assertTrue(prediction.failures() <= 5, "PredictionA failures " + prediction.failures());
-        // 1.20+ takes the friction from the block that supports the player, any one under the box: a cell of the inferred
-        // floor that is not known leaves the tick (and the first ones after it) open.
-        assertTrue(prediction.knockbackJudged() >= 8, "knockbacks judged " + prediction.knockbackJudged());
-        assertEquals(0, prediction.knockbackFailures(), "VelocityD");
         assertTrue(failed.getOrDefault(CheckType.WTAP_C, 0) >= 6, "WTapC on the cheat's own sprint stops");
         for (CheckType t : CheckType.values()) {
             // WTapC (12): the client stops its sprint a tick after a start of its own around its hits, with the forward key
             // down. 6 of them come 9+ ticks after the last packet that could have turned the server's flag off; the
             // others an echo might explain, which this trace, older than echo reports, cannot tell.
-            if (PredictionChecks.judges(t) && t != CheckType.PREDICTION_A && t != CheckType.VELOCITY_D
+            if (PredictionChecks.judges(t) && t != CheckType.PREDICTION_A
                     && t != CheckType.WTAP_C) {
                 // The other checks of PredictionChecks that judge 1.9+ (GroundSpoof, Jump, Sprint, WTapC, ...).
                 assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.9+ trace");

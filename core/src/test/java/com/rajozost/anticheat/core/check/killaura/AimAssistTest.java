@@ -14,7 +14,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AimF (no overshoot) and AimG (sensitivity only changes in fights); the target stands 2 blocks east. */
+/** AimG (sensitivity only changes in fights) and smoothed approaches; the target stands 2 blocks east. */
 class AimAssistTest {
 
     private static final int TARGET = 7;
@@ -74,43 +74,6 @@ class AimAssistTest {
         for (int i = 0; i < 9; i++) {
             tick();
         }
-    }
-
-    @Test
-    void crosshairThatAlwaysStopsFailsAimF() {
-        for (int i = 0; i < OvershootCheck.WINDOW; i++) {
-            acquire(false);
-        }
-        assertTrue(checks.failures(CheckType.AIM_F) >= 1, raised.toString());
-    }
-
-    @Test
-    void crosshairThatSometimesOvershootsPassesAimF() {
-        for (int i = 0; i < 3 * OvershootCheck.WINDOW; i++) {
-            acquire(i % 3 == 0);
-        }
-        assertEquals(0, checks.failures(CheckType.AIM_F), raised.toString());
-        assertTrue(checks.judged(CheckType.AIM_F) >= 3 * OvershootCheck.WINDOW);
-    }
-
-    @Test
-    void steadyTrackerPassesAimF() {
-        // 2026-12-19, alfa: a good tracker crosses the centre by a little in 1 of 7 slow approaches (2 degrees off on
-        // the entry side becomes 7.5 past it, two thirds of the half-width) and never leaves through the far edge.
-        for (int i = 0; i < 3 * OvershootCheck.WINDOW; i++) {
-            acquire(i % 7 == 0 ? 9.5F : 0.0F);
-        }
-        assertEquals(0, checks.failures(CheckType.AIM_F), raised.toString());
-    }
-
-    @Test
-    void crosshairThatOnlyGrazesTheCentreFailsAimF() {
-        // Past the centre by a quarter of the half-width (2.8 degrees) every time: that is resting in the middle, not
-        // crossing through.
-        for (int i = 0; i < OvershootCheck.WINDOW; i++) {
-            acquire(4.8F);
-        }
-        assertTrue(checks.failures(CheckType.AIM_F) >= 1, raised.toString());
     }
 
     private static double step(double sensitivity) {

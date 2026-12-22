@@ -14,8 +14,8 @@ import com.rajozost.anticheat.core.punish.BanRules;
  *       (decay 0.01 instead of 0.05), so small reach (3.03-3.1) that only now and then measures beyond 3.0 still
  *       confirms.</li>
  *   <li>Every other check: threshold 2.1 (two failures in a row) and decay at 40 % of its default, except checks
- *       whose default threshold differs from 2.5 for a reason (NoSlowA 6, SpeedB 4, FastBreakA 2.05), which keep it.
- *       Log-only checks (KnockbackDisplaceA/B, BlinkA, Step) keep their defaults.</li>
+ *       whose default threshold differs from 2.5 for a reason (NoSlowA 6, FastBreakA 2.05), which keep it.
+ *       Log-only checks (KnockbackDisplaceB) keep their defaults.</li>
  *   <li>Auto-ban: advanced mode (score 100, half-life 15 min, unconfirmed flags count 10 %, combo bonus 25 %),
  *       escalation 1 h, 1 day, 7 days, permanent; Reach/Hitbox ban-vl 10 for simple mode.</li>
  * </ul>
@@ -44,11 +44,7 @@ public final class ClaudeConfig {
     /** Log only by default (no alert, mitigation or ban): left as they are. */
     public static boolean logOnly(CheckType type) {
         switch (type) {
-            case KNOCKBACK_DISPLACE_A:
             case KNOCKBACK_DISPLACE_B:
-            case BLINK_A:
-            case STEP_A:
-            case STEP_B:
                 return true;
             default:
                 return false;

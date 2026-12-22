@@ -54,11 +54,11 @@ class LiveLagTest {
 
     /**
      * The checks that set back with the default config: {@code Punishments.kind} SETBACK, minus those that do not
-     * mitigate by default ({@code CheckService.NO_MITIGATE}: SpeedC; {@code LOG_ONLY}: StepA/B, BlinkA). A flag of any
+     * mitigate by default ({@code CheckService.NO_MITIGATE}, {@code LOG_ONLY}). A flag of any
      * other check on a legit bot is listed in the table; {@code LiveServerTest} judges those without lag.
      */
     static final Pattern SETBACK_CHECKS = Pattern.compile(
-            "TimerA|Speed[AB]|Fly[AB]|Phase[A-D]|PredictionA|NoSlowA|InventoryWalkA|Blink[B-F]");
+            "TimerA|SpeedA|Fly[AB]|Phase[A-D]|PredictionA|NoSlowA|InventoryWalkA|Blink[BD-F]");
 
     /**
      * Known gaps, each open in its own issue: shown in the report, not failing the run. Remove an entry as soon as its
@@ -261,7 +261,7 @@ class LiveLagTest {
         r.add(phase);
         // ---- anti-knockback at 300 ms against a legit target with the same hitter ----
         Lagged velo = new Lagged("LagVelocity6", false, 3103.5, 0.5, 90.0F, Cheats.velocity(), worst,
-                "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "PredictionA");
+                "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
         velo.measure = Measure.PUSHED;
         velo.twin = "LagVeloTwin6";
         velo.seed = seed;
@@ -279,7 +279,7 @@ class LiveLagTest {
         // ---- the same at 300 ms, but the server sends both the same velocity on a fixed schedule (#235): hit the
         // same way, whatever a hitter would do, so the push and the height compare one to one ----
         Lagged fixed = new Lagged("LagVeloFixed6", false, 3300.5, 300.5, 90.0F, Cheats.velocity(), worst,
-                "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "PredictionA");
+                "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
         fixed.measure = Measure.PUSHED;
         fixed.twin = "LagFixedTwin6";
         fixed.seed = seed + 2;

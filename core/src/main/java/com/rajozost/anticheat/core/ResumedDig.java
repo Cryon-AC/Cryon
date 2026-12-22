@@ -81,12 +81,23 @@ final class ResumedDig {
             possible = false; // no client swings twice a tick at a block without a START
             return swings;
         }
+        int dug = held(player, swings, attacks, yaw, pitch);
+        held &= dug > 0 && attacks == 0;
+        swungThisTick = dug > 0;
+        return swings - dug;
+    }
+
+    /**
+     * Those of {@code swings}, which came without a dig packet, that the held button may have made at the block. Changes
+     * nothing.
+     */
+    int held(PlayerContext player, int swings, int attacks, float yaw, float pitch) {
         // An attack's tick picked the entity: only the span's other ticks (1.9+) may have dug.
-        int ticks = attacks > 0 ? gap : 1 + gap;
-        boolean dug = swings > 0 && ticks > 0 && onBlock(player, yaw, pitch);
-        held &= dug && attacks == 0;
-        swungThisTick = dug;
-        return dug ? Math.max(0, swings - ticks) : swings;
+        int ticks = attacks > 0 ? player.tickGap() : 1 + player.tickGap();
+        if (!possible || swings == 0 || ticks == 0 || attacks == 0 && swings > ticks || !onBlock(player, yaw, pitch)) {
+            return 0;
+        }
+        return Math.min(swings, ticks);
     }
 
     private boolean onBlock(PlayerContext player, float yaw, float pitch) {

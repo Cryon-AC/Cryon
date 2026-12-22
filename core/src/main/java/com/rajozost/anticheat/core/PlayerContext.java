@@ -242,6 +242,8 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
     private int clicksThisTick;
+    /** {@link #leftClicksThisTick()}, set at the flying packet that ends the span. */
+    private int leftClicksThisTick;
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
@@ -292,6 +294,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
+    /** {@link #clientPackets} of the last {@code C0A}. */
+    private long swingPacket = -1L;
     /**
      * {@link #clientPackets} of a 1.9+ item use ({@code C08} face 255): a swing directly after it is the use's
      * ({@code startUseItem}: a use that succeeds swings, e.g. a snowball held down every 4 ticks), not a click.
@@ -371,6 +375,9 @@ public final class PlayerContext implements ConnectionEvents {
      */
     private int lastDig = -1;
     private final ResumedDig resumedDig = new ResumedDig();
+    private final LeftClicks leftClicks = new LeftClicks();
+    /** {@link #clientPackets} at the last {@code C07} drop of a 1.9+ client; -1 for none. */
+    private long dropPacket = -1L;
     /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span that no dig of the client allows, or -1. */
     private int strayDigThisTick = -1;
     /** AntiFireball: this tick's judged hits on large fireballs and the worst of them (AttackQueue.judgeFireball). */
@@ -1094,13 +1101,16 @@ public final class PlayerContext implements ConnectionEvents {
             // been spent looking through another entity if such a camera packet was not certainly processed then.
             movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z);
             boolean anchored = true;
+            int skipped = 0;
+            double skipAllowance = 0.0D;
             if (skipsTicks()) {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
-                int skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
+                skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
                 anchored = skippedTicks.anchored();
                 skippedTicks.arrive(nanos);
-                coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
+                skipAllowance = skippedTicks.allowance(nanos);
+                coverSkippedTicks(skipped, skipAllowance);
                 if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
                     skippedTicks.record(nanos);
                 }
@@ -1123,8 +1133,12 @@ public final class PlayerContext implements ConnectionEvents {
                     && UseRotations.candidate(protocol, self, x, y, z, onGround);
             tickStatusOnly = !hasPos && !hasLook && onGround == (skipsTicks() ? self.tickGround() : self.onGround());
             oneTick = anchored && skippedBeforeTick == 0;
+            int leftClicksOfSpan = leftClicks.end(this, resumedDig, attacksThisTick + hiddenAttacksThisTick,
+                    hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
                     hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            // On a modern server the end of a dig is only inferred (endUnseenDig): there the clicks clear of a dig count.
+            leftClicksThisTick = modernSelf == null ? leftClicksOfSpan : clicksThisTick;
             slidBefore = sliding;
             sliding = hasPos && self.hasPosition() && slides(x - self.x(), z - self.z());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
@@ -1133,7 +1147,7 @@ public final class PlayerContext implements ConnectionEvents {
                     oneTick);
             attacks.onTick(nanos);
             // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
-            fireballs.beforePick(latency.ackedSequence());
+            fireballs.beforePick(latency.ackedSequence(), skipped, skipAllowance);
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick);
             fireballs.advance();
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
@@ -1152,6 +1166,7 @@ public final class PlayerContext implements ConnectionEvents {
             riding.onTick(latency.ackedSequence());
             ackedAtEntityTick = latency.ackedSequence();
             if (skipsTicks()) {
+                fireballs.settleClock(skippedTicks.now(), skippedTicks.floor());
                 entities.settleClock(skippedTicks.now(), skippedTicks.floor());
                 mobs.settleClock(skippedTicks.now(), skippedTicks.floor());
                 decoys.settleClock(skippedTicks.now(), skippedTicks.floor());
@@ -1407,6 +1422,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
+        swingPacket = clientPackets;
         boolean ofAttack = swingFollows();
         charge.onSwing();
         orderAction(ORDER_SWING);
@@ -1420,8 +1436,13 @@ public final class PlayerContext implements ConnectionEvents {
         } else if (useSwingPacket == clientPackets - 1L) {
             // A 1.9+ item use, or a 1.15+ right click on an entity, that succeeded swings right after it.
             useSwingPacket = -1L;
-        } else if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
-            clicksThisTick++;
+        } else {
+            if (dropPacket != clientPackets - 1L) {
+                leftClicks.swing(digging);
+            }
+            if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
+                clicksThisTick++;
+            }
         }
     }
 
@@ -1441,6 +1462,7 @@ public final class PlayerContext implements ConnectionEvents {
                 strayDigThisTick = action;
             }
             lastDig = action;
+            leftClicks.dig(action, gameMode.possibly(GameModeTracker.CREATIVE));
             if (action == DIG_START) {
                 resumedDig.started();
             } else if (action == DIG_ABORT || Protocols.keepsBrokenBlock(protocol)) {
@@ -1469,6 +1491,8 @@ public final class PlayerContext implements ConnectionEvents {
             flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
+            // From 1.15 Q swings right after a drop (Minecraft.handleKeybinds); 1.8.9 only sends the C07.
+            dropPacket = Protocols.newerThan18(protocol) ? clientPackets : -1L;
             ownStackChange();
         }
         // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
@@ -1940,6 +1964,7 @@ public final class PlayerContext implements ConnectionEvents {
                 flagPoses && Protocols.othersShrink(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
+        fireballs.setVersion(protocol);
         decoys.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
         decoys.setVersion(protocol);
     }
@@ -1976,10 +2001,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** Resolves the attacks that wait, aimed with this look, at a packet that does not end their tick. */
     private void resolveBeforeTickEnd(long nanos, float yaw, float pitch) {
         cameraAwayThisTick = cameraMayBeAway();
+        int skipped = 0;
+        double skipAllowance = 0.0D;
         if (skipsTicks()) {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
-            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+            skipped = skippedTicks.bound(nanos);
+            skipAllowance = skippedTicks.allowance(nanos);
+            coverSkippedTicks(skipped, skipAllowance);
         }
+        fireballs.beforePick(latency.ackedSequence(), skipped, skipAllowance);
         attacks.resolve(yaw, pitch, false);
     }
 
@@ -2013,10 +2043,12 @@ public final class PlayerContext implements ConnectionEvents {
             if (skipsTicks()) {
                 // A tick without a flying packet of its own if it is one: it counts against the skip clocks.
                 double allowance = skippedTicks.allowance(nanos);
+                fireballs.optionalTick(allowance);
                 entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
                 mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
                 decoys.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
             } else {
+                fireballs.optionalTick(Double.POSITIVE_INFINITY);
                 entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
                 mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
                 decoys.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
@@ -2273,7 +2305,7 @@ public final class PlayerContext implements ConnectionEvents {
             entitySpawned(entityId, nanos);
             if (Fireballs.isFireball(type)) {
                 fireballs.onSpawn(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
-                        latency.sentSequence());
+                        latency.sentSequence(), skippedTicks.floor());
             }
         }
     }
@@ -2304,8 +2336,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
         if (fireballs.any()) {
-            // The 1.8.9 client puts it at the server position (handleEntityMovement), as a move of 0 does.
-            fireballs.onMove(entityId, 0, 0, 0, latency.sentSequence());
+            fireballs.onRotation(entityId, latency.sentSequence());
         }
         TrackedPlayer player = entities.onRotation(entityId, latency.sentSequence());
         if (mobHulls.size() > 0) {
@@ -2618,6 +2649,7 @@ public final class PlayerContext implements ConnectionEvents {
         digging = false;
         lastDig = -1;
         resumedDig.ended();
+        leftClicks.newController();
         startPending = false;
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
@@ -3051,6 +3083,11 @@ public final class PlayerContext implements ConnectionEvents {
         return swungThisTick;
     }
 
+    /** {@link #clientPackets()} of the last {@code C0A}, -1 before the first. */
+    public long lastSwingPacket() {
+        return swingPacket;
+    }
+
     /** Valid during {@link TickListener} callbacks: a {@code C0A} arrived in the tick that just ended. */
     public boolean swungInTick() {
         return swungInTick;
@@ -3422,6 +3459,14 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** {@link #tickGap} when nothing bounds the ticks the span may hold ({@link #unprovenSpans}). */
     private static final int UNBOUNDED_GAP = 1 << 16;
+
+    /**
+     * True when the ticks the client may have run without a flying packet are known within limits: always for one that
+     * ends every tick with one, else once a window of flying packets bounds them ({@link SkippedTicks#anchored}).
+     */
+    boolean skippedTicksBounded() {
+        return !skipsTicks() || skippedTicks.anchored() && unprovenSpans == 0 && skippedBeforeTick < UNBOUNDED_GAP;
+    }
 
     /**
      * Valid during {@link TickListener} callbacks: the most ticks beyond one that the span since the previous
@@ -3807,6 +3852,14 @@ public final class PlayerContext implements ConnectionEvents {
     /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */
     public int clicksThisTick() {
         return clicksThisTick;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: every left click of this tick, also those on a block and right after
+     * a release or a dig ({@link LeftClicks}), which {@link #clicksThisTick()} leaves out.
+     */
+    public int leftClicksThisTick() {
+        return leftClicksThisTick;
     }
 
     /** Valid during {@link TickListener} callbacks: ticks since the last dig packet ({@code C07}), 0 for this tick's. */

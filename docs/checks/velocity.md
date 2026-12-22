@@ -1,4 +1,6 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI, VelocityJ
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI, VelocityJ
+
+Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 Code: `core/.../check/velocity/VelocityChecks`, platform half in `platform-spigot18/.../BukkitMotionView` (judged on the
 main thread from `WallService`). Client facts: `docs/reference/client-1.8.9.md` V1-V8.
@@ -105,7 +107,10 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
   `ModernVelocityTest`).
 - The death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2); VelocityC stops following the knockback there.
 
-## VelocityD: knockback through the movement engine (2026-11-21)
+## The knockback share in PredictionA's detail (was VelocityD, removed 2026-12-22)
+
+PredictionA fails the same ticks; its detail names the share of the knockback that explains them. The section below
+was written for VelocityD.
 
 VelocityA/B/C judge only in open air. VelocityD uses PredictionA's 1.8.9 movement engine (`MovementPredictor`), which
 knows every block shape, water, lava, ladders, cobweb and the ground, so it judges where A/B/C must stay silent:

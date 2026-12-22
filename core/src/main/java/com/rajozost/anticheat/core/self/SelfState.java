@@ -39,6 +39,8 @@ public final class SelfState {
     private boolean hasLook;
     private boolean onGround;
     private boolean tickGround;
+    /** A tick of the current player entity ended: {@link #tickYaw} and {@link #tickPitch} are its own. */
+    private boolean tickReported;
     /** More than any first step from standing (0.13 sprinting on the ground, Speed II 0.18). */
     private static final double STEP = 0.2D;
     /** The last flying packet answered a teleport. */
@@ -117,11 +119,12 @@ public final class SelfState {
     }
 
     /**
-     * The last flying packet ended a tick (no teleport answer) in this rotation: the next tick sends a rotation only if
-     * it is another one ({@code lastReportedYaw}), whatever the client version.
+     * The player entity's last tick reported this rotation: its next tick sends a rotation only if it is another one
+     * ({@code lastReportedYaw}), whatever the client version and however many teleports it answered since (an answer
+     * leaves the reported one alone). False before the first tick of a new entity, which starts from 0.
      */
     public boolean reported(float yaw, float pitch) {
-        return hasLook && !answered && yaw == tickYaw && pitch == tickPitch;
+        return tickReported && yaw == tickYaw && pitch == tickPitch;
     }
 
     /**
@@ -129,6 +132,7 @@ public final class SelfState {
      * ({@link #tickGround}), as ViaVersion's idle filler does.
      */
     public void newPlayerGround(boolean onGround) {
+        tickReported = false;
         tickGround = onGround;
     }
 
@@ -177,6 +181,7 @@ public final class SelfState {
      * alone: the next tick's mouse-over still aims with the yaw of the last tick-ending packet.
      */
     public void endTick() {
+        tickReported = true;
         tickYaw = yaw;
         tickPitch = pitch;
     }

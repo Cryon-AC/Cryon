@@ -76,7 +76,6 @@ must follow the project migration policy.
 | `adaptive.decay` | `0.5` | Share of decay removed at full tightening; 0–1. | `StrictnessSettings` |
 | `adaptive.history-cap` | `0.6` | Maximum history contribution; 0–1. | `StrictnessSettings` |
 | `adaptive.history-half-life-days` | `7` | History evidence half-life in days; >0. | `StrictnessSettings` |
-| `adaptive.shift-boost` | `0.6` | Suspicion contribution from confirmed ShiftA; 0–1. | `StrictnessSettings` |
 
 ## `mitigation`
 

@@ -189,11 +189,11 @@ class ModernMovementTest {
                     found += o.knockbackFound;
                     knockbacks += o.knockbacks;
                 }
-                System.out.printf("1.9+ %-14s %-10s: PredictionA failed %d, VelocityD shares %d of %d knockbacks%n",
+                System.out.printf("1.9+ %-14s %-10s: PredictionA failed %d, shares found for %d of %d knockbacks%n",
                         Protocols.name(protocol), c, failed, found, knockbacks);
                 assertTrue(failed > 10, Protocols.name(protocol) + " " + c + " failed " + failed);
                 if (c == Cheat.KB_SCALE) {
-                    assertTrue(found > knockbacks / 8, Protocols.name(protocol) + " VelocityD shares " + found);
+                    assertTrue(found > knockbacks / 8, Protocols.name(protocol) + " knockback shares " + found);
                 }
             }
         }

@@ -1,12 +1,15 @@
 package com.rajozost.anticheat.core.check.autoclicker;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.HumanClicks;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.IntConsumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -287,8 +290,7 @@ class AutoClickerChecksTest {
             } else if (i % 8 == 3) {
                 ctx.clientDigging(nanos, 2);
             }
-            // Holding the button on blocks: break, blockHitDelay, next block; it swings every tick.
-            ctx.clientSwing(nanos);
+            // Holding the button on blocks: break, blockHitDelay, next block; it swings once a tick.
             ctx.clientSwing(nanos);
             if (i % 2 == 0) {
                 ctx.clientBlockPlace(nanos, 1);
@@ -520,12 +522,169 @@ class AutoClickerChecksTest {
         assertTrue(checks.failures(CheckType.AUTOCLICKER_E) > 0);
     }
 
+    /** {@code fights} fights with 45 s between them. */
+    private AutoClickerChecks shortFights(int fights, Runnable fight) {
+        for (int k = 0; k < fights; k++) {
+            fight.run();
+            click(new int[]{0}, 900);
+        }
+        return checks;
+    }
+
+    /** A new session of short fights with a clicker of min to max ms, {@code clicks} in each. */
+    private static AutoClickerChecks clickerFights(long seed, int fights, int clicks, int minMs, int maxMs) {
+        AutoClickerChecksTest session = new AutoClickerChecksTest();
+        Random r = new Random(seed);
+        return session.shortFights(fights, () -> session.randomDelayClicker(r, minMs, maxMs, clicks));
+    }
+
     @Test
-    void longPauseStillClearsTheWindows() {
-        click(new int[]{1}, 60);
-        click(new int[]{0}, AutoClickerChecks.SERIES_EXPIRY_TICKS);
-        click(new int[]{1}, 60);
-        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
+    void clickerInShortFightsWithLongBreaksIsJudged() {
+        // The red team's "clicker-fights": fights of 3-4 s with 45 s between them never filled a window before the next
+        // break cleared it, and no clicker up to 16 clicks/s was ever judged.
+        AutoClickerChecks b = clickerFights(60, 18, 60, 51, 67); // 17 clicks/s +- 8 ms
+        assertTrue(b.violations(CheckType.AUTOCLICKER_B) > 0, "ratio " + b.minRhythmRatio());
+        AutoClickerChecks d = clickerFights(61, 8, 50, 48, 54); // 19.6 clicks/s +- 3 ms
+        assertTrue(d.violations(CheckType.AUTOCLICKER_D) > 0, "ones " + d.maxOneTickIntervals());
+        AutoClickerChecks e = clickerFights(62, 14, 50, 63, 79); // 14 clicks/s +- 8 ms
+        assertTrue(e.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + e.maxTightRun());
+        AutoClickerChecks g = clickerFights(63, 16, 30, 117, 133); // 8 clicks/s +- 8 ms
+        assertTrue(g.violations(CheckType.AUTOCLICKER_G) > 0, "steady " + g.maxSteadyRun());
+        AutoClickerChecks h = clickerFights(64, 16, 40, 64, 118); // 11 clicks/s +- 30 %
+        assertTrue(h.violations(CheckType.AUTOCLICKER_H) > 0, "bound " + h.maxBoundRun());
+        AutoClickerChecksTest drops = new AutoClickerChecksTest();
+        Random r = new Random(65);
+        // 55-75 ms, and 110-120 ms more on every fourth click: gaps of 1 and 2 ticks, 3 and 4, never 5.
+        AutoClickerChecks j = drops.shortFights(14, () -> drops.dropClicker(r, 55, 75, 0.25D, 110, 120, 50));
+        assertTrue(j.violations(CheckType.AUTOCLICKER_J) > 0, "shelf " + j.maxShelfRun());
+    }
+
+    @Test
+    void windowsOverABreakNeedMoreEvidence() {
+        // The end of one fight and the start of the next, as regular as in one fight that fails: a hand comes rested to
+        // every fight (legit-highping-200ms-25min came this far), only a clicker keeps it up for many.
+        AutoClickerChecks e = clickerFights(66, 2, 131, 63, 79);
+        assertTrue(e.maxTightRun() >= AutoClickerChecks.TIGHT_RUN, "tight " + e.maxTightRun());
+        assertEquals(0, e.failures(CheckType.AUTOCLICKER_E));
+        AutoClickerChecks d = clickerFights(67, 2, 90, 48, 54);
+        assertTrue(d.maxOneTickIntervals() > 83, "ones " + d.maxOneTickIntervals());
+        assertEquals(0, d.failures(CheckType.AUTOCLICKER_D));
+        AutoClickerChecks g = clickerFights(68, 3, 90, 117, 133);
+        assertTrue(g.maxSteadyRun() >= AutoClickerChecks.STEADY_RUN, "steady " + g.maxSteadyRun());
+        assertEquals(0, g.failures(CheckType.AUTOCLICKER_G));
+        AutoClickerChecks h = clickerFights(69, 6, 48, 64, 118);
+        assertTrue(h.maxBoundRun() > 3, "bound " + h.maxBoundRun());
+        assertEquals(0, h.failures(CheckType.AUTOCLICKER_H));
+    }
+
+    @Test
+    void humanFightsWithLongBreaksPass() {
+        // The corpus' steadiest hands (HumanClicks) in 60 short fights 31-60 s apart, 5 sessions each.
+        for (HumanClicks.Skill skill : new HumanClicks.Skill[]{HumanClicks.CORPUS[0], HumanClicks.CORPUS[1],
+                HumanClicks.CORPUS[2]}) {
+            for (int seed = 1; seed <= 5; seed++) {
+                AutoClickerChecksTest session = new AutoClickerChecksTest();
+                session.humanFights(new HumanClicks(skill, new Random(seed)), new Random(seed), 60);
+                for (CheckType type : new CheckType[]{CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_D,
+                        CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
+                        CheckType.AUTOCLICKER_J}) {
+                    assertEquals(0, session.checks.violations(type), skill + " " + seed + " " + type.id());
+                }
+            }
+        }
+    }
+
+    private void humanFights(HumanClicks hand, Random r, int fights) {
+        for (int fight = 0; fight < fights; fight++) {
+            double end = 2_000 + 9_000 * r.nextDouble();
+            hand.start(clientTicks * 50.0D);
+            double next = 50 * r.nextDouble();
+            for (double t = 0; t < end; t += 50) {
+                for (; next < t + 50; next += hand.interval()) {
+                    ctx.clientSwing(nanos);
+                }
+                tick();
+            }
+            hand.stop(clientTicks * 50.0D);
+            click(new int[]{0}, 620 + r.nextInt(580));
+        }
+    }
+
+    /** A clicker with a delay of min to max ms; {@code click} sends the packets of the k-th click. */
+    private void clicker(Random r, int minMs, int maxMs, int count, IntConsumer click) {
+        double at = 0;
+        long lastTick = 0;
+        for (int k = 0; k < count; k++) {
+            at += minMs + (maxMs - minMs) * r.nextDouble();
+            for (long until = (long) (at / 50.0D); lastTick < until; lastTick++) {
+                tick();
+            }
+            click.accept(k);
+        }
+        tick();
+    }
+
+    @Test
+    void clicksOnTheGroundAreJudged() {
+        // Every fourth click misses the target and lands on the ground (C0A, START, and ABORT as the button is up):
+        // the six ticks after it used to hide the next clicks, and each gap looked like a hand's.
+        clicker(new Random(65), 63, 79, 700, k -> {
+            ctx.clientSwing(nanos);
+            if (k % 4 == 0) {
+                ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+                ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+            }
+        });
+        assertEquals(700, checks.clicks());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + checks.maxTightRun());
+    }
+
+    @Test
+    void clicksRightAfterAReleaseAreJudged() {
+        // A sword block let go right before every fifth click.
+        clicker(new Random(66), 63, 79, 700, k -> {
+            if (k % 5 == 0) {
+                ctx.clientDigging(nanos, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            }
+            ctx.clientSwing(nanos);
+        });
+        assertEquals(700, checks.clicks());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0, "tight " + checks.maxTightRun());
+    }
+
+    @Test
+    void blocksWithClicksOnTheGroundNeedTwiceTheRun() {
+        // AutoClickerH: main judged no block with a hidden click in it, and a steady hand reaches both its bounds in four
+        // or five of them (keepsprint-slinky-trace6).
+        clickerOnTheGround(new Random(65), 5 * AutoClickerChecks.BOUND_BLOCK + 1);
+        assertTrue(checks.maxBoundRun() >= 4, "bound " + checks.maxBoundRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
+        clickerOnTheGround(new Random(66), 5 * AutoClickerChecks.BOUND_BLOCK);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "bound " + checks.maxBoundRun());
+    }
+
+    /** 11 clicks/s +- 30 %, every tenth on the ground. */
+    private void clickerOnTheGround(Random r, int clicks) {
+        clicker(r, 64, 118, clicks, k -> {
+            ctx.clientSwing(nanos);
+            if (k % 10 == 9) {
+                ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+                ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+            }
+        });
+    }
+
+    @Test
+    void clicksOnlyTheExactCountSeesMakeNoHeldRun() {
+        // AutoClickerI reads a click in every tick: it takes only clicks that cannot be the button held on a block.
+        for (int press = 0; press < 3; press++) {
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            click(new int[]{1}, 14);
+            click(new int[]{0}, 30);
+        }
+        assertEquals(42, checks.clicks());
+        assertTrue(checks.maxHeldRun() <= 8, "run " + checks.maxHeldRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_I));
     }
 
     @Test
@@ -539,18 +698,6 @@ class AutoClickerChecksTest {
         }
         assertEquals(400, checks.clicks());
         assertTrue(checks.violations(CheckType.AUTOCLICKER_D) > 0);
-    }
-
-    @Test
-    void longTermJudgesSessionsShorterThanTheStep() {
-        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
-        ctx.addTickListener(c);
-        // Earlier sessions: 49 windows short of a multiple of the step, all near-tight.
-        c.setLongTermClicks(651, 651);
-        gaps(ctx, this, randomisedClicker(), 585);
-        assertTrue(c.fastWindows() < AutoClickerChecks.LONG_TERM_STEP, c.fastWindows() + " windows");
-        assertTrue(c.failures(CheckType.AUTOCLICKER_F) > 0, raised.toString());
     }
 
     /** One click, then {@code gap - 1} ticks without a click, for each gap. */
@@ -570,66 +717,6 @@ class AutoClickerChecksTest {
         }
         g[25] = 4;
         return g;
-    }
-
-    @Test
-    void longTermCatchesAClickerThatNeverStaysTight() {
-        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
-        ctx.addTickListener(c);
-        gaps(ctx, this, randomisedClicker(), 3000);
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_E));
-        assertTrue(c.fastWindows() > 250 && c.fastWindows() == c.nearTightWindows(), c.fastWindows() + " windows");
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F), "fewer than 600 windows are never judged");
-        // Earlier sessions bring it past 600 windows.
-        c.setLongTermClicks(600, 120);
-        gaps(ctx, this, randomisedClicker(), 1000);
-        assertTrue(c.violations(CheckType.AUTOCLICKER_F) > 0, raised.toString());
-        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AUTOCLICKER_F && v.detail.contains("all sessions")));
-    }
-
-    @Test
-    void longTermPassesAHandWithOutlierGaps() {
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, v -> { });
-        ctx.addTickListener(c);
-        c.setLongTermClicks(1000, 50);
-        // A 3-tick gap every 12 intervals: 8 outliers per 100.
-        int[] g = new int[12];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = i % 3 == 1 ? 2 : 1;
-        }
-        g[7] = 3;
-        gaps(ctx, this, g, 6000);
-        assertTrue(c.fastWindows() > 500, c.fastWindows() + " windows");
-        assertEquals(0, c.nearTightWindows());
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F));
-    }
-
-    @Test
-    void longCleanHistoryDoesNotDiluteAClicker() {
-        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
-        ctx.addTickListener(c);
-        // 20,000 fast windows of earlier sessions at a hand's 2.5 % (all of them would hold the share near 4 %).
-        c.setLongTermClicks(20000, 500);
-        gaps(ctx, this, randomisedClicker(), 5000);
-        assertTrue(c.fastWindows() < 500, c.fastWindows() + " windows");
-        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AUTOCLICKER_F && v.confirmed), raised.toString());
-    }
-
-    @Test
-    void longHistoryOfAHandStillPasses() {
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, v -> { });
-        ctx.addTickListener(c);
-        c.setLongTermClicks(20000, 1500);
-        int[] g = new int[12];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = i % 3 == 1 ? 2 : 1;
-        }
-        g[7] = 3;
-        gaps(ctx, this, g, 30000);
-        assertTrue(c.fastWindows() > AutoClickerChecks.LONG_TERM_MEMORY_WINDOWS, c.fastWindows() + " windows");
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F));
     }
 
     @Test
@@ -659,18 +746,18 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void judgedChecksAreTheTenConsecutiveTypes() {
+    void judgedChecksAreTheNineConsecutiveTypes() {
         // fail/pass index the SubCheck array by ordinal distance from AutoClickerA.
         int judged = 0;
         for (CheckType type : CheckType.values()) {
             if (AutoClickerChecks.judges(type)) {
                 int index = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
-                assertTrue(index >= 0 && index < 10, type + " at " + index);
+                assertTrue(index >= 0 && index < 9, type + " at " + index);
                 judged++;
             }
         }
-        assertEquals(10, judged);
-        assertEquals(9, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
+        assertEquals(9, judged);
+        assertEquals(8, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
     }
 
     /** Human-like clicks: Gaussian gaps around {@code meanMs} with {@code sdMs}, plus a pause of 6-15 ticks per 30. */
@@ -704,6 +791,28 @@ class AutoClickerChecksTest {
     void fixedDelaySevenClicksPerSecondFailsG() {
         randomDelayClicker(new Random(12), 140, 150, 400);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0);
+    }
+
+    @Test
+    void steadyClicksOnTheGroundCountAsLeftOutForG() {
+        // A steady hand clicks on whether it hits a player or a block (CrystalPvpTest): every tenth click on the ground
+        // is a clicker's no more, one in a hundred still is.
+        steadyClicksOnTheGround(new Random(13), 10);
+        assertTrue(checks.clicks() == 700 && checks.failures(CheckType.AUTOCLICKER_G) == 0,
+                "run " + checks.maxSteadyRun());
+        steadyClicksOnTheGround(new Random(14), 100);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0, "run " + checks.maxSteadyRun());
+    }
+
+    /** 9 clicks/s +- 10 ms, every {@code nth} on the ground. */
+    private void steadyClicksOnTheGround(Random r, int nth) {
+        clicker(r, 100, 120, 700, k -> {
+            ctx.clientSwing(nanos);
+            if (k % nth == nth - 1) {
+                ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+                ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+            }
+        });
     }
 
     @Test
