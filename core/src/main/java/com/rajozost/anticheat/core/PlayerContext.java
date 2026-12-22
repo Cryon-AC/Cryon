@@ -195,6 +195,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int hiddenAttacksThisTick;
     /** {@link #clientUseRotation} packets that may have been the only flying packet of their tick. */
     private long useTicks;
+    /** {@link #useTicks} counted since the previous tick-ending flying packet. */
+    private boolean useTickThisTick;
     private boolean tickEnd;
     /** Ticks a client that skips idle ticks may have run without a flying packet ({@link #coverSkippedTicks}). */
     private final SkippedTicks skippedTicks = new SkippedTicks();
@@ -836,6 +838,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             clicksThisTick = 0;
             attacksThisTick = 0;
+            useTickThisTick = false;
             hiddenAttacksThisTick = 0;
             placeSwingPending = false;
             if (ticksSinceDig < Integer.MAX_VALUE) {
@@ -1287,9 +1290,11 @@ public final class PlayerContext implements ConnectionEvents {
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
         attacks.resolve(yaw, pitch);
-        if (yaw == self.yaw() && pitch == self.pitch()) {
-            // The rotation last sent: the tick may move nothing, and then ViaVersion sends no other flying packet
-            // for it (a turn would have sent one). Entities may have advanced a tick here.
+        if (Protocols.useCarriesRotation(protocol) && !useTickThisTick && yaw == self.yaw() && pitch == self.pitch()) {
+            // ViaVersion's (1.21+) with the rotation last sent: the tick may move nothing, and then ViaVersion sends no
+            // other flying packet for it (a turn would have sent one). Entities may have advanced a tick here. Once per
+            // tick (a click's main and off hand each get one). A 1.17-1.20.6 client's own never stands for its tick.
+            useTickThisTick = true;
             useTicks++;
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;

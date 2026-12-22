@@ -37,7 +37,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
@@ -266,11 +265,9 @@ final class InboundBridge implements PacketListener {
                 return;
             }
             SelfState self = session.context().self();
-            if (hasPos && hasLook && Protocols.useCarriesRotation(session.protocol()) && self.hasPosition()
-                    && loc.getX() == self.x() && loc.getY() == self.y() && loc.getZ() == self.z()) {
-                // Maybe ViaVersion's rotation for a 1.21+ use-item packet (the last position): the next packet tells.
-                session.holdUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
-                        flying.isOnGround());
+            if (hasPos && hasLook && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(),
+                    loc.getPitch(), flying.isOnGround())) {
+                // Maybe written for a use-item packet (1.17+, UseRotations): the next packet tells.
                 return;
             }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
