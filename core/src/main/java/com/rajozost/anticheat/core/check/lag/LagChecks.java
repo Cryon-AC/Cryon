@@ -152,6 +152,40 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int BLINKF_STALLS = 2;
     static final int BLINKF_WINDOW_SECONDS = 30;
     /**
+     * BlinkF above {@value #MAX_FLOOR_MS} ms: the minimum grows by this much per ms of floor. A segment lost twice
+     * stalls about 200 ms + the floor (three later segments and a round trip) + a retransmission timeout (the floor +
+     * 200-300 ms), so ~2 x floor + 500 ms (legit traces: 750-850 ms at a 163 ms floor); the third loss waits for a
+     * doubled timeout, ~4 x floor + 1100 ms. The minimum stays between the two at every floor, as 700 ms does at 80.
+     */
+    static final int BLINKF_STALL_PER_FLOOR = 3;
+    /**
+     * BlinkF, steady blinks: a stall of the floor + this many ms is longer than one lost segment makes it (legit
+     * traces at floors of 160-340 ms: at most the floor + 407 ms). With the server's packets handled on time all through
+     * it, the line was not down either. What is left is one segment lost at least twice while all else got through.
+     */
+    static final int BLINKF_ABOVE_FLOOR_MS = 480;
+    /** BlinkF, steady blinks: answers in the burst that say the server's packets were handled on time. */
+    static final int BLINKF_ANSWERS = 5;
+    /**
+     * BlinkF against random loss: a line that loses packets has mostly stalls of one loss, and only a share of them
+     * (the loss rate) are lost again. So the long stalls are counted among all full-burst stalls of the last
+     * {@value #BLINKF_RING} and must be so many that chance brings them at most {@value #BLINKF_CHANCE} of the time, if
+     * each stall were long with a chance of {@value #BLINKF_TWICE_LOST} (steady blinks: at least
+     * {@value #BLINKF_STEADY_STALLS} in {@value #BLINKF_STEADY_WINDOW_SECONDS} s) or over the minimum with a chance of
+     * {@value #BLINKF_THRICE_LOST} (above a {@value #MAX_FLOOR_MS} ms floor, where every lossy line stalls longer). At
+     * least half of them must be long at any rate: a line that drops 10 % of its packets loses more than one again. A
+     * Blink of 0.6 s has no short stalls beside it.
+     */
+    static final int BLINKF_RING = 16;
+    static final double BLINKF_CHANCE = 1e-3D;
+    static final double BLINKF_TWICE_LOST = 0.15D;
+    static final double BLINKF_THRICE_LOST = 0.02D;
+    static final int BLINKF_STEADY_STALLS = 4;
+    static final int BLINKF_STEADY_WINDOW_SECONDS = 60;
+    /** BlinkF: how many of n (index) full-burst stalls must be long, and over the minimum above the low floors. */
+    private static final int[] BLINKF_STEADY_NEED = fewestBeyondChance(BLINKF_TWICE_LOST, BLINKF_STEADY_STALLS);
+    private static final int[] BLINKF_SLOW_NEED = fewestBeyondChance(BLINKF_THRICE_LOST, BLINKF_STALLS);
+    /**
      * BlinkG (Blink In): the server's kernel says the client's kernel has acknowledged every byte written to it (the
      * socket's send queue is empty, {@link #kernelAcked}), yet the oldest own transaction is still unanswered at least
      * this long beyond the floor, while the client's ticks keep coming. The transaction reached the client's machine
@@ -187,10 +221,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * {@value #BLINKD_MATCHES} earlier ones in the same back-to-back chain lasted the same within
      * {@value #BLINKD_SPREAD_MS} ms. Lost uplink segments stall a low-ping connection for a few hundred ms too, but
      * their length follows the retransmission (fast retransmit after three later segments, or a timeout): legit
-     * low-ping traces never show more than 2 matches in a chain at 8 ms, Slinky 0.25 / 0.5 s 8-24. Judged only while
-     * the floor is at most {@value #MAX_FLOOR_MS} ms: Clumsy lag of 150 ms+ with drops gives timeouts of ~400 ms that
-     * repeat as precisely as a blink (17 matches). Not judged when an answer proved the silence (see BlinkB): a game
-     * that freezes or runs at a few frames per second while tabbed out answers keep-alives and transactions during it.
+     * low-ping traces never show more than 2 matches in a chain at 8 ms, Slinky 0.25 / 0.5 s 8-24. Clumsy lag of
+     * 150 ms+ with drops gives timeouts of ~400 ms that repeat as precisely as a blink (17 matches), so above a floor of
+     * {@value #MAX_FLOOR_MS} ms only stalls of the floor + {@value #BLINKF_ABOVE_FLOOR_MS} ms or more count, longer than
+     * one loss makes them, and the equal ones must be more than chance gives among all of the window (as in BlinkF: two
+     * losses in a row repeat a length too when the round trip is steady). Not judged when an answer proved the silence (see BlinkB): a game that freezes
+     * or runs at a few frames per second while tabbed out answers keep-alives and transactions during it.
      */
     static final int BLINKD_MIN_STALL_MS = 200;
     static final int BLINKD_MATCHES = 5;
@@ -390,9 +426,21 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int shortNext;
     private int shortCount;
     private boolean blinkFloorLow;
+    private boolean blinkFloorKnown;
     /** BlinkF: start of the last qualifying stall (or -1). */
     private long longStallStart = -1L;
     private long prevLongStall = -1L;
+    // BlinkF: start of the recent full-burst stalls, newest at stallNext - 1, and which were long (steady blinks) or over
+    // the minimum.
+    private final long[] stallStarts = new long[BLINKF_RING];
+    private final boolean[] stallSteady = new boolean[BLINKF_RING];
+    private final boolean[] stallOver = new boolean[BLINKF_RING];
+    private int stallNext;
+    private int stallCount;
+    /** BlinkF: the full-burst stalls in the window of steady blinks, the start of the first and the long ones of them. */
+    private int steadyOf;
+    private long steadySince;
+    private int steadyStalls;
     /** BlinkG: send time of the unanswered transaction of the first proof, when that proof came, and the last flagged. */
     private long inPending = Long.MIN_VALUE;
     private long inFirstProof;
@@ -740,6 +788,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             long floor = floor(nanos);
             blink = true;
             blinkFloorLow = floor >= 0 && floor <= MAX_FLOOR_MS * MS;
+            blinkFloorKnown = floor >= 0;
             blinkStart = lastFlying;
             blinkEnd = nanos;
             blinkTicks = 1;
@@ -855,18 +904,26 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // then came in at once. Only the rest of the silence can be the client's (BlinkA, E, F); C and D skip it.
         long paused = player.latency().serverPausedNanos(blinkStart, blinkEnd);
         long own = stalled - paused;
+        // BlinkF: judged after B and E, so one stall gives one Blink failure.
+        boolean repeatedLong = false;
+        boolean steadyBlinks = false;
+        if (blinkFloorKnown && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
+            boolean over = own >= BLINKF_MIN_STALL_MS * MS
+                    + BLINKF_STALL_PER_FLOOR * Math.max(0L, blinkFloor - MAX_FLOOR_MS * MS);
+            boolean steady = own >= blinkFloor + BLINKF_ABOVE_FLOOR_MS * MS && onTimeB && blinkAnswers >= BLINKF_ANSWERS;
+            rememberStall(over, steady);
+            if (over) {
+                prevLongStall = longStallStart;
+                repeatedLong = longStallStart >= 0
+                        && blinkStart - longStallStart <= BLINKF_WINDOW_SECONDS * 1_000_000_000L
+                        && (blinkFloorLow || overBeyondChance());
+                longStallStart = blinkStart;
+            }
+            steadyBlinks = steady && steadyStalls >= BLINKF_STEADY_NEED[steadyOf];
+        }
         if (paused < TICK_NANOS) {
             repeatedStall(player, stalled);
             repeatedShortStall(player, stalled);
-        }
-        // BlinkF: judged after B and E, so one stall gives one Blink failure.
-        boolean repeatedLong = false;
-        if (own >= BLINKF_MIN_STALL_MS * MS && blinkFloorLow
-                && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
-            prevLongStall = longStallStart;
-            repeatedLong = longStallStart >= 0
-                    && blinkStart - longStallStart <= BLINKF_WINDOW_SECONDS * 1_000_000_000L;
-            longStallStart = blinkStart;
         }
         // An answer in the silence proves the player's uplink was not blocked up to that response. The
         // response was written before every flying packet in the burst (TCP order), and no earlier than the
@@ -904,12 +961,75 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                     (blinkStart - prevLongStall) / 1e9, blinkOnTimeB, blinkAnswers, pausedNote(paused)));
             return;
         }
+        if (steadyBlinks) {
+            blinkFailure(player, CheckType.BLINK_F, 11, stalled, String.format(
+                    "%.0fms without ticks, then %d ticks at once (%d of %d transactions on time); %d of the last %d"
+                            + " stalls lasted over %.0fms, longer than a lost packet at a %.0fms floor%s",
+                    stalled / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers, steadyStalls, steadyOf,
+                    blinkFloor / 1e6 + BLINKF_ABOVE_FLOOR_MS, blinkFloor / 1e6, pausedNote(paused)));
+            return;
+        }
         if (own < BLINK_MIN_STALL_MS * MS || blinkAnswers < BLINK_MIN_ANSWERS || !onTime) {
             return;
         }
         blinkFailure(player, CheckType.BLINK_A, 2, stalled, String.format(
                 "%.0fms without packets while %d of %d transactions were handled on time, then %d ticks at once",
                 stalled / 1e6, blinkOnTime, blinkAnswers, blinkTicks));
+    }
+
+    /** BlinkF: remembers the full-burst stall that just ended and counts the steady blinks. O(capacity), no allocation. */
+    private void rememberStall(boolean over, boolean steady) {
+        stallStarts[stallNext] = blinkStart;
+        stallOver[stallNext] = over;
+        stallSteady[stallNext] = steady;
+        stallNext = (stallNext + 1) % BLINKF_RING;
+        stallCount = Math.min(BLINKF_RING, stallCount + 1);
+        steadyOf = 0;
+        steadyStalls = 0;
+        for (int k = 1; k <= stallCount; k++) {
+            int at = Math.floorMod(stallNext - k, BLINKF_RING);
+            if (blinkStart - stallStarts[at] > BLINKF_STEADY_WINDOW_SECONDS * 1_000_000_000L) {
+                break;
+            }
+            steadyOf++;
+            steadySince = stallStarts[at];
+            steadyStalls += stallSteady[at] ? 1 : 0;
+        }
+    }
+
+    /** BlinkF above the low floors: too many stalls over the minimum among all of the window for random loss. */
+    private boolean overBeyondChance() {
+        int of = 0;
+        int over = 0;
+        for (int k = 1; k <= stallCount; k++) {
+            int at = Math.floorMod(stallNext - k, BLINKF_RING);
+            if (blinkStart - stallStarts[at] > BLINKF_WINDOW_SECONDS * 1_000_000_000L) {
+                break;
+            }
+            of++;
+            over += stallOver[at] ? 1 : 0;
+        }
+        return over >= BLINKF_SLOW_NEED[of];
+    }
+
+    /**
+     * For n stalls (index) that are each long with {@code chance}: the fewest long ones, at least {@code atLeast} and
+     * half of them, that come together at most {@link #BLINKF_CHANCE} of the time (n + 1: never enough).
+     */
+    private static int[] fewestBeyondChance(double chance, int atLeast) {
+        int[] need = new int[BLINKF_RING + 1];
+        for (int n = 0; n < need.length; n++) {
+            need[n] = n + 1;
+            double tail = 0.0D;
+            // P(exactly k of n), added up from k = n down while the sum stays small enough.
+            double exactly = Math.pow(chance, n);
+            for (int k = n; k >= atLeast && 2 * k >= n && tail + exactly <= BLINKF_CHANCE; k--) {
+                tail += exactly;
+                need[n] = k;
+                exactly *= k / (double) (n - k + 1) * (1.0D - chance) / chance;
+            }
+        }
+        return need;
     }
 
     /**
@@ -962,13 +1082,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // reading and writing: a frozen game or one capped to a few frames per second while tabbed out (keep-alives on
         // the network thread, transactions at the start of each frame, before its ticks), or a Blink that lets
         // keep-alives through (BlinkB). A short blink that holds everything, and a lost uplink segment, never give one.
-        if (stalled < BLINKD_MIN_STALL_MS * MS || stalled >= BLINKC_MIN_STALL_MS * MS || !blinkFloorLow
+        if (stalled < BLINKD_MIN_STALL_MS * MS || stalled >= BLINKC_MIN_STALL_MS * MS || !blinkFloorKnown
+                || !blinkFloorLow && stalled < blinkFloor + BLINKF_ABOVE_FLOOR_MS * MS
                 || blinkProofSent >= 0 || blinkTicks < BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
             return;
         }
-        boolean spaced = stalled >= BLINKD_SPACED_MIN_STALL_MS * MS;
+        boolean spaced = !blinkFloorLow || stalled >= BLINKD_SPACED_MIN_STALL_MS * MS;
         long window = (spaced ? BLINKD_SPACED_WINDOW_SECONDS : BLINKC_WINDOW_SECONDS) * 1000L * MS;
         int matches = 0;
+        int recentEqual = 1;
         long shortest = stalled;
         long longest = stalled;
         long chainStart = blinkStart;
@@ -982,6 +1104,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             long length = shortLength[at];
             if (Math.abs(length - stalled) <= BLINKD_SPREAD_MS * MS) {
                 matches++;
+                recentEqual += shortStart[at] - steadySince >= 0 ? 1 : 0;
                 shortest = Math.min(shortest, length);
                 longest = Math.max(longest, length);
             }
@@ -990,7 +1113,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         shortLength[shortNext] = stalled;
         shortNext = (shortNext + 1) % BLINKC_CAPACITY;
         shortCount = Math.min(BLINKC_CAPACITY, shortCount + 1);
-        if (matches < BLINKD_MATCHES) {
+        // Above the low floors the equal ones must also stand out from all recent full-burst stalls (as in BlinkF).
+        if (matches < BLINKD_MATCHES || !blinkFloorLow && recentEqual < BLINKF_STEADY_NEED[steadyOf]) {
             return;
         }
         blinkFailure(player, CheckType.BLINK_D, 8, stalled, String.format(

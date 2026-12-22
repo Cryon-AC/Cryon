@@ -164,6 +164,15 @@ final class SimScenarios {
             c.down.jitterMs = c.up.jitterMs = 40;
             c.down.burstsPerSecond = 0.5;
         }));
+        // Over an 80 ms floor every lost segment stalls the player longer; BlinkD and BlinkF judge there too.
+        s.add(network("sim-legit-net-165ms-uplink-loss", "legit", "-",
+                "165 ms, jitter 25, 5 % uplink loss, uplink bursts 0.2/s, 300 s with seven fights", 34, c -> {
+                    longFights(c);
+                    c.down.baseMs = c.up.baseMs = 82.5;
+                    c.down.jitterMs = c.up.jitterMs = 25;
+                    c.up.loss = 0.05;
+                    c.up.burstsPerSecond = 0.2;
+                }));
         s.add(network("sim-constant-delay-200", "pending", "-", "own packets delayed 200 ms from the start: plain ping",
                 16, c -> {
                     c.cheat = NetworkSimulation.Cheat.CONSTANT_DELAY;
@@ -236,6 +245,33 @@ final class SimScenarios {
                 "holds own packets but keep-alive answers 300 ms every 4 s (Vape)", 26, c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 300;
+                }));
+        s.add(network("sim-blink-random-150ms", "cheat", "BlinkF",
+                "holds all own packets 0.65-0.85 s, drawn per blink, every 4 s, 150 ms ping", 35, c -> {
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 850;
+                    c.cheatMinMs = 650;
+                    c.blinkHoldsKeepAlives = true;
+                }));
+        s.add(network("sim-blink-both-150ms", "cheat", "BlinkF",
+                "holds the line both ways 0.95-1.25 s, drawn per blink, every 4 s (Slinky Both), 150 ms ping", 37, c -> {
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 1250;
+                    c.cheatMinMs = 950;
+                    c.blinkHoldsKeepAlives = true;
+                    c.blinkHoldsIncoming = true;
+                }));
+        s.add(network("sim-lagswitch-100ms", "cheat", "BacktrackE",
+                "lag switch: the line held both ways 400 ms every 1.5 s of fighting, 100 ms ping", 36, c -> {
+                    c.down.baseMs = c.up.baseMs = 50;
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 400;
+                    c.blinkEveryMs = 1500;
+                    c.blinkHoldsKeepAlives = true;
+                    c.blinkHoldsIncoming = true;
+                    c.blinkInFights = true;
                 }));
         s.add(network("sim-timer-1.03", "cheat", "TimerA", "client ticks 3 % fast", 30, c -> c.timerSpeed = 1.03D));
         s.add(network("sim-timer-1.1", "cheat", "TimerA", "client ticks 10 % fast", 31, c -> c.timerSpeed = 1.1D));

@@ -99,6 +99,9 @@ pattern of their own yet):
   still hit (the ack-only Backtrack/Reach design).
 - `NetworkSimulation.Config.twinTarget`: a second player stands and moves exactly where the target does, and every
   other attack names it (two opponents hit in turn, for BacktrackF's per-target move chain).
+- `NetworkSimulation.Config.blinkHoldsIncoming`: a Blink holds the server's packets too (Slinky Both, a lag switch);
+  `blinkInFights` starts one only while fighting, `cheatMinMs` draws each one's length, and `blinkMixMs` makes two of
+  three that much shorter.
 - `respawnEveryTicks` / `teleportEveryTicks` with `eventHoldMs` and `holdReach`: the target is respawned (destroy +
   spawn) or the attacker teleported, and the client holds the answers (transactions or `C06`) after it for
   `eventHoldMs`, attacking up to `holdReach` meanwhile.

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.SplittableRandom;
 
 /**
  * Millisecond-stepped simulation of one 1.8.9 client on a real network, for the lag checks: what the server sees of a
@@ -214,6 +215,12 @@ public final class NetworkSimulation {
         public long blinkEveryMs = 4_000;
         /** BLINK: hold the keep-alive answers too (Slinky); off, they pass ahead of the held packets (Vape). */
         public boolean blinkHoldsKeepAlives;
+        /** BLINK: the server's packets wait for the end of the blink too (Slinky "Both", a lag switch that cuts the line). */
+        public boolean blinkHoldsIncoming;
+        /** BLINK: only blinks that start in a fight (a lag switch pressed in combat). */
+        public boolean blinkInFights;
+        /** BLINK: only every third blink lasts its (drawn) length, the two between are this much shorter. */
+        public long blinkMixMs;
         /** Added to every event time (nanos), to run the simulation right before a recorded trace. */
         public long offsetNanos;
         /** Leave out the join and spawn packets (the trace that follows has its own). */
@@ -232,7 +239,7 @@ public final class NetworkSimulation {
         public double strafeHalfWidth = 2.0;
         /** Client game speed (Timer): ticks run every {@code 50 / timerSpeed} ms. 1.0 is vanilla. */
         public double timerSpeed = 1.0D;
-        /** Random holds: the shortest (0: always {@code cheatMs}). */
+        /** Random holds (and the length of each BLINK): the shortest (0: always {@code cheatMs}). */
         public long cheatMinMs;
         /** SMART_BACKTRACK: chance per attack that the next hold happens. */
         public double cheatChance = 1.0D;
@@ -584,12 +591,20 @@ public final class NetworkSimulation {
     }
 
     private boolean blinking(long t) {
-        return t % cfg.blinkEveryMs < cfg.cheatMs && t > 5_000;
+        return t % cfg.blinkEveryMs < blinkLength(t / cfg.blinkEveryMs) && t > 5_000
+                && (!cfg.blinkInFights || fighting(t - t % cfg.blinkEveryMs));
     }
 
     /** BLINK: when the blink that holds a packet written at {@code t} ends. */
     private long blinkEnd(long t) {
-        return t - t % cfg.blinkEveryMs + cfg.cheatMs;
+        return t - t % cfg.blinkEveryMs + blinkLength(t / cfg.blinkEveryMs);
+    }
+
+    /** BLINK: how long the {@code k}th blink lasts, the same whenever and in whatever order it is asked for. */
+    private long blinkLength(long k) {
+        long length = cfg.cheatMinMs <= 0 || cfg.cheatMinMs >= cfg.cheatMs ? cfg.cheatMs
+                : new SplittableRandom(cfg.seed * 1_000_003L + k).nextLong(cfg.cheatMinMs, cfg.cheatMs + 1);
+        return k % 3 == 0 ? length : Math.max(0L, length - cfg.blinkMixMs);
     }
 
     private long randomHold() {
@@ -716,6 +731,8 @@ public final class NetworkSimulation {
                 return fighting(t) ? t + cfg.cheatMs : t;
             case BACKTRACK_ON_HIT:
                 return t < holdUntil ? holdUntil : t;
+            case BLINK:
+                return cfg.blinkHoldsIncoming && blinking(t) ? blinkEnd(t) : t;
             default:
                 return t;
         }
