@@ -144,7 +144,8 @@ public final class MovementPredictor {
         public boolean maybeAnswer;
         /**
          * With {@link #reset}, the answer to the check's own setback: {@link #SETBACK_AIR} (the target was in the air:
-         * the start is in the air, whatever the client reports, so a setback never gives a jump) or
+         * no jump, so a setback never gives one; a client that last reported the ground may still move and slow down as
+         * on it, as the S08 leaves its on-ground alone) or
          * {@link #SETBACK_GROUND} (on the ground: the client's flag may be either, both are tried, the jump with
          * them); 0 for any other tick.
          */
@@ -857,7 +858,7 @@ public final class MovementPredictor {
         jumpHeld = heldClimbs(w);
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         stateGround = start.onGround;
-        otherGround = groundOpen && lastReportedGround != stateGround && !airSetback || groundSetback;
+        otherGround = (groundOpen || airSetback) && lastReportedGround != stateGround || groundSetback;
         // Depth Strider only matters in water; not knowing the boots, every level is tried there.
         anyStrider = t.depthStrider < 0 && liquid;
         striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
@@ -1031,7 +1032,7 @@ public final class MovementPredictor {
                         || mayFly || climbJump(w, start, t);
                 jumpHeld = heldClimbs(w);
                 stateGround = start.onGround;
-                otherGround = groundOpen && lastReportedGround != stateGround && !airSetback || groundSetback;
+                otherGround = (groundOpen || airSetback) && lastReportedGround != stateGround || groundSetback;
                 anyStrider = t.depthStrider < 0 && liquid;
                 striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
                 striderTo = anyStrider ? 3 : striderFrom;
@@ -1053,7 +1054,7 @@ public final class MovementPredictor {
                     || mayFly || climbJump(w, start, t);
             jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
-            otherGround = groundOpen && lastReportedGround != stateGround && !airSetback || groundSetback;
+            otherGround = (groundOpen || airSetback) && lastReportedGround != stateGround || groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
             striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
             striderTo = anyStrider ? 3 : striderFrom;
@@ -1071,7 +1072,7 @@ public final class MovementPredictor {
             mayJump = start.onGround || liquid || groundSetback || mayFly || climbJump(w, start, t);
             jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
-            otherGround = groundSetback;
+            otherGround = airSetback && lastReportedGround != stateGround || groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
             striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
             striderTo = anyStrider ? 3 : striderFrom;
