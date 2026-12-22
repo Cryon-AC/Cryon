@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.Locale;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -151,7 +152,7 @@ final class TcpQueueProbe {
         } catch (IOException | RuntimeException e) {
             rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS; // before Linux 6.11: the built-in 200 ms
         }
-        plugin.getLogger().info(String.format("PingSpoofC: reading the clients' TCP round trip from %s (RTO minus"
+        plugin.getLogger().info(String.format(Locale.ROOT, "PingSpoofC: reading the clients' TCP round trip from %s (RTO minus"
                 + " %.0f ms)", TABLES[0], rtoMinNanos / 1e6));
         rttSampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sampleRtt, 20L, 20L);
     }
@@ -368,7 +369,7 @@ final class TcpQueueProbe {
     /** The rem_address column for this address: IPv4, IPv4-mapped IPv6 (dual-stack listener), or IPv6. */
     static String[] keys(InetSocketAddress address) {
         byte[] b = address.getAddress().getAddress();
-        String port = String.format(":%04X", address.getPort());
+        String port = String.format(Locale.ROOT, ":%04X", address.getPort());
         if (address.getAddress() instanceof Inet4Address) {
             String word = word(b, 0);
             return new String[]{word + port, "0000000000000000FFFF0000" + word + port};
@@ -382,7 +383,7 @@ final class TcpQueueProbe {
 
     /** One 32-bit word as the kernel prints it: host order, little-endian on x86/ARM. */
     private static String word(byte[] b, int at) {
-        return String.format("%02X%02X%02X%02X", b[at + 3] & 0xFF, b[at + 2] & 0xFF, b[at + 1] & 0xFF, b[at] & 0xFF);
+        return String.format(Locale.ROOT, "%02X%02X%02X%02X", b[at + 3] & 0xFF, b[at + 2] & 0xFF, b[at + 1] & 0xFF, b[at] & 0xFF);
     }
 
     /**

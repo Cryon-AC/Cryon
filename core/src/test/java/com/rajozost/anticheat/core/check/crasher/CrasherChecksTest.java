@@ -67,13 +67,26 @@ class CrasherChecksTest {
     void impossibleClicksFail() {
         int[][] bad = {{5, 9, 2}, {5, -1, 2}, {5, 2, 0}, {90, 0, 0}, {-1, 2, 0}, {-1, 0, 2}, {-1, 2, 3}, {-1, 0, 4}, {-1, 0, 5}, {-1, 0, 6},
             {-2, 0, 0}, {-998, 0, 0}, {-999, 0, 1},
-            {-999, 3, 2}, {10, 3, 5}, {10, 11, 5}, {10, 1, 6}, {10, 0, 7}, {10, 16, 3}};
+            {-999, 3, 2}, {10, 3, 5}, {10, 11, 5}, {10, 1, 6}, {10, 0, 7}, {10, 16, 3},
+            // drag: start and end are sent at -999, an added slot on its slot (-999 there throws on the server)
+            {-999, 1, 5}, {-999, 5, 5}, {-999, 9, 5}, {10, 0, 5}, {10, 2, 5}, {10, 4, 5}, {10, 10, 5}};
         for (int[] c : bad) {
             assertFalse(CrasherChecks.validClick(c[0], c[1], c[2]), c[0] + "/" + c[1] + "/" + c[2]);
         }
         assertTrue(checks.onWindowClick(player, 5, 40, 2, false));
         assertFalse(checks.onWindowClick(player, 5, 40, 2, true)); // creative: not judged
         assertEquals(1, checks.failures(CheckType.CRASHER_B));
+    }
+
+    @Test
+    void packetsBeforeTheJoinAreReportedOnce() {
+        checks.onBeforeJoin(player, 0, 0);
+        assertEquals(0, checks.failures(CheckType.CRASHER_A) + checks.failures(CheckType.CRASHER_B));
+        checks.onBeforeJoin(player, 500, 3);
+        assertEquals(1, checks.failures(CheckType.CRASHER_A));
+        assertEquals(1, checks.failures(CheckType.CRASHER_B));
+        assertEquals(500, checks.failedFlood());
+        assertEquals(3, checks.failedOther());
     }
 
     @Test

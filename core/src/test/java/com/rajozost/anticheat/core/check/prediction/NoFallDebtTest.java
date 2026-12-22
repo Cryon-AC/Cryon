@@ -150,6 +150,8 @@ class NoFallDebtTest {
     void oneClaimPerFallOwesTheRest() {
         Result r = run(20, 1, Mode.SPOOF_ONCE);
         assertEquals(1, count(r, CheckType.GROUNDSPOOF_A), r.violations.toString());
+        // One claim confirms: a NoFall that spaces its claims by its falls never reaches a second failure in time.
+        assertTrue(r.violations.get(0).confirmed, r.violations.toString());
         assertEquals(1, r.debts.size());
         int owed = r.debts.get(0)[0];
         // The landing dealt ceil(rest - 3) already; together with the debt the player takes the 17 of the real fall.

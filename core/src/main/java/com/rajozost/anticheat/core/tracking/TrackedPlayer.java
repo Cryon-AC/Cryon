@@ -546,6 +546,89 @@ public final class TrackedPlayer {
         }
     }
 
+    /**
+     * The box of every position the client can show now, in {@code out} (min x, y, z, max x, y, z): the hull while
+     * {@link #degraded}, else every branch with its radius, its target and every queued update, as {@link #markDegraded}
+     * starts the hull. Written where a trace or replay segment starts ({@code traceEntityView}), since its spawn record
+     * carries only the server position. O(branches + queue), no allocation.
+     */
+    public void viewBounds(double[] out) {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        if (hullActive) {
+            minX = hullMinX;
+            minY = hullMinY;
+            minZ = hullMinZ;
+            maxX = hullMaxX;
+            maxY = hullMaxY;
+            maxZ = hullMaxZ;
+        }
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            double r = state[o + R];
+            minX = Math.min(minX, Math.min(state[o + X] - r, state[o + TX]));
+            minY = Math.min(minY, Math.min(state[o + Y] - r, state[o + TY]));
+            minZ = Math.min(minZ, Math.min(state[o + Z] - r, state[o + TZ]));
+            maxX = Math.max(maxX, Math.max(state[o + X] + r, state[o + TX]));
+            maxY = Math.max(maxY, Math.max(state[o + Y] + r, state[o + TY]));
+            maxZ = Math.max(maxZ, Math.max(state[o + Z] + r, state[o + TZ]));
+        }
+        for (long u = queueHead; u < queueTail; u++) {
+            int slot = (int) u & queueMask;
+            double x = targetX[slot] / 32.0D;
+            double y = targetY[slot] / 32.0D;
+            double z = targetZ[slot] / 32.0D;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+            maxZ = Math.max(maxZ, z);
+        }
+        out[0] = minX;
+        out[1] = minY;
+        out[2] = minZ;
+        out[3] = maxX;
+        out[4] = maxY;
+        out[5] = maxZ;
+    }
+
+    /**
+     * A trace or replay segment starts with the entity already visible ({@code traceEntityView}, right after its spawn
+     * record): the spawn put it at the server position, but the client shows it somewhere in this box, moving only
+     * towards targets in it until the updates the replay follows arrive. The spawn's branch becomes the ball around
+     * the box and the server position (as {@link #coverUnseenTicks} does), target and steps kept, so hits are judged
+     * with that radius and it shrinks with the interpolation from the next update on. Starts from the spawn's state,
+     * so a later box replaces an earlier one. No allocation.
+     */
+    public void viewWithin(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        double sx = serverX / 32.0D;
+        double sy = serverY / 32.0D;
+        double sz = serverZ / 32.0D;
+        double x0 = Math.min(minX, sx);
+        double y0 = Math.min(minY, sy);
+        double z0 = Math.min(minZ, sz);
+        double x1 = Math.max(maxX, sx);
+        double y1 = Math.max(maxY, sy);
+        double z1 = Math.max(maxZ, sz);
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        double dz = z1 - z0;
+        branchCount = 1;
+        state[X] = (x0 + x1) * 0.5D;
+        state[Y] = (y0 + y1) * 0.5D;
+        state[Z] = (z0 + z1) * 0.5D;
+        state[TX] = sx;
+        state[TY] = sy;
+        state[TZ] = sz;
+        state[R] = 0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz) + ENCLOSE_SLACK;
+        maxRadius = state[R];
+    }
+
     private void include(double x, double y, double z, double r) {
         hullMinX = Math.min(hullMinX, x - r);
         hullMinY = Math.min(hullMinY, y - r);

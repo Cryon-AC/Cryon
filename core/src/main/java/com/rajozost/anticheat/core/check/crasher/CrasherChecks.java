@@ -65,6 +65,15 @@ public final class CrasherChecks {
     static final double MAX_XZ = 3.0E7D;
     static final double MAX_Y = 1.0E6D;
     static final int MAX_SLOT = 89;
+    /**
+     * Packets a connection may send before its session exists (before {@code PlayerJoinEvent}). A 1.8.9 client sends a
+     * handful there (settings, brand, a Forge handshake of a few dozen, a keep-alive a second in the terrain screen).
+     */
+    public static final int BEFORE_JOIN_PACKETS = 256;
+    /** Chat messages and commands before the join (CrasherE's burst). */
+    public static final int BEFORE_JOIN_CHATS = 20;
+    /** Tab completions before the join (CrasherE's burst). */
+    public static final int BEFORE_JOIN_TABS = 60;
 
     /** {@link #onWindowClick}: the player's own inventory (window 0) has 45 slots ({@code ContainerPlayer}). */
     public static final int PLAYER_WINDOW_SLOTS = 45;
@@ -158,7 +167,8 @@ public final class CrasherChecks {
         return true;
     }
 
-    static boolean validClick(int slot, int button, int mode) {
+    /** CrasherB without a window size: whether the 1.8.9 client can send this click at all. */
+    public static boolean validClick(int slot, int button, int mode) {
         return validClick(slot, button, mode, ANY_WINDOW);
     }
 
@@ -183,7 +193,9 @@ public final class CrasherChecks {
                 // GuiContainer.mouseClicked sends a pick-block click before it looks at the slot: also at -999.
                 return button >= 0 && button <= 15;
             case 5:
-                return button >= 0 && button <= 10 && button % 4 != 3;
+                // GuiContainer.mouseReleased: start (stage 0) and end (stage 2) at -999, each added slot (stage 1) on
+                // its slot. The 1.8.8 server looks the slot of stage 1 up (Container.getSlot): at -999 it throws.
+                return button >= 0 && button <= 10 && button % 4 != 3 && outside != (button % 4 == 1);
             case 6:
                 return !outside && button == 0;
             default:
@@ -283,6 +295,31 @@ public final class CrasherChecks {
                     bucket.takeFailed(), rate, tab ? TAB_BURST : CHAT_BURST));
         }
         return true;
+    }
+
+    /**
+     * CrasherA/B: packets dropped before the session existed (between the server's PLAY handler and
+     * {@code PlayerJoinEvent}, where the platform judges without a session): {@code flood} beyond the
+     * {@link #BEFORE_JOIN_PACKETS} a client sends there, {@code invalid} clicks, book edits and sign updates the client
+     * cannot send before it is in the world. Reported once, when the session sees its first packet.
+     */
+    public void onBeforeJoin(PlayerContext player, int flood, int invalid) {
+        if (flood > 0) {
+            CheckSettings s = config.get().get(CheckType.CRASHER_A);
+            if (s.enabled) {
+                droppedFlood += flood;
+                this.flood.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, flood
+                        + " packets before the join beyond " + BEFORE_JOIN_PACKETS);
+            }
+        }
+        if (invalid > 0) {
+            CheckSettings s = config.get().get(CheckType.CRASHER_B);
+            if (s.enabled) {
+                droppedOther += invalid;
+                click.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, invalid
+                        + " window clicks, book edits or sign updates before the join (the 1.8.9 client never sends them)");
+            }
+        }
     }
 
     /** Whether CrasherD is on: a flying packet {@link #onFlying} keeps out of the models is then the server's to cancel. */
