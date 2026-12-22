@@ -146,14 +146,14 @@ class PacketFuzzTest {
             this.tickCommands = false;
         }
 
-        /** On a modern server, which sees the end of every 1.21.2+ tick itself. */
+        /** On a modern server: a 1.21.2+ one sees each tick end of a 1.21.2+ client. */
         Client(int protocol, int server) {
             this(protocol, server, false);
         }
 
         Client(int protocol, int server, boolean tickCommands) {
             this.protocol = protocol;
-            this.tickEnd = Protocols.sendsTickEnd(protocol);
+            this.tickEnd = Protocols.sendsTickEnd(protocol) && Protocols.sendsTickEnd(server);
             this.fills = false;
             this.server = server;
             this.name = Protocols.name(protocol).replace(' ', '_') + "-on-" + Protocols.name(server).replace(' ', '_')
@@ -208,7 +208,10 @@ class PacketFuzzTest {
             new Client(Protocols.V1_21_2, Protocols.V1_21_2), new Client(Protocols.V1_21_5, Protocols.V1_21_5),
             new Client(Protocols.V1_21_6, Protocols.V1_21_6), new Client(Protocols.V1_21_9, Protocols.V1_21_9),
             new Client(Protocols.V1_21_11, Protocols.V1_21_11), new Client(Protocols.V26_1, Protocols.V26_1),
-            new Client(Protocols.V26_3, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V1_21_11)};
+            new Client(Protocols.V26_3, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V1_21_11),
+            new Client(Protocols.V1_21, Protocols.V1_20_5), new Client(Protocols.V1_21_11, Protocols.V1_20_5),
+            new Client(Protocols.V26_4, Protocols.V1_21), new Client(Protocols.V1_21_6, Protocols.V1_21_5),
+            new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1)};
 
     static Client modern(long seed) {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
