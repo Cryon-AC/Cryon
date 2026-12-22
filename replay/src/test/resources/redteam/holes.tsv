@@ -82,7 +82,7 @@ timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
 timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
 timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
 tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 5
-tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 7
+tickbase-future	50	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TimerA 12
 tickbase-part-20ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 6, cooldownMs 300	5/5	100: TickBaseA 15 TimerA 3
 tickbase-part-150ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 4.582, cooldownMs 300	5/5	100: TickBaseB 12
 backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1

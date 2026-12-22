@@ -213,6 +213,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      */
     static final long TICK_FRAME_NANOS = 2_000_000_000L;
     private static final int TICK_FRAME_SAMPLES = 10;
+    /** TimerA: how much later than its interval a frame may come ({@link #phaseRoom} takes the shortest one seen). */
+    private static final long FRAME_JITTER_NANOS = 10_000_000L;
     private static final int WINDOW_SIZE = 256;
     /** Catch-up grants kept apart; more within one window merge into the newest. */
     private static final int GRANTS = 32;
@@ -652,6 +654,16 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         return interval;
     }
 
+    /**
+     * TimerA: the smallest margin this client can be held to, whatever is configured (adaptive strictness goes down to
+     * 15 ms): the highest {@link #phaseRoom} of the last {@link #SKEW_ANCHOR_NANOS}, since a tick waits for the next
+     * frame, plus {@link #FRAME_JITTER_NANOS}; at most a tick, and a tick while no frame is known.
+     */
+    private long frameFloor(long nanos) {
+        long lowest = frameRooms.min(nanos);
+        return lowest >= 0L ? tickLong : Math.min(tickLong, FRAME_JITTER_NANOS - lowest);
+    }
+
     private void skewEpoch(long nanos) {
         if (skewContinuous) {
             skewCarried = Math.max(0L, skewLead);
@@ -880,7 +892,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
         CheckSettings s = cfg.get(CheckType.TIMER_A);
         // In ticks: a frame can run a tick up to a whole tick late, and the next frame the next one on time.
-        long marginNanos = ticks(Math.round(s.margin * 1e6)) - Math.round(minRttNanos * RTT_SHARE) + TIMING_NOISE_NANOS;
+        long marginNanos = Math.max(ticks(Math.round(s.margin * 1e6)), frameFloor(nanos))
+                - Math.round(minRttNanos * RTT_SHARE) + TIMING_NOISE_NANOS;
         long ahead = next - nanos;
         if (ahead > marginNanos && catchUpNanos > 0 && next > clock) {
             // A catch-up tick: spend the forgiven time, but never below what the transactions prove.

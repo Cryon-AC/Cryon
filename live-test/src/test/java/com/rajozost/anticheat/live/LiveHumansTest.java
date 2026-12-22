@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.live.net.LagProxy;
 import com.rajozost.anticheat.live.script.Bridger;
+import com.rajozost.anticheat.live.script.Duelist;
 import com.rajozost.anticheat.live.script.Fighter;
 import com.rajozost.anticheat.live.script.Parkour;
 import com.rajozost.anticheat.live.script.Swimmer;
@@ -51,9 +53,9 @@ class LiveHumansTest {
 
     static final Link[] LINKS = {
         new Link("clean", null),
-        new Link("60ms", new LagProxy.Profile("60 ms", 30, 5, 0.5D)),
-        new Link("150ms", new LagProxy.Profile("150 ms", 75, 15, 1.0D)),
-        new Link("300ms", new LagProxy.Profile("300 ms", 150, 40, 3.0D)),
+        new Link("60ms", new LagProxy.Profile("60 ms", 30, 5, 0.5D).fastRetransmit()),
+        new Link("150ms", new LagProxy.Profile("150 ms", 75, 15, 1.0D).fastRetransmit()),
+        new Link("300ms", new LagProxy.Profile("300 ms", 150, 40, 3.0D).fastRetransmit()),
     };
 
     /** Frame rates people play at; each bot draws one. */
@@ -76,6 +78,9 @@ class LiveHumansTest {
         final List<String> setup = new ArrayList<>();
         /** Where the bot stands while its course is built: 1.8 builds only in loaded chunks (view distance 4). */
         double setupX = Double.NaN;
+        /** Fixed frame rate, 0 = one of {@link #FPS}; frame hitches per second. */
+        int fps;
+        double hitches;
         String activity;
         IntSupplier activityCount;
         int activityMin;
@@ -93,6 +98,12 @@ class LiveHumansTest {
             this.z = z;
             this.yaw = yaw;
             this.script = script;
+        }
+
+        Human frames(int rate, double hitchesPerSecond) {
+            fps = rate;
+            hitches = hitchesPerSecond;
+            return this;
         }
 
         Human client(int p) {
@@ -177,6 +188,106 @@ class LiveHumansTest {
             pb.setup.add("give " + pb.name + " iron_sword 1");
             h.add(pa);
             h.add(pb);
+        }
+        return h;
+    }
+
+    /** Links of the PvP scenarios: steady and unsteady, up to 300 ms. */
+    private static final Link[] PVP_LINKS = {
+        new Link("clean", null),
+        new Link("60ms", new LagProxy.Profile("60 ms", 30, 5, 0.5D).fastRetransmit()),
+        new Link("jitter", new LagProxy.Profile("80 ms, unsteady", 40, 35, 2.0D).fastRetransmit()),
+        new Link("150ms", new LagProxy.Profile("150 ms", 75, 15, 1.0D).fastRetransmit()),
+        new Link("300ms", new LagProxy.Profile("300 ms", 150, 40, 3.0D).fastRetransmit()),
+    };
+    /** Low and unsteady frame rates: every pair has one such player against a smooth one. */
+    private static final int[] LOW_FPS = {30, 20, 15, 25, 12};
+
+    private static int hands;
+
+    /** The hand of one corpus player each, with that player's sensitivity (docs/HUMAN-MODEL.md). */
+    private static HumanHand.Skill nextHand() {
+        return HumanHand.CORPUS[hands++ % HumanHand.CORPUS.length];
+    }
+
+    private static Duelist duelist(String target, double cps, double reset, double block, double jumpReset) {
+        Duelist d = new Duelist(target);
+        d.cps = cps;
+        d.cpsDrift = 1.5D;
+        d.cpsMin = 5.5D;
+        d.cpsMax = 14.0D;
+        d.resetChance = reset;
+        d.blockChance = block;
+        d.jumpResetChance = jumpReset;
+        d.jumpChance = 0.02D;
+        d.skill = nextHand();
+        return d;
+    }
+
+    /**
+     * PvP in depth (scenarios {@code pvp}: 1.8.9, {@code viapvp}: every newer release), on every {@link #PVP_LINKS}
+     * link, a low and unsteady frame rate against a smooth one: combos with sprint resets, Knockback II swords with
+     * jumps into the knockback, sword blocking (1.8.9), a fight on a three-wide bridge with falls and climbs back, and
+     * sneak bridging at a low frame rate.
+     */
+    static List<Human> pvp(int... clients) {
+        List<Human> h = new ArrayList<>();
+        long seed = 0x505650;
+        String[] styles = {"combo", "knockback", "blockhit", "bridgefight"};
+        int row = 0;
+        for (int client : clients) {
+            for (int i = 0; i < PVP_LINKS.length; i++) {
+                Link l = PVP_LINKS[i];
+                if (client != 47 && i != 0 && i != 2 && i != 4) {
+                    continue; // newer releases: straight, unsteady and 300 ms
+                }
+                for (int k = 0; k < styles.length; k++) {
+                    String style = styles[k];
+                    if (client != 47 && style.equals("blockhit")) {
+                        continue; // the newer bots hold no sword to block with (no slot decoding)
+                    }
+                    int z = row++ * 40;
+                    String base = "P" + tag(client) + "CKBG".charAt(k) + l.tag.replace("ms", "");
+                    boolean block = style.equals("blockhit");
+                    boolean kb = style.equals("knockback");
+                    boolean bridge = style.equals("bridgefight");
+                    Duelist a = duelist(base + "b", 8.5D, 0.85D, block ? 0.35D : 0.0D, kb ? 0.4D : 0.1D);
+                    Duelist b = duelist(base + "a", 10.5D, 0.6D, block ? 0.2D : 0.0D, kb ? 0.25D : 0.0D);
+                    int y = bridge ? GROUND + 1 : GROUND;
+                    Human ha = new Human(base + "a", style, l, seed++, 0.5, y, z + 0.5, -90.0F, a).client(client)
+                            .frames(LOW_FPS[(i + k) % LOW_FPS.length], 0.15D);
+                    Human hb = new Human(base + "b", style, l, seed++, 4.5, y, z + 0.5, 90.0F, b).client(client)
+                            .frames(k % 2 == 0 ? 144 : 60, 0.03D);
+                    ha.activity("attacks", 15, () -> ha.bot.attacksSent);
+                    hb.activity("attacks", 15, () -> hb.bot.attacksSent);
+                    if (bridge) {
+                        ha.setup.add(String.format(Locale.ROOT, "fill -20 %d %d 25 %d %d stone", GROUND, z - 1, GROUND,
+                                z + 1));
+                    }
+                    if (kb || block) {
+                        String sword = " iron_sword 1 0" + (kb ? " {ench:[{id:19s,lvl:2s}]}" : "");
+                        ha.setup.add("give " + ha.name + sword);
+                        hb.setup.add("give " + hb.name + sword);
+                    }
+                    h.add(ha);
+                    h.add(hb);
+                }
+                int z = row++ * 40;
+                Bridger bridger = new Bridger(GROUND + 2, z, 300);
+                Human hb = new Human("P" + tag(client) + "S" + l.tag.replace("ms", ""), "bridge-lowfps", l, seed++, -1.5,
+                        GROUND + 3, z + 0.5, 90.0F, bridger).client(client).frames(LOW_FPS[i], 0.15D);
+                hb.activity("blocks placed", 15, () -> bridger.placed);
+                hb.setup.add(String.format(Locale.ROOT, "fill -3 %d %d 0 %d %d stone", GROUND + 2, z, GROUND + 2, z));
+                hb.dirtStacks = 6;
+                h.add(hb);
+            }
+            // A control: no flags on the legit bots means something only if the same client is judged when it cheats.
+            int z = row++ * 40;
+            Human cheat = new Human("P" + tag(client) + "Speed", "cheat-speed", PVP_LINKS[0], seed++, 0.5, GROUND,
+                    z + 0.5, 0.0F, com.rajozost.anticheat.live.script.Cheats.speed(0.5D, z + 0.5D)).client(client);
+            cheat.expected.add("PredictionA");
+            cheat.activity("ticks", 600, () -> (int) cheat.bot.ticks);
+            h.add(cheat);
         }
         return h;
     }
@@ -298,6 +409,12 @@ class LiveHumansTest {
         if ("humans".equals(scenario)) {
             run(humans(), false, "humans", "live-humans-report.md",
                     "Menneskelige bots (syntetisk legit-corpus, rigtig Paper 1.8.8, ");
+        } else if ("pvp".equals(scenario)) {
+            run(pvp(47), false, "pvp", "live-pvp-report.md",
+                    "1.8.9-PvP: combos, knockback, blockhit og bridging (syntetisk legit-corpus, Paper 1.8.8, ");
+        } else if ("viapvp".equals(scenario)) {
+            run(pvp(MODERN), true, "viapvp", "live-viapvp-report.md",
+                    "PvP på 1.12.2-1.21.4 gennem ViaVersion 5.13.1 (syntetisk legit-corpus, Paper 1.8.8, ");
         } else if ("via".equals(scenario)) {
             run(viaHumans(), true, "via", "live-via-report.md",
                     "1.12.2- og 1.21.4-bots gennem ViaVersion 5.13.1 (syntetisk legit-corpus, Paper 1.8.8, ");
@@ -350,6 +467,10 @@ class LiveHumansTest {
                 }
                 x.bot.sensitivity = 0.3F + (float) x.bot.random.nextInt(9) * 0.05F;
                 x.bot.fps = FPS[x.bot.random.nextInt(FPS.length)];
+                if (x.fps > 0) {
+                    x.bot.fps = x.fps;
+                }
+                x.bot.hitchPerSecond = x.hitches;
                 x.bot.carrySubCounts = true;
                 int port = server.port;
                 if (x.link.profile != null) {
@@ -407,6 +528,10 @@ class LiveHumansTest {
                 x.bot.go = false;
             }
             Thread.sleep(2000);
+            if (via) {
+                problems.addAll(BlockCheckCounts.unjudged(humans, BlockCheckCounts.read(server, humans), seconds,
+                        report));
+            }
             for (Human x : humans) {
                 if (x.bot.disconnectReason != null) {
                     problems.add(x.name + " lost its connection: " + x.bot.disconnectReason);
@@ -435,7 +560,7 @@ class LiveHumansTest {
                 StringBuilder conf = new StringBuilder();
                 for (Violations.Entry e : v.of(x.name)) {
                     if (e.confirmed) {
-                        String why = known(e.check, x.link.tag);
+                        String why = known(e.check, x.link.tag, x.bot.fps);
                         if (why != null) {
                             if (knownSeen.indexOf(x.name + " " + e.check) < 0) {
                                 knownSeen.append("- ").append(x.name).append(' ').append(e.check).append(": ")
@@ -453,7 +578,7 @@ class LiveHumansTest {
                 if (!x.expected.isEmpty()) {
                     boolean caught = false;
                     for (String c : x.expected) {
-                        caught |= all.containsKey(c);
+                        caught |= conf.indexOf(c) >= 0;
                     }
                     result = caught ? "OK (snyd fanget)" : "FEJL: snyd ikke fanget";
                     if (!caught) {
@@ -466,7 +591,7 @@ class LiveHumansTest {
                 int n = x.activityCount.getAsInt();
                 if (n < x.activityMin) {
                     problems.add(x.name + " did too little: " + n + " " + x.activity + " (at least " + x.activityMin
-                            + ")");
+                            + String.format(Locale.ROOT, "), last at %.2f %.2f %.2f", x.bot.p.x, x.bot.p.y, x.bot.p.z));
                     result = "FEJL: for lidt aktivitet";
                 }
                 String file = String.format(Locale.ROOT, "synthetic-legit_%s_%s_%s_s%d.actrace", x.clientName(),
@@ -543,14 +668,14 @@ class LiveHumansTest {
     /** The bot's trace: {@code <nr>_<player>-<time>.actrace}, the newest if there are several. */
     /**
      * Known false positives on legit bots whose check is claimed in another task: listed in the report, not failing
-     * the run. Only on the named link. Remove an entry as soon as its fix is merged.
+     * the run. Only on the named links and frame rates. Remove an entry as soon as its fix is merged.
      */
-    static String known(String check, String link) {
-        if (check.equals("CriticalsD") && link.equals("300ms")) {
-            return "held-tick rates over 10-20 ticks in the air are chance under 300 ms with 3 % loss (#82)";
+    static String known(String check, String link, int fps) {
+        if (check.equals("BacktrackG") && fps == 20) {
+            return "a frame as long as a tick: the answers' phase drifts slowly, up to 50 ms from calm to fight (#402)";
         }
-        if (check.equals("CriticalsC") && link.equals("300ms")) {
-            return "a median of 10 falls is moved by single 3 % loss stalls under 300 ms (#82)";
+        if (check.equals("CriticalsC") && fps <= 35) {
+            return "low frame rates, as in PacketFuzzTest.KNOWN (#82)";
         }
         return null;
     }

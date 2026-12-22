@@ -218,6 +218,11 @@ Real traces: `timer-vape-1.01-200ms` 4 TimerC failures (beside TimerA's 11), `ti
 `fakelag-vape-dynamic300`): flying packets held at an epoch's start lift its anchor while the transactions are not
 held. Not a legit pattern (a congested line delays the transactions too), but it is lag, not timer.
 
+Known false-positive risk on 1.14+ clients (not seen confirmed): they count a frame's due ticks and then handle packets,
+also those that arrive meanwhile (`BlockableEventLoop.runAllTasks`; up to 1.13 the lock on `scheduledTasks` keeps them
+for the next frame). A frame that handles chunks for 200 ms then answers a transaction sent after its ticks were due, and
+the next frame catches up from there. A 1.8.9 bot that did this by mistake confirmed TimerA at its join (2026-12-22).
+
 Known false-positive risks (none seen): a client whose system clock is stepped forward (NTP) by δ < 1 s makes
 `Minecraft.Timer` run up to δ fast over ~5 s (timeSyncAdjustment); an uplink that gets faster while the downlink gets
 slower by the same amount (round trip unchanged). TimerC is lag-sensitive in the rating and starts as alerts only
@@ -432,6 +437,24 @@ Margins re-measured (#66): TimerA's 50 ms is the floor of a 10 fps client on a L
 failed 0.04 ms beyond it before the 1 ms timing tolerance); TimerC's 20 ms is close to the largest legit lead with a
 frame-rate change (tabbing out: 16 ms); TimerB's calm 30 ms is what is left of the full margin outside freezes (the
 external review measured the full one as needed for 30 s after a freeze). None can be tightened on today's evidence.
+
+Adaptive strictness (`adaptive.md`) tightens TimerA's margin to 15 ms for a player other checks flag, a value measured on
+traces of high frame rates. A tick waits for the client's next frame, so that fails honest slow clients on a short line.
+Since 2026-12-22 the margin never goes under the client's own frame (`TimerChecks.frameFloor`: TimerC's highest frame
+interval of the last 8 s + 10 ms for frame jitter, at most the 50 ms tick). The configured 50 ms is unaffected.
+The live test's legit PvP bots (12-144 fps, `docs/LIVE-TEST.md`), failed / confirmed:
+
+| Margin | 45 bots, 1.8.9 | 84 bots, 1.12.2-1.21.4 |
+|---|---|---|
+| 15 ms, before | 17 / 9 | 37 / 24 |
+| 15 ms with the frame floor | 3 / 0 | 9 / 1 |
+| 50 ms (default) | 0 / 0 | 0 / 0 |
+
+Simulator: the one-tick TickBase Future (`sim-bypass-tickbase-future-1`) is no longer flagged under the tightened margin
+(37 before). Its gain is one tick, what a frame gives a legit client (`docs/SIMULATOR.md` lists it as not catchable);
+two ticks and more still fail. A 2 % timer at 144 fps and
+30 ms ±10 ms still fails sooner than at 50 ms (4.6 s instead of 5.5 s). On a line without any jitter the answers land at
+a constant phase, the frame length is not known and the margin stays near 50 ms.
 
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 

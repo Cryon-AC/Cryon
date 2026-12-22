@@ -93,9 +93,10 @@ A frozen client answers in the frame that runs its late ticks, and a stalled upl
 behind it together. Lost packets do not: TCP holds everything after a lost segment until it is resent, which splits
 ticks too (legit Clumsy Drop 4 %: 15 failures; delta002 bad wifi: 20 failures with a per-tick rule). So CriticalsD
 compares: a tick in the air with a split or silent answer is "held"; the last 40 judged ticks in the air and the last
-40 on the ground are kept (the ground starts from 1 in 10). A held tick in the air next to an attack (8 ticks, as A and
+120 on the ground are kept (the ground starts from 1 in 10). A held tick in the air next to an attack (8 ticks, as A and
 B) fails when at least 20 % of the air ticks were held, that is at least 1.5x the ground's share `g`, and the held ticks
-are at least `n g + 3 sqrt(n g (1 - g))` of the `n` in the air. Packet loss holds in the air and on the ground alike; a
+are at least `n g + 3.5 n sqrt(g (1 - g) (1/n + 1/m))` of the `n` in the air (`m` on the ground), and, under 45 % held,
+4 deviations at the share of all ticks together (below). Packet loss holds in the air and on the ground alike; a
 lag critical only in the air. Not judged around teleports or riding. Attack evidence weight 2, threshold 2.5; an
 attack without evidence removes `decay` (0.05).
 
@@ -114,6 +115,22 @@ legit fighter (the live test's human bots; a loss per packet here splits a tick 
 share keeps the holds of 100 ms of the simulated cheat. Lag cheats without criticals (below), flags before and after:
 Vape FakeLag Dynamic 300 18 and 20, Latency 300 11 and 1, Drip FakeLag Static 200 with Flush 6 and 1, LagRange 300 2
 and 3; the other lag checks name them as before (`simulator/baseline.tsv`).
+
+**The ground's share is a sample too (2026-12-22).** The deviations took `g` as the line's exact rate, from at most 40
+ticks. On an unsteady line (the live test's PvP bots on `jitter` and `300ms`) it read 6-10 % by chance while the air read
+28-35 %. The deviation is now that of the difference of two samples, 3.5 of them, over 120 ground ticks, and at
+least 6 held ticks in the air. 297 legit bot traces on those lines, sessions with a failure: 6, none confirmed (before,
+on 222 of them: 20, 7 confirmed). Simulated Slinky Packets, 100
+fights each: holding everything for 100 ms with 3 % stalls is caught in 88 (before 90); 200 ms, and 100-300 ms by a 1.9
+client, in all 100 as before.
+With the way up counted as ground (above) a legit bot was confirmed again, twice in 340 traces: the ground read 7-9 %, the
+fall 28-30 %. A ground share that is low by chance makes its own deviation too small as well. So a share under 45 % must
+also be 4 deviations up at the rate of all ticks together (`LINE_SIGMAS`). The 297 traces: 0 failures, the highest 3.9
+at 30 %. From 45 % on the first rule is enough: a 1.9+ client that holds every fall reaches 45-90 % but has hardly any
+judged tick on the ground, so the second one missed all of its 100 ms holds. Simulated (400 runs of 60 s), confirmed
+before and after: legit with 5, 8 and 12 % losses behind the attack 0.25, 1.5 and 2 %, now 0, 0 and 0.25; half the falls
+held for 100 ms with the answers 63 and 58 %, with 3 % stalls 55 and 51 %, a third of the falls 100 ms 80 and 75 %; every
+fall held, 1.9-1.21 clients included: as before.
 
 Measured (2026-10-28):
 - **Legit traces:** 0 failures. Closest: Clumsy Drop 4 % (alfa) fails at 20 % / 3x, delta002 bad wifi at 20 % / 2x.
