@@ -60,16 +60,25 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
+import com.rajozost.anticheat.core.check.shift.ShiftChecks;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
+import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -96,6 +105,8 @@ import java.util.function.Supplier;
  *
  * <p>Opt-in (CI runs it as its own step): {@code SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*'}.
  * Size: {@code -Dload.players=200 -Dload.visible=20,199 -Dload.ticks=1200 -Dload.warmup=200 -Dload.spread=16} (defaults).
+ * The first load also runs with 30 % 1.9-1.21 clients (the packet fuzzer's vanilla clients through the checks
+ * {@code attach} gives a ViaVersion client), split per client group; {@code -Dload.modern=30} runs only that share.
  */
 @EnabledIfEnvironmentVariable(named = "SERVER_LOAD", matches = "1")
 class ServerLoadTest {
@@ -148,12 +159,21 @@ class ServerLoadTest {
         report.append(String.format(Locale.ROOT, "ServerLoadTest: %d spillere, %d server-ticks (%.0f s) målt efter %d "
                         + "ticks opvarmning, %d corpus-traces, JDK %s, %d kerner%n", players, ticks, ticks / 20.0D,
                 WARMUP_TICKS, traces.size(), PerfGuardTest.javaMajor(), Runtime.getRuntime().availableProcessors()));
-        List<String> over = new ArrayList<>();
+        // Every load with 1.8.9 players only, then the first one with 30 % 1.9+ clients (-Dload.modern: that share only).
+        Integer share = Integer.getInteger("load.modern");
+        List<int[]> loads = new ArrayList<>();
         for (String v : visibleList.split(",")) {
-            int visible = Math.min(players - 1, Integer.parseInt(v.trim()));
-            Result base = run(traces, players, visible, ticks, false);
-            Result full = run(traces, players, visible, ticks, true);
-            full.write(report, base, players, visible, ticks, over);
+            loads.add(new int[] {Math.min(players - 1, Integer.parseInt(v.trim())), share == null ? 0 : share / 10});
+        }
+        if (share == null) {
+            loads.add(new int[] {loads.get(0)[0], 3});
+        }
+        List<byte[]> modernTraces = share != null && share < 10 ? new ArrayList<>() : modernTraces();
+        List<String> over = new ArrayList<>();
+        for (int[] load : loads) {
+            Result base = run(traces, modernTraces, load[1], players, load[0], ticks, false);
+            Result full = run(traces, modernTraces, load[1], players, load[0], ticks, true);
+            full.write(report, base, players, load[0], ticks, over);
         }
         System.out.print(report);
         Path dir = Paths.get("build");
@@ -177,6 +197,11 @@ class ServerLoadTest {
         long gcCount;
         long gcMillis;
         double retainedKbPerPlayer;
+        /** The same split by client: 1.8.9 players, 1.9+ players. */
+        final int[] groupPlayers = new int[2];
+        final long[] groupPacketNanos = new long[2];
+        final long[] groupPacketAlloc = new long[2];
+        final long[] groupMainNanos = new long[2];
 
         Result(int ticks) {
             networkNanos = new long[ticks];
@@ -190,8 +215,8 @@ class ServerLoadTest {
             double wallMs = sum(wallNanos) / 1e6D / ticks;
             double perPlayerUs = (netMs + mainMs) * 1000.0D / players;
             double allocKb = (networkAlloc - base.networkAlloc + mainAlloc) / 1024.0D / ticks;
-            out.append(String.format(Locale.ROOT, "%n== %d spillere, %d synlige andre spillere hver ==%n", players,
-                    visible));
+            out.append(String.format(Locale.ROOT, "%n== %d spillere, %d synlige andre spillere hver%s ==%n", players,
+                    visible, groupPlayers[1] == 0 ? "" : ", " + groupPlayers[1] + " med 1.9-1.21"));
             out.append(String.format(Locale.ROOT, "client-ticks %d, violations %d (fingeraftryk %016x), nye joins "
                     + "(trace slut -> næste) %d%n", clientTicks, violations, fingerprint, joins));
             out.append(String.format(Locale.ROOT,
@@ -214,6 +239,16 @@ class ServerLoadTest {
                     allocKb * 1024.0D * ticks / Math.max(1L, clientTicks), gcCount, gcMillis));
             out.append(String.format(Locale.ROOT, "heap pr. spiller (kontekst + alle checks): %.1f KB = %.1f MB for %d "
                     + "spillere%n", retainedKbPerPlayer, retainedKbPerPlayer * players / 1024.0D, players));
+            for (int g = 0; g < 2 && groupPlayers[1] > 0; g++) {
+                if (groupPlayers[g] == 0) {
+                    continue;
+                }
+                double n = (double) groupPlayers[g] * ticks;
+                out.append(String.format(Locale.ROOT, "%s (%d spillere): pakker %.1f µs, drains %.1f µs, "
+                                + "pakke-allokering %.0f B pr. spiller pr. server-tick%n", g == 0 ? "1.8.9" : "1.9-1.21",
+                        groupPlayers[g], (groupPacketNanos[g] - base.groupPacketNanos[g]) / 1e3D / n,
+                        groupMainNanos[g] / 1e3D / n, (groupPacketAlloc[g] - base.groupPacketAlloc[g]) / n));
+            }
             String tag = players + "/" + visible + ": ";
             if (mainMs > MAX_MAIN_MS_PER_TICK) {
                 over.add(tag + String.format(Locale.ROOT, "main %.2f ms > %.1f", mainMs, MAX_MAIN_MS_PER_TICK));
@@ -240,6 +275,12 @@ class ServerLoadTest {
         final Random random;
         final int[] order;
         int next;
+        /** A 1.9+ client (ViaVersion): its own traces and the checks {@code CheckService.attach} gives it. */
+        final boolean modern;
+        /** CPU and heap of its packets in the measured ticks, and of its drains. */
+        long packetNanos;
+        long packetAlloc;
+        long mainNanos;
         TraceReader reader;
         long origin;
         long deadline;
@@ -255,6 +296,7 @@ class ServerLoadTest {
         SpeedChecks speed;
         FlyChecks fly;
         PhaseChecks phase;
+        SprintChecks sprint;
         PredictionChecks prediction;
         WallChecks walls;
         InteractChecks interact;
@@ -269,8 +311,9 @@ class ServerLoadTest {
         int[] fakeY;
         int[] fakeZ;
 
-        Player(int index, int traces, int visible) {
+        Player(int index, boolean modern, int traces, int visible) {
             this.index = index;
+            this.modern = modern;
             this.random = new Random(index * 7919L + 17L);
             this.order = new int[traces];
             for (int i = 0; i < traces; i++) {
@@ -288,15 +331,17 @@ class ServerLoadTest {
         }
     }
 
-    private static Result run(List<byte[]> traces, int count, int visible, int ticks, boolean withChecks)
+    private static Result run(List<byte[]> traces, List<byte[]> modernTraces, int modernTenths, int count, int visible, int ticks, boolean withChecks)
             throws IOException {
         Player[] players = new Player[count];
         long[] violations = new long[2];
         long[] joins = new long[1];
         long[] clientTicks = new long[1];
         for (int i = 0; i < count; i++) {
-            players[i] = new Player(i, traces.size(), visible);
-            join(players[i], traces, withChecks, violations, clientTicks, 0L);
+            boolean m = i % 10 < modernTenths;
+            List<byte[]> own = m ? modernTraces : traces;
+            players[i] = new Player(i, m, own.size(), visible);
+            join(players[i], own, withChecks, violations, clientTicks, 0L);
         }
         com.sun.management.ThreadMXBean mx = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         long tid = Thread.currentThread().getId();
@@ -318,7 +363,13 @@ class ServerLoadTest {
             long c0 = mx.getCurrentThreadCpuTime();
             long a0 = mx.getThreadAllocatedBytes(tid);
             for (Player p : players) {
-                packets(p, traces, visible, withChecks, violations, clientTicks, joins);
+                long t0 = System.nanoTime();
+                long b0 = modernTenths > 0 ? mx.getThreadAllocatedBytes(tid) : 0L;
+                packets(p, p.modern ? modernTraces : traces, visible, withChecks, violations, clientTicks, joins);
+                if (tick >= 0) {
+                    p.packetNanos += System.nanoTime() - t0;
+                    p.packetAlloc += modernTenths > 0 ? mx.getThreadAllocatedBytes(tid) - b0 : 0L;
+                }
             }
             long c1 = mx.getCurrentThreadCpuTime();
             long a1 = mx.getThreadAllocatedBytes(tid);
@@ -330,6 +381,9 @@ class ServerLoadTest {
                 wall = System.nanoTime() - w0;
                 for (Player p : players) {
                     mainNanos += p.drainNanos;
+                    if (tick >= 0) {
+                        p.mainNanos += p.drainNanos;
+                    }
                 }
             }
             long a2 = mx.getThreadAllocatedBytes(tid) + POOL.takeWorkerAlloc();
@@ -347,9 +401,18 @@ class ServerLoadTest {
         r.violations = flags(players) - violations0;
         r.fingerprint = fingerprint(players);
         r.joins = joins[0] - joins0;
+        for (Player p : players) {
+            int g = p.modern ? 1 : 0;
+            r.groupPlayers[g]++;
+            r.groupPacketNanos[g] += p.packetNanos;
+            r.groupPacketAlloc[g] += p.packetAlloc;
+            r.groupMainNanos[g] += p.mainNanos;
+        }
         if (withChecks) {
             // Retained: the contexts and checks alone (the trace readers and test worlds are dropped first).
+            // A check may keep the last view it read (one per drain lane in the plugin): its blocks go too.
             for (Player p : players) {
+                p.wallView.release();
                 p.reader = null;
                 p.world = null;
                 p.wallView = null;
@@ -467,16 +530,35 @@ class ServerLoadTest {
         }
         p.wallView.at(now);
         long t0 = System.nanoTime();
-        p.velocity.drain(p.view);
-        p.keepSprint.drain(p.view);
-        p.noSlow.drain(p.view);
-        p.speed.drain(p.calm);
-        p.fly.drain(p.view);
-        p.phase.drain(p.wallView, false);
+        if (p.velocity != null) {
+            p.velocity.drain(p.view);
+        }
+        if (p.keepSprint != null) {
+            p.keepSprint.drain(p.view);
+        }
+        if (p.noSlow != null) {
+            p.noSlow.drain(p.view);
+        }
+        if (p.speed != null) {
+            p.speed.drain(p.calm);
+        }
+        if (p.fly != null) {
+            p.fly.drain(p.view);
+        }
+        if (p.sprint != null) {
+            p.sprint.drain(p.view);
+        }
+        if (p.phase != null) {
+            p.phase.drain(p.wallView, false);
+        }
         p.prediction.drain(p.world);
         p.mark++;
-        p.walls.drain(p.wallView, now, WallChecks.NEVER, p.mark, p.mark);
-        p.interact.drain(p.wallView, now, WallChecks.NEVER, p.mark, p.mark);
+        if (p.walls != null) {
+            p.walls.drain(p.wallView, now, WallChecks.NEVER, p.mark, p.mark);
+        }
+        if (p.interact != null) {
+            p.interact.drain(p.wallView, now, WallChecks.NEVER, p.mark, p.mark);
+        }
         return System.nanoTime() - t0;
     }
 
@@ -508,8 +590,19 @@ class ServerLoadTest {
                 lagScore[0].onViolation(v);
             }
         };
-        // CheckService.attach for a native 1.8 client, in its order.
         CameraWatch camera = new CameraWatch();
+        CrasherChecks crasher = new CrasherChecks(CFG, sink);
+        if (p.modern) {
+            modernChecks(p, ctx, sink, camera, crasher);
+        } else {
+            nativeChecks(p, ctx, sink, camera, crasher, lagScore);
+        }
+        blocks(p, ctx, crasher);
+    }
+
+    /** CheckService.attach for a native 1.8 client, in its order. */
+    private static void nativeChecks(Player p, PlayerContext ctx, ViolationSink sink, CameraWatch camera,
+                                     CrasherChecks crasher, LagScoreChecks[] lagScore) {
         ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, ClientChecks.PROTOCOL_1_8, "1.8.9"));
         lagScore[0] = new LagScoreChecks(CFG, sink, ctx);
         ctx.addListeners(lagScore[0]);
@@ -562,7 +655,6 @@ class ServerLoadTest {
         ctx.addListeners(new PacketOrderChecks(CFG, sink));
         ctx.addListeners(new AutoBlockChecks(CFG, sink));
         ctx.addListeners(new ChestStealerChecks(CFG, sink));
-        CrasherChecks crasher = new CrasherChecks(CFG, sink);
         ctx.addListeners(crasher);
         ctx.addListeners(new AutoPotChecks(CFG, sink));
         ctx.addListeners(new RefillChecks(CFG, sink));
@@ -576,11 +668,71 @@ class ServerLoadTest {
         ctx.addListeners(new BlockHitChecks(CFG, sink));
         ctx.addListeners(new HitSelectChecks(CFG, sink));
         ctx.addListeners(new VelocityHitChecks(CFG, sink));
+        ctx.addListeners(new AutoToolChecks(CFG, sink));
+        ctx.addListeners(new ShiftChecks(CFG, sink));
+    }
+
+    /** CheckService.attach for a 1.9+ client (ViaVersion), in its order. */
+    private static void modernChecks(Player p, PlayerContext ctx, ViolationSink sink, CameraWatch camera,
+                                     CrasherChecks crasher) {
+        ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, 767, null));
+        ctx.addListeners(crasher);
+        ctx.setTrackMobs(false);
+        CombatChecks combat = new CombatChecks(CFG, sink, false);
+        ctx.addTickListener(combat);
+        TimerChecks timer = new TimerChecks(CFG, sink);
+        ctx.addListeners(timer);
+        p.velocity = new VelocityChecks(CFG, sink);
+        ctx.addListeners(p.velocity);
+        ctx.addListeners(new VelocityHitChecks(CFG, sink));
+        p.phase = new PhaseChecks(CFG, sink);
+        ctx.addListeners(p.phase);
+        p.prediction = new PredictionChecks(CFG, sink);
+        p.prediction.setMoveOwner(p.phase);
+        ctx.addListeners(p.prediction);
+        p.speed = new SpeedChecks(CFG, sink);
+        ctx.addListeners(p.speed);
+        p.fly = new FlyChecks(CFG, sink);
+        ctx.addListeners(p.fly);
+        p.keepSprint = new KeepSprintChecks(CFG, sink);
+        ctx.addListeners(p.keepSprint);
+        ctx.addListeners(new CriticalsChecks(CFG, sink));
+        ctx.addAttackListener(combat);
+        ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
+        ctx.addListeners(new AutoClickerChecks(CFG, sink));
+        ctx.addListeners(new AutoBlockChecks(CFG, sink));
+        ctx.addListeners(new FastBreakChecks(CFG, sink));
+        ctx.addListeners(new AutoToolChecks(CFG, sink));
+        ctx.addListeners(new FastPlaceChecks(CFG, sink));
+        ctx.addListeners(new ScaffoldChecks(CFG, sink));
+        p.interact = new InteractChecks(CFG, sink, EntityWallChecks.Occluders.PACKETS_ONLY);
+        ctx.addListeners(p.interact);
+        ctx.addListeners(new TowerChecks(CFG, sink));
+        ctx.addListeners(new NukerChecks(CFG, sink));
+        ctx.addListeners(new BadPacketsChecks(CFG, sink));
+        ctx.addListeners(new PacketOrderChecks(CFG, sink));
+        ctx.addListeners(new InventoryChecks(CFG, sink));
+        ctx.addListeners(new ChestStealerChecks(CFG, sink));
+        ctx.addListeners(new AutoPotChecks(CFG, sink));
+        ctx.addListeners(new RefillChecks(CFG, sink));
+        ctx.addListeners(new FastEatChecks(CFG, sink, timer));
+        ctx.addListeners(new FastBowChecks(CFG, sink, timer));
+        ctx.addListeners(new RegenChecks(CFG, sink, timer));
+        // 1.21.2+ keys; the older releases' traces carry none, so these only cost their listener calls there.
+        ctx.addListeners(new JumpChecks(CFG, sink));
+        ctx.addListeners(new InventoryWalkChecks(CFG, sink));
+        p.sprint = new SprintChecks(CFG, sink);
+        ctx.addListeners(p.sprint);
+    }
+
+    /** The platform's half: the world the drains read, and the packets' way in. */
+    private static void blocks(Player p, PlayerContext ctx, CrasherChecks crasher) {
         // The trace's blocks: PredictionA's world, WallA/PhaseA/InteractA's view and the motion checks' boxes.
         TraceWorld world = new TraceWorld();
         TraceBlockView wallView = new TraceBlockView(world);
         p.world = world;
         p.wallView = wallView;
+        TraceHints hints = new TraceHints();
         p.view = CorpusTest.recorded(PLAIN_OPEN_AIR, world);
         p.calm = CorpusTest.recorded(new MotionView() {
             @Override
@@ -598,9 +750,26 @@ class ServerLoadTest {
                 return true;
             }
         }, world);
+        if (p.modern) {
+            // As the plugin's BukkitMotionView, which knows when a player may fly: the fuzzer's clients do.
+            p.view = hints.view(p.view, ctx, true);
+            p.calm = hints.view(p.calm, ctx, false);
+        }
         p.mark = 0;
         // Packets: the context first, then CrasherChecks as InboundBridge feeds it, then the test's block world.
         p.feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
+            @Override
+            public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+                super.serverAbilities(nanos, flags, flySpeed, walkSpeed);
+                hints.serverAbilities();
+            }
+
+            @Override
+            public void clientAbilities(long nanos, int flags) {
+                super.clientAbilities(nanos, flags);
+                hints.clientAbilities(flags);
+            }
+
             @Override
             public void traceBlock(long nanos, int x, int y, int z, int state) {
                 super.traceBlock(nanos, x, y, z, state);
@@ -614,6 +783,40 @@ class ServerLoadTest {
                 world.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
             }
         });
+    }
+
+    /**
+     * Two minutes of the packet fuzzer's vanilla client ({@code docs/FUZZ.md}) for each 1.9+ release it plays. Played
+     * by a class loader of its own: the fuzzer moves its client with {@code PlayerPhysics} on its own world class, and
+     * a third world type there would make the measured checks' block reads megamorphic, which no server has.
+     */
+    private static List<byte[]> modernTraces() throws IOException {
+        List<URL> path = new ArrayList<>();
+        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+            path.add(new File(entry).toURI().toURL());
+        }
+        try (URLClassLoader own = new URLClassLoader(path.toArray(new URL[0]),
+                ClassLoader.getSystemClassLoader().getParent())) {
+            Method play = Class.forName(ServerLoadTest.class.getName() + "$ModernPlay", true, own)
+                    .getDeclaredMethod("traces");
+            play.setAccessible(true);
+            return new ArrayList<>(Arrays.asList((byte[][]) play.invoke(null)));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** {@link #modernTraces} inside its own class loader; only byte arrays leave it. */
+    private static final class ModernPlay {
+        static byte[][] traces() {
+            List<byte[]> traces = new ArrayList<>();
+            for (PacketFuzzTest.Client c : PacketFuzzTest.VERSIONS) {
+                if (c.via()) {
+                    traces.add(PacketFuzzTest.trace(traces.size() + 1L, PacketFuzzer.Mode.VANILLA, c, 2400, null));
+                }
+            }
+            return traces.toArray(new byte[0][]);
+        }
     }
 
     private static List<byte[]> corpus() throws IOException {

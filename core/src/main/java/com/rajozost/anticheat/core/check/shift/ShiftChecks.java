@@ -34,7 +34,9 @@ import java.util.function.Supplier;
  * so the player is always compared with itself minutes before. After 3 shifts in a row without settling back the
  * stream relearns (the new level is the player's now).
  *
- * <p>Native 1.8 and 1.7 clients (it compares the player with itself, so the version does not matter). Network thread,
+ * <p>It compares the player with itself, so the version does not matter. A 1.9+ client that skips idle ticks sends
+ * fewer packets than it runs ticks: the click rate and the target's speed are measured only over spans proven to be one
+ * tick ({@link PlayerContext#likelyGap} 0), or a player who stands more would seem to click faster. Network thread,
  * O(1) per packet, fixed arrays, no allocation except the report.
  */
 public final class ShiftChecks implements AttackListener, PlayerContext.TickListener {
@@ -175,7 +177,8 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         now = nanos;
-        trackTarget(player);
+        boolean oneTick = player.likelyGap() == 0;
+        trackTarget(player, oneTick);
         if (ticksSinceHit <= FIGHT_WINDOW) {
             int attacks = player.attacksThisTick();
             int clicks = Math.max(player.clicksThisTick(), attacks);
@@ -186,12 +189,18 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
                 fightClicks = 0;
                 fightAttacks = 0;
             }
-            fightTickClicks += clicks;
-            if (++fightTicks == FIGHT_TICKS) {
-                sample(player, CLICKS, 20.0D * fightTickClicks / FIGHT_TICKS);
-                fightTicks = 0;
-                fightTickClicks = 0;
+            if (oneTick) {
+                fightTickClicks += clicks;
+                if (++fightTicks == FIGHT_TICKS) {
+                    sample(player, CLICKS, 20.0D * fightTickClicks / FIGHT_TICKS);
+                    fightTicks = 0;
+                    fightTickClicks = 0;
+                }
             }
+        }
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // The translator's idle packet, no tick of the client.
+            return;
         }
         if (ticksSinceHit < Integer.MAX_VALUE) {
             ticksSinceHit++;
@@ -206,7 +215,7 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
     }
 
     /** Horizontal speed of the current opponent (client's view), for the aim stream's moving-target rule. */
-    private void trackTarget(PlayerContext player) {
+    private void trackTarget(PlayerContext player, boolean oneTick) {
         if (ticksSinceHit > FIGHT_WINDOW || target == Integer.MIN_VALUE) {
             return;
         }
@@ -218,7 +227,7 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
         }
         double x = t.branchX(0);
         double z = t.branchZ(0);
-        if (targetX == targetX) {
+        if (targetX == targetX && oneTick) {
             double dx = x - targetX;
             double dz = z - targetZ;
             targetSpeed = Math.sqrt(dx * dx + dz * dz);

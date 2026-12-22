@@ -590,7 +590,7 @@ public final class MovementPredictor {
         boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
         // Flying, the jump key lifts the player anywhere.
         mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
-                || mayFly || climbJump(w, start);
+                || mayFly || climbJump(w, start, t);
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         stateGround = start.onGround;
         otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
@@ -690,7 +690,7 @@ public final class MovementPredictor {
                 prepareStart(ghostBest, t, flyFirst);
                 boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
                 mayJump = start.onGround || liquid || fuzzy && lastReportedGround && !airSetback || groundSetback
-                        || mayFly || climbJump(w, start);
+                        || mayFly || climbJump(w, start, t);
                 stateGround = start.onGround;
                 otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
                 anyStrider = t.depthStrider < 0 && liquid;
@@ -711,7 +711,7 @@ public final class MovementPredictor {
             dig.world = pistons.apply(bestVariant, start);
             boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
             mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
-                    || mayFly || climbJump(w, start);
+                    || mayFly || climbJump(w, start, t);
             stateGround = start.onGround;
             otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
@@ -728,7 +728,7 @@ public final class MovementPredictor {
                 dig.world = pistons.apply(bestVariant, start);
             }
             boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
-            mayJump = start.onGround || liquid || groundSetback || mayFly || climbJump(w, start);
+            mayJump = start.onGround || liquid || groundSetback || mayFly || climbJump(w, start, t);
             stateGround = start.onGround;
             otherGround = groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
@@ -825,7 +825,9 @@ public final class MovementPredictor {
                 noSlowOffset = used;
             }
         }
-        if (judged && strict && t.exact && t.stopJudged && freeBefore && t.itemUse == 0 && !t.sneaking && !mayFly
+        // 1.9+ ticks always try both item states; the caller asks only where the client surely uses none.
+        if (judged && strict && t.exact && t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !bestItem)
+                && !t.sneaking && !mayFly
                 && bestScore <= tolerance && !best.uncertain && !best.inWater && !best.inLava && !best.onLadder
                 && !mixedDigs) {
             // WTapC: EntityPlayerSP.onLivingUpdate stops the sprint only when moveForward < 0.8 (no forward key, or
@@ -1235,7 +1237,7 @@ public final class MovementPredictor {
                             ghostRunSprint = sprint;
                             prepareStart(ghost, t, flyFirst);
                             boolean liquid = start.inWater || start.inLava;
-                            boolean mayJump = start.onGround || liquid || groundSetback || climbJump(w, start);
+                            boolean mayJump = start.onGround || liquid || groundSetback || climbJump(w, start, t);
                             boolean otherGround = groundSetback;
                             search(w, t, 0, 0, otherGround, start.onGround, mayJump);
                             if (this.bestScore < before) {
@@ -1868,22 +1870,28 @@ public final class MovementPredictor {
 
     /**
      * 1.14+: a ladder or vine in or right around the box (or a block not known there). The jump key then lifts the
-     * player on it after the move ({@code (horizontalCollision || jumping) && onClimbable()}), in the air too.
+     * player on it after the move ({@code (horizontalCollision || jumping) && onClimbable()}), in the air too. A move
+     * of more than a block (a strong knockback) may end on one the start is not near.
      */
-    private static boolean climbJump(BlockStates w, PlayerPhysics p) {
+    private static boolean climbJump(BlockStates w, PlayerPhysics p, Tick t) {
         if (w.protocol() < Protocols.V1_14) {
             return false;
         }
-        int x0 = PlayerPhysics.floor(p.x - 1.0D);
-        int x1 = PlayerPhysics.floor(p.x + 1.0D);
-        int y0 = PlayerPhysics.floor(p.y - 1.0D);
-        int y1 = PlayerPhysics.floor(p.y + 2.0D);
-        int z0 = PlayerPhysics.floor(p.z - 1.0D);
-        int z1 = PlayerPhysics.floor(p.z + 1.0D);
-        for (int x = x0; x <= x1; x++) {
-            for (int y = y0; y <= y1; y++) {
-                for (int z = z0; z <= z1; z++) {
-                    int s = w.state(x, y, z);
+        return climbNear(w, p.x, p.y, p.z)
+                || t.exact && !within(t.x - p.x, t.y - p.y, t.z - p.z, 1.0D) && climbNear(w, t.x, t.y, t.z);
+    }
+
+    private static boolean climbNear(BlockStates w, double x, double y, double z) {
+        int x0 = PlayerPhysics.floor(x - 1.0D);
+        int x1 = PlayerPhysics.floor(x + 1.0D);
+        int y0 = PlayerPhysics.floor(y - 1.0D);
+        int y1 = PlayerPhysics.floor(y + 2.0D);
+        int z0 = PlayerPhysics.floor(z - 1.0D);
+        int z1 = PlayerPhysics.floor(z + 1.0D);
+        for (int bx = x0; bx <= x1; bx++) {
+            for (int by = y0; by <= y1; by++) {
+                for (int bz = z0; bz <= z1; bz++) {
+                    int s = w.state(bx, by, bz);
                     int id = (s & ~(BlockStates.OR_AIR | BlockStates.OR_STATE)) >>> 4;
                     if (s == BlockStates.UNKNOWN || (s & BlockStates.OR_STATE) != 0 || id == 65 || id == 106) {
                         return true;

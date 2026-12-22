@@ -517,6 +517,8 @@ public enum CheckType {
     // every cheat trace it flagged is flagged by another check. The ID is never reused.
     /** Switched to the tool for the block in the tick digging started, 2 digs in a row (AutoTool). */
     AUTOTOOL_A("AutoTool", "A", "switched to the right tool in the tick it started digging, dig after dig"),
+    /** Another slot in the tick of a hit on a player, hit after hit (AutoWeapon, attribute swap). */
+    AUTOTOOL_B("AutoTool", "B", "switched to another slot in the tick of the hit, hit after hit"),
     /** Climbed a ladder or vine faster than 1.8.9 climbs (FastLadder). */
     FASTLADDER_A("FastLadder", "A", "climbed a ladder or vine faster than possible"),
     /**
