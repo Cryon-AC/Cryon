@@ -296,6 +296,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private long waiting;
     /** Time before the last read's first tick that was over the credit and may still prove to be an uplink stall. */
     private long uncredited;
+    /** The part of {@code waiting} that came with the last tick: it may have been late itself, not only the answers. */
+    private long late;
     /** Sliding minimum of {@code slowBalance} over {@link #SLOW_WINDOW_NANOS} (monotonic queue, ring buffer). */
     private final long[] windowNanos = new long[WINDOW_SIZE];
     private final long[] windowValues = new long[WINDOW_SIZE];
@@ -460,11 +462,12 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (via) {
             lags.add(nanos, nanos - clock);
         }
-        if (gap > FREEZE_GAP_NANOS) {
+        long returned = Math.min(late, Math.max(0L, waiting - Math.max(0L, nanos - clock - lowestLag)));
+        if (gap + returned > FREEZE_GAP_NANOS) {
             grantFreezeAllowance(player, nanos);
         }
         fast(player, cfg, nanos, clock, latency.ackedSequence());
-        slow(player, cfg, nanos, gap, clock);
+        slow(player, cfg, nanos, gap, returned, clock);
         skew(player, cfg, nanos, gap, rtt, ack);
     }
 
@@ -957,7 +960,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
     }
 
-    private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
+    /** {@code returned}: how much of the last tick's own lateness this one no longer has: time the client spent too. */
+    private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long returned, long clock) {
         CheckSettings s = cfg.get(CheckType.TIMER_B);
         long waited = waiting;
         lowestLag = Math.min(lowestLag, nanos - clock);
@@ -968,6 +972,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             lastClock = Math.max(lastClock, Math.max(clock, nanos - lags.min(nanos)));
             waiting = Math.max(0L, nanos - lastClock - lowestLag);
             uncredited = 0;
+            late = 0;
             slowBalance = Math.max(slowFloor(), slowBalance - ticks(SLOW_LEAK_NANOS));
             windowMin(nanos, slowBalance);
             if (s.enabled) {
@@ -983,18 +988,25 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         long credit = gap;
         if (gap > SAME_FRAME_NANOS) {
             credit = Math.min(gap, ticks(SLOW_CREDIT_NANOS));
+            // The last tick was late on the way, so the client stood still longer than between the two arrivals: the
+            // limit holds for both together. What it kept back before the last tick is proven to be the way's now.
+            long over = credit + returned - ticks(SLOW_CREDIT_NANOS) - uncredited;
             uncredited = Math.min(gap - credit, waiting);
+            credit -= Math.max(0L, over);
+            late = Math.max(0L, waiting - waited);
         } else {
             // Ticks in one read with their own answers between them were late on the way: the client did not stand still.
-            long late = Math.min(uncredited, progress);
-            uncredited -= late;
-            credit += Math.min(late, ticks(SLOW_CREDIT_NANOS));
+            long proven = Math.min(uncredited, progress);
+            uncredited -= proven;
+            credit += Math.min(proven, ticks(SLOW_CREDIT_NANOS));
+            late -= returned;
         }
         if (player.cameraAwayThisTick()) {
             // The camera may have been on another entity (S43) since the previous tick, and then the client ran its
             // ticks without sending them (client reference M1): only this tick is proven, not the time before it.
             credit = Math.min(credit, tickLong);
             uncredited = 0;
+            late = 0;
         }
         slowBalance = Math.max(slowFloor(),
                 slowBalance + credit + waited - waiting - tickLong - ticks(SLOW_LEAK_NANOS));

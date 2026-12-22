@@ -670,6 +670,40 @@ class TimerChecksTest {
         }
     }
 
+    /**
+     * A freeze right after (or inside) an uplink stall: the tick before it is late on the way, so the two arrivals lie
+     * closer together than the client's own ticks. The time between two ticks is limited by the client's gap, not by
+     * the arrivals', and a freeze over 1 s slows the timer after it however short it looks here (packet fuzzer seed
+     * 142; on the second line 9 of 10 sessions failed).
+     */
+    @Test
+    void aFreezeHiddenByAnUplinkStallIsNotASlowTimer() {
+        // {ping, jitter, fps, stalls and freezes per second, longest stall and freeze, 10% slow confirmed within s}
+        double[][] lines = {{80, 10, 144, 0.3, 0.3, 700, 700, 60}, {20, 2, 144, 1, 1, 500, 700, 180},
+                {60, 10, 60, 0.3, 0.2, 700, 1500, 120}};
+        for (double[] line : lines) {
+            for (long seed = 1; seed <= 10; seed++) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile();
+                p.pingMs = line[0];
+                p.jitterMs = line[1];
+                p.fps = line[2];
+                p.uplinkStallPerSecond = line[3];
+                p.freezePerSecond = line[4];
+                p.stallMinMs = 100;
+                p.stallMaxMs = line[5];
+                p.freezeMinMs = 100;
+                p.freezeMaxMs = line[6];
+                p.extraTransactionsPerSecond = 10;
+                Result r = simulate(p, seed, 1.0D, 0, 5 * MINUTE);
+                assertEquals(0, r.failedB, Arrays.toString(line) + " seed " + seed + " failed TimerB, largest balance "
+                        + r.maxSlowNanos / 1e6 + " ms");
+                r = simulate(p, seed, 0.9D, MINUTE, 4 * MINUTE);
+                assertTrue(r.firstConfirmB >= 0 && r.firstConfirmB < line[7], Arrays.toString(line) + " seed " + seed
+                        + ": 10% slow confirmed after " + r.firstConfirmB + " s");
+            }
+        }
+    }
+
     /** Two minutes of a full downlink (a download), then it empties: the lag may be old, but it is still the line's. */
     @Test
     void aLongCongestionThatEndsIsNotASlowTimer() {
