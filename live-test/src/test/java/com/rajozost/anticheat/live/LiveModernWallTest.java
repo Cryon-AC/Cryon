@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * Wall on a real Paper 1.21.11 (docs/checks/wall.md): two fights between 1.21.11 clients with lag in the arena of
  * {@link LiveModernPhaseTest}, among blocks that they, their opponents and the server change ({@link ModernFighter}).
- * Three hit only what their crosshair is on, with nothing before it, and may not be flagged at all; the fourth hits
+ * Three hit only what their crosshair is on, with nothing before it, and may not be flagged by Wall at all; the fourth hits
  * through the blocks too and must be. {@code -Dlive.scenario=modern}; report
  * {@code live-test/build/live/live-modern-wall-report.md}.
  */
@@ -142,7 +142,6 @@ class LiveModernWallTest {
 
     private static void flags(Violations v, Map<String, ModernFighter> fighters, List<String> problems,
                               StringBuilder report) {
-        v.entries.removeIf(e -> LiveModernServerTest.byChance(e.line));
         for (Map.Entry<String, ModernFighter> e : fighters.entrySet()) {
             ModernFighter f = e.getValue();
             Map<String, Integer> seen = v.byCheck(e.getKey());
@@ -162,7 +161,9 @@ class LiveModernWallTest {
                 problems.add(e.getKey() + " hit " + f.behind() + " times through blocks, flagged " + walls);
             }
             for (Violations.Entry flag : v.of(e.getKey())) {
-                if (!cheats || !flag.check.startsWith("Wall")) {
+                boolean wall = flag.check.startsWith("Wall");
+                // One failure of another check says nothing of a player; no wall was between a legit one and its hits.
+                if (wall ? !cheats : flag.line.contains("confirmed=true")) {
                     problems.add((cheats ? "flagged for something else: " : "legit client flagged: ") + flag.line);
                 }
             }

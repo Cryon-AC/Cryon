@@ -549,3 +549,29 @@ trace of a 1.9+ client among blocks yet.
 - Fewer shapes count than on 1.8.9: joined fences are thinner crosses, and a state that is not certain counts nothing.
 - A client of ViaVersion on the proxy gets no joins, no doors that are open or upper halves.
 - A 1.14+ player that lies under a low ceiling without sprinting: WallB and WallE judge it with the upright eye.
+
+# On a modern server (2026-12-22, #307)
+
+WallA, WallC and WallD judge native clients on a 1.20.5+ server too, only flags, with the same proofs. What differs:
+
+- **Blocks.** What the client itself saw when it picked (`ClientBlocks`, `docs/design/multi-server-version.md`, "What the
+  client sees"): its own digs and placements before the server answers, blocks shown to it alone, chunks on their way. A
+  cell with two possible states blocks only what both block, an unknown one nothing. So there is no wait for the block
+  packets of the tick: an attack is judged in the drain after its tick, once every packet written before is known
+  (`WallChecks.drainExact`).
+- **Outlines.** The server's own (`getShape` of every state, read at startup), joins and corners included, since the state
+  says them. A shape that depends on more than the state blocks nothing.
+- **Eye.** Each eye the client can have had: standing, sneaking (1.27) or low (0.4), with its scale, and forced ones
+  under a low ceiling by the blocks around it (`ClientSight`). A modern server also tells the client its own pose; until the
+  client's next tick that is the one it picks with, so for a round trip after a sneak both eyes count
+  (`ModernSelf.otherEyePossible`).
+- **Snap back.** When a 1.19+ client's dig or placement is refused, it goes back to where it stood when it acted,
+  without a packet. An attack that fails is judged again from there.
+- **Reach of the block trace.** A 1.20.5+ client traces blocks as far as entities, also in creative.
+
+Measured: `ModernWallTest` (both sides simulated: 1.21.11's moves, poses, predictions and pick, blocks that change
+around the fight, 0-300 ms, and the pose the server tells) in 10,000 fights of 60 s: 788,000 legit hits, 0 failures; of hits
+through blocks 56 % fail, the rest are explained by a cell, a pose or a position that was not certain. On a real Paper
+1.21.11 (`LiveModernWallTest`, `docs/LIVE-TEST.md`): 0 flags on three legit fighters (709 hits), the fourth confirmed.
+
+Not judged there yet: WallB and WallE (another player in the way), and clients older than the server.
