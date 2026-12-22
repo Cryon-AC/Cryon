@@ -1420,9 +1420,18 @@ public final class CheckService implements ViolationSink {
             // it). HitboxC's aim interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
+            // The lag families judge every 1.9+ client as version branches (docs/CLIENT-1.9.md, "Lag"): answers come
+            // at the start of a frame as on 1.8.9; ticks the client skipped and ViaVersion's idle packets are not
+            // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
+            // taken for PingSpoof. In the same order as for a 1.8 client below. Only flags (punish).
+            session.register(new LagScoreChecks(cfg, sink, session.context()));
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
             session.register(new TimerChecks(cfg, sink));
+            session.register(new TickBaseChecks(cfg, sink));
+            session.register(new BacktrackWaitChecks(cfg, sink));
+            session.register(new BacktrackStepChecks(cfg, sink));
+            session.register(new FlushChecks(cfg, sink));
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
@@ -1431,7 +1440,11 @@ public final class CheckService implements ViolationSink {
             session.register(new PredictionChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            session.register(new LagChecks(cfg, sink));
+            session.register(new KnockbackDelayChecks(cfg, sink));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+            session.register(new PingSpoofChecks(cfg, sink));
+            session.register(new KnockbackOrderChecks(cfg, sink));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1835,9 +1848,9 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, Aim, AutoClicker and Prediction on a 1.9+ client (ViaVersion, on this server or the
-     * proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no
-     * setback, hit cancel or ban comes from them.
+     * Timer, Velocity, KillAura, Aim, AutoClicker, Prediction and the lag families on a 1.9+ client (ViaVersion, on
+     * this server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log
+     * only), so no setback, hit cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
@@ -1845,7 +1858,8 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("Aim") || family.equals("AutoClicker") || family.equals("Prediction");
+                || family.equals("Aim") || family.equals("AutoClicker") || family.equals("Prediction")
+                || VersionHold.lagFamily(check);
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

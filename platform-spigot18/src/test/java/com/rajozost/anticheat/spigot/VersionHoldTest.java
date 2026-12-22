@@ -69,5 +69,12 @@ class VersionHoldTest {
         assertFalse(hold.admit(v(CheckType.SPRINT_A)));
         assertTrue(hold.admit(v(CheckType.PREDICTION_A)));
         assertTrue(hold.admit(v(CheckType.CLIENT_E)));
+        // The lag families too, but BacktrackE: the 1.8 CombatChecks judge it there (LateViaCombat has its own).
+        assertTrue(hold.admit(v(CheckType.BACKTRACK_F)));
+        assertTrue(hold.admit(v(CheckType.BLINK_B)));
+        assertTrue(hold.admit(v(CheckType.PINGSPOOF_A)));
+        assertTrue(hold.admit(v(CheckType.KNOCKBACK_DELAY_D)));
+        assertTrue(hold.admit(v(CheckType.LAGSCORE_A)));
+        assertFalse(hold.admit(v(CheckType.BACKTRACK_E)));
     }
 }
