@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -96,6 +97,11 @@ final class RedTeam {
          * generator runs once more into a {@link com.rajozost.anticheat.core.PlayerContext} with the trace's blocks.
          */
         boolean prediction;
+        /**
+         * A 1.9+ client through ViaVersion: its trace goes into the checks the plugin registers for one
+         * ({@link ModernClientReplay}), with its release's geometry, instead of a 1.8.9 client's.
+         */
+        boolean modern;
 
         Attack(String id, String cheat, String unit, Param[] params, double[] vanilla, double[] resolution,
                ToDoubleFunction<double[]> advantage, String[] scope, long[] seeds, Generator generator) {
@@ -475,6 +481,8 @@ final class RedTeam {
             Map<String, Integer> counts;
             if (judge != null) {
                 counts = judge.flags(a, trace);
+            } else if (a.modern) {
+                counts = ModernClientReplay.flags(cfg, a.scope, trace);
             } else {
                 SimulatorTest.Result r = SimulatorTest.replay(a.id, "cheat", "-", "-", a.scope, cfg,
                         () -> new ByteArrayInputStream(trace));
@@ -703,6 +711,51 @@ final class RedTeam {
     static final String[] LAG_SCOPE = java.util.Arrays.stream(SimScenarios.NETWORK_SCOPE)
             .filter(f -> !f.equals("AutoClicker")).toArray(String[]::new);
 
+    /** What {@link ModernClientReplay} judges a 1.9+ client's hits with (the simulator's chance clicker is no hand). */
+    static final String[] MODERN_COMBAT_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer"};
+
+    /**
+     * Reach, Hitbox and a box grown upwards only (the eye of another pose explains such a hit when the check allows it)
+     * as a 1.9+ client that ViaVersion translates: 1.12.2 (skips idle ticks, leaves out moves up to 0.03), 1.21.1 (skips
+     * idle ticks) and 1.21.11 (every tick has a flying packet, picks with its item).
+     */
+    private static void modernReach(List<Attack> list) {
+        String[] names = {"1.12.2", "1.21.1", "1.21.11"};
+        int[] protocols = {340, 767, 774};
+        for (int i = 0; i < names.length; i++) {
+            int protocol = protocols[i];
+            boolean tickEnd = Protocols.skipsTicks(protocol, false) && !Protocols.skipsTicks(protocol, true);
+            for (double[] line : new double[][]{{40, 15}, {150, 40}}) {
+                String on = names[i] + "-" + (int) line[0] + "ms";
+                String who = " på " + names[i] + ", " + (int) line[0] + " ms";
+                BiConsumer<VanillaCombatSimulation.Config, double[]> client = (c, x) -> {
+                    c.protocol = protocol;
+                    c.tickEnd = tickEnd;
+                };
+                list.add(modern(new Attack("via-reach-" + on, "Reach" + who, "blokke over 3,0",
+                        new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0}, new double[]{0.01},
+                        x -> x[0] - 3.0, MODERN_COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], client.andThen((c, x) -> c.reach = x[0])))));
+                list.add(modern(new Attack("via-hitbox-" + on, "Hitbox (større boks)" + who, "blokke pr. side",
+                        new Param[]{new Param("expand", 0.0, 0.6, false)}, new double[]{0.0}, new double[]{0.005},
+                        x -> x[0], MODERN_COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], client.andThen((c, x) -> c.hitboxExpand = x[0])))));
+                list.add(modern(new Attack("via-hitbox-top-" + on, "Hitbox (kun højere, sigter over hovedet)" + who,
+                        "blokke op", new Param[]{new Param("top", 0.0, 1.5, false)}, new double[]{0.0},
+                        new double[]{0.01}, x -> x[0], MODERN_COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], client.andThen((c, x) -> {
+                            c.hitboxTop = x[0];
+                            c.aimHeight = 1.8 + x[0] / 2.0;
+                        })))));
+            }
+        }
+    }
+
+    private static Attack modern(Attack a) {
+        a.modern = true;
+        return a;
+    }
+
     static List<Attack> all() {
         List<Attack> list = new ArrayList<>();
         // Reach and Hitbox: the vanilla combat simulation (mouse-over, interpolation, send rules).
@@ -733,6 +786,7 @@ final class RedTeam {
                         })));
             }
         }
+        modernReach(list);
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},

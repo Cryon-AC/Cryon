@@ -21,11 +21,12 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
 ## How it searches
 
 - **Generators** (core `testFixtures`, same as `SimulatorTest`): `BridgeSimulation` (scaffold, tower, eagle; see
-  below), `VanillaCombatSimulation` (reach, hitbox),
+  below), `VanillaCombatSimulation` (reach, hitbox; the `via-*` attacks are 1.12.2, 1.21.1 and 1.21.11 clients, judged
+  by the checks and geometry a 1.9+ client gets, `ModernClientReplay`),
   `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
-  to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
-  `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
+  to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand`,
+  `hitboxTop` with `aimHeight` (a box grown upwards only) and `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
   and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
@@ -130,6 +131,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
+| Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |
+| A box grown upwards only, aiming over the head, as the same clients (2026-12-22, #236) | **closed** (0.006 caught, on 1.21.11 at 150 ms 0.012; before, 1.21.1 1.5, the most searched, 1.21.11 0.47, 1.12.2 0.029) | | HitboxA |
 | Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
 | PingSpoof (keep-alives + transactions) | **closed** (4 ms caught; 94 ms before PingSpoofH, 2026-12-20) | | PingSpoofH |
