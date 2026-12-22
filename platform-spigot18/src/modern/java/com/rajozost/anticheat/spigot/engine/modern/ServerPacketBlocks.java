@@ -75,9 +75,14 @@ final class ServerPacketBlocks implements PacketBlocks {
             return BlockStates.UNKNOWN;
         }
         World world = ((Player) bukkitPlayer).getWorld();
-        Object[] sections = ServerBlocks.sections(ServerBlocks.level(world), x >> 4, z >> 4);
-        return sections == null ? BlockStates.UNKNOWN
-                : ServerBlocks.state(sections, world.getMinHeight() >> 4, x, y, z);
+        try {
+            Object[] sections = ServerBlocks.sections(ServerBlocks.level(world), x >> 4, z >> 4);
+            return sections == null ? BlockStates.UNKNOWN
+                    : ServerBlocks.state(sections, world.getMinHeight() >> 4, x, y, z);
+        } catch (RuntimeException e) {
+            // The main thread was making room for one more block in the section (MissingPaletteEntryException and others).
+            return BlockStates.UNKNOWN;
+        }
     }
 
     @Override
