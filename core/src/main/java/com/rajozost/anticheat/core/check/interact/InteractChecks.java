@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.wall.BlockCache;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -127,6 +128,19 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final SubCheck playerCheck = new SubCheck(CheckType.INTERACT_B);
     private final SubCheck reachCheck = new SubCheck(CheckType.INTERACT_C);
     private final SubCheck lookCheck = new SubCheck(CheckType.INTERACT_D);
+    // InteractD, silent rotations: the looks of the last RING ticks, whether a dig came in each, and whether the look
+    // was the client's own.
+    private static final int RING = 32;
+    /** Ticks back in which a return to the exact look is looked for (as ScaffoldI). */
+    static final int RETURN_WINDOW = 30;
+    private final float[] ringYaw = new float[RING];
+    private final float[] ringPitch = new float[RING];
+    private final boolean[] ringDig = new boolean[RING];
+    private final boolean[] ringBlind = new boolean[RING];
+    private long tick;
+    private long lastDigTick = Long.MIN_VALUE / 2;
+    private boolean dugThisTick;
+    private long returnsFailed;
     private final PlayerCovers covers = new PlayerCovers();
 
     // ---- network thread state ----
@@ -226,6 +240,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         if (action < 0) {
             return;
         }
+        dugThisTick = true;
         capture(player, KIND_DIG, x, y, z, new double[]{x, y, z, x + 1.0D, y + 1.0D, z + 1.0D});
     }
 
@@ -280,6 +295,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         pending = 0;
         pendingFace = -1;
         pendingDig = -1;
+        boolean dug = dugThisTick;
+        dugThisTick = false;
+        judgeReturn(player, dug);
         if (n == 0 || player.cameraAwayThisTick()) {
             return;
         }
@@ -309,6 +327,90 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             eyes[i] = null;
             targets[i] = null;
         }
+    }
+
+    // ---- InteractD: the exact look back after the dig (silent rotations) -----------------------------------------------------------------
+
+    /**
+     * At the first tick of a new look, looks back up to {@link #RETURN_WINDOW} ticks for the nearest tick with the same
+     * yaw and pitch, bit for bit. If the look turned at least {@link ScaffoldChecks#RETURN_YAW_MIN} degrees in yaw and
+     * {@link ScaffoldChecks#RETURN_PITCH_MIN} in pitch away from it in between and a START or FINISH came in between
+     * (up to the return's own tick), the client went back to exactly the look it left: silent rotations that face the
+     * block only for the dig and hand the camera's own look back (ScaffoldI's rule, for digs). O({@link #RETURN_WINDOW}) on a tick that changed the look while a dig lies in the
+     * window, no allocation.
+     */
+    private void judgeReturn(PlayerContext player, boolean dug) {
+        long now = ++tick;
+        int slot = (int) (now & (RING - 1));
+        ringYaw[slot] = player.self().yaw();
+        ringPitch[slot] = player.self().pitch();
+        boolean blind = player.rotationForcedThisTick() || player.cameraAwayThisTick() || player.selfPossiblyRiding()
+                || !player.self().hasLook();
+        ringBlind[slot] = blind;
+        ringDig[slot] = dug && !blind;
+        if (ringDig[slot]) {
+            lastDigTick = now;
+        }
+        long expired = now - RETURN_WINDOW;
+        if (expired >= 1) {
+            // The look before a dig there would now lie beyond the window: no return covers it any more (the dig's
+            // own look already passed or failed the ray test).
+            ringDig[(int) (expired & (RING - 1))] = false;
+        }
+        if (now < 2 || blind || now - lastDigTick >= RETURN_WINDOW) {
+            return;
+        }
+        float yaw = ringYaw[slot];
+        float pitch = ringPitch[slot];
+        int prev = (int) ((now - 1) & (RING - 1));
+        if (ringYaw[prev] == yaw && ringPitch[prev] == pitch) {
+            return;
+        }
+        boolean digged = ringDig[slot];
+        long home = -1L;
+        long first = Math.max(1L, now - RETURN_WINDOW);
+        for (long j = now - 1; j >= first; j--) {
+            int q = (int) (j & (RING - 1));
+            if (ringBlind[q]) {
+                return;
+            }
+            if (ringYaw[q] == yaw && ringPitch[q] == pitch) {
+                home = j;
+                break;
+            }
+            digged |= ringDig[q];
+        }
+        if (home < 0L || !digged) {
+            return;
+        }
+        double devYaw = 0.0D;
+        double devPitch = 0.0D;
+        for (long j = home + 1; j < now; j++) {
+            int q = (int) (j & (RING - 1));
+            double dy = (double) ringYaw[q] - yaw;
+            if (dy >= 180.0D || dy < -180.0D) {
+                dy -= 360.0D * Math.floor((dy + 180.0D) / 360.0D);
+            }
+            devYaw = Math.max(devYaw, Math.abs(dy));
+            devPitch = Math.max(devPitch, Math.abs(ringPitch[q] - pitch));
+        }
+        CheckSettings s = config.get().get(CheckType.INTERACT_D);
+        if (devYaw < ScaffoldChecks.RETURN_YAW_MIN + s.margin || devPitch < ScaffoldChecks.RETURN_PITCH_MIN + s.margin) {
+            return;
+        }
+        int covered = 0;
+        for (long k = home + 1; k <= now; k++) {
+            int c = (int) (k & (RING - 1));
+            covered += ringDig[c] ? 1 : 0;
+            ringDig[c] = false;
+        }
+        returnsFailed += covered;
+        if (!s.enabled) {
+            return;
+        }
+        lookCheck.failWeighted(player, s, sink, 1.0D, 0.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d "
+                + "dig(s) and came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f)", devYaw, devPitch,
+                covered, now - home, yaw, pitch));
     }
 
     /** InteractB. */
@@ -521,6 +623,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     /** InteractB: interactions with another player that might have stood in the way. */
     public long playerJudged() {
         return playerJudged;
+    }
+
+    /** InteractD: digs a bit-exact return to the look before them failed (silent rotations). */
+    public long returnsFailed() {
+        return returnsFailed;
     }
 
     /** InteractC/D: digs judged. */

@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.nuker;
+package com.rajozost.anticheat.core.check.interact;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -15,24 +15,22 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** NukerD on a silent-rotation Breaker and on a hand that turns to dig and back. */
-class NukerDTest {
+/** InteractD's exact-return rule on a silent-rotation Breaker and on a hand that turns to dig and back. */
+class InteractReturnTest {
 
     private static final long MS = 1_000_000L;
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
-    private final NukerChecks checks = new NukerChecks(CheckConfig::defaults, raised::add);
+    private final InteractChecks checks = new InteractChecks(CheckConfig::defaults, raised::add);
     private long t = 10 * MS;
 
-    NukerDTest() {
+    InteractReturnTest() {
         ctx.addDigListener(checks);
         ctx.addTickListener(checks);
-        ctx.addPacketFieldListener(checks);
     }
 
     private void dig(int action, int x, int y, int z) {
-        ctx.clientRawFields(t, ConnectionEvents.RAW_DIG, action, x, y, z, 1);
         ctx.clientDigging(t, action);
         ctx.digTarget(t, x, y, z, 26, 0, 0);
     }
@@ -43,7 +41,7 @@ class NukerDTest {
     }
 
     @Test
-    void silentRotationDigsFailNukerD() {
+    void silentRotationDigsFailInteractD() {
         // A Breaker with silent rotations: the camera looks ahead (yaw 10.3, pitch 5.7); for the START and the FINISH
         // the module turns to the bed behind and below, and hands the camera's look back the next tick.
         float yaw = 10.3F;
@@ -60,12 +58,12 @@ class NukerDTest {
             look(yaw, pitch);
             yaw += 0.15F * 3;
         }
-        assertTrue(checks.failures(CheckType.NUKER_D) >= 10, "failures " + checks.failures(CheckType.NUKER_D));
-        assertTrue(checks.violations(CheckType.NUKER_D) > 0, raised.toString());
+        assertTrue(checks.returnsFailed() >= 10, "returns " + checks.returnsFailed());
+        assertTrue(checks.violations(CheckType.INTERACT_D) > 0, raised.toString());
     }
 
     @Test
-    void handTurningToDigAndBackPassesNukerD() {
+    void handTurningToDigAndBackIsNoReturn() {
         // A player turns to a block, digs it, and turns back by hand: the mouse never sums to the same look again.
         Random r = new Random(7);
         float yaw = 10.3F;
@@ -91,8 +89,8 @@ class NukerDTest {
             yaw = endYaw;
             pitch = endPitch;
         }
-        assertEquals(0, checks.failures(CheckType.NUKER_D), raised.toString());
-        assertTrue(checks.returnsJudged() >= 150, "judged " + checks.returnsJudged());
+        assertEquals(0, checks.returnsFailed(), raised.toString());
+        assertTrue(checks.digsJudged() >= 150, "judged " + checks.digsJudged());
     }
 
     /** A hand's miss of the way it came: 3 to 40 mouse steps either way. */

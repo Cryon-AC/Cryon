@@ -171,7 +171,6 @@ public final class BanRules {
             case NUKER_A:
             case NUKER_B:
             case NUKER_C:
-            case NUKER_D:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:
             case CHESTSTEALER_C:

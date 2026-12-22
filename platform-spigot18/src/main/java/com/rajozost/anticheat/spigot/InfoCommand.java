@@ -723,12 +723,10 @@ final class InfoCommand {
         if (nuker != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(" NukerA %d ticks with digs, %d failed / %d flags"
                     + " (buffer %.2f); NukerB %d digs with the block known on the client, %d failed / %d flags;"
-                    + " NukerC %d aborts/finishes, %d failed / %d flags; NukerD %d digs, %d failed / %d flags",
-                    nuker.judgedTicks(), nuker.failures(),
+                    + " NukerC %d aborts/finishes, %d failed / %d flags", nuker.judgedTicks(), nuker.failures(),
                     nuker.violations(), nuker.buffer(), nuker.airJudged(), nuker.failures(CheckType.NUKER_B),
                     nuker.violations(CheckType.NUKER_B), nuker.wrongJudged(), nuker.failures(CheckType.NUKER_C),
-                    nuker.violations(CheckType.NUKER_C), nuker.returnsJudged(), nuker.failures(CheckType.NUKER_D),
-                    nuker.violations(CheckType.NUKER_D)));
+                    nuker.violations(CheckType.NUKER_C)));
         }
         PacketOrderChecks order = session.check(PacketOrderChecks.class);
         if (order != null) {
