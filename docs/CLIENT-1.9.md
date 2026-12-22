@@ -925,7 +925,9 @@ multiplies 1.8's deltas, so the same positions), reached in 3 steps. The rest di
 | | 1.20.2-1.21.4, 1.21.9+ | 3 new steps towards the running target; stays at rest | 1.20.2 `lerpTo(lerpTargetX(), ...)`; 1.21.9 `InterpolationHandler` keeps the target position |
 | Step rounding | ≤1.20.1 / 1.20.2+ | `p + (t - p) / n` / `p + (1 / n) * (t - p)` (differs in the last bit for n = 3) | 1.20.2 `Mth.lerp(1.0 / lerpSteps, x, target)` |
 | Restated target | 1.21.9+ | an update with the running target and rotation changes nothing (a move without delta, a teleport with the same rotation; the rotation is not known, so both are kept) | 1.21.9 `InterpolationHandler.interpolateTo`: no restart while interpolating to the same position and rotation |
-| Far teleport | 1.21.2+ | put there at once (no steps) beyond 64 blocks; the model judges on the hull until resynced | ViaVersion maps `S18` to `ENTITY_POSITION_SYNC` (`EntityPacketRewriter1_21_2`); `handleEntityPositionSync`: `distanceToSqr > 4096` snaps |
+| Far teleport | 1.21.2+ | put there when the packet is handled, before the tick, beyond 64 blocks. The steps left are not cancelled: they go on to the old target | ViaVersion maps `S18` to `ENTITY_POSITION_SYNC` (`EntityPacketRewriter1_21_2`); `handleEntityPositionSync`: `distanceToSqr > 4096` calls `Entity.snapTo` |
+| | 1.21.5+ | the target moves along by as much as the entity was, if it has room there; the next update cancels that | 1.21.11 `InterpolationHandler.interpolate`: `position - previousTickPosition`, `noCollision`, `addDelta` |
+| | 26.3+ | the whole way left moves along, or, without room, the entity is back on it in its next tick (the handler keeps the position itself) | 26.4.1 `AbstractInterpolationHandler.adjustInterpolationTargetFromDeltas`, `SteppedInterpolationHandler.doInterpolate` |
 | ViaVersion's rotation after a teleport | 1.9-1.14.4, ViaVersion 5.13.0+ | a rotation-only packet follows each teleport of a living entity (not seen by the server; both kept) | ViaVersion #5149 |
 | Stepped interpolation | 26.4+ | a move or position sync is one step of 3 ticks that starts at once (ViaVersion, `startImmediately`: the server is older than 26.3): fractions `1F / 3F`, a half, then exactly the target | `SteppedInterpolationHandler.advance`, `advanceToNextStep`; ViaVersion `EntityPacketRewriter26_3`/`26_4` |
 | | 26.4+ | a rotation-only packet adds a step at the target weighted with the type's update interval (players 2, mobs 3) and sets 3 ticks again: the entity gets there sooner (players 5/9, 7/9 or 2/3 of the way, then the target; mobs 2/3 or 5/6) | `AbstractInterpolationHandler.interpolateTo` with the running target, `startInterpolating` |
@@ -1232,8 +1234,8 @@ Measured: `docs/checks/antifireball.md`.
 - Reach, Hitbox and Misplace on 1.9-1.21.1 in spans that may hold a skipped tick (idle, or heavy jitter without the
   move proof): judged on every view such a tick allows, so a few hundredths of growth or misplace are caught less
   there than in proven spans. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
-- A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
-  shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
+- While a far teleport (beyond 64 blocks) is on its way to a 1.21.2+ client, hits on that player are judged on the box of
+  every position it can have; from the client's next tick on exactly (`TrackedPlayer.snapped`, both ways it can go on).
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
   AimL needs a longer fight there than on 1.8.9 (most turns tell less). With fractional cursor deltas (macOS, Wayland)
   the mouse step is not learnt, and the checks that need it (KillAuraD, N, AimG, AimL, AimN, AimP's frozen pitch,

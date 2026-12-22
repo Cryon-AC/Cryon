@@ -30,13 +30,23 @@ public final class ClientEntityView {
     private double serverX;
     private double serverY;
     private double serverZ;
+    /**
+     * 1.21.5+: how far the entity was put elsewhere since the interpolation last set it, which the next tick moves the
+     * rest of the way by if the entity has room there (half of the time, {@link #rotations}).
+     */
+    private double shiftX;
+    private double shiftY;
+    private double shiftZ;
     /** Steps left; for 26.4+ 1 while the interpolation runs. */
     private int inc;
 
     // 26.4+ SteppedInterpolationHandler (AbstractInterpolationHandler.interpolateTo, startInterpolating, advance,
     // advanceToNextStep), with ViaVersion's paths: a move or position sync is one step of 3 ticks with startImmediately,
-    // a rotation-only packet a linear path to the running target.
+    // a rotation-only packet a linear path to the running target. path: currentStepPosRot.
     private final ArrayDeque<double[]> steps = new ArrayDeque<>();
+    private double pathX;
+    private double pathY;
+    private double pathZ;
     private float stepsTotalWeight;
     private float stepsRemainingTicks;
 
@@ -144,10 +154,15 @@ public final class ClientEntityView {
             double dy = y - toY;
             double dz = z - toZ;
             if (dx * dx + dy * dy + dz * dz > 4096.0) {
-                x = tx = toX;
-                y = ty = toY;
-                z = tz = toZ;
-                inc = 0;
+                // Entity.snapTo: the steps that are left go on, from 1.21.5 on to where the target lies from there.
+                if (protocol >= 770) {
+                    shiftX -= dx;
+                    shiftY -= dy;
+                    shiftZ -= dz;
+                }
+                x = toX;
+                y = toY;
+                z = toZ;
                 return;
             }
         }
@@ -166,6 +181,9 @@ public final class ClientEntityView {
                 queue(handlerX, handlerY, handlerZ, false, updateInterval);
             }
             return;
+        }
+        if (protocol < 778) {
+            shiftX = shiftY = shiftZ = 0.0D;
         }
         if (protocol >= 778) {
             // moveOrInterpolateTo(yRot, xRot): the running target, or the shown position; a new rotation never matches.
@@ -205,6 +223,7 @@ public final class ClientEntityView {
         tx = toX;
         ty = toY;
         tz = toZ;
+        shiftX = shiftY = shiftZ = 0.0D;
         inc = 3;
     }
 
@@ -216,6 +235,12 @@ public final class ClientEntityView {
         } else if (protocol >= 778) {
             tickSteps();
         } else if (inc > 0) {
+            if (shifts()) {
+                tx += shiftX;
+                ty += shiftY;
+                tz += shiftZ;
+            }
+            shiftX = shiftY = shiftZ = 0.0D;
             if (protocol >= 764) {
                 // Mth.lerp(1.0 / steps, x, target)
                 double f = 1.0 / inc;
@@ -231,6 +256,17 @@ public final class ClientEntityView {
         }
     }
 
+    /** {@code Level.noCollision} at the moved target. */
+    private boolean shifts() {
+        return (shiftX != 0.0D || shiftY != 0.0D || shiftZ != 0.0D) && rotations.nextBoolean();
+    }
+
+    private void shift(double[] step) {
+        step[0] += shiftX;
+        step[1] += shiftY;
+        step[2] += shiftZ;
+    }
+
     // ---- 26.4+
 
     private void cancelSteps() {
@@ -244,6 +280,12 @@ public final class ClientEntityView {
         if (stepped) {
             cancelSteps(); // startImmediately
         }
+        if (stepsRemainingTicks <= 0.0F) {
+            pathX = x;
+            pathY = y;
+            pathZ = z;
+        }
+        shiftX = shiftY = shiftZ = 0.0D;
         float weight = toX == tx && toY == ty && toZ == tz ? updateInterval : stepped ? 3.0F : updateInterval;
         steps.addLast(new double[]{toX, toY, toZ, weight});
         stepsTotalWeight += weight;
@@ -257,8 +299,19 @@ public final class ClientEntityView {
     private void tickSteps() {
         if (stepsRemainingTicks <= 0.0F) {
             cancelSteps();
+            shiftX = shiftY = shiftZ = 0.0D;
             return;
         }
+        if (shifts()) {
+            pathX += shiftX;
+            pathY += shiftY;
+            pathZ += shiftZ;
+            tx += shiftX;
+            ty += shiftY;
+            tz += shiftZ;
+            steps.forEach(this::shift);
+        }
+        shiftX = shiftY = shiftZ = 0.0D;
         float advanceByWeight = 1.0F * stepsTotalWeight / stepsRemainingTicks;
         stepsTotalWeight -= advanceByWeight;
         stepsRemainingTicks -= 1.0F;
@@ -269,20 +322,23 @@ public final class ClientEntityView {
             if (advanceByWeight < weight) {
                 float a = advanceByWeight / weight;
                 if (a > 0.0F) {
-                    x = x + (double) a * (step[0] - x);
-                    y = y + (double) a * (step[1] - y);
-                    z = z + (double) a * (step[2] - z);
+                    pathX = pathX + (double) a * (step[0] - pathX);
+                    pathY = pathY + (double) a * (step[1] - pathY);
+                    pathZ = pathZ + (double) a * (step[2] - pathZ);
                 }
                 step[3] = weight - advanceByWeight;
                 more = true;
                 break;
             }
             advanceByWeight -= weight;
-            x = step[0];
-            y = step[1];
-            z = step[2];
+            pathX = step[0];
+            pathY = step[1];
+            pathZ = step[2];
             steps.removeFirst();
         }
+        x = pathX;
+        y = pathY;
+        z = pathZ;
         if (!more) {
             cancelSteps();
         }
@@ -303,6 +359,7 @@ public final class ClientEntityView {
             lastStepZ = z;
             currentStepTicks = 1.0F;
         }
+        shiftX = shiftY = shiftZ = 0.0D;
         int offset = same ? updateInterval : tickOffset;
         queue.addLast(new double[]{toX, toY, toZ, offset});
         remainingTicks += (float) offset;
@@ -315,8 +372,19 @@ public final class ClientEntityView {
         if (queue.isEmpty()) {
             remainingTicks = 0.0F;
             interpolationSpeed = 1.0F;
+            shiftX = shiftY = shiftZ = 0.0D;
             return;
         }
+        if (shifts()) {
+            lastStepX += shiftX;
+            lastStepY += shiftY;
+            lastStepZ += shiftZ;
+            handlerX += shiftX;
+            handlerY += shiftY;
+            handlerZ += shiftZ;
+            queue.forEach(this::shift);
+        }
+        shiftX = shiftY = shiftZ = 0.0D;
         double toX = handlerX;
         double toY = handlerY;
         double toZ = handlerZ;

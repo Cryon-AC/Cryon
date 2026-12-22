@@ -27,15 +27,15 @@ class LiveModernPhaseTest {
 
     private static final long SECONDS = Long.getLong("live.phase.seconds", 60L);
     /** The arena's inside, on the floor of the flat world; the walls are around it. */
-    private static final int[] FROM = {-262, -60, -264};
-    private static final int WIDTH = 13;
-    private static final int LENGTH = 14;
+    static final int[] FROM = {-262, -60, -264};
+    static final int WIDTH = 13;
+    static final int LENGTH = 14;
     /** Its last rows, in z, are for the clients and the server to change, up to this height. */
-    private static final int CHANGED = 6;
-    private static final int HEIGHT = 3;
-    private static final int WALL = 5;
-    private static final int CANCELLED_PERCENT = 25;
-    private static final float DIG_SPEED = 4.0F;
+    static final int CHANGED = 6;
+    static final int HEIGHT = 3;
+    static final int WALL = 5;
+    static final int CANCELLED_PERCENT = 25;
+    static final float DIG_SPEED = 4.0F;
     /** Of the times a cheater cheats: the server puts it back, or the block may have changed. */
     private static final double CAUGHT = 0.6D;
     private static final String[] SHAPES = {
@@ -128,12 +128,7 @@ class LiveModernPhaseTest {
         server.command("tp @a " + FROM[0] + " " + (FROM[1] + 20) + " " + FROM[2]);
         Thread.sleep(2000L);
         arena(server);
-        for (ModernClient c : clients) {
-            server.command("gamemode survival " + c.name);
-            server.command("effect give " + c.name + " minecraft:resistance infinite 255 true");
-            server.command("effect give " + c.name + " minecraft:saturation infinite 255 true");
-            server.command("attribute " + c.name + " minecraft:block_break_speed base set " + DIG_SPEED);
-        }
+        ready(server, clients);
         server.command("liveblocks start " + said + " " + FROM[0] + " " + FROM[1] + " " + (FROM[2] + LENGTH - CHANGED)
                 + " " + WIDTH + " " + HEIGHT + " " + CHANGED + " " + CANCELLED_PERCENT + " 7 "
                 + String.join(" ", walkers.keySet()));
@@ -143,11 +138,7 @@ class LiveModernPhaseTest {
                 // Above the blocks: those that left the arena are back in it.
                 server.command("tp " + c.name + " " + (FROM[0] + random.nextInt(WIDTH) + 0.5D) + " " + (FROM[1] + WALL)
                         + " " + (FROM[2] + random.nextInt(LENGTH) + 0.5D));
-                server.command("item replace entity " + c.name + " hotbar.0 with diamond_pickaxe");
-                for (int i = 0; i < ModernBuilder.ITEMS.length; i++) {
-                    server.command("item replace entity " + c.name + " hotbar." + (i + 1) + " with "
-                            + ModernBuilder.ITEMS[i] + " 64");
-                }
+                items(server, c);
             }
             for (ModernWalker w : walkers.values()) {
                 w.on(true);
@@ -171,7 +162,25 @@ class LiveModernPhaseTest {
         Thread.sleep(1000L);
     }
 
-    private static void arena(TestServer server) throws Exception {
+    /** Survival, but nothing hurts them. */
+    static void ready(TestServer server, List<ModernClient> clients) throws Exception {
+        for (ModernClient c : clients) {
+            server.command("gamemode survival " + c.name);
+            server.command("effect give " + c.name + " minecraft:resistance infinite 255 true");
+            server.command("effect give " + c.name + " minecraft:saturation infinite 255 true");
+            server.command("attribute " + c.name + " minecraft:block_break_speed base set " + DIG_SPEED);
+        }
+    }
+
+    static void items(TestServer server, ModernClient c) throws Exception {
+        server.command("item replace entity " + c.name + " hotbar.0 with diamond_pickaxe");
+        for (int i = 0; i < ModernBuilder.ITEMS.length; i++) {
+            server.command("item replace entity " + c.name + " hotbar." + (i + 1) + " with " + ModernBuilder.ITEMS[i]
+                    + " 64");
+        }
+    }
+
+    static void arena(TestServer server) throws Exception {
         int x1 = FROM[0] + WIDTH;
         int z1 = FROM[2] + LENGTH;
         for (int[] w : new int[][] {{FROM[0] - 1, FROM[2] - 1, x1, FROM[2] - 1}, {FROM[0] - 1, z1, x1, z1},

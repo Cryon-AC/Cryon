@@ -127,6 +127,8 @@ public final class AttackResult {
     public double eyeHigh;
     public double pickBorder;
     public int lookFormula;
+    /** It certainly aimed with {@link #curYaw} and {@link #curPitch}: its release picks with nothing else. */
+    public boolean oneLook;
     /** The client may have picked with an item's attack range ({@code AttackGeometry.itemPick}, 1.21.11+). */
     public boolean itemPick;
 
@@ -311,6 +313,19 @@ public final class AttackResult {
         freshPointDistance = uprightFreshPointDistance;
     }
 
+    /** The same attack measured from other eyes, which the client may have had as well: the nearest of both. */
+    public void alsoFrom(AttackResult other) {
+        minRayDistance = Math.min(minRayDistance, other.minRayDistance);
+        vanillaRayDistance = Math.min(vanillaRayDistance, other.vanillaRayDistance);
+        minPointDistance = Math.min(minPointDistance, other.minPointDistance);
+        requiredExpansion = Math.min(requiredExpansion, other.requiredExpansion);
+        reachExpansion = Math.min(reachExpansion, other.reachExpansion);
+        reachInterpretations |= other.reachInterpretations;
+        for (int i = 0; i < interpretationRayDistance.length; i++) {
+            interpretationRayDistance[i] = Math.min(interpretationRayDistance[i], other.interpretationRayDistance[i]);
+        }
+    }
+
     /** Takes every value of {@code a}: a listener that judges an attack later keeps a copy ({@link AttackListener}). */
     public void copyFrom(AttackResult a) {
         status = a.status;
@@ -348,6 +363,7 @@ public final class AttackResult {
         eyeHigh = a.eyeHigh;
         pickBorder = a.pickBorder;
         lookFormula = a.lookFormula;
+        oneLook = a.oneLook;
         itemPick = a.itemPick;
         swimEye = a.swimEye;
         uprightRayDistance = a.uprightRayDistance;

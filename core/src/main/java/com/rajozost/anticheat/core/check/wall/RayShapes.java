@@ -736,6 +736,11 @@ public final class RayShapes {
     /** A plane at a box's near face may come back from {@code layer + depth - layer} this far off. */
     private static final double DEPTH_ROUNDING = 1.0e-9D;
 
+    /** Shapes there are, {@link #NONE} included. */
+    public static int count() {
+        return SHAPES.length;
+    }
+
     /** The boxes of {@code shape} (a copy, six values each), for tests and tools; empty for {@link #NONE}. */
     public static double[] boxes(int shape) {
         return shape <= NONE || shape >= SHAPES.length ? new double[0] : SHAPES[shape].clone();

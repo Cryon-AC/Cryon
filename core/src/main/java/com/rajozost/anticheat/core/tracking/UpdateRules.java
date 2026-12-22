@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class UpdateRules {
 
-    private static final UpdateRules[] SHARED = new UpdateRules[1024];
+    private static final UpdateRules[] SHARED = new UpdateRules[2048];
 
     /** 1.8.9, and every client whose version is not known (yet). */
     static final UpdateRules V1_8 = of(Protocols.V1_8);
@@ -23,6 +23,8 @@ final class UpdateRules {
     final boolean lerpsByFraction;
     /** {@link Protocols#teleportSnapsFar}. */
     final boolean teleportSnapsFar;
+    /** {@link Protocols#snapShiftsTarget}. */
+    final boolean snapShiftsTarget;
     /** {@link Protocols#keepsRestatedTarget}. */
     final boolean keepsRestatedTarget;
     /** {@link Protocols#teleportMayAddRotation}. */
@@ -38,6 +40,7 @@ final class UpdateRules {
         rotationOnly = Protocols.rotationOnly(protocol);
         lerpsByFraction = Protocols.lerpsByFraction(protocol);
         teleportSnapsFar = Protocols.teleportSnapsFar(protocol);
+        snapShiftsTarget = Protocols.snapShiftsTarget(protocol);
         keepsRestatedTarget = Protocols.keepsRestatedTarget(protocol);
         teleportMayAddRotation = Protocols.teleportMayAddRotation(protocol);
         stepped = Protocols.steppedInterpolation(protocol);
@@ -54,7 +57,8 @@ final class UpdateRules {
                 | (Protocols.keepsRestatedTarget(protocol) ? 64 : 0)
                 | (Protocols.teleportMayAddRotation(protocol) ? 128 : 0)
                 | (Protocols.steppedInterpolation(protocol) ? 256 : 0)
-                | (Protocols.queuedInterpolation(protocol) ? 512 : 0);
+                | (Protocols.queuedInterpolation(protocol) ? 512 : 0)
+                | (Protocols.snapShiftsTarget(protocol) ? 1024 : 0);
         UpdateRules rules = SHARED[key];
         if (rules == null) {
             // A race only makes a second equal instance; both are immutable.

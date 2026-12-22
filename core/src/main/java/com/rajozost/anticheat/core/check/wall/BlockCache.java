@@ -74,6 +74,13 @@ public final class BlockCache implements BlockView {
         return shapeValues[s];
     }
 
+    /** Not remembered, like {@link #type}. */
+    @Override
+    public int pose(double x, double y, double z, double scale, boolean swims, long ackedSequence, long lastAcked,
+                    long lastNanos) {
+        return view.pose(x, y, z, scale, swims, ackedSequence, lastAcked, lastNanos);
+    }
+
     /** Not remembered: asked only for an attack that would fail. */
     @Override
     public int type(int x, int y, int z, long ackedSequence) {

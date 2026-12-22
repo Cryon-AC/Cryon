@@ -101,8 +101,14 @@ public final class ClientBlocks {
     private long order;
     /** The transaction before the last block that was sent. */
     private long lastSent;
-    /** No tick that is still to be read had answered less ({@link #settle}). */
+    /**
+     * What the client had answered at the last call of {@link #settle}, at the one before and at the one before that. The
+     * ticks to be read had answered as much as at the one before, and the tick before each what is {@link #kept}: cells
+     * are dropped as of then.
+     */
     private long oldest = Long.MIN_VALUE;
+    private long older = Long.MIN_VALUE;
+    private long kept = Long.MIN_VALUE;
     /**
      * What the client's last tick had answered ({@link #ticked}), as of now, of the last call of {@link #settle} and of
      * the one before: the client may have gone back ({@link #returns}) by the first tick after an answer.
@@ -230,6 +236,8 @@ public final class ClientBlocks {
         again = 0;
         pistons = 0;
         oldest = Long.MIN_VALUE;
+        older = Long.MIN_VALUE;
+        kept = Long.MIN_VALUE;
         ticked = Long.MIN_VALUE;
         tickedThen = Long.MIN_VALUE;
         tickedBefore = Long.MIN_VALUE;
@@ -450,7 +458,7 @@ public final class ClientBlocks {
         guess = false;
         long columnSince = Long.MIN_VALUE;
         long[] c = columns.get(columnKey(x >> 4, z >> 4));
-        if (now == BlockStates.UNKNOWN || (c == null ? followed : c[1] != LOADED || c[0] >= answered)) {
+        if (now == BlockStates.UNKNOWN || answered < kept || (c == null ? followed : c[1] != LOADED || c[0] >= answered)) {
             return BlockStates.UNKNOWN;
         }
         if (c != null) {
@@ -492,19 +500,36 @@ public final class ClientBlocks {
      * Where the client may have gone back to by the tick without a word of the server's: once it has the answer to an own
      * change and the block that it restores collides with its player, it puts the player where that stood as it made the
      * change ({@code ClientLevel.syncBlockState}). Three numbers each into {@code out}, the latest first; returns how
-     * many.
+     * many. Not what it surely did before a packet that had answered {@code since}: that one tells of it.
      */
-    public synchronized int returns(long answered, long tick, double[] out) {
+    public synchronized int returns(long since, long answered, long tick, double[] out) {
         int n = 0;
         for (int i = actions - 1; i >= 0 && predicts && 3 * n < out.length; i--) {
             int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionAnswer[a] <= answered && actionNanos[a] < tick && actionY[a] != NOWHERE && (n == 0
+            if (actionY[a] != NOWHERE && actionNanos[a] < tick && goesBack(i, since, answered) && (n == 0
                     || out[3 * n - 3] != actionStood[3 * a] || out[3 * n - 2] != actionStood[3 * a + 1]
                     || out[3 * n - 1] != actionStood[3 * a + 2])) {
                 System.arraycopy(actionStood, 3 * a, out, 3 * n++, 3);
             }
         }
         return n;
+    }
+
+    /**
+     * True if the client may have dropped what the {@code i}th action set after {@code since} and by {@code answered}: with
+     * the answer to it, or to a later one of the same cells that it made before that came. The later one holds the cell
+     * on, but the client still knows where it stood at the first ({@code BlockStatePredictionHandler}).
+     */
+    private boolean goesBack(int i, long since, long answered) {
+        int a = firstAction + i & MAX_ACTIONS - 1;
+        long until = actionAnswer[a];
+        for (int k = i + 1; k < actions && until < since; k++) {
+            int b = firstAction + k & MAX_ACTIONS - 1;
+            if (until >= actionAnswered[b] && away(b, actionX[a], actionY[a], actionZ[a]) <= 2 * NEIGHBOURS) {
+                until = Math.max(until, actionAnswer[b]);
+            }
+        }
+        return until >= since && until <= answered;
     }
 
     /** What the server's packets leave in the cell: the newest state the client has handled, or that and the next. */
@@ -806,7 +831,7 @@ public final class ClientBlocks {
      * the reads. One that shows something else keeps its state: a block that a plugin showed to this client alone.
      *
      * @param last    the client's last answered transaction. The ticks to be read may have answered less, but not less
-     *                than at the last call: cells are dropped as of then
+     *                than at the last call
      * @param handled the server has handled every packet that arrived before this
      * @param whole   all that the server has sent was told here. If not, no tick may be read, and one that waits may
      *                have answered as little as at the last call for which it was
@@ -864,8 +889,10 @@ public final class ClientBlocks {
         if (!whole) {
             return;
         }
-        long answered = oldest;
+        kept = older;
+        older = oldest;
         oldest = last;
+        long answered = kept;
         tickedBefore = tickedThen;
         tickedThen = ticked;
         for (int left = queued; left > 0 && queue[head + 1] < answered; left--) {
@@ -1156,7 +1183,7 @@ public final class ClientBlocks {
         unloads = 0;
         for (int i = 0, slots = columns.capacity(); i < slots; i++) {
             long[] c = columns.valueAt(i);
-            if (c != null && c[1] == UNLOADED && c[0] >= oldest) {
+            if (c != null && c[1] == UNLOADED && c[0] >= kept) {
                 unloads++;
             } else if (c != null && c[1] == UNLOADED) {
                 if (n == scratch.length) {

@@ -547,12 +547,20 @@ clients are judged by the same model, fed by the server's own packets instead of
   own scale and pose, and an elytra start at once.
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
 - **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
+- **Room around the player** (`PoseHits`): a client under a low ceiling crouches (eye 1.27) or lies (0.4) without a key,
+  up to a round trip before the server says so; one that is inside a block keeps the pose it had; one that sprints may
+  swim if there is water; and a 1.19+ client whose dig or placement is refused is back where it stood when it acted. So
+  a hit that fails, or that only the swimming eye explains, waits for the next drain, which asks the blocks as the client
+  saw them (`ClientSight`). It is then measured again from the eyes and places that are left. A sprinter with room to
+  stand and no water near is no longer judged with the swimming eye.
 
 | Measured | Result |
 |---|---|
 | Simulated legit clients of every release 1.20.5-26.2, six networks (`ModernServerCombatTest`) | ~133,000 hits judged, 0 failures; the model's box around where the client shows its target is 0.0003 on average for clients that end every tick with a packet |
 | The same with a client of another release than its server (1.20.5-26.4 on 1.20.5-26.2, 35 pairs) | ~60,000 hits judged, 0 failures |
 | Two legit 1.21.11 clients on Paper 1.21.11 (`LiveModernServerTest`), running, sneaking, one with reach 4.5, one of scale 1.6 | 196 of 196 hits judged, 0 flags |
+| 1.21.11 player among blocks that it, the server and others change (`ModernWallTest`, 9,300 fights of 60 s, 0-300 ms) | 733,000 hits, 0 failures (18 of 24,000 without asking the blocks) |
+| The same with a reach of 3.3, or up to 0.3 beside the box | 93 % and 72 % of the cheated hits fail (the margin hides most of the rest beside the box) |
 | A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 
@@ -561,7 +569,8 @@ Not judged yet: hits on mobs, clients before 1.20.5 (ViaBackwards: they know nei
 scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
 with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
 only on spears, whose stab is another packet; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
-A hit only the swimming eye explains is judged with it: the server's blocks are not looked up yet (`SwimHits`).
+A boat or a shulker over a player's head makes it crouch as a block does, but is not looked for: until the server says
+so (a round trip) such a hit is measured from 1.62.
 
 ## Red team of the 1.9+ branches (2026-12-22, #236)
 

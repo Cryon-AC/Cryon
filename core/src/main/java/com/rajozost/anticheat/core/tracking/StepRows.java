@@ -145,7 +145,7 @@ final class StepRows {
      */
     void fog(int b, double x, double y, double z, double r, double tx, double ty, double tz, double work) {
         int o = b * ROW;
-        inBall(o, x, y, z, r, work);
+        inBall(rows, o, x, y, z, r, work);
         rows[o + COUNT] = 1.0D;
         rows[o + C] = 1.0D;
         step(rows, o, 0, tx, ty, tz, rows[o + WORK]);
@@ -155,8 +155,11 @@ final class StepRows {
      * As {@link #fog}, but it stays where it was put when no step is left, and the next one starts there.
      */
     void offPath(int b, double x, double y, double z, double r, double work) {
-        int o = b * ROW;
-        inBall(o, x, y, z, r, work);
+        offPath(rows, b * ROW, x, y, z, r, work);
+    }
+
+    private void offPath(double[] rows, int o, double x, double y, double z, double r, double work) {
+        inBall(rows, o, x, y, z, r, work);
         rows[o + SLACK] = Math.max(norm(work, Math.max(1.0D, work / n) - 1.0D), work) + rounding(work);
         rows[o + WORK] = 0.0D;
         rows[o + SPEED] = 1.0D;
@@ -164,7 +167,7 @@ final class StepRows {
         rows[o + FLAGS] = OFF_PATH;
     }
 
-    private void inBall(int o, double x, double y, double z, double r, double work) {
+    private void inBall(double[] rows, int o, double x, double y, double z, double r, double work) {
         Arrays.fill(rows, o, o + STEPS, 0.0D);
         double top = Math.max(1.0D, work / n);
         double dw = 0.5D * work;
@@ -184,7 +187,7 @@ final class StepRows {
     /** The most work any timing of row {@code b} has left. */
     double mostWork(int b) {
         int o = b * ROW;
-        return rows[o + SLACK] == 0.0D ? rows[o + WORK] : rows[o + TOP_WORK];
+        return left(rows, o);
     }
 
     /** The client may have run any number of ticks since the last simulated one ({@link #UNSEEN}). */
@@ -252,8 +255,15 @@ final class StepRows {
             double tx = targetX(w, o);
             double ty = targetY(w, o);
             double tz = targetZ(w, o);
+            int flags = (int) w[o + FLAGS];
             if (p.turnsOnly(u)) {
-                append(s, depth, tx, ty, tz, n);
+                if ((flags & OFF_PATH) != 0) {
+                    // Towards where it stands, anywhere in the ball: n ticks more, and it stays off the path.
+                    offPath(w, o, w[o + SX], w[o + SY], w[o + SZ], Math.max(0.0D, w[o + SR]), left(w, o) + n);
+                    w[o + FLAGS] = flags;
+                } else {
+                    append(s, depth, tx, ty, tz, n);
+                }
                 continue;
             }
             double x = p.updateX(u);
@@ -263,8 +273,44 @@ final class StepRows {
                 fromAnywhere(s, depth, x, y, z);
                 continue;
             }
-            if (x != tx || y != ty || z != tz || ((int) w[o + FLAGS] & FRESH) != 0) {
+            if (p.snaps(u)) {
+                double[] at = s.shown;
+                int d = depth * 4;
+                double beyond = Math.sqrt(squared(at[d] - x, at[d + 1] - y, at[d + 2] - z)) - TrackedPlayer.SNAP_DISTANCE;
+                if (beyond + at[d + 3] > -TrackedPlayer.ENCLOSE_SLACK) {
+                    boolean surely = beyond - at[d + 3] > TrackedPlayer.ENCLOSE_SLACK;
+                    boolean walks = w[o + COUNT] > 0.0D || w[o + SLACK] > 0.0D;
+                    if (surely && !walks) {
+                        snapped(s, depth, x, y, z);
+                        continue;
+                    }
+                    if (depth + 1 == DEPTH) {
+                        snappedOrNot(s, depth, x, y, z);
+                        continue;
+                    }
+                    copy(w, o, w, o + ROW);
+                    System.arraycopy(at, d, at, d + 4, 4);
+                    snapped(s, depth + 1, x, y, z);
+                    emit(p, next, s, coarse, depth + 1, u + 1, count, clock, optional);
+                    if (surely) {
+                        // No room there: back on its way in its next tick.
+                        TrackedPlayer.ball(at, d, x, y, z);
+                        continue;
+                    }
+                    if (walks) {
+                        copy(w, o, w, o + ROW);
+                        TrackedPlayer.ball(at, d + 4, x, y, z);
+                        emit(p, next, s, coarse, depth + 1, u + 1, count, clock, optional);
+                    }
+                }
+            }
+            if (x != tx || y != ty || z != tz || (flags & FRESH) != 0) {
+                boolean walking = (flags & OFF_PATH) != 0 && w[o + SLACK] > 0.0D;
                 append(s, depth, x, y, z, MOVE_TICKS);
+                if (walking) {
+                    // Ignored if it restates the end of the way it is on, which is not known.
+                    w[o + SLACK] += n;
+                }
                 continue;
             }
             if (w[o + COUNT] == 0.0D && w[o + SLACK] == 0.0D) {
@@ -557,6 +603,70 @@ final class StepRows {
     }
 
     // ---- steps
+
+    /**
+     * A teleport from more than 64 blocks away puts the entity at ({@code x}, {@code y}, {@code z}) at once ({@code
+     * Entity.snapTo}). What is left of its way goes along if it has room there ({@code
+     * AbstractInterpolationHandler.adjustInterpolationTargetFromDeltas}), else it is back on it in its next tick.
+     */
+    private void snapped(Scratch s, int depth, double x, double y, double z) {
+        double[] w = s.work;
+        int o = depth * ROW;
+        double[] at = s.shown;
+        int d = depth * 4;
+        if (w[o + COUNT] == 0.0D && w[o + SLACK] == 0.0D) {
+            // No way left: the next step starts here, and only the handler knows where the last one ended.
+            ball(s.ball, x, y, z, 0.0D);
+            startInFog(w, o, s.ball);
+            w[o + FLAGS] = (int) w[o + FLAGS] | OFF_PATH;
+        } else {
+            double dx = x - at[d];
+            double dy = y - at[d + 1];
+            double dz = z - at[d + 2];
+            if (w[o + SLACK] == 0.0D && at[d + 3] == 0.0D) {
+                along(w, o + SX, dx, dy, dz);
+                along(w, o + OLD, dx, dy, dz);
+                for (int i = 0; i < (int) w[o + WALKED]; i++) {
+                    along(w, o + PAST + i * PAST_STEP, dx, dy, dz);
+                }
+                for (int i = 0; i < (int) w[o + COUNT]; i++) {
+                    along(w, o + STEPS + i * STEP, dx, dy, dz);
+                }
+            } else {
+                // From where on its way it was put there is only known within the radius.
+                double[] ball = s.ball;
+                ball(ball, at[d], at[d + 1], at[d + 2], at[d + 3]);
+                pathInto(ball, w, o, (int) w[o + COUNT]);
+                offPath(w, o, ball[0] + dx, ball[1] + dy, ball[2] + dz, ball[3] + at[d + 3], left(w, o));
+            }
+        }
+        TrackedPlayer.ball(at, d, x, y, z);
+    }
+
+    /** As {@link #snapped}, for one row that also stands for the entity on its way, and on its way there. */
+    private void snappedOrNot(Scratch s, int depth, double x, double y, double z) {
+        double[] w = s.work;
+        int o = depth * ROW;
+        double[] at = s.shown;
+        int d = depth * 4;
+        double[] ball = s.ball;
+        ball(ball, at[d], at[d + 1], at[d + 2], at[d + 3]);
+        pathInto(ball, w, o, (int) w[o + COUNT]);
+        grow(ball, ball[0] + x - at[d], ball[1] + y - at[d + 1], ball[2] + z - at[d + 2], ball[3] + at[d + 3]);
+        grow(ball, x, y, z, 0.0D);
+        offPath(w, o, ball[0], ball[1], ball[2], ball[3], left(w, o) + MOVE_TICKS);
+        System.arraycopy(ball, 0, at, d, 4);
+    }
+
+    private static double left(double[] w, int o) {
+        return w[o + SLACK] == 0.0D ? w[o + WORK] : w[o + TOP_WORK];
+    }
+
+    private static void along(double[] w, int at, double dx, double dy, double dz) {
+        w[at] += dx;
+        w[at + 1] += dy;
+        w[at + 2] += dz;
+    }
 
     private void append(Scratch s, int depth, double x, double y, double z, float ticks) {
         double[] w = s.work;

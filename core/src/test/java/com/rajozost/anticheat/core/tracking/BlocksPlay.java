@@ -29,24 +29,26 @@ class BlocksPlay implements ClientBlocks.World {
     static {
         BlockTable.Builder b = new BlockTable.Builder();
         double[] cube = {0, 0, 0, 1, 1, 1};
+        double[][] vines = {{0.9375, 0, 0, 1, 1, 1}, {0, 0, 0.9375, 1, 1, 1},
+            {0.9375, 0, 0, 1, 1, 1, 0, 0, 0.9375, 1, 1, 1}};
         for (int i = 0; i < 23; i++) {
-            // The cubes and vines differ in their outline only.
-            double[] boxes = i < 3 ? cube : i < 19 ? fence(i - 3) : i == 19 ? new double[] {0, 0, 0, 1, 0.5, 1}
+            double[] boxes = i < 3 ? cube : i < 19 ? fence(i - 3, 1.5) : i == 19 ? new double[] {0, 0, 0, 1, 0.5, 1}
                     : new double[0];
-            b.add(boxes, new double[] {0, 0, 0, 1, 1.0 / (2 + i), 1}, 0.6F, 1F, 1F, 0,
-                    i >= 3 && i != 19 ? BlockTable.JOINS : 0);
+            double[] outline = i >= 20 ? vines[i - 20] : i >= 3 && i < 19 ? fence(i - 3, 1) : boxes;
+            // Three cubes that are not the same.
+            b.add(boxes, outline, i < 3 ? 0.6F + i : 0.6F, 1F, 1F, 0, i >= 3 && i != 19 ? BlockTable.JOINS : 0);
         }
         TABLE = b.build();
     }
 
     /** The post and an arm to each side it joins, in the order of {@link #beside}. */
-    private static double[] fence(int sides) {
+    private static double[] fence(int sides, double height) {
         double[] boxes = new double[6 + 6 * Integer.bitCount(sides)];
-        System.arraycopy(new double[] {0.375, 0, 0.375, 0.625, 1.5, 0.625}, 0, boxes, 0, 6);
+        System.arraycopy(new double[] {0.375, 0, 0.375, 0.625, height, 0.625}, 0, boxes, 0, 6);
         int n = 6;
         for (int d = 0; d < 4; d++) {
             if ((sides & 1 << d) != 0) {
-                double[] arm = {0.375, 0, 0.375, 0.625, 1.5, 0.625};
+                double[] arm = {0.375, 0, 0.375, 0.625, height, 0.625};
                 arm[d < 2 ? d == 0 ? 3 : 0 : d == 2 ? 5 : 2] = (d & 1) == 0 ? 1 : 0;
                 System.arraycopy(arm, 0, boxes, n, 6);
                 n += 6;
@@ -75,7 +77,7 @@ class BlocksPlay implements ClientBlocks.World {
     final ClientBlocks blocks;
     private final int[] world = new int[W * W * H];
     private final boolean[] unsent = new boolean[W * W * H];
-    private final int[] shown = new int[W * W * H];
+    final int[] shown = new int[W * W * H];
     private final boolean[] has = new boolean[2];
     private final Map<Integer, int[]> retained = new TreeMap<>();
     private final ArrayDeque<long[]> toClient = new ArrayDeque<>();
@@ -164,6 +166,10 @@ class BlocksPlay implements ClientBlocks.World {
     /** The server sends a chunk again that the client had lost. */
     boolean chunksBack() {
         return back;
+    }
+
+    /** The client's own tick {@code tick} begins, with what it was sent so far. */
+    void picks(long tick) {
     }
 
     /** The client's own tick {@code tick}, after its click. */
@@ -535,6 +541,7 @@ class BlocksPlay implements ClientBlocks.World {
     }
 
     private void clientTick() {
+        picks(clientTicks);
         if (random.nextInt(5) == 0) {
             int i = aims();
             if (has[column(i)]) {

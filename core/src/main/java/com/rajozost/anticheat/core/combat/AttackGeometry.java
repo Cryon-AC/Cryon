@@ -144,6 +144,8 @@ public final class AttackGeometry {
     // The attacker's pose facts for the next evaluation (setPose).
     private boolean swimPossible;
     private boolean standPossible;
+    private boolean otherStanding;
+    private boolean otherCrouching;
     /** The attack's span was certainly one tick ({@link #setSpan}); only told for a client that skips idle ticks. */
     private boolean oneTick;
     private boolean lookOneTick;
@@ -176,11 +178,22 @@ public final class AttackGeometry {
 
     /** The scales the client may have now ({@code Attributes.SCALE}): its eye heights are multiplied by them. */
     public void setScale(SyncedValue scale) {
+        makeScales();
+        scaleCount = scale.values(scales);
+    }
+
+    /** {@link #setScale(SyncedValue)} with the {@code count} first values of {@link SyncedValue#values}. */
+    public void setScale(double[] values, int count) {
+        makeScales();
+        System.arraycopy(values, 0, scales, 0, count);
+        scaleCount = count;
+    }
+
+    private void makeScales() {
         if (scales == null) {
             scales = new double[SyncedValue.MAX_VALUES];
             eyeHeights = new double[3 * SyncedValue.MAX_VALUES];
         }
-        scaleCount = scale.values(scales);
     }
 
     /**
@@ -191,6 +204,15 @@ public final class AttackGeometry {
     public void setPose(boolean lowPossible, boolean mayFly) {
         swimPossible = swims && lowPossible;
         standPossible = flyingShiftStands && mayFly;
+    }
+
+    /**
+     * Whether the client may have a standing player's eye with its shift key down and a crouching one's without
+     * ({@code ModernSelf.otherEyePossible}).
+     */
+    public void setOtherEyes(boolean standing, boolean crouching) {
+        otherStanding = standing;
+        otherCrouching = crouching;
     }
 
     /** Whether the swimming eye is among the ones measured ({@link #setPose}). */
@@ -242,7 +264,7 @@ public final class AttackGeometry {
      */
     private int eyes(boolean sneaking, boolean sneakUncertain) {
         int n;
-        if (sneakUncertain || sneaking && standPossible) {
+        if (sneakUncertain || (sneaking ? standPossible || otherStanding : otherCrouching)) {
             eyeHeights[0] = SelfState.EYE_HEIGHT;
             eyeHeights[1] = sneakEye;
             n = 2;
@@ -717,12 +739,24 @@ public final class AttackGeometry {
         out.eyeY = eyeBaseY;
         out.eyeZ = eyeBaseZ;
         out.eyeSlack = omission(positionExact);
-        out.eyeLow = Math.min(eyeHeights[0], eyeHeights[eyeCount - 1]);
-        out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
-        // The swimming pose comes last, after one or two upright ones.
-        out.eyeLowUpright = Math.min(eyeHeights[0], eyeHeights[Math.max(0, swimPossible ? eyeCount - 2 : eyeCount - 1)]);
+        double low = Double.MAX_VALUE;
+        double lowUpright = Double.MAX_VALUE;
+        double high = 0.0D;
+        // At each scale the swimming pose comes last, after one or two upright ones.
+        int poses = scaleCount < 2 ? eyeCount : eyeCount / scaleCount;
+        for (int e = 0; e < eyeCount; e++) {
+            low = Math.min(low, eyeHeights[e]);
+            high = Math.max(high, eyeHeights[e]);
+            if (!swimPossible || (e + 1) % poses != 0) {
+                lowUpright = Math.min(lowUpright, eyeHeights[e]);
+            }
+        }
+        out.eyeLow = low;
+        out.eyeHigh = high;
+        out.eyeLowUpright = lowUpright;
         out.poseByWorld = swims;
         out.pickBorder = border;
+        out.oneLook = !headYaw && !itemPick && (!skipsTicks || oneTick);
         out.itemPick = itemPick;
         out.lookFormula = lookFormula;
         return eyeCount;

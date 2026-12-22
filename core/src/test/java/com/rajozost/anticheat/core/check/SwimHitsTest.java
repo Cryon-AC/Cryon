@@ -117,7 +117,7 @@ class SwimHitsTest {
         assertEquals(SwimHits.SIZE, checks.failedAttacks(CheckType.HITBOX_A));
     }
 
-    /** A modern server's blocks are not looked up: its hits are judged with the swimming eye and never wait. */
+    /** A modern server without its blocks ({@link PoseHits}): hits are judged with the swimming eye and never wait. */
     @Test
     void onAModernServerNothingWaits() {
         ctx.serverVersion(0, 774);

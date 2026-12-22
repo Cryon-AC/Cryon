@@ -253,7 +253,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             // Its own items have no attack range (ViaVersion gives 1.8's one).
             itemPick = false;
             near = self.entityRange(-1L);
-            eyeScale = self.eyeScale(player.latency().sentSequence());
+            eyeScale = self.eyeScale(player.self().sneaking(), player.latency());
         }
     }
 

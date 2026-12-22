@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -89,6 +90,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private static final double EYE_SLACK = 1.0e-3D;
     /** Grows WallC's eye box for float error beyond the look direction's angular tolerance. */
     static final double BEAM_SLACK = 1.0e-3D;
+    /** Of the 1.14+ client's crouching pose. */
+    private static final double CROUCHING_EYE_HEIGHT = (double) 1.27F;
     /** Angular difference between accurate sine implementations rounded to float (a few float ulps), rounded up. */
     static final double TRIG_ROUNDING_RAD = 1.0e-6D;
 
@@ -130,49 +133,96 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final long nanos;
         final int targetId;
         final double[] eye;
+        final double feetY;
         /**
-         * The bottom of the eye box in the swimming pose, or NaN if {@link #eye} covers every pose: {@link #eye} has the
-         * upright ones, and an attack it proves is judged again with {@link #lowered} if {@link LowPose} allows it.
+         * Null if {@link #eye} covers every pose. Else {@link #eye} has the upright ones, and an attack it proves is judged
+         * again with {@link #lowered} if the blocks may have had the client in a lower one.
          */
-        final double lowEye;
+        final Stance stance;
         final double[][] targets;
         /** Unit look directions the client may have aimed along, 3 numbers each ({@code x, y, z}). */
         final double[] looks;
         final double reach;
         final long ackedSequence;
+        /** Of the client's tick before. */
+        final long lastAcked;
         final boolean creative;
         final UUID player;
         final String name;
         final long pingNanos;
 
-        Query(long nanos, int targetId, double[] eye, double lowEye, double[][] targets, double[] looks, double reach,
-              long ackedSequence, boolean creative, UUID player, String name, long pingNanos) {
+        Query(long nanos, int targetId, double[] eye, double feetY, Stance stance, double[][] targets, double[] looks,
+              double reach, long ackedSequence, long lastAcked, boolean creative, UUID player, String name,
+              long pingNanos) {
             this.nanos = nanos;
             this.targetId = targetId;
             this.eye = eye;
-            this.lowEye = lowEye;
+            this.feetY = feetY;
+            this.stance = stance;
             this.targets = targets;
             this.looks = looks;
             this.reach = reach;
             this.ackedSequence = ackedSequence;
+            this.lastAcked = lastAcked;
             this.creative = creative;
             this.player = player;
             this.name = name;
             this.pingNanos = pingNanos;
         }
 
-        /** The same attack with the swimming pose among the ones the client may have picked from. */
-        Query lowered() {
-            double[] all = eye.clone();
-            all[1] = Math.min(all[1], lowEye);
-            return new Query(nanos, targetId, all, Double.NaN, targets, looks, reach, ackedSequence, creative, player, name,
-                    pingNanos);
+        /** The same attack from other feet, in the same pose. */
+        Query from(double[] feet, int at) {
+            double[] moved = eye.clone();
+            double x = feet[at] - (eye[0] + eye[3]) * 0.5D;
+            double y = feet[at + 1] - feetY;
+            double z = feet[at + 2] - (eye[2] + eye[5]) * 0.5D;
+            for (int i = 0; i < 6; i += 3) {
+                moved[i] += x;
+                moved[i + 1] += y;
+                moved[i + 2] += z;
+            }
+            return new Query(nanos, targetId, moved, feet[at + 1], null, targets, looks, reach, ackedSequence, lastAcked,
+                    creative, player, name, pingNanos);
         }
 
-        /** True if the client may have picked from a lower pose than {@link #eye} covers. */
-        boolean mayLie(BlockView blocks) {
-            return !Double.isNaN(lowEye) && LowPose.possible(blocks, (eye[0] + eye[3]) * 0.5D,
-                    lowEye + EYE_SLACK - AttackGeometry.SWIM_EYE_HEIGHT, (eye[2] + eye[5]) * 0.5D, ackedSequence);
+        /** The same attack with the poses down to {@code pose} among the ones the client may have picked from. */
+        Query lowered(int pose) {
+            double[] all = eye.clone();
+            all[1] = Math.min(all[1], stance.y - EYE_SLACK + stance.scaleLow
+                    * (pose == BlockView.LYING ? AttackGeometry.SWIM_EYE_HEIGHT : CROUCHING_EYE_HEIGHT));
+            if (pose == BlockView.LYING) {
+                // One that is inside a block keeps the pose it had, whatever its keys say.
+                all[4] = Math.max(all[4], stance.y + EYE_SLACK + stance.scale * SelfState.EYE_HEIGHT);
+            }
+            return new Query(nanos, targetId, all, feetY, null, targets, looks, reach, ackedSequence, lastAcked, creative,
+                    player, name, pingNanos);
+        }
+
+        /** The lowest pose the client may have picked from, {@link BlockView#UPRIGHT} if {@link #eye} covers it. */
+        int pose(BlockView blocks) {
+            return stance == null ? BlockView.UPRIGHT : blocks.pose((eye[0] + eye[3]) * 0.5D, stance.y,
+                    (eye[2] + eye[5]) * 0.5D, stance.scale, stance.swims, ackedSequence, lastAcked,
+                    stance.lastNanos);
+        }
+    }
+
+    /** Where a client stood whose pose its packets do not tell, and the tick that ended with it there. */
+    private static final class Stance {
+        /** Its feet. */
+        final double y;
+        /** The least and the most its box and eye height may be multiplied by. */
+        final double scaleLow;
+        final double scale;
+        /** It may have sprinted. */
+        final boolean swims;
+        final long lastNanos;
+
+        Stance(double y, double scaleLow, double scale, boolean swims, long lastNanos) {
+            this.y = y;
+            this.scaleLow = scaleLow;
+            this.scale = scale;
+            this.swims = swims;
+            this.lastNanos = lastNanos;
         }
     }
 
@@ -211,6 +261,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private final BlockCache cache = new BlockCache();
     // The previous tick-ending flying packet (network thread).
     private long ackedAtLastTick;
+    private long lastTickNanos;
     private boolean spectatorAtLastTick;
     private long judged;
     private long beamJudged;
@@ -235,6 +286,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private WallGeometry.Proof[] proofScratch = new WallGeometry.Proof[TrackedPlayer.MAX_BRANCHES];
     private final double[] beamEyeScratch = new double[6];
     private final double[] beamDir = new double[3];
+    private final double[] backScratch = new double[3 * 8];
     private final WallBlocker wallBlocker = new WallBlocker();
     private final BeamBlocker beamBlocker = new BeamBlocker();
 
@@ -277,6 +329,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         ackedAtLastTick = player.latency().ackedSequence();
+        lastTickNanos = nanos;
         spectatorAtLastTick = player.gameMode().possibly(GameModeTracker.SPECTATOR);
     }
 
@@ -305,10 +358,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             return null;
         }
         double[] eye = eyeBox(a, a.eyeSlack, new double[6]);
-        double lowEye = Double.NaN;
-        if (a.poseByWorld) {
+        Stance stance = null;
+        ModernSelf modern = player.modernSelf();
+        if (a.poseByWorld && (modern == null || !modern.lowPosePossible(player.latency().sentSequence()))) {
             eye[1] = a.eyeY + a.eyeLowUpright - a.eyeSlack - EYE_SLACK;
-            lowEye = a.eyeY + AttackGeometry.SWIM_EYE_HEIGHT - a.eyeSlack - EYE_SLACK;
+            stance = new Stance(a.eyeY - a.eyeSlack, modern == null ? 1.0D : modern.scale().low(),
+                    modern == null ? 1.0D : modern.scale().high(), a.eyeLow < a.eyeLowUpright, lastTickNanos);
         }
         double[][] targets = targetBoxes(target, box, a.targetBorder());
         if (!withinReach(eye, targets)) {
@@ -316,9 +371,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             // eye and target, so a far position the client claims would cost unbounded main-thread work.
             return null;
         }
-        return new Query(a.arrivalNanos, a.targetId, eye, lowEye, targets, looks(a), a.lookLimit(),
-                a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
-                player.latency().medianRttNanos());
+        return new Query(a.arrivalNanos, a.targetId, eye, a.eyeY, stance, targets, looks(a), a.lookLimit(),
+                // From 1.20.5 on blocks are traced as far as entities at least (Player.pick).
+                a.ackedSequenceAtArrival, ackedAtLastTick, modern == null && a.reachLimit != AttackResult.SURVIVAL_REACH,
+                player.uuid(), player.name(), player.latency().medianRttNanos());
     }
 
     /** Network thread: attack on {@code targetId} may reach the server now ({@code q} null: not judgeable). */
@@ -344,9 +400,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private double[] looks(AttackResult a) {
         double[] out = lookScratch;
         int n = 0;
-        for (int y = 0; y < 3; y++) {
-            float yaw = y == 0 ? a.prevYaw : y == 1 ? a.curYaw : a.tickYaw;
-            for (int p = 0; p < 3; p++) {
+        for (int y = 0; y < (a.oneLook ? 1 : 3); y++) {
+            float yaw = y == 0 ? a.curYaw : y == 1 ? a.prevYaw : a.tickYaw;
+            for (int p = 0; p < (a.oneLook ? 1 : 3); p++) {
                 float pitch = p == 0 ? a.curPitch : p == 1 ? a.prevPitch : a.tickPitch;
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                     LookVector.variant(a.lookFormula, trig, yaw, pitch, look);
@@ -500,6 +556,45 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /**
+     * As {@link #drain}, through a view that knows every block as the client had it at the attack
+     * ({@link BlockView#asOf}), a modern server's: each attack is judged at once and for good.
+     */
+    public void drainExact(BlockView blocks) {
+        CheckSettings s = config.get().get(CheckType.WALL_A);
+        CheckSettings sc = config.get().get(CheckType.WALL_C);
+        CheckSettings sd = config.get().get(CheckType.WALL_D);
+        Query q;
+        while ((q = queue.poll()) != null) {
+            queued.decrementAndGet();
+            blocks.asOf(q.ackedSequence, q.nanos);
+            judge(s, sc, sd, q, blocks);
+            Pending p = proven.poll();
+            if (p != null && hiddenFromBefore(p, blocks)) {
+                confirm(p.type == CheckType.WALL_A ? s : p.type == CheckType.WALL_C ? sc : sd, p, blocks);
+            }
+        }
+    }
+
+    /** The walls hide the target also from wherever the client may have been put back to before it attacked. */
+    private boolean hiddenFromBefore(Pending p, BlockView blocks) {
+        int n = blocks.putBack(p.query.lastAcked, backScratch);
+        if (n == 0) {
+            return true;
+        }
+        BlockView cached = cache.reset(blocks).shapes(p.type == CheckType.WALL_D);
+        for (int i = 0; i < n; i++) {
+            Query q = p.query.from(backScratch, 3 * i);
+            if ((p.proofs == null || wallProofs(q, cached) == null)
+                    && beamProofs(q, beamEye(q, beamEyeScratch), cached) == BEAM_OPEN) {
+                dropBeams();
+                return false;
+            }
+        }
+        dropBeams();
+        return true;
+    }
+
+    /**
      * True if attacks wait for {@link #drain}; lets the platform skip players with nothing to judge. Main thread
      * only.
      */
@@ -558,7 +653,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         int verdict = GATE_WALL;
         try {
             for (int i = 0; i < n; i++) {
-                Query q = Double.isNaN(gateScratch[i].lowEye) ? gateScratch[i] : gateScratch[i].lowered();
+                Query q = gateScratch[i].stance == null ? gateScratch[i] : gateScratch[i].lowered(BlockView.LYING);
                 if (near(q.nanos, newWorldNanos)) {
                     return GATE_ALLOW;
                 }
@@ -586,8 +681,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         BlockView cached = cache.reset(blocks);
         if (s.enabled) {
             WallGeometry.Proof[] proofs = wallProofs(q, cached);
-            if (proofs != null && q.mayLie(cached)) {
-                q = q.lowered();
+            int pose = proofs == null ? BlockView.UPRIGHT : q.pose(cached);
+            if (pose != BlockView.UPRIGHT) {
+                q = q.lowered(pose);
                 proofs = wallProofs(q, cached);
             }
             if (proofs != null) {
@@ -624,8 +720,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             return;
         }
         WallGeometry.Proof[] proofs = wallProofs(q, shaped);
-        if (proofs != null && q.mayLie(shaped)) {
-            q = q.lowered();
+        int pose = proofs == null ? BlockView.UPRIGHT : q.pose(shaped);
+        if (pose != BlockView.UPRIGHT) {
+            q = q.lowered(pose);
             eye = beamEye(q, eye);
             proofs = wallProofs(q, shaped);
         }
@@ -636,8 +733,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             return;
         }
         int r = beamProofs(q, eye, shaped);
-        if (r == BEAM_PROVEN && q.mayLie(shaped)) {
-            q = q.lowered();
+        pose = r != BEAM_PROVEN ? BlockView.UPRIGHT : q.pose(shaped);
+        if (pose != BlockView.UPRIGHT) {
+            q = q.lowered(pose);
             eye = beamEye(q, eye);
             r = beamProofs(q, eye, shaped);
         }
@@ -708,8 +806,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      */
     private int beamJudge(CheckSettings sc, Query q, BlockView cached, double[] eye) {
         int r = beamProofs(q, eye, cached);
-        if (r == BEAM_PROVEN && q.mayLie(cached)) {
-            q = q.lowered();
+        int pose = r != BEAM_PROVEN ? BlockView.UPRIGHT : q.pose(cached);
+        if (pose != BlockView.UPRIGHT) {
+            q = q.lowered(pose);
             eye = beamEye(q, eye);
             r = beamProofs(q, eye, cached);
         }
@@ -831,7 +930,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         boolean shaped = p.type == CheckType.WALL_D;
         BlockView cached = cache.reset(blocks).shapes(shaped);
         SubCheck sub = shaped ? shapeCheck : p.type == CheckType.WALL_A ? check : beamCheck;
-        String what = shaped ? "blocks the 1.8.9 ray stops on" : "full blocks";
+        String what = shaped ? "blocks the crosshair stops on" : "full blocks";
         if (shaped) {
             shapeJudged++;
         } else if (p.proofs == null) {
@@ -839,7 +938,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         } else {
             judged++;
         }
-        if (q.mayLie(cached)) {
+        if (q.pose(cached) != BlockView.UPRIGHT) {
             // Water or a block above that was only now known.
             sub.pass(s);
             return;

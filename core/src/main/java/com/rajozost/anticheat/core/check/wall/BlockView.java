@@ -29,6 +29,38 @@ public interface BlockView {
         return -1;
     }
 
+    /**
+     * What follows is asked of the client's world as it was for a packet of its that arrived at {@code nanos}, with
+     * {@code ackedSequence} answered. For a view that knows each tick's blocks ({@link WallChecks#drainExact}).
+     */
+    default void asOf(long ackedSequence, long nanos) {
+    }
+
+    /**
+     * Where the client may have put its player back to by itself since its last tick, which had answered {@code since}: as
+     * {@code PredictionWorld.returns}, three numbers each into {@code out}; returns how many.
+     */
+    default int putBack(long since, double[] out) {
+        return 0;
+    }
+
+    /** The player had room to stand. */
+    int UPRIGHT = 0;
+    /** Not under what is above it, if it is a 1.14+ client: it may crouch without the key. */
+    int CROUCHING = 1;
+    /** Nor crouching, or it may have swum, or it was inside a block and had any pose. */
+    int LYING = 2;
+
+    /**
+     * The lowest pose the blocks may have made a 1.13+ client take by the end of the tick before the attack, with its
+     * feet at {@code x, y, z} and its box {@code scale} times a player's; {@code swims}: it may have sprinted, so swum if
+     * there was water. {@code lastAcked} and {@code lastNanos} are that tick's, as in {@link #asOf}.
+     */
+    default int pose(double x, double y, double z, double scale, boolean swims, long ackedSequence, long lastAcked,
+                     long lastNanos) {
+        return LowPose.possible(this, x, y, z, ackedSequence) ? LYING : UPRIGHT;
+    }
+
     /** True if proofs through this view may count {@link #rayShape}s as well as full cubes (WallD). */
     default boolean shapes() {
         return false;

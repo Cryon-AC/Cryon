@@ -368,7 +368,7 @@ jobs:
         run: ./gradlew :live-test:oracle20Test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
-        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md live-test/build/live/live-packetevents-report.md live-test/build/live/live-modern-report.md live-test/build/live/live-modern-blocks-report.md live-test/build/live/live-modern-phase-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md live-test/build/live/live-packetevents-report.md live-test/build/live/live-modern-report.md live-test/build/live/live-modern-blocks-report.md live-test/build/live/live-modern-phase-report.md live-test/build/live/live-modern-wall-report.md >> "$GITHUB_STEP_SUMMARY" || true
       # Its own step: a step's summary holds at most 1 MiB, and the report above is close to that on its own.
       - name: Live-rapport under lag
         if: always()

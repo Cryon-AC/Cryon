@@ -406,11 +406,13 @@ class AttackGeometrySimulationTest {
      */
     @Test
     void everyReleaseShowsTheTargetInsideABranch() {
-        for (int protocol : new int[]{5, 47, 340, 573, 754, 765, 770, 774, 777, 778}) {
+        for (int protocol : new int[]{5, 47, 340, 573, 754, 765, 768, 770, 774, 777, 778}) {
             int ticks = 0;
             double widest = 0;
             for (double[] net : NETWORK_PROFILES) {
-                for (int variant = 0; variant < 3; variant++) {
+                // The last ones with teleports of more than 64 blocks, on a 1.8 server and on one of the release's own;
+                // 26.3's queue of steps is followed on the box of where it can be then.
+                for (int variant = 0; variant < (protocol < 766 ? 4 : 5); variant++) {
                     VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
                     cfg.protocol = protocol;
                     cfg.tickEnd = protocol >= 768;
@@ -423,11 +425,13 @@ class AttackGeometrySimulationTest {
                     cfg.rotationChance = 0.35;
                     cfg.viaTeleportRotation = variant == 1;
                     cfg.mobType = variant == 2 ? 54 : cfg.mobType;
+                    cfg.farTeleportChance = variant > 2 ? 0.03 : 0.0;
+                    cfg.serverProtocol = variant == 4 ? protocol : 47;
                     VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
                     List<double[]> shown = sim.recordShownTarget();
                     PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
                     String at = protocol + " net " + net[0] + "/" + net[1] + " variant " + variant + " tick ";
-                    int[] tick = {0, 0};
+                    int[] tick = {0, 0, 0};
                     double[] sum = {0};
                     ctx.addTickListener((player, nanos) -> {
                         double[] s = tick[0] < shown.size() ? shown.get(tick[0]++) : null;
@@ -436,7 +440,21 @@ class AttackGeometrySimulationTest {
                                 || !t.spawnedOnClient(player.latency().ackedSequence())) {
                             return;
                         }
-                        assertTrue(!t.degraded(), at + tick[0] + " degraded");
+                        if (t.degraded() && cfg.farTeleportChance > 0) {
+                            Aabb box = new Aabb();
+                            assertTrue(t.hullBox(box), at + tick[0] + " no box");
+                            box.expand(2e-9);
+                            assertTrue(box.minX <= s[0] - t.halfWidth() && box.minY <= s[1]
+                                    && box.minZ <= s[2] - t.halfWidth() && box.maxX >= s[0] + t.halfWidth()
+                                    && box.maxY >= s[1] + t.height() && box.maxZ >= s[2] + t.halfWidth(),
+                                    at + tick[0] + " outside " + box);
+                            tick[2]++;
+                            if (t.queued()) {
+                                return;
+                            }
+                        } else {
+                            assertTrue(!t.degraded(), at + tick[0] + " degraded");
+                        }
                         double best = Double.POSITIVE_INFINITY;
                         for (int b = 0; b < t.branchCount(); b++) {
                             double dx = t.branchX(b) - s[0];
@@ -451,6 +469,11 @@ class AttackGeometrySimulationTest {
                     sim.run(ctx);
                     ticks += tick[1];
                     double radius = sum[0] / Math.max(1, tick[1]);
+                    if (variant > 2) {
+                        assertTrue(protocol < Protocols.V1_21_2 ? tick[2] == 0 : tick[2] < 0.4 * tick[0],
+                                at + "box for " + tick[2] + " ticks");
+                        continue;
+                    }
                     widest = Math.max(widest, radius);
                     // 26.3 queues what is uncertain, and 1.9-1.21.1 may have left out any tick's packet.
                     double limit = (protocol == 777 || Protocols.skipsTicks(protocol, cfg.tickEnd) ? 0.05 : 0.01)
@@ -461,6 +484,56 @@ class AttackGeometrySimulationTest {
             System.out.printf("protocol %d: %d ticks inside a branch, worst mean radius %.4f%n", protocol, ticks,
                     widest);
             assertTrue(ticks > 18_000, protocol + ": " + ticks);
+        }
+    }
+
+    /**
+     * A target that is put more than 64 blocks away and back, now and then: a 1.21.2+ client shows it there before its
+     * next tick, with what was left of its way. Such hits are judged on the box of all positions until the client has
+     * ticked with it, the others exactly, and none fails.
+     */
+    @Test
+    void hitsAroundFarTeleportsFailNothing() {
+        for (int protocol : new int[]{765, 768, 770, 774, 777, 778}) {
+            int judged = 0;
+            int boxed = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (int server : new int[]{47, protocol}) {
+                    if (server == 765) {
+                        continue;
+                    }
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.serverProtocol = server;
+                    cfg.tickEnd = protocol >= 768;
+                    cfg.seed = 7919L * protocol + 31L * (long) net[0] + server;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 2000;
+                    cfg.teleportChance = 0.12;
+                    cfg.rotationChance = 0.35;
+                    cfg.farTeleportChance = 0.03;
+                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                    int[] count = new int[2];
+                    ctx.addAttackListener((player, r) -> {
+                        String at = protocol + " on " + server + " net " + net[0] + "/" + net[1];
+                        if (r.status == AttackResult.Status.OK) {
+                            count[0]++;
+                            assertEquals(0.0, r.requiredExpansion, at);
+                            assertTrue(r.minRayDistance <= AttackResult.SURVIVAL_REACH, at + " " + r.minRayDistance);
+                        } else if (r.status == AttackResult.Status.DEGRADED) {
+                            count[1]++;
+                            assertTrue(r.minPointDistance <= AttackResult.SURVIVAL_REACH, at + " " + r.minPointDistance);
+                        }
+                    });
+                    new VanillaCombatSimulation(cfg).run(ctx);
+                    judged += count[0];
+                    boxed += count[1];
+                }
+            }
+            System.out.printf("protocol %d: %d hits judged exactly, %d on the box%n", protocol, judged, boxed);
+            assertTrue(judged > 500, protocol + " judged " + judged);
+            assertTrue(boxed < judged / 5, protocol + " boxed " + boxed);
         }
     }
 

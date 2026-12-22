@@ -343,6 +343,8 @@ final class AttackQueue {
         if (modern != null) {
             low |= modern.lowPosePossible(latency.sentSequence());
             geometry.setScale(modern.scale());
+            long acked = latency.ackedSequence();
+            geometry.setOtherEyes(modern.otherEyePossible(true, acked), modern.otherEyePossible(false, acked));
         }
         geometry.setPose(low, owner.possiblyMayFly());
     }
