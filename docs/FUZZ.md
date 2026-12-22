@@ -4,7 +4,7 @@
 (protocol 47), or a 1.7.10 or 1.9-1.21 client ("Client versions" below), against a modelled server, written through the same `ConnectionEvents` contract the plugin feeds, as an
 `.actrace`. `PacketFuzzTest` replays it through every replayable check exactly as `CorpusTest.run` wires them (trace
 writer and reader included), plus the ones `CorpusTest.run` leaves out (`PacketFuzzTest.Extra`: PredictionA with
-GroundSpoof, Jump, Sprint, NoSlowB, VelocityD and the rest of `PredictionChecks`, PhaseA-D, Inventory, AuraBait,
+GroundSpoof, Jump, Sprint, NoSlowB and the rest of `PredictionChecks`, PhaseA-D, Inventory, AuraBait,
 GuardClone, Client), so every check the plugin registers runs on every stream. Everything comes from one `java.util.Random` per seed, so the same seed always writes the
 same bytes (`deterministic()` compares hashes) and every failure reproduces from its seed alone.
 
@@ -14,7 +14,7 @@ same bytes (`deterministic()` compares hashes) and every failure reproduces from
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.vanilla' -Dfuzz.seed=51     # one seed (reproduces a failure)
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.versions' -Dfuzz.seed=3000036   # a version seed (the version is the seed's)
    [-Dfuzz.seeds=N] [-Dfuzz.offset=K] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=36000] [-Dfuzz.budget=60]
-./gradlew :replay:traceSummary -Dsummary=$PWD/replay/build/fuzz/fuzz-vanilla-51.actrace -Dsummary.check=CriticalsC
+./gradlew :replay:traceSummary -Dsummary=$PWD/replay/build/fuzz/fuzz-vanilla-51.actrace -Dsummary.check=CriticalsD
 ```
 
 `-Dfuzz.offset=K` explores seeds beyond CI's (vanilla `1+K ...`, chaos `1000001+K ...`); the known caps only apply to
@@ -162,7 +162,6 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
-| BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 

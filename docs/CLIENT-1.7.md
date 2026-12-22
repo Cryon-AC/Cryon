@@ -11,7 +11,7 @@ The protocol is known at join (`Session`, PacketEvents' client version), passed 
 written as the first record of every trace (record 63), so `PlayerContext.legacyClient()` holds for the whole session
 and its replays.
 
-## Movement (PredictionA, JumpA, GroundSpoof, VelocityD, SprintA/B, NoSlowB, InventoryWalkC, KillAuraH, CriticalsE)
+## Movement (PredictionA, JumpA, GroundSpoof, SprintA/B, NoSlowB, InventoryWalkC, KillAuraH, CriticalsE)
 
 `PredictionChecks` predicts a 1.7 client in `LegacyBlocks`, a view of the server's world as the client sees it:
 
@@ -39,7 +39,7 @@ the cells of other moves stay unknown, so those ticks are not judged.
 The rest of the movement code is the same in both (moveFlying, jump, friction, water, lava, ladders, webs, soul sand,
 sneaking at edges, the 0.005 motion cut, the 0.03 / 20-tick position send rule, the sprint and sneak `C0B` order).
 
-The other movement checks (FlyA, SpeedA-C, PhaseA, NoSlowA) keep their 1.8 bounds: 1.7 moves are a subset there
+The other movement checks (FlyA, SpeedA, PhaseA, NoSlowA) keep their 1.8 bounds: 1.7 moves are a subset there
 (lower step, no slime bounce), so they can only be more lenient, never stricter.
 
 ## Eye height (Reach, Hitbox, ReachC, Scaffold, Interact, Wall)

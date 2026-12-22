@@ -11,9 +11,9 @@ check).
 | `mitigate` | `true` | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
 | `setback-vl` | `1` | Setback checks: set back from this confirmed violation of the check (this session) on. |
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
-| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, BlinkA, Step, FastPlaceA, Scaffold), otherwise 15. |
+| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
 
-Setback: TimerA, SpeedA/B, FlyA/B, NoSlowA, InventoryWalkA, BlinkA/B. No mitigation: FastBreakA (the break has
+Setback: TimerA, SpeedA, FlyA/B, NoSlowA, InventoryWalkA, BlinkB. No mitigation: FastBreakA (the break has
 happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,
 KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 

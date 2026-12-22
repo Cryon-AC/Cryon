@@ -21,7 +21,6 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
@@ -36,7 +35,6 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -46,7 +44,6 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
-import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
@@ -59,7 +56,6 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
-import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
@@ -74,9 +70,9 @@ import java.util.function.Predicate;
 
 /**
  * One connection for the JMH benchmarks: a trace replayed through the checks {@code CheckService.attach} registers for
- * a native 1.8 client, in its order (as {@code ServerLoadTest} wires them, plus ShiftA), and the main-thread drains
+ * a native 1.8 client, in its order (as {@code ServerLoadTest} wires them), and the main-thread drains
  * {@code WallService} runs, here once per client tick against the trace's blocks. {@code keep} picks which checks are
- * registered: all are built, so a check that reads another (FastEat/FastBow/Regen read TimerChecks) still works, and
+ * registered: all are built, so a check that reads another still works, and
  * the cost of one family is "keep only it" minus "keep none" (the context, trace decoding and the test's block world).
  */
 final class BenchSession {
@@ -141,26 +137,18 @@ final class BenchSession {
     }
 
     /** Wires the kept checks and their drains; returns CrasherChecks if kept (InboundBridge feeds it), else null. */
-    private static CrasherChecks wire(PlayerContext ctx, Predicate<Object> keep, ViolationSink sink, TraceWorld world,
+    private static CrasherChecks wire(PlayerContext ctx, Predicate<Object> keep, ViolationSink out, TraceWorld world,
                                       TraceBlockView wallView) {
-        LagScoreChecks[] lagScore = new LagScoreChecks[1];
-        ViolationSink out = v -> {
-            sink.onViolation(v);
-            if (lagScore[0] != null && LagScoreChecks.counts(v.check)) {
-                lagScore[0].onViolation(v);
-            }
-        };
         CameraWatch camera = new CameraWatch();
         Object[] all = {
                 new ClientChecks(CFG, () -> ClientRules.DEFAULTS, out, ClientChecks.PROTOCOL_1_8, "1.8.9"),
-                lagScore[0] = new LagScoreChecks(CFG, out, ctx),
                 new CombatChecks(CFG, out),
                 new HitValidator(CFG),
                 new CombatProfile(),
                 null, // TimerChecks, below
         };
         TimerChecks timer = new TimerChecks(CFG, out);
-        all[5] = timer;
+        all[4] = timer;
         EntityWallChecks entityWalls = new EntityWallChecks(CFG, out, camera, EntityWallChecks.Occluders.PACKETS_ONLY);
         WallChecks walls = new WallChecks(CFG, out, camera);
         VelocityChecks velocity = new VelocityChecks(CFG, out);
@@ -212,9 +200,7 @@ final class BenchSession {
                 crasher,
                 new AutoPotChecks(CFG, out),
                 new RefillChecks(CFG, out),
-                new FastEatChecks(CFG, out, timer),
-                new FastBowChecks(CFG, out, timer),
-                new RegenChecks(CFG, out, timer),
+                new FastBowChecks(CFG, out),
                 new TowerChecks(CFG, out),
                 new HorseJumpChecks(CFG, out),
                 new AntiFireballChecks(CFG, out),
@@ -223,7 +209,6 @@ final class BenchSession {
                 new BlockHitChecks(CFG, out),
                 new HitSelectChecks(CFG, out),
                 new VelocityHitChecks(CFG, out),
-                new ShiftChecks(CFG, out),
                 new JumpChecks(CFG, out),
                 new InventoryWalkChecks(CFG, out),
                 new ModernRefillChecks(CFG, out),

@@ -13,7 +13,6 @@ import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
-import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -241,7 +240,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     /**
-     * The player's usual ping (lag alerts) and fast click windows (AutoClickerF) from earlier sessions; read off the
+     * The player's usual ping (lag alerts) and its heals (AutoPotC) from earlier sessions; read off the
      * network thread.
      */
     private void loadProfile(Session session) {
@@ -250,7 +249,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             checks.history().profile(id, t -> {
                 if (t != null) {
                     session.setNormalPingMillis(t.normalPingMillis());
-                    session.setLongTermClicks(t.fastClickWindows, t.nearTightClickWindows);
                     session.setLongTermHeals(t.heals, t.reflexHeals);
                 }
                 long sessions = t == null ? 0L : t.sessions;
@@ -285,11 +283,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (rtt >= 0 && session.context().latency().ackedSequence() >= MIN_PING_ANSWERS) {
             t.pingSessions = 1;
             t.pingMillisSum = Math.round(rtt / 1e6);
-        }
-        AutoClickerChecks clicker = session.check(AutoClickerChecks.class);
-        if (clicker != null) {
-            t.fastClickWindows = clicker.fastWindows();
-            t.nearTightClickWindows = clicker.nearTightWindows();
         }
         AutoPotChecks pot = session.check(AutoPotChecks.class);
         if (pot != null) {
@@ -821,7 +814,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                         + ".");
                 return;
             }
-            for (String line : profileLines(view, checks.config().get(CheckType.AUTOCLICKER_F).margin)) {
+            for (String line : profileLines(view)) {
                 to.sendMessage(line);
             }
         });
@@ -832,8 +825,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             + " gives up to 99 %)";
     static final String PROFILE_KNOCKBACK_NOTE = "(legit in our traces 60-73 %, standing still ~100 %; velocity cheats 1-28 %)";
 
-    /** {@code clickMargin}: AutoClickerF's configured margin, to colour the click share. */
-    static List<String> profileLines(HistoryService.ProfileView view, double clickMargin) {
+    static List<String> profileLines(HistoryService.ProfileView view) {
         ProfileTotals t = view.totals;
         List<String> lines = new ArrayList<>();
         lines.add(ChatTheme.PREFIX + "Combat profile " + ChatColor.AQUA + t.name + ChatColor.WHITE + " (" + t.sessions
@@ -883,15 +875,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Clicks in combat: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),
                     ChatColor.WHITE, rankText(view.cps, "CPS")));
             lines.add(ChatColor.GRAY + " (legit in our traces 9-12.5 CPS; autoclickers 14-24)");
-        }
-        if (t.fastClickWindows > 0) {
-            double share = t.nearTightShare();
-            ChatColor c = t.fastClickWindows < AutoClickerChecks.LONG_TERM_MIN_WINDOWS ? ChatColor.AQUA
-                    : share > clickMargin ? ChatColor.RED : share > clickMargin / 2.0D ? ChatColor.GOLD : ChatColor.AQUA;
-            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Even fast clicks: %s%.0f%%%s of %d click windows at 12.5+ CPS"
-                    + " (AutoClickerF judges from %d, limit %.0f%%)", c, 100.0D * share, ChatColor.WHITE,
-                    t.fastClickWindows, AutoClickerChecks.LONG_TERM_MIN_WINDOWS, 100.0D * clickMargin));
-            lines.add(ChatColor.GRAY + " (hands in our traces 2-3 %; Vape Extra at ~15 CPS 16-41 %)");
         }
         if (t.knockbacks > 0) {
             int p = view.knockback.percentile();
