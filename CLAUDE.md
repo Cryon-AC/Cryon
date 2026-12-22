@@ -6,7 +6,7 @@ AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA/Vel
 FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay, LagScore), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
 Phase, Speed, Fly, Step, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
 inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen), WTap, BlockHit,
-HitSelect, Shift, AutoFish, HorseJump og AutoRespawn (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
+HitSelect, Shift, AutoFish, HorseJump, AutoRespawn og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
 blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/movement/ModernBlocks` modellerer;
 `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `C/check/LateVersion`), med versionens egen

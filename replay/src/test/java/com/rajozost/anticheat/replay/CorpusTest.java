@@ -342,6 +342,7 @@ class CorpusTest {
             case "FastEat":
             case "FastBow":
             case "Regen":
+            case "AntiFireball":
             case "Wall":
             case "Backtrack":
             case "FakeLag":
