@@ -143,6 +143,40 @@ class ModernInteractTest {
         assertEquals(1, checks.failures(CheckType.INTERACT_D));
     }
 
+    /** Digs the floor block ahead with the previous tick's yaw while the tick's own flying packet turns away. */
+    private long turningDig(int protocol, float pitchBefore, float pitchNow) {
+        start(protocol);
+        pitch = pitchBefore;
+        tick();
+        tick();
+        ctx.clientDigging(now += MS, ConnectionEvents.DIG_START);
+        ctx.digTarget(now, 2, 63, 0, 1, 0, 0); // 1.93 ahead at a pitch of 40
+        yaw += 60F;
+        pitch = pitchNow;
+        tick();
+        assertEquals(1, checks.digsJudged());
+        return checks.failures(CheckType.INTERACT_D);
+    }
+
+    /**
+     * 1.21.11+ with ViaVersion's attack range on the held item: the client first picks 3 blocks along
+     * {@code getHeadLookAngle} (the previous tick's yaw, the live pitch) and takes the block it finds there.
+     */
+    @Test
+    void itemPickTakesThePreviousYawFrom12111() {
+        assertEquals(0, turningDig(Protocols.V1_21_11, 20F, 40F));
+    }
+
+    @Test
+    void previousYawFailsBefore12111() {
+        assertEquals(1, turningDig(Protocols.V1_21_11 - 1, 20F, 40F));
+    }
+
+    @Test
+    void itemPickDoesNotTakeThePreviousPitch() {
+        assertEquals(1, turningDig(Protocols.V1_21_11, 40F, -20F));
+    }
+
     @Test
     void vanillaDigsPassOnEveryRelease() {
         int[] releases = {Protocols.V1_9, Protocols.V1_11, Protocols.V1_13, Protocols.V1_14, Protocols.V1_16,
