@@ -560,3 +560,10 @@ the changes of the pull requests merged into the batch after 9d1e30e; no 1.9+ bo
 | of which blocks for auto-replays | 0.76 and 0.73 ms | 0.37 and 0.58 ms |
 | packets in, per packet | 40.7 and 42.3 µs | 40.9 and 42.8 µs |
 | main-thread allocation per tick | 67 KB | 48 and 53 KB |
+
+### 26.3 viewers' queue of steps (2026-12-22)
+
+A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and
+12 KB at the limit of 16; only for viewers on 26.3). Isolated, 50 entities that move every second tick with the last
+update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
+branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.

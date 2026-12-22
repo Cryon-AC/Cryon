@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.sim.ClientEntityView;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -213,18 +214,9 @@ final class PacketFuzzer {
     private double moveThreshold = 9.0E-4D;
     private boolean sentSneak;
     private float mouseStep;
-    /** The other player as the client sees it (P3: three interpolation steps towards the server position). */
+    /** The other player as the client's release shows it. */
     private boolean cTarget;
-    private double cServerX;
-    private double cServerY;
-    private double cServerZ;
-    private double tX;
-    private double tY;
-    private double tZ;
-    private double tgtX;
-    private double tgtY;
-    private double tgtZ;
-    private int tInc;
+    private final ClientEntityView target;
     private int slot;
     private int syncedSlot;
     private int intent = I_WALK;
@@ -296,6 +288,7 @@ final class PacketFuzzer {
         this.mode = mode;
         this.ticks = ticks;
         this.protocol = protocol;
+        this.target = new ClientEntityView(protocol, false, seed);
         this.tickEnd = tickEnd;
         this.legacy = Protocols.legacy(protocol);
         this.modern = Protocols.newerThan18(protocol);
@@ -605,34 +598,14 @@ final class PacketFuzzer {
                     // handleKeepAlive runs on the network thread: answered above, on arrival (T10).
                     break;
                 case D_MOVE:
-                    cServerX += b;
-                    cServerY += c;
-                    cServerZ += d;
-                    interpolateTo(cServerX / 32.0D, cServerY / 32.0D, cServerZ / 32.0D);
+                    target.move((int) b, (int) c, (int) d);
                     break;
                 case D_TELEPORT_ENTITY:
-                    cServerX = b;
-                    cServerY = c;
-                    cServerZ = d;
-                    double nx = b / 32.0D;
-                    double ny = c / 32.0D + 0.015625D;
-                    double nz = d / 32.0D;
-                    // P5: within 1/32 (x, z) and 1/64 (y) the current position stays the target.
-                    if (Math.abs(tX - nx) < 0.03125D && Math.abs(tY - ny) < 0.015625D && Math.abs(tZ - nz) < 0.03125D) {
-                        interpolateTo(tX, tY, tZ);
-                    } else {
-                        interpolateTo(nx, ny, nz);
-                    }
+                    target.teleport((int) b, (int) c, (int) d);
                     break;
                 case D_SPAWN:
                     cTarget = true;
-                    cServerX = b;
-                    cServerY = c;
-                    cServerZ = d;
-                    tX = tgtX = b / 32.0D;
-                    tY = tgtY = c / 32.0D;
-                    tZ = tgtZ = d / 32.0D;
-                    tInc = 0;
+                    target.spawn((int) b, (int) c, (int) d);
                     break;
                 case D_DESTROY:
                     cTarget = false;
@@ -765,20 +738,8 @@ final class PacketFuzzer {
         }
         move(at);
         // The other player's interpolation step, after ours (it joined later, so it is later in the entity list).
-        if (tInc > 0) {
-            tX += (tgtX - tX) / tInc;
-            tY += (tgtY - tY) / tInc;
-            tZ += (tgtZ - tZ) / tInc;
-            tInc--;
-        }
+        target.tick();
         headYaw = yaw;
-    }
-
-    private void interpolateTo(double x, double y, double z) {
-        tgtX = x;
-        tgtY = y;
-        tgtZ = z;
-        tInc = 3;
     }
 
     private void chooseIntent(long at) {
@@ -899,9 +860,9 @@ final class PacketFuzzer {
         switch (intent) {
             case I_FIGHT:
                 if (cTarget) {
-                    double dx = tX - p.x;
-                    double dz = tZ - p.z;
-                    double dy = tY + 0.9D - (p.y + 1.62D);
+                    double dx = target.x - p.x;
+                    double dz = target.z - p.z;
+                    double dy = target.y + 0.9D - (p.y + 1.62D);
                     wantYaw = (float) Math.toDegrees(Math.atan2(-dx, dz)) + aimNoiseYaw * 0.3F;
                     wantPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
                             + aimNoisePitch * 0.3F;
@@ -1181,7 +1142,7 @@ final class PacketFuzzer {
             int ny = hit.y + FACE_Y[hit.face];
             int nz = hit.z + FACE_Z[hit.face];
             if (ny > 65 || world.state(nx, ny, nz) != 0 || boxTouches(p.x, p.y, p.z, nx, ny, nz)
-                    || (cTarget && boxTouches(tX, tY, tZ, nx, ny, nz))
+                    || (cTarget && boxTouches(target.x, target.y, target.z, nx, ny, nz))
                     || targetSpawned && boxTouches(sx / 32.0D, sy / 32.0D, sz / 32.0D, nx, ny, nz)) {
                 return;
             }
@@ -1209,8 +1170,8 @@ final class PacketFuzzer {
             sync(at);
             if (!legacy) {
                 // 1.7.10 has no INTERACT_AT (ViaRewind passes its INTERACT on alone).
-                send(at, Pk.interact(TARGET, true, (float) (hit.hx - tX), (float) (hit.hy - tY),
-                        (float) (hit.hz - tZ)));
+                send(at, Pk.interact(TARGET, true, (float) (hit.hx - target.x), (float) (hit.hy - target.y),
+                        (float) (hit.hz - target.z)));
             }
             send(at, Pk.interact(TARGET, false, Float.NaN, Float.NaN, Float.NaN));
         } else if (hit.type == Hit.BLOCK) {
@@ -1417,7 +1378,8 @@ final class PacketFuzzer {
         if (cTarget) {
             double border = Protocols.pickBorder(protocol);
             double w = PlayerPhysics.HALF_WIDTH + border;
-            box.set(tX - w, tY - border, tZ - w, tX + w, tY + PlayerPhysics.HEIGHT + border, tZ + w);
+            box.set(target.x - w, target.y - border, target.z - w, target.x + w,
+                    target.y + PlayerPhysics.HEIGHT + border, target.z + w);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d < blockDist && d <= BLOCK_REACH) {
                 if (d > ENTITY_REACH) {

@@ -40,6 +40,9 @@ public final class Protocols {
     /** 1.21.9/1.21.10: a screen also lets go of toggled sprint and sneak ({@code ToggleKeyMapping.release}). */
     public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
+    public static final int V26_1 = 775;
+    public static final int V26_3 = 777;
+    public static final int V26_4 = 778;
 
     private static final int[] NUMBERS = {
             4, 5, 47, 107, 108, 109, 110, 210, 315, 316, 335, 338, 340, 393, 401, 404, 477, 480, 485, 490, 498, 573,
@@ -601,6 +604,11 @@ public final class Protocols {
     public static final int ROTATION_STOPS = 1;
     /** A rotation-only packet restarts the 3 steps towards the running target, or the shown position without one. */
     public static final int ROTATION_TO_TARGET = 2;
+    /**
+     * 26.4+ ({@code SteppedInterpolationHandler}): a rotation-only packet adds a step at the running target, weighted
+     * with the entity type's update interval, and gives the whole rest 3 ticks again, so the entity gets there sooner.
+     */
+    public static final int ROTATION_STEPPED = 3;
 
     /**
      * How far above {@code y / 32} a teleport ({@code S18}) puts its target: 1.7.10's {@code handleEntityTeleport} adds
@@ -625,9 +633,13 @@ public final class Protocols {
      * ({@code handleEntityMovement} with no delta), 1.15-1.20.1 {@link #ROTATION_STOPS} ({@code lerpTo(getX(), ...)}),
      * 1.20.2-1.21.4 {@link #ROTATION_TO_TARGET} ({@code lerpTargetX()}: the running target while steps are left),
      * 1.21.5-1.21.8 {@link #ROTATION_STOPS} again ({@code moveOrInterpolateTo(position(), ...)}), 1.21.9+
-     * {@link #ROTATION_TO_TARGET} ({@code moveOrInterpolateTo} without a position: {@code InterpolationHandler.position()}).
+     * {@link #ROTATION_TO_TARGET} ({@code moveOrInterpolateTo} without a position: {@code InterpolationHandler.position()}),
+     * 26.4+ {@link #ROTATION_STEPPED}.
      */
     public static int rotationOnly(int protocol) {
+        if (protocol >= V26_4) {
+            return ROTATION_STEPPED;
+        }
         if (protocol < V1_15) {
             return ROTATION_TO_SERVER;
         }
@@ -644,6 +656,26 @@ public final class Protocols {
      */
     public static boolean lerpsByFraction(int protocol) {
         return protocol >= V1_20_2;
+    }
+
+    /**
+     * 26.4+: players and mobs interpolate with {@code SteppedInterpolationHandler}. ViaVersion sends every move and
+     * position sync as one step of 3 ticks that starts at once ({@code startImmediately}, {@code
+     * EntityPacketRewriter26_3}/{@code 26_4}: the server is older than 26.3), so a move restarts from the shown position
+     * as before, with float fractions ({@code advanceByWeight / weight}: {@code 1F / 3F}, then a half) and a last step
+     * that lands exactly on the target. Only a rotation-only packet differs ({@link #ROTATION_STEPPED}). 26.3 queues the
+     * steps instead ({@link #queuedInterpolation}).
+     */
+    public static boolean steppedInterpolation(int protocol) {
+        return protocol >= V26_4;
+    }
+
+    /**
+     * 26.3: {@code SteppedInterpolationHandler} without {@code startImmediately}: every update adds a step behind those
+     * not walked yet, and the entity walks them faster the more are left ({@code tracking/StepRows}).
+     */
+    public static boolean queuedInterpolation(int protocol) {
+        return protocol >= V26_3 && protocol < V26_4;
     }
 
     /**
