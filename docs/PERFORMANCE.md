@@ -567,3 +567,12 @@ A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an 
 12 KB at the limit of 16; only for viewers on 26.3). Isolated, 50 entities that move every second tick with the last
 update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
 branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.
+
+## Modern server, 60 clients in combat (Paper 1.21.11, 2026-12-22)
+`LivePerfTest.modernPerf` (`-Dlive.scenario=modernperf -Dlive.perf.bots=60`): pairs of 1.21.11 clients that hit each
+other, plain Paper against Paper with the modern engine. One run, CPU ms per second over all threads: 1,371 without,
+1,918 with. The network threads take 343 of the difference and garbage collection 90. The main thread's 45 are within
+what two runs differ by. A CPU profile finds no hot spot in Cryon's code: its listeners are 38 % of what the network
+threads take extra (about 90 us per player and tick, a third of it `PlayerContext.clientFlying`). The rest is
+PacketEvents around every outgoing packet, the ping per tick and its answer. Limits: a flat world, clients without
+physics, and only the checks of `CheckService.attachModern`.

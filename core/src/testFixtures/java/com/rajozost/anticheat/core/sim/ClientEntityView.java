@@ -26,9 +26,10 @@ public final class ClientEntityView {
     /** Whether an update that restates 26.3's target also restates the rotation; its own stream. */
     private final Random rotations;
 
-    private int serverX;
-    private int serverY;
-    private int serverZ;
+    // Blocks; a 1.8 server's are multiples of 1/32.
+    private double serverX;
+    private double serverY;
+    private double serverZ;
     /** Steps left; for 26.4+ 1 while the interpolation runs. */
     private int inc;
 
@@ -58,16 +59,54 @@ public final class ClientEntityView {
         this.rotations = new Random(rotationSeed);
     }
 
+    // ---- a modern server's packets (1/4096 deltas, positions in blocks)
+
+    /** {@code ClientboundAddEntityPacket}. */
+    public void spawnAt(double sx, double sy, double sz) {
+        serverX = sx;
+        serverY = sy;
+        serverZ = sz;
+        x = tx = sx;
+        y = ty = sy;
+        z = tz = sz;
+        reset();
+    }
+
+    /** {@code ClientboundMoveEntityPacket} with a position: {@code VecDeltaCodec.decode}, then its new base. */
+    public void delta(long dx, long dy, long dz) {
+        if (dx != 0L) {
+            serverX = (double) (Math.round(serverX * 4096.0) + dx) / 4096.0;
+        }
+        if (dy != 0L) {
+            serverY = (double) (Math.round(serverY * 4096.0) + dy) / 4096.0;
+        }
+        if (dz != 0L) {
+            serverZ = (double) (Math.round(serverZ * 4096.0) + dz) / 4096.0;
+        }
+        interpolateTo(serverX, serverY, serverZ);
+    }
+
+    /** {@code ClientboundEntityPositionSyncPacket} (up to 1.21.1 {@code ClientboundTeleportEntityPacket}). */
+    public void sync(double sx, double sy, double sz) {
+        serverX = sx;
+        serverY = sy;
+        serverZ = sz;
+        placeAt(sx, sy, sz);
+    }
+
+    /** {@code ClientboundTeleportEntityPacket} of 1.21.2+: the position codec keeps its base. */
+    public void teleportShown(double sx, double sy, double sz) {
+        placeAt(sx, sy, sz);
+    }
+
     // ---- packets (fixed point, 1/32)
 
     /** {@code S0C}/{@code S0F}. */
     public void spawn(int sx, int sy, int sz) {
-        serverX = sx;
-        serverY = sy;
-        serverZ = sz;
-        x = tx = sx / 32.0;
-        y = ty = sy / 32.0;
-        z = tz = sz / 32.0;
+        spawnAt(sx / 32.0, sy / 32.0, sz / 32.0);
+    }
+
+    private void reset() {
         cancelSteps();
         queue.clear();
         handlerX = handlerY = handlerZ = 0.0D;
@@ -77,10 +116,10 @@ public final class ClientEntityView {
 
     /** {@code S15}/{@code S17}: towards the server position in 3 steps. */
     public void move(int dx, int dy, int dz) {
-        serverX += dx;
-        serverY += dy;
-        serverZ += dz;
-        interpolateTo(serverX / 32.0, serverY / 32.0, serverZ / 32.0);
+        serverX += dx / 32.0;
+        serverY += dy / 32.0;
+        serverZ += dz / 32.0;
+        interpolateTo(serverX, serverY, serverZ);
     }
 
     /**
@@ -88,12 +127,10 @@ public final class ClientEntityView {
      * within 1/32 (y: 1/64) where it is (1.9-1.14.4 with 0 steps, the same positions); 1.21.2+ snap one beyond 64.
      */
     public void teleport(int sx, int sy, int sz) {
-        serverX = sx;
-        serverY = sy;
-        serverZ = sz;
-        double toX = sx / 32.0;
-        double toY = sy / 32.0;
-        double toZ = sz / 32.0;
+        sync(sx / 32.0, sy / 32.0, sz / 32.0);
+    }
+
+    private void placeAt(double toX, double toY, double toZ) {
         if (protocol == 4 || protocol == 5) {
             toY += 0.015625;
         } else if (protocol < 751
@@ -140,9 +177,9 @@ public final class ClientEntityView {
             return;
         }
         if (protocol < 573) {
-            tx = serverX / 32.0;
-            ty = serverY / 32.0;
-            tz = serverZ / 32.0;
+            tx = serverX;
+            ty = serverY;
+            tz = serverZ;
         } else if (protocol < 764 || protocol >= 770 && protocol < 773 || inc == 0) {
             tx = x;
             ty = y;

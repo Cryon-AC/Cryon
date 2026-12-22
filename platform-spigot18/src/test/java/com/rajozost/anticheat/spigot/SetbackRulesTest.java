@@ -82,6 +82,10 @@ class SetbackRulesTest {
         assertFalse(r.resyncBlocks);
         assertFalse(r.keepRotation);
         assertTrue(r.newerClients);
+        assertTrue(r.setsBackNewer(Punishments.Kind.SETBACK, true));
+        assertFalse(r.setsBackNewer(Punishments.Kind.HITS, true));
+        assertFalse(r.setsBackNewer(Punishments.Kind.SETBACK, false), "a modern server only flags");
+        assertFalse(SetbackRules.DEFAULT.setsBackNewer(Punishments.Kind.SETBACK, true));
         file.set("mitigation.setback-loop.max-unanswered", 0);
         assertEquals(1, SetbackRules.read(file).maxUnanswered);
     }

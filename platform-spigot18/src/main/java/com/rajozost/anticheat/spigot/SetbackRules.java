@@ -47,6 +47,14 @@ final class SetbackRules {
     }
 
     /**
+     * Whether a check that only flags 1.9+ clients sets one back anyway ({@link #newerClients}). Never on a modern
+     * server (one without {@code fullPlatform}), where no check acts yet.
+     */
+    boolean setsBackNewer(Punishments.Kind kind, boolean fullPlatform) {
+        return newerClients && fullPlatform && kind == Punishments.Kind.SETBACK;
+    }
+
+    /**
      * Whether a teleport's destination may become the safe position. Not {@code UNKNOWN}: that is the cause of the
      * server's own corrections ("moved wrongly" puts the player back where the server had accepted it, which can be
      * a place a cheat reached), of a redirected {@code PlayerMoveEvent}, of the vanilla {@code /tp} with coordinates

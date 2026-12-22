@@ -11,6 +11,8 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=60  # its CPU
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -19,6 +21,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | Property | Default | Meaning |
 |---|---|---|
 | `live.java` / env `LIVE_JAVA` | the test JVM | Java that runs the server (1.8.8 needs Java 8) |
+| `live.modernJava` / env `LIVE_MODERN_JAVA` | the test JVM | Java that runs the modern server (Java 21) |
 | `live.cache` | `live-test/build/live/cache` | Paper jar, its patched jar, PacketEvents (sha256 checked) |
 | `live.seconds` | 60 | play time of the main scenario |
 | `live.only` | all | comma list of bot names (a cheat bot and its dummy) |
@@ -262,3 +265,46 @@ listener of the other instance (as `InboundBridge` at `LOWEST` does on our own);
 the other instance's listeners changed them (as `OutboundBridge` at `MONITOR`). `HitHoldBridge`'s "after every other
 plugin" holds only for plugins on our instance: a plugin on another PacketEvents sees a held attack when it is
 released.
+
+## Modern server (`LiveModernServerTest`)
+
+The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache folder) with Java 21
+(`docs/design/multi-server-version.md`, phase 2):
+
+- Without `-Dcryon.modernServer=true` the plugin must refuse the server, and a client must still join it.
+- With it, two 1.21.11 clients (`ModernClient`: login, configuration phase, teleports, a circle at 20 ticks per second)
+  play 15 s, are teleported (at join, by a spawn plugin, absolute and relative) and sent back to the configuration
+  phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. Every ping and
+  teleport the client answered must be in its sessions (the last five pings may be on their way when it leaves), with
+  no latency anomaly, no packet of another phase and no plugin error in the server log. They also play through
+  `/tick rate` 10, 40 and 7, a freeze, and a third client joins at rate 10: none of the three may be flagged.
+- The two also fight: they see each other as `RemotePlayer` shows other players (`ModernPlayer`, on `ClientEntityView`),
+  run circles of 0.2 blocks a tick, sneak, follow the other with a hand (`ModernHand`: reaction time, whole mouse counts,
+  9 clicks a second with human gaps) and hit only what their own pick finds within their reach. Meanwhile `/rotate` turns
+  them, absolutely, relatively and to face the other; every such rotation the client answered must be in its session.
+  After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least 90 % of their hits must
+  be judged, some from beyond 3 blocks, and none flagged (a single unconfirmed AimD, equal turns by chance, is no flag).
+- Ten clients cheat. Each must be flagged by its own check (first in `CHEATS`), and by no check that its cheat does not
+  explain:
+
+| Client | Cheat | Must flag |
+|---|---|---|
+| TIMER_FAST, TIMER_SLOW | 1.1x and 0.8x timer | TimerA, TimerB |
+| DROPS_PINGS | every 20th ping unanswered | BadPacketsA |
+| IGNORES_TP | a teleport ignored | BadPacketsM |
+| REACH | hits from up to 4.2 blocks | ReachA |
+| HITBOX | hits on boxes grown by 0.3 | HitboxA |
+| NO_SWING | attacks without a swing | KillAuraA |
+| MULTI | hits everyone near in one tick | KillAuraB |
+| SNAP | looks at its target only for the tick of a hit | KillAuraG |
+| CLICKER | a click in every tick | AutoClickerD |
+
+- `/cryon trace` records both clients. One of them first places obsidian, puts an end crystal on it with the off hand,
+  swaps its hands, digs, draws a bow and clicks in its inventory (`ModernClient.startWork`): the trace must hold exactly
+  those clicks with their items and blocks. The replay of each trace through every check of a modern server must judge the
+  hits the server judged, without a failure (`ModernTrace`).
+- The clients run frames as vanilla does: the packets that came since the last frame, then the ticks that are due, at most
+  10. `-Dlive.seconds=300` makes the fight longer; stopping and continuing the test process or the server meanwhile
+  (`kill -STOP`, `-CONT`) shows what a freeze does to the checks.
+
+Report: `live-test/build/live/live-modern-report.md`.
