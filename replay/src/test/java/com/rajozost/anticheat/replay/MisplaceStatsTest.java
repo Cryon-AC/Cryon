@@ -36,7 +36,7 @@ class MisplaceStatsTest {
         try (PrintWriter out = new PrintWriter(System.getProperty("misplacestats.out", "misplacestats.tsv"),
                 "UTF-8")) {
             out.println("file\tclicks\tjudged\texactEye\tmaxResidual\tmaxResidualExact\tmaxOutside\tMisplaceA"
-                    + "\tHitboxD\tattacks\tMisplaceB\tReachA\tHitboxB\tHitboxC");
+                    + "\tHitboxD\tattacks\tMisplaceB\tReachA\tHitboxB");
             for (File f : files) {
                 try {
                     run(f, out);
@@ -92,10 +92,10 @@ class MisplaceStatsTest {
             });
             reader.replay(ctx);
         }
-        out.printf("%s\t%d\t%d\t%d\t%.6f\t%.6f\t%.6f\t%d\t%d\t%d\t%d\t%d\t%d\t%d%n", file.getPath(), n[0], n[1], n[2],
+        out.printf("%s\t%d\t%d\t%d\t%.6f\t%.6f\t%.6f\t%d\t%d\t%d\t%d\t%d\t%d%n", file.getPath(), n[0], n[1], n[2],
                 max[0], max[1], max[2], checks.failedAttacks(CheckType.MISPLACE_A),
                 checks.failedAttacks(CheckType.HITBOX_D), checks.evaluatedAttacks(),
                 checks.failedAttacks(CheckType.MISPLACE_B), checks.failedAttacks(CheckType.REACH_A),
-                checks.failedAttacks(CheckType.HITBOX_B), checks.failedAttacks(CheckType.HITBOX_C));
+                checks.failedAttacks(CheckType.HITBOX_B));
     }
 }

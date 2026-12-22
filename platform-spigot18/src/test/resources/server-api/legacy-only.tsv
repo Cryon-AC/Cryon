@@ -101,7 +101,6 @@ com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_CLAY:Lo
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_GLASS:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_GLASS_PANE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.WOOD_STAIRS:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.WOOD_SWORD:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.WOOL:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.enchantments.Enchantment.DURABILITY:Lorg/bukkit/enchantments/Enchantment;	missing

@@ -1,4 +1,6 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagB, FakeLagC, FakeLagD, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
+# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagC, FakeLagD, BlinkB, BlinkD, BlinkE, BlinkF, BlinkG
+
+Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -481,53 +483,6 @@ Packet fuzzer: 0 failures of BacktrackE on 4,800 legit connections (3,000 of 1.8
 BlinkF; `sim-legit-net-300ms-loss` 1 → 0. Hit validation refuses a hit on a held
 view whatever its weight here, except the ones right after catching up (above).
 
-## FakeLagB
-
-Drip LagRange holds the client's own packets for its Delay and flushes them, again and again, whenever a player is
-within ~9 blocks, fighting or not. At Delay 100 the stalls (80-190 ms) and the excess (~100 ms) are below FakeLagA's
-150 ms bounds. FakeLagB looks at all answers of the last 5 s on a connection with a floor of at most 80 ms: it is
-"pulsing" when at least 60% of them are more than 60 ms above the floor while at least 5% still arrive within 10 ms
-of it. The transactions sent just before a flush are answered at once, so a cheat keeps hitting the floor; a
-connection whose ping really rose answers none at the old floor, and a bad connection is held far less than 60% of
-the time (delta002 bad wifi: at most 48%). It fails once the pattern has lasted 8 s, then at most every 5 s; each
-failure adds 1.5, so the second is confirmed. Not tied to combat.
-
-| Trace | FakeLagB |
-|---|---|
-| Drip LagRange, Delay 100 (alfa, 22 Oct, 200 s) | 23 / 22 |
-| Drip LagRange, Delay 300 / 302 | 9 / 8, 2 / 1 |
-| Vape FakeLag Dynamic 300 | 2 / 0 |
-| every legit trace, incl. bad wifi, Clumsy lag and drop | 0 |
-
-**Frame-locked clients (2026-12-19).** A tabbed-out client with an unfocused FPS cap (Lunar and others) runs its
-frames on a fixed schedule. It answers a transaction at the start of its next frame, so below ~16 fps its answers wait
-up to a whole frame: the frame that starts just after a transaction came answers at the floor, the rest wait longer
-than 60 ms. That is FakeLagB's pattern (live test: `LegitTabbedOut10`, 10 fps on localhost, FakeLagB 7, "126 of 162
-answers 60ms+ above the 0ms floor, 36 at the floor"). Its keep-alives do not wait: the client answers them at once on
-its network thread. So a run is judged only if one of these shows packets held, not frames:
-- more than a quarter of the run's keep-alives (at least 2) came more than 60 ms above the floor: a FakeLag that holds
-  everything holds them too (Drip LagRange Delay 100: 66 of 98 keep-alives 60 ms+ above the floor);
-- frames skipped in at least 3 and a tenth of the run's overtakes (a keep-alive answered while an older transaction
-  waits, then a flying packet more than 20 ms after that answer and more than 30 ms after the flying before it, before
-  the transaction's answer): a FakeLag that lets keep-alives through flushes ticks it ran before it answered. A vanilla
-  client answers the transaction at the start of its next frame, before that frame's ticks;
-- an answer of the window held more than 1 s: no frame is that long (Vape Blink).
-
-| Simulator, 6 seeds | FakeLagB before | after |
-|---|---|---|
-| legit: tabbed out on a LAN, steady 2 / 4 fps | confirmed in 6/6 / 6/6 | 0 / 0 |
-| legit: tabbed out, steady 2-40 fps; on a LAN, steady 10 fps | 0 | 0 |
-| FakeLag 300 ms that lets keep-alives through | 90 failures, 6/6 confirmed | the same |
-
-| Traces | FakeLagB before | after |
-|---|---|---|
-| Drip LagRange Delay 100 | 23 | 23 |
-| Vape Blink outgoing (alfa) | 1 | 1 |
-| every other corpus and archive trace | | no change (simulator baseline) |
-| live test: `LegitTabbedOut10` / `LegitTabbedOut20` (steady 10 / 20 fps, localhost) | 7 / 0 | 0 / 0 (two runs) |
-
-State: five ints and a boolean; O(1) per packet, no allocation.
-
 ## FakeLagC
 
 Added 2026-11-16. Vape FakeLag Dynamic 300 sends its ticks at ~12 per second for up to 15 s while its backlog grows
@@ -697,32 +652,6 @@ BlinkB's other rules do not already rule out, and it cost every blink under a se
 All 151 traces: legit 0 (as before). Vape Blink Outgoing BlinkB 8 (the 0.79 s blink is judged again). Live, the probes
 give a proof ~100-200 ms into every blink, so Vape-style blinks (keep-alives pass) from ~0.3 s on are caught.
 
-## BlinkA
-
-Log only by default since 2026-11-09 (see above).
-
-Blink holds the client's own packets for seconds while the game keeps running, then sends them at once: the player
-"teleports" for everyone else. BlinkA reads the burst that ends a stall of 1 s or more without flying packets. The
-client answers a transaction while it processes packets at the start of a frame, before that frame's ticks, so the
-place of each answer between the burst's flying packets tells when the client handled it. When at least 8
-transactions sent during the stall were answered and 90% of them sit at the tick they belong to (within the floor
-round trip + 100 ms), the client received and handled everything on time and only its uplink was held: a failure.
-A frozen client answers everything in its first frame after the freeze; an outage both ways delivers the transactions
-late, after the queued ticks; neither fails. TCP retransmissions after packet loss stall the uplink too, but for a
-few hundred milliseconds, hence the 1 s minimum.
-
-Not tied to combat and no baseline: a failure adds `1 + min(1, stall / 2 s)`, so the second blink (or one of 2 s and a
-shorter one) is confirmed.
-
-| Trace | BlinkA | Notes |
-|---|---|---|
-| Vape Blink, Outgoing only, 9 blinks of 1.1-7.5 s (alfa, 22 Oct) | 9 / 8 | every answer on time (22-126 per blink) |
-| Vape Blink, Bi-Directional, 10 blinks of 1.1-9.4 s (alfa, 22 Oct) | 10 / 9 | Vape still handles transactions on time |
-| every other trace (legit, Clumsy lag and drop, cheat, the 5.5 s Vape freeze) | 0 | |
-
-Vape's Bi-Directional mode still handles the server's transactions on time, so it is caught the same way. A blink that
-really held inbound packets too would look like an outage both ways and would not be.
-
 ## BlinkB
 
 BlinkA needs a stall of 1 s, because a lost TCP segment stalls the uplink for a few hundred milliseconds and the
@@ -764,14 +693,13 @@ blink that BlinkB fails is not also judged by BlinkA.
 legit player loses at most the first click after a long freeze.
 
 **Blink setback (2026-11-17).** With `mitigation.blink-setback` on (default; menu: Indstillinger, "Teleport tilbage
-ved Blink"), every BlinkB, BlinkC or BlinkD failure (`mitigate: true`) teleports the player back to where it stood
+ved Blink"), every BlinkB, D, E or F failure (`mitigate: true`) teleports the player back to where it stood
 after the last tick before the held stall, so the blink moves it nowhere. The usual setback cannot do this: the
 failure is judged when the burst ends, and by then the held ticks have moved the last safe position to the blink's
 end. The network thread remembers the position before every stall of 150 ms or more (O(1) per tick, no allocation);
 the main thread teleports on its next tick, not after a server teleport, respawn or world change since the stall
 began, never for players with `cryon.bypass`. Every failure, not only confirmed ones: each already needs BlinkB's
-proof or 6 (BlinkD) / 3 (BlinkC) equal stalls in a row, and freezes, tab-outs and lag do not fail them (see BlinkD).
-BlinkA is log only and never sets back.
+proof or repeated stalls, and freezes, tab-outs and lag do not fail them (see BlinkD).
 
 **Lagged hits (no flag).** With `mitigation.cancel-lagged-hits` on (the default from 2026-12-16; an existing `config.yml` is switched on
 once), an attack is dropped when the
@@ -829,39 +757,6 @@ Regression: varying long movement holds with replies passing, at 20/200/300 ms m
 confirm BlinkB; ordinary frozen frames and a hitch followed by TCP loss remain clean in the small wire model.
 No change to the threshold, decay, mitigation or punishment defaults.
 
-
-## BlinkC
-
-BlinkA and BlinkB both need the server's packets to get through during the stall (answers on time, or a proving
-answer). A blink that holds both directions (Slinky Blink, Direction Both) looks like an outage both ways to them.
-What gives it away is its length: Slinky releases after its "Maximum duration", so every hold lasts the same to a few
-milliseconds (`blink-slinky-both-2.95s`: six holds of 2951-2957 ms).
-
-**Fails when** a stall of 1 s or more, whose burst brought at least 90% of the ticks it lasted, lasted the same within
-10 ms as at least 2 other such stalls that started in the last 30 s, in a chain with at most 3 s of play between one
-stall and the next (since 2026-11-09; Slinky restarts within 2.6 s). Each further matching stall fails again. Weight
-and buffer as BlinkA (threshold 2.5, so the second failure confirms). Judged on its own, next to BlinkA and BlinkB.
-
-- The full burst rules out freezes: a frozen 1.8.9 game catches up at most 10 ticks per frame, a dead player or one
-  in an unloaded chunk none. What is left is ticks written on time and held somewhere: by the network or by a cheat.
-- The 1 s minimum rules out TCP retransmissions, which do repeat their length: legit Clumsy traces have 300-420 ms
-  stalls 1 ms apart and 790-850 ms stalls within 12 ms of each other. No legit trace has a full-burst stall of 1 s or
-  more at all.
-- Outages of a second or more come from the network and vary in length.
-
-| Trace | BlinkC | BlinkA | BlinkB | Notes |
-|---|---|---|---|---|
-| Slinky Blink Both 2.95 s (7 holds) | 4 | 0 | 0 | flagged from the 3rd hold, ~13 s in; the last hold (2.80 s) was cut short |
-| Slinky Blink Out 1.95 s (14 holds) | 6 | 13 | 0 | holds that ended early (disable on attack etc.) do not match |
-| Vape Blink Outgoing / Bi-Directional | 0 | 2 / 1 | 8 / 9 | Vape's hold lengths vary |
-| all other 129 traces (legit incl. high ping 200-340 ms, Clumsy lag and drop, bad wifi; cheats) | 0 | | | |
-
-Not caught: Slinky holds under 1 s (0.25 and 0.5 s): legit TCP stalls of that length repeat just as precisely. A
-blink with a random duration.
-
-Known false-positive risks: none measured. In theory: a connection that drops out for exactly the same time (within
-10 ms, over 1 s) three times in 30 s while the client keeps writing ticks, for example a router or VPN that reconnects
-on a fixed timer.
 
 ## BlinkD
 

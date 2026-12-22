@@ -5,8 +5,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
-import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.timer.ModernTimerSimulation.Config;
 import com.rajozost.anticheat.core.check.timer.ModernTimerSimulation.Mode;
 import com.rajozost.anticheat.core.check.timer.ModernTimerSimulation.Result;
@@ -147,20 +145,16 @@ class TimerModernClientTest {
         }
     }
 
-    // ---- FastEatA and RegenA see them too ------------------------------------------------------------------------
+    // ---- TimerA on idle packets and uses ------------------------------------------------------------------------
 
     private final List<Violation> raised = new ArrayList<>();
     private final TimerChecks timer = new TimerChecks(CheckConfig::defaults, raised::add);
-    private final FastEatChecks eat = new FastEatChecks(CheckConfig::defaults, raised::add, timer);
-    private final RegenChecks regen = new RegenChecks(CheckConfig::defaults, raised::add, timer);
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private long t = 1000 * MS;
     private short tx;
 
     private void join(int protocol) {
         ctx.addListeners(timer);
-        ctx.addListeners(eat);
-        ctx.addListeners(regen);
         ctx.clientVersion(0, protocol);
         ctx.clientViaSettings(0, ViaSettings.DEFAULTS);
         ctx.serverJoinGame(0, 1);
@@ -189,7 +183,7 @@ class TimerModernClientTest {
     }
 
     @Test
-    void eatingWithStatusOnlyPacketsFailsFastEat() {
+    void eatingWithStatusOnlyPacketsFails() {
         join(340);
         use();
         frames(4);
@@ -197,14 +191,11 @@ class TimerModernClientTest {
             ctx.clientFlying(t, false, 0, 0, 0, false, 0F, 0F, true);
         }
         ctx.serverSetSlot(t, 0, 36);
-        assertEquals(1, eat.failures());
         assertEquals(28, timer.excessTicks());
-        ctx.serverHealth(t, 11.0F, 20);
-        assertEquals(1, regen.failures());
     }
 
     @Test
-    void eatingWithMoreUsesFailsFastEat() {
+    void eatingWithMoreUsesFails() {
         join(765);
         use();
         frames(4);
@@ -212,7 +203,6 @@ class TimerModernClientTest {
             use();
         }
         ctx.serverSetSlot(t, 0, 36);
-        assertEquals(1, eat.failures(), raised.toString());
         assertTrue(timer.excessTicks() >= 25, "extra player ticks: " + timer.excessTicks());
     }
 
@@ -221,7 +211,7 @@ class TimerModernClientTest {
      * use on the server first and the client's own a round trip later. Nor does an eater who starts again fail.
      */
     @Test
-    void aUseTheClientStartsLaterIsNoFastEat() {
+    void aUseTheClientStartsLaterIsNoExtraTick() {
         join(765);
         for (int meal = 0; meal < 5; meal++) {
             use();
@@ -233,7 +223,6 @@ class TimerModernClientTest {
             frames(28);
             ctx.serverSetSlot(t, 0, 36);
         }
-        assertEquals(5, eat.judged());
         assertEquals(0, raised.size(), raised.toString());
     }
 

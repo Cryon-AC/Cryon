@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A player knocked back dies in the air: {@code S19} status 3 makes the 1.8.9 client run {@code EntityPlayer.onDeath},
  * which replaces its motion (0.1 up, 0.1 along {@code attackedAtYaw + rotationYaw}) and blocks its input until it
  * respawns. Without the death the movement checks see a move that does not follow from the knockback (the live
- * SpeedB/VelocityC flags at death); with it they judge nothing until the respawn has been applied.
+ * VelocityC flags at death); with it they judge nothing until the respawn has been applied.
  */
 class DeathMotionTest {
 
@@ -125,10 +125,9 @@ class DeathMotionTest {
 
     @Test
     void withoutTheDeathTheChecksFail() {
-        // The failure the exemption removes: the live SpeedB and VelocityC flags at death.
+        // The failure the exemption removes: the live VelocityC flags at death.
         List<CheckType> failed = run(false);
         assertTrue(failed.contains(CheckType.VELOCITY_C), failed.toString());
-        assertTrue(failed.contains(CheckType.SPEED_B), failed.toString());
     }
 
     @Test

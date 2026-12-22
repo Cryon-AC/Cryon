@@ -167,7 +167,7 @@ class MovementPredictorTest {
         long claimedAir;
         long spoofed;
         long knockbacks;
-        /** VelocityD: ticks the predictor traced to a share of the knockback. */
+        /** Ticks the predictor traced to a share of the knockback. */
         long knockbackFound;
         /** SprintA: sprinting ticks no forward input explains. */
         long omniSprint;
@@ -1008,7 +1008,7 @@ class MovementPredictorTest {
     }
 
     /**
-     * VelocityD: an anti-knockback's ticks fail PredictionA, and the same inputs with a share of the knockback explain
+     * An anti-knockback's ticks fail PredictionA, and the same inputs with a share of the knockback explain
      * them (walls and water included, as the arena has both).
      */
     @Test

@@ -18,7 +18,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * SpeedA and SpeedB for one player: the horizontal part of each client tick's move, checked against what the 1.8.9
+ * SpeedA for one player: the horizontal part of each client tick's move, checked against what the 1.8.9
  * movement code can produce. See {@code docs/checks/speed.md}.
  *
  * <h2>The model</h2>
@@ -45,15 +45,6 @@ import java.util.function.Supplier;
  * up to a bound on the unclipped motion: the bound of the move before it times its friction plus the largest input
  * (0.3 x 0.98 per key while sneaking, at most {@code SNEAK_INPUT} of the walk-or-sprint input), kept per axis.
  *
- * <h2>SpeedB</h2>
- * The residual input points in a direction no keys give. {@code moveFlying} rotates the strafe and forward inputs by
- * the yaw of the same tick, and every vanilla modifier (0.98, sneaking x0.3, an item in use x0.2, the diagonal
- * normalisation) scales both keys alike, so the input lies along one of eight directions 45 degrees apart from the yaw,
- * computed with the client's sine table. Strafe, which turns the motion towards the keys without the friction, and
- * every speed that sets the motion instead of adding to it, leaves the residual off those directions. Judged only
- * where nothing can have clipped the move ({@link MotionView#clear}) and the residual is long enough for its
- * direction to be measured.
- *
  * <h2>What is not judged</h2>
  * Velocity and explosions in the tick they arrive and the next, teleports, riding, creative and spectator, flight,
  * pushes from a player within reach of the boxes, liquids, ice and slime under the feet, a block the client may push
@@ -67,7 +58,7 @@ import java.util.function.Supplier;
  * air from 1.16.2 and the move threshold for omitted positions. A tick may end without a flying packet: the
  * translator's idle packet is not a tick, and a packet that may follow idle ticks ({@link
  * PlayerContext#skippedBeforeTick}) starts within the threshold of the last sent position with at most twice the
- * threshold of carried motion ({@code IdleSkips}); SpeedB does not judge such a span. The client pushes itself away
+ * threshold of carried motion ({@code IdleSkips}). The client pushes itself away
  * from players and mobs ({@code LivingEntity.pushEntities}): ticks near one are not judged
  * ({@link MotionView#unpushed}). Friction comes from {@code floor(y - 0.5000001)} from 1.15 and from the supporting
  * block from 1.20, so every block under the box must be plain; from 1.14 a block anywhere in the box's column pushes.
@@ -88,8 +79,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     static final double SPRINT_AIR_ACCEL = (double) (0.02F + 0.02F * 0.3F);
     /** Movement speed attribute while walking, as the float the client passes to moveFlying. */
     static final double WALK_SPEED = (double) 0.1F;
-    /** {@code jumpMovementFactor} while not sprinting. */
-    static final double WALK_AIR_ACCEL = (double) 0.02F;
     static final double AIR_FRICTION = (double) 0.91F;
     static final double GROUND_FRICTION = (double) (0.6F * 0.91F);
     /** Added along the yaw by a sprinting jump. */
@@ -101,12 +90,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
      */
     static final double FAST_MATH_RAD = 2.0E-3D;
     /**
-     * SpeedB's angular tolerance for the residual input: Fast Math (above) plus float rounding of the friction and the
-     * position. Measured legit residuals stay under 0.1 degrees in the simulator; live servers flagged legit players
-     * past the Fast Math bound, so B allows a whole degree. Strafe and Bhop leave the key directions by 10-45 degrees.
-     */
-    static final double B_TOLERANCE_RAD = Math.toRadians(1.0D);
-    /**
      * Ticks not judged after a teleport answer: the client keeps the motion it had before the teleport (an ender pearl
      * thrown while jumping) and may stand partly inside the block it landed against.
      */
@@ -114,8 +97,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     /** A sprinting hit multiplies the attacker's motion by 0.6 (see KeepSprintA); a 2nd one only with Knockback. */
     static final double HIT_SLOWDOWN = 0.6D;
     static final int MAX_SLOWDOWNS = 4;
-    /** Shortest residual input whose direction SpeedB judges (the slowest vanilla input is about 0.006). */
-    static final double MIN_DIRECTED = 0.01D;
     static final int MAX_QUEUED = 256;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
@@ -180,13 +161,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     /** Drained judgements for reuse (guarded by {@link #queue}); never more than were once queued at a time. */
     private final ArrayDeque<Judgement> free = new ArrayDeque<>();
     private final Buffer a = new Buffer(CheckType.SPEED_A);
-    private final Buffer b = new Buffer(CheckType.SPEED_B);
-    private final Buffer c = new Buffer(CheckType.SPEED_C);
     private long judged;
-    private long directed;
-    private long walked;
-    /** The client reported not sprinting at the end of the previous tick. */
-    private boolean prevWalking;
 
     public SpeedChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -194,7 +169,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.SPEED_A || type == CheckType.SPEED_B || type == CheckType.SPEED_C;
+        return type == CheckType.SPEED_A;
     }
 
     // ---- network thread ----------------------------------------------------------------------------------------
@@ -284,7 +259,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         prevExact = self.positionExact();
         prevOnGround = self.onGround();
         prevTeleportAnswers = player.teleportAnswers();
-        prevWalking = self.sprintKnown() && !self.sprinting();
         prevGhosts = ghosts;
     }
 
@@ -398,11 +372,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         // A vanilla client may hit before it moves (Minecraft.runTick handles the attack key first): a sprinting hit
         // slows the motion before the move. Not knowing whether it was sprinting, the smallest explanation is taken.
         double bestA = Double.MAX_VALUE;
-        // SpeedC: without the sprint jump boost, which needs isSprinting() in the jump tick.
-        double bestWalk = Double.MAX_VALUE;
-        double bestB = Double.MAX_VALUE;
-        double bestR = 0.0D;
-        double bestExcessB = Double.MAX_VALUE;
         double mx = 0.0D;
         double mz = 0.0D;
         boolean boosted = false;
@@ -425,40 +394,20 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 // The carried motion in its range nearest to what the move needs.
                 double ex = clamp(dx - bx, sLoX, sHiX) + bx;
                 double ez = clamp(dz - bz, sLoZ, sHiZ) + bz;
-                double rx = dx - ex;
-                double rz = dz - ez;
-                // SpeedA: a collision clips a component towards zero, and zeroes its motion for the next tick.
+                // A collision clips a component towards zero, and zeroes its motion for the next tick.
                 double cx = beyond(dx, ex, boost == 1 ? jx : 0.0D);
                 double cz = beyond(dz, ez, boost == 1 ? jz : 0.0D);
                 double lengthA = Math.sqrt(cx * cx + cz * cz);
-                if (boost == 0) {
-                    bestWalk = Math.min(bestWalk, lengthA);
-                }
                 if (lengthA < bestA) {
                     bestA = lengthA;
                     mx = ex;
                     mz = ez;
                     boosted = boost == 1;
                 }
-                // SpeedB: the input may be turned by B_TOLERANCE_RAD, the jump boost by Fast Math's FAST_MATH_RAD.
-                double r = Math.sqrt(rx * rx + rz * rz);
-                double off = offDirection(rx, rz, r, yawRad);
-                double excess = off - r * B_TOLERANCE_RAD - (boost == 1 ? JUMP_BOOST * FAST_MATH_RAD : 0.0D);
-                if (excess < bestExcessB) {
-                    bestExcessB = excess;
-                    bestB = off;
-                    bestR = r;
-                }
             }
             scale *= HIT_SLOWDOWN;
         }
         double excessA = bestA - accel - (boosted ? JUMP_BOOST * FAST_MATH_RAD : 0.0D) - EPSILON;
-        // Sneaking on the ground stops the move at a block edge without a block in the box (Entity.moveEntity tests
-        // the space one block down) and leaves the motion unclipped: SpeedB cannot tell that from Strafe.
-        // From 1.16.2 also in the air while ground is within the step height below (Player.isAboveGround).
-        boolean edgeSneak = (prevOnGround || sneakInAir) && (self.sneaking() || self.sneakChangedWithin(2));
-        double excessB = bestR < MIN_DIRECTED || edgeSneak || prevSneakClip || ghosts > 0 || prevGhosts > 0
-                ? Double.NaN : bestExcessB - EPSILON;
 
         double margin = HALF_WIDTH + 0.05D;
         double boxMinX = Math.min(ppX, Math.min(prevX, self.x())) - margin;
@@ -467,15 +416,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double boxMaxX = Math.max(ppX, Math.max(prevX, self.x())) + margin;
         double boxMaxY = Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D;
         double boxMaxZ = Math.max(ppZ, Math.max(prevZ, self.z())) + margin;
-        // SpeedC: the client said it is not sprinting, so it moved with the walking speed (NoStop/WTap modules send
-        // STOP_SPRINTING and keep the sprint motion). EntityPlayerSP.onLivingUpdate sets the sprint state (and with it
-        // the speed attribute) before the move and onUpdateWalkingPlayer reports it after, so on the ground the
-        // tick's actions show the state the move used. In the air the input is jumpMovementFactor, which
-        // EntityPlayer.onLivingUpdate sets after the move: the state the previous tick reported.
-        // From 1.19.4 the air speed too follows the sprint state of the tick itself (Player.getFlyingSpeed).
-        boolean walking = prevOnGround || airSprintNow ? self.sprintKnown() && !self.sprinting() : prevWalking;
-        double walkAccel = prevOnGround ? clientSpeed.maxWalk() * groundMultiplier : WALK_AIR_ACCEL;
-        double excessC = walking ? bestWalk - walkAccel - EPSILON : Double.NaN;
         Judgement j = obtain();
         double[] box = j.box;
         box[0] = boxMinX;
@@ -489,11 +429,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         j.accel = accel;
         j.boosted = boosted;
         j.inputA = bestA;
-        j.inputB = bestR;
-        j.offB = bestB;
-        j.inputC = bestWalk;
-        j.walkAccel = walkAccel;
-        j.set(excessA, excessB, excessC, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
+        j.set(excessA, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
                 prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
         j.protocol = protocol;
         enqueue(j);
@@ -517,37 +453,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     /** True if moving {@code moved} instead of {@code motion} along an axis can be a collision's clip. */
     private static boolean clipped(double moved, double motion) {
         return moved == 0.0D || (moved > 0.0D && motion > moved) || (moved < 0.0D && motion < moved);
-    }
-
-    /**
-     * Distance (blocks) from the residual input to the nearest of the eight key directions of {@code moveFlying} at
-     * this yaw; the residual's own length when it points against all of them (never: one is always within 22.5°).
-     */
-    static double offDirection(double rx, double rz, double length, float yawRad) {
-        if (length == 0.0D) {
-            return 0.0D;
-        }
-        float sin = VanillaMath.sin(yawRad);
-        float cos = VanillaMath.cos(yawRad);
-        double best = length;
-        for (int strafe = -1; strafe <= 1; strafe++) {
-            for (int forward = -1; forward <= 1; forward++) {
-                if (strafe == 0 && forward == 0) {
-                    continue;
-                }
-                double ix = (double) (strafe * cos - forward * sin);
-                double iz = (double) (forward * cos + strafe * sin);
-                double n = Math.sqrt(ix * ix + iz * iz);
-                ix /= n;
-                iz /= n;
-                double along = rx * ix + rz * iz;
-                if (along <= 0.0D) {
-                    continue;
-                }
-                best = Math.min(best, Math.abs(rx * iz - rz * ix));
-            }
-        }
-        return best;
     }
 
     /** A judgement to fill: a drained one when there is one, so steady movement allocates none. */
@@ -592,8 +497,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     public void drain(MotionView view) {
         CheckConfig cfg = config.get();
         CheckSettings sa = cfg.get(CheckType.SPEED_A);
-        CheckSettings sb = cfg.get(CheckType.SPEED_B);
-        CheckSettings sc = cfg.get(CheckType.SPEED_C);
         Judgement j = null;
         while (true) {
             synchronized (queue) {
@@ -606,7 +509,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             if (j == null) {
                 return;
             }
-            if (!sa.enabled && !sb.enabled && !sc.enabled) {
+            if (!sa.enabled) {
                 continue;
             }
             if (!view.calm(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
@@ -621,25 +524,13 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 continue;
             }
             judged++;
-            if (sa.enabled) {
-                a.judge(sa, j.excessA, j);
-            }
-            if (sc.enabled && !Double.isNaN(j.excessC)) {
-                walked++;
-                c.judge(sc, j.excessC, j);
-            }
-            if (sb.enabled && !Double.isNaN(j.excessB)
-                    && view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)) {
-                directed++;
-                b.judge(sb, j.excessB, j);
-            }
+            a.judge(sa, j.excessA, j);
         }
     }
 
-    /** Not a plain pass of all three with nothing in their buffers to take away: judging that changes no verdict. */
+    /** Not a plain pass with nothing in the buffer to take away: judging that changes no verdict. */
     private boolean matters(Judgement j) {
-        return j.excessA > 0.0D || j.excessB > 0.0D || j.excessC > 0.0D
-                || a.check.buffer() > 0.0D || b.check.buffer() > 0.0D || c.check.buffer() > 0.0D;
+        return j.excessA > 0.0D || a.check.buffer() > 0.0D;
     }
 
     /**
@@ -677,48 +568,34 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     }
 
     public double buffer(CheckType type) {
-        return buf(type).check.buffer();
+        return a.check.buffer();
     }
 
     public int violations(CheckType type) {
-        return buf(type).check.violations();
+        return a.check.violations();
     }
 
     public long failures(CheckType type) {
-        return buf(type).check.failures();
+        return a.check.failures();
     }
 
     public long passes(CheckType type) {
-        return buf(type).passes;
+        return a.passes;
     }
 
     /** Largest excess of a failed tick (0 without failures). */
     public double maxExcess(CheckType type) {
-        return buf(type).maxExcess;
+        return a.maxExcess;
     }
 
     /** Largest excess of any judged tick, failed or not (negative: always below the limit). */
     public double maxSeen(CheckType type) {
-        return buf(type).maxSeen;
+        return a.maxSeen;
     }
 
     /** Ticks run through {@link #drain} on calm ground (SpeedA). */
     public long judged() {
         return judged;
-    }
-
-    /** Ticks SpeedC judged: calm ticks the client moved without sprinting. */
-    public long walked() {
-        return walked;
-    }
-
-    /** Ticks whose direction SpeedB judged. */
-    public long directed() {
-        return directed;
-    }
-
-    private Buffer buf(CheckType type) {
-        return type == CheckType.SPEED_B ? b : type == CheckType.SPEED_C ? c : a;
     }
 
     // ---- state -------------------------------------------------------------------------------------------------
@@ -748,7 +625,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             }
             maxExcess = Math.max(maxExcess, excess);
             double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
-            check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, excess, j.detail(type));
+            check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, excess, j.detail());
         }
     }
 
@@ -756,20 +633,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private static final class Judgement {
         /** SpeedA: input beyond the vanilla limit (blocks); at most 0 is a pass. */
         double excessA;
-        /** SpeedB: distance off the key directions beyond the tolerance; NaN when the input is too short to tell. */
-        double excessB;
-        /** SpeedC: input beyond walking while the client said it is not sprinting; NaN when it may be sprinting. */
-        double excessC;
         /** What {@link #detail} names: written as text only for a failure (a flying player exceeds SpeedA every tick). */
         double moved;
         double motion;
         double accel;
         boolean boosted;
         double inputA;
-        double inputB;
-        double offB;
-        double inputC;
-        double walkAccel;
         final double[] box = new double[6];
         boolean groundFriction;
         /** On the ground where the judged move started: the previous move ended on that floor. */
@@ -788,25 +657,15 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         /** The client's release when the tick was judged. */
         int protocol = Protocols.V1_8;
 
-        String detail(CheckType type) {
+        String detail() {
             String where = onGroundAtStart ? "ground" : "air";
-            switch (type) {
-                case SPEED_B:
-                    return String.format("input %.4f points %.4f off every key direction (%s)", inputB, offB, where);
-                case SPEED_C:
-                    return String.format("moved with input %.4f = x%.2f of walking (%s) while not sprinting", inputC,
-                            inputC / walkAccel, where);
-                default:
-                    return String.format("moved %.3f, vanilla at most %.3f + %.4f input (%s%s, input %.4f = x%.2f)",
-                            moved, motion, accel, where, boosted ? ", sprint jump" : "", inputA, inputA / accel);
-            }
+            return String.format("moved %.3f, vanilla at most %.3f + %.4f input (%s%s, input %.4f = x%.2f)",
+                    moved, motion, accel, where, boosted ? ", sprint jump" : "", inputA, inputA / accel);
         }
 
-        void set(double excessA, double excessB, double excessC, boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ,
+        void set(double excessA, boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ,
                  double startX, double startY, double startZ, long acked, UUID player, String name, long pingNanos) {
             this.excessA = excessA;
-            this.excessB = excessB;
-            this.excessC = excessC;
             this.groundFriction = groundFriction;
             this.onGroundAtStart = onGroundAtStart;
             this.floorX = floorX;
