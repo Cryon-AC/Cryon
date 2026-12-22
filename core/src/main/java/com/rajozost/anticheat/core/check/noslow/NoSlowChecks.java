@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.speed.PendingMotions;
+import com.rajozost.anticheat.core.check.speed.SpeedFollower;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -29,6 +31,16 @@ import java.util.function.Supplier;
  * the item on the client but never sends {@code C07 RELEASE_USE_ITEM}, so the server still sees it blocking. Both move
  * up to five times further than vanilla allows.
  *
+ * <p>The attribute is the client's own ({@link SpeedFollower}): an {@code S20} the server wrote while it still had the
+ * player sprinting puts the sprint modifier back, and a client that uses an item never calls {@code setSprinting}, so
+ * it keeps the 1.3 for as long as it blocks.
+ *
+ * <h2>Sneaking at an edge</h2>
+ * {@code Entity.moveEntity} shortens the move of a sneaking player on the ground in steps of 0.05 until it stays on the
+ * block, per axis, and leaves the motion as it was: the displacement is then less than the motion the next move
+ * carries. That motion lies between the displacement and what the move before carried plus the sneaking input. A tick
+ * that only this range explains is neither passed nor failed.
+ *
  * <h2>When the client uses its item</h2>
  * The client starts in the tick it sends {@code C08} with face 255, if the item is usable then; the platform reports
  * that from the server's inventory ({@link ConnectionEvents#traceItemUse}). It stops with {@code C07} release, a slot
@@ -40,8 +52,9 @@ import java.util.function.Supplier;
  * <h2>What is not judged</h2>
  * Everything the move cannot be told from: walls, ice, slime, liquids, ladders (the platform's {@link MotionView}),
  * velocity and explosions, teleports, riding, creative and spectator, an open window (InventoryWalkA), pushes from
- * a player within reach of the boxes. Movement speed not explained by Speed effects (plugins, a trace started
- * mid-session) is learned from plain ground moves without an item in use.
+ * a player within reach of the boxes. Until the client has processed its first {@code S20} (a trace started
+ * mid-session, or from before S20 was recorded) movement speed that the Speed effects do not explain is learned from
+ * plain ground moves without an item in use.
  *
  * <h2>Slot changes</h2>
  * A number key or the mouse wheel changes the slot during {@code runTick}'s input; {@code EntityPlayer.onUpdate} then
@@ -60,10 +73,16 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     static final double EPSILON = 0.002D;
     /** Input while using an item: 0.2 x 0.98 per key, both keys of a diagonal kept (length below 1). */
     static final double USE_INPUT = (double) (0.2F * 0.98F) * Math.sqrt(2.0D);
-    /** Ground acceleration on a plain floor without sprint: 0.1 * 0.16277136 / (0.6 * 0.91)^3. */
-    static final double WALK_ACCEL = 0.1D * 1.0001D;
+    /** Input while sneaking without an item in use, both keys of a diagonal. */
+    static final double SNEAK_INPUT = (double) (0.3F * 0.98F) * Math.sqrt(2.0D);
+    /** 0.16277136 / (0.6 * 0.91)^3, about 1: ground acceleration over the movement speed attribute, plain floor. */
+    static final double GROUND_MULTIPLIER = 1.0001D;
+    /** Ground acceleration without sprint and Speed (for learning the speed). */
+    static final double WALK_ACCEL = 0.1D * GROUND_MULTIPLIER;
+    /** Motion per axis a move may carry when the check does not know it (vanilla clamps an S12 to 3.9). */
+    static final double UNKNOWN_MOTION = 4.0D;
     /** Sprinting ground acceleration, the most a move without item use needs (for learning the speed). */
-    static final double SPRINT_ACCEL = 0.13D * 1.0001D;
+    static final double SPRINT_ACCEL = 0.13D * GROUND_MULTIPLIER;
     /** {@code EntityPlayer.speedInAir}, not sprinting. */
     static final double AIR_ACCEL = (double) 0.02F;
     static final double AIR_FRICTION = (double) 0.91F;
@@ -80,9 +99,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     /** Highest learned speed factor (Speed III without a known effect) and how long it lasts without being needed. */
     static final double MAX_LEARNED_FACTOR = 1.6D;
     static final int LEARNED_TICKS = 1200;
-    static final int MAX_PENDING = 8;
     static final int MAX_QUEUED = 256;
-    static final int SPEED = 1;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double INSET = 0.001D;
@@ -97,12 +114,9 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     private long useSeq;
     /** Transaction written before the last server packet that ends item use on the client. */
     private long serverEndSeq = Long.MIN_VALUE;
-    private final ArrayDeque<Long> velocities = new ArrayDeque<>();
-    private long explosionSeq = -1;
+    private final PendingMotions motions = new PendingMotions();
     private int motionHold;
-    private int speedLevel;
-    private int previousSpeed;
-    private long speedSeq = -1;
+    private final SpeedFollower speed = new SpeedFollower();
     private double learnedFactor = 1.0D;
     private long learnedAt;
 
@@ -119,7 +133,10 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     private double ppY;
     private boolean ppExact;
     private boolean ppOnGround;
-
+    /** The previous move may have been held at an edge; its motion is then at most {@link #boundX}, {@link #boundZ}. */
+    private boolean prevHeld;
+    private double boundX;
+    private double boundZ;
 
     /** The last tick's judgement, queued when the next flying packet shows no slot change came before it. */
     private Judgement pending;
@@ -133,6 +150,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     private long sprintsWhileUsing;
     private long usingTicks;
     private long attacksWhileUsing;
+    private long edgeTicks;
 
     // Main thread.
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
@@ -200,24 +218,28 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
 
     @Override
     public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-        if (velocities.size() == MAX_PENDING) {
-            velocities.removeFirst();
-        }
-        velocities.addLast(player.latency().sentSequence());
+        motions.sent(player.latency().sentSequence());
     }
 
     @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
-        explosionSeq = player.latency().sentSequence();
+        motions.sent(player.latency().sentSequence());
     }
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-        if (effectId == SPEED) {
-            previousSpeed = Math.max(previousSpeed, speedLevel);
-            speedLevel = Math.max(0, amplifier + 1);
-            speedSeq = player.latency().sentSequence();
-        }
+        speed.onServerEffect(player, effectId, amplifier);
+    }
+
+    @Override
+    public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
+                                      double[] amounts, int[] operations) {
+        speed.onServerMovementSpeed(player, base, uuidMost, uuidLeast, amounts, operations);
+    }
+
+    @Override
+    public void onServerSelfFlags(PlayerContext player, int flags) {
+        speed.onServerSelfFlags(player, flags);
     }
 
     private static boolean judgedKind(int kind) {
@@ -241,24 +263,10 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         }
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
+        speed.tick(player);
 
         // A velocity or explosion the client may have applied sets the motion of this tick and the next.
-        boolean motion = false;
-        while (!velocities.isEmpty() && velocities.peekFirst() <= acked) {
-            motion = true;
-            if (velocities.peekFirst() < acked) {
-                velocities.removeFirst();
-            } else {
-                break;
-            }
-        }
-        if (explosionSeq >= 0 && explosionSeq <= acked) {
-            motion = true;
-            if (explosionSeq < acked) {
-                explosionSeq = -1;
-            }
-        }
-        if (motion) {
+        if (motions.tick(acked)) {
             motionHold = 2;
         }
         // Without the own entity id the player's velocity packets are not known (older traces).
@@ -278,18 +286,16 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         if (using) {
             usingTicks++;
         }
+        // The sneak state the move used: C0B is sent after it, right before its flying packet.
+        boolean held = prevOnGround && self.sneaking();
         if (usable && prevUsable) {
             if (using) {
-                judge(player, self, acked);
-            } else if (useKind == ConnectionEvents.USE_NONE) {
+                judge(player, self, acked, held);
+            } else if (useKind == ConnectionEvents.USE_NONE && !speed.known()) {
                 observeSpeed(self);
             }
         }
-
-        if (speedSeq >= 0 && acked > speedSeq) {
-            previousSpeed = 0;
-            speedSeq = -1;
-        }
+        boundMotion(self, usable, held);
         prevUsable = usable;
         ppX = prevX;
         ppY = prevY;
@@ -306,6 +312,30 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     }
 
     /**
+     * Bounds the motion the move that just ended had, per axis: the displacement itself unless it was held at an edge,
+     * then at most what the move before carried plus the sneaking input.
+     */
+    private void boundMotion(SelfState self, boolean usable, boolean held) {
+        double slack = (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                + (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS);
+        double x = Math.abs(self.x() - prevX) + slack;
+        double z = Math.abs(self.z() - prevZ) + slack;
+        if (!held) {
+            boundX = x;
+            boundZ = z;
+        } else if (!usable) {
+            boundX = UNKNOWN_MOTION;
+            boundZ = UNKNOWN_MOTION;
+        } else {
+            double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
+            double input = groundAccel() * SNEAK_INPUT;
+            boundX = Math.max(x, boundX * friction + input);
+            boundZ = Math.max(z, boundZ * friction + input);
+        }
+        prevHeld = held;
+    }
+
+    /**
      * Learns a movement speed above what the known Speed effects give, from flat moves on the ground without an item
      * in use (at most the sprinting acceleration). Ice or a push only raise it, which makes the check more lenient.
      */
@@ -317,7 +347,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         double rx = (self.x() - prevX) - zeroSmall((prevX - ppX) * GROUND_FRICTION);
         double rz = (self.z() - prevZ) - zeroSmall((prevZ - ppZ) * GROUND_FRICTION);
         double factor = Math.sqrt(rx * rx + rz * rz) / SPRINT_ACCEL;
-        if (factor > speedFactor() + EPSILON) {
+        if (factor > groundAccel() / WALK_ACCEL + EPSILON) {
             learnedFactor = Math.min(MAX_LEARNED_FACTOR, Math.max(learnedFactor, factor));
             learnedAt = self.tick();
         }
@@ -326,12 +356,13 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         }
     }
 
-    /** Ground speed relative to no effect: the higher of the known Speed effects and the learned factor. */
-    private double speedFactor() {
-        return Math.max(1.0D + 0.2D * Math.max(speedLevel, previousSpeed), learnedFactor);
+    /** The most acceleration a client that is not sprinting gets on a plain floor. */
+    private double groundAccel() {
+        double accel = speed.maxWalk() * GROUND_MULTIPLIER;
+        return speed.known() ? accel : Math.max(accel, WALK_ACCEL * learnedFactor);
     }
 
-    private void judge(PlayerContext player, SelfState self, long acked) {
+    private void judge(PlayerContext player, SelfState self, long acked, boolean held) {
         // moveEntityWithHeading picks friction and input from onGround before the move: the previous move's
         // friction from the state reported two ticks ago, this move's input from the previous state.
         double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
@@ -346,8 +377,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         double unreported = (ppExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
                 + 2.0D * (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
                 + (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS);
-        double accel = prevOnGround ? WALK_ACCEL * speedFactor() : AIR_ACCEL;
-        double allowed = accel * USE_INPUT;
+        double allowed = (prevOnGround ? groundAccel() : AIR_ACCEL) * USE_INPUT;
         // A vanilla client may attack and then start blocking in one tick (Minecraft.runTick handles the attack key
         // before the use key): a sprinting hit slows the motion before the move. Not knowing whether it was
         // sprinting, the slowest explanation is taken.
@@ -369,6 +399,15 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             scale *= HIT_SLOWDOWN;
         }
         double excess = input - allowed - unreported - EPSILON;
+        if (excess > 0.0D && (held || prevHeld)) {
+            input = edgeInput(player, dx, dz, fx, fz, friction, held);
+            excess = input - allowed - unreported - EPSILON;
+            if (excess <= 0.0D) {
+                // An edge may explain it: neither pass nor fail.
+                edgeTicks++;
+                return;
+            }
+        }
 
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
@@ -383,6 +422,37 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         pending = new Judgement(excess, detail, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(),
                 player.name(), player.latency().medianRttNanos());
         pendingSlot = player.heldSlot();
+    }
+
+    /** The least input that explains the move if this one, or the one before, may have been held at an edge. */
+    private double edgeInput(PlayerContext player, double dx, double dz, double fx, double fz, double friction,
+                             boolean held) {
+        double mostX = prevHeld ? boundX * friction : Math.abs(fx);
+        double mostZ = prevHeld ? boundZ * friction : Math.abs(fz);
+        double least = Double.MAX_VALUE;
+        double scale = 1.0D;
+        for (int k = 0; k <= Math.min(player.movementAttacksThisTick(), MAX_SLOWDOWNS); k++) {
+            double x = edgeInput(dx, fx * scale, mostX * scale, held);
+            double z = edgeInput(dz, fz * scale, mostZ * scale, held);
+            least = Math.min(least, Math.sqrt(x * x + z * z));
+            scale *= HIT_SLOWDOWN;
+        }
+        return least;
+    }
+
+    /**
+     * One axis: the motion carried into the move lies from {@code carried} to {@code most} in the same direction
+     * (either one after a move held to a standstill), and the move is that plus the input or, held, less of it.
+     */
+    private static double edgeInput(double move, double carried, double most, boolean held) {
+        double low = carried > 0.0D ? zeroSmall(carried) : zeroSmall(-most);
+        double high = carried < 0.0D ? zeroSmall(carried) : zeroSmall(most);
+        double beyond = Math.max(0.0D, move - high);
+        double below = Math.max(0.0D, low - move);
+        if (!held) {
+            return Math.max(beyond, below);
+        }
+        return move > 0.0D ? beyond : move < 0.0D ? below : 0.0D;
     }
 
     private void enqueue(Judgement j) {
@@ -498,6 +568,11 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     /** Ticks in use not judged because the client switched slots in them (its C09 follows the move). */
     public long switchedTicks() {
         return switchedTicks;
+    }
+
+    /** Ticks not judged because a sneaking move held at an edge explains them. */
+    public long edgeTicks() {
+        return edgeTicks;
     }
 
     /** Item uses that arrived while the last one should still be in use (NoItemRelease, autoblock). */

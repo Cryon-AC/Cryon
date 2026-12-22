@@ -63,6 +63,13 @@ public final class MovementPredictor {
     private static final double GROUND_FRICTION_GAP = 0.91D - 0.6D * 0.91D;
     /** Motion slack decay per tick (the largest friction or drag that keeps a motion error alive). */
     private static final double SLACK_DECAY = 0.98D;
+    /**
+     * Longest move the prediction follows the client through, in blocks: the server sends a player back that moves this
+     * far beyond its own motion ({@code NetHandlerPlayServer.processPlayer}, "moved too quickly"). A longer one is
+     * judged like any other, but the next tick starts from the motion predicted without it: a followed motion is tried
+     * with every input through every block on its way, so the client would decide what a tick costs.
+     */
+    static final double MAX_FOLLOW = 10.0D;
     /** A sprinting hit multiplies the motion by 0.6 (EntityPlayer.attackTargetEntityWithCurrentItem). */
     private static final double HIT_SLOWDOWN = 0.6D;
     /**
@@ -856,12 +863,18 @@ public final class MovementPredictor {
             trial.corrX = Math.abs(dx) <= LANDED ? 0.0D : dx * fh;
             trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : dy * fv;
             trial.corrZ = Math.abs(dz) <= LANDED ? 0.0D : dz * fh;
-            runChosen(w, t, trial);
+            // In a web flight the motion behind the move counts, which is the longer one.
+            boolean followed = within((t.x - start.x) * fh, (t.y - start.y) * fv, (t.z - start.z) * fh, MAX_FOLLOW);
+            if (followed) {
+                runChosen(w, t, trial);
+            } else {
+                trial.copyFrom(best);
+            }
             double ex = t.x - trial.x;
             double ey = t.y - trial.y;
             double ez = t.z - trial.z;
             double clipY = best.y - start.y - best.wantedY;
-            if (best.flying && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED && clipY != 0.0D) {
+            if (followed && best.flying && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED && clipY != 0.0D) {
                 // Flying, a floor or ceiling clipped the closest tick: the difference to the client is the clipped
                 // end's, not the motion's. Aimed at the client's move from the unclipped one instead (a flight keeps
                 // its vertical motion, so a wrong one would never wear off the way a fall's does on the floor).
@@ -924,8 +937,11 @@ public final class MovementPredictor {
             } else {
                 state.copyFrom(best);
                 settle = 0;
-                motionSlack = Math.max(motionSlack * SLACK_DECAY, offset + posSlack);
-                if (!exactStart && mayJump) {
+                // Judged and not followed: the motion is the predicted one, known well enough to judge the next tick
+                // loosely, so a client that moves on like that fails every tick.
+                motionSlack = Math.max(motionSlack * SLACK_DECAY,
+                        !followed && judged ? MAX_SLACK * SLACK_DECAY : offset + posSlack);
+                if (followed && !exactStart && mayJump) {
                     // From a start the client left out, against a step: a jump and a step end alike, and the one
                     // followed may be the wrong one (as when the correction lands, see above).
                     motionSlack = MAX_SLACK;
@@ -1313,6 +1329,11 @@ public final class MovementPredictor {
             return (e & 2) != 0;
         }
         return e == 1 && t.altWalkSpeed == t.walkSpeed && t.altSprintSpeed == t.sprintSpeed;
+    }
+
+    /** Whether a move is at most {@code max} blocks long (not if it is not a number). */
+    private static boolean within(double dx, double dy, double dz, double max) {
+        return dx * dx + dy * dy + dz * dz <= max * max;
     }
 
     /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */

@@ -53,10 +53,22 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** 1.8.9 {@code EntityLivingBase.jumpTicks}: a held jump key jumps again this many ticks after the last jump. */
     static final int JUMP_DELAY = 10;
     /**
-     * JumpA: instant jumps in a row that pass. A player tapping space under a 2-block ceiling made at most 16 in a row
+     * JumpA: the longest jump-to-jump cycle it counts. Under a 2-block ceiling the next jump can come 3 ticks after the
+     * last, so a re-press needs the key up in one of the 2 ticks between: a hand mashing space misses some. From 4
+     * ticks up (higher ceilings, a block up) a hand re-presses at ease, so those jumps tell nothing.
+     */
+    static final int JUMP_CYCLE = 3;
+    /**
+     * JumpA: such jumps in a row that pass. A player tapping space under a 2-block ceiling made at most 16 in a row
      * (legit-jumpspam trace, 2026-11-17); NoJumpDelay made 82. Strict: exactly the legit maximum.
      */
     static final int JUMP_STREAK = 16;
+    /**
+     * JumpA: ticks after the last short jump in which the run still continues (1.5 s). One open-ground jump between
+     * head-hitters (3 + 13 + 3 ticks from short jump to short jump) keeps it; a longer pause ends it, as a hand that
+     * stopped mashing starts a new run.
+     */
+    static final int JUMP_RUN_GAP = 30;
     /** {@link #groundSpoof}: the client's on-ground is the prediction's (or not judged). */
     public static final int GROUND_OK = 0;
     /** {@link #groundSpoof}: on-ground reported, the position is in the air (GroundSpoofA). */
@@ -298,12 +310,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     // JumpA (main thread)
     private long drained;
     private long lastJump = NO_JUMP;
+    private long landed = NO_JUMP;
     private boolean groundBefore;
-    private boolean groundTwoBefore;
     private int jumpStreak;
+    private long lastShortJump = NO_JUMP;
     private int longestJumpStreak;
     private long groundJumps;
-    private long instantJumps;
+    private long shortJumps;
+    private long waitedJumps;
     private final SubCheck jumpA = new SubCheck(CheckType.JUMP_A);
 
     // FastLadderA (drain thread)
@@ -797,6 +811,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 : modern ? modernWorld.of(serverWorld, version) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
+        boolean jumps = jumpSettings.enabled;
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
@@ -843,7 +858,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             holdTick();
             ladderTick(world, fastLadder);
-            if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
+            if (!s.enabled && !jumps && !ground && !kb.enabled && !sprintSettings.enabled
                     && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled
                     && !invWalk.enabled && !wtapC.enabled) {
                 predictor.forget();
@@ -860,7 +875,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             if (kb.enabled) {
                 knockbackTick(kb);
             }
-            if (jumpSettings.enabled) {
+            if (jumps) {
                 jumpTick(jumpSettings);
             }
             if (sprintSettings.enabled) {
@@ -970,36 +985,63 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     /**
-     * JumpA: a jump in the first tick after landing, less than {@link #JUMP_DELAY} ticks after the last one, is only
-     * possible if the jump key was released and pressed again in the air (1.8.9 clears {@code jumpTicks} when the key
-     * is up). NoJumpDelay does it at every landing; a hand tapping space misses some. Only jumps the prediction proved
-     * (no input without the jump key ends there) count, so slime bounces, knockback and steps never do.
+     * JumpA, per drained tick. 1.8.9's {@code jumpTicks} lets a held key jump again only {@link #JUMP_DELAY} ticks
+     * after the last jump and is cleared with the key up, which is not sent; so a jump sooner proves a re-press, not a
+     * cheat. Only jumps the prediction proved count (no input without the jump key ends there), so slime bounces,
+     * knockback and steps never do.
      */
     private void jumpTick(CheckSettings s) {
         drained++;
         MovementPredictor.Tick t = tick;
         if (t.unknown || t.reset) {
-            jumpStreak = 0;
             lastJump = NO_JUMP;
-        } else if (predictor.groundJump()) {
-            groundJumps++;
-            long since = drained - lastJump;
-            boolean instant = since < JUMP_DELAY && groundBefore && !groundTwoBefore;
-            lastJump = drained;
-            if (instant) {
-                instantJumps++;
-                jumpStreak++;
-                longestJumpStreak = Math.max(longestJumpStreak, jumpStreak);
-                if (jumpStreak > JUMP_STREAK + (int) s.margin) {
-                    failJump(s, since);
-                }
-            } else {
-                jumpStreak = 0;
-                jumpA.pass(s);
+            jumpStreak = 0;
+        } else {
+            if (groundBefore && lastJump != NO_JUMP && landed == NO_JUMP) {
+                landed = drained;
+            }
+            if (predictor.groundJump()) {
+                groundJumps++;
+                judgeJump(s);
+                lastJump = drained;
+                landed = NO_JUMP;
             }
         }
-        groundTwoBefore = groundBefore;
         groundBefore = t.onGround;
+    }
+
+    /**
+     * JumpA, at a proven ground jump with {@link #lastJump} known. A jump {@link #JUMP_CYCLE} or fewer ticks after it
+     * needed the key up in a tick between and down again (a re-press in 2 ticks or less): the run grows, and past
+     * {@link #JUMP_STREAK} it fails. A jump that came a tick or more after the first tick it stood on the ground within
+     * the delay (a held key, a late press) ends the run. A jump the delay never touched (it landed after the delay ran
+     * out: open ground) or one 4-9 ticks after the last right at landing (a re-press a hand makes at ease) says nothing
+     * and leaves the run as it is, so one open-ground jump between head-hitters does not reset NoJumpDelay's run. A
+     * pause of more than {@link #JUMP_RUN_GAP} ticks after the last short jump, a teleport or an unknown tick ends it.
+     */
+    private void judgeJump(CheckSettings s) {
+        if (lastJump == NO_JUMP) {
+            return;
+        }
+        long since = drained - lastJump;
+        if (since <= JUMP_CYCLE) {
+            shortJumps++;
+            if (drained - lastShortJump > JUMP_RUN_GAP) {
+                jumpStreak = 0;
+            }
+            lastShortJump = drained;
+            jumpStreak++;
+            longestJumpStreak = Math.max(longestJumpStreak, jumpStreak);
+            if (jumpStreak > JUMP_STREAK + (int) s.margin) {
+                String detail = String.format("%d jumps in a row %d or fewer ticks after the last (this one %d), every "
+                        + "time the delay mattered; a held key waits %d", jumpStreak, JUMP_CYCLE, since, JUMP_DELAY);
+                jumpA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, jumpStreak - JUMP_STREAK, detail);
+            }
+        } else if (landed != NO_JUMP && landed < drained && landed < lastJump + JUMP_DELAY) {
+            waitedJumps++;
+            jumpStreak = 0;
+            jumpA.pass(s);
+        }
     }
 
     /**
@@ -1047,8 +1089,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 claimed ? "in the air" : "on the ground", predictor.predictedMotionY(), fall,
                 gap < 0.0D ? "; no input ends there with the reported ground"
                         : String.format("; closest input with the reported ground ends %.5f away", gap));
-        (typeA ? groundA : groundB).failWeighted(uuid, name, pingNanos, s, sink, GROUND_WEIGHT,
-                gap < 0.0D ? 1.0D : gap, detail);
+        (typeA ? groundA : groundB).failWeighted(uuid, name, pingNanos, s, sink,
+                typeA ? GROUND_WEIGHT_A : GROUND_WEIGHT, gap < 0.0D ? 1.0D : gap, detail);
     }
 
     private boolean hungry;
@@ -1383,12 +1425,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return sprintA.buffer();
     }
 
-    private void failJump(CheckSettings s, long since) {
-        String detail = String.format("%d jumps in a row in the first tick after landing (this one %d ticks after the "
-                + "last, the held key waits %d)", jumpStreak, since, JUMP_DELAY);
-        jumpA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, jumpStreak - JUMP_STREAK, detail);
-    }
-
     /** Fills {@link #tick} from the ring entry at {@link #read} (lock held). */
     private void load(PredictionWorld world) {
         int i = (int) (read % MAX_QUEUED);
@@ -1703,8 +1739,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] cZ = new double[MAX_VELOCITIES];
 
     // ---- GroundSpoof (main thread) ----------------------------------------------------------------------------------
-    /** Buffer added per GroundSpoof failure: the second one within the decay confirms. */
+    /** Buffer added per GroundSpoofB failure: the second one within the decay confirms. */
     static final double GROUND_WEIGHT = 2.0D;
+    /**
+     * Buffer added per GroundSpoofA failure: the threshold, so one confirms. A NoFall that claims the ground once per
+     * fall spaces its failures by the falls, and at one fall over 3 blocks in 40 s the decay emptied a weight of 2
+     * before the next one; the rule is exact (a 1.8.9 client never differs), so one failure is proof.
+     */
+    static final double GROUND_WEIGHT_A = 2.5D;
     private long groundJudged;
     private final SubCheck groundA = new SubCheck(CheckType.GROUNDSPOOF_A);
     private final SubCheck groundB = new SubCheck(CheckType.GROUNDSPOOF_B);
@@ -2542,7 +2584,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return jumpA.failures();
     }
 
-    /** Most instant jumps in a row (JumpA). */
+    /** JumpA: most jumps in a row {@link #JUMP_CYCLE} or fewer ticks after the last. */
     public int longestJumpStreak() {
         return longestJumpStreak;
     }
@@ -2552,9 +2594,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return groundJumps;
     }
 
-    /** Of those, jumps in the first tick after landing within the jump delay. */
-    public long instantJumps() {
-        return instantJumps;
+    /** JumpA: proven jumps {@link #JUMP_CYCLE} or fewer ticks after the last. */
+    public long shortJumps() {
+        return shortJumps;
+    }
+
+    /** JumpA: proven jumps that waited on the ground within the delay (end the run). */
+    public long waitedJumps() {
+        return waitedJumps;
     }
 
     /** The sine table the client's ticks show: a {@code PlayerPhysics.TRIG_*} value. */

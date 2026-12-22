@@ -131,7 +131,8 @@ public final class TraceFormat {
 
     /**
      * {@code double x, y, z, float yaw, pitch, boolean onGround}: a {@code C06} ViaVersion wrote before a 1.21+ client's
-     * use-item packet (from 2026-12-20). See {@code ConnectionEvents.clientUseRotation}.
+     * use-item packet (from 2026-12-20), and from 2026-12-22 also the one a 1.17-1.20.6 client sends itself before each
+     * use-item packet. See {@code ConnectionEvents.clientUseRotation}.
      */
     public static final byte CLIENT_USE_ROTATION = 69;
 
@@ -146,6 +147,13 @@ public final class TraceFormat {
      * a new client world (from 2026-12-21). See {@code ConnectionEvents.traceChunk}.
      */
     public static final byte TRACE_CHUNK = 71;
+
+    /**
+     * Trace-only record (not a packet): {@code int entityId, double minX, minY, minZ, maxX, maxY, maxZ}, the box the
+     * client may show an entity in that a trace or replay segment starts with, right after its spawn (from 2026-12-22).
+     * See {@code ConnectionEvents.traceEntityView}.
+     */
+    public static final byte TRACE_ENTITY_VIEW = 72;
 
     private TraceFormat() {
     }

@@ -68,6 +68,75 @@ class MovementSimulationTest {
     }
 
     /**
+     * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 6 open blocks between, the jump key held): the
+     * vanilla key waits 10 ticks between jumps and is never flagged; a module that jumps at the first tick on the ground
+     * (delay 0-3) is JumpA on every seed, its run kept over the open-ground jump between stripes. A delay of 4 or more
+     * waits on the ground like a hand re-pressing late (docs/checks/jump.md).
+     */
+    @Test
+    void noJumpDelayOverHeadHittersIsJumpA() {
+        for (long seed = 21; seed <= 24; seed++) {
+            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                headHitters(sim);
+            });
+            assertTrue(!legit.containsKey(CheckType.JUMP_A),
+                    "held key under a ceiling, seed " + seed + ": " + legit);
+            for (int delay = 0; delay <= 3; delay++) {
+                int d = delay;
+                Map<CheckType, Integer> cheat = run(seed, Cheat.NONE, false, sim -> {
+                    headHitters(sim);
+                    sim.noJumpDelay = d;
+                });
+                assertTrue(cheat.getOrDefault(CheckType.JUMP_A, 0) > 0, "NoJumpDelay " + d + ", seed " + seed
+                        + " not JumpA: " + cheat);
+            }
+        }
+    }
+
+    /**
+     * Review of #218: a hand mashing space in short bursts (9 jumps at the first tick on the ground, under 2-block
+     * ceilings) with the key up for a while between, over open ground and the simulation's teleports, must not add up
+     * to a run past 16: a pause longer than JumpA's run gap, a teleport or an unknown tick ends it. A burst of 30 in a
+     * row is flagged (the run itself still counts).
+     */
+    @Test
+    void separatedTapBurstsAreNotOneRun() {
+        for (long seed = 21; seed <= 24; seed++) {
+            for (int gap : new int[]{6, 20}) {
+                int g = gap;
+                Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                    sim.ceiling = true;
+                    sim.ceilingStripe = 2;
+                    sim.ceilingGap = g;
+                    sim.tapBurst = 9;
+                    sim.tapPause = 40;
+                });
+                assertTrue(!legit.containsKey(CheckType.JUMP_A), "bursts of 9, gap " + g + ", seed " + seed + ": "
+                        + legit);
+            }
+            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                sim.ceiling = true;
+                sim.tapBurst = 9;
+                sim.tapPause = 40;
+            });
+            assertTrue(!legit.containsKey(CheckType.JUMP_A), "bursts of 9 under a ceiling, seed " + seed + ": " + legit);
+            Map<CheckType, Integer> burst = run(seed, Cheat.NONE, false, sim -> {
+                sim.ceiling = true;
+                sim.tapBurst = 30;
+                sim.tapPause = 40;
+            });
+            assertTrue(burst.getOrDefault(CheckType.JUMP_A, 0) > 0, "burst of 30, seed " + seed + ": " + burst);
+        }
+    }
+
+    private static void headHitters(MovementSimulation sim) {
+        sim.ceiling = true;
+        sim.ceilingStripe = 2;
+        sim.ceilingGap = 6;
+        sim.holdJump = true;
+    }
+
+    /**
      * Sprint while sneaking (red team 2026-12-20): the client keeps reporting the sprint while it sneaks and moves at
      * sprint speed with the sneak's 0.3 input. PredictionA tried the reported sprint, and SprintA skips sneaking ticks, so
      * every movement check passed it; SprintC proves no input at walk speed ends there.

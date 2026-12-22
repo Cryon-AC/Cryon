@@ -176,6 +176,9 @@ mitigation:
   # (default 1) sets back only from that confirmed violation of the check this session on (PredictionA with
   # setback-first-fail and setback-vl 1: every failure).
   setback-resync-blocks: true
+  # Setbacks keep the player's own look: the teleport turns the view by 0 instead of back to the server's last known
+  # rotation (half a round trip old), so the camera never jerks on a setback. Not for 1.7 clients.
+  setback-keep-rotation: true
   # Timer mitigation: a movement packet that is one tick more than real time allows (a TimerA failure)
   # is dropped before the server handles it, so a timer client gets no extra server ticks: no extra movement steps,
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit
@@ -394,7 +397,7 @@ punishment:
   # Console command for a permanent auto-ban. {player} = player name, {check} = check ID, {vl} = count (simple) or
   # score (advanced), {detail} = the evidence of the last violation (e.g. "ray 3.412 > 3.0" for ReachA),
   # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, KillAuraD 44").
-  ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"
+  ban-command: "ban {player} [Cryon] Unfair advantage ({check})"
   # Ban waves: an auto-ban is not executed at once but queued, and every queued ban runs together at the next wave.
   # The cheater cannot tell which check (or which moment) got them banned, and keeps adding evidence until then.
   # The queue is saved in plugins/Cryon/banwave.txt and survives restarts. /ac banwave shows, runs or edits it.
@@ -415,7 +418,7 @@ punishment:
 discord:
   enabled: false
   webhook-url: ""
-  username: "AntiCheat"
+  username: "Cryon"
   # Alerts (same as the chat alerts, after alerts.cooldown-ms). confirmed-only: only confirmed violations (red "!").
   alerts: true
   confirmed-only: true

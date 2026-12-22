@@ -106,6 +106,34 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void entityViewRoundTripsAndWidensASnapshotSpawn() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "view", uuid, "")) {
+            writer.traceSelfState(5L, 0.0D, 64.0D, 0.0D, 0.0F, 0.0F, true);
+            writer.serverSpawnPlayer(5L, 7, 32, 64 * 32, 0);
+            writer.traceEntityView(5L, 7, 0.25D, 64.0D, -0.5D, 1.0D, 64.5D, 0.0D);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
+                                        double maxY, double maxZ) {
+                seen.add(nanos + " " + entityId + " " + minX + " " + minY + " " + minZ + " " + maxX + " " + maxY + " "
+                        + maxZ);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("5 7 0.25 64.0 -0.5 1.0 64.5 0.0"), seen);
+
+        // Replayed into a context: the spawn's branch covers the box, not just the server position.
+        com.rajozost.anticheat.core.PlayerContext ctx = new com.rajozost.anticheat.core.PlayerContext(uuid, "view");
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
+        com.rajozost.anticheat.core.tracking.TrackedPlayer p = ctx.entities().get(7);
+        assertEquals(0.625D, p.branchX(0), 1e-12);
+        assertEquals(0.5D * Math.sqrt(0.75D * 0.75D + 0.5D * 0.5D + 0.5D * 0.5D), p.branchRadius(0), 1e-6);
+    }
+
+    @Test
     void newClientRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

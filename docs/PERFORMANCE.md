@@ -250,6 +250,7 @@ What was changed:
 ## Review 2026-12-20 (external review, 100-player target)
 
 - **PredictionA worst case**: corpus measured per predicted tick: mean 46 simulations, max 3,456 (`lagrange-drip-delay100-alfa`); 99.9 % under 2,048. The only multiplier a client controls for free is attacks per tick (slowdowns 0..8). 1.8.9 slows only attacks with knockback `i > 0` (Knockback level, +1 while sprinting) and the first stops the sprint, so without a Knockback item on the hotbar (seen at any attack in the last 200 ticks) a tick is searched with 0-1 slowdowns: 8 attacks cost 2x, not 9x (`AttackSlowdownBoundTest`). No simulation budget: a budget that leaves a tick unjudged would let a cheat that forces the full search go unjudged. `/ac info` shows the most simulations one tick took.
+- **PredictionA, blocks per simulation** (2026-12-22, #237): the other factor of the worst case. A simulation reads every block on the way of the move it tries, so the prediction follows a client only through moves of up to 10 blocks and simulates none above 40 on an axis (`docs/checks/prediction.md`, Cost). Ordinary movement costs what it did: simulations per tick unchanged in `PerfGuardTest`.
 - **BlockSync**: `chunks`, `blocks` and `ghosts` are `LongObjectMap`s (no boxed `Long` per lookup in the per-cell `clientState`); pruned block records are reused (up to 1,024) instead of a `new long[11]` per block change.
 - **Failures**: a check listener that throws on the network thread is reported (rate-limited, `FailureLog`) and the packet's other listeners still run (`ListenerFailures`; tests and replays still throw). One session's drain setup or setback failing no longer skips the other sessions.
 - **Not changed**: packet floods are already capped before the checks by CrasherA (200 a second, burst 2,000: packets beyond it reach no check). Bukkit reads on the drain lanes are by design (the main thread waits in `ParallelDrain`); `getLocation` now fills a lane's `Location`. `getBlockAt(..).getData()` stays for data-dependent blocks (Bukkit 1.8 has no other way to read the data), once per cell per tick.
@@ -469,3 +470,46 @@ may show (likely a player that, tracked exactly among 99 moving ones, ran out of
 `degraded`, which is never a cover). The load test's other players are synthetic (the recorded attacker never saw
 them), so a proven cover there is not a legit player's flag. Readers only look within about 6 blocks: an entity coming from 12 blocks has had at least ten exact
 ticks (6 blocks at 0.6 a tick, sprint plus knockback) to shrink its extra radius to under 2 %.
+
+## Live profile, 60 bots in combat (2026-12-22, #226)
+
+`LivePerfTest` with 60 bots (`-Dlive.perf.bots=60`, JDK 8 server, 4 cores, bots on the same machine) and
+async-profiler on the server for 25 s of the measured window (`asprof -e itimer -i 1ms -t -o collapsed`).
+
+| Threads, ms CPU per second | Plain Paper | + PacketEvents + plugin | Extra |
+|---|---:|---:|---:|
+| Server thread | 48-50 | 73-74 | +24-26 |
+| Netty | 461-470 | 828-862 | +367-392 |
+| Cryon threads | 0 | 29-30 | +29-30 |
+
+Where the network threads' time goes (share of their samples, with the plugin):
+
+- **54 % `write()` syscalls of vanilla 1.8**: `NetworkManager` writes and flushes every packet on its own, one syscall
+  each. Plain Paper pays the same; our own flushes (transactions, name stands) are about 4 % of these writes.
+- **21 % PacketEvents listeners**, of which `InboundBridge` 14 % (`PlayerContext.clientFlying` 10 %: entity tracking
+  2.4 %, the tick listeners the rest) and `OutboundBridge` 5 % (entity moves into the model 2 %, anti-ESP 1 %).
+  Wrapper decoding, `Session.check` and the registry lookups are under 1 % together.
+- **3 % anti-ESP name stands** (`NameStand`): encoding the stand's own relative move. Its flush runs inside the
+  player packet's flush, so it costs no extra syscall.
+- PacketEvents re-encoded every packet a listener had read through a wrapper (`reEncodeByDefault(true)`, the
+  standalone plugin's default): 0.5 % of the network threads (`PacketWrapper.write`, 24 of 4,799 samples). Now
+  `false`: a packet is written again only where a listener changed it, which every change marks
+  (`markForReEncode`: anti-ESP's metadata, equipment, destroy and tab entries, the guard clone's attack). After: 3 of
+  5,069 samples. `HitHoldBridge` read `needsReEncode()` as "another plugin changed it", which was always true, so it
+  has never held an attack; `HitHoldBridge.HOLD` keeps that until holding is tested live (#247).
+
+Main thread: `/ac perf` 2.39-2.56 ms per tick at 60 players: drains 1.64 (PredictionA most of it), auto-replay
+blocks 0.53, transactions 0.16. Heap per player in `ServerLoadTest` (100 players, 20 visible): 539 KB; a fresh
+context with every check is 361 KB of it (JOL): PredictionA 75 KB, LagChecks 51 KB, the context 57 KB, KillAura
+29 KB, Timer 27 KB; the rest is the per-entity model of the players it sees.
+
+Conclusion: the platform layer has little left to cut. What the plugin adds on the network threads is the core's
+work (entity tracking and the checks, see the 100-player profile above); the largest single cost on them is vanilla's
+flush per packet, which a plugin should not change.
+### Entity tracking: the same-clock scan only where it is used (2026-12-22, #226)
+
+`TrackedPlayer.insert` looked for the nearest member with the same skip clock (a second compare and square root per
+member) on every insert, but only the coarse merge reads it. Now only with `coarse`. `TrackedPlayerBench` (lag 1, not
+coarse, 2 forks): 2,201 → 1,863 ns per entity tick (-15 %); coarse unchanged (121 ns). `ServerLoadTest` 100 players,
+99 visible: packets 15.8-17.0 → 14.6-16.1 ms per server tick, fingerprint identical (`f21bce6b2e7c595d`).
+Tried and dropped: remembering the last merge group (no gain); deferring the nearest root to after the scan (slower).

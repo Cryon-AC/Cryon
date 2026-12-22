@@ -635,6 +635,12 @@ public final class PlayerPhysics {
         bMaxZ = z + HALF_WIDTH;
     }
 
+    /**
+     * Longest move simulated per axis, in blocks: every block it crosses is read, for every input. Only a velocity, fly
+     * speed or attribute the server sent asks for more ({@code MovementPredictor.MAX_FOLLOW} ends the client's).
+     */
+    static final double MAX_MOVE = 40.0D;
+
     private void move(BlockStates w, double dx, double dy, double dz) {
         freeH = Math.sqrt(dx * dx + dz * dz);
         if (legacy) {
@@ -649,6 +655,19 @@ public final class PlayerPhysics {
             motionX = 0.0D;
             motionY = 0.0D;
             motionZ = 0.0D;
+        }
+        if (!(Math.abs(dx) <= MAX_MOVE && Math.abs(dy) <= MAX_MOVE && Math.abs(dz) <= MAX_MOVE)) {
+            // Too far, or not a number: not modelled. The player stays, and the motion is learned from the client.
+            uncertain = true;
+            wantedX = 0.0D;
+            wantedY = 0.0D;
+            wantedZ = 0.0D;
+            collidedHorizontally = false;
+            clipH = 0.0D;
+            motionX = 0.0D;
+            motionY = 0.0D;
+            motionZ = 0.0D;
+            return;
         }
         double ox = dx;
         double oy = dy;

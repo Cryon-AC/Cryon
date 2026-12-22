@@ -54,11 +54,9 @@ import java.util.function.Supplier;
  *       mouse: pick up, shift-click, number key and drop key on a slot (modes 0, 1, 2, 4); a click on the slot the
  *       previous one hit is free (butterfly repeats move nothing new), and so are drags (mode 5, one packet per slot
  *       painted) and double-click collects (mode 6). The clicks of a shift double-click release (those ChestStealerB
- *       excuses) count as two; the tick's other clicks count as usual. The number is NoCheatPlus'
- *       {@code inventory.fastclick.limit.normal} (15 per second, GPL-3.0, see {@code CREDITS.md}). NCP counts every
- *       click but only acts once the excess has added up over many seconds, so this check is stricter than NCP: one
- *       second over the limit fails. Counted in client ticks, so lag that bunches the packets changes nothing. One
- *       failure per window (weight 2), the second window is confirmed; a window closed after 8+ counted clicks without
+ *       excuses) count as two; the tick's other clicks count as usual. One second over the limit fails. Counted in
+ *       client ticks, so lag that bunches the packets changes nothing. One failure per window (weight 2), the second
+ *       window is confirmed; a window closed after 8+ counted clicks without
  *       failing removes {@code decay}. Provisional and without alerts: no legit trace of fast looting yet, and a
  *       butterfly or drag clicker who sweeps the mouse over a full chest may put each press on a new slot, over 15 a
  *       second. Catches stealers, Refill and InvManager with a start delay and one click per tick (20 per second),
@@ -82,7 +80,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     static final int PRE_ANSWER_FAST_MS = 50;
     private static final long MS = 1_000_000L;
     private static final int MODE_SHIFT = 1;
-    /** ChestStealerC: most aimed clicks on a new slot in {@link #RATE_TICKS} client ticks (NoCheatPlus' normal limit). */
+    /** ChestStealerC: most aimed clicks on a new slot in {@link #RATE_TICKS} client ticks. */
     public static final int RATE_LIMIT = 15;
     static final int RATE_TICKS = 20;
     /** ChestStealerC: a window with this many counted clicks and no failure removes decay. */

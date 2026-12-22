@@ -343,33 +343,33 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         java.util.List<Perf.Line> lines = Perf.snapshot();
         double seconds = lines.isEmpty() ? 0.0D : lines.get(0).seconds;
-        sender.sendMessage(ChatColor.AQUA + "AntiCheat usage" + ChatColor.WHITE + String.format(
+        sender.sendMessage(ChatTheme.PREFIX + "Usage" + ChatColor.WHITE + String.format(Locale.ROOT,
                 " over the last %.0f s (%d players, /ac perf reset starts over):", seconds,
                 Bukkit.getOnlinePlayers().size()));
         for (Perf.Line l : lines) {
             if (l.section == Perf.Section.MAIN) {
                 // Share of the 50 ms tick budget the anti-cheat's main-thread work takes on average: all of it.
-                sender.sendMessage(ChatColor.WHITE + String.format(" %s: avg %.3f ms (%.2f %% of a tick), max %.2f ms",
+                sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " %s: avg %.3f ms (%.2f %% of a tick), max %.2f ms",
                         l.section.label, l.averageMicros() / 1000.0D, l.averageMicros() / 500.0D,
-                        l.maxNanos / 1.0E6D) + (l.allocBytes <= 0L ? "" : String.format(", allocates avg %.1f KB",
+                        l.maxNanos / 1.0E6D) + (l.allocBytes <= 0L ? "" : String.format(Locale.ROOT, ", allocates avg %.1f KB",
                         l.averageAllocBytes() / 1024.0D)));
                 long[] parts = Perf.partsSinceReset();
                 StringBuilder b = new StringBuilder("  of which");
                 for (Perf.Part part : Perf.Part.values()) {
                     double ms = l.count == 0 ? 0.0D : parts[part.ordinal()] / 1.0E6D / l.count;
                     b.append(part.ordinal() == 0 ? " " : ", ").append(part.label)
-                            .append(String.format(" %.3f", ms));
+                            .append(String.format(Locale.ROOT, " %.3f", ms));
                 }
                 sender.sendMessage(ChatColor.GRAY + b.append(" ms").toString());
             } else {
-                sender.sendMessage(ChatColor.WHITE + String.format(" %s: %.0f/s, avg %.1f µs, max %.2f ms, "
+                sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " %s: %.0f/s, avg %.1f µs, max %.2f ms, "
                                 + "%.2f %% of one CPU core", l.section.label, l.perSecond(), l.averageMicros(),
                         l.maxNanos / 1.0E6D, l.cpuShare() * 100.0D));
             }
         }
         Runtime rt = Runtime.getRuntime();
         long[] gc = Perf.gcSinceReset();
-        sender.sendMessage(ChatColor.WHITE + String.format(" Heap (whole server): %d / %d MB, GC %d times (%d ms)"
+        sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Heap (whole server): %d / %d MB, GC %d times (%d ms)"
                 + " in the period. /ac perf detail shows every check.", (rt.totalMemory() - rt.freeMemory()) >> 20,
                 rt.maxMemory() >> 20, gc[0], gc[1]));
     }
@@ -380,14 +380,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         for (Perf.Entry e : entries) {
             total += e.nanos;
         }
-        to.sendMessage(ChatColor.AQUA + "Perf per check" + ChatColor.WHITE + String.format(" (total %.1f ms CPU):",
+        to.sendMessage(ChatColor.AQUA + "Perf per check" + ChatColor.WHITE + String.format(Locale.ROOT, " (total %.1f ms CPU):",
                 total / 1.0E6D));
         int n = 0;
         for (Perf.Entry e : entries) {
             if (n++ >= PERF_DETAIL_LINES) {
                 break;
             }
-            to.sendMessage(ChatColor.WHITE + String.format(" %-22s %8.1f ms  %5.1f %%  %8d calls, avg %.2f µs", e.name,
+            to.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " %-22s %8.1f ms  %5.1f %%  %8d calls, avg %.2f µs", e.name,
                     e.nanos / 1.0E6D, total == 0L ? 0.0D : 100.0D * e.nanos / total, e.calls,
                     e.calls == 0 ? 0.0D : e.nanos / 1000.0D / e.calls));
         }
@@ -407,13 +407,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             to.sendMessage(ChatColor.WHITE + "Margins reset.");
             return;
         }
-        to.sendMessage(ChatColor.GOLD + "Margins" + ChatColor.WHITE
+        to.sendMessage(ChatTheme.PREFIX + "Margins" + ChatColor.WHITE
                 + ": highest value from a player who never failed the check (updated every 30 s)");
         SimpleDateFormat date = new SimpleDateFormat("dd/MM HH:mm", Locale.ROOT);
         for (com.rajozost.anticheat.core.profile.MarginBoard.Entry e : margins.entries()) {
             String limit = Double.isNaN(e.limit) ? "" : String.format(Locale.ROOT, " / %s", number(e.limit));
             if (Double.isNaN(e.value)) {
-                to.sendMessage(ChatColor.GRAY + String.format(" %-16s %s: no measurements yet%s", e.check,
+                to.sendMessage(ChatColor.GRAY + String.format(Locale.ROOT, " %-16s %s: no measurements yet%s", e.check,
                         e.metric, limit.isEmpty() ? "" : " (limit" + limit.substring(2) + " " + e.unit + ")"));
                 continue;
             }
@@ -581,11 +581,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             if (entry == null) {
                 sender.sendMessage(ChatColor.RED + "Unknown command. Use /ac help.");
             } else {
-                sender.sendMessage(ChatColor.GOLD + "/ac " + entry.usage + ChatColor.WHITE + " — " + entry.description);
+                sender.sendMessage(ChatColor.AQUA + "/ac " + entry.usage + ChatColor.WHITE + " — " + entry.description);
             }
             return;
         }
-        sender.sendMessage(ChatColor.GOLD + "Cryon staff commands" + ChatColor.WHITE + " (/ac help <command>)");
+        sender.sendMessage(ChatTheme.PREFIX + "Staff commands" + ChatColor.WHITE + " (/ac help <command>)");
         for (StaffCommands.Entry entry : StaffCommands.Entry.values()) {
             if (sender instanceof Player || !entry.playerOnly) {
                 sender.sendMessage(ChatColor.AQUA + "/ac " + entry.usage + ChatColor.WHITE + " — " + entry.description);
@@ -695,7 +695,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             return;
         }
         com.rajozost.anticheat.core.telemetry.TelemetryDay d = t.snapshot();
-        to.sendMessage(ChatColor.GOLD + "Telemetry " + d.day + ChatColor.WHITE + ": " + d.sessions
+        to.sendMessage(ChatTheme.PREFIX + "Telemetry " + d.day + ChatColor.WHITE + ": " + d.sessions
                 + " sessions ended, " + t.online() + " online, " + Math.round(d.minutes) + " player minutes ("
                 + t.dir().getName() + "/" + d.day + TelemetryService.SUFFIX + ")");
         List<java.util.Map.Entry<String, com.rajozost.anticheat.core.telemetry.TelemetryDay.CheckStats>> rows =
@@ -745,7 +745,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         String p = ChatColor.WHITE.toString();
         TcpQueueProbe probe = tcpProbe;
         String mode = probe == null ? "not started" : probe.serverMode();
-        sender.sendMessage(ChatColor.GOLD + "Network (BlinkG, PingSpoofC/D): " + p
+        sender.sendMessage(ChatTheme.PREFIX + "Network (BlinkG, PingSpoofC/D): " + p
                 + (mode != null ? mode : "each player is assessed on its own"));
         if (probe != null && probe.forwarded() > 0) {
             sender.sendMessage(ChatColor.RED + " " + probe.forwarded() + " player(s) behind a TCP proxy with IP"
@@ -753,7 +753,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + " PingSpoofC/D/E cannot judge them. TCPShield Sentry Tunnel or a direct connection keeps them.");
         }
         StatusPingProbe status = statusProbe;
-        sender.sendMessage(ChatColor.GOLD + "Server list ping (PingSpoofE): " + p
+        sender.sendMessage(ChatTheme.PREFIX + "Server list ping (PingSpoofE): " + p
                 + (status == null ? "not started" : status.describe()));
         if (probe != null && probe.sharedAddresses() > 0) {
             sender.sendMessage(p + " " + probe.sharedAddresses() + " IPs remembered as shared (proxy/host in front or"
@@ -836,7 +836,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     static List<String> profileLines(HistoryService.ProfileView view, double clickMargin) {
         ProfileTotals t = view.totals;
         List<String> lines = new ArrayList<>();
-        lines.add(ChatColor.GOLD + "Combat profile " + ChatColor.AQUA + t.name + ChatColor.WHITE + " (" + t.sessions
+        lines.add(ChatTheme.PREFIX + "Combat profile " + ChatColor.AQUA + t.name + ChatColor.WHITE + " (" + t.sessions
                 + " sessions saved, " + t.hits + " hits)");
         if (t.hits == 0) {
             lines.add(ChatColor.WHITE + " No hits measured yet.");
@@ -845,20 +845,20 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             double lower = 0.0D;
             for (int i = 0; i < CombatProfile.BUCKETS; i++) {
                 String range = i < CombatProfile.REACH_EDGES.length
-                        ? String.format("%.1f-%.1f", lower, CombatProfile.REACH_EDGES[i])
-                        : String.format(">%.1f", lower);
-                b.append(String.format(" %s %.0f%%", range, 100.0D * t.reach[i] / t.hits));
+                        ? String.format(Locale.ROOT, "%.1f-%.1f", lower, CombatProfile.REACH_EDGES[i])
+                        : String.format(Locale.ROOT, ">%.1f", lower);
+                b.append(String.format(Locale.ROOT, " %s %.0f%%", range, 100.0D * t.reach[i] / t.hits));
                 if (i < CombatProfile.REACH_EDGES.length) {
                     lower = CombatProfile.REACH_EDGES[i];
                 }
             }
             lines.add(b.toString());
-            lines.add(ChatColor.WHITE + String.format(" Hits at 2.8+ blocks: %s%.1f%%%s%s", shareColor(view.far),
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Hits at 2.8+ blocks: %s%.1f%%%s%s", shareColor(view.far),
                     100.0D * t.farShare(), ChatColor.WHITE, rankText(view.far, "share of long hits")));
             lines.add(ChatColor.GRAY + " (legit in our traces: 6-25 %, 25 % at 200 ms ping; blatant reach/aura 40-70 %)");
         }
         if (t.combatClicks > 0) {
-            lines.add(ChatColor.WHITE + String.format(" Accuracy in combat: %s%.0f%%%s (%d hits / %d clicks)%s",
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Accuracy in combat: %s%.0f%%%s (%d hits / %d clicks)%s",
                     shareColor(view.accuracy), 100.0D * t.accuracy(), ChatColor.WHITE, t.combatAttacks,
                     t.combatClicks, rankText(view.accuracy, "accuracy")));
         }
@@ -867,20 +867,20 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             double lower = 0.0D;
             for (int i = 0; i < CombatProfile.AIM_BUCKETS; i++) {
                 String range = i < CombatProfile.AIM_EDGES.length
-                        ? String.format("%.0f-%.0f", lower, CombatProfile.AIM_EDGES[i])
-                        : String.format(">%.0f", lower);
-                b.append(String.format(" %s %.0f%%", range, 100.0D * t.aim[i] / t.aimed()));
+                        ? String.format(Locale.ROOT, "%.0f-%.0f", lower, CombatProfile.AIM_EDGES[i])
+                        : String.format(Locale.ROOT, ">%.0f", lower);
+                b.append(String.format(Locale.ROOT, " %s %.0f%%", range, 100.0D * t.aim[i] / t.aimed()));
                 if (i < CombatProfile.AIM_EDGES.length) {
                     lower = CombatProfile.AIM_EDGES[i];
                 }
             }
             lines.add(b.toString());
-            lines.add(ChatColor.WHITE + String.format(" Hits under 1 degree from centre: %s%.1f%%%s%s", shareColor(view.centre),
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Hits under 1 degree from centre: %s%.1f%%%s%s", shareColor(view.centre),
                     100.0D * t.centreShare(), ChatColor.WHITE, rankText(view.centre, "share")));
             lines.add(ChatColor.GRAY + " " + PROFILE_CENTRE_NOTE);
         }
         if (t.combatTicks > 0) {
-            lines.add(ChatColor.WHITE + String.format(" Clicks in combat: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Clicks in combat: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),
                     ChatColor.WHITE, rankText(view.cps, "CPS")));
             lines.add(ChatColor.GRAY + " (legit in our traces 9-12.5 CPS; autoclickers 14-24)");
         }
@@ -888,7 +888,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             double share = t.nearTightShare();
             ChatColor c = t.fastClickWindows < AutoClickerChecks.LONG_TERM_MIN_WINDOWS ? ChatColor.AQUA
                     : share > clickMargin ? ChatColor.RED : share > clickMargin / 2.0D ? ChatColor.GOLD : ChatColor.AQUA;
-            lines.add(ChatColor.WHITE + String.format(" Even fast clicks: %s%.0f%%%s of %d click windows at 12.5+ CPS"
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Even fast clicks: %s%.0f%%%s of %d click windows at 12.5+ CPS"
                     + " (AutoClickerF judges from %d, limit %.0f%%)", c, 100.0D * share, ChatColor.WHITE,
                     t.fastClickWindows, AutoClickerChecks.LONG_TERM_MIN_WINDOWS, 100.0D * clickMargin));
             lines.add(ChatColor.GRAY + " (hands in our traces 2-3 %; Vape Extra at ~15 CPS 16-41 %)");
@@ -896,10 +896,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (t.knockbacks > 0) {
             int p = view.knockback.percentile();
             ChatColor c = p < 0 ? ChatColor.AQUA : p <= 1 ? ChatColor.RED : p <= 5 ? ChatColor.GOLD : ChatColor.AQUA;
-            lines.add(ChatColor.WHITE + String.format(" Knockback taken: %s%.0f%%%s of what was sent (%d knockbacks)%s", c,
+            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Knockback taken: %s%.0f%%%s of what was sent (%d knockbacks)%s", c,
                     100.0D * t.knockbackShare(), ChatColor.WHITE, t.knockbacks,
                     p < 0 ? " (too few to compare with)"
-                            : String.format(", less than %d%% of %d players", 100 - p, view.knockback.players)));
+                            : String.format(Locale.ROOT, ", less than %d%% of %d players", 100 - p, view.knockback.players)));
             lines.add(ChatColor.GRAY + " " + PROFILE_KNOCKBACK_NOTE);
         }
         outcomeLines(lines, t, view.outcome);
@@ -924,7 +924,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         for (int i = 0; i < CombatProfile.DISTANCES; i++) {
             b.append(' ').append(range[i]).append(' ').append(percent(t.distanceRate(i)));
         }
-        b.append(String.format(", slow/fast target %s/%s, within/beyond 10deg %s/%s", percent(t.speedRate(0)),
+        b.append(String.format(Locale.ROOT, ", slow/fast target %s/%s, within/beyond 10deg %s/%s", percent(t.speedRate(0)),
                 percent(t.speedRate(1)), percent(t.angleRate(0)), percent(t.angleRate(1))));
         lines.add(b.toString());
         if (o == null) {
@@ -944,7 +944,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     private static String percent(double share) {
-        return share != share ? "-" : String.format("%.0f%%", 100.0D * share);
+        return share != share ? "-" : String.format(Locale.ROOT, "%.0f%%", 100.0D * share);
     }
 
     private static ChatColor shareColor(ProfileStore.Rank rank) {
@@ -957,7 +957,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (p < 0) {
             return " (too few other players to compare with)";
         }
-        return String.format(", higher %s than %d%% of %d players", what, p, rank.players);
+        return String.format(Locale.ROOT, ", higher %s than %d%% of %d players", what, p, rank.players);
     }
 
     /** {@code /ac lookup <player> [entries]}: the stored history, also for offline players. */
@@ -1075,15 +1075,18 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 return;
             }
             String line = a.status != AttackResult.Status.OK
-                    ? String.format("%s hit #%d: %s", player.name(), a.targetId, a.status)
-                    : String.format("%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f reach-expand %.3f cand %d%s%s",
+                    ? String.format(Locale.ROOT, "%s hit #%d: %s", player.name(), a.targetId, a.status)
+                    : String.format(Locale.ROOT, "%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f reach-expand %.3f cand %d%s%s",
                     player.name(), a.targetId, a.minRayDistance, a.vanillaRayDistance, a.minPointDistance,
                     a.requiredExpansion, a.reachExpansion, a.targetCandidates, a.lowResolution ? " lowres" : "",
                     a.attackerPositionApproximate ? " approx" : "");
+            if (!plugin.isEnabled()) {
+                return;
+            }
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player p = Bukkit.getPlayer(watcher);
                 if (p != null) {
-                    p.sendMessage(ChatColor.GRAY + "[ac] " + ChatColor.WHITE + line);
+                    p.sendMessage(ChatTheme.PREFIX + line);
                 }
             });
         }

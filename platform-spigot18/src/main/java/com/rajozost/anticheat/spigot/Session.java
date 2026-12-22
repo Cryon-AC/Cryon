@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.punish.SetbackFlight;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
+import com.rajozost.anticheat.core.punish.SetbackRotation;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
@@ -26,6 +27,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
@@ -208,6 +210,8 @@ public final class Session {
     long setbackStallLogged = Long.MIN_VALUE;
     /** Our setbacks to the safe position and Blink's, until the client processed them ({@link #setbackOnItsWay}). */
     final SetbackFlight setbackFlight = new SetbackFlight();
+    /** Our setback teleports whose {@code S08} keeps the client's look ({@code OutboundBridge}). */
+    final SetbackRotation setbackRotation = new SetbackRotation();
     /**
      * Main thread: {@link #setbackFlight} in flight, read before this tick's drains ({@code WallService.prepare}), so a
      * setback counted as processed had its answer in the ticks those drains saw.
@@ -260,44 +264,26 @@ public final class Session {
         this.fullChecks = nativeClient || context.legacyClient();
     }
 
-    // A 1.21+ C06 at the last position that may be ViaVersion's use-item rotation (Protocols.useCarriesRotation):
-    // held until the next packet tells (InboundBridge, OutboundBridge). Network thread only.
-    private boolean useHeld;
-    private long useNanos;
-    private double useX;
-    private double useY;
-    private double useZ;
-    private float useYaw;
-    private float usePitch;
-    private boolean useGround;
+    // Position-and-look packets that may have been written for a use-item packet (1.17-1.20.6: the client's own,
+    // 1.21+: ViaVersion's): held until the next packet tells (InboundBridge, OutboundBridge). Network thread only.
+    private final UseRotations useRotations = new UseRotations();
 
-    /** Network thread: holds a flying packet until the next packet shows whether a use-item packet follows it. */
-    void holdUse(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
-        flushUse();
-        useHeld = true;
-        useNanos = nanos;
-        useX = x;
-        useY = y;
-        useZ = z;
-        useYaw = yaw;
-        usePitch = pitch;
-        useGround = onGround;
+    /** Network thread: holds a flying packet that may belong to a use-item packet; false if it is passed on. */
+    boolean offerUse(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        return useRotations.offer(protocol, context.self(), context.pendingTeleports(), nanos, x, y, z, yaw, pitch,
+                onGround, sink);
     }
 
-    /** Network thread: the held packet was followed by something else: it was the client's own flying packet. */
+    /** Network thread: the held packets were followed by something else. */
     void flushUse() {
-        if (useHeld) {
-            useHeld = false;
-            sink.clientFlying(useNanos, true, useX, useY, useZ, true, useYaw, usePitch, useGround);
+        if (useRotations.held() > 0) {
+            useRotations.flush(context.self(), sink);
         }
     }
 
-    /** Network thread: a use-item packet follows the held one at once: ViaVersion wrote it. */
+    /** Network thread: a use-item packet follows the held ones at once: they were written for it. */
     void takeUse() {
-        if (useHeld) {
-            useHeld = false;
-            sink.clientUseRotation(useNanos, useX, useY, useZ, useYaw, usePitch, useGround);
-        }
+        useRotations.take(sink);
     }
 
     private volatile int protocol;
