@@ -488,6 +488,10 @@ restate the target, and ViaVersion's rotation-only packet after a teleport on 1.
 hits out of reach or off the box on 20 releases (about 290,000 hits); judged with 1.8.9's rules, about 100 per 14,000
 were off the box on the releases whose entity stops.
 
+26.4+ (`SteppedInterpolationHandler` under ViaVersion) is modelled with its own float fractions and the speed-up of a
+rotation-only packet, and a mob's box is its type's in the viewer's release (1.7.10, 1.9-1.21.11, 26.1+;
+`MobSizes`): a 1.9+ viewer's cow is 0.1 higher, its iron golem 0.2 lower; a 1.7 viewer's zombie 0.15 lower.
+
 Also fixed: a 1.9-1.21.1 client that may have run ticks without a flying packet (`coverUnseenTicks`) made each such
 branch the ball around the box of the balls, whose radius grows by up to `sqrt(3)` every time. An entity at rest under
 an idling client grew without bound (over 10,000 blocks in `longIdleStretchesAndStallsFailNothing`), so its hits were

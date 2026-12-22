@@ -266,6 +266,9 @@ multiplies 1.8's deltas, so the same positions), reached in 3 steps. The rest di
 | Restated target | 1.21.9+ | an update with the running target and rotation changes nothing (a move without delta, a teleport with the same rotation; the rotation is not known, so both are kept) | 1.21.9 `InterpolationHandler.interpolateTo`: no restart while interpolating to the same position and rotation |
 | Far teleport | 1.21.2+ | put there at once (no steps) beyond 64 blocks; the model judges on the hull until resynced | ViaVersion maps `S18` to `ENTITY_POSITION_SYNC` (`EntityPacketRewriter1_21_2`); `handleEntityPositionSync`: `distanceToSqr > 4096` snaps |
 | ViaVersion's rotation after a teleport | 1.9-1.14.4, ViaVersion 5.13.0+ | a rotation-only packet follows each teleport of a living entity (not seen by the server; both kept) | ViaVersion #5149 |
+| Stepped interpolation | 26.4+ | a move or position sync is one step of 3 ticks that starts at once (ViaVersion, `startImmediately`: the server is older than 26.3): fractions `1F / 3F`, a half, then exactly the target | `SteppedInterpolationHandler.advance`, `advanceToNextStep`; ViaVersion `EntityPacketRewriter26_3`/`26_4` |
+| | 26.4+ | a rotation-only packet adds a step at the target weighted with the type's update interval (players 2, mobs 3) and sets 3 ticks again: the entity gets there sooner (players 5/9, 7/9 or 2/3 of the way, then the target; mobs 2/3 or 5/6) | `AbstractInterpolationHandler.interpolateTo` with the running target, `startInterpolating` |
+| Mob boxes | 1.7 / 1.8 / 1.9+ / 26.1+ | 1.7.10: zombie and villager 1.8 high, skeleton (wither) 0.72 by 2.34, silverfish 0.3 by 0.7, snow golem 0.4 wide, cow 1.3; rabbit shown as a chicken, endermite as a squid (not tracked). 1.9+: creeper 1.7, skeleton (wither) 0.7 by 2.4, cow and mooshroom 1.4, wolf 0.85, villager 1.95, iron golem 2.7, horse 1.3964844 wide, rabbit 0.4 by 0.5 (26.1+: 0.49 by 0.6) | 1.7.10, 1.9.4, 1.12.2 `setSize`; 1.14.4-26.4 `EntityType` `sized`; ViaRewind `EntityPacketRewriter1_8` |
 
 `S16` is its own event since 2026-12-22 (`ConnectionEvents.serverEntityRotation`, trace record 75); older traces carry
 it as a move of 0, which replays as before (1.8.9's rule, the same for both). `AttackGeometrySimulationTest
@@ -275,14 +278,17 @@ teleports and rotation-only packets and six network profiles: 0 legitimate hits 
 290,000. The same runs judged with the 1.8.9 rules for every release: about 100 legitimate hits per 14,000 off the box
 on 1.15-1.20.1 and 1.21.5-1.21.8 (the stopped entity), and single ones just beyond 3.0 on 1.21.2+.
 
-26.3 and 26.4 replace the interpolation with `SteppedInterpolationHandler` (queued steps with weights; 26.3 also
-adapts its speed). Not modelled yet: these clients are judged with the 1.21.9+ rules (Known gaps).
+26.3 introduced `SteppedInterpolationHandler`; in 26.3 it queues the steps (no restart) and adapts its speed, which is
+not modelled yet: 26.3 is judged with the 1.21.9+ rules (Known gaps). The same simulation for 26.4 and 26.4.1 (players
+and mobs): 0 legitimate failures; judged with the 1.21.9+ rules instead, 46 and 43 legitimate hits beyond reach (up to
+3.15).
 
 ## Known gaps
 
-- Other entities on 26.3+ (`SteppedInterpolationHandler`): judged with the 1.21.9+ rules. 26.4 with ViaVersion's
-  `startImmediately` moves exactly like them apart from a rotation-only packet, which adds a step and speeds up the
-  rest of the path; 26.3 queues moves instead of restarting.
+- Other entities on 26.3 (`SteppedInterpolationHandler` without `startImmediately`): moves are queued, not
+  restarted, and the speed adapts to the backlog; judged with the 1.21.9+ rules. 26.4+ is modelled.
+- A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
+  shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
