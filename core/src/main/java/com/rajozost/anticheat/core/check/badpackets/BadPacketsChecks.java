@@ -42,8 +42,8 @@ import java.util.function.Supplier;
  * <ul>
  *   <li><b>BadPacketsC</b>, a value the client cannot hold: a pitch beyond +-90 (the mouse clamps it in every frame; only a
  *       server teleport can set one, so the pitch of the last teleport answer is not judged), a {@code C09} slot
- *       outside 0-8, or an attack on its own entity (the mouse-over never returns the camera entity; not judged
- *       while the camera may be another entity or spectator mode is possible).</li>
+ *       outside 0-8, or an attack or right click on its own entity (the mouse-over never returns the camera entity;
+ *       not judged while the camera may be another entity or spectator mode is possible).</li>
  *   <li><b>BadPacketsD</b>, a repeat: a {@code C05}/{@code C06} rotation equal to the last one sent (the client sends
  *       a rotation only when it differs from {@code lastReportedYaw/Pitch}), or a {@code C09} to the slot of the last
  *       {@code C09}. Not judged while riding (a {@code C06} every tick) or in a tick where a teleport or respawn may
@@ -60,6 +60,9 @@ import java.util.function.Supplier;
  * than {@value #WRAP_RESIDUE} and to a yaw within one turn of 0, is a rotation computed in +-180 ({@code atan2}) and
  * sent without adding it to the client's yaw (auras, silent rotations). The most a hand turned in one tick in 266
  * traces is 178 degrees. Not judged while riding, in a teleport or respawn tick, or while the camera may be elsewhere.
+ * <p><b>BadPacketsW</b>, a spectate outside spectator mode: the 1.8.9 client sends {@code C18} only from the spectator
+ * menu, which takes input only while the player is a spectator. Exact (a game-mode change in flight keeps spectator
+ * possible).
  * <p>G and H are exact rules from {@code EntityPlayerSP.onLivingUpdate} and {@code Minecraft.displayGuiScreen}:
  * <ul>
  *   <li><b>BadPacketsG</b>, sprinting while blocking with a sword: a used item scales {@code moveForward} by 0.2, below
@@ -145,8 +148,10 @@ import java.util.function.Supplier;
  * <p><b>BadPacketsT</b>, a field the 1.8.9 client fills with a constant: a {@code C07} drop or release at
  * {@code BlockPos.ORIGIN} with {@code DOWN}, a {@code C08} item use at -1, -1, -1 with cursor 0, a block click face
  * 0-5 with a cursor of at most 16 sixteenths ({@code (int) (f * 16)} of a hit inside the block), and a {@code C0B}
- * for its own entity with aux 0 (only a riding jump carries a value). Modules that build these packets themselves
- * (NoSlow, AutoBlock, AutoPot, disablers) often fill them differently. Exact.
+ * for its own entity with aux 0 (only a riding jump carries a value). Also an item use with the held stack (never
+ * without an item) and a {@code C07} ABORT with DOWN or right before a START on its face ({@code clickBlock}).
+ * Modules that build these packets themselves (NoSlow, AutoBlock, AutoPot, packet miners, disablers) often fill them
+ * differently. Exact.
  * <p><b>BadPacketsU</b>, an attack or right click on a player the client has removed: {@code handleDestroyEntities}
  * removes it from the world before the next tick's mouse-over, and entity ids are never reused, so once a transaction
  * written after the {@code S13} is answered (and no new spawn came) no click can reach it. KillAura with a kept target
@@ -162,7 +167,8 @@ import java.util.function.Supplier;
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.TeleportAnswerListener,
-        PlayerContext.VehicleListener, PlayerContext.WindowListener, PlayerContext.PacketFieldListener {
+        PlayerContext.VehicleListener, PlayerContext.WindowListener, PlayerContext.PacketFieldListener,
+        PlayerContext.InteractListener {
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
@@ -188,7 +194,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int T = 19;
     private static final int U = 20;
     private static final int V = 21;
-    private static final int X = 22;
+    private static final int W = 22;
+    private static final int X = 23;
     /** BadPacketsV: a turn this big in one tick that lands within {@link #WRAP_RESIDUE} of a whole turn. */
     static final double WRAP_MIN_TURN = 320.0D;
     /** BadPacketsV: the turn minus the nearest whole multiple of 360 degrees, and the quiet tick before it. */
@@ -217,7 +224,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
         CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U,
-        CheckType.BADPACKETS_V, CheckType.BADPACKETS_X};
+        CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -273,6 +280,15 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long seenUnansweredTeleports;
     /** Own attacks of this tick, judged once the tick shows where the camera was. */
     private int selfAttacks;
+    /** Right clicks on the own entity this tick (C), judged like {@link #selfAttacks}. */
+    private int selfInteracts;
+    /**
+     * T: face of the last {@code C07} ABORT that named one other than DOWN (-1: none pending), and the
+     * {@link PlayerContext#clientPackets()} count before it. {@code clickBlock} sends that ABORT right before the
+     * START of the new block with the same face; {@code resetBlockRemoving} aborts with DOWN.
+     */
+    private int abortFace = -1;
+    private long abortPacket;
     /** BadPacketsF: sprint and sneak actions since the last tick-ending flying packet. */
     private int sprintActions;
     private int sneakActions;
@@ -313,6 +329,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private int seenRespawnsOnly;
     private long judgedClicks;
     private long judgedFields;
+    /** W: {@code C18} spectate packets judged (game mode known). */
+    private long judgedSpectates;
 
     /** Whether a flying packet's span is one client tick (1.9+ clients skip idle ticks). */
     private final TickSpans spans = new TickSpans();
@@ -405,6 +423,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        abortUnfollowed(player);
         boolean oneTick = spans.next(player);
         boolean idle = spans.idle();
         // A use ViaVersion cancelled leaves its use rotation as a flying packet (UseRotations): excused at most once
@@ -612,6 +631,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 judge(player, C, "attacked itself (#" + player.selfEntityId() + ")");
             }
             selfAttacks = 0;
+        }
+        if (selfInteracts > 0) {
+            if (!player.cameraAwayThisTick() && !spectator) {
+                judge(player, C, "right-clicked itself (#" + player.selfEntityId() + ")");
+            }
+            selfInteracts = 0;
         }
         // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
         if (player.self().positionExact() || riding || forced) {
@@ -960,9 +985,23 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     @Override
+    public void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z) {
+        // C: getMouseOver never returns the camera entity, so no right click (INTERACT or INTERACT_AT) names it.
+        if (entityId != -1 && entityId == player.selfEntityId()) {
+            selfInteracts++;
+        }
+    }
+
+    @Override
     public void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos) {
         String bad = null;
         if (kind == ConnectionEvents.RAW_DIG) {
+            bad = abortOrder(player, a, e);
+            if (bad != null) {
+                judgedFields++;
+                judge(player, T, bad);
+                bad = null;
+            }
             if (a >= 3 && a <= 5) {
                 // Drop, drop all and release: EntityPlayerSP.dropOneItem / PlayerControllerMP.onStoppedUsingItem.
                 if (b != 0 || c != 0 || d != 0 || e != 0) {
@@ -974,9 +1013,14 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             }
         } else if (kind == ConnectionEvents.RAW_PLACE) {
             if (a == ConnectionEvents.PLACE_FACE_USE_ITEM) {
-                if (b != -1 || c != -1 || d != -1 || e != 0) {
+                int cursor = e & 0xFFFFFF;
+                if (b != -1 || c != -1 || d != -1 || cursor != 0) {
                     bad = String.format("used an item (C08) at %d, %d, %d cursor %06x (1.8.9: -1, -1, -1 cursor 0)",
-                            b, c, d, e);
+                            b, c, d, cursor);
+                } else if ((e & ConnectionEvents.RAW_PLACE_NO_ITEM) != 0 && player.protocol() <= Protocols.V1_8) {
+                    // rightClickMouse sends the item use only with a stack in hand (sendUseItem(currentItem)). A 1.9+
+                    // client also uses its off hand, which ViaVersion sends with the main hand's item.
+                    bad = "used an item (C08) without an item in the packet (1.8.9 sends the held stack)";
                 }
             } else if (a < 0 || a > 5) {
                 bad = "clicked a block with face " + a + " (C08; 1.8.9 sends 0-5 or 255)";
@@ -984,6 +1028,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 bad = String.format("clicked a block with cursor %d, %d, %d sixteenths (C08; at most 16)",
                         e >> 16 & 0xFF, e >> 8 & 0xFF, e & 0xFF);
             }
+        } else if (kind == ConnectionEvents.RAW_SPECTATE) {
+            judgeSpectate(player);
+            return;
         } else if (kind == ConnectionEvents.RAW_ENTITY_ACTION) {
             int self = player.selfEntityId();
             if (self != -1 && b != self) {
@@ -999,6 +1046,59 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             pass(T);
         } else {
             judge(player, T, bad);
+        }
+    }
+
+    /**
+     * W: the 1.8.9 client sends {@code C18} only from the spectator menu ({@code GuiSpectator}: teleport to a player or
+     * team), which takes input only while the player is a spectator. A game-mode change in flight keeps spectator
+     * possible ({@link GameModeTracker#possibly}); an unknown game mode is not judged.
+     */
+    private void judgeSpectate(PlayerContext player) {
+        GameModeTracker mode = player.gameMode();
+        if (!mode.known()) {
+            return;
+        }
+        judgedSpectates++;
+        if (mode.possibly(GameModeTracker.SPECTATOR)) {
+            pass(W);
+        } else {
+            judge(player, W, "spectated (C18) in game mode " + mode.latest()
+                    + " (1.8.9 sends it only from the spectator menu)");
+        }
+    }
+
+    /**
+     * T: {@code PlayerControllerMP.clickBlock} aborts the old block with the new block's face and sends the new START
+     * with that face right after it, from the same method; {@code resetBlockRemoving} aborts with DOWN. So an ABORT
+     * with any other face is followed by a START with that face as the very next main-thread packet (only a keep-alive
+     * answer, sent from the network thread, can come between; it is not counted). Returns a failure or null.
+     */
+    private String abortOrder(PlayerContext player, int action, int face) {
+        String bad = null;
+        if (abortFace >= 0) {
+            if (action != ConnectionEvents.DIG_START || face != abortFace
+                    || player.clientPackets() != abortPacket + 1) {
+                bad = String.format("aborted digging with face %d without starting the next block on that face right "
+                        + "after it (then %s face %d; 1.8.9 aborts with DOWN or right before that START)", abortFace,
+                        action == ConnectionEvents.DIG_START ? "START" : "action " + action, face);
+            }
+            abortFace = -1;
+        }
+        if (action == ConnectionEvents.DIG_ABORT && face >= 1 && face <= 5) {
+            abortFace = face;
+            abortPacket = player.clientPackets();
+        }
+        return bad;
+    }
+
+    /** T: an ABORT with a face still waiting for its START when the tick ends (the START never came). */
+    private void abortUnfollowed(PlayerContext player) {
+        if (abortFace >= 0) {
+            judgedFields++;
+            judge(player, T, "aborted digging with face " + abortFace + " and sent no START on that face after it "
+                    + "(1.8.9 aborts with DOWN or right before that START)");
+            abortFace = -1;
         }
     }
 
@@ -1066,6 +1166,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /** T: C07/C08/C0B packets whose raw fields were judged. */
     public long judgedFields() {
         return judgedFields;
+    }
+
+    /** BadPacketsW: {@code C18} spectate packets judged. */
+    public long judgedSpectates() {
+        return judgedSpectates;
     }
 
     /** S: window clicks judged (the container's counter was known). */

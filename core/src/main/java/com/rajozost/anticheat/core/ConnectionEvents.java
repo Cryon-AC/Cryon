@@ -380,14 +380,25 @@ public interface ConnectionEvents {
 
     /** {@link #clientRawFields}: {@code C07} digging; a = 1.8 action id, b/c/d = block position, e = face id. */
     int RAW_DIG = 1;
-    /** {@link #clientRawFields}: {@code C08}; a = face id (255 = use item), b/c/d = position, e = cursor bytes x<<16|y<<8|z. */
+    /**
+     * {@link #clientRawFields}: {@code C08}; a = face id (255 = use item), b/c/d = position, e = cursor bytes
+     * x<<16|y<<8|z, plus {@link #RAW_PLACE_NO_ITEM} if the packet carried no item (from 2026-12-22).
+     */
     int RAW_PLACE = 2;
+    /** Bit of a {@link #RAW_PLACE} {@code e}: the {@code C08} carried no item stack (absent or air). */
+    int RAW_PLACE_NO_ITEM = 1 << 24;
     /** {@link #clientRawFields}: {@code C0B}; a = 1.8 action id, b = entity id, c = aux (jump boost). */
     int RAW_ENTITY_ACTION = 3;
+    /**
+     * {@link #clientRawFields}: a {@code C18} spectate, with no other event of its own and no fields (from 2026-12-22,
+     * BadPacketsW).
+     */
+    int RAW_SPECTATE = 4;
 
     /**
      * Raw fields of a {@code C07}, {@code C08} or {@code C0B} (the {@code RAW_*} kinds), sent right before the packet's
-     * own event (from 2026-11-23). Fields the 1.8.9 client fills with constants (BadPacketsT).
+     * own event (from 2026-11-23), or a {@code C18} ({@link #RAW_SPECTATE}). Fields the 1.8.9 client fills with
+     * constants (BadPacketsT).
      */
     default void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
     }

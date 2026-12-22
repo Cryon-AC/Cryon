@@ -322,6 +322,9 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InventoryWalkB %d ticks with a window open, %d "
                             + "failed / %d flags (buffer %.2f)", inventory.turnTicksJudged(), inventory.failuresB(),
                     inventory.violationsB(), inventory.bufferB()));
+            sender.sendMessage(ChatColor.WHITE + String.format(" InventoryWalkD %d clicks/closes judged, %d failed / %d "
+                            + "flags (buffer %.2f)", inventory.sprintClicksJudged(), inventory.failuresD(),
+                    inventory.violationsD(), inventory.bufferD()));
         }
         CriticalsChecks criticals = session.check(CriticalsChecks.class);
         if (criticals != null) {
@@ -725,6 +728,9 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsV %d yaw turns, %d failed / %d flags",
                     badPackets.judgedTurns(), badPackets.failures(CheckType.BADPACKETS_V),
                     badPackets.violations(CheckType.BADPACKETS_V)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsW %d spectates, %d failed / %d flags",
+                    badPackets.judgedSpectates(), badPackets.failures(CheckType.BADPACKETS_W),
+                    badPackets.violations(CheckType.BADPACKETS_W)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsX digs stopped unstarted: %d failed / %d flags",
                     badPackets.failures(CheckType.BADPACKETS_X), badPackets.violations(CheckType.BADPACKETS_X)));
         }
@@ -782,6 +788,12 @@ final class InfoCommand {
                     order.judgedDigTicks(), order.failures(CheckType.PACKETORDER_B),
                     order.violations(CheckType.PACKETORDER_B), order.judgedSlotTicks(),
                     order.failures(CheckType.PACKETORDER_C), order.violations(CheckType.PACKETORDER_C)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " PacketOrderD %d ticks with an inventory"
+                    + " open or a drop, %d failed / %d flags; PacketOrderE %d ticks with several window clicks,"
+                    + " %d failed / %d flags", order.judgedOrderTicks(),
+                    order.failures(CheckType.PACKETORDER_D), order.violations(CheckType.PACKETORDER_D),
+                    order.judgedClickTicks(), order.failures(CheckType.PACKETORDER_E),
+                    order.violations(CheckType.PACKETORDER_E)));
         }
         AutoBlockChecks autoBlock = session.check(AutoBlockChecks.class);
         if (autoBlock != null) {
@@ -804,14 +816,16 @@ final class InfoCommand {
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Crasher %d packets, %d window clicks, %d payloads judged:"
-                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d; %d chat/commands/tab: E %d / %d",
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d; %d chat/commands/tab: E %d / %d;"
+                    + " %d creative/tab-text: F %d / %d",
                     crasher.packets(), crasher.clicksJudged(), crasher.payloadsJudged(),
                     crasher.failures(CheckType.CRASHER_A), crasher.violations(CheckType.CRASHER_A),
                     crasher.failures(CheckType.CRASHER_B), crasher.violations(CheckType.CRASHER_B),
                     crasher.failures(CheckType.CRASHER_C), crasher.violations(CheckType.CRASHER_C),
                     crasher.failures(CheckType.CRASHER_D), crasher.violations(CheckType.CRASHER_D),
                     crasher.chatsJudged(), crasher.failures(CheckType.CRASHER_E),
-                    crasher.violations(CheckType.CRASHER_E)));
+                    crasher.violations(CheckType.CRASHER_E), crasher.screenJudged(),
+                    crasher.failures(CheckType.CRASHER_F), crasher.violations(CheckType.CRASHER_F)));
         }
         AutoPotChecks autoPot = session.check(AutoPotChecks.class);
         if (autoPot != null) {

@@ -65,12 +65,18 @@ import java.util.function.Supplier;
  * block hits it in every release. ViaVersion drops off-hand block clicks and turns a click without a block into a
  * face-255 {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
  *
+ * <p><b>InteractE</b>: a dug face (START or FINISH) whose plane every possible eye point is behind. The pick's ray
+ * enters a block through a face whose outer side its eye is on, and the {@code C07} names that face
+ * ({@code sideHit}); a block the eye is below cannot be dug from the top, and so on. Judged on full cubes only (their
+ * box is the cell; any other box needs the block's data), with the eye's slack, and not while the eye may be inside
+ * the block. For 1.9+ clients every eye of the release's pick. Rotation-free: Nukers and packet miners that name a fixed face.
+ *
  * <p>Nothing is judged while the player may ride, be in spectator mode or look through another entity. Network thread:
  * fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main thread is allocated per
  * interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
  */
 public final class InteractChecks implements PlayerContext.PlaceListener, PlayerContext.DigListener,
-        PlayerContext.TickListener {
+        PlayerContext.TickListener, PlayerContext.PacketFieldListener {
 
     static final int MAX_PENDING = 8;
     static final int MAX_QUEUED = 64;
@@ -153,6 +159,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final SubCheck playerCheck = new SubCheck(CheckType.INTERACT_B);
     private final SubCheck reachCheck = new SubCheck(CheckType.INTERACT_C);
     private final SubCheck lookCheck = new SubCheck(CheckType.INTERACT_D);
+    private final SubCheck faceCheck = new SubCheck(CheckType.INTERACT_E);
     // InteractD, silent rotations: the looks of the last RING ticks, whether a dig came in each, and whether the look
     // was the client's own.
     private static final int RING = 32;
@@ -169,6 +176,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final PlayerCovers covers = new PlayerCovers();
 
     // ---- network thread state ----
+    /** InteractE: the face of the {@code C07} START/FINISH whose raw fields came last (-1: none). */
+    private int rawDigFace = -1;
+    private final int[] digFace = new int[MAX_PENDING];
+    private final boolean[] digFullCube = new boolean[MAX_PENDING];
+    private volatile long facesJudged;
     private int pendingFace = -1;
     private int pendingDig = -1;
     private long pendingNanos;
@@ -276,7 +288,24 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             return;
         }
         dugThisTick = true;
+        int before = pending;
         capture(player, KIND_DIG, x, y, z, new double[]{x, y, z, x + 1.0D, y + 1.0D, z + 1.0D});
+        if (pending > before) {
+            digFace[before] = rawDigFace;
+            digFullCube[before] = ScaffoldChecks.pickFullCube(blockId);
+        }
+        rawDigFace = -1;
+    }
+
+    @Override
+    public void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos) {
+        if (kind == ConnectionEvents.RAW_DIG) {
+            rawDigFace = a == ConnectionEvents.DIG_START || a == ConnectionEvents.DIG_FINISH ? e : -1;
+        }
+    }
+
+    @Override
+    public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
     }
 
     /** The state at arrival: the eye of the previous tick and its rotation, before this tick's flying packet. */
@@ -340,6 +369,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         boolean dug = dugThisTick;
         dugThisTick = false;
         judgeReturn(player, dug);
+        judgeFaces(player, n, forced);
         if (n == 0 || player.cameraAwayThisTick()) {
             return;
         }
@@ -372,6 +402,71 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             }
             eyes[i] = null;
             targets[i] = null;
+        }
+    }
+
+    // ---- InteractE: the dug face ---------------------------------------------------------------------------------
+
+    /**
+     * InteractE: for each dig of a full cube this tick, fails if every eye point (both heights, with the position's
+     * slack and {@code margin}) lies behind the plane of the face the {@code C07} named. O(1) per dig, no allocation.
+     */
+    private void judgeFaces(PlayerContext player, int n, boolean forced) {
+        CheckSettings s = config.get().get(CheckType.INTERACT_E);
+        if (n == 0 || !s.enabled || forced || player.cameraAwayThisTick()) {
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            int face = digFace[i];
+            if (kinds[i] != KIND_DIG || !digFullCube[i] || face < 0 || face > 5) {
+                continue;
+            }
+            double pad = slack[i] + s.margin;
+            double minX = eyeX[i] - pad;
+            double maxX = eyeX[i] + pad;
+            double minY = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES] - pad;
+            double maxY = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + eyeCount[i] - 1] + pad;
+            double minZ = eyeZ[i] - pad;
+            double maxZ = eyeZ[i] + pad;
+            int x = blockX[i];
+            int y = blockY[i];
+            int z = blockZ[i];
+            if (maxX > x && minX < x + 1 && maxY > y && minY < y + 1 && maxZ > z && minZ < z + 1) {
+                continue; // the ray may start inside the block and leave through any face
+            }
+            facesJudged++;
+            double behind = behind(face, x, y, z, minX, maxX, minY, maxY, minZ, maxZ);
+            if (behind <= 0.0D) {
+                faceCheck.pass(s);
+            } else {
+                faceCheck.fail(player, s, sink, behind, String.format(
+                        "dug %d,%d,%d on its %s face from %.2f blocks behind that face", x, y, z, FACE_NAMES[face],
+                        behind));
+            }
+        }
+    }
+
+    static final String[] FACE_NAMES = {"bottom", "top", "north", "south", "west", "east"};
+
+    /**
+     * How far the eye box lies behind the plane of {@code face} (1.8 {@code EnumFacing} index) of the cell at
+     * {@code x, y, z}: positive only if every point of it is on the inner side.
+     */
+    static double behind(int face, int x, int y, int z, double minX, double maxX, double minY, double maxY,
+                         double minZ, double maxZ) {
+        switch (face) {
+            case 0:
+                return minY - y;
+            case 1:
+                return y + 1 - maxY;
+            case 2:
+                return minZ - z;
+            case 3:
+                return z + 1 - maxZ;
+            case 4:
+                return minX - x;
+            default:
+                return x + 1 - maxX;
         }
     }
 
@@ -784,6 +879,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 return reachCheck;
             case INTERACT_D:
                 return lookCheck;
+            case INTERACT_E:
+                return faceCheck;
             default:
                 throw new IllegalArgumentException(type.id() + " is not an Interact check");
         }
@@ -814,6 +911,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     /** InteractD: digs a bit-exact return to the look before them failed (silent rotations). */
     public long returnsFailed() {
         return returnsFailed;
+    }
+
+    /** InteractE: digs of full cubes whose face was judged (the eye outside the block). */
+    public long facesJudged() {
+        return facesJudged;
     }
 
     /** InteractC/D: digs judged. */

@@ -1660,6 +1660,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Moved as if walking with an inventory open.");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Turned the camera with an inventory open (the mouse does not steer the camera in a GUI).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_C, "Walked or jumped with an inventory open: the movement needs keys, which a GUI releases (InvMove).");
+        CHECK_TEXT.put(CheckType.INVENTORY_WALK_D, "Clicked or closed a window while still sprinting: a GUI releases the keys in its first tick (InvMove).");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Kept its speed after a sprint hit.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
@@ -1718,6 +1719,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOBLOCK_B, "Released (C07) and blocked (C08) in the same tick (vanilla only does one per tick). AutoBlock around the hit, NoSlow switch.");
         CHECK_TEXT.put(CheckType.PACKETORDER_A, "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.");
         CHECK_TEXT.put(CheckType.PACKETORDER_C, "Switched hotbar slot where a 1.8.9 client never sends it (only at the tick start or right before an attack, dig or use). NoSlow and AutoBlock switch modes.");
+        CHECK_TEXT.put(CheckType.PACKETORDER_D, "Opened the inventory, dropped an item or clicked a window in an order no tick sends (AutoArmor, InventoryCleaner, AutoPot).");
+        CHECK_TEXT.put(CheckType.PACKETORDER_E, "Picked up and shift-clicked items in the same tick (vanilla: all clicks of a tick see the same shift key). AutoArmor, InventoryCleaner, Refill.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
         CHECK_TEXT.put(CheckType.FASTLADDER_A, "Climbed a ladder or vine faster than 0.1176 blocks per tick.");
@@ -1751,6 +1754,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INTERACT_B, "Used or dug a block through another player.");
         CHECK_TEXT.put(CheckType.INTERACT_C, "Dug a block further away than 4.5 blocks.");
         CHECK_TEXT.put(CheckType.INTERACT_D, "Dug a block it was not looking at.");
+        CHECK_TEXT.put(CheckType.INTERACT_E, "Dug a face of a block that faces away from its eye (Nuker, packet miner).");
         CHECK_TEXT.put(CheckType.FASTPLACE_C, "Clicked at a fixed beat every 2nd or 3rd tick many times in a row (held button: every 4th).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Clicked two different blocks in the same tick.");
         CHECK_TEXT.put(CheckType.SPEED_A, "Moved further in a tick than the keys and speed allow.");
@@ -1772,7 +1776,7 @@ public final class CheckMenu implements Listener {
                 + " received them, again and again (FakeLag only in fights). Low ping only.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_C, "The game's ping far above the network's own ping (the proxy's TCP measurement): packets held back in the client (FakeLag/Backtrack). Requires Cryon-Proxy.");
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Skipped transactions or answered one that was never sent.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8 or a hit on itself.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8, or a hit or right click on itself.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sent the same rotation or the same hotbar slot again unchanged.");
         CHECK_TEXT.put(CheckType.HITSELECT_A, "No click in the 9 ticks after 20 hits in a row (target within reach), next hit in tick 10-12 at least 18 times.");
         CHECK_TEXT.put(CheckType.HITSELECT_B, "Stood by a player without clicking, got hit and clicked within 1 tick, 3 of 4 times (waits for the first hit).");
@@ -1826,6 +1830,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_Q, "Answered a decoy transaction that 1.8.9 never answers: the client makes its own answers (disabler, ping spoof, backtrack).");
         CHECK_TEXT.put(CheckType.BADPACKETS_T, "Sent C07/C08/C0B with fields 1.8.9 always fills the same way (e.g. release at -1,-1,-1): the packet is hand-built (NoSlow, AutoBlock, AutoPot).");
         CHECK_TEXT.put(CheckType.BADPACKETS_V, "Yaw jumped whole turns (e.g. 179 to -179) from a calm tick: rotation computed in ±180 and sent without adding it to the client's yaw (aura). 1.8.9 never wraps yaw.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_W, "Sent a spectate packet outside spectator mode (only the spectator menu sends it).");
         CHECK_TEXT.put(CheckType.BADPACKETS_X, "Stopped or finished digging a block with no dig started since its last stop (disabler, packet miner). 1.8.9 only stops a dig it started.");
         CHECK_TEXT.put(CheckType.BADPACKETS_U, "Hit a player the client had already removed from its world (aura with a stored target, backtrack).");
         CHECK_TEXT.put(CheckType.BADPACKETS_S, "Click in a window with a click number the client's counter cannot give: the click is hand-built (InvManager, ChestStealer, AutoArmor).");
@@ -1841,6 +1846,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRASHER_C, "Spam with books, signs or plugin messages, or a book over the limits.");
         CHECK_TEXT.put(CheckType.CRASHER_D, "Position or rotation that is not a number or lies outside the world.");
         CHECK_TEXT.put(CheckType.CRASHER_E, "More chat messages, commands or tab completions than typing or clicking sends (flood).");
+        CHECK_TEXT.put(CheckType.CRASHER_F, "A creative inventory packet outside creative, or a tab completion longer than the chat field holds.");
         CHECK_TEXT.put(CheckType.BADPACKETS_H, "Hit, swung, dug or clicked with a window open (inventory aura).");
         CHECK_TEXT.put(CheckType.SPEED_C, "Moved at sprint speed while the client said it was not sprinting (NoStop).");
         CHECK_TEXT.put(CheckType.AUTOFISH_A, "Reeled the rod in at most one tick after the bite, three times in a row.");

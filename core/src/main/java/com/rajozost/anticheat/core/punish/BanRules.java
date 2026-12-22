@@ -159,6 +159,7 @@ public final class BanRules {
             case INTERACT_B:
             case INTERACT_C:
             case INTERACT_D:
+            case INTERACT_E:
             case CLIENT_A:
             case CLIENT_B:
             case CLIENT_C:
@@ -204,6 +205,7 @@ public final class BanRules {
             case BADPACKETS_T:
             case BADPACKETS_U:
             case BADPACKETS_V:
+            case BADPACKETS_W:
             case BADPACKETS_X:
             case WTAP_B:
             case WTAP_C:
@@ -229,9 +231,12 @@ public final class BanRules {
             case CRASHER_C:
             case CRASHER_D:
             case CRASHER_E:
+            case CRASHER_F:
             case PACKETORDER_A:
             case PACKETORDER_B:
             case PACKETORDER_C:
+            case PACKETORDER_D:
+            case PACKETORDER_E:
             case AUTOBLOCK_A:
             case AUTOBLOCK_B:
                 return 0.0D;

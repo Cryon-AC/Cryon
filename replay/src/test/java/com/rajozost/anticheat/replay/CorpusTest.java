@@ -557,6 +557,7 @@ class CorpusTest {
             ctx.addTickListener(scaffold);
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);
+            ctx.addPacketFieldListener(interact);
             ctx.addTickListener(interact);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
@@ -590,6 +591,7 @@ class CorpusTest {
             ctx.addInteractListener(packetOrder);
             ctx.addFlagListener(packetOrder);
             ctx.addTickListener(packetOrder);
+            ctx.addWindowListener(packetOrder);
             ctx.addFlagListener(autoBlock);
             ctx.addItemUseListener(autoBlock);
             ctx.addPlaceListener(autoBlock);
@@ -842,6 +844,8 @@ class CorpusTest {
             } else if (PacketOrderChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d ticks)", t.id(), packetOrder.failures(t),
                         packetOrder.violations(t), t == CheckType.PACKETORDER_A ? packetOrder.judgedTargetTicks()
+                                : t == CheckType.PACKETORDER_D ? packetOrder.judgedOrderTicks()
+                                : t == CheckType.PACKETORDER_E ? packetOrder.judgedClickTicks()
                                 : packetOrder.judgedDigTicks()));
             } else if (AutoBlockChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d)", t.id(), autoBlock.failures(t),
@@ -951,7 +955,7 @@ class CorpusTest {
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_C), "FastPlaceC failed a trace without FastPlace");
         // No trace dug or clicked blocks it could not pick (no Nuker, ghost hand or freecam).
         for (CheckType t : new CheckType[]{CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
-                CheckType.INTERACT_D}) {
+                CheckType.INTERACT_D, CheckType.INTERACT_E}) {
             assertEquals(0, interact.failures(t), t.id() + " failed a trace without Nuker or ghost hand");
         }
         // No trace dropped or made up transaction answers, and the order is exact.
@@ -969,6 +973,7 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_U), "BadPacketsU failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_X), "BadPacketsX failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_V), "BadPacketsV failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_W), "BadPacketsW failed a trace");
         if (!label.equals("cheat")) {
             assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");
         }
@@ -1007,6 +1012,8 @@ class CorpusTest {
         assertEquals(0, nuker.failures(CheckType.NUKER_C), "NukerC failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_A), "PacketOrderA failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_B), "PacketOrderB failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_D), "PacketOrderD failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_E), "PacketOrderE failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_A), "AutoBlockA failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_B), "AutoBlockB failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
@@ -1036,7 +1043,7 @@ class CorpusTest {
             assertEquals(0, killAura.failures(CheckType.KILLAURA_I), "KillAuraI failed a legit trace");
         }
         for (CheckType t : new CheckType[]{CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C,
-                CheckType.CRASHER_D, CheckType.CRASHER_E}) {
+                CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F}) {
             assertEquals(0, crasher.failures(t), t.id() + " failed a trace");
         }
         if (!expected.contains("Timer")) {

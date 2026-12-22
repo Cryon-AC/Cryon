@@ -1,4 +1,4 @@
-# InteractA, InteractB, InteractC, InteractD
+# InteractA, InteractB, InteractC, InteractD, InteractE
 
 Block interactions the 1.8.9 client could not have made from where it stood: opening chests or pressing buttons
 through walls (ChestAura, GhostHand), through other players, digging out of reach or without looking (Nuker), and
@@ -12,6 +12,7 @@ checks: alert and `violations.log` only, `ban-vl: 0`, nothing cancelled.
 | InteractB | every such line enters another player's box (grown by 0.1) first | clicking/digging a block behind or under another player |
 | InteractC | the dug block (`C07` START/FINISH) is farther than 4.5 (5.0 creative) from both eye heights | Nuker, BlockReach on digging, freecam far away |
 | InteractD | no ray along the tick's candidate rotations enters the dug block | Nuker, digging without turning (silent rotations), freecam |
+| InteractE | the dug face (`C07` START/FINISH) of a full cube faces away from every possible eye point | Nuker, packet miners and FastBreak packets that name a fixed face |
 
 Block *clicks* out of reach or without looking are ScaffoldC/ScaffoldB (they judge every `C08` with a face, chests
 included); Interact adds the same for digging, and line of sight (walls, players) for both.
@@ -122,3 +123,28 @@ Older traces of creative players that start at join still replay as survival.
 3. `nuker-<client>` / `ghosthand-<client>` / `freecam-<client>`: Nuker (all radii), GhostHand, ChestAura, freecam with
    chest open and block breaking.
 4. `interact-player-<client>`: a chest behind a standing player, opened with ChestAura.
+
+## InteractE: the dug face (2026-12-22, #268)
+
+**Rule.** The pick's ray enters the block through a face whose outer side the eye is on, and `clickBlock` /
+`onPlayerDamageBlock` send that face (`objectMouseOver.sideHit`) with START and FINISH. So the top of a block can only
+be dug from at or above its top plane, its bottom from at or below its bottom plane, and each side from that side.
+InteractE fails a START or FINISH whose face plane every possible eye point lies behind: both eye heights (1.62 and
+1.54 while the sneak state is uncertain), the last reported position with 0.03 slack after an omitted position, plus
+0.01 for float rounding and `margin` (0).
+
+- Only full cubes (`ScaffoldChecks.pickFullCube`): their pick box is the cell. Any other block's box needs its data,
+  which the dig record does not carry.
+- Not judged while the eye may be inside the block (the ray leaves through any face), ABORT (`clickBlock` aborts the
+  old block with the new block's face; BadPacketsT judges that order), a tick with a server rotation, riding, possible
+  spectator mode or a camera on another entity.
+- Rotation-free, unlike InteractD: a Nuker that turns to every block still fails when it names a fixed face (often
+  UP or DOWN) for blocks on the other side.
+
+**Measured.** All 185 corpus and archive traces: 57 faces judged on 9 traces (34 on `legit-tunnel-mining-delta-01`),
+0 failures.
+
+Source: GrimAC's PositionBreakA (idea only, no code copied; Grim compares the face with the block's collision shape
+and grows the eye by the movement threshold). Unit tests: `InteractFaceTest` (every visible face passes, a face
+behind the eye fails on every axis, slabs and unloaded blocks are not judged, eye inside the block, ABORT). Weight
+`1 + min(1, distance behind / 0.25)`, threshold 2.5, decay 0.05. Alerts only.
