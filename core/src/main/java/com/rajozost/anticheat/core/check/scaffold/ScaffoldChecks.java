@@ -284,9 +284,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         cursorX[i] = cx;
         cursorY[i] = cy;
         cursorZ[i] = cz;
-        eyeX[i] = self.x();
-        eyeBaseY[i] = self.y();
-        eyeZ[i] = self.z();
+        eyeX[i] = self.baseX();
+        eyeBaseY[i] = self.baseY();
+        eyeZ[i] = self.baseZ();
         pick.follow(player);
         int eyes = pick.eyes(player, eyeHeights, i * BlockPick.MAX_EYES);
         eyeCount[i] = eyes;

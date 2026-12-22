@@ -99,6 +99,12 @@ public final class MovementPredictor {
     private static final int[] FORWARD = {0, 1, 1, 1, 0, 0, -1, -1, -1};
     private static final int[] STRAFE = {0, 0, 1, -1, 1, -1, 0, 1, -1};
 
+    /** {@link Tick#resetDoubt}: the answer was confirmed by its id. */
+    public static final int ANSWER_SURE = 0;
+    /** {@link Tick#resetDoubt}: the answer may have been the tick after the last one. */
+    public static final int ANSWER_OR_TICK = 1;
+    /** {@link Tick#resetDoubt}: the answer may have been the tick after an earlier answer at the same place. */
+    public static final int ANSWER_OR_NEXT_TICK = 2;
     /** {@link Tick#setbackGround}: the setback target was in the air. */
     public static final int SETBACK_AIR = 1;
     /** {@link Tick#setbackGround}: the setback target was on the ground. */
@@ -134,6 +140,13 @@ public final class MovementPredictor {
         public double resetSentX;
         public double resetSentY;
         public double resetSentZ;
+        /**
+         * With {@link #reset}: the packet taken for the answer may have been a tick's that ended at the same place, and
+         * the answer is still to come ({@link #ANSWER_SURE}, {@link #ANSWER_OR_TICK}, {@link #ANSWER_OR_NEXT_TICK}).
+         */
+        public int resetDoubt;
+        /** This tick's packet may have been the answer to the last teleport instead, and the one before it a tick's. */
+        public boolean maybeAnswer;
         /**
          * With {@link #reset}, the answer to the check's own setback: {@link #SETBACK_AIR} (the target was in the air:
          * the start is in the air, whatever the client reports, so a setback never gives a jump) or
@@ -378,6 +391,10 @@ public final class MovementPredictor {
      * learned from the moves, so nothing is until a tick lands exactly.
      */
     private boolean poseLost;
+    /** The ticks that ended where a teleport's answer was ({@link Tick#resetDoubt}). */
+    private final PlayerPhysics[] passing = {new PlayerPhysics(), new PlayerPhysics()};
+    private int passingCount;
+    private final PlayerPhysics passer = new PlayerPhysics();
     /** {@link #altStartCount} before this tick: its start is one of them. */
     private int startsKept;
     /** Tests: tries every input on the floor too ({@link #floorDecides} never stops the search). */
@@ -420,6 +437,7 @@ public final class MovementPredictor {
     private boolean bestStartGround;
     private boolean bestStartWeb;
     private int bestStartBody;
+    private boolean bestStartSprint;
     private double bestMotionX;
     private double bestMotionY;
     private double bestMotionZ;
@@ -527,11 +545,16 @@ public final class MovementPredictor {
      * answer's position, and an absolute axis cleared its motion. The rest goes on: its on-ground and cobweb from the
      * last move, the motion of a relative axis ({@code /tp ~ ~1 ~}), and with them what is known about them.
      */
-    private void teleport(Tick t) {
+    private void teleport(BlockStates w, Tick t) {
         boolean setback = t.setbackGround != 0 && t.resetKeeps == 0;
         // Settled, or one of a few exactly known states: so are the on-ground and the cobweb the client keeps.
         boolean exactBefore = known && (settle >= SETTLED || altStartCount > 0 && !altLearning);
         resetUnsure = !setback && !(known && t.resetKeeps != 0) && !exactBefore;
+        boolean doubt = exactBefore && t.resetDoubt != ANSWER_SURE && t.resetKeeps == 0;
+        passingCount = 0;
+        if (doubt && t.resetDoubt == ANSWER_OR_TICK) {
+            passing(w, t);
+        }
         sinceVelocity = Integer.MAX_VALUE;
         sentX = t.resetSentX;
         sentY = t.resetSentY;
@@ -577,6 +600,108 @@ public final class MovementPredictor {
             settle = setback || exactBefore && kept == 0 ? SETTLED : 0;
         }
         known = true;
+        if (doubt && t.resetDoubt == ANSWER_OR_NEXT_TICK) {
+            passing(w, t);
+            // Or an earlier answer was that tick's: the client is then off the ground.
+            passer.copyFrom(state);
+            passer.onGround = false;
+            keepStart(passer);
+        }
+        for (int i = 0; i < passingCount; i++) {
+            keepStart(passing[i]);
+        }
+    }
+
+    /**
+     * The ticks from {@link #state} and {@link #altStarts} that end exactly where the teleport put the client, off the
+     * ground as an answer says: standing still after an earlier answer there, or a jump on the spot back at a height it
+     * passed before. No key moves the client there, so none is tried.
+     */
+    private void passing(BlockStates w, Tick t) {
+        for (int i = 0; i <= altStartCount; i++) {
+            PlayerPhysics from = i == 0 ? state : altStarts[i - 1];
+            if (Math.abs(from.x - t.resetX) > LANDED || Math.abs(from.z - t.resetZ) > LANDED) {
+                continue;
+            }
+            for (int jump = from.onGround ? 1 : 0; jump >= 0 && passingCount < passing.length; jump--) {
+                passer.copyFrom(from);
+                prepareIdle(passer, t, false, lastSneaking, preferTrig);
+                passer.crouched = from.sneaking;
+                passer.jumpTicks = 0;
+                passer.dry = false;
+                passer.tick(w, 0, 0, jump == 1, false);
+                passer.endPose(w);
+                simulations++;
+                if (!passer.uncertain && Math.abs(passer.y - t.resetY) <= LANDED
+                        && Math.abs(passer.x - t.resetX) <= LANDED && Math.abs(passer.z - t.resetZ) <= LANDED
+                        && (!passer.onGround || Protocols.legacy(t.protocol))) {
+                    passer.x = t.resetX;
+                    passer.y = t.resetY;
+                    passer.z = t.resetZ;
+                    passing[passingCount++].copyFrom(passer);
+                }
+            }
+        }
+    }
+
+    /** Another state the client may be in ({@link #altStarts}), as exactly known as {@link #state}. */
+    private void keepStart(PlayerPhysics p) {
+        double d = divergence(state, p);
+        boolean same = d == 0.0D;
+        for (int i = 0; i < altStartCount && !same; i++) {
+            same = divergence(altStarts[i], p) == 0.0D;
+        }
+        if (same) {
+            return;
+        }
+        settle = 0;
+        motionSlack = Math.max(motionSlack, Math.min(d, MAX_SLACK));
+        if (altStartCount == altStarts.length) {
+            altStartCount = 0;
+            motionSlack = MAX_SLACK;
+            return;
+        }
+        altStart(altStartCount++).copyFrom(p);
+    }
+
+    /**
+     * After a tick whose packet may have been the last teleport's answer ({@link Tick#maybeAnswer}): the client then
+     * stands there without motion, and the tick was the packet taken for that answer before. If no tick ends there as
+     * the client reported it, it was the answer.
+     */
+    private void maybeAnswered(Tick t) {
+        boolean ticked = offset <= tolerance && best.onGround == t.onGround;
+        if (!ticked) {
+            judged = false;
+            groundMismatch = false;
+            altStartCount = 0;
+            altLearning = false;
+            settle = SETTLED;
+            motionSlack = 0.0D;
+            stand(state, t);
+            return;
+        }
+        if (settle >= SETTLED || altStartCount > 0 && !altLearning) {
+            stand(passer, t);
+            keepStart(passer);
+        } else {
+            motionSlack = Math.max(motionSlack, Math.min(MAX_SLACK, Math.sqrt(state.motionX * state.motionX
+                    + state.motionY * state.motionY + state.motionZ * state.motionZ)));
+        }
+    }
+
+    /** {@code p} is {@link #state} right after a teleport there. */
+    private void stand(PlayerPhysics p, Tick t) {
+        if (p != state) {
+            p.copyFrom(state);
+        }
+        p.placed();
+        p.motionX = 0.0D;
+        p.motionY = 0.0D;
+        p.motionZ = 0.0D;
+        p.onGround = t.onGround;
+        p.ySize = 0.0F;
+        p.fallDistance = Float.NaN;
     }
 
     /** Two states a teleport that cleared the motion leaves alike. */
@@ -665,7 +790,7 @@ public final class MovementPredictor {
         }
         resetUnsure = false;
         if (t.reset) {
-            teleport(t);
+            teleport(w, t);
         }
         if (!known) {
             if (!t.exact) {
@@ -796,6 +921,15 @@ public final class MovementPredictor {
                 landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
             }
             dig.air = bestAir;
+        }
+        if (!landed && fuzzy && resetUnsure) {
+            // The first tick of a new player entity: the sprint its air speed comes from is not the last one's.
+            start.airSprinting = !start.airSprinting;
+            for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
+                start.flying = f == 0 ? flyFirst : !flyFirst;
+                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            }
+            start.airSprinting = !start.airSprinting;
         }
         if (!landed && (webUnsure || fuzzy && (resetUnsure
                 || posSlack > 0.0D && start.webNear(w, posSlack + LANDED)))) {
@@ -1024,6 +1158,7 @@ public final class MovementPredictor {
         start.inWeb = bestStartWeb;
         start.body = bestStartBody;
         start.start = null;
+        start.airSprinting = bestStartSprint;
         start.motionX = bestMotionX;
         start.motionY = bestMotionY;
         start.motionZ = bestMotionZ;
@@ -1216,6 +1351,9 @@ public final class MovementPredictor {
         if (altLearning && settle == 0) {
             altLearning = false;
             altStartCount = 0;
+        }
+        if (t.maybeAnswer && t.exact) {
+            maybeAnswered(t);
         }
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
@@ -1488,7 +1626,7 @@ public final class MovementPredictor {
                 // a wall in water): all of them were tried and kept, so the next tick starts from each of them
                 // and is judged at once (before 2026-12-20 it learned the motion again over three ticks).
                 for (int i = 0; i < tieEndCount; i++) {
-                    keepStart(i, tieEnds[i], t);
+                    setStart(i, tieEnds[i], t);
                 }
                 altStartCount = tieEndCount;
             }
@@ -1580,7 +1718,7 @@ public final class MovementPredictor {
             if (all && divergence(state, phase) > 0.0D) {
                 all = altStartCount < mostStarts;
                 if (all) {
-                    keepStart(altStartCount++, phase, t);
+                    setStart(altStartCount++, phase, t);
                 }
             }
         }
@@ -1588,12 +1726,17 @@ public final class MovementPredictor {
         return all;
     }
 
-    /** {@code p} at the sent position as {@code altStarts[i]}. */
-    private void keepStart(int i, PlayerPhysics p, Tick t) {
-        PlayerPhysics a = altStarts[i];
-        if (a == null) {
-            a = altStarts[i] = new PlayerPhysics();
+    /** {@code altStarts[i]}, made at its first use. */
+    private PlayerPhysics altStart(int i) {
+        if (altStarts[i] == null) {
+            altStarts[i] = new PlayerPhysics();
         }
+        return altStarts[i];
+    }
+
+    /** {@code p} at the sent position as {@code altStarts[i]}. */
+    private void setStart(int i, PlayerPhysics p, Tick t) {
+        PlayerPhysics a = altStart(i);
         a.copyFrom(p);
         a.x = t.x;
         a.y = t.y;
@@ -2153,6 +2296,7 @@ public final class MovementPredictor {
                                         bestStartGround = start.onGround;
                                         bestStartWeb = start.inWeb;
                                         bestStartBody = start.body;
+                                        bestStartSprint = start.airSprinting;
                                         bestMotionX = start.motionX;
                                         bestMotionY = start.motionY;
                                         bestMotionZ = start.motionZ;

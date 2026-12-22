@@ -1413,6 +1413,9 @@ final class PacketFuzzer {
                 case D_POSLOOK:
                     // handlePlayerPosLook: position, no motion, rotation, and the C06 at once (M4); the last reported
                     // position stays, so the tick's own flying packet carries the position again.
+                    if (onModern && Protocols.teleportAbortsDig(protocol)) {
+                        resetBlockRemoving(at);
+                    }
                     if (onModern) {
                         send(at, Pk.confirm((int) (a >> 32)));
                     }
@@ -1618,7 +1621,9 @@ final class PacketFuzzer {
             return;
         }
         dig(at, ConnectionEvents.DIG_DROP_ITEM, 0, 0, 0, 0, false);
-        send(at, Pk.swing());
+        if (protocol < Protocols.V26_3) {
+            send(at, Pk.swing());
+        }
     }
 
     /**
@@ -1649,12 +1654,26 @@ final class PacketFuzzer {
         useLeft = 5 + n.nextInt(35);
     }
 
-    /** 1.17-1.20.6: a full movement packet before each use-item packet (MultiPlayerGameMode.useItem). */
+    /**
+     * 1.17-1.20.6: a full movement packet before each use-item packet (MultiPlayerGameMode.useItem). A 1.21+ client's
+     * use carries the rotation: on an older server ViaVersion writes the packet, where the client last said it was.
+     */
     private void useRotation(long at) {
         if (protocol < Protocols.V1_21) {
             send(at, Pk.useRotation(p.x, p.y, p.z, yaw, pitch, p.onGround));
+        } else if (server < Protocols.V1_21 && !Double.isNaN(sentX)) {
+            send(at, Pk.useRotation(viaX, viaY, viaZ, yaw, pitch, viaGround));
+            viaPair = true;
         }
     }
+
+    /** ViaVersion's PlayerPositionStorage: the client's last position and ground, a teleport answer's too. */
+    private double viaX;
+    private double viaY;
+    private double viaZ;
+    private boolean viaGround;
+    /** The packet sent last is ViaVersion's own for the next one: made when that one arrives, so nothing comes between. */
+    private boolean viaPair;
 
     private void chooseIntent(long at) {
         if (screen) {
@@ -2189,7 +2208,9 @@ final class PacketFuzzer {
             placedZ[placed] = nz;
             placed++;
             send(at, Pk.block(nx, ny, nz, DIRT));
-            send(at, Pk.swing());
+            if (protocol < Protocols.V26_3) {
+                send(at, Pk.swing()); // 26.3+: on its own screen only
+            }
             return;
         }
         // The sword: on an entity INTERACT_AT + INTERACT, on a block that C08, then the use (C08 255).
@@ -2320,6 +2341,13 @@ final class PacketFuzzer {
         }
         if (jumpBefore && !p.flying) {
             jumpKey = false;
+        }
+        boolean viaSneak = protocol >= Protocols.V1_21_6 && server < Protocols.V1_21_6;
+        if (viaSneak && onModern && keySneak != sentSneak) {
+            // The client sends its keys only: ViaVersion's SneakStorage writes the action, before them.
+            sentSneak = keySneak;
+            send(at, Pk.action(keySneak ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING));
         }
         if (keys) {
             sendKeys(at, keyForward, keyStrafe, keyJump, keySneak);
@@ -3024,6 +3052,14 @@ final class PacketFuzzer {
     private long upSentLast;
 
     private void send(long sentAt, Pk k) {
+        if (k.type == Pk.FLY) {
+            if (k.b1) {
+                viaX = k.x;
+                viaY = k.y;
+                viaZ = k.z;
+            }
+            viaGround = k.b3;
+        }
         sendAt(sentAt, k);
     }
 
@@ -3035,7 +3071,8 @@ final class PacketFuzzer {
             stallUntil = arrive + (200 + r.nextInt(600)) * MS;
             condition(arrive, stallUntil, C_UP_STALL, (stallUntil - arrive) / MS);
         }
-        arrive = Math.max(arrive, stallUntil);
+        arrive = viaPair ? upLast + 1 : Math.max(arrive, stallUntil);
+        viaPair = false;
         upLast = arrive;
         upQueued++;
         if (mode == Mode.CHAOS) {
