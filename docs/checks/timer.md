@@ -451,7 +451,8 @@ The live test's legit PvP bots (12-144 fps, `docs/LIVE-TEST.md`), failed / confi
 | 50 ms (default) | 0 / 0 | 0 / 0 |
 
 Simulator: the one-tick TickBase Future (`sim-bypass-tickbase-future-1`) is no longer flagged under the tightened margin
-(37 before). Its gain is one tick, what a frame gives a legit client (`docs/SIMULATOR.md` lists it as not catchable);
+(37 before). Its gain is one tick, what a frame gives a legit client (`docs/SIMULATOR.md` lists it as not catchable); Grim's
+`Timer` passes it too (`docs/GRIM-BENCHMARK.md`), and 0 of 203 live bots (88 at 40 fps or less) flag it;
 two ticks and more still fail. A 2 % timer at 144 fps and
 30 ms ±10 ms still fails sooner than at 50 ms (4.6 s instead of 5.5 s). On a line without any jitter the answers land at
 a constant phase, the frame length is not known and the margin stays near 50 ms.

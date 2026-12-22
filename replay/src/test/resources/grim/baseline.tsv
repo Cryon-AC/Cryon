@@ -2,9 +2,9 @@
 # family	cheat	ours caught	grim caught	legit	ours false alerts	grim false alerts
 family	Reach	16	16	15	144	0	0
 family	Hitbox	13	13	11	144	0	0
-family	Timer	29	28	13	144	0	0
+family	Timer	29	27	13	144	0	0
 family	Lag	46	42	10	144	0	0
-family	PingSpoof	6	6	1	144	0	0
+family	PingSpoof	7	7	2	144	0	0
 family	AutoClicker	29	27	0	144	0	0
 family	Shift	1	1	1	144	0	0
 # attack	family	ours	grim	open	kind
@@ -27,13 +27,13 @@ attack	reach-teleports-1.7-40ms	Reach	0.000000	FP	-	cheat
 attack	reach-jitter-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-stalls-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-fasttarget-150ms	Reach	0.000000	0.011719	-	cheat
-attack	timer	Timer	0.078125	0.000000	-	cheat
-attack	timer-150ms	Timer	0.078125	0.000000	-	cheat
+attack	timer	Timer	0.078125	0.078125	-	cheat
+attack	timer-150ms	Timer	0.078125	0.234375	-	cheat
 attack	timer-slow	Timer	1.162109	70.000000	open	cheat
 attack	timer-slow-blink	Timer	1.165202	70.000000	open	cheat
 attack	timer-pulse	Timer	0.000000	144.997440	-	cheat
 attack	tickbase-past	Timer	50.003333	400.003333	open	cheat
-attack	tickbase-future	Timer	0.003333	0.003333	-	cheat
+attack	tickbase-future	Timer	50	100.003333	-	cheat
 attack	tickbase-part-20ms	Timer	50.003333	400.003333	open	cheat
 attack	tickbase-part-150ms	Timer	50.003333	400.003333	open	cheat
 attack	backtrack-20ms	Lag	8.000000	500.000000	open	cheat
@@ -64,7 +64,7 @@ attack	smart-backtrack-150ms	Lag	54.910973	500.000000	open	cheat
 attack	smart-backtrack-twin-150ms	Lag	31.000000	500.000000	open	cheat
 attack	backtrack-shortfights-20ms	Lag	8.000000	500.000000	open	cheat
 attack	ackhold-reach-40ms	Lag	0.691459	0.691459	-	cheat
-attack	ackhold-split-reach-40ms	Lag	0.087089	FP	-	cheat
+attack	ackhold-split-reach-40ms	Lag	0.087089	0.724121	-	cheat
 attack	spawnhold-reach-40ms	Lag	0.000000	0.000000	-	cheat
 attack	teleporthold-reach-40ms	Lag	0.000000	0.000000	-	cheat
 attack	blink	Lag	171.000000	1066.000000	-	cheat
