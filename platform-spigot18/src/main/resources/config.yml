@@ -64,16 +64,15 @@ client:
   score-threshold: 3
 
 # Clients that join with another version than 1.8.x through ViaVersion/ViaRewind. 1.7 gets every check (1.7.10 rules);
-# 1.9+ only ReachA/B, HitboxA/B, Timer, Velocity, KillAuraA/B/I, AutoClicker and PredictionA with their release's
-# rules (alerts only; the rest of the anti-cheat is 1.8.9 physics and packets), so a cheat client with a built-in version switcher (ViaMCP) can join as 1.9+ to leave
-# every other check behind. ClientE reports each such join.
+# 1.9+ gets most checks with its own release's rules, but alerts only (no setback, blocked hit or ban), except ReachA/B
+# and HitboxA/B. ClientE reports each such join.
 client-version:
-  # Kick 1.9+ clients (joined through ViaVersion), which only the checks above judge: a cheat client with a
-  # version switcher (ViaMCP) would otherwise escape every other check. 1.8.x and 1.7 (ViaRewind) always pass, and so
-  # do players with cryon.bypass. false = let 1.9+ clients in (ClientE still reports each of them).
+  # Kick 1.9+ clients (joined through ViaVersion): a cheat client with a version switcher (ViaMCP) would otherwise get
+  # alerts where a 1.8.9 client is stopped. 1.8.x and 1.7 (ViaRewind) always pass, and so do players with
+  # cryon.bypass. false = let 1.9+ clients in (ClientE still reports each of them).
   kick: true
-  # Kick clients whose version PacketEvents does not know (a snapshot, a number it has no entry for): no check is built
-  # for them. false = let them in (ClientE reports each; only ReachA/B and HitboxA/B judge them).
+  # Kick clients whose version PacketEvents does not know (a snapshot, a number it has no entry for): no rules fit
+  # them. false = let them in (ClientE reports each; only ReachA/B and HitboxA/B judge them).
   # With ViaVersion on the proxy instead of here, the proxy names the version a moment after the join (ViaVersion's
   # player details on Velocity, or Cryon-Proxy with blinkg-proxy.secret); the kick follows then. The startup log
   # says which setup was found.
