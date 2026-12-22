@@ -1417,12 +1417,14 @@ public final class CheckService implements ViolationSink {
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
             // across it). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols, TickSpans;
-            // docs/CLIENT-1.9.md). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
+            // docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill, AutoPot,
+            // FastEat, FastBow, Regen): tick counts and same-tick rules on spans proven one tick, the C16 only up to
+            // 1.11.2. The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
-            session.register(new TimerChecks(cfg, sink));
+            TimerChecks modernTimer = session.register(new TimerChecks(cfg, sink));
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
@@ -1434,6 +1436,14 @@ public final class CheckService implements ViolationSink {
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             session.register(new BadPacketsChecks(cfg, sink));
             session.register(new PacketOrderChecks(cfg, sink));
+            session.register(new InventoryChecks(cfg, sink));
+            session.register(new ChestStealerChecks(cfg, sink));
+            session.registerAutoPot(new AutoPotChecks(cfg, sink));
+            session.register(new RefillChecks(cfg, sink));
+            // Registered after TimerA, which marks the tick (as for 1.8).
+            session.register(new FastEatChecks(cfg, sink, modernTimer));
+            session.register(new FastBowChecks(cfg, sink, modernTimer));
+            session.register(new RegenChecks(cfg, sink, modernTimer));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1837,7 +1847,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, AutoClicker, Prediction, BadPackets and PacketOrder on a 1.9+ client (ViaVersion, on
+     * Timer, Velocity, KillAura, AutoClicker, Prediction, BadPackets, PacketOrder and the inventory families on a 1.9+
+     * client (ViaVersion, on
      * this server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit
      * cancel or ban comes from them.
      */
@@ -1848,7 +1859,14 @@ public final class CheckService implements ViolationSink {
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
                 || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("BadPackets")
-                || family.equals("PacketOrder");
+                || family.equals("PacketOrder") || inventoryFamily(family);
+    }
+
+    /** The inventory families with 1.9+ version branches (InventoryWalkC is PredictionChecks', judged for 1.8 only). */
+    static boolean inventoryFamily(String family) {
+        return family.equals("InventoryWalk") || family.equals("ChestStealer") || family.equals("Refill")
+                || family.equals("AutoPot") || family.equals("FastEat") || family.equals("FastBow")
+                || family.equals("Regen");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

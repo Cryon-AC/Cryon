@@ -313,6 +313,16 @@ public final class Protocols {
     }
 
     /**
+     * Up to 1.11.2 the inventory key sends {@code C16 OPEN_INVENTORY_ACHIEVEMENT} right before it shows the own
+     * inventory ({@code Minecraft.processKeyBinds}, as 1.8.9's {@code runTick}). 1.12 made the achievement an
+     * advancement and dropped the action ({@code CPacketClientStatus.State}: respawn and stats only): the own inventory
+     * opens without a packet.
+     */
+    public static boolean announcesInventory(int protocol) {
+        return protocol < V1_12;
+    }
+
+    /**
      * The click number of a {@code C0E} is the container's own counter ({@code AbstractContainerMenu.backup}:
      * {@code ++changeUid}) up to 1.16.5. From 1.17 the click carries a state id instead and ViaVersion writes 0
      * ({@code ItemPacketRewriter1_17}: "doesn't matter").

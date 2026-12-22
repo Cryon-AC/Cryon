@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -29,7 +30,12 @@ import java.util.function.Supplier;
  *       appeared lands once, so a failure adds 1 and a slower first click removes {@code decay}: the third fast
  *       inventory in a row is confirmed.</li>
  * </ul>
- * The alert names the module from the item the click carries ({@link PlayerContext#clickedItem()}) and the slot:
+ * 1.9+ clients (ViaVersion): 1.9-1.11.2 send the C16 as 1.8.9 does ({@link Protocols#announcesInventory}), so RefillA
+ * judges them alike; 1.12+ open the own inventory without a packet and are not judged by RefillA. RefillB counts the
+ * client ticks with a flying packet each: a client that skips idle ticks ({@link PlayerContext#skipsTicks}, 1.9-1.21.1)
+ * is not judged by it.
+ *
+ * <p>The alert names the module from the item the click carries ({@link PlayerContext#clickedItem()}) and the slot:
  * armour or an armour slot (5-8) is AutoArmor, a potion or soup is Refill, anything else InvManager.
  * O(1) per packet, no allocation unless it reports.
  */
@@ -97,6 +103,10 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
         }
         clicksJudged++;
         if (!announced) {
+            if (!Protocols.announcesInventory(player.protocol())) {
+                // 1.12+: the own inventory opens without a packet.
+                return;
+            }
             if (serverCloseSeq >= 0 && player.latency().ackedSequence() <= serverCloseSeq) {
                 return;
             }
@@ -112,7 +122,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
             int ticks = ticksSinceOpen;
             ticksSinceOpen = -1;
             CheckSettings s = config.get().get(CheckType.REFILL_B);
-            if (!s.enabled) {
+            if (!s.enabled || player.skipsTicks()) {
+                // Ticks without a flying packet are not counted: the tick bound proves nothing.
                 return;
             }
             opensJudged++;

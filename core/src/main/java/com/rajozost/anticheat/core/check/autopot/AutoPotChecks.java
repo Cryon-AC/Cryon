@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -43,6 +44,15 @@ import java.util.function.Supplier;
  *
  * <p>Not judged while the camera may be on another entity (ticks are not delimited), while the client may have applied a
  * server rotation, or in creative/spectator. O(1) per packet, no allocation unless it reports.
+ *
+ * <p>1.9+ clients (ViaVersion): {@code handleKeybinds} keeps 1.8.9's order (hotbar keys and drop before the attack and
+ * use loops; {@code ensureHasSentCarriedItem} sends the slot before the use; a 1.13+ scroll is sent by the next tick's
+ * {@code MultiPlayerGameMode.tick}), and the slot ViaVersion picks for a 1.21.4+ pick-block is set by the server, not
+ * sent by the client. A client that skips idle ticks ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) may send no flying
+ * packet for a tick, so a span between two of them can hold the next tick's slot change: AutoPotA judges only spans
+ * proven one tick, AutoPotB only a use whose span and the jump's span are proven one tick ({@link TickSpans}; a slower
+ * flick down and back can share a longer span). AutoPotC counts the most ticks each span may hold
+ * ({@link PlayerContext#skippedBeforeTick}), so a heal is never counted closer to the drop than it was.
  */
 public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerContext.PlaceListener,
         PlayerContext.DigListener, PlayerContext.TickListener, PlayerContext.HealthListener {
@@ -68,6 +78,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     private final SubCheck order = new SubCheck(CheckType.AUTOPOT_A);
     private final SubCheck rotation = new SubCheck(CheckType.AUTOPOT_B);
     private final SubCheck reaction = new SubCheck(CheckType.AUTOPOT_C);
+    private final TickSpans spans = new TickSpans();
 
     private static final String[] USES = {null, "attack", "item use", "block click"};
     private static final String[] AFTERS = {null, "slot change", "item drop", "stack drop"};
@@ -87,6 +98,8 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     private float pitch1;
     private boolean useAfterLast;
     private boolean forcedLast;
+    /** The span that ended with the last tick (the jump's) was proven one tick. */
+    private boolean oneTickLast;
     private long usesJudged;
 
     // AutoPotC: the last health drop (transaction written before its S06, earliest client tick it was handled).
@@ -234,11 +247,12 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         noteDropHandled(player);
-        ticks++;
+        ticks += player.skipsTicks() ? 1 + player.skippedBeforeTick() : 1;
+        boolean oneTick = spans.next(player);
         boolean skip = player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR);
-        judgeOrder(player, skip);
-        judgeRotation(player, skip);
+        judgeOrder(player, skip || !oneTick);
+        judgeRotation(player, skip, oneTick);
     }
 
     private void judgeOrder(PlayerContext player, boolean skip) {
@@ -262,11 +276,13 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         }
     }
 
-    private void judgeRotation(PlayerContext player, boolean skip) {
+    private void judgeRotation(PlayerContext player, boolean skip, boolean oneTick) {
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         boolean forced = player.rotationForcedThisTick();
-        if (useAfterLast && have0 && have1 && !skip && !forced && !forcedLast) {
+        boolean spansOneTick = oneTick && oneTickLast;
+        oneTickLast = oneTick;
+        if (useAfterLast && have0 && have1 && !skip && !forced && !forcedLast && spansOneTick) {
             CheckSettings s = config.get().get(CheckType.AUTOPOT_B);
             if (s.enabled) {
                 usesJudged++;

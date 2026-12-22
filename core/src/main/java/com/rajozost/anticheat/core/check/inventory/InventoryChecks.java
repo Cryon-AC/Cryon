@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -28,9 +29,18 @@ import java.util.function.Supplier;
  * own tick is never judged (the frames before it may have turned). Not judged when the client may have applied a
  * server rotation (S08, respawn) or may be riding. After a failure the window must be proven again (a screen closed
  * without a packet, such as by a portal, fails at most once). Catches InvMove with arrow-key rotation and auras or
- * AutoArmor/AutoPot that turn the camera while a window is open.
+ * AutoArmor/AutoPot that turn the camera while a window is open. A tick with a client close ({@code C0D}) is not
+ * judged either: the screen was off between the close and a reopen proven in the same tick (a 1.13+ client handles
+ * both in GLFW callbacks between ticks, and a client that skips idle ticks may send no flying packet for the close's
+ * tick).
+ *
+ * <p>1.9+ clients (ViaVersion): a screen releases the keys and the mouse as in 1.8.9 ({@code setScreen}:
+ * {@code KeyMapping.releaseAll}; {@code MouseHandler.turnPlayer} only while the mouse is grabbed), and the 1.8 world
+ * has no block or item that moves a player without input faster than friction allows. A client that skips idle ticks
+ * ({@link PlayerContext#skipsTicks}) may send one position for several ticks: InventoryWalkA judges only ticks whose
+ * span and the previous one's are proven one tick ({@link TickSpans}).
  */
-public final class InventoryChecks implements PlayerContext.TickListener {
+public final class InventoryChecks implements PlayerContext.TickListener, PlayerContext.WindowListener {
 
     /** Blocks per tick: sneaking is 0.065, a push from water or another player stays below about 0.1. */
     static final double MIN_SPEED = 0.15D;
@@ -55,6 +65,9 @@ public final class InventoryChecks implements PlayerContext.TickListener {
     private int maxWalkingTicks;
 
     private final SubCheck a = new SubCheck(CheckType.INVENTORY_WALK_A);
+    private final TickSpans spans = new TickSpans();
+    /** A client close ({@code C0D}) arrived since the previous flying packet. */
+    private boolean closedThisTick;
 
     private boolean openLastTick;
     private boolean turnArmed;
@@ -80,9 +93,10 @@ public final class InventoryChecks implements PlayerContext.TickListener {
             endWindow(open);
         }
 
+        boolean oneTick = spans.next(player);
         double speed = Double.NaN;
         if (self.hasPosition() && self.positionExact()) {
-            if (hasPrevious) {
+            if (hasPrevious && oneTick) {
                 double dx = self.x() - previousX;
                 double dz = self.z() - previousZ;
                 speed = Math.sqrt(dx * dx + dz * dz);
@@ -114,7 +128,9 @@ public final class InventoryChecks implements PlayerContext.TickListener {
         }
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
-        if (open && openLastTick && turnArmed && rotationKnown && !player.rotationForcedThisTick()
+        boolean closed = closedThisTick;
+        closedThisTick = false;
+        if (open && openLastTick && turnArmed && rotationKnown && !closed && !player.rotationForcedThisTick()
                 && !player.selfPossiblyRiding()) {
             turnTicksJudged++;
             float dYaw = Math.abs(yaw - lastYaw);
@@ -161,6 +177,21 @@ public final class InventoryChecks implements PlayerContext.TickListener {
         walkingTicks = 0;
         nextFailAt = 0;
         windowFailed = false;
+    }
+
+    @Override
+    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
+    }
+
+    @Override
+    public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
+    }
+
+    @Override
+    public void onWindowClose(PlayerContext player, boolean fromServer) {
+        if (!fromServer) {
+            closedThisTick = true;
+        }
     }
 
     /** True for the checks this class judges. */

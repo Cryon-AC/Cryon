@@ -64,13 +64,14 @@ final class VersionHold {
 
     /**
      * Families judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels),
-     * and Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), BadPackets and
-     * PacketOrder, whose version branches read the release from the context on every tick or packet. Only what they
+     * and Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), BadPackets,
+     * PacketOrder and the inventory families ({@link CheckService#inventoryFamily}), whose version branches read the release from the context on every tick or packet. Only what they
      * report after the version is known counts (held reports were judged as 1.8 and are dropped by {@link #settle}).
      */
     static boolean versionFree(String family) {
         return "Client".equals(family) || "Timer".equals(family) || "Velocity".equals(family)
-                || "Prediction".equals(family) || "BadPackets".equals(family) || "PacketOrder".equals(family);
+                || "Prediction".equals(family) || "BadPackets".equals(family) || "PacketOrder".equals(family)
+                || CheckService.inventoryFamily(family);
     }
 
     /**
