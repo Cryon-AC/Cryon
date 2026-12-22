@@ -112,6 +112,17 @@ public final class Protocols {
         return protocol < V1_11;
     }
 
+    /**
+     * 1.21.11+: ViaVersion 5.7.0+ ({@code use-1_8-hitbox-margin}, on by default) gives every item such a client holds
+     * on a 1.8 server an {@code attack_range} component (reach 3, creative 4, margin 0.1), and with one in its hand the
+     * client picks with it first ({@code LocalPlayer.raycastHitResult}): the head yaw, the box grown by the margin, the
+     * hit point on the real box within 3.1 ({@code AttackRange.isInRange}). Fists have no component and keep the normal
+     * pick. Assumed on: a server that turned the option off only makes this lenient.
+     */
+    public static boolean picksWithItemRange(int protocol) {
+        return protocol >= V1_21_11;
+    }
+
     /** The {@link LookVector} formula of the client's look vector. */
     public static int lookFormula(int protocol) {
         return protocol >= V1_21_11 ? LookVector.FORMULA_DOUBLE_INDEX

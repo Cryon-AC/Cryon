@@ -260,8 +260,11 @@ entities may be a tick on). From 2026-12-21 also KillAuraA (the swing directly a
 proven one tick) and AutoClickerA-J (only intervals of known length; skipped ticks shadow a second of spans but are
 counted once; D and G count intervals of unknown length with the window's tick budget), only flags: legit
 1.12.2/1.21.1 in 23 simulated profiles x 20 seeds 0 failures; every-tick, bounded and tight clickers caught as on 1.8.9
-at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). Version branches for the
-other checks follow in phases (aim, movement, live test per version); 1.21.x first.
+at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`).
+From 2026-12-22 (#265, G1 of #270) Reach/Hitbox and KillAuraI follow the item pick ViaVersion 5.7+ gives 1.21.11+
+clients on a 1.8 server (head yaw, box + 0.1F, hit point within 3.1F; before, such legit hits beyond 3.0 failed
+ReachA): simulated 1.21.11/26.4.1 0 of 52,733 legit hits fail (806 beyond 3.0), reach 3.4 over it 90 % of hits caught.
+Version branches for the other checks follow in phases (aim, movement, live test per version); 1.21.x first.
 
 Not checks, but in `main`:
 

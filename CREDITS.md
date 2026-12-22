@@ -140,6 +140,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   (`WorldPacketRewriter1_9`, `EntityTracker1_9.setSecondHand`), the blocking swords of 1.21.4+
   (`BlockItemPacketRewriter1_21_4`/`1_21_5`, from 5.2.1/5.3.0) and that its packets are queued (`scheduleSend`).
   Read from the source (2026-12-22), facts only; the model and the test's translation are our own.
+- The 1.21.11+ item pick (`AttackGeometry` item looks, `Protocols.picksWithItemRange`): that ViaVersion 5.7.0+ gives
+  every item a 1.21.11+ client holds on a 1.8 server an `attack_range` component (reach 3, creative 4, margin 0.1;
+  `BlockItemPacketRewriter1_21_11`, option `use-1_8-hitbox-margin`). Read from the source (2026-12-22), facts only;
+  what the client does with it was read in the decompiled 1.21.11 and 26.1 clients (`docs/CLIENT-1.9.md`).
 
 ### Not used
 

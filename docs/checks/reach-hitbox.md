@@ -491,7 +491,15 @@ before any evidence, can still alert in another family.
   the crouching eye 1.27 from 1.14 (standing too while it may fly), the swimming eye 0.4 for a 1.13+ client that may
   sprint, the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
   table index, an omitted position within 0.0002 from 1.18.2, and a sneaking target 1.5 high from 1.14 (once its flag
-  is certainly processed). 1.9-1.21.1 skip idle ticks: their eye is never
+  is certainly processed), and for 1.21.11+ the item pick ViaVersion 5.7+ switches on (from 2026-12-22, details in
+  `docs/CLIENT-1.9.md`): with the head yaw into the box grown by 0.1F, the client's own hit point within 3.1F, every
+  attack's nearest point 0.1F farther; before, such hits beyond 3.0 failed ReachA (simulation: the first legit run
+  failed at 3.04). Measured (`AttackGeometrySimulationTest`): 1.21.11 and 26.4.1 standing, walking and sprinting with
+  and without the tick-end packet over six networks, with an item and with fists: 0 of 52,733 judged hits fail, 806 of
+  them beyond 3.0; 400,000 random rays: every one of 240,076 attacks the client's own code sends (53,873 on the margin
+  only) is admitted. Cheats over it: reach 3.4 (hits beyond 3.15) 90 % of hits caught, a box grown 0.15 more 4 %.
+  Known leniency: the ray length (3 plus the motion along the look) is not bounded, so a hit point up to 3.1 counts
+  even where the client's ray was too short. 1.9-1.21.1 skip idle ticks: their eye is never
   exact, the previous tick's whole rotation is a further look, and every attack is judged (from 2026-12-21; before,
   `SteadyTickGate` dropped every attack after a tick without a flying packet, so leaving out one packet a second hid
   every hit). 1.21.2+ end every tick with a flying packet when ViaVersion 5.13+ on this server turns

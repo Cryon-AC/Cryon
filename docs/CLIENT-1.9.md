@@ -32,6 +32,7 @@ changes on the way. Code: `core/.../version/Protocols.java` (one method per fact
 | Move threshold | ≤1.18.1 / 1.18.2+ | 0.03 / 0.0002 | `sendPosition`: `> 9.0E-4` (squared) became `> Mth.square(2.0E-4)` |
 | Pick timing | all checked | start of the tick, partial tick 1.0 | `Minecraft.tick`: `gameRenderer.pick(1.0F)`, then keybinds (attacks), then the level tick (movement packet) |
 | Entity reach | all | 3.0 survival | 1.21.4 `GameRenderer.pick`: hit closer than `entityInteractionRange()` (3.0) |
+| Item pick | 1.21.11+ holding an item | head yaw, box + 0.1F, hit point within 3.1F | ViaVersion 5.7.0+ `use-1_8-hitbox-margin` (default on) gives every item on a 1.8 server `attack_range` (reach 3, creative 4, margin 0.1F); `LocalPlayer.raycastHitResult` picks with it first ("The 1.21.11+ item pick") |
 | Motion cutoff | ≤1.8 / 1.9+ | 0.005 / 0.003 per axis | `LivingEntity.aiStep`: `Math.abs(x) < 0.003` (Grim `getMovementThreshold`) |
 | Horizontal cutoff | 1.21.5+ | by length: x and z zeroed together when `x² + z² < 9.0E-6` | 1.21.5 `aiStep` `horizontalDistanceSqr` (Grim) |
 | Collision axis order | ≤1.13.2 / 1.14+ | y, x, z / y, then the larger of x and z first | 1.14 `Entity.collideBoundingBox` (Grim) |
@@ -219,7 +220,8 @@ with ViaVersion on the proxy through `LateViaCombat`):
   and no idle packet of the translator lies in or right before it (it comes on its own 50 ms clock, so the attacks on
   either side of it may lie in several ticks).
 - **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
-  sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans.
+  sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans; for 1.21.11+
+  also the item pick (from 2026-12-22, "The 1.21.11+ item pick").
 - **AutoClicker**: the clicks of a span that may hold skipped ticks are spread over them for the rates (A, C). An
   interval is known when as many flying packets lie between the two clicks as the most ticks they may span (the
   spans' own bounds, capped for all of them together by the time since the anchors before the first click's span:
@@ -265,6 +267,36 @@ Measured:
   interval not judged) the every-tick clicker under jitter was caught once in 6 runs.
 - Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
   it).
+
+## The 1.21.11+ item pick (from 2026-12-22)
+
+ViaVersion 5.7.0+ adds `attack_range(0, 3, 0, 4, 0.1F, 1)` to every item it sends a 1.21.11+ client when the server is
+1.8 or older (`BlockItemPacketRewriter1_21_11.appendItemDataFixComponents`, option `use-1_8-hitbox-margin`, default
+true), so that items reach like 1.8's 0.1 border. An empty hand has no item and no component. Decompiled 1.21.11
+(Mojang names) and 26.1, identical:
+
+- `LocalPlayer.raycastHitResult` takes the component of `getActiveItem()` (the main hand while not using an item,
+  and an attack is only possible then) and picks with `AttackRange.getClosesetHit` first. Only if that finds nothing
+  (a miss) does the normal pick run (current rotation, 3.0, no border). A block it finds (within 4.5) is the result
+  and no entity pick follows.
+- `ProjectileUtil.getHitEntitiesAlong`: the ray starts at `getEyePosition()` along `getHeadLookAngle()` (the current
+  pitch and `yHeadRot`, which `Player.aiStep` sets to the yaw of the previous tick: the head yaw of 1.9-1.10) and is
+  `3 + max(0, getKnownMovement() . look)` long (`deltaMovement`: the client's motion after its last tick, knockback
+  and pushes included). `getManyEntityHitResult`: the eye inside a box is a hit at the eye; else the ray's entry into
+  the real box; else, if it enters the box grown by 0.1F, the hit point is where the line from that entry to the box's
+  centre enters the real box (`clip`; a block between drops it). The nearest hit point of all entities wins.
+- `Minecraft.startAttack` sends the attack only if that hit point is within `maxReach + hitboxMargin` (3.0F + 0.1F,
+  summed as floats: 3.1F; creative 4.1F) of the eye (`AttackRange.isInRange`); farther, it only swings (no miss, no
+  cooldown reset). A right click on the same result is sent while the real box is within the entity reach
+  (`isWithinEntityInteractionRange`, 3.0), whatever the hit point.
+
+Modelled in `AttackGeometry` as item looks next to the normal ones: the head-yaw candidates of 1.8 (previous yaw,
+the previous tick-ending one after a teleport answer, and the previous rotation whole for a client that skips idle
+ticks) with the client's own hit point (`itemHitDistance`) less 0.1F against the reach, every ray length from 3 up
+(the motion is not known well enough to bound it, and the 3.1F limit on the hit point binds anyway). The hand is not
+known, so both picks are always allowed. The nearest point of an attack may be 0.1F farther (ReachB, the
+impossible-hit gate), a right click's not. KillAuraI's crosshair counts the item pick as on. A server that turns the
+option off gets the lenient side of this.
 
 ## Known gaps
 
