@@ -69,10 +69,10 @@ public final class CheckConfig {
     public static final CheckSettings AUTOCLICKER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.10D);
 
     /**
-     * AutoClickerC judges every tick, failing at most every 5 ticks: margin is the click rate over the last half second
-     * that fails, and decay is per passed tick.
+     * AutoClickerC judges every tick, failing at most every 5 ticks: margin is the highest click rate over the last half
+     * second that passes (34: 17 clicks; legit corpus at most 14, 16 with a light clicker), and decay is per passed tick.
      */
-    public static final CheckSettings AUTOCLICKER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+    public static final CheckSettings AUTOCLICKER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 34.0D);
 
     /**
      * AutoClickerD judges every 10 click intervals, so decay is per judgement, and margin is the highest share of
@@ -377,7 +377,7 @@ public final class CheckConfig {
     /**
      * AimK judges windows of 32 telling fight turns: a failure weighs 2, a passed window takes 0.01, so a second failed
      * window within 50 passed ones is confirmed (each of the six fixes fills its own windows). Margin is the share of the window on a GCD fix's float that fails (28 of 32; a
-     * mouse lands on it at most 42 % of the time in the corpus).
+     * mouse lands on it at most 42 % of the time in the corpus, but up to 27 of 32 at slider 106, 187 and 200 %).
      */
     public static final CheckSettings AIM_K_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 0.875D);
     /**

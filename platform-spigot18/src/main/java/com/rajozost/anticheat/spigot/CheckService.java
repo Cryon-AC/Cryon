@@ -369,6 +369,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.CHESTSTEALER_C, "alerts", true},
             // BadPacketsA 2026-12-22: exact rule, a skipped answer is remembered ~3 minutes instead of 2 s.
             {CheckType.BADPACKETS_A, "decay", 0.05D},
+            // Margin audit 2026-12-22 (docs/research/margin-audit-2026-12-22.md), human model included.
+            {CheckType.AUTOCLICKER_C, "margin", 40.0D},
     };
 
     /**

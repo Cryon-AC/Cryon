@@ -93,9 +93,9 @@ standard deviation, which flags jitter and butterfly clickers; this check uses o
 
 Players often switch a clicker or KillAura on for only a second or two (a last hit). Every tick, the clicks of the
 last 10 ticks are counted; an attack packet without a swing counts too (the larger of swings and attacks per tick).
-Above `margin` (40 clicks/s, i.e. more than 20 clicks in 10 ticks) the tick fails at once, at most every 5 ticks, with
-weight 1-2 (2 at twice the margin), threshold 2.5. At 100 clicks/s the first alert comes after 5 ticks (0.25 s) and
-the confirmed flag after 10 ticks (0.5 s); at 50 clicks/s after 9 and 14 ticks.
+Above `margin` (34 clicks/s, i.e. more than 17 clicks in 10 ticks) the tick fails at once, at most every 5 ticks, with
+weight 1-2 (2 at twice the margin), threshold 2.5. At 100 clicks/s the first alert comes after 3 ticks (0.15 s) and
+the confirmed flag after 8 ticks (0.4 s); at 50 clicks/s after 7 and 12 ticks, at 36 after 10 and 20.
 
 Counting per client tick keeps a client freeze from bunching clicks: clicks buffered during a freeze land in one tick,
 but the 10-tick window still covers the same half second of client time.
@@ -105,8 +105,10 @@ but the 10-tick window still covers the same half second of client time.
 | Human references (hotel, delta002, Charli) | 12 |
 | Legit corpus (alfa, incl. light autoclicker) | 16 |
 | Vape KillAura, two targets | 16 |
+| Human model, 30+ hours of seven fitted clickers (`docs/HUMAN-MODEL.md`) | 11 (14 sped up to 60 ms) |
 
-Hand drag clicking can pass 40 clicks/s for a moment; raise `margin` if drag clicking is allowed.
+The margin was 40 until 2026-12-22 (`docs/research/margin-audit-2026-12-22.md`). Hand drag clicking can pass 34
+clicks/s for half a second: like AutoClickerA's cap this is a server policy, raise `margin` if drag clicking is allowed.
 
 ## AutoClickerD (even, fast clicking; 2026-11-16)
 
@@ -297,8 +299,9 @@ Simulated hand clicks with Gaussian jitter: 10 CPS with sd 20 ms gives a median 
 trace comes near; raise `margin` if one shows up. Log and alert only (ban-vl 0). The simulator's human model
 (`docs/HUMAN-MODEL.md`, 2026-12-22) puts the steadiest corpus clicker (`velocity-LEGITCPS029`: 14 CPS rested, 9 tired)
 there: replayed through its own 197 intervals it stays at excess 0.32 or more, but kept clicking for 10 minutes of
-10-25 s fights at its tired 8.5 CPS it reaches 0.14 over 170+ intervals and fails G. Beyond what that trace measured, so
-no margin change; a long trace of such a clicker decides it.
+10-25 s fights at its tired 8.5 CPS it reaches 0.14 over 170+ intervals and fails G. In 5 hours of 4-16 s fights it is
+confirmed 838 times (`docs/research/margin-audit-2026-12-22.md`). Beyond what that trace measured, so no margin change; a
+long trace of such a clicker decides it.
 
 ## AutoClickerH (gaps between fixed bounds; 2026-12-15)
 
@@ -379,7 +382,8 @@ margin with 0 legit failures.
 
 **Known false-positive risk:** a hand that twice within 20 s clicks once in each of 11 ticks in a row without a double
 click (jitter clicking at a steady 20/s). No legit trace does; label the pending alfa traces before trusting the
-check. Log and alert only (ban-vl 0).
+check. Log and alert only (ban-vl 0). The human model's fastest hand (18 CPS, `legit-highping-200ms-25min`) does it
+11 times in 4 hours of clicking (`docs/research/margin-audit-2026-12-22.md`).
 
 ## AutoClickerJ (a fast delay with a bounded drop; 2026-12-19)
 

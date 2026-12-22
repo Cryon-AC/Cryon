@@ -39,6 +39,7 @@ resets (e.g. after a config change).
 -Dmargins.audit=true [-Dmargins.audit.match=<regex on the check id>] [-Dmargins.audit.shard=i/n]
 [-Dmargins.audit.out=<path without extension>]` moves every non-zero default margin towards strict, one check at a
 time, over corpus, archive and simulator patterns, and writes the strictest value with no new legit/pending failure
-and the cheat failures it gains (`build/margin-audit.md` / `.tsv`, about 5 min per shard of 10 checks; shards run in
-separate JVMs, parallel replays in one JVM are slower). Not in CI. Last run and its reading:
-`docs/research/margin-audit-2026-12-20.md`.
+and the cheat failures it gains (`build/margin-audit.md` / `.tsv`, about 10 min for 16 checks with
+`-Dmargins.audit.threads=4`). `-Dsimulator.humanSeeds=n` plays every fitted human scenario (`docs/HUMAN-MODEL.md`) with
+n seeds. Not in CI. Last runs and their reading: `docs/research/margin-audit-2026-12-22.md` (Aim, KillAura, AutoClicker,
+with the human model) and `docs/research/margin-audit-2026-12-20.md` (every check).

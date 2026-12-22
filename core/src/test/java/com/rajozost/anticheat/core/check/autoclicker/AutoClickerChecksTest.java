@@ -162,6 +162,15 @@ class AutoClickerChecksTest {
     }
 
     @Test
+    void burstOverTheLegitMaximumFailsAtOnce() {
+        // 18 clicks in 10 ticks (36 a second): the first count above the margin of 34.
+        click(new int[]{0, 1}, 100);
+        click(new int[]{2, 2, 2, 1, 2, 2, 2, 1, 2, 2}, 10);
+        assertEquals(18, checks.maxBurstClicks());
+        assertEquals(1, checks.failures(CheckType.AUTOCLICKER_C));
+    }
+
+    @Test
     void clickInEveryTickIsConfirmed() {
         // A clicker at 20 clicks/s: one click per tick. 100 intervals, then the second judged step confirms.
         click(new int[]{1}, 111);
