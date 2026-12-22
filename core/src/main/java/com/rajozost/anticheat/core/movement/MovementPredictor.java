@@ -1180,7 +1180,8 @@ public final class MovementPredictor {
      * last sent position with the last sent on-ground. From the end of every such run the tick's inputs are searched
      * as from {@link #state}; true if one of them is closer than everything before ({@link #ghostBest} its start). A
      * run stops at a fixed point (longer runs end there too). A velocity always comes with the tick itself: a
-     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position.
+     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position. A hit
+     * may have come with the first idle tick: S-tapping a sprint hit moves about 0.02 (found by the live test's bots).
      */
     private boolean ghostSearch(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, boolean airSetback,
                                 boolean groundSetback, boolean mayFly) {
@@ -1190,13 +1191,16 @@ public final class MovementPredictor {
         boolean improved = false;
         int most = Math.min(t.ghosts, MAX_GHOSTS);
         boolean itemEither = t.itemUse == 2;
+        // A hit since the last packet may have cut the motion in the idle tick already.
+        int runs = 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
         for (int sn = 0; sn <= (lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
             boolean sneak = sn == 0 ? lastSneaking : !lastSneaking;
             for (int sp = 0; sp <= (lastSprinting != t.sprinting || t.ghostSprintEither ? 1 : 0); sp++) {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
-                    for (int keys = 0; keys < 9; keys++) {
+                    for (int run = 0; run < runs; run++) {
+                        int keys = run % 9;
                         if (sprint && FORWARD[keys] != 1) {
                             // A sprint without the forward key stops before the move; the stop shows in this tick.
                             continue;
@@ -1206,6 +1210,10 @@ public final class MovementPredictor {
                             continue;
                         }
                         ghost.copyFrom(from);
+                        for (int k = run / 9; k > 0; k--) {
+                            ghost.motionX *= HIT_SLOWDOWN;
+                            ghost.motionZ *= HIT_SLOWDOWN;
+                        }
                         ghost.sprinting = sprint;
                         ghost.airSprinting = lastSprinting;
                         ghost.sneaking = sneak;
@@ -1271,17 +1279,24 @@ public final class MovementPredictor {
             return false;
         }
         boolean itemEither = t.itemUse == 2;
+        // A hit since the last packet may have cut the motion in the idle tick already.
+        int runs = 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
         for (int sn = 0; sn <= (lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
             boolean sneak = sn == 0 ? lastSneaking : !lastSneaking;
             for (int sp = 0; sp <= (lastSprinting != t.sprinting || t.ghostSprintEither ? 1 : 0); sp++) {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
-                    for (int keys = 0; keys < 9; keys++) {
+                    for (int run = 0; run < runs; run++) {
+                        int keys = run % 9;
                         if (sprint && FORWARD[keys] != 1 || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
                             continue;
                         }
                         ghost.copyFrom(from);
+                        for (int k = run / 9; k > 0; k--) {
+                            ghost.motionX *= HIT_SLOWDOWN;
+                            ghost.motionZ *= HIT_SLOWDOWN;
+                        }
                         ghost.sprinting = sprint;
                         ghost.airSprinting = lastSprinting;
                         ghost.sneaking = sneak;

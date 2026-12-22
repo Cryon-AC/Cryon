@@ -1066,6 +1066,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double accel = prevOnGround ? GROUND_ACCEL * ((double) clientSpeed.maxSprint() / SPRINT_ATTRIBUTE) : AIR_ACCEL;
         double jumpTop = JUMP_MOTION + 0.1D * jump.max();
         boolean jumpTooHigh = dy > jumpTop + slack;
+        // 1.21.2+ LivingEntity.jumpFromGround: the higher of the jump motion and the motion it has, so a jump may hide
+        // under a higher knockback; a sprint jump's push along the yaw comes all the same.
+        boolean jumpKeepsHigher = jumped && protocol >= Protocols.V1_21_2;
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
@@ -1113,8 +1116,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             if (p.horizontal()) {
                 // With both axes clear nothing stepped up, so the height is the plain move: a jump only when it is
                 // the jump motion (or under it: a ceiling), never the knockback's own height above it (a sprint hit
-                // or a custom knockback sends 0.43-0.5 up). One axis alone may have stepped and hide the jump.
-                boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack);
+                // or a custom knockback sends 0.43-0.5 up) before 1.21.2 (jumpKeepsHigher).
+                // One axis alone may have stepped and hide the jump.
+                boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack)
+                        || (jumpKeepsHigher && Math.abs(dy - p.vy) <= slack);
                 double[] bound = boundMisses;
                 horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, null, null, bound);
                 double miss = bound[0];

@@ -849,6 +849,14 @@ public final class Session {
         return type.cast(checks.get(type));
     }
 
+    /**
+     * Whether the blocks and chunks this client is sent are followed ({@link #blockSync}): a registered check judges
+     * it against the world. PredictionA does for every version; the wall checks are only registered for 1.8 and older.
+     */
+    boolean followsBlocks() {
+        return check(PredictionChecks.class) != null || check(WallChecks.class) != null;
+    }
+
     /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */
     BlockSync blockSync() {
         return blockSync;
