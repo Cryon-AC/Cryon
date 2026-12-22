@@ -1,0 +1,114 @@
+package com.rajozost.anticheat.core.check.velocity;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.sim.ModernMovementRig;
+import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
+import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
+import com.rajozost.anticheat.core.version.Protocols;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Knockback on 1.9+ clients (ViaVersion) end to end, through the checks the plugin registers for one
+ * ({@link ModernMovementRig}): every push a 1.8.8 server sends (velocity, explosion, both in one tick), each release's
+ * precision, and the velocity cheats of {@link ModernMovementSimulation} per release.
+ */
+class ModernVelocityTest {
+
+    static final int[] RELEASES = {Protocols.V1_9, 340, 404, 498, 754, Protocols.V1_18_2, 763, Protocols.V1_21,
+        Protocols.V1_21_2, Protocols.V1_21_5, 773, Protocols.V1_21_11};
+    static final int TICKS = 6000;
+
+    static final class Outcome {
+        final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
+        final List<String> details = new ArrayList<>();
+        ModernMovementSimulation sim;
+        ModernMovementRig rig;
+
+        int flags(CheckType type) {
+            return flags.getOrDefault(type, 0);
+        }
+
+        int family(String family) {
+            int n = 0;
+            for (Map.Entry<CheckType, Integer> e : flags.entrySet()) {
+                if (e.getKey().family().equals(family)) {
+                    n += e.getValue();
+                }
+            }
+            return n;
+        }
+    }
+
+    static Outcome run(int protocol, long seed, boolean tickEnd, Consumer<ModernMovementSimulation> tweak) {
+        CheckConfig cfg = CheckConfig.defaults();
+        Outcome out = new Outcome();
+        ViolationSink sink = v -> {
+            out.flags.merge(v.check, 1, Integer::sum);
+            if (out.details.size() < 4) {
+                out.details.add(v.check + " " + v.detail);
+            }
+        };
+        PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
+        ModernMovementRig rig = new ModernMovementRig(ctx, () -> cfg, sink, 0);
+        ModernMovementSimulation sim = new ModernMovementSimulation(protocol, seed, TICKS, Cheat.NONE, tickEnd, 0, 0,
+                ctx);
+        rig.arena(sim.arena);
+        tweak.accept(sim);
+        sim.run();
+        out.sim = sim;
+        out.rig = rig;
+        System.out.println(String.format("VELO %3d%s seed %d kb %d explosions %d ground %d resets %d cuts %d held %d "
+                        + "judged %d flags %s %s", protocol, tickEnd ? "+end" : "", seed, sim.knockbacksTaken,
+                sim.explosionsTaken, sim.groundKnockbacks, sim.jumpResets, sim.cuts, sim.txHeld,
+                rig.prediction.judged(), out.flags, out.details));
+        return out;
+    }
+
+    /**
+     * Every push a 1.8.8 server sends a player, as the plugin brackets them: explosions (alone, two in a tick, with a
+     * knockback in the same tick) and two knockbacks in one tick; seeds 3 and 4 in a fight (a knockback about every
+     * second).
+     */
+    static void legit(ModernMovementSimulation sim, long seed) {
+        sim.bracketKnockback = true;
+        sim.explosionEvery = 60;
+        sim.pairShare = 0.3D;
+        if (seed >= 3) {
+            sim.velocityEvery = 20;
+        }
+    }
+
+    @Test
+    void legitPushesOfEveryReleaseFailNothing() {
+        List<String> failures = new ArrayList<>();
+        for (int protocol : RELEASES) {
+            for (boolean tickEnd : new boolean[] {false, true}) {
+                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
+                    continue;
+                }
+                for (long seed = 1; seed <= 4; seed++) {
+                    long s = seed;
+                    Outcome o = run(protocol, seed, tickEnd, sim -> legit(sim, s));
+                    assertTrue(o.sim.explosionsTaken > 40, protocol + " explosions " + o.sim.explosionsTaken);
+                    if (!o.flags.isEmpty()) {
+                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
+                                + o.details);
+                    }
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+}

@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation;
+import com.rajozost.anticheat.core.sim.ModernMovementRig;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -54,88 +55,6 @@ class ModernMovementChecksTest {
         int flags(CheckType type) {
             return flags.getOrDefault(type, 0);
         }
-    }
-
-    /**
-     * The arena's blocks as BukkitMotionView judges them: only air is clear, every other cell may stop or hold, and so
-     * may a fence or wall in the layer below (1.5 high).
-     */
-    private static MotionView motionView(ModernMovementSimulation sim) {
-        return new MotionView() {
-            private boolean soulSand(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-                for (int x = floor(minX); x <= floor(maxX); x++) {
-                    for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                        for (int y = floor(minY); y <= floor(maxY); y++) {
-                            if (sim.arena.state(x, y, z) >>> 4 == 88) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-                return false;
-            }
-
-            private boolean air(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-                for (int x = floor(minX); x <= floor(maxX); x++) {
-                    for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                        int below = sim.arena.state(x, floor(minY) - 1, z) >>> 4;
-                        if (below == 85 || below == 113 || below == 139 || below >= 188 && below <= 192) {
-                            return false;
-                        }
-                        for (int y = floor(minY); y <= floor(maxY); y++) {
-                            if (sim.arena.state(x, y, z) != 0) {
-                                return false;
-                            }
-                        }
-                    }
-                }
-                return true;
-            }
-
-            @Override
-            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-                return air(a, b, c, d, e, f);
-            }
-
-            @Override
-            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
-                return !soulSand(a, b, c, d, e, f); // no liquid or cobweb in the arena
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
-                return sim.arena.state(floor(x), floor(y) - 1, floor(z)) >>> 4 != 79;
-            }
-
-            @Override
-            public boolean soulSandUnder(double x, double y, double z, long acked) {
-                double by = y - 0.5000001D;
-                return soulSand(x - 0.33D, by, z - 0.33D, x + 0.33D, by, z + 0.33D);
-            }
-
-            @Override
-            public boolean stuck(double x, double y, double z, long acked) {
-                int by = floor(y + 0.5D);
-                for (int i = 0; i < 4; i++) {
-                    int bx = floor(x + ((i & 1) == 0 ? -0.21D : 0.21D));
-                    int bz = floor(z + ((i & 2) == 0 ? -0.21D : 0.21D));
-                    if (sim.arena.state(bx, by, bz) != 0 || sim.arena.state(bx, by + 1, bz) != 0) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
-            @Override
-            public boolean unsupported(double a, double c, double d, double f, double minFeet, double maxFeet,
-                                       long acked) {
-                return air(a, floor(minFeet) - 1, c, d, maxFeet, f);
-            }
-        };
-    }
-
-    private static int floor(double v) {
-        return (int) Math.floor(v);
     }
 
     static Outcome run(int protocol, long seed, Cheat cheat, boolean tickEnd,
@@ -181,7 +100,7 @@ class ModernMovementChecksTest {
             int id = sim.arena.state(x, y, z) >>> 4;
             return id != 60 && BlockShapes.fullCube(id);
         };
-        MotionView motion = motionView(sim);
+        MotionView motion = ModernMovementRig.motionView(sim.arena);
         ctx.addTickListener((p, nanos) -> {
             speed.drain(motion);
             fly.drain(motion);
