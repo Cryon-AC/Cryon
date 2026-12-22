@@ -120,47 +120,4 @@ class PacketOrderVersionTest {
         tick(1);
         assertEquals(1, checks.failures(CheckType.PACKETORDER_B));
     }
-
-    /** ViaVersion's idle filler: a status-only packet with the ground last sent, between any two packets. */
-    private void filler() {
-        ctx.clientFlying(t, false, 0, 0, 0, false, 0, 0, true);
-    }
-
-    @Test
-    void swingBehindTheIdleFillerIsTheDigsB() {
-        start(340);
-        for (int i = 0; i < 20; i++) {
-            dig(1, 63, i);
-            filler();
-            if (i % 3 == 0) {
-                filler();
-            }
-            ctx.clientSwing(t);
-            if (i % 2 == 0) {
-                filler();
-            } else {
-                tick(1);
-            }
-        }
-        assertEquals(0, checks.failures(CheckType.PACKETORDER_B));
-        assertEquals(20, checks.judgedDigTicks());
-    }
-
-    @Test
-    void digsWithoutSwingFailThroughTheIdleFillerB() {
-        start(340);
-        for (int i = 0; i < 5; i++) {
-            dig(1, 63, i);
-            filler();
-        }
-        tick(1);
-        assertEquals(5, checks.failures(CheckType.PACKETORDER_B));
-        // The swing of an attack is not the dig's: the attack came first.
-        dig(1, 63, 6);
-        filler();
-        attack(7);
-        tick(1);
-        assertEquals(6, checks.failures(CheckType.PACKETORDER_B));
-        assertEquals(6, checks.judgedDigTicks());
-    }
 }

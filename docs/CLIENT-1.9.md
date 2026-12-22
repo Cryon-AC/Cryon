@@ -198,8 +198,13 @@ TimerA/B/C and VelocityA-C, E-J judge 1.9+ clients in the same engine as 1.8.9, 
 idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a skipped tick can and cannot hide
 (`core/.../version/TickGaps.java`, per check):
 
-- A status-only flying packet with unchanged onGround is the translator's idle filler (or the 20-tick refresh with no
-  move); it is not a tick for TimerA/C or Velocity (`PlayerContext.tickStatusOnly`).
+- A status-only flying packet with unchanged onGround is the translator's idle filler, which `PlayerContext.clientFlying`
+  drops before any check sees it: ViaVersion's idle task writes it on its own 50 ms clock, between any two of the
+  client's packets (an attack and its swing, an ABORT and its START). Every client then looks like one whose ViaVersion
+  runs on the server: its own packets alone tell its ticks. The filler has the last tick's onGround
+  (`SelfState.tickGround`), up to ViaVersion 5.13.0 also a teleport answer's. TimerA still judges when it comes
+  (`IdlePacketListener`). Such a packet is kept only when ViaVersion on this server writes none
+  (`PlayerContext.idleFillerHidden`): a 1.21.2+ client then sent it itself, when its wall contact changed.
 - Two packets are proven adjacent ticks when the fall between them is too large to hide a skipped tick: in the air
   gravity alone adds 0.08 x 0.98 per tick, so after the first air tick a skipped tick would have moved more than the
   move threshold. `adjacent()` needs nothing but the fall (world-free); `adjacentInOpenAir()` also uses the rise and
@@ -294,11 +299,10 @@ prediction follows the client. An item may be in use the server does not see (th
 shows for a sword): both are tried.
 
 Skipped idle ticks (1.9-1.21.1, and 1.21.2+ before ViaVersion 5.13): a tick without a packet moved less than the move
-threshold from the last sent position, kept the rotation and the on-ground. The translator's idle fillers are dropped
-as ticks (`tickStatusOnly`); the most ticks that can have run before a packet (`Tick.ghosts`) are the fillers since the
-last tick plus `PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
-the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
-or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
+threshold from the last sent position, kept the rotation and the on-ground. The most ticks that can have run before a
+packet (`Tick.ghosts`) are `PlayerContext.skippedBeforeTick()` (at most 20, the position refresh); the translator's idle
+fillers are no packets of the client. A tick no input explains from the last state is tried again from the end of every
+idle run (one input held for 1 to `ghosts` ticks, the last tick's or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
 stops at a fixed point. After a tie (inputs that ended alike and left different states) the runs start from each of
 the states kept (from #263; before, a tick after a tie was not tried after skipped ticks). The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
 flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
@@ -584,7 +588,7 @@ Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
 - A tick without a flying packet did not turn (no rotation change, no move of the threshold), so each packet's rotation
   change is one tick's turn; only the number of ticks between two packets is uncertain. `PlayerContext.tickGap`: the
   most ticks beyond one before the packet (0 when every tick ends with a flying packet, 1.8.9 and 1.21.2+ with the tick
-  end; the `SkippedTicks` bound for 1.9-1.21.1; unbounded for 20 packets after the translator's idle filler).
+  end; the `SkippedTicks` bound for 1.9-1.21.1).
 - 1.13-1.20.4 turn on every cursor event: with a mouse that reports one count at a time, every count of a tick adds the
   same float increment (within a binade of the angle), so turns of the same count total are the same float whatever
   the frames; 1.8.9's float also depends on how the frames split the counts.
@@ -599,8 +603,8 @@ Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags
 - Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M/N, AimF, H, J, M, O) count the most
   ticks a span may hold, windows "more than N ticks" (AimN's calm) one tick per packet. Runs of consecutive ticks
   (AimA-C, H, J, M, N's pairs, KillAuraN's share runs, AimO's tracking) start again after a span that may hold skipped
-  ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window. The
-  translator's idle filler is no tick: the aim checks skip it and its attacks go to the next tick.
+  ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window.
+  An attack before the translator's idle filler belongs to the client's next own packet.
 - AimF, KillAuraG and AimO: the crosshair half width 0.3. AimE: the sneaking eye of the release.
 - KillAuraF and G for 1.11+: a snap (or jump) attacked in its own tick whose next tick did not turn, or held exactly
   before the return, is one frame of a low frame rate and not judged. An aura that re-aims in the next tick is.
@@ -812,14 +816,13 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
   `S2D` (`swingDroppedInWindow`, `PlayerContext.swingMayBeDroppedInTick`).
 - Ticks: a 1.9-1.21.1 client (and 1.21.2+ without the tick end) sends nothing in an idle tick, so a span between two
   flying packets may hold several ticks, each with its own sprint/sneak update, `updateController`, pick and
-  `positionReminder` step; ViaVersion's idle filler is no tick (`TickSpans`, the KillAura rule).
+  `positionReminder` step.
 - Sword blocking does not exist from 1.9 (ViaVersion's shield), and from 1.14 an item use does not stop sprinting
   (`itemUseStopsSprint`).
 
 Checks (version branches, only flags, also with ViaVersion on the proxy through `VersionHold.versionFree`):
 
-- Unchanged on 1.9+: A, C, H, I, N, O, P, R, U, V.
-- **T**: the idle filler can come between an ABORT and the START it belongs to.
+- Unchanged on 1.9+: A, C, H, I, N, O, P, R, T, U, V.
 - **B**: ViaVersion's idle filler is no proof that the client kept ticking.
 - **D**: a rotation repeating one from a use-shaped packet (`tickMaybeUse`) is not judged.
 - **E**: idle fillers are not counted.
@@ -831,7 +834,7 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
 - **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in, and the idle filler does not end the tick between a dig and its swing. KillAuraA follows the same swing rule.
+  swing in. KillAuraA follows the same swing rule.
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,11 @@ class AttackGeometrySimulationTest {
      * (at most one a tick of {@link VanillaCombatSimulation.Config#idleTicksMax}).
      */
     private static Collected runSim(VanillaCombatSimulation sim, boolean allResolved) {
+        return runSim(sim, allResolved, ctx -> ctx);
+    }
+
+    private static Collected runSim(VanillaCombatSimulation sim, boolean allResolved,
+                                    java.util.function.Function<PlayerContext, ConnectionEvents> before) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Collected c = new Collected();
         ctx.addAttackListener((player, attack) -> {
@@ -51,7 +57,7 @@ class AttackGeometrySimulationTest {
                 c.ok++;
             }
         });
-        sim.run(ctx);
+        sim.run(before.apply(ctx));
         if (allResolved) {
             assertEquals(sim.attacks().size(), c.results.size(), "every simulated attack must be resolved");
         } else {
@@ -659,5 +665,82 @@ class AttackGeometrySimulationTest {
                 }
             }
         }
+    }
+
+    /**
+     * As above with ViaVersion on the proxy filling the idle ticks ({@code simulate-pt}): its packets come on its own
+     * clock, also while the client hangs and catches those ticks up later, so they are no ticks of the client's own.
+     */
+    @Test
+    void translatorsIdlePacketsFailNothing() {
+        for (int protocol : new int[]{107, 340, 404, 498, 754, 756, 763}) {
+            int judged = 0;
+            int attacks = 0;
+            int[] fillers = new int[1];
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 4; seed++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.seed = 13 * protocol + (long) net[0] + 1000 * seed;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1500;
+                    cfg.idleChance = 0.05;
+                    cfg.idleTicksMax = 12;
+                    cfg.stallChance = 0.01;
+                    cfg.stallMs = 300;
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                    long phase = 7_000_000L * seed;
+                    Collected c = runSim(sim, false, ctx -> idleFiller(ctx, phase, fillers));
+                    for (AttackResult r : c.results) {
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
+                        assertTrue(r.minPointDistance <= 3.0, protocol + " legit point " + r.minPointDistance);
+                        assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
+                    }
+                    judged += c.ok;
+                    attacks += c.results.size();
+                }
+            }
+            System.out.printf("protocol %d: %d of %d attacks judged, %d idle packets of the translator%n", protocol,
+                    judged, attacks, fillers[0]);
+            assertTrue(fillers[0] > 1000, protocol + ": idle packets " + fillers[0]);
+            assertTrue(judged > 0.9 * attacks, protocol + ": judged " + judged + " of " + attacks);
+        }
+    }
+
+    /**
+     * ViaVersion's idle task in front of {@code sink}: every 50 ms, a status-only packet with the client's last ground
+     * unless the connection's flying packets, each worth 50 ms and at most 20 behind, are ahead of the time.
+     */
+    private static ConnectionEvents idleFiller(ConnectionEvents sink, long phaseNanos, int[] written) {
+        long tick = 50_000_000L;
+        long[] next = {Long.MAX_VALUE};
+        long[] poll = new long[1];
+        boolean[] ground = new boolean[1];
+        return (ConnectionEvents) java.lang.reflect.Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    if (args != null && args.length > 0 && args[0] instanceof Long && next[0] != Long.MAX_VALUE) {
+                        for (; poll[0] <= (Long) args[0]; poll[0] += tick) {
+                            if (next[0] <= poll[0]) {
+                                sink.clientFlying(poll[0], false, 0, 0, 0, false, 0F, 0F, ground[0]);
+                                written[0]++;
+                                next[0] = Math.max(next[0] + tick, poll[0] - 20L * tick);
+                            }
+                        }
+                    }
+                    if (method.getName().equals("clientFlying")) {
+                        long now = (Long) args[0];
+                        if (next[0] == Long.MAX_VALUE) {
+                            next[0] = now;
+                            poll[0] = now + phaseNanos;
+                        }
+                        next[0] = Math.max(next[0] + tick, now - 20L * tick);
+                        ground[0] = (Boolean) args[args.length - 1];
+                    }
+                    return method.invoke(sink, args);
+                });
     }
 }

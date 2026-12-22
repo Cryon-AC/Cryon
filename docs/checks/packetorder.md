@@ -141,11 +141,6 @@ an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`, 
 in which ViaVersion's `cancel-swing-in-inventory` (1.16+) may have dropped the swing (a window the server opened was
 open in its view). `PacketOrderVersionTest`; 300 fuzzer version seeds without a flag.
 
-ViaVersion on the proxy (`simulate-pt`) writes a status-only packet for an idle tick on its own clock, so one can come
-between a dig and its swing. A 1.9+ client swings right after each START/FINISH, so B waits for the swing past the
-filler; a swing after another attack or dig is not that dig's. Fuzzer with the filler, 180 seeds: 0 flags (before: 7
-seeds).
-
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot

@@ -57,9 +57,7 @@ import java.util.function.Supplier;
  * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
  * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
  * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
- * ({@link PlayerContext#swingMayBeDroppedInTick}), and waits for the swing past the translator's idle filler: these
- * clients swing right after each START/FINISH, and the filler can come between. O(1) per packet, no allocation unless
- * it reports.
+ * ({@link PlayerContext#swingMayBeDroppedInTick}). O(1) per packet, no allocation unless it reports.
  */
 public final class PacketOrderChecks implements PlayerContext.DigListener, PlayerContext.PlaceListener,
         PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener,
@@ -125,11 +123,6 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     // B: START/FINISH digs of the tick.
     private int digs;
     private int lastDig;
-    // B: START/FINISH digs whose swing had not come when the translator's idle filler closed their span.
-    private int openDigs;
-    private int openDig;
-    private boolean openSwingDropped;
-    private boolean openUnswung;
 
     private long judgedTargetTicks;
     private long judgedDigTicks;
@@ -144,7 +137,6 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int id) {
         if (cause == PlayerContext.FlagCause.ATTACK) {
-            openDigPassed(player);
             syncAction(player, "an attack");
             clickPhase("an attack");
             attackedThisTick = true;
@@ -211,7 +203,6 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         }
         pendingDig = -1;
         if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH) {
-            openDigPassed(player);
             finishedThisTick |= action == ConnectionEvents.DIG_FINISH;
             digs++;
             lastDig = action;
@@ -415,18 +406,10 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         conflict = null;
         pendingDig = -1;
         digs = 0;
-        if (!hadTarget && openDigs == 0) {
-            return;
-        }
-        if (player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
-            openDigs = 0;
+        if (!hadTarget || player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
         CheckConfig cfg = config.get();
-        judgeSwing(player, cfg.get(CheckType.PACKETORDER_B), dug, dig);
-        if (!hadTarget) {
-            return;
-        }
         CheckSettings a = cfg.get(CheckType.PACKETORDER_A);
         if (a.enabled && oneTick) {
             judgedTargetTicks++;
@@ -436,53 +419,16 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
                 target.pass(a);
             }
         }
-    }
-
-    /** B: the tick's digs, and those that still waited for their swing when the filler came. */
-    private void judgeSwing(PlayerContext player, CheckSettings b, int dug, int dig) {
-        boolean swung = player.swungInTick();
-        boolean dropped = player.swingMayBeDroppedInTick();
-        if (openDigs > 0) {
-            if (openUnswung) {
-                // Another click came first, so these digs had no swing.
-                judgeSwing(player, b, openDigs, openDig, false, openSwingDropped || dropped);
+        CheckSettings b = cfg.get(CheckType.PACKETORDER_B);
+        if (b.enabled && dug > 0 && !player.swingMayBeDroppedInTick()) {
+            judgedDigTicks++;
+            if (!player.swungInTick()) {
+                swing.fail(player, b, sink, 1.0D, String.format("sent %d dig %s without an arm swing in its tick"
+                        + " (vanilla swings with every START/FINISH)", dug,
+                        dig == ConnectionEvents.DIG_START ? "START" : "FINISH"));
             } else {
-                if (dug == 0) {
-                    dig = openDig;
-                }
-                dug += openDigs;
-                dropped |= openSwingDropped;
+                swing.pass(b);
             }
-            openDigs = 0;
-        }
-        if (dug > 0 && !swung && player.tickIdlePacket()) {
-            openDigs = dug;
-            openDig = dig;
-            openSwingDropped = dropped;
-            openUnswung = false;
-        } else if (dug > 0) {
-            judgeSwing(player, b, dug, dig, swung, dropped);
-        }
-    }
-
-    private void judgeSwing(PlayerContext player, CheckSettings b, int dug, int dig, boolean swung, boolean dropped) {
-        if (!b.enabled || dropped) {
-            return;
-        }
-        judgedDigTicks++;
-        if (!swung) {
-            swing.fail(player, b, sink, 1.0D, String.format("sent %d dig %s without an arm swing in its tick"
-                    + " (vanilla swings with every START/FINISH)", dug,
-                    dig == ConnectionEvents.DIG_START ? "START" : "FINISH"));
-        } else {
-            swing.pass(b);
-        }
-    }
-
-    /** B: an attack or a new dig while an earlier dig still waits for its swing: that one had none. */
-    private void openDigPassed(PlayerContext player) {
-        if (openDigs > 0 && !player.swungThisTick()) {
-            openUnswung = true;
         }
     }
 

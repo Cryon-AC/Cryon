@@ -240,10 +240,11 @@ class ModernAuraTest {
         ctx.clientFlying(now + 3, false, 0, 0, 0, false, 0F, 0F, true);
     }
 
-    /** Attacks on either side of the translator's idle packet may lie in several ticks of the client's. */
+    /** Attacks around the translator's idle packet, a skipped tick later: they may lie in two ticks of the client's. */
     @Test
     void twoTargetsAroundAnIdlePacketPass() {
         start(340);
+        now += TICK;
         ctx.clientAttack(now + 1, A);
         ctx.clientSwing(now + 2);
         idlePacket();
@@ -252,6 +253,19 @@ class ModernAuraTest {
         tick();
         assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
         assertEquals(0L, noSwing());
+    }
+
+    /** The idle packet itself is no tick: with no time for a skipped one the two attacks are one tick's. */
+    @Test
+    void twoTargetsAroundAnIdlePacketInOneTickFail() {
+        start(340);
+        ctx.clientAttack(now + 1, A);
+        ctx.clientSwing(now + 2);
+        idlePacket();
+        ctx.clientAttack(now + 4, B);
+        ctx.clientSwing(now + 5);
+        tick();
+        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
     }
 
     /** An idle packet between an attack and its swing: one click, judged with the next flying packet's span. */
