@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -634,6 +635,13 @@ final class PacketFuzzer {
                     p.motionX = b / 8000.0D;
                     p.motionY = c / 8000.0D;
                     p.motionZ = d / 8000.0D;
+                    if (Protocols.lowPrecisionVelocity(protocol)) {
+                        // 1.21.9+: the packet is an LpVec3 (LowPrecisionVelocity).
+                        double scale = LowPrecisionVelocity.scale(p.motionX, p.motionY, p.motionZ);
+                        p.motionX = LowPrecisionVelocity.component(p.motionX, scale);
+                        p.motionY = LowPrecisionVelocity.component(p.motionY, scale);
+                        p.motionZ = LowPrecisionVelocity.component(p.motionZ, scale);
+                    }
                     break;
                 default:
                     break;
