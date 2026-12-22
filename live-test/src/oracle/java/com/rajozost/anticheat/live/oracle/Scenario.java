@@ -41,6 +41,10 @@ final class Scenario {
     int slowness = -1;
     int jumpBoost = -1;
     int depthStrider;
+    /** A still world border ({@code WorldBorder}: centre and size; 0: none, the 1.8 default far away). */
+    double borderX;
+    double borderZ;
+    double borderSize;
 
     Scenario(String name, double startX, double startY, double startZ, Layout layout) {
         this.name = name;
@@ -77,6 +81,13 @@ final class Scenario {
 
     Scenario strider(int level) {
         depthStrider = level;
+        return this;
+    }
+
+    Scenario border(double x, double z, double size) {
+        borderX = x;
+        borderZ = z;
+        borderSize = size;
         return this;
     }
 
@@ -328,6 +339,27 @@ final class Scenario {
                 }
             }
         })).flying().keys(0.35, 0.35, 0.5, 0.0));
+        // The border's wall (stone to the collision query only, with World.isInsideBorder's one block of hysteresis):
+        // shapes and fluids along it read their real neighbours.
+        s.add(new Scenario("world-border", 0.5, 66, 0.5, both(floor(1, 0, 63, 12), scatter(64, 12, 0.3, SHAPES)))
+                .border(0.0, 0.0, 9.0).keys(0.3, 0.15, 0.5, 0.05));
+        s.add(new Scenario("world-border-outside", 8.5, 66, 0.5, both(floor(1, 0, 63, 15),
+                scatter(64, 15, 0.15, SOLIDS))).border(0.0, 0.0, 9.0).radius(7.0).keys(0.3, 0.1, 0.5, 0.05));
+        s.add(new Scenario("world-border-fluids", 0.5, 64, 0.5, both(floor(1, 0, 61, 12), (b, r) -> {
+            for (int x = -7; x <= 7; x++) {
+                for (int z = -7; z <= 7; z++) {
+                    double f = r.nextDouble();
+                    if (Math.abs(x) >= 3 && f < 0.5) {
+                        int[] e = FLUIDS[r.nextInt(2)];
+                        b.put(x, 62, z, e[0], e[1] + r.nextInt(e[2]));
+                    } else if (f < 0.6) {
+                        b.put(x, 62, z, 85, 0);
+                    } else if (f < 0.65) {
+                        b.put(x, 62, z, 65, 2 + r.nextInt(4));
+                    }
+                }
+            }
+        })).border(0.5, 0.5, 8.0).keys(0.4, 0.1, 0.5, 0.0));
         s.add(new Scenario("fall-on-slime-sneak", 0.5, 75, 0.5, both(floor(165, 0, 63, 12),
                 scatter(64, 12, 0.2, new int[][]{{165, 0, 0, 2}, {1, 0, 0}}))).keys(0.5, 0.5, 0.3, 0.0));
         s.add(new Scenario("ladder-shaft", 0.5, 64, 0.5, (b, r) -> {

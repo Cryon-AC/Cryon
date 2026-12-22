@@ -1568,6 +1568,9 @@ public final class MovementPredictor {
         }
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
+                if (w.borderWall(x, z) != 0) {
+                    return false;
+                }
                 int f = w.state(x, floorY, z);
                 if (f < 0 || !PLAIN_FLOOR[f >>> 4]) {
                     return false;
@@ -2259,6 +2262,11 @@ public final class MovementPredictor {
         @Override
         public boolean columnLoaded(int x, int z) {
             return world.columnLoaded(x, z);
+        }
+
+        @Override
+        public int borderWall(int x, int z) {
+            return world.borderWall(x, z);
         }
 
         @Override

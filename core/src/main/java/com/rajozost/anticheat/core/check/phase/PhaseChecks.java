@@ -804,6 +804,16 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
      */
     private boolean shapeBoxes(PredictionWorld world, int bx, int by, int bz, double qMinX, double qMinY,
                                double qMinZ, double qMaxX, double qMaxY, double qMaxZ) {
+        int wall = world.borderWall(bx, bz);
+        if (wall != 0) {
+            // The world border's wall: stone to the client (not a cell it may hold either way).
+            if (serverMode || wall < 0) {
+                return false;
+            }
+            boxes.clear();
+            boxes.add(bx, by, bz, bx + 1.0D, by + 1.0D, bz + 1.0D);
+            return true;
+        }
         int state = world.state(bx, by, bz);
         BlockStates shapes = world;
         if (serverMode) {

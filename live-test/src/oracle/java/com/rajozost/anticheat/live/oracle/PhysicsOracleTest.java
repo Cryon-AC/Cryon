@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live.oracle;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.self.ClientBorder;
 import net.minecraft.server.DispenserRegistry;
 import net.minecraft.server.Enchantment;
 import net.minecraft.server.GenericAttributes;
@@ -49,7 +50,7 @@ class PhysicsOracleTest {
     static final Map<String, String> KNOWN = new HashMap<>();
 
     static final String[] FEATURES = {"water", "lava", "ladder", "web", "wall", "step", "edge", "bounce", "slippery",
-            "soul sand", "air"};
+            "soul sand", "air", "world border"};
 
     private static final List<Result> RESULTS = Collections.synchronizedList(new ArrayList<>());
 
@@ -74,9 +75,17 @@ class PhysicsOracleTest {
                 }));
     }
 
-    /** The core's view of the same blocks: the states as the client is sent them, air elsewhere. */
+    /**
+     * The core's view of the same blocks: the states as the client is sent them, air elsewhere; the world border as
+     * {@link ClientBorder} follows it from the {@code S44} and the positions (as {@code BukkitPredictionWorld}).
+     */
     static final class States implements BlockStates {
         final Map<Long, Integer> set = new HashMap<>();
+        ClientBorder border;
+        int inside = ClientBorder.OUTSIDE;
+        final double[] bounds = new double[8];
+        /** Sabotage: 1 the wall's stone read by every query (not only collision), 2 no wall. */
+        int wrongBorder;
 
         static long key(int x, int y, int z) {
             return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | (long) y & 0xFFF;
@@ -84,8 +93,28 @@ class PhysicsOracleTest {
 
         @Override
         public int state(int x, int y, int z) {
+            if (wrongBorder == 1 && borderWall(x, z) == 1) {
+                return 1 << 4;
+            }
             Integer s = set.get(key(x, y, z));
             return s == null ? 0 : s;
+        }
+
+        @Override
+        public int borderWall(int x, int z) {
+            if (wrongBorder == 2) {
+                return 0;
+            }
+            return inside == ClientBorder.NOT_KNOWN ? -1 : ClientBorder.wall(inside, bounds, x, z);
+        }
+
+        /** The client tick {@code t} starting at {@code x, z}. */
+        void tick(int t, double x, double z) {
+            if (border != null) {
+                long nanos = (t + 1) * 50_000_000L;
+                border.tick(nanos, 1L, true, x, z, false);
+                inside = border.at(nanos, bounds);
+            }
         }
     }
 
@@ -134,11 +163,39 @@ class PhysicsOracleTest {
         }));
     }
 
+    /**
+     * The border's wall must matter, and only to collision: a model without it, or with its stone read by every query
+     * (fluids, ladders, a fence's neighbours along it), is caught.
+     */
+    @TestFactory
+    Stream<DynamicTest> wrongBordersAreCaught() {
+        return Stream.of(new Object[]{"world-border", 2}, new Object[]{"world-border-outside", 2},
+                new Object[]{"world-border", 1}, new Object[]{"world-border-fluids", 1}).map(c -> DynamicTest.dynamicTest(
+                c[0] + (((Integer) c[1]) == 1 ? " (stone to every query)" : " (no wall)"), () -> {
+                    Scenario s = Scenario.all().stream().filter(x -> x.name.equals(c[0])).findFirst()
+                            .orElseThrow(IllegalStateException::new);
+                    Result r = new Result(s.name);
+                    for (int seed = 0; seed < 4; seed++) {
+                        run(s, seed, 600, r, null, (Integer) c[1]);
+                    }
+                    System.out.println("wrong border " + c[1] + " on " + s.name + ": " + r.mismatches + " mismatches");
+                    if (r.mismatches == 0) {
+                        fail("a wrong border passed " + s.name);
+                    }
+                }));
+    }
+
     static void run(Scenario s, int seed, int ticks, Result result,
                     java.util.function.Consumer<PlayerPhysics> sabotage) {
+        run(s, seed, ticks, result, sabotage, 0);
+    }
+
+    static void run(Scenario s, int seed, int ticks, Result result,
+                    java.util.function.Consumer<PlayerPhysics> sabotage, int wrongBorder) {
         Random r = new Random(s.name.hashCode() * 31L + seed);
         VanillaWorld world = new VanillaWorld();
         States states = new States();
+        states.wrongBorder = wrongBorder;
         VanillaPlayer v = setUp(s, r, world, states);
         Scenario.Keys keys = s.new Keys(r);
 
@@ -176,8 +233,10 @@ class PhysicsOracleTest {
             if (sabotage != null) {
                 sabotage.accept(p);
             }
+            states.tick(t, p.x, p.z);
             p.tick(states, in.forward, in.strafe, in.jump, in.using);
             cover(result.covered, world, v, in, y0, motY0, ground0, p);
+            result.covered[FEATURES.length - 1] += againstBorder(states, v) ? 1 : 0;
             lastSprint = v.isSprinting();
 
             result.ticks++;
@@ -236,6 +295,20 @@ class PhysicsOracleTest {
         c[i] += !v.onGround && !v.inWater() && !v.ab() && !v.k_() ? 1 : 0;
     }
 
+    /** Vanilla's player counted inside the border, its box against the border's wall. */
+    static boolean againstBorder(States states, VanillaPlayer v) {
+        if (states.border == null || v.aT()) {
+            return false;
+        }
+        double e = 1.0E-7D;
+        int x0 = PlayerPhysics.floor(v.locX - 0.3D - e);
+        int x1 = PlayerPhysics.floor(v.locX + 0.3D + e);
+        int z0 = PlayerPhysics.floor(v.locZ - 0.3D - e);
+        int z1 = PlayerPhysics.floor(v.locZ + 0.3D + e);
+        return states.borderWall(x0, z0) == 1 || states.borderWall(x0, z1) == 1 || states.borderWall(x1, z0) == 1
+                || states.borderWall(x1, z1) == 1;
+    }
+
     /**
      * Builds the scenario's blocks into both worlds and places vanilla's player at the start, at rest, with the
      * scenario's flight, speed attributes (as the client applies {@code S20}: addEffect changes attributes only on a
@@ -248,6 +321,13 @@ class PhysicsOracleTest {
                 states.set.put(States.key(x, y, z), st);
             }
         }, r);
+        if (s.borderSize > 0.0D) {
+            world.getWorldBorder().setCenter(s.borderX, s.borderZ);
+            world.getWorldBorder().setSize(s.borderSize);
+            states.border = new ClientBorder();
+            states.border.border(ClientBorder.INITIALIZE, s.borderX, s.borderZ, s.borderSize, s.borderSize, 0L,
+                    29999984, 0L, 0L);
+        }
         VanillaPlayer v = new VanillaPlayer(world);
         v.setPositionRotation(s.startX, s.startY, s.startZ, 0.0F, 0.0F);
         v.motX = 0.0D;

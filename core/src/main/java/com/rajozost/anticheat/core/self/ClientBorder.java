@@ -446,6 +446,22 @@ public final class ClientBorder {
     }
 
     /**
+     * The wall {@code World.getCollidingBoundingBoxes} builds at the block column {@code x, z} for a tick that
+     * {@link #at} gave {@code inside} (not {@link #NOT_KNOWN}) and {@code bounds}: 1 stone (outside the border, the
+     * player counted inside), 0 the column's own blocks, -1 not known ({@code BlockStates.borderWall}).
+     */
+    public static int wall(int inside, double[] bounds, int x, int z) {
+        if (inside == OUTSIDE) {
+            return 0;
+        }
+        int contains = contains(bounds, x, z);
+        if (contains == 1) {
+            return 0;
+        }
+        return contains == 0 && inside == INSIDE ? 1 : -1;
+    }
+
+    /**
      * {@code WorldBorder.contains(BlockPos)} for the block column {@code x, z} over bounds from {@link #at}: 1 inside
      * for every border in the range, 0 outside for every one, -1 either.
      */

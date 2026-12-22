@@ -882,6 +882,11 @@ public final class PlayerPhysics {
         int z1 = floor(maxZ + 1.0D);
         for (int i = x0; i < x1; i++) {
             for (int k = z0; k < z1; k++) {
+                int wall = w.borderWall(i, k);
+                if (wall != 0) {
+                    borderColumn(wall, i, k, y0, y1, minX, minY, minZ, maxX, maxY, maxZ);
+                    continue;
+                }
                 for (int j = y0; j < y1; j++) {
                     BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
                 }
@@ -889,6 +894,23 @@ public final class PlayerPhysics {
         }
         if (boxes.uncertain()) {
             uncertain = true;
+        }
+    }
+
+    /** A column of the world border's wall ({@link BlockStates#borderWall}): stone boxes, or not known. */
+    private void borderColumn(int wall, int i, int k, int y0, int y1, double minX, double minY, double minZ,
+                              double maxX, double maxY, double maxZ) {
+        if (wall < 0) {
+            boxes.markUncertain();
+            return;
+        }
+        if (i + 1 <= minX || i >= maxX || k + 1 <= minZ || k >= maxZ) {
+            return;
+        }
+        for (int j = y0; j < y1; j++) {
+            if (j + 1 > minY && j < maxY) {
+                boxes.add(i, j, k, i + 1, j + 1, k + 1);
+            }
         }
     }
 
@@ -1290,6 +1312,14 @@ public final class PlayerPhysics {
         int z1 = floor(maxZ + 1.0D);
         for (int i = x0; i < x1; i++) {
             for (int k = z0; k < z1; k++) {
+                int wall = w.borderWall(i, k);
+                if (wall != 0) {
+                    borderColumn(wall, i, k, y0, y1, minX, minY, minZ, maxX, maxY, maxZ);
+                    if (boxes.size() > 0 || boxes.uncertain()) {
+                        return false;
+                    }
+                    continue;
+                }
                 for (int j = y0; j < y1; j++) {
                     BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
                     if (boxes.size() > 0 || boxes.uncertain()) {
