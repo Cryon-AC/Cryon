@@ -43,11 +43,12 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.IGNORES_TP, Arrays.asList("BadPacketsM"));
         CHEATS.put(ModernClient.Cheat.REACH, Arrays.asList("ReachA", "ReachB"));
         // A ray past the side of the box meets the grown box closer than the real one (ReachB, or MisplaceB when its own
-        // aim misses the box).
+        // aim misses the box); one that meets both can enter the real one just beyond 3 blocks (ReachA). HitboxC sums up
+        // the hits on the very edge.
         // Its clicks hit whether the crosshair is on the player or beside it (KillAuraI), and its hand keeps to the side of
         // the box five times as steadily as to its middle (ModernHand), so the same small turns come back (AimD).
-        CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "HitboxB", "ReachB", "MisplaceB",
-                "KillAuraI", "AimD"));
+        CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "HitboxB", "HitboxC", "ReachA", "ReachB",
+                "MisplaceB", "KillAuraI", "AimD"));
         CHEATS.put(ModernClient.Cheat.NO_SWING, Arrays.asList("KillAuraA"));
         // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click are more
         // clicks than a hand makes, and several in one tick: the shortest gap of every block is 0 (AutoClickerH).
