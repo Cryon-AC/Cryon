@@ -101,6 +101,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double INSET = 0.001D;
+    /** {@link #atFace}: a sent position is a double, a box side its sum with the half width; in sixteenths. */
+    private static final double FACE_EPSILON = 1.0E-4D;
     /** Longest input while sneaking, relative to the unsneaked one: 0.3 x 0.98 on both keys, diagonal, not normalised. */
     static final double SNEAK_INPUT = (double) (0.3F * 0.98F) * Math.sqrt(2.0D);
     /** Bound on a motion component the check cannot know (velocity, teleport): more than any vanilla knockback. */
@@ -146,6 +148,9 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private double sprintAir = SPRINT_AIR_ACCEL;
     private boolean sneakInAir;
     private boolean sneakStopsSprint = true;
+    private boolean cornerKeepsX;
+    /** The move ending at the previous tick stopped in a corner and may have kept its x motion ({@link #cornerKeepsX}). */
+    private boolean prevCorner;
     private boolean airSprintNow;
     /** How far an omitted position may be from the last sent one (the release's move threshold). */
     private double radius = SelfState.OMITTED_POSITION_RADIUS;
@@ -274,6 +279,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         groundMultiplier = modern ? (double) Protocols.groundAcceleration(p, 0.6F) : GROUND_MULTIPLIER;
         sprintAir = modern ? (double) Protocols.airSpeed(p, true, true) : SPRINT_AIR_ACCEL;
         sneakInAir = Protocols.sneakEdgeInAir(p);
+        cornerKeepsX = Protocols.cornerKeepsX(p);
         sneakStopsSprint = Protocols.sneakStopsSprint(p);
         airSprintNow = p >= Protocols.V1_19_4;
         radius = modern ? Protocols.movementThreshold(p) : SelfState.OMITTED_POSITION_RADIUS;
@@ -292,7 +298,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double slack = whole ? 2.0D * radius : (prevExact ? 0.0D : radius) + (ghosts > 0 ? radius : 0.0D);
         double ax = whole ? slack : Math.abs(self.x() - prevX) + slack;
         double az = whole ? slack : Math.abs(self.z() - prevZ) + slack;
-        if (!clip) {
+        boolean corner = cornerKeepsX && atFace(self.x()) && atFace(self.z());
+        if (!clip && !corner) {
             prevBoundX = ax;
             prevBoundZ = az;
         } else if (!usable || !prevUsable || ghosts > 0) {
@@ -306,9 +313,17 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                     + (steady && sneakStopsSprint || !jumped(self) ? 0.0D : JUMP_BOOST);
             double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
             prevBoundX = Math.max(ax, Math.min(UNKNOWN_MOTION, prevBoundX * friction + input));
-            prevBoundZ = Math.max(az, Math.min(UNKNOWN_MOTION, prevBoundZ * friction + input));
+            prevBoundZ = clip ? Math.max(az, Math.min(UNKNOWN_MOTION, prevBoundZ * friction + input)) : az;
         }
         prevSneakClip = clip;
+        prevCorner = corner;
+    }
+
+    /** One side of a box centred at {@code c} lies on a block face (all at sixteenths of a block). */
+    private static boolean atFace(double c) {
+        double low = (c - HALF_WIDTH) * 16.0D;
+        double high = (c + HALF_WIDTH) * 16.0D;
+        return Math.abs(low - Math.rint(low)) < FACE_EPSILON || Math.abs(high - Math.rint(high)) < FACE_EPSILON;
     }
 
     /**
@@ -332,11 +347,13 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double hiX = fx;
         double loZ = fz;
         double hiZ = fz;
-        if (prevSneakClip) {
+        if (prevSneakClip || prevCorner) {
             double bx = Math.max(Math.abs(fx), prevBoundX * friction);
-            double bz = Math.max(Math.abs(fz), prevBoundZ * friction);
             loX = fx > 0.0D ? fx : -bx;
             hiX = fx < 0.0D ? fx : bx;
+        }
+        if (prevSneakClip) {
+            double bz = Math.max(Math.abs(fz), prevBoundZ * friction);
             loZ = fz > 0.0D ? fz : -bz;
             hiZ = fz < 0.0D ? fz : bz;
         }
@@ -411,7 +428,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
         double margin = HALF_WIDTH + 0.05D;
         double boxMinX = Math.min(ppX, Math.min(prevX, self.x())) - margin;
-        double boxMinY = Math.min(ppY, Math.min(prevY, self.y())) + INSET;
+        double boxMinY = Math.min(ppY, Math.min(prevY, self.y()))
+                        + Protocols.insideMargin(protocol);
         double boxMinZ = Math.min(ppZ, Math.min(prevZ, self.z())) - margin;
         double boxMaxX = Math.max(ppX, Math.max(prevX, self.x())) + margin;
         double boxMaxY = Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D;
@@ -424,6 +442,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         box[3] = boxMaxX;
         box[4] = boxMaxY;
         box[5] = boxMaxZ;
+        self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         j.moved = Math.sqrt(dx * dx + dz * dz);
         j.motion = Math.sqrt(mx * mx + mz * mz);
         j.accel = accel;
@@ -544,8 +563,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         if (!view.unpushed(b[0], b[1], b[2], b[3], b[4], b[5])) {
             return false;
         }
-        if ((j.groundFriction && !view.plainFloorUnder(j.floorX, j.floorY, j.floorZ, j.acked))
-                || (j.onGroundAtStart && !view.plainFloorUnder(j.startX, j.startY, j.startZ, j.acked))) {
+        if ((j.groundFriction && !view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked))
+                || (j.onGroundAtStart && !view.plainFloorFor(j.protocol, j.startX, j.startY, j.startZ, j.acked))) {
             return false;
         }
         if (j.protocol < Protocols.V1_14) {

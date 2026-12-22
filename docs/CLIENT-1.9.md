@@ -421,6 +421,69 @@ unknown), and a client that walks through chests, doors and trapdoors is caught 
 No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
 
+### Liquids, swimming, cobwebs and slime (from 2026-12-22)
+
+Water, lava and cobwebs are played for 1.9-1.12.2 and 1.14+ (`ModernBlocks.liquids`; `PlayerPhysics`, `ModernFluid`),
+slime for every release. 1.13-1.13.2, the first releases that swim, have rules of their own that are not played: a
+tick near a liquid or a cobweb is not judged there. What does not exist on a 1.8 server is not played either: bubble
+columns, honey, powder snow, soul speed, elytra, riptide, wind charges, levitation and slow falling.
+
+| Fact | 1.9-1.12.2 | 1.14+ |
+|---|---|---|
+| Liquid met | 1.8's scan; the way out of a liquid against a wall (`isAnyLiquid`) stops below `ceil` of the box's top, 1.8.9 reads `floor` of it too | the box less 0.001, by the height of each block's fluid (`updateFluidHeightAndDoFluidPushing`) |
+| Push | 0.014 along the flow in water | the mean of the flows met, scaled below 0.4 deep: 0.014 in water; lava from 1.16 (0.0023333333333333335, 0.007 in the Nether) |
+| Falling water pulls down | beside a block with a solid side: 1.12 cubes but ice, leaves, glass, glowstone, beacon, sea lantern | beside a block whose far side is sturdy (`isFaceSturdy`: the collision shape covers it; never leaves or ice; soul sand and eight layers of snow from 1.16) |
+| Swimming | - | sprint with the eyes in water (1.16+: at the end of the last tick; 1.17.1+ also water at the feet), until the sprint or the water ends; the box is 0.6 high, the look pulls the motion up or down |
+| Crouching | the box is 1.65 high while sneaking, from the end of the tick | the box is 1.5 high; under a lower ceiling the player crawls (0.6) and moves at the sneak speed. 1.21.4 also stops its sprint then |
+| Depth Strider | boots, as 1.8.9 | the same; 1.21+ the attribute, which ViaVersion sends with some packets that carry the boots: none and every level worn in the session are tried in each tick |
+| In lava | 1.8's box | 1.14, 1.15: a flag the last move's end left (a teleport keeps it); 1.16+ by the fluid's height |
+| Cobweb met | the box less 0.001 where the move ended | the same up to 1.19.2, less 1.0E-7 from 1.19.3, 1.0E-5 from 1.21.2; 1.21.2+ also on the way there (up to 1.21.4 only for a move of a block, from 1.21.5 axis by axis) |
+| Slime | as 1.8.9 | the block 0.2 under the feet (1.20+: under the supporting block); from 1.21.2 walking on it slows behind the whole tick's friction and gravity, before that within the move |
+| A corner | - | 1.14-1.18.1 stop only z when x and z are both blocked: the kept x motion follows keys the position does not show, so the tick after is loose |
+| Shapes overlapped by at most 1.0E-7 | block | do not (1.16+: a full cube still does) |
+
+A teleport clears the motion but keeps the client's on-ground, keys, pose, swim and the cobweb or lava it touched last.
+Ticks with a teleport on its way are not judged; what they leave is taken from the packets and the blocks at the
+position sent (`PlayerPhysics.skipped`). A swim that may have begun there is tried as a second start.
+
+### Checked against the real clients (from 2026-12-22)
+
+The movement code of eleven releases (1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4, 1.21.1, 1.21.4, 1.21.5,
+1.21.11) was run itself: Mojang's own player class, headless, on the blocks ViaVersion shows, pressing random keys like
+a player (chasing points, jumping, sprinting, sneaking, drawing a bow, knocked back, teleported), every packet through
+PredictionA/VelocityD, Phase, Speed, Fly, Step, NoSlow, Velocity, KeepSprint, GroundSpoof, Jump, Sprint, Timer and
+BadPackets. The arenas: pillars, slabs, ice, carpet, low ceilings; stairs, fences, walls, panes, doors, chests, ladders,
+vines, snow, soul sand, farmland; pools, flows and waterfalls of water or lava; cobwebs; slime. A vanilla client flags
+nothing, and 65-90 % of its ticks are judged. The clients are not in the repo (Mojang's code); what they sent is:
+`core/src/test/resources/vanilla/<release>.gz`, played back by `VanillaRecordingsTest` in the same arenas
+(`VanillaClientRun`, whose random numbers must not change: a new arena or key means new recordings). The `cheats-`
+files are the same clients on other blocks than they are told (solid or missing liquid, no cobweb) or 5 % faster in
+water: PredictionA fails each within a second.
+### Special mechanics of 1.9+ (from 2026-12-22, #382)
+
+Read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15, 1.15.2, 1.16.5, 1.17.1, 1.18, 1.18.1, 1.18.2, 1.19.4,
+1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.2, 1.21.4, 1.21.5, 1.21.8 and 1.21.11 clients (Mojang's mappings from 1.14.4), and the
+1.21.4 server's enchantment data. A 1.8 server has none of these items, effects or blocks, so they matter for clients
+on modern servers (#307). The rules are in `SpecialMotion`, `SpecialBlocks` and `SpecialState` (`core/movement`).
+
+| Mechanic | Rule | Changes |
+|---|---|---|
+| Elytra glide | `travel` (1.21.2+ `updateFallFlyingMovement`): `y += g(-1 + 0.75c)`, `c = cos²(pitch)`; a falling tick turns `0.1 c` of the fall forward; pitch below 0 trades `0.04 h sin(-pitch)` of the speed `h` for `3.2×` lift; `0.1` of the gap to `h` along the look; drag `0.99F/0.98F/0.99F` | 1.9-1.12: `y += -0.08 + 0.06c`, no guard on a vertical look. `c` from the float table up to 1.18.1, `Math.cos` from 1.18.2. Gravity from the attribute (1.20.5+). 1.21.5+: on a climbable block it walks instead and stops gliding |
+| Glide start | jump pressed in the air, chest elytra usable (damage below max - 1), not in water, not flying, not a passenger, not on a ladder; by 1.16.5 also not under Levitation | 1.9-1.14 only send `START_FALL_FLYING` and glide once the server's flag 7 arrives; from 1.15 the client sets the flag itself. Only the server clears it (landing, levitation, broken elytra) |
+| Firework | each attached rocket, in its own tick, while the player glides: `m += 0.1·look + 0.5(1.5·look - m)` | same 1.11.1-26.x |
+| Riptide (1.13+) | key released after 10+ ticks in water or rain: push of strength `3(1 + level)/4` along the trident's float look; on the ground first a move of `1.1999999` up; spin pose 20 ticks, a hit reverses the motion `×(-0.2)` | 1.21+: the enchantment's `trident_spin_attack_strength` (the same values); 1.21.x refuses a trident about to break |
+| Levitation (1.9+) | in the air instead of gravity: `y += (0.05(amp + 1) - y) · 0.2`, then `×0.98F` | same in every release |
+| Slow falling (1.13+) | gravity 0.01 while the tick starts without rising (air, glide, water, lava) | 1.20.5+: `min(gravity attribute, 0.01)` |
+| Bubble column (1.13+) | above the top: down `max(-0.9, y - 0.03)`, up `min(1.8, y + 0.1)`; inside: `max(-0.3, y - 0.03)`, `min(0.7, y + 0.06)` | "top" = air above, from 1.21.5 a block with no collision and no fluid |
+| Honey block (1.15+) | box inset 1/16, 15/16 high; speed factor 0.4, jump factor 0.5; falling faster than 0.08 beside it: down at 0.05, sideways scaled `-0.05/y` below -0.13 | 1.21.2+ converts to and from the motion before gravity and drag |
+| Powder snow (1.17+) | motion inside `×(0.9, 1.5, 0.9)`; solid only with leather boots, feet above it and sneak up; a box 0.9 high after a fall over 2.5; with leather boots it climbs like a ladder | 1.21.5: fall distance is a double |
+| Scaffolding (1.14+) | solid (top slab and corner legs) when the feet are above it and sneak is up; a hanging bottom piece has a 2/16 slab; climbable, and sneaking does not hold the player on it | 1.14 tests the sneaking pose, 1.15+ the sneak key |
+| Soul speed (1.16+) | the speed bonus `0.03(1 + 0.35·level)` comes from the server as an attribute; the client walks soul sand at block factor 1.0 with the enchantment | 1.21+: both are attributes from the server (`movement_speed` +0.0405/+0.0105, `movement_efficiency` +1) |
+
+Block effects (bubble columns, honey, powder snow, cobwebs) run at the end of the move up to 1.21.1, so that tick's
+gravity and drag still act on them; from 1.21.2 they run after the whole travel, once per block along the tick's path
+(`applyEffectsFromBlocks`).
+
 ## GroundSpoof, Jump, Sprint and FastLadder (from 2026-12-22)
 
 GroundSpoofA/B, JumpA, SprintA/B/C and FastLadderA judge what PredictionA proves, so they run on the release's own
@@ -501,6 +564,7 @@ diagonal). The branches:
 | When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
 | What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click that may move the stack, a drop |
 | Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
+| Slime | | no verdict on the move after the one that ended on it, which slime slowed by more than friction |
 | Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
 
 ## KillAura and AutoClicker (from 2026-12-21)
@@ -1267,4 +1331,5 @@ Measured: `docs/checks/antifireball.md`.
   box, or a block in the way of a standing one ("The eye of a 1.9+ client"). There a dry sprinter still gets it.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
   clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
+- 1.13-1.13.2: no movement verdict near water, lava or a cobweb.
 - Infested blocks on 1.13-1.16 break at START without FINISH: FastBreakA sees no break to judge.

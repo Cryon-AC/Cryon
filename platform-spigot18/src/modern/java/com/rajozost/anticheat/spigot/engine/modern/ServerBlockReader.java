@@ -32,6 +32,14 @@ final class ServerBlockReader {
     private final Method getFluid = method(STATE, "getFluidState");
     private final Method suffocates = method(STATE, "isSuffocating", type(GETTER), type(POSITION));
     private final Method replaceable = method(STATE, "canBeReplaced");
+    private final Method motion = method(STATE, "blocksMotion");
+    private final Method sturdy = method(STATE, "isFaceSturdy", type(GETTER), type(POSITION),
+            type("net.minecraft.core.Direction"));
+    /** North, east, south, west: the order of {@link BlockTable#STURDY}. */
+    private final Object[] around = {constant("net.minecraft.core.Direction", "NORTH"),
+        constant("net.minecraft.core.Direction", "EAST"), constant("net.minecraft.core.Direction", "SOUTH"),
+        constant("net.minecraft.core.Direction", "WEST")};
+    private final Class<?> ice = type(BLOCKS + "IceBlock");
     private final Method offset = method(STATE, "hasOffsetFunction");
     private final Method isTagged = method(STATE, "is", type("net.minecraft.tags.TagKey"));
     private final Method toBoxes = method("net.minecraft.world.phys.shapes.VoxelShape", "toAabbs");
@@ -58,6 +66,8 @@ final class ServerBlockReader {
         known("HangingMossBlock")};
     private final Class<?>[] clickable = {type(BLOCKS + "DoorBlock"), trapdoor, gate, type(BLOCKS + "CakeBlock"),
         type(BLOCKS + "CandleCakeBlock"), type(BLOCKS + "TntBlock")};
+    private final Class<?> piston = type(BLOCKS + "piston.PistonBaseBlock");
+    private final Class<?> pistonHead = type(BLOCKS + "piston.PistonHeadBlock");
     private final Method friction = method(BLOCKS + "Block", "getFriction");
     private final Method speed = method(BLOCKS + "Block", "getSpeedFactor");
     private final Method jump = method(BLOCKS + "Block", "getJumpFactor");
@@ -157,6 +167,14 @@ final class ServerBlockReader {
         if ((Boolean) offset.invoke(state)) {
             traits |= BlockTable.OFFSET;
         }
+        if ((Boolean) motion.invoke(state)) {
+            traits |= BlockTable.MOTION;
+        }
+        for (int d = 0; d < 4; d++) {
+            if (!ice.isInstance(block) && (Boolean) sturdy.invoke(state, nowhere, origin, around[d])) {
+                traits |= BlockTable.STURDY << d;
+            }
+        }
         if (ladder.isInstance(block)) {
             traits |= BlockTable.LADDER | facing(state);
         } else if (trapdoor.isInstance(block) && property(state, "open").equals("true")) {
@@ -164,7 +182,14 @@ final class ServerBlockReader {
         } else if ((traits & BlockTable.BUBBLES_UP) != 0 && property(state, "drag").equals("true")) {
             traits += BlockTable.BUBBLES_DOWN - BlockTable.BUBBLES_UP;
         }
-        return table.add(boxes(getCollision.invoke(state, nowhere, origin)),
+        double[] boxes = boxes(getCollision.invoke(state, nowhere, origin));
+        if (pistonHead.isInstance(block) && property(state, "short").equals("false")) {
+            clip(boxes);
+            traits |= BlockTable.PISTON_HEAD | facing(state);
+        } else if (piston.isInstance(block) && property(state, "extended").equals("true")) {
+            traits |= BlockTable.PISTON | facing(state);
+        }
+        return table.add(boxes,
                 boxes(getOutline.invoke(state, nowhere, origin)), (Float) friction.invoke(block),
                 (Float) speed.invoke(block), (Float) jump.invoke(block), fluid(getFluid.invoke(state)), traits);
     }
@@ -227,6 +252,13 @@ final class ServerBlockReader {
             }
         }
         return out;
+    }
+
+    /** The part of a piston head's arm in the piston's cell is not in the table: {@link BlockTable#PISTON}. */
+    private static void clip(double[] boxes) {
+        for (int i = 0; i < boxes.length; i++) {
+            boxes[i] = Math.max(0.0D, Math.min(1.0D, boxes[i]));
+        }
     }
 
     private static int facing(Object state) {

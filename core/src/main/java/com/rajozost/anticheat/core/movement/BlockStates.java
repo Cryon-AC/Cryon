@@ -86,6 +86,11 @@ public interface BlockStates {
         return true;
     }
 
+    /** True in the nether: lava pushes a 1.16+ client three times as hard there ({@code ultraWarm}). */
+    default boolean ultraWarm() {
+        return false;
+    }
+
     /**
      * The world border in {@code World.getCollidingBoundingBoxes} at the block column {@code x, z}: 1 if the client
      * gives every cell of it a stone box (outside the border while it counts the player inside,

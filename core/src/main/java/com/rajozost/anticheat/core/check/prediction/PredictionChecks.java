@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.check.noslow.SureUse;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
@@ -211,6 +212,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final long[] qClearedY = new long[MAX_QUEUED];
     private final long[] qClearedZ = new long[MAX_QUEUED];
     private final float[] qYaw = new float[MAX_QUEUED];
+    private final float[] qPitch = new float[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
     private final int[] qItem = new int[MAX_QUEUED];
@@ -833,6 +835,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qY[i] = self.y();
             qZ[i] = self.z();
             qYaw[i] = self.yaw();
+            qPitch[i] = self.pitch();
             qAcked[i] = acked;
             qNanos[i] = nanos;
             qItem[i] = item;
@@ -883,7 +886,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int version = protocol;
         boolean modern = Protocols.newerThan18(version);
         PredictionWorld world = legacy ? legacyWorld.of(serverWorld)
-                : modern ? modernWorld.of(serverWorld, version, via) : serverWorld;
+                : modern && serverWorld.table() == null ? modernWorld.of(serverWorld, version, via) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
         boolean jumps = jumpSettings.enabled;
@@ -1542,6 +1545,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.y = qY[i];
         t.z = qZ[i];
         t.yaw = qYaw[i];
+        t.pitch = qPitch[i];
         t.onGround = (flags & GROUND) != 0;
         t.sprinting = (flags & SPRINT) != 0;
         t.sneaking = (flags & SNEAK) != 0;
@@ -1589,7 +1593,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
             lastStrider = strider;
         }
-        t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq ? -1 : strider;
+        striderWorn |= 1 << Math.max(0, Math.min(3, strider));
+        // 1.21+ has it as an attribute, which ViaVersion sends only with some packets that carry the boots: after boots
+        // with it, the client may have it or not whatever it wears now.
+        boolean attribute = t.protocol >= Protocols.V1_21;
+        t.striders = attribute ? striderWorn : 0xF;
+        t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq
+                || attribute && striderWorn != 1 ? -1 : strider;
         // The answer to this check's own setback is judged: the client stands at the target with the motion the S12
         // after it set (a velocity the client must take). Its on-ground flag is its own (a teleport keeps it): on a
         // target on the ground both are tried; in the air the start is in the air, so a setback never lends a jump.
@@ -1848,6 +1858,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Most one-tick simulations one predicted tick took. */
     private long maxSimulations;
     private int lastStrider = -1;
+    /** The Depth Strider levels worn in this session, one bit each; none always. */
+    private int striderWorn = 1;
     private long striderChanged = Long.MIN_VALUE / 2;
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
     private long striderSeq;
@@ -1961,7 +1973,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             double x = t.exact ? t.x : predictor.predictedX();
             double z = t.exact ? t.z : predictor.predictedZ();
             int under = world.state((int) Math.floor(x), (int) Math.floor(y - 0.2D), (int) Math.floor(z));
-            if ((under >>> 4) == SLIME_BLOCK && !t.sneaking) {
+            BlockTable table = world.table();
+            if ((table == null ? (under >>> 4) == SLIME_BLOCK : table.is(under, BlockTable.SLIME)) && !t.sneaking) {
                 owed = 0;
             }
             FallDebt debt = fallDebt;

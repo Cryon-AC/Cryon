@@ -973,6 +973,9 @@ Found by it (1): with the boots not known (a trace, or right after a boots chang
 landed on the position in water was followed, and its friction (0.546 to 0.8) left another motion than the client's;
 after three settled ticks PredictionA failed a legit swimmer against a pool wall (12 ticks, up to 0.005). Now a water
 tick with the level not known keeps the motion unsettled (`STRIDER_SLACK` 0.2): judged loosely, never strictly.
+Since 2026-12-22 only where the start is not exact: from an exact start every level that lands is a start of the next
+tick (`MAX_LEVEL_STARTS`), and after a correction each level's own motion is one (`striderStarts`), so the level is an
+input like the keys and the tick is judged strictly.
 
 Found by it (2): walking on slime the client is on the ground every other tick (a landing bounces 0.0784 up, which
 gravity eats; the next tick starts with no vertical motion, moves 0 and is in the air). The position never shows which

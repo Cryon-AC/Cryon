@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -38,7 +39,6 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
     static final double HALF_WIDTH = 0.3D;
     static final double HEIGHT = 1.8D;
     static final double MARGIN = 0.05D;
-    static final double INSET = 0.001D;
     static final byte OMNI = 1;
     static final byte HUNGRY = 2;
 
@@ -173,7 +173,7 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
             int i = (head + size) % MAX_QUEUED;
             int b = i * 6;
             boxes[b] = Math.min(px, x) - HALF_WIDTH - MARGIN;
-            boxes[b + 1] = Math.min(py, y) + INSET;
+            boxes[b + 1] = Math.min(py, y) + Protocols.insideMargin(player.protocol());
             boxes[b + 2] = Math.min(pz, z) - HALF_WIDTH - MARGIN;
             boxes[b + 3] = Math.max(px, x) + HALF_WIDTH + MARGIN;
             boxes[b + 4] = Math.max(py, y) + HEIGHT + MARGIN;

@@ -2405,6 +2405,9 @@ final class PacketFuzzer {
         sprintsAtWalkSpeed &= sprint;
         p.moveSpeed = (float) (0.10000000149011612D * (sprint && !sprintsAtWalkSpeed ? 1.3000000119209290D : 1.0D));
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+        if (modern) {
+            p.endPose(world);
+        }
         crouchedPose = keySneak && !(p.flying && Protocols.flyingShiftStands(protocol));
         if (p.flying && p.onGround) {
             // Landing stops the flight (onLivingUpdate after the move).

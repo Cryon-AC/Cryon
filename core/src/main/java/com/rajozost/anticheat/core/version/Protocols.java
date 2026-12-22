@@ -30,8 +30,10 @@ public final class Protocols {
     public static final int V1_16_4 = 754;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
+    public static final int V1_17_1 = 756;
     public static final int V1_18 = 757;
     public static final int V1_18_2 = 758;
+    public static final int V1_19 = 759;
     public static final int V1_19_3 = 761;
     public static final int V1_19_4 = 762;
     public static final int V1_20 = 763;
@@ -240,6 +242,19 @@ public final class Protocols {
         return protocol >= V1_16_2;
     }
 
+    /** 1.19+: no sneak edge while the move goes up ({@code maybeBackOffFromEdge}: {@code y <= 0}). */
+    public static boolean sneakEdgeOnlyDown(int protocol) {
+        return protocol >= V1_19;
+    }
+
+    /**
+     * 1.21.4 counts no fall distance on the client ({@code Entity.move}: {@code !isControlledByClient()}), so its sneak
+     * edge in the air holds however far it fell ({@link #sneakEdgeInAir}).
+     */
+    public static boolean countsFall(int protocol) {
+        return protocol != V1_21_4;
+    }
+
     // Movement (PredictionA's version branches, PlayerPhysics). Facts from Grim's version branches and the
     // decompiled clients (docs/CLIENT-1.9.md, CREDITS.md).
 
@@ -305,6 +320,19 @@ public final class Protocols {
      */
     public static boolean minorWallKeepsSprint(int protocol) {
         return protocol >= V1_18;
+    }
+
+    /** 1.15+: soul sand slows by its speed factor, also a player up to half a block above it. */
+    public static boolean speedFactorBelow(int protocol) {
+        return protocol >= V1_15;
+    }
+
+    /**
+     * 1.14-1.18.1: a move stopped on both axes in a corner loses only its z motion ({@code Entity.move} puts back the
+     * x motion it had read before zeroing it), so the x motion builds up against the wall.
+     */
+    public static boolean cornerKeepsX(int protocol) {
+        return protocol >= V1_14 && protocol < V1_18_2;
     }
 
     /** How far below the box the sneak edge looks for ground: 1.0 up to 1.10, the step height 0.6F from 1.11. */
@@ -833,5 +861,13 @@ public final class Protocols {
      */
     public static boolean teleportMayAddRotation(int protocol) {
         return protocol >= V1_9 && protocol < V1_15;
+    }
+
+    /**
+     * How far into a block the player's box must reach before the block does something to it (cobweb, lava;
+     * {@code Entity.checkInsideBlocks}): 0.001 up to 1.19.2, {@code 1.0E-7} from 1.19.3 and {@code 1.0E-5F} from 1.21.2.
+     */
+    public static double insideMargin(int protocol) {
+        return protocol >= V1_21_2 ? (double) 1.0E-5F : protocol >= V1_19_3 ? 1.0E-7D : 0.001D;
     }
 }

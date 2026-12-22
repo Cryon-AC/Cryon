@@ -385,10 +385,14 @@ class ModernMovementTest {
 
     @Test
     void blocksTheBranchesDoNotModelAreUnknown() {
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(30 << 4, 340));
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(9 << 4, Protocols.V1_14));
+        for (int id : new int[] {8, 9, 10, 11, 30}) {
+            assertEquals(id << 4, ModernBlocks.map(id << 4, 340));
+            assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(id << 4, Protocols.V1_13));
+            assertEquals(id << 4, ModernBlocks.map(id << 4, Protocols.V1_14));
+        }
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(51 << 4, 340));
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(107 << 4, Protocols.V1_14));
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(165 << 4, Protocols.V1_13));
+        assertEquals(165 << 4, ModernBlocks.map(165 << 4, Protocols.V1_13));
         assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, Protocols.V1_13));
         assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, 340));
         assertEquals(44 << 4 | 8, ModernBlocks.map(44 << 4 | 8, Protocols.V1_21_5));
