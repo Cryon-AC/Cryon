@@ -975,6 +975,23 @@ The omitted variants are the left-out-position slack (`speed-omit`, 2.1 % on the
 move is about 0.03 per tick, the size of the slack, so 31 % there is about 0.01 blocks per tick. None of the found
 settings holds on new seeds.
 
+## Rare false flags over 3,000 simulated players (2026-12-22, #348)
+
+`MovementSimulation`'s legit client for 5 minutes with seeds 17-1016 in three plays (usual, the double-jump hub, hit
+every 14-25 ticks): 78 of 3,000 runs failed PredictionA, 74 of them once. One failure is no confirmed flag, but with
+`mitigation.setback-first-fail` it is a setback. Now 0 of 3,000.
+
+| Cause | Now |
+|---|---|
+| A tick after the `S39` that ends a flight fits a flight and a fall. What they leave was compared before the correction that follows the client, of which a flight keeps 0.6 and a fall 0.98, so the slack was up to 0.13 too small | Compared after it; both that land exactly are kept as starts, so the next tick is judged exactly instead of loosely |
+| `isInWeb` and `onGround` outlive an `S08` (`setPositionAndRotation` touches neither): the first move after a teleport out of a cobweb is still x0.25 / x0.05, and a player who stood on the floor may jump | The first tick after a teleport tries both, from the last position before it, also one sent while the teleport was on its way |
+| On slime the motion of a stopped fall goes on upwards, behind a position that does not show it: it counted as learned after three ticks | Such a tick does not count towards the three; the ones the floor does not stop do |
+| The lift against a ladder's wall (0.2) or out of a liquid (0.3) replaces the vertical motion, and a start not known exactly does not say whether the wall was touched | The slack covers the lift and no lift |
+| A start known only to within 0.03 (the client left a position out) next to a block's edge: a knockback or a jump meets the block from one side of the edge and passes it from the other | A miss there is tried from the four corners of the slack; if one explains the client's move the tick is not judged |
+
+`MovementSimulationTest.rareLegitStatesFailNothing` keeps 18 of those runs; 17 of them fail without these changes (#342
+fixed the other).
+
 ## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)
 
 Legit (`VanillaMovementTest.edgeCasesNeverFlag`, every movement check incl. SprintC, 6 seeds at 0-250 ms, 0 flags):
