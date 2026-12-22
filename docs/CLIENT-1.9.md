@@ -157,15 +157,18 @@ Decompiled 1.21.11 and 26.1 (1.9.4, 1.12.2 and 1.16.5 by the same rules), ViaVer
 | ViaVersion | 5.1+: `generic.attack_speed` 20 in every own `UPDATE_ATTRIBUTES`, unconditionally (`minimize-cooldown` removed); 5.0.x: 15.9 when `minimize-cooldown: true` (default). Both are full one tick after a reset. | `EntityPacketRewriter1_9` |
 | Item use completion | from the server's entity event 9 (`S19` status 9), not on the client's own count | `LivingEntity.updateUsingItem` (`!isClientSide`), `Player.handleEntityEvent` |
 
-The plugin reads ViaVersion's setting at startup (log line `Client versions: this server's ViaVersion gives 1.9+
-clients attack speed ...`, `ConnectionEvents.serverViaAttackSpeed`, trace record 76) and the item in each hotbar slot from
-every `S2F`/`S30` of window 0 (`serverSlotItem`, record 77: `id << 16 | data`, data 0 for items with durability), so
-the durability update after each sword hit is not a new item. An attack is `FULL` when the packets prove the charge was
+The plugin reads ViaVersion's setting at startup (log line `Client versions: this server's ViaVersion gives 1.9+ clients
+attack speed ...`, `ConnectionEvents.serverViaAttackSpeed`, trace record 78) and the item in each hotbar slot from every
+`S2F`/`S30` of window 0 (`serverSlotItem`, record 79: `id << 16 | data`, data 0 for items with durability), so the
+durability update after each sword hit is not a new item. An attack is `FULL` when the packets prove the charge was
 above 0.9: with ViaVersion's speed processed (an own `S20` the client has answered past since its player entity was
-made), no reset earlier in the same tick (another attack, a miss's swing, an abort) and no possible new item at the end of the previous tick (a slot switch, drop,
-placed or thrown item, a use that may have consumed it, or a server slot change processed between the last two flying
-packets); otherwise 5 ticks after the last reset and new item. `LOW` for a later attack of the same tick, `UNKNOWN` for
-the rest. A proxy's ViaVersion is never assumed: those sessions get no KeepSprint.
+made), no reset earlier in the same tick (another attack, a miss's swing, an abort) and no possible new item at the end
+of the previous tick (a slot switch, drop, placed or thrown item, a use that may have consumed it, or a server slot
+change processed between the last two flying packets); otherwise 5 ticks after the last reset and new item. In one tick
+only a drop swings before an attack, nothing is used and nothing aborted before it (from 26.3 a teleport aborts a dig),
+so such a packet before an attack counts only when the span up to the flying packet may hold more than one tick; the
+verdict is settled there. `LOW` for a later attack of the same tick, `UNKNOWN` for the rest. A proxy's ViaVersion is
+never assumed: those sessions get no KeepSprint.
 
 ### Sprint resets (from 2026-12-22)
 
@@ -648,6 +651,7 @@ Checks (version branches; only flags, also with ViaVersion on the proxy, `Versio
   A span between flying packets counts as many ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break
   delay first), and no more damage ticks plus delay ticks than swings since START (the START's tick counts two in
   either order).
+- **AutoToolB** (#265): a switch counts as the hit's own only in a span of one tick (`PlayerContext.likelyGap`).
 - **AutoToolA**: the 1.14+ `C09` after START counts as the start's switch; a switch is taken as a START's own only
   where the span is certainly one tick.
 - **NukerA** judges only spans that are certainly one tick; **NukerB** takes fire as pickable from 1.16; **NukerC**

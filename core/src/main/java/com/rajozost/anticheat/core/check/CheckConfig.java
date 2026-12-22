@@ -118,6 +118,8 @@ public final class CheckConfig {
 
     /** AutoToolA: every dig past the streak fails (weight 1), the third confirmed; margin = digs added to the streak. */
     public static final CheckSettings AUTOTOOL_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
+    /** AutoToolB: {@code margin}: hits of the last 16 in a switch's tick from which each further one fails. */
+    public static final CheckSettings AUTOTOOL_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 14.0D);
 
     /** FastLadderA: exact bound; a failure weighs up to 2, the second confirmed. margin = blocks per tick forgiven. */
     public static final CheckSettings FASTLADDER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
@@ -614,6 +616,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_J_SETTINGS;
             case AUTOTOOL_A:
                 return AUTOTOOL_A_SETTINGS;
+            case AUTOTOOL_B:
+                return AUTOTOOL_B_SETTINGS;
             case FASTLADDER_A:
                 return FASTLADDER_A_SETTINGS;
             case INVENTORY_WALK_A:
