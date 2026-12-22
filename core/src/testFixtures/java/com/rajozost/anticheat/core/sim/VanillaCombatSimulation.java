@@ -577,8 +577,10 @@ public final class VanillaCombatSimulation {
             }
             if (cfg.rightClickChance > 0 && d <= cfg.interactReach && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
-                // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.
-                double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
+                // Eye inside the box: calculateIntercept from inside gives the exit face up to 1.12.2; from 1.13 the
+                // clip finds no entry face and the pick keeps the eye (Protocols.hitPointAtEyeInside).
+                double t = d != 0.0D ? d : Protocols.hitPointAtEyeInside(cfg.protocol) ? 0.0D
+                        : exitDistance(ex, ey, ez, look, box);
                 float hx = (float) (ex + look.x * t - sX);
                 float hy = (float) (ey + look.y * t - eY);
                 float hz = (float) (ez + look.z * t - sZ);

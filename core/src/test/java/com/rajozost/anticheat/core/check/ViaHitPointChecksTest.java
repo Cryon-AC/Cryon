@@ -1,0 +1,257 @@
+package com.rajozost.anticheat.core.check;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * HitboxC, MisplaceA/B, HitboxD, ReachC and ReachD on 1.9-1.21 clients (ViaVersion), each with its release's pick: the
+ * border (0 from 1.9), the sneaking eye (1.27 from 1.14), the look formula and pick yaw, the hit point of an eye inside
+ * the box ({@link Protocols#hitPointAtEyeInside}), idle ticks without a flying packet up to 1.21.1 and the tick end from
+ * 1.21.2. A legitimate client fails none of them; a client that shows the target moved, ray-traces a grown or moved box
+ * or right-clicks beyond reach is caught as a 1.8.9 one is.
+ */
+class ViaHitPointChecksTest {
+
+    private static final double[][] NETWORK_PROFILES = {
+            // base RTT ms, jitter ms
+            {0, 0}, {20, 5}, {60, 20}, {150, 40}, {300, 120}, {80, 200},
+    };
+
+    /** Releases with their own pick facts: 1.9, 1.11.2, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1; 1.21.4, 1.21.11. */
+    private static final int[] SKIPPING = {107, 316, 340, 404, 498, 754, 763, 767};
+    private static final int[] TICK_END = {769, 774};
+
+    private static final CheckType[] JUDGED = {CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D,
+            CheckType.REACH_D, CheckType.REACH_C, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
+            CheckType.HITBOX_B, CheckType.HITBOX_C};
+
+    private static final class Run {
+        final long[] failures = new long[JUDGED.length];
+        final List<Violation> raised = new ArrayList<>();
+        final int[] quiet = new int[JUDGED.length];
+        long hitPoints;
+        long attacks;
+        long rightClicks;
+
+        long failures(CheckType type) {
+            return failures[index(type)];
+        }
+
+        boolean confirmed(CheckType type) {
+            if (quiet[index(type)] > 0) {
+                return true;
+            }
+            for (Violation v : raised) {
+                if (v.check == type && v.confirmed) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Some Reach, Hitbox or Misplace check reported a confirmed violation. */
+        boolean caught() {
+            for (Violation v : raised) {
+                String f = v.check.family();
+                if (v.confirmed && (f.equals("Reach") || f.equals("Hitbox") || f.equals("Misplace"))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static int index(CheckType type) {
+        for (int i = 0; i < JUDGED.length; i++) {
+            if (JUDGED[i] == type) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException(type.toString());
+    }
+
+    private static VanillaCombatSimulation.Config config(int protocol, double[] net, long seed) {
+        VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+        cfg.protocol = protocol;
+        cfg.tickEnd = protocol >= Protocols.V1_21_2;
+        cfg.seed = seed * 7919 + (long) net[0] + 31L * protocol;
+        cfg.baseLatencyMs = net[0];
+        cfg.jitterMs = net[1];
+        cfg.ticks = 1500;
+        cfg.rightClickChance = 0.4;
+        if (Protocols.skipsTicks(protocol, cfg.tickEnd)) {
+            cfg.idleChance = 0.05;
+            cfg.idleTicksMax = 12;
+            cfg.stallChance = 0.005;
+            cfg.stallMs = 200;
+        }
+        return cfg;
+    }
+
+    private static Run run(VanillaCombatSimulation.Config cfg) {
+        Run r = new Run();
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, r.raised::add);
+        ctx.addListeners(checks);
+        new VanillaCombatSimulation(cfg).run(ctx);
+        for (int i = 0; i < JUDGED.length; i++) {
+            r.failures[i] = checks.failedAttacks(JUDGED[i]);
+            r.quiet[i] = checks.quietConfirmations(JUDGED[i]);
+        }
+        r.hitPoints = checks.judgedHitPoints();
+        r.attacks = checks.evaluatedAttacks();
+        r.rightClicks = checks.judgedRightClicks();
+        return r;
+    }
+
+    /** 1.8.9 first: the reference each release is held to. */
+    private static int[] releases() {
+        int[] all = new int[1 + SKIPPING.length + TICK_END.length];
+        all[0] = Protocols.V1_8;
+        System.arraycopy(SKIPPING, 0, all, 1, SKIPPING.length);
+        System.arraycopy(TICK_END, 0, all, 1 + SKIPPING.length, TICK_END.length);
+        return all;
+    }
+
+    @Test
+    void legitimateFightsWithBlockHitsFailNothing() {
+        for (int protocol : releases()) {
+            long hitPoints = 0;
+            long attacks = 0;
+            long clicks = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 3; seed++) {
+                    Run r = run(config(protocol, net, seed));
+                    hitPoints += r.hitPoints;
+                    attacks += r.attacks;
+                    clicks += r.rightClicks;
+                    for (int i = 0; i < JUDGED.length; i++) {
+                        assertEquals(0L, r.failures[i], Protocols.name(protocol) + ": " + JUDGED[i]
+                                + " failed a legitimate fight at " + net[0] + "/" + net[1] + " ms, seed " + seed
+                                + ": " + r.raised);
+                    }
+                }
+            }
+            System.out.printf("%s legit: %d attacks, %d hit points, %d right clicks judged%n", Protocols.name(protocol),
+                    attacks, hitPoints, clicks);
+            assertTrue(hitPoints > 500, Protocols.name(protocol) + ": too few hit points judged: " + hitPoints);
+        }
+    }
+
+    @Test
+    void misplaceIsCaughtFromBlockHits() {
+        for (int protocol : releases()) {
+            int confirmed = 0;
+            int runs = 0;
+            long failed = 0;
+            long hitPoints = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 2; seed++) {
+                    VanillaCombatSimulation.Config cfg = config(protocol, net, seed);
+                    cfg.misplace = 0.05;
+                    Run r = run(cfg);
+                    runs++;
+                    hitPoints += r.hitPoints;
+                    failed += r.failures(CheckType.MISPLACE_A);
+                    confirmed += r.confirmed(CheckType.MISPLACE_A) ? 1 : 0;
+                    assertEquals(0L, r.failures(CheckType.HITBOX_D), "a moved target is still a vanilla box");
+                }
+            }
+            System.out.printf("%s misplace 0.05: MisplaceA %d of %d block-hits, confirmed in %d of %d fights%n",
+                    Protocols.name(protocol), failed, hitPoints, confirmed, runs);
+            assertEquals(runs, confirmed, Protocols.name(protocol) + ": MisplaceA must confirm every fight");
+        }
+    }
+
+    @Test
+    void grownAndMovedBoxesAreCaughtFromBlockHits() {
+        for (int protocol : releases()) {
+            int grownCaught = 0;
+            int movedCaught = 0;
+            int runs = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 2; seed++) {
+                    VanillaCombatSimulation.Config cfg = config(protocol, net, seed);
+                    cfg.hitboxExpand = 0.05;
+                    Run grown = run(cfg);
+                    grownCaught += grown.confirmed(CheckType.HITBOX_D) ? 1 : 0;
+                    cfg = config(protocol, net, seed);
+                    cfg.boxShift = 0.4;
+                    cfg.reach = 3.4;
+                    cfg.interactReach = 3.4;
+                    Run moved = run(cfg);
+                    movedCaught += moved.caught() ? 1 : 0;
+                    runs++;
+                }
+            }
+            System.out.printf("%s: hitbox +0.05 HitboxD confirmed in %d of %d fights, box moved 0.4 caught in %d%n",
+                    Protocols.name(protocol), grownCaught, runs, movedCaught);
+            assertEquals(runs, grownCaught, Protocols.name(protocol) + ": HitboxD must confirm every fight");
+            assertEquals(runs, movedCaught, Protocols.name(protocol) + ": a moved box must be caught in every fight");
+        }
+    }
+
+    @Test
+    void rightClicksBeyondReachFailReachC() {
+        for (int protocol : releases()) {
+            int confirmed = 0;
+            int runs = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                VanillaCombatSimulation.Config cfg = config(protocol, net, 1);
+                cfg.interactReach = 3.6;
+                cfg.minHitDistance = 3.1;
+                Run r = run(cfg);
+                runs++;
+                confirmed += r.confirmed(CheckType.REACH_C) ? 1 : 0;
+            }
+            System.out.printf("%s: right clicks to 3.6 ReachC confirmed in %d of %d fights%n",
+                    Protocols.name(protocol), confirmed, runs);
+            assertEquals(runs, confirmed, Protocols.name(protocol) + ": ReachC must confirm every fight");
+        }
+    }
+
+    /** HitboxC's edge hits and MisplaceB's long memory on attacks alone, as on 1.8.9 (MisplaceChecksTest). */
+    @Test
+    void smallGrowthAndSparseMisplaceOnAttacksAreCaught() {
+        for (int protocol : releases()) {
+            int edge = 0;
+            int misplace = 0;
+            int lost = 0;
+            int runs = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                VanillaCombatSimulation.Config cfg = config(protocol, net, 2);
+                cfg.rightClickChance = 0.0;
+                cfg.ticks = 6000;
+                cfg.hitboxExpand = 0.04;
+                Run grown = run(cfg);
+                edge += grown.confirmed(CheckType.HITBOX_C) || grown.caught() ? 1 : 0;
+                System.out.printf("  %s +0.04: attacks %d, HitboxA %d, HitboxB %d, HitboxC %d, ReachA %d%n",
+                        Protocols.name(protocol), grown.attacks, grown.failures(CheckType.HITBOX_A),
+                        grown.failures(CheckType.HITBOX_B), grown.failures(CheckType.HITBOX_C),
+                        grown.failures(CheckType.REACH_A));
+                cfg = config(protocol, net, 2);
+                cfg.rightClickChance = 0.0;
+                cfg.ticks = 6000;
+                cfg.misplace = 0.1;
+                Run moved = run(cfg);
+                boolean b = moved.confirmed(CheckType.MISPLACE_B);
+                misplace += b || moved.caught() ? 1 : 0;
+                lost += b && !moved.caught() ? 1 : 0;
+                runs++;
+            }
+            System.out.printf("%s: hitbox +0.04 on attacks caught in %d of %d fights, misplace 0.1 in %d%n",
+                    Protocols.name(protocol), edge, runs, misplace);
+            assertEquals(0, lost, "a fight MisplaceB confirms is reported confirmed");
+            assertTrue(edge >= runs - 1, Protocols.name(protocol) + ": a box grown 0.04 caught in " + edge);
+        }
+    }
+}

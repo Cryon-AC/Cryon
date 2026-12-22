@@ -653,6 +653,12 @@ public final class PlayerContext implements ConnectionEvents {
         if (deadActionThisTick < 0 && certainlyDead()) {
             deadActionThisTick = WORLD_INTERACT;
         }
+        if (skipsTicks()) {
+            // The click's pick came after the ticks the client may have run since its last flying packet: the entities
+            // take them first, as for an attack judged at arrival (AttackQueue.judgeUnaimed); not an anchor, the next
+            // flying packet counts this span again.
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+        }
         lastInteractExcess = attacks.interactExcessNow(entityId, at, x, y, z);
         lastInteractQueued = at && !legacyClient()
                 && attacks.enqueueHitPoint(nanos, entityId, x, y, z, lastInteractExcess);

@@ -511,7 +511,9 @@ final class AttackQueue {
                 pose();
                 r.attackerPositionApproximate = !geometry.exact(self.positionExact());
                 r.targetCandidates = target.branchCount();
-                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, geometry.border(), target.height());
+                r.border = geometry.border();
+                r.height = target.height();
+                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, r.border, r.height);
                 if (r.outsideBox > 0.0D) {
                     r.movedBox = geometry.hitPointMovedBox(self.baseX(), self.baseY(), self.baseZ(),
                             self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target, x, y, z);

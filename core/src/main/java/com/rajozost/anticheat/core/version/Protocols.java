@@ -79,6 +79,17 @@ public final class Protocols {
         return newerThan18(protocol) ? 0.0D : (double) 0.1F;
     }
 
+    /**
+     * A right click whose pick eye lies inside the target's box sends the eye as its hit point. Up to 1.12.2 the box's
+     * {@code calculateIntercept} tries all six faces, so from inside it returns the exit face and that is the hit point;
+     * from 1.13 ({@code AABB.clip}) only the faces the ray enters through are tried, nothing is found from inside, and
+     * the pick keeps the eye ({@code raytraceresult == null ? eye : hitVec}; 1.14+ {@code ProjectileUtil
+     * .getEntityHitResult}: {@code clip.orElse(from)}).
+     */
+    public static boolean hitPointAtEyeInside(int protocol) {
+        return protocol >= V1_13;
+    }
+
     /** Eye height while sneaking: 1.62F - 0.08F up to 1.13.2, the crouching pose's 1.27F from 1.14. */
     public static double sneakEyeHeight(int protocol) {
         return protocol >= V1_14 ? (double) 1.27F : (double) (1.62F - 0.08F);
