@@ -555,6 +555,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             }
         } finally {
             java.util.Arrays.fill(gateScratch, 0, n, null);
+            dropBeams();
         }
         return verdict;
     }
@@ -575,13 +576,17 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             check.pass(s);
         }
         double[] eye = sc.enabled || sd.enabled ? beamEye(q, beamEyeScratch) : null;
-        if (sc.enabled && beamJudge(sc, q, cached, eye) == BEAM_PROVEN) {
-            // WallC's failure covers WallD.
-            return;
-        }
-        if (sd.enabled) {
+        // WallC's failure covers WallD.
+        if ((!sc.enabled || beamJudge(sc, q, cached, eye) != BEAM_PROVEN) && sd.enabled) {
             shapeJudge(sd, q, eye);
         }
+        dropBeams();
+    }
+
+    /** Lets the last attack's proofs go: up to 32 candidates times 64 parts a look, else held until the next attack. */
+    private void dropBeams() {
+        beamDirs.clear();
+        beamProofList.clear();
     }
 
     /**
