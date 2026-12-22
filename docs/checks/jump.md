@@ -78,8 +78,11 @@ Simulator (`MovementSimulationTest`, `MovementSimulation.ceiling`/`ceilingStripe
 ## Other versions
 
 1.7.10 and 1.9-1.21 use the same rule (`jumpTicks`/`noJumpDelay` 10, cleared with the key up, jump only on the ground
-at 0), so JumpA needs no version branch. It judges what PredictionA proves: 1.9+ clients are judged once PredictionA
-runs their version branch (#212).
+at 0), so JumpA needs no version branch. It judges what PredictionA proves, on the release's own prediction (#212).
+From 2026-12-22 it judges 1.9+ (flag only): a client that skips idle ticks may have run some before a packet, and each
+counts as a tick (`MovementPredictor.idleBound`: the timing bound, 0 where the search proved no idle tick ends there),
+which only makes gaps longer. Simulated 1.9-1.21.11 clients (`ModernMovementChecksTest`): 0 legit failures with the key
+held under head hitters, NoJumpDelay flagged on all 13 releases (`docs/CLIENT-1.9.md`).
 
 ## What counts
 

@@ -1,0 +1,430 @@
+package com.rajozost.anticheat.core.sim;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.ModernBlocks;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.VanillaMath;
+
+import java.util.ArrayDeque;
+import java.util.Random;
+
+/**
+ * A 1.9+ client of one release on a 1.8.8 server (ViaVersion), end to end through {@link ConnectionEvents}: the
+ * release's movement code ({@link PlayerPhysics} through {@link ModernBlocks}) over an {@link Arena} of blocks the
+ * version branches model, with the release's sprint rules ({@code LocalPlayer.aiStep}: the 1.8 rules up to 1.13.2, the
+ * forward impulse from 1.14, minor walls from 1.18, {@code shouldStopSprinting} in 1.21.4), the 1.14+ crouching pose of
+ * the tick before, the jump delay, and {@code LocalPlayer.sendPosition}: sprint and shift (shift first from 1.21.2), a
+ * position past the release's threshold or every 20 ticks, a rotation if it turned, the on-ground alone if it changed
+ * (1.21.2+ also the wall), nothing in an idle tick unless the translator ends every tick. The server sends a transaction
+ * every tick, knockback and hunger now and then; a ceiling over one side makes head hitters; the network has a ping of 50-200 ms with jitter and kept order.
+ * A {@link Cheat} changes what the client does. Deterministic for a seed.
+ */
+public final class ModernMovementSimulation {
+
+    public enum Cheat {
+        NONE,
+        /** On-ground claimed while falling (NoFall): GroundSpoofA. */
+        NOFALL,
+        /** Off-ground claimed on half the ground ticks (AntiHunger/NoGround): GroundSpoofB. */
+        NO_GROUND,
+        /** Sprints with any movement key and never stops for the missing forward key (OmniSprint): SprintA. */
+        OMNI_SPRINT,
+        /** Keeps the sprint after a wall the release stops it for (KeepSprint on walls): SprintB. */
+        WALL_SPRINT,
+        /** Sprints crouched: starts it 1.14+, keeps it where sneaking stops it (1.8 rules, 1.21.4): SprintC. */
+        SNEAK_SPRINT,
+        /** Jumps again as soon as it lands while the key is held (NoJumpDelay): JumpA. */
+        NO_JUMP_DELAY
+    }
+
+    public static final int SELF = 1;
+    private static final long TICK = 50_000_000L;
+    private static final long JITTER_STEP = 10_000_000L;
+    private static final int KIND_TX = 0;
+    private static final int KIND_VELOCITY = 1;
+    private static final int KIND_FOOD = 2;
+
+    public final Arena arena;
+    /** Holds the jump key all the time (bunny hops; under the ceiling the jump delay sets the pace). */
+    public boolean holdJump;
+    /** The ceiling over every open cell of the arena, not only one side. */
+    public boolean ceilingAll;
+    public long ticks;
+    public long packets;
+    public long idle;
+    public long sprintTicks;
+    public long crouchedSprintTicks;
+    public long wallStops;
+    public long minorWallKeeps;
+    public long jumps;
+    public long knockbacks;
+    public long hungryTicks;
+    /** Ticks the cheat changed something. */
+    public long cheatTicks;
+
+    private final int protocol;
+    private final long seed;
+    private final int tickCount;
+    private final Cheat cheat;
+    private final boolean tickEnd;
+    private final ConnectionEvents sink;
+    private final Random r;
+    private final Random cr;
+    /** Server packets on their way to the client: {deliver nanos, kind, a, b, c}. */
+    private final ArrayDeque<long[]> toClient = new ArrayDeque<>();
+    private long nextServer;
+    private long lastDelivery;
+    private short tx = -1;
+    private int velocityIn = 60;
+    private int hungerIn = 400;
+    private int hungerLeft;
+    private long half;
+
+    public ModernMovementSimulation(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd,
+                                    ConnectionEvents sink) {
+        this.protocol = protocol;
+        this.seed = seed;
+        this.tickCount = ticks;
+        this.cheat = cheat;
+        this.tickEnd = tickEnd && Protocols.sendsTickEnd(protocol);
+        this.sink = sink;
+        this.r = new Random(seed * 1_000_003L + protocol);
+        this.cr = new Random(seed * 7_919L + protocol);
+        this.arena = new Arena(seed);
+    }
+
+    public void run() {
+        // Head hitters: two blocks of room under a ceiling over one side (or all of it), where the jump delay matters.
+        for (int x = 1; x <= 22; x++) {
+            for (int z = 1; z <= 22; z++) {
+                if ((ceilingAll || x >= 2 && x <= 8 && z >= 2 && z <= 21) && arena.state(x, 1, z) == 0
+                        && arena.state(x, 2, z) == 0) {
+                    arena.set(x, 3, z, 1 << 4);
+                }
+            }
+        }
+        long nanos = 1_000_000_000L;
+        sink.clientVersion(nanos, protocol);
+        if (tickEnd) {
+            sink.clientTickEnd(nanos);
+        }
+        sink.serverJoinGame(nanos, SELF);
+        sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
+        sink.serverHealth(nanos, 20.0F, 12);
+        ModernBlocks w = new ModernBlocks().of(arena, protocol);
+        PlayerPhysics client = new PlayerPhysics();
+        client.x = 12.0;
+        client.y = 1.0;
+        client.z = 12.0;
+        client.onGround = true;
+        client.fallDistance = 0.0F;
+        client.trig = (int) Math.floorMod(seed, 3L);
+        boolean pose = Protocols.sneakSlowsByPose(protocol);
+        boolean shiftFirst = protocol >= Protocols.V1_21_2;
+        double threshold = Protocols.movementThreshold(protocol);
+        boolean skips = Protocols.skipsTicks(protocol, tickEnd);
+        half = (1 + r.nextInt(4)) * TICK / 2;
+        nextServer = nanos + TICK;
+        lastDelivery = nanos;
+        long clientT = nanos;
+        long lastArrival = nanos;
+        double sentX = Double.NaN;
+        double sentY = 0;
+        double sentZ = 0;
+        float sentYaw = Float.NaN;
+        boolean sentGround = true;
+        boolean sentWall = false;
+        boolean sentSprint = false;
+        boolean sentSneak = false;
+        int sinceSent = 0;
+        int forward = 0;
+        int strafe = 0;
+        boolean jump = false;
+        boolean sneak = false;
+        boolean prevSneak = false;
+        boolean item = false;
+        boolean sprintKey = true;
+        boolean sprint = false;
+        boolean prevSprint = false;
+        boolean minorLast = false;
+        int food = 12;
+        float yaw = r.nextFloat() * 360.0F;
+        float pitch = 10.0F;
+        int idleLeft = 0;
+        double fallFrom = Double.NaN;
+        short[] answers = new short[64];
+        for (int i = 0; i < tickCount; i++) {
+            clientT += TICK;
+            // Minecraft.runTick: the packets that arrived are handled before the player's tick (a transaction is
+            // answered at once, a velocity sets the motion, a health packet the food).
+            int answerCount = 0;
+            while (!toClient.isEmpty() && toClient.peek()[0] <= clientT) {
+                long[] p = toClient.poll();
+                if (p[1] == KIND_TX) {
+                    if (answerCount < answers.length) {
+                        answers[answerCount++] = (short) p[2];
+                    }
+                } else if (p[1] == KIND_VELOCITY) {
+                    client.motionX = p[2] / 8000.0D;
+                    client.motionY = p[3] / 8000.0D;
+                    client.motionZ = p[4] / 8000.0D;
+                    knockbacks++;
+                } else {
+                    food = (int) p[2];
+                }
+            }
+            long at = Math.max(lastArrival + 4, clientT + half + JITTER_STEP * r.nextInt(4));
+            serverUntil(at);
+            for (int a = 0; a < answerCount; a++) {
+                sink.clientTransaction(at, 0, answers[a], true);
+            }
+            if (answerCount > 0) {
+                lastArrival = at;
+            }
+            if (idleLeft > 0) {
+                idleLeft--;
+                forward = 0;
+                strafe = 0;
+                jump = false;
+            } else {
+                if (r.nextInt(8) == 0) {
+                    forward = r.nextInt(4) == 0 ? r.nextInt(3) - 1 : 1;
+                    strafe = r.nextInt(3) - 1;
+                }
+                if (r.nextInt(10) == 0) {
+                    jump = r.nextInt(3) == 0;
+                }
+                if (r.nextInt(30) == 0) {
+                    sneak = !sneak;
+                }
+                if (r.nextInt(25) == 0) {
+                    item = !item;
+                }
+                if (r.nextInt(40) == 0) {
+                    sprintKey = !sprintKey || r.nextInt(3) != 0;
+                }
+                if (r.nextInt(60) == 0) {
+                    // Stands still without turning: the ticks a 1.9+ client sends nothing.
+                    idleLeft = 5 + r.nextInt(30);
+                    sneak = false;
+                }
+                yaw += (float) (r.nextGaussian() * 10.0);
+            }
+            if (holdJump || cheat == Cheat.NO_JUMP_DELAY) {
+                jump = true;
+            }
+            boolean fed = food > 6;
+            if (!fed) {
+                hungryTicks++;
+            }
+            // LocalPlayer.aiStep: the crouching pose is the shift key of the tick before (1.14+); the input is scaled
+            // by it (or the key itself up to 1.13.2) and by an item in use.
+            boolean slow = pose ? prevSneak : sneak;
+            float impulse = forward;
+            if (protocol == Protocols.V1_21_4 && sprint && (slow || item)) {
+                // shouldStopSprinting: the crouching pose or an item in use, before the input is scaled.
+                sprint = false;
+            }
+            if (item) {
+                impulse *= 0.2F;
+            }
+            if (slow) {
+                impulse *= 0.3F;
+            }
+            boolean wall = client.collidedHorizontally;
+            boolean canStart = !sprint && impulse >= 0.8F && fed && !item;
+            if (canStart && sprintKey) {
+                sprint = true;
+            }
+            if (sprint) {
+                boolean stop;
+                if (pose) {
+                    // 1.14+: any forward impulse keeps it; a wall only if the move it left was not minor (1.18+).
+                    boolean minorKeeps = Protocols.minorWallKeepsSprint(protocol) && minorLast;
+                    stop = !(impulse > 1.0E-5F) || !fed || wall && !minorKeeps;
+                    if (wall && minorKeeps && impulse > 1.0E-5F && fed) {
+                        minorWallKeeps++;
+                    }
+                } else {
+                    // 1.9-1.13.2 as 1.8: moveForward < 0.8 after the sneak and the item, a wall, hunger.
+                    stop = impulse < 0.8F || wall || !fed;
+                }
+                if (stop) {
+                    if (wall && impulse >= 0.8F && fed) {
+                        wallStops++;
+                    }
+                    sprint = false;
+                }
+            }
+            switch (cheat) {
+                case OMNI_SPRINT:
+                    if ((forward != 0 || strafe != 0) && !sneak && !item && fed && sprintKey && !wall) {
+                        cheatTicks += sprint ? 0 : 1;
+                        sprint = true;
+                    }
+                    break;
+                case WALL_SPRINT:
+                    if (wall && prevSprint && !sprint && forward > 0 && fed && (pose ? true : !slow && !item)) {
+                        cheatTicks++;
+                        sprint = true;
+                    }
+                    break;
+                case SNEAK_SPRINT:
+                    if (slow && forward > 0 && fed && !item && !wall && !sprint && sprintKey) {
+                        cheatTicks++;
+                        sprint = true;
+                    }
+                    break;
+                default:
+                    break;
+            }
+            if (sprint) {
+                sprintTicks++;
+                if (slow) {
+                    crouchedSprintTicks++;
+                }
+            }
+            client.yaw = yaw;
+            client.airSprinting = prevSprint;
+            client.sprinting = sprint;
+            client.crouched = prevSneak;
+            client.sneaking = sneak;
+            client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
+            client.exactBox = false;
+            if (cheat == Cheat.NO_JUMP_DELAY && jump && client.jumpTicks > 0) {
+                client.jumpTicks = 0;
+                cheatTicks++;
+            }
+            double bx = client.x;
+            double bz = client.z;
+            client.tick(w, forward, strafe, jump, item);
+            if (client.jumpTicks == 10) {
+                jumps++;
+            }
+            minorLast = client.collidedHorizontally
+                    && minor(yaw, strafe, forward, client.x - bx, client.z - bz);
+            prevSneak = sneak;
+            prevSprint = sprint;
+            ticks++;
+            boolean ground = client.onGround;
+            if (client.onGround) {
+                fallFrom = Double.NaN;
+            } else if (Double.isNaN(fallFrom) || client.y > fallFrom) {
+                fallFrom = client.y;
+            }
+            if (cheat == Cheat.NOFALL && !client.onGround && client.motionY < 0.0D && fallFrom - client.y > 1.0D) {
+                ground = true;
+                cheatTicks++;
+            } else if (cheat == Cheat.NO_GROUND && client.onGround && cr.nextBoolean()) {
+                ground = false;
+                cheatTicks++;
+            }
+            // LocalPlayer.tick/sendPosition: the shift key and the sprint, then the movement packet.
+            if (shiftFirst) {
+                sentSneak = sendSneak(at, sneak, sentSneak);
+                sentSprint = sendSprint(at, sprint, sentSprint);
+            } else {
+                sentSprint = sendSprint(at, sprint, sentSprint);
+                sentSneak = sendSneak(at, sneak, sentSneak);
+            }
+            sinceSent++;
+            double dx = client.x - sentX;
+            double dy = client.y - sentY;
+            double dz = client.z - sentZ;
+            boolean pos = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > threshold * threshold
+                    || sinceSent >= 20;
+            boolean look = yaw != sentYaw;
+            boolean status = ground != sentGround
+                    || protocol >= Protocols.V1_21_2 && client.collidedHorizontally != sentWall;
+            sentGround = ground;
+            sentWall = client.collidedHorizontally;
+            if (!pos && !look && !status && skips) {
+                idle++;
+                continue;
+            }
+            if (pos) {
+                sentX = client.x;
+                sentY = client.y;
+                sentZ = client.z;
+                sinceSent = 0;
+            }
+            if (look) {
+                sentYaw = yaw;
+            }
+            packets++;
+            lastArrival = at;
+            sink.clientFlying(at, pos, client.x, client.y, client.z, look, yaw, pitch, ground);
+        }
+    }
+
+    private boolean sendSprint(long at, boolean sprint, boolean sent) {
+        if (sprint != sent) {
+            sink.clientEntityAction(at, sprint ? ConnectionEvents.ACTION_START_SPRINTING
+                    : ConnectionEvents.ACTION_STOP_SPRINTING);
+        }
+        return sprint;
+    }
+
+    private boolean sendSneak(long at, boolean sneak, boolean sent) {
+        if (sneak != sent) {
+            sink.clientEntityAction(at, sneak ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING);
+        }
+        return sneak;
+    }
+
+    /**
+     * {@code Entity.isHorizontalCollisionMinor} (1.18+): the move a wall left is within 8 degrees of the keys' direction
+     * (both at least {@code 1.0E-5F} squared).
+     */
+    private static boolean minor(float yaw, int strafe, int forward, double mx, double mz) {
+        float f = yaw * ((float) Math.PI / 180.0F);
+        double sin = VanillaMath.sin(f);
+        double cos = VanillaMath.cos(f);
+        double ix = strafe * cos - forward * sin;
+        double iz = forward * cos + strafe * sin;
+        double inputSq = ix * ix + iz * iz;
+        double moveSq = mx * mx + mz * mz;
+        if (inputSq < (double) 1.0E-5F || moveSq < (double) 1.0E-5F) {
+            return false;
+        }
+        return Math.acos((ix * mx + iz * mz) / Math.sqrt(inputSq * moveSq)) < (double) 0.13962634F;
+    }
+
+    /** The server's ticks up to {@code at}: a transaction each, knockback and hunger now and then. */
+    private void serverUntil(long at) {
+        while (nextServer <= at) {
+            long t = nextServer;
+            nextServer += TICK;
+            if (--velocityIn <= 0) {
+                velocityIn = 40 + r.nextInt(80);
+                int vx = (int) (r.nextGaussian() * 0.4D * 8000.0D);
+                int vy = (int) (0.36D * 8000.0D);
+                int vz = (int) (r.nextGaussian() * 0.4D * 8000.0D);
+                sink.serverEntityVelocity(t, SELF, vx, vy, vz);
+                deliver(t, KIND_VELOCITY, vx, vy, vz);
+            }
+            if (hungerLeft > 0 && --hungerLeft == 0) {
+                sink.serverHealth(t, 20.0F, 12);
+                deliver(t, KIND_FOOD, 12, 0, 0);
+                hungerIn = 300 + r.nextInt(400);
+            } else if (hungerLeft == 0 && --hungerIn <= 0) {
+                hungerLeft = 60 + r.nextInt(100);
+                sink.serverHealth(t, 20.0F, 4);
+                deliver(t, KIND_FOOD, 4, 0, 0);
+            }
+            short id = tx;
+            tx = (short) (tx == Short.MIN_VALUE ? -1 : tx - 1);
+            sink.serverTransaction(t, 0, id, false);
+            deliver(t, KIND_TX, id, 0, 0);
+        }
+    }
+
+    private void deliver(long sent, int kind, long a, long b, long c) {
+        long when = Math.max(lastDelivery, sent + half + JITTER_STEP * r.nextInt(3));
+        lastDelivery = when;
+        toClient.add(new long[] {when, kind, a, b, c});
+    }
+}

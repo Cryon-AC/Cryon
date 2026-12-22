@@ -107,3 +107,13 @@ server plugin that sets the food without `S06`. Needs a live test and an OmniSpr
 Raven Sprint "All directions", hunger bypass). SprintB: a server that removes Blindness without `S1E` (e.g. a plugin
 sending packets itself), and a clip at the rounding limit (not judged under 1E-6). Needs a trace with a Sprint module
 that keeps sprint against walls (e.g. Vape Sprint with "Keep sprint", Raven "Ignore collisions").
+
+## 1.9+ clients (2026-12-22)
+
+SprintA/B/C judge 1.9+ on the release's own prediction with its own rules (flag only; `docs/CLIENT-1.9.md`): 1.9-1.13.2
+stop the sprint as 1.8.9; 1.14+ keep a running sprint while sneaking or using an item and only refuse to start it, so
+SprintC judges there only a start crouched (the pose of the tick before, no idle tick between), and 1.21.4 stops it for
+the pose or an item again; from 1.18 a wall within 8 degrees of the keys (`isHorizontalCollisionMinor`) keeps the
+sprint, so SprintB proves a wall only if no input that ends there left a minor one, and never after idle ticks the
+client may have run. Simulated clients of 13 releases (`ModernMovementChecksTest`): 0 legit failures; OmniSprint, wall
+sprint and sneak sprint flagged on every release.

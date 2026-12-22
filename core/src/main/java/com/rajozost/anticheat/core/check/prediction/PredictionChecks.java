@@ -242,7 +242,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final LegacyBlocks legacyWorld = new LegacyBlocks();
     /**
      * The client's protocol. A 1.9+ client (ViaVersion) is predicted by its release's movement code
-     * ({@link PlayerPhysics} version branches) in {@link #modernWorld}; only PredictionA and VelocityD judge it.
+     * ({@link PlayerPhysics} version branches) in {@link #modernWorld}; PredictionA, VelocityD and the movement checks with
+     * a version branch judge it (see {@link #drain}).
      */
     private volatile int protocol = Protocols.V1_8;
     private final ModernBlocks modernWorld = new ModernBlocks();
@@ -303,6 +304,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private double aloneY;
     private double aloneZ;
     // JumpA (main thread)
+    /**
+     * Client ticks drained: one per flying packet, plus for a client that skips idle ticks the most it may have run
+     * without one before it ({@link MovementPredictor#idleBound}: the timing bound unless the search proved no idle tick
+     * ends there; 0 for 1.8). Counting every one that may have run only makes the gap between two jumps longer.
+     */
     private long drained;
     private long lastJump = NO_JUMP;
     private long landed = NO_JUMP;
@@ -810,20 +816,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA and VelocityD only. The rest read 1.8.9 rules the version branches do not have
-            // (sprint and food rules, item and window proofs, fall damage, the ladder climb).
-            jumpSettings = OFF;
-            groundA = OFF;
-            groundB = OFF;
-            ground = false;
-            sprintSettings = OFF;
-            sprintB = OFF;
-            sprintC = OFF;
+            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C and FastLadderA, each with the release's
+            // rule (the ticks a skipping client may have run without a packet, the sprint rules of its aiStep). The
+            // rest read 1.8.9 rules the version branches do not have yet (item and window proofs, the fight's move
+            // fix, the crit hop, the W-tap stop).
             fix = OFF;
             critE = OFF;
             noSlowB = OFF;
             invWalk = OFF;
-            fastLadder = OFF;
             wtapC = OFF;
         }
         stopOn = wtapC.enabled;
@@ -975,7 +975,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * knockback and steps never do.
      */
     private void jumpTick(CheckSettings s) {
-        drained++;
+        drained += 1 + predictor.idleBound();
         MovementPredictor.Tick t = tick;
         if (t.unknown || t.reset) {
             lastJump = NO_JUMP;
@@ -1343,19 +1343,38 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     private final SubCheck sprintC = new SubCheck(CheckType.SPRINT_C);
     private long sneakSprintJudged;
+    /** SprintC (main thread): the sneak and sprint the client sent with the last drained tick (1.14+ pose rules). */
+    private boolean lastTickSneaking;
+    private boolean lastTickSprinting;
 
     /**
      * SprintC: {@code MovementInputFromOptions} scales a sneaking player's input by 0.3, so {@code moveForward < 0.8}
      * and {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move (and cannot start it), sending the
      * stop ahead of the tick's flying packet. A tick reported sprinting and sneaking that only the sprint explains
-     * (the prediction proves no input at walk speed ends there) is not a 1.8.9 client.
+     * (the prediction proves no input at walk speed ends there) is not a 1.8.9 client. 1.9-1.13.2 the same; 1.14+ by
+     * the crouching pose ({@link Protocols#sneakStopsSprint}): see the method.
      */
     private void sprintCTick(CheckSettings s) {
         MovementPredictor.Tick t = tick;
+        boolean sneakBefore = lastTickSneaking;
+        boolean sprintBefore = lastTickSprinting;
+        lastTickSneaking = !t.unknown && t.sneaking;
+        lastTickSprinting = !t.unknown && t.sprinting;
         // Only a tick the search ran on in this very tick and that stayed judged: the predictor clears the result
         // first in every tick, so a tick that relearns the state (after an unknown tick, a new start) judges nothing.
         if (t.unknown || !predictor.sneakSprintChecked() || !predictor.judged()) {
             return;
+        }
+        if (Protocols.sneakSlowsByPose(t.protocol)) {
+            // 1.14+: the slowdown and the sprint rules follow the crouching pose, which is the shift key the client
+            // sent with the tick before (it reads the key before this tick's input, LocalPlayer.aiStep). So only a tick
+            // right after one that sent the sneak (no idle tick between) is crouched for certain. 1.21.4 stops the
+            // sprint then (shouldStopSprinting); the other releases keep a running sprint and only never start one
+            // crouched (canStartSprinting, forwardImpulse >= 0.8 after the 0.3).
+            boolean stops = Protocols.sneakStopsSprint(t.protocol);
+            if (t.ghosts > 0 || !sneakBefore || !stops && sprintBefore) {
+                return;
+            }
         }
         sneakSprintJudged++;
         double amount = predictor.sneakSprintOffset();
