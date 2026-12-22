@@ -115,6 +115,11 @@ class SpeedChecksTest {
     /** {@code explosions}: an S27 on about one tick in 40 (its own random stream), so two often share a round trip. */
     static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs, boolean roof,
                            boolean explosions) {
+        return simulate(seed, seconds, client, downMs, jitterMs, roof, explosions, OPEN);
+    }
+
+    static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs, boolean roof,
+                           boolean explosions, MotionView view) {
         Random ex = new Random(seed * 31 + 7);
         List<double[]> booms = new ArrayList<>();
         double ceiling = GROUND + (seed % 2 == 1 ? 0.0D : 0.2D);
@@ -129,7 +134,7 @@ class SpeedChecksTest {
         });
         ctx.addTickListener(checks);
         ctx.addMotionListener(checks);
-        ctx.addTickListener((p, n) -> checks.drain(OPEN));
+        ctx.addTickListener((p, n) -> checks.drain(view));
 
         PriorityQueue<Event> wire = new PriorityQueue<>();
         long[] order = {0};
@@ -383,7 +388,7 @@ class SpeedChecksTest {
         while (!wire.isEmpty()) {
             wire.poll().action.run();
         }
-        checks.drain(OPEN);
+        checks.drain(view);
         r.judged = checks.judged();
         r.confirmed = checks.violations(CheckType.SPEED_A);
         return r;
@@ -456,4 +461,45 @@ class SpeedChecksTest {
         }
     }
 
+    /** Flat open ground that counts the entity scans; {@code boat}: always one near. */
+    private static final class Scans implements MotionView {
+        final boolean boat;
+        long count;
+
+        Scans(boolean boat) {
+            this.boat = boat;
+        }
+
+        @Override
+        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean alone(double a, double b, double c, double d, double e, double f) {
+            count++;
+            return !boat;
+        }
+    }
+
+    /** The entity scan is made only for a tick that fails or takes from a buffer, and a boat still excuses a failure. */
+    @Test
+    void entitiesAreScannedOnlyWhenItMatters() {
+        Scans legit = new Scans(false);
+        Result r = simulate(3, 60, Client.VANILLA, 40, 10, false, false, legit);
+        assertTrue(r.judged > 500, "judged " + r.judged);
+        assertEquals(0, legit.count);
+        Scans open = new Scans(false);
+        assertTrue(simulate(3, 60, Client.SPEED, 40, 10, false, false, open).confirmed > 0);
+        assertTrue(open.count > 0);
+        Scans boat = new Scans(true);
+        Result beside = simulate(3, 60, Client.SPEED, 40, 10, false, false, boat);
+        assertEquals(0, beside.failed, beside.details.toString());
+        assertTrue(boat.count > 0);
+    }
 }
