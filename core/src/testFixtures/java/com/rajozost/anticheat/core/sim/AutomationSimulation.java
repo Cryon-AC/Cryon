@@ -184,6 +184,12 @@ public final class AutomationSimulation {
         CRASHER_CLICK,
         /** Position crasher: a position that is not a number, every second. */
         CRASHER_NAN,
+        /** KillAura that takes the next of three players at every hit, one hit every other tick. */
+        AURA_THREE_TARGETS,
+        /** AutoTool: switches to the pickaxe in the tick it starts to dig, and back after the block. */
+        AUTOTOOL,
+        /** AutoWeapon: another slot in the tick of every hit. */
+        AUTOWEAPON,
         /** PotionSaver: no flying packets for 15 s of every 30 s, everything else goes on. */
         POTION_SAVER,
         /** Freecam that cancels every movement packet: 45 s of every 90 s. */
@@ -482,8 +488,13 @@ public final class AutomationSimulation {
         send(down, 0, new Packet(DOWN_TELEPORT, 0, 0, 0, 0.0F, 0.0F));
         awaitingTeleport = true;
         if (cfg.module == Module.AURA_AND_PLACE || cfg.module == Module.AURA_INTERACT
-                || cfg.module == Module.AURA_KEPT_TARGET) {
+                || cfg.module == Module.AURA_KEPT_TARGET || cfg.module == Module.AUTOWEAPON
+                || cfg.module == Module.AURA_THREE_TARGETS) {
             sink.serverSpawnPlayer(n0, VICTIM, 2 * 32, 64 * 32, 16);
+            if (cfg.module == Module.AURA_THREE_TARGETS) {
+                sink.serverSpawnPlayer(n0, VICTIM + 1, 2 * 32, 64 * 32, 48);
+                sink.serverSpawnPlayer(n0, VICTIM + 2, 2 * 32, 64 * 32, -16);
+            }
         }
         if (cfg.activity == Activity.HORSE) {
             sink.serverSpawnMob(n0, HORSE, 100, 16, 64 * 32, 16);
@@ -829,6 +840,9 @@ public final class AutomationSimulation {
             case UP_BLOCK_DIG:
                 sink.clientRawFields(nanos, ConnectionEvents.RAW_DIG, (int) p.a, 2, 63, 0, 1);
                 sink.clientDigging(nanos, (int) p.a);
+                if (cfg.module == Module.AUTOTOOL) {
+                    sink.digTarget(nanos, 2, 63, 0, 1, 257, 0); // stone, iron pickaxe
+                }
                 break;
             case UP_RAW_CLICK:
                 sink.clientClickAction(nanos, (int) p.a);
@@ -1745,6 +1759,33 @@ public final class AutomationSimulation {
             case DISABLER_KEEPALIVE_FAKE:
                 if (tick % 20 == 0) {
                     out(t, UP_KEEPALIVE, 1_000_000_000L + tick, 0, 0);
+                }
+                break;
+            case AURA_THREE_TARGETS:
+                if (tick % 2 == 0) {
+                    out(t, UP_SWING, 0, 0, 0);
+                    out(t, UP_ATTACK, VICTIM + tick / 2 % 3, 0, 0);
+                }
+                break;
+            case AUTOTOOL:
+                if (tick % 40 == 0) {
+                    hold(t, 1);
+                    out(t, UP_SWING, 0, 0, 0);
+                    out(t, UP_BLOCK_DIG, ConnectionEvents.DIG_START, 0, 0);
+                } else if (tick % 40 <= 8 && tick > 40) {
+                    out(t, UP_SWING, 0, 0, 0);
+                    if (tick % 40 == 8) {
+                        out(t, UP_BLOCK_DIG, ConnectionEvents.DIG_FINISH, 0, 0);
+                    }
+                } else if (tick % 40 == 10) {
+                    hold(t, 0);
+                }
+                break;
+            case AUTOWEAPON:
+                if (tick % 10 == 0) {
+                    hold(t, (int) (tick / 10 % 2));
+                    out(t, UP_SWING, 0, 0, 0);
+                    out(t, UP_ATTACK, VICTIM, 0, 0);
                 }
                 break;
             case DIG_NO_SWING:

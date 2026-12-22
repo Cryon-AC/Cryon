@@ -382,6 +382,9 @@ sim-antisetback	cheat	BadPacketsM=10
 sim-crasher-flood	cheat	CrasherA=7
 sim-crasher-click	cheat	CrasherB=59 InventoryWalkB=22
 sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56 TimerC=1
+sim-aura-three-targets	cheat	KillAuraM=100
+sim-autotool	cheat	AutoToolA=28
+sim-autoweapon	cheat	AutoToolB=106
 sim-aura-no-swing	cheat	AimI=1 KillAuraA=500
 sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 HitboxC=6 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
@@ -391,6 +394,7 @@ sim-aura-visible	cheat	AimI=22 AimM=4 KillAuraD=15 KillAuraF=1
 sim-aura-silent	cheat	AimI=17 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
 sim-aura-gcd	cheat	AimI=23 AimM=3 KillAuraF=1
 sim-aura-switch-silent	cheat	AimI=21 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceA=2 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-fast	cheat	AimI=24 AimM=1 HitboxC=3 KillAuraD=16 KillAuraG=494 KnockbackDisplaceA=509 KnockbackDisplaceC=7
 sim-aura-switch-gcd-60	cheat	AimI=24 AimM=1 HitboxC=2 KillAuraF=25 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148

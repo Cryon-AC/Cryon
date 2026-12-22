@@ -880,6 +880,12 @@ final class SimScenarios {
                 Activity.IDLE, Module.CRASHER_CLICK, c -> c.durationMs = 60_000));
         s.add(automation("sim-crasher-nan", "cheat", "CrasherD", "position NaN every second", 380,
                 Activity.IDLE, Module.CRASHER_NAN, c -> c.durationMs = 60_000));
+        s.add(automation("sim-aura-three-targets", "cheat", "KillAuraM", "switch aura over three players, another one at every hit", 381,
+                Activity.IDLE, Module.AURA_THREE_TARGETS, c -> c.durationMs = 60_000));
+        s.add(automation("sim-autotool", "cheat", "AutoToolA", "switches to the pickaxe in the tick it starts to dig", 382,
+                Activity.IDLE, Module.AUTOTOOL, c -> c.durationMs = 60_000));
+        s.add(automation("sim-autoweapon", "cheat", "AutoToolB", "another slot in the tick of every hit", 383,
+                Activity.IDLE, Module.AUTOWEAPON, c -> c.durationMs = 60_000));
         // Auras of KillAuraSimulation at their defaults, one per way to aim and to pick targets.
         s.add(aura("sim-aura-no-swing", "KillAuraA", "attacks without the arm swing", 361, p -> p.aura = KillAuraSimulation.Aura.NO_SWING));
         s.add(aura("sim-aura-post", "KillAuraA,BadPacketsK", "attacks after the flying packet", 362, p -> p.aura = KillAuraSimulation.Aura.POST));
@@ -897,6 +903,10 @@ final class SimScenarios {
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_GCD));
         s.add(aura("sim-aura-switch-silent", "KillAuraF,KnockbackDisplaceB", "silent switch aura, second player behind", 369,
                 p -> p.aura = KillAuraSimulation.Aura.SWITCH));
+        s.add(aura("sim-aura-switch-fast", "KillAuraG", "silent switch aura, the other player at every hit", 384, p -> {
+            p.aura = KillAuraSimulation.Aura.SWITCH;
+            p.switchTicks = 1;
+        }));
         s.add(aura("sim-aura-switch-gcd-60", "KillAuraF", "visible switch aura in whole mouse steps, players 60 degrees apart", 370,
                 p -> {
                     p.aura = KillAuraSimulation.Aura.SWITCH;
@@ -1252,7 +1262,7 @@ final class SimScenarios {
      */
     static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastEat", "Regen", "FastBow", "AutoFish",
             "AutoRespawn", "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
-            "PingSpoof", "FakeLag", "LagScore", "Crasher", "KillAuraJ"};
+            "PingSpoof", "FakeLag", "LagScore", "Crasher", "KillAuraJ", "KillAuraM", "AutoTool"};
 
     private static Scenario automation(String name, String label, String expected, String notes, long seed,
                                        Activity activity, Module module, Consumer<AutomationSimulation.Config> tweak) {
