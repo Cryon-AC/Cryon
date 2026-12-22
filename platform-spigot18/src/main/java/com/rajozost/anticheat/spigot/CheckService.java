@@ -1417,7 +1417,7 @@ public final class CheckService implements ViolationSink {
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick; the aim checks D, F, G, M, N and Aim A-O with the release's eye heights, hitbox and tick gaps)
             // and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval across
-            // it). HitboxC's aim interpretations are still 1.8-specific.
+            // it). HitboxC, MisplaceB and the hit-point checks with the release's pick (CombatChecks, "1.9+ clients").
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             // The lag families judge every 1.9+ client as version branches (docs/CLIENT-1.9.md, "Lag"): answers come
@@ -1425,8 +1425,10 @@ public final class CheckService implements ViolationSink {
             // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
             // taken for PingSpoof. In the same order as for a 1.8 client below. Only flags (punish).
             session.register(new LagScoreChecks(cfg, sink, session.context()));
-            CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
+            CombatChecks checks = session.keep(new CombatChecks(cfg, sink));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
+            // Right clicks: ReachC, and HitboxD, ReachD, MisplaceA on the hit point against the release's pick box.
+            session.context().addInteractListener(checks);
             session.register(new TimerChecks(cfg, sink));
             session.register(new TickBaseChecks(cfg, sink));
             session.register(new BacktrackWaitChecks(cfg, sink));
@@ -1603,17 +1605,18 @@ public final class CheckService implements ViolationSink {
     /**
      * ViaVersion on the proxy: this session was attached as 1.8 and waits for the proxy to name its version
      * ({@link ClientVersions}). If it is 1.9+, the full set stays registered but admits only the Client family
-     * ({@link VersionHold}); these instances then judge ReachA/B and HitboxA/B with the release's geometry, and
+     * ({@link VersionHold}); these instances then judge Reach, Hitbox, Misplace and BacktrackE with the release's pick, and
      * KillAura and AutoClicker with their 1.9+ branches, as for a client the server's own ViaVersion translates.
      * Network thread, before the first packet.
      */
     void attachLateVia(Session session) {
         AdaptiveStrictness adaptive = session.strictness();
         Supplier<CheckConfig> cfg = adaptive != null ? adaptive::config : this::config;
-        CombatChecks via = new CombatChecks(cfg, v -> judgeHeld(session, v), false);
+        CombatChecks via = new CombatChecks(cfg, v -> judgeHeld(session, v));
         LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
         session.context().addAttackListener(route);
         session.context().addTickListener(route);
+        session.context().addInteractListener(route);
         // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
         // only once the client is named 1.9+.
         LateViaCombat aura = LateViaCombat.lazy(session::versionMisjudged,

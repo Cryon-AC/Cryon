@@ -80,7 +80,19 @@ class ViaHitPointChecksTest {
     }
 
     private static VanillaCombatSimulation.Config config(int protocol, double[] net, long seed) {
+        return config(protocol, net, seed, true);
+    }
+
+    /**
+     * {@code moving}: ground movement with sprinting input as in a fight (a skipped tick then needs the player to have
+     * stopped, so most spans are proven one tick by the move); else the random walk of small steps, which leaves many
+     * spans unproven. Idle stretches and frame stalls for a client that skips idle ticks either way.
+     */
+    private static VanillaCombatSimulation.Config config(int protocol, double[] net, long seed, boolean moving) {
         VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+        if (moving) {
+            cfg.moveAccel = 0.13;
+        }
         cfg.protocol = protocol;
         cfg.tickEnd = protocol >= Protocols.V1_21_2;
         cfg.seed = seed * 7919 + (long) net[0] + 31L * protocol;
@@ -129,8 +141,8 @@ class ViaHitPointChecksTest {
             long attacks = 0;
             long clicks = 0;
             for (double[] net : NETWORK_PROFILES) {
-                for (long seed = 1; seed <= 3; seed++) {
-                    Run r = run(config(protocol, net, seed));
+                for (long seed = 1; seed <= 4; seed++) {
+                    Run r = run(config(protocol, net, seed, seed % 2 == 0));
                     hitPoints += r.hitPoints;
                     attacks += r.attacks;
                     clicks += r.rightClicks;
@@ -234,10 +246,7 @@ class ViaHitPointChecksTest {
                 cfg.hitboxExpand = 0.04;
                 Run grown = run(cfg);
                 edge += grown.confirmed(CheckType.HITBOX_C) || grown.caught() ? 1 : 0;
-                System.out.printf("  %s +0.04: attacks %d, HitboxA %d, HitboxB %d, HitboxC %d, ReachA %d%n",
-                        Protocols.name(protocol), grown.attacks, grown.failures(CheckType.HITBOX_A),
-                        grown.failures(CheckType.HITBOX_B), grown.failures(CheckType.HITBOX_C),
-                        grown.failures(CheckType.REACH_A));
+
                 cfg = config(protocol, net, 2);
                 cfg.rightClickChance = 0.0;
                 cfg.ticks = 6000;
@@ -251,7 +260,11 @@ class ViaHitPointChecksTest {
             System.out.printf("%s: hitbox +0.04 on attacks caught in %d of %d fights, misplace 0.1 in %d%n",
                     Protocols.name(protocol), edge, runs, misplace);
             assertEquals(0, lost, "a fight MisplaceB confirms is reported confirmed");
-            assertTrue(edge >= runs - 1, Protocols.name(protocol) + ": a box grown 0.04 caught in " + edge);
+            assertEquals(runs, misplace, Protocols.name(protocol) + ": misplace 0.1 must be caught in every fight");
+            // A span that may hold a skipped tick is judged on every view it may have shown (eye within the move
+            // threshold, optional ticks of the target): a box grown by a few hundredths is caught less there.
+            int floor = Protocols.skipsTicks(protocol, protocol >= Protocols.V1_21_2) ? runs / 2 : runs;
+            assertTrue(edge >= floor, Protocols.name(protocol) + ": a box grown 0.04 caught in " + edge);
         }
     }
 }

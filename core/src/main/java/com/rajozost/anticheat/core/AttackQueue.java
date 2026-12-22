@@ -244,8 +244,20 @@ final class AttackQueue {
                 owner.possiblyMayFly());
     }
 
-    /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
-    void resolve(float curYaw, float curPitch) {
+    /**
+     * Resolves every pending attack with the rotation of the flying packet that ended their tick. {@code tickProven}: no
+     * tick can have run without a flying packet since the previous one ({@link AttackGeometry#setTickProven}).
+     */
+    void resolve(float curYaw, float curPitch, boolean tickProven) {
+        geometry.setTickProven(tickProven);
+        try {
+            resolve(curYaw, curPitch);
+        } finally {
+            geometry.setTickProven(false);
+        }
+    }
+
+    private void resolve(float curYaw, float curPitch) {
         boolean legacy = owner.legacyClient();
         pose();
         // The last target evaluated in this tick and its status: the attacker, the rotations and the target's branches
