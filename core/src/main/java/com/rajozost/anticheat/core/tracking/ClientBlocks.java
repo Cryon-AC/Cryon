@@ -96,8 +96,14 @@ public final class ClientBlocks {
     private long order;
     /** The transaction before the last block that was sent. */
     private long lastSent;
-    /** No tick that is still to be read had answered less ({@link #settle}). */
+    /**
+     * What the client had answered at the last call of {@link #settle}, at the one before and at the one before that. The
+     * ticks to be read had answered as much as at the one before, and the tick before each what is {@link #kept}: cells
+     * are dropped as of then.
+     */
     private long oldest = Long.MIN_VALUE;
+    private long older = Long.MIN_VALUE;
+    private long kept = Long.MIN_VALUE;
     /**
      * What the client's last tick had answered ({@link #ticked}), as of now, of the last call of {@link #settle} and of
      * the one before: the client may have gone back ({@link #returns}) by the first tick after an answer.
@@ -201,6 +207,8 @@ public final class ClientBlocks {
         again = 0;
         pistons = 0;
         oldest = Long.MIN_VALUE;
+        older = Long.MIN_VALUE;
+        kept = Long.MIN_VALUE;
         ticked = Long.MIN_VALUE;
         tickedThen = Long.MIN_VALUE;
         tickedBefore = Long.MIN_VALUE;
@@ -411,7 +419,7 @@ public final class ClientBlocks {
     private int look(int x, int y, int z, int now, boolean unsent, long answered, long tick, boolean remember) {
         long columnSince = Long.MIN_VALUE;
         long[] c = columns.get(columnKey(x >> 4, z >> 4));
-        if (now == BlockStates.UNKNOWN || (c == null ? followed : c[1] != LOADED || c[0] >= answered)) {
+        if (now == BlockStates.UNKNOWN || answered < kept || (c == null ? followed : c[1] != LOADED || c[0] >= answered)) {
             return BlockStates.UNKNOWN;
         }
         if (c != null) {
@@ -687,7 +695,7 @@ public final class ClientBlocks {
      * the reads. One that shows something else keeps its state: a block that a plugin showed to this client alone.
      *
      * @param last    the client's last answered transaction. The ticks to be read may have answered less, but not less
-     *                than at the last call: cells are dropped as of then
+     *                than at the last call
      * @param handled the server has handled every packet that arrived before this
      * @param whole   all that the server has sent was told here. If not, no tick may be read, and one that waits may
      *                have answered as little as at the last call for which it was
@@ -733,8 +741,10 @@ public final class ClientBlocks {
         if (!whole) {
             return;
         }
-        long answered = oldest;
+        kept = older;
+        older = oldest;
         oldest = last;
+        long answered = kept;
         tickedBefore = tickedThen;
         tickedThen = ticked;
         for (int left = queued; left > 0 && queue[head + 1] < answered; left--) {
@@ -1006,7 +1016,7 @@ public final class ClientBlocks {
         unloads = 0;
         for (int i = 0, slots = columns.capacity(); i < slots; i++) {
             long[] c = columns.valueAt(i);
-            if (c != null && c[1] == UNLOADED && c[0] >= oldest) {
+            if (c != null && c[1] == UNLOADED && c[0] >= kept) {
                 unloads++;
             } else if (c != null && c[1] == UNLOADED) {
                 if (n == scratch.length) {

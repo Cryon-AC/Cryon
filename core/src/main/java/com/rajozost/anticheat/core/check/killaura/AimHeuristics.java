@@ -192,7 +192,7 @@ final class AimHeuristics {
         }
         double eye = self.sneaking() ? Protocols.sneakEyeHeight(player.protocol()) : SelfState.EYE_HEIGHT;
         if (player.modernSelf() != null) {
-            eye *= player.modernSelf().eyeScale(player.latency().sentSequence());
+            eye *= player.modernSelf().eyeScale(self.sneaking(), player.latency());
         }
         double eyeY = self.y() + eye;
         double dx = t.branchX(0) - self.x();

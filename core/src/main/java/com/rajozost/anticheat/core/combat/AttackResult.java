@@ -127,6 +127,8 @@ public final class AttackResult {
     public double eyeHigh;
     public double pickBorder;
     public int lookFormula;
+    /** It certainly aimed with {@link #curYaw} and {@link #curPitch}: its release picks with nothing else. */
+    public boolean oneLook;
     /** The client may have picked with an item's attack range ({@code AttackGeometry.itemPick}, 1.21.11+). */
     public boolean itemPick;
 
@@ -348,6 +350,7 @@ public final class AttackResult {
         eyeHigh = a.eyeHigh;
         pickBorder = a.pickBorder;
         lookFormula = a.lookFormula;
+        oneLook = a.oneLook;
         itemPick = a.itemPick;
         swimEye = a.swimEye;
         uprightRayDistance = a.uprightRayDistance;

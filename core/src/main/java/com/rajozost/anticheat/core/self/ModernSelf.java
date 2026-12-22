@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.self;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.SyncedValue;
 
 /**
@@ -23,6 +24,8 @@ public final class ModernSelf {
     private final SyncedValue lowPose = new SyncedValue(0.0D);
     /** 1 for the pose of a sleeper or a dead player, whose box is a fifth of a block on every side, else 0. */
     private final SyncedValue tiny = new SyncedValue(0.0D);
+    /** The server's pose, applied when the client's tick ends: what is pending came to it since, or not yet. */
+    private final SyncedValue told = new SyncedValue(ConnectionEvents.POSE_STANDING);
     private int pose;
     /** Own pings sent when the client last started to glide. */
     private long glideSeq = Long.MIN_VALUE;
@@ -48,6 +51,7 @@ public final class ModernSelf {
      */
     public void onPose(int pose, long seqBefore) {
         this.pose = pose;
+        told.set(pose, seqBefore);
         boolean low = pose == ConnectionEvents.POSE_FALL_FLYING || pose == ConnectionEvents.POSE_SWIMMING
                 || pose == ConnectionEvents.POSE_SPIN_ATTACK;
         lowPose.set(low ? 1.0D : 0.0D, seqBefore);
@@ -75,10 +79,12 @@ public final class ModernSelf {
 
     /**
      * The client's tick ended: a scale it had processed is in its box and eye height from now on, not before
-     * ({@code LivingEntity.tick}: {@code refreshDirtyAttributes}, after the tick's attacks).
+     * ({@code LivingEntity.tick}: {@code refreshDirtyAttributes}, after the tick's attacks), and it has worked out its
+     * own pose again.
      */
     public void endTick(long ackedSeq) {
         scale.onAcked(ackedSeq);
+        told.onAcked(ackedSeq);
     }
 
     /** The farthest it may reach, having processed what was written before transaction {@code processedSeq} (or -1). */
@@ -91,16 +97,29 @@ public final class ModernSelf {
         return lowPose.high() > 0.0D || glideSeq != Long.MIN_VALUE && sentSeq - glideSeq <= GLIDE_ANSWER;
     }
 
+    /**
+     * Whether its eye may be that of the other upright pose than its shift key says ({@code sneaking}). The server's
+     * pose for it is its own until its next tick ends ({@code Entity.onSyncedDataUpdated}), and comes a round trip after
+     * the keys. And without the key it crouches where there is no room to stand ({@code Player.updatePlayerPose}): so
+     * does the server's player.
+     */
+    public boolean otherEyePossible(boolean sneaking, long ackedSeq) {
+        return sneaking ? told.came(ConnectionEvents.POSE_STANDING, ackedSeq)
+                : told.applied() == ConnectionEvents.POSE_CROUCHING || told.came(ConnectionEvents.POSE_CROUCHING, ackedSeq);
+    }
+
     /** Whether it may lie in a bed or be dead, and passes where nobody else does. */
     public boolean tinyPossible() {
         return tiny.high() > 0.0D;
     }
 
     /**
-     * What its eye height is multiplied by, or NaN while that is not sure: a new scale on its way, or a low pose.
+     * What the eye height of its keys is multiplied by, or NaN while that is not sure: a new scale on its way, or
+     * another pose.
      */
-    public double eyeScale(long sentSeq) {
-        return lowPosePossible(sentSeq) || scale.latest() != scale.applied() ? Double.NaN : scale.applied();
+    public double eyeScale(boolean sneaking, LatencyTracker latency) {
+        return lowPosePossible(latency.sentSequence()) || otherEyePossible(sneaking, latency.ackedSequence())
+                || scale.latest() != scale.applied() ? Double.NaN : scale.applied();
     }
 
     public SyncedValue scale() {

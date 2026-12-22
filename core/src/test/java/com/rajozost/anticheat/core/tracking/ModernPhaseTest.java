@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ModernPhaseTest {
 
-    private static final int SELF = 1;
+    static final int SELF = 1;
     private static final CheckType[] TYPES = {CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C,
         CheckType.PHASE_D};
 
@@ -174,7 +174,7 @@ class ModernPhaseTest {
             });
         }
 
-        private long nanos() {
+        long nanos() {
             return now * 1000L;
         }
 

@@ -1721,7 +1721,7 @@ public final class CheckService implements ViolationSink {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, AimA-I, K-N and P,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D and BadPacketsA, B and M";
+            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, WallA, C and D and BadPacketsA, B and M";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1732,21 +1732,25 @@ public final class CheckService implements ViolationSink {
         session.register(new TimerChecks(cfg, sink));
         // A, B and M: pings and teleports answered as every vanilla client answers them.
         session.keep(new BadPacketsChecks(cfg, sink)).addAnswerListeners(session.context());
-        if (ModernOutboundBridge.tracksEntities(session.engine().protocol())
-                && session.protocol() >= Protocols.V1_20_5 && !session.startedLate()) {
+        boolean combat = ModernOutboundBridge.tracksEntities(session.engine().protocol())
+                && session.protocol() >= Protocols.V1_20_5 && !session.startedLate();
+        if (combat) {
             // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
             // scale, on positions as exact as the server sends them. Clients before 1.20.5 (ViaBackwards) know neither
             // attribute: not judged yet, and neither are hits on mobs. A session that began after its player joined
             // (/reload) never saw the reach and scale the server had told the client: not until the next join.
-            CombatChecks combat = session.keep(new CombatChecks(cfg, sink));
-            session.context().addAttackListener(combat);
-            session.context().addTickListener(combat); // releases held reports (CombatChecks.hold)
+            CombatChecks reach = session.keep(new CombatChecks(cfg, sink));
+            session.context().addAttackListener(reach);
+            session.context().addTickListener(reach); // releases held reports (CombatChecks.hold)
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
         }
         if (session.blocks() != null && !session.startedLate()) {
-            // Judged by BlockService against the blocks the client sees.
+            // Judged by BlockService against the blocks the client sees. Wall only where the others are followed.
             session.register(new PhaseChecks(cfg, sink));
+            if (combat) {
+                session.register(new WallChecks(cfg, sink, session.camera()));
+            }
         }
         // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
         session.registerAutoClicker(new AutoClickerChecks(cfg, sink));

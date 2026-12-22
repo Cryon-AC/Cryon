@@ -20,6 +20,8 @@ public final class ModernMover {
     /** {@code EntityDimensions} of standing, crouching and swimming (or crawling). */
     private static final float[] HEIGHTS = {1.8F, 1.5F, 0.6F};
 
+    private static final float[] EYES = {1.62F, 1.27F, 0.4F};
+
     private final Blocks blocks;
     public double x;
     public double y;
@@ -34,7 +36,8 @@ public final class ModernMover {
     /** Of {@link #wander}. */
     public float yaw;
     private double speed;
-    private boolean sneak;
+    /** Holds shift, of {@link #wander}. */
+    public boolean sneak;
     private final double[] before = new double[3];
     private double wantedX;
     private double wantedZ;
@@ -54,6 +57,21 @@ public final class ModernMover {
         motionY = 0.0D;
         motionZ = 0.0D;
         onGround = false;
+    }
+
+    /** The server's pose for it: its own until the next tick ends ({@code Entity.onSyncedDataUpdated}). */
+    public void told(int pose) {
+        this.pose = pose;
+    }
+
+    /** 0 standing, 1 crouching, 2 swimming. */
+    public int pose() {
+        return pose;
+    }
+
+    /** {@code getEyePosition}. */
+    public double eyeY() {
+        return y + EYES[pose] * scale;
     }
 
     private double[] box(int pose) {

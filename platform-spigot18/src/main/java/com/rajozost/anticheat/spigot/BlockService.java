@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
+import com.rajozost.anticheat.core.tracking.ClientSight;
 import com.rajozost.anticheat.core.tracking.ClientWorld;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.WorldBlocks;
@@ -70,11 +72,14 @@ final class BlockService implements Listener {
     private final class Lane {
         final WorldBlocks world = blocks.reader();
         final ClientWorld client = new ClientWorld(blocks.table(), world);
+        final ClientSight sight = new ClientSight(client, shapes);
     }
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
     private final PacketBlocks blocks;
+    /** {@link ClientSight#shapes}. */
+    private final short[] shapes;
     private final List<Line> lines = new ArrayList<>();
     private final ParallelDrain.Job job = this::drain;
     private ParallelDrain pool;
@@ -92,6 +97,7 @@ final class BlockService implements Listener {
         this.plugin = plugin;
         this.sessions = sessions;
         this.blocks = sessions.engine().blocks();
+        this.shapes = ClientSight.shapes(blocks.table());
         this.dug = blocks.reader();
         this.handled = System.nanoTime();
     }
@@ -211,10 +217,17 @@ final class BlockService implements Listener {
         feed.whole = whole;
         lane.world.enter(player);
         feed.client().settle(lane.world, session.context().latency().ackedSequence(), handled, whole);
+        if (!whole) {
+            return;
+        }
+        lane.client.of(feed.client(), session.protocol());
         PhaseChecks phase = session.check(PhaseChecks.class);
-        if (whole && phase != null && phase.hasQueued()) {
-            lane.client.of(feed.client(), session.protocol());
+        if (phase != null && phase.hasQueued()) {
             phase.drain(lane.client, lane.client, false);
+        }
+        WallChecks wall = session.check(WallChecks.class);
+        if (wall != null && wall.hasQueued()) {
+            wall.drainExact(lane.sight);
         }
     }
 }
