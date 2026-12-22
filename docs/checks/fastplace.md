@@ -43,8 +43,9 @@ packets) ends the run and the pick.
 A 1.9+ client clicks the same way (one pick per tick, a held repeat every 4 ticks, clicks before the flying packet);
 ViaVersion sends the main hand's block click and every item use as 1.8 `C08`s, the cursor in the same 1/16 cells.
 Clients that skip idle ticks (1.9-1.21.1, 1.21.2+ without ViaVersion's tick end) may send the clicks of several ticks
-between two flying packets: B judges only spans that are certainly one tick (`PlayerContext.tickGap`), A and C measure
-an interval only between clicks whose ticks are certain. Before, a 1.9 client holding the button while standing still
+between two flying packets: another target in one span takes a skipped tick, and an interval too short for vanilla takes
+one if that makes it long enough. A skipped tick is taken once (`SkipClock`, `docs/CLIENT-1.9.md`), and a click no tick is
+left for fails. Before the version branches, a 1.9 client holding the button while standing still
 failed FastPlaceB (two targets "in one tick") and FastPlaceC (a 4-tick cadence counted as 2). Only flags.
 
 ## What is not caught (honest limits)

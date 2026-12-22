@@ -209,7 +209,8 @@ stack in hand; what ends it in the model but not there hid every attack that fol
   Up to 1.8.9 no such click exists during a use: the inventory key opens `GuiInventory` in the key loop of `runTick`,
   `setIngameNotInFocus` lets every key go, and the item-use part of the same tick, which runs behind that screen too
   (`allowUserInput`), sends `C07` RELEASE because the use key is up. Read in the 1.8.9 and 1.7.10 clients. The click no
-  longer ends a use there (KillAuraE/J, AutoBlockA, BadPacketsG); 1.9+ clients keep the old rule.
+  longer ends a use there (KillAuraE/J, AutoBlockA, BadPacketsG). 1.9+ clients keep the old rule for clicks that can
+  move the stack; a mode 3 click never does.
 - *A slot change out and back in one server tick, or a resent inventory, during a meal.* Both end the client's meal, not
   the server's. The packets are vanilla, so the proof is the server's: its own flag byte (`S1C` to the player itself,
   bit 16) still says "using" 6 transactions and 6 client ticks after the client's meal ended, with no `C08` since. A
@@ -217,9 +218,12 @@ stack in hand; what ends it in the model but not there hid every attack that fol
   plugin's `updateInventory`), but not at most meals: attacks fail from the 3rd such meal on, while they are at least
   half of the meals (counted per meal of the server that lasted 10 transactions, the last 32). Not needed for sword
   blocks: `mitigation.sword-block-fix` ends those at the first hit.
+- *Fewer than half of the meals* flag nobody, but gain nothing either: `mitigation.item-use-fix` ends the server's meal
+  at the first hit that lands in it ([Inventory](inventory.md#item-use-fix-mitigationitem-use-fix)).
 
 Red team (`aura-blocking-click`, `aura-eating-click`, `-swap`, `-resync`, 40 and 250 ms), attacks per minute that pass
-every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory.
+every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory. Those
+rest only pass the checks: with the item use fix (default) no meal with a landed hit in it is ever finished.
 Corpus and archive: 0 failures; only 7 of their meals carry the server's
 flag byte (recorded from 2026-12-19), none looked over early, so this rule still needs traces with eating.
 
@@ -579,6 +583,12 @@ a last tick only 100 degrees off, no tick since the spawn and a disabled check n
 late window and decay. No trace holds a bait (the packets are silent). Wanted: a live test with Vape/Drip/Raven
 KillAura (360 FOV) and a legit fight with the bait on.
 
+**1.9+ clients (2026-12-22, only flags).** The same two rules, over every eye height the release and pose allow (sneaking
+1.27 from 1.14, swimming 0.4 from 1.13 while it may sprint): behind and snap count only when all agree. Up to 1.21.1 a
+tick without a move or a turn sends no flying packet: the last reported look still stands then, also when none came since
+the bait appeared (behind is judged as usual), but a snap counts only if no such tick can lie between the turn and the
+click (`PlayerContext.skippedSince`), or the hand had the bait in view for longer.
+
 ## KillAuraL: the guard clone (2026-11-29)
 
 Built for Prison servers: prisoners gang up on a guard (often 30 players in one chunk), the last hit gives the guard
@@ -741,8 +751,22 @@ live pitch, 3.0 reach), the guard strafing 0.2 blocks/tick, the attacker strafin
 | Legit, attacker standing, RTT 0-200 ms | 0 hits on the clone with the move in the guard's flush, 94 without |
 | Lowest-health aura on the clone: RTT 20/100/250 ms, rotating to it or not, range 3.0/3.4/4.2, standing or strafing (36 runs, 600 ticks) | all 36 confirmed; per run 102-188 aimed through, 0-107 no look ray, 62-132 open (the look on a peeking clone) |
 
-Wanted: a with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a guard
-with the clone on.
+**1.9+ clients (2026-12-22, only flags).** The clone goes through the same tracker as every real player
+(`PlayerContext.decoys`), so it is ticked with the release's own interpolation, the ticks the client may have skipped
+and the lower box of a sneaking guard. A hit is judged with the release's pick (`PlayerContext.clickFacts`: no border
+around boxes from 1.9, its look formula, every eye height, an eye within the move threshold unless the tick is proven).
+A 1.21.11+ item picks 0.1 beside the box, so the clone's margin always peeks out beside the guard: no hit is dropped as
+hidden there, the look of the tick decides (`docs/CLIENT-1.9.md`, "The 1.21.11+ item pick"). The same simulation with
+each release's tick, pick, sneaking and idle ticks, attacker and guard sneaking now and then, on 1.9, 1.11, 1.12.2,
+1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11:
+
+| Run | Result |
+|---|---|
+| Legit, aiming at the guard or at the clone, RTT 0/100/300 ms, jitter 0/30 ms, 4 seeds, 1,200 ticks each | 287,280 clicks, 4,418 hits on a peeking clone, 3,331 of them judged, all open: 0 failures |
+| Lowest-health aura, RTT 20/100/250 ms, rotating to the clone or not, standing or strafing (12 runs a release, 600 ticks) | all 120 confirmed; failures per run 14-81 up to 1.21.1, 85-156 on 1.21.4, 33-134 on 1.21.11 |
+
+Wanted: a fight with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a
+guard with the clone on.
 
 ## Alerts, buffer and confirmation
 
@@ -846,8 +870,8 @@ fighting.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack), KillAuraB and KillAuraI
   (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G, M and N with
   the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
-  judged). E and J follow with the 1.9+ shield. Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and
-  AutoClicker" and "Aim".
+  judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
+  on with (`SureUse`). Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
 
 ## Modern servers (from 2026-12-22)
 

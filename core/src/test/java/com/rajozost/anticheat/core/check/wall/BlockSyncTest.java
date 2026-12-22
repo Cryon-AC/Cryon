@@ -1020,6 +1020,31 @@ class BlockSyncTest {
         assertFalse(sync.stable(3, 64, 5, 2, LATER + 4));
     }
 
+    /** Setbacks every 300 ms right after the block was placed: it settles all the same, 3 s after its change. */
+    @Test
+    void resendsDoNotPutOffWhenAChangedBlockSettles() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockSent(3, 64, 5, STONE, 7, LATER, 2);
+        long at = LATER;
+        for (int i = 1; i <= 9; i++) {
+            at = LATER + i * 300_000_000L;
+            sync.resent(3, 64, 5, STONE, at);
+            sync.blockSent(3, 64, 5, STONE, 7 + i, at + 1, 6 + i);
+            assertFalse(sync.stable(3, 64, 5, 7 + i, at + 2));
+        }
+        assertTrue(sync.stable(3, 64, 5, 16, LATER + BlockSync.WINDOW_NANOS));
+        // The client dug at it in between, or it was last sent as another state: that write counts.
+        sync.blockSent(4, 64, 5, STONE, 7, LATER, 2);
+        sync.blockDug(4, 64, 5, 8, LATER + 1, 7);
+        sync.resent(4, 64, 5, STONE, LATER + 2);
+        sync.blockSent(4, 64, 5, STONE, 8, LATER + 3, 7);
+        assertFalse(sync.stable(4, 64, 5, 16, LATER + BlockSync.WINDOW_NANOS + 2));
+        sync.blockSent(5, 64, 5, STONE, 7, LATER, 2);
+        sync.resent(5, 64, 5, 0, LATER + 2);
+        sync.blockSent(5, 64, 5, 0, 8, LATER + 3, 7);
+        assertFalse(sync.stable(5, 64, 5, 16, LATER + BlockSync.WINDOW_NANOS + 2));
+    }
+
     @Test
     void aResendOfAnotherStateALateOneOrOfAnUnsettledBlockCounts() {
         sync.chunkLoaded(0, 0, 1, 0);

@@ -204,6 +204,10 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
         if (lastTick != Long.MIN_VALUE && nanos - lastTick > SMOOTH_GAP_MS * MS) {
             gapFrom = lastTick;
             gapTo = nanos;
@@ -250,9 +254,13 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         if (floor < 0) {
             return;
         }
-        if (lastTick != Long.MIN_VALUE && nanos - lastTick > SMOOTH_GAP_MS * MS
-                || gapTo != Long.MIN_VALUE && sent - gapTo < 0 && nanos - gapFrom >= 0) {
-            // Within a tick gap, or waited behind one: the client's own freeze, not the line, may have delayed it.
+        if ((lastTick != Long.MIN_VALUE && nanos - lastTick > SMOOTH_GAP_MS * MS
+                || gapTo != Long.MIN_VALUE && sent - gapTo < 0 && nanos - gapFrom >= 0)
+                && !(player.skipsTicks() && (lastAttack == Long.MIN_VALUE
+                || sent - lastAttack > CALM_AFTER_ATTACK_MS * MS))) {
+            // Within a tick gap, or waited behind one: the client's own freeze, not the line, may have delayed it. A
+            // 1.9+ client that skips idle ticks has such gaps whenever it stands still without turning; its calm
+            // answers in them are kept: a freeze among them can only lift the calm level, which hides a step.
             droppedAnswers++;
             secondDropped++;
             return;

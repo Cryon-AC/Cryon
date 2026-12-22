@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
@@ -38,6 +39,11 @@ import java.util.function.Supplier;
  * (+1); a bait left alone that long passes ({@code decay}). A real bite before the reel-in, a slot change, another
  * item in use and a reel-in before the bait was heard void the bait. Baits are only sent while no real bite is
  * pending ({@link #baitAllowed()}).
+ *
+ * <p>1.9+ clients (the bite, the hook and the use packet are the same to them) send no flying packet in an idle tick, and
+ * a fishing player mostly stands still, so ticks cannot be counted: they are judged by time as the use packet arrives.
+ * The reaction took at most the time from writing the bite to that arrival less the fastest recent round trip (each way
+ * took at least its share of it), and it fails up to {@value #FAST_MS} ms; the windows above are their ticks' length.
  */
 public final class AutoFishChecks implements PlayerContext.FishListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener, PlayerContext.ItemUseListener, PlayerContext.FlagListener {
@@ -49,6 +55,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     /** A bite is catchable for at most 30 server ticks; later clicks are casts, not reactions. */
     static final int BITE_WINDOW_TICKS = 40;
     private static final long MS = 1_000_000L;
+    private static final long TICK_NANOS = 50L * MS;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -65,6 +72,11 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     private long heardNanos;
     /** Reaction of a reel-in in this tick, judged when the tick ends; -1 for none. */
     private int reelTicks = -1;
+    /** 1.9+: when the bite was written. */
+    private long biteNanos;
+    /** 1.9+: when the bait was written and when its answer arrived. */
+    private long baitNanos;
+    private long baitHeardNanos;
     private long judged;
 
     /** Transaction written before the bait the client has not answered past yet, or -1. */
@@ -93,6 +105,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     @Override
     public void onFishBite(PlayerContext player, long nanos) {
         biteSeq = player.latency().sentSequence();
+        biteNanos = nanos;
         ticksSinceHeard = -1;
         // A real bite: a reel-in may answer it, so the bait says nothing.
         endBait();
@@ -161,11 +174,63 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
         if (baitSeq >= 0 && sequence > baitSeq) {
             baitSeq = -1;
             baitTicks = 0;
+            // That transaction was written right after the bait.
+            baitNanos = nanos - rttNanos;
+            baitHeardNanos = nanos;
         }
+        if (Protocols.newerThan18(player.protocol())) {
+            expire(player, nanos);
+        }
+    }
+
+    /** 1.9+: the bite's and the bait's windows by time. */
+    private void expire(PlayerContext player, long nanos) {
+        if (ticksSinceHeard >= 0 && nanos - heardNanos > BITE_WINDOW_TICKS * TICK_NANOS) {
+            ticksSinceHeard = -1;
+        }
+        if (baitTicks >= 0 && nanos - baitHeardNanos > BAIT_WINDOW_TICKS * TICK_NANOS) {
+            baitTicks = -1;
+            judgeBait(player, -1);
+        }
+    }
+
+    /**
+     * 1.9+: the longest the reaction can have taken to a packet written at {@code written} and heard before the answer
+     * that arrived at {@code heard}, for a use packet that arrives at {@code nanos}; -1 without a round trip to measure by.
+     */
+    private static long longestReaction(PlayerContext player, long written, long heard, long nanos) {
+        long fastest = player.latency().minRecentRttNanos();
+        return fastest < 0 ? -1 : Math.max(nanos - written - fastest, nanos - heard);
     }
 
     @Override
     public void onTransactionAnomaly(PlayerContext player, int skipped, short actionId, long nanos) {
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind, long nanos) {
+        if (!Protocols.newerThan18(player.protocol())) {
+            onItemUse(player, kind);
+            return;
+        }
+        expire(player, nanos);
+        boolean rod = kind == ConnectionEvents.USE_NONE || kind == ConnectionEvents.USE_UNKNOWN;
+        if (ticksSinceHeard >= 0 && rod) {
+            long reaction = longestReaction(player, biteNanos, heardNanos, nanos);
+            if (reaction >= 0) {
+                judge(player, -1, reaction <= FAST_MS * MS, reaction);
+            }
+        }
+        if (baitTicks >= 0 && rod) {
+            long reaction = longestReaction(player, baitNanos, baitHeardNanos, nanos);
+            if (reaction >= 0 && reaction <= BAIT_WINDOW_TICKS * TICK_NANOS) {
+                baitTicks = -1;
+                judgeBait(player, (int) (reaction / TICK_NANOS));
+            }
+        }
+        biteSeq = -1;
+        ticksSinceHeard = -1;
+        endBait();
     }
 
     @Override
@@ -203,8 +268,13 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (Protocols.newerThan18(player.protocol())) {
+            expire(player, nanos);
+            return;
+        }
         if (reelTicks >= 0) {
-            judge(player, reelTicks, nanos - heardNanos);
+            long elapsed = nanos - heardNanos;
+            judge(player, reelTicks, reelTicks <= FAST_TICKS && elapsed <= FAST_MS * MS, elapsed);
             reelTicks = -1;
         }
         if (ticksSinceHeard >= 0 && ++ticksSinceHeard > BITE_WINDOW_TICKS) {
@@ -237,15 +307,18 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
         }
     }
 
-    private void judge(PlayerContext player, int ticks, long elapsedNanos) {
+    /** {@code ticks}: the client ticks counted, or -1 for a client judged by time. */
+    private void judge(PlayerContext player, int ticks, boolean fast, long elapsedNanos) {
         CheckSettings s = config.get().get(CheckType.AUTOFISH_A);
         if (!s.enabled) {
             return;
         }
         judged++;
-        if (ticks <= FAST_TICKS && elapsedNanos <= FAST_MS * MS) {
-            check.fail(player, s, sink, 0.0D, String.format("reeled in %d tick%s (%.0f ms) after hearing the bite",
-                    ticks, ticks == 1 ? "" : "s", elapsedNanos / 1e6));
+        if (fast) {
+            check.fail(player, s, sink, 0.0D, ticks < 0
+                    ? String.format("reeled in at most %.0f ms after hearing the bite", elapsedNanos / 1e6)
+                    : String.format("reeled in %d tick%s (%.0f ms) after hearing the bite", ticks,
+                            ticks == 1 ? "" : "s", elapsedNanos / 1e6));
         } else {
             check.pass(s);
         }

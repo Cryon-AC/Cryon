@@ -6,7 +6,6 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.MobSizes;
-import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -38,6 +37,13 @@ import java.util.function.Supplier;
  * own hits in this and the previous {@link #INTERPRETATION_BLOCK} hits have ruled out. A client aims with one fixed
  * interpretation, so a legitimate player's hits always share one; the block lets a client that switches (OptiFine fast
  * math toggled) settle again. All legit traces: 0 edge hits of either kind.
+ *
+ * <h2>1.9+ clients (ViaVersion)</h2>
+ * Every check here judges them on their release's pick ({@link AttackGeometry#setVersion}: border, eye heights, look
+ * formula, pick yaw), the hit-point checks on its box and its hit point from inside the box. A client that skips idle
+ * ticks is judged with the exact eye and look of 1.8 in a span proven one tick ({@link AttackGeometry#setTickProven}),
+ * and with every eye and look such a tick allows otherwise. HitboxC's interpretations are the release's: the yaw source
+ * and the trig implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
  */
 public final class CombatChecks implements AttackListener, PlayerContext.InteractListener, PlayerContext.TickListener {
 
@@ -125,17 +131,9 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private int currentInterpretations = ALL_INTERPRETATIONS;
     private int blockHits;
 
-    /** False for Via-translated clients: their aim interpretations are not the 1.8.9 ones HitboxC relies on. */
-    private final boolean judgeEdges;
-
     public CombatChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this(config, sink, true);
-    }
-
-    public CombatChecks(Supplier<CheckConfig> config, ViolationSink sink, boolean judgeEdges) {
         this.config = config;
         this.sink = sink;
-        this.judgeEdges = judgeEdges;
     }
 
     /** ReachA/B and HitboxA/B judge hits on mobs too (their 1.8.9 box, {@code MobSizes}); HitboxC only players. */
@@ -250,7 +248,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         int owner = attribution.attackOwner(reachShown);
         undecided = exact == CombatAttribution.NONE && !reachShown && !missShown;
         releaseHeld(evaluatedAttacks - REACH_EVIDENCE_ATTACKS, tickNanos - HOLD_NANOS, owner, !undecided);
-        boolean interpretations = judgeEdges && !a.mob;
+        boolean interpretations = !a.mob;
 
         // ReachA: only defined when some legitimate ray hits the box; a miss is HitboxA's evidence.
         if (rayHits && !(ambiguous && !toReach)) {
@@ -280,10 +278,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         double ownRay = interpretations ? a.rayDistanceWithin(previousInterpretations & currentInterpretations)
                 : a.minRayDistance;
         double beyond = rayHits ? Math.max(pointExcess, ownRay - a.reachLimit) : pointExcess;
-        if (judgeEdges) {
-            // Not Via 1.9+: their aim code is not 1.8.9's, and a long memory would add up its small differences.
-            judgeMisplace(player, cfg, a, beyond, ownRay, rayHits, owner);
-        }
+        judgeMisplace(player, cfg, a, beyond, ownRay, rayHits, owner);
 
         if (interpretations) {
             judgeEdge(player, cfg, a, rayHits, ambiguous, toReach, owner);
@@ -496,16 +491,18 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
      *   points with HitboxD;</li>
      *   <li>on the box and a ray but beyond reach: a longer ray (ReachC).</li>
      * </ul>
-     * Native 1.8 clients only (the 1.7 protocol has no hit point; 1.9+ clients aim with other code). A click that could
-     * not be judged geometrically is judged by ReachC alone, on its distance at arrival.
+     * 1.8 and 1.9+ clients, each on its release's pick box ({@link com.rajozost.anticheat.core.combat.HitPointResult#border},
+     * {@code height}); the 1.7 protocol has no hit point. A 1.13+ client whose eye was inside the box sends the eye
+     * ({@code Protocols.hitPointAtEyeInside}), a point inside the box off its surface: not judged, as a made-up one. A
+     * click that could not be judged geometrically is judged by ReachC alone, on its distance at arrival.
      */
     @Override
     public void onHitPoint(PlayerContext player, com.rajozost.anticheat.core.combat.HitPointResult r) {
-        if (!judgeEdges || r.status != AttackResult.Status.OK || r.spectatorPossible) {
+        if (r.status != AttackResult.Status.OK || r.spectatorPossible) {
             judgeReachC(player, r.arrivalReachExcess, true, r.targetId);
             return;
         }
-        if (AttackGeometry.hitPointMadeUp(r.hitX, r.hitY, r.hitZ, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT)) {
+        if (AttackGeometry.hitPointMadeUp(r.hitX, r.hitY, r.hitZ, r.border, r.height)) {
             return; // KillAuraJ
         }
         judgedHitPoints++;
@@ -516,7 +513,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         // Outside the box: grown or moved (CombatAttribution.outsidePoint). Off every ray the line to the hit point is
         // not the client's, so no move explains it.
         int box = outside ? attribution.outsidePoint(r.outsideBox, AttackGeometry.outsideAxis(r.hitX, r.hitY, r.hitZ,
-                Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT), !offRay && r.movedBox != Double.POSITIVE_INFINITY)
+                r.border, r.height), !offRay && r.movedBox != Double.POSITIVE_INFINITY)
                 : CombatAttribution.NONE;
         judgeHitPoint(player, cfg, CheckType.HITBOX_D, box != CombatAttribution.REACH ? r.outsideBox : 0.0D,
                 box == CombatAttribution.NONE, r, String.format(

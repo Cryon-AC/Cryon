@@ -11,6 +11,8 @@ public final class EntityTracker {
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
     /** The viewer gives sneaking players the crouching pose (1.14+, {@code Protocols.othersCrouch}). */
     private boolean poses;
+    /** The viewer shrinks sneaking players (1.9-1.13.2, {@code Protocols.othersShrink}). */
+    private boolean shrinks;
     /** The viewer's release ({@link TrackedPlayer#setVersion}); 1.8 until known. */
     private int protocol = Protocols.V1_8;
     private final int[] removalScratch = new int[64];
@@ -43,6 +45,7 @@ public final class EntityTracker {
 
     private void track(TrackedPlayer p) {
         p.setPoses(poses);
+        p.setShrinks(shrinks);
         p.setVersion(protocol);
         players.put(p.entityId(), p);
     }
@@ -58,13 +61,18 @@ public final class EntityTracker {
         }
     }
 
-    /** Whether the viewer's client gives sneaking players the crouching pose; applies to every tracked player. */
-    public void setPoses(boolean on) {
-        poses = on;
+    /**
+     * How the viewer's client shows sneaking players: with the crouching pose (1.14+, {@code poses}) or a lower box
+     * (1.9-1.13.2, {@code shrinks}); applies to every tracked player.
+     */
+    public void setSneakBoxes(boolean poses, boolean shrinks) {
+        this.poses = poses;
+        this.shrinks = shrinks;
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
             if (p != null) {
-                p.setPoses(on);
+                p.setPoses(poses);
+                p.setShrinks(shrinks);
             }
         }
     }
@@ -250,11 +258,8 @@ public final class EntityTracker {
 
     /** After the real tick of a flying packet from such a client: {@link TrackedPlayer#settleClock} for every entity. */
     public void settleClock(double now, double floor) {
-        for (int slot = 0; slot < players.capacity(); slot++) {
-            TrackedPlayer p = players.valueAt(slot);
-            if (p != null) {
-                p.settleClock(now, floor);
-            }
+        for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+            players.valueAt(slot).settleClock(now, floor);
         }
     }
 
@@ -351,11 +356,8 @@ public final class EntityTracker {
 
     /** Visits every tracked player, including ones whose removal the client has not acknowledged yet. */
     public void forEach(java.util.function.Consumer<TrackedPlayer> action) {
-        for (int slot = 0; slot < players.capacity(); slot++) {
-            TrackedPlayer p = players.valueAt(slot);
-            if (p != null) {
-                action.accept(p);
-            }
+        for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+            action.accept(players.valueAt(slot));
         }
     }
 

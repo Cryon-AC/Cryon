@@ -790,7 +790,7 @@ final class GuardCloneService implements Listener {
     String test(Player target, CommandSender staff, int seconds) {
         Session session = sessions.get(target.getUniqueId());
         if (session == null || session.user() == null || session.check(GuardCloneChecks.class) == null) {
-            return "only native 1.8 clients can be tested";
+            return "this client is not checked, so it cannot be tested";
         }
         if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
                 || target.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
@@ -1064,6 +1064,7 @@ final class GuardCloneService implements Listener {
             user.sendPacketSilently(new WrapperPlayServerEntityHeadLook(entityId, yaw));
             checks.spawned(session.context(), entityId, guardEntityId, mode, depth, fx, fy, fz, yaw, pitch,
                     this);
+            showFlags(meta);
             spawned = true;
             everShown = true;
             if (health != health(shownGuardHealth)) {
@@ -1073,6 +1074,15 @@ final class GuardCloneService implements Listener {
             if (testGuardId < 0) {
                 onMain(() -> service.notice(this, "guard clone shown behind %s for %s (" + name + ", "
                         + String.format(Locale.ROOT, "%.1f", health) + " health)"));
+            }
+        }
+
+        /** Network thread: the clone was just sent {@code meta}; its sneak flag sets the box a 1.9+ client shows. */
+        private void showFlags(List<EntityData<?>> meta) {
+            for (EntityData<?> d : meta) {
+                if (d.getIndex() == 0 && d.getValue() instanceof Byte) {
+                    checks.cloneFlags(session.context(), (Byte) d.getValue());
+                }
             }
         }
 
@@ -1159,7 +1169,7 @@ final class GuardCloneService implements Listener {
                 user.sendPacketSilently(new WrapperPlayServerPlayerInfo(
                         WrapperPlayServerPlayerInfo.Action.REMOVE_PLAYER, tabEntry));
             }
-            checks.removed(now, entityId);
+            checks.removed(session.context(), now, entityId);
         }
 
         /** Network thread: the clone's end came from a packet (guard died or left, borrowed guard came close). */
@@ -1332,6 +1342,7 @@ final class GuardCloneService implements Listener {
                         }
                     }
                     user.sendPacketSilently(new WrapperPlayServerEntityMetadata(entityId, copy));
+                    showFlags(copy);
                 }
             } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
                 for (int id : new WrapperPlayServerDestroyEntities(event).getEntityIds()) {

@@ -238,17 +238,20 @@ sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72 HitboxC=13
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
-sim-bypass-timer-pulse	cheat	TimerA=425 TimerB=588
-sim-bypass-timer-pulse-balanced	cheat	TimerA=749 TimerB=477
+sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=425 TimerB=588
+sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=749 TimerB=477
 sim-bypass-timer-pulse-mild	cheat	TimerA=77 TimerB=11
 sim-bypass-tickbase-charge	cheat	TimerA=25 TimerC=1
-sim-bypass-tickbase-past	cheat	TickBaseA=51
+sim-bypass-tickbase-past	cheat	TickBaseA=53
 sim-bypass-tickbase-future	cheat	TimerA=191
 sim-bypass-tickbase-past-1	cheat	-
 sim-bypass-tickbase-future-1	cheat	TimerA=37
-sim-bypass-tickbase-past-2	cheat	TickBaseB=25
+sim-bypass-tickbase-past-2	cheat	TickBaseB=23
 sim-bypass-tickbase-future-2	cheat	TimerA=90
-sim-bypass-timerrange	cheat	TimerA=8 TimerB=14
+sim-bypass-tickbase-past-150ms	cheat	TickBaseB=55
+sim-bypass-tickbase-part	cheat	TickBaseA=52
+sim-bypass-tickbase-spread	cheat	TickBaseB=55
+sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=8 TimerB=14
 sim-bypass-autoclicker-lognormal	cheat	-
 sim-autoclicker-fixed-10cps	cheat	AutoClickerG=29 AutoClickerH=6
 sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
@@ -379,6 +382,38 @@ sim-disabler-abilities	cheat	BadPacketsO=1199
 sim-disabler-vehicle	cheat	BadPacketsR=1199
 sim-disabler-place	cheat	BadPacketsT=1199
 sim-disabler-dig	cheat	BadPacketsT=1199 BadPacketsX=1198
+sim-disabler-not-accepted	cheat	BadPacketsQ=1199
+sim-disabler-spectate	cheat	BadPacketsW=1199
+sim-disabler-keepalive-fake	cheat	PingSpoofB=59
+sim-refill-fixed-action	cheat	BadPacketsS=94
+sim-aura-in-inventory	cheat	BadPacketsH=126
+sim-aura-while-dead	cheat	BadPacketsM=6 BadPacketsN=66
+sim-vehicle-boost	cheat	BadPacketsP=1199
+sim-autoblock-tick	cheat	AutoBlockB=1199
+sim-dig-no-swing	cheat	PacketOrderB=299
+sim-aura-and-scaffold	cheat	PacketOrderA=119
+sim-cleaner-mixed-clicks	cheat	PacketOrderE=92
+sim-aura-interact	cheat	KillAuraJ=119
+sim-aura-kept-target	cheat	BadPacketsU=399
+sim-noslow-keep-sprint	cheat	BadPacketsG=58
+sim-antisetback	cheat	BadPacketsM=10
+sim-crasher-flood	cheat	CrasherA=7
+sim-crasher-click	cheat	CrasherB=59 InventoryWalkB=22
+sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56 TimerC=1
+sim-aura-three-targets	cheat	KillAuraM=100
+sim-autotool	cheat	AutoToolA=28
+sim-autoweapon	cheat	AutoToolB=106
+sim-aura-no-swing	cheat	AimI=1 KillAuraA=500
+sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 HitboxC=6 KillAuraA=566
+sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
+sim-aura-multi	cheat	AutoClickerA=9 AutoClickerC=5 HitboxA=572 KillAuraB=525
+sim-aura-piercing	cheat	AimD=1 AimH=2 AimI=1 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
+sim-aura-visible	cheat	AimI=22 AimM=4 KillAuraD=15 KillAuraF=1
+sim-aura-silent	cheat	AimI=17 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
+sim-aura-gcd	cheat	AimI=23 AimM=3 KillAuraF=1
+sim-aura-switch-silent	cheat	AimI=21 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceA=2 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-fast	cheat	AimI=24 AimM=1 HitboxC=3 KillAuraD=16 KillAuraG=494 KnockbackDisplaceA=509 KnockbackDisplaceC=7
+sim-aura-switch-gcd-60	cheat	AimI=24 AimM=1 HitboxC=2 KillAuraF=25 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-
@@ -399,7 +434,7 @@ sim-autorespawn	cheat	AutoRespawnA=10
 sim-legit-horse	legit	-
 sim-legit-idle	legit	-
 sim-legit-teleports	legit	-
-sim-norotate	cheat	BadPacketsJ=16
+sim-norotate	cheat	BadPacketsJ=16 TimerA=9 TimerC=2
 sim-derp	cheat	BadPacketsC=2000
 sim-perfect-horse-jump	cheat	HorseJumpA=61
 sim17-legit-combat-40ms	legit	-

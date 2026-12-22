@@ -124,6 +124,12 @@ class CorpusTest {
                 CheckType.KNOCKBACK_DISPLACE_C}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
+        for (String id : System.getProperty("checks.off", "").split(",")) {
+            if (!id.isEmpty()) {
+                CheckType t = CheckType.byId(id);
+                c = c.with(t, c.get(t).withEnabled(false));
+            }
+        }
         return c;
     }
 
@@ -240,6 +246,11 @@ class CorpusTest {
             return false;
         }
         for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
+            for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
+                if (!w.columnCertain(x, z)) {
+                    return false; // on its way to the client, or not sent: what it stands in there is not known
+                }
+            }
             for (int y = (int) Math.floor(minY); y <= (int) Math.floor(maxY); y++) {
                 for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
                     int s = w.state(x, y, z);
@@ -331,9 +342,23 @@ class CorpusTest {
             case "FastEat":
             case "FastBow":
             case "Regen":
+            case "Wall":
+            case "Backtrack":
+            case "FakeLag":
+            case "Blink":
+            case "TickBase":
+            case "PingSpoof":
+            case "KnockbackDelay":
+            case "LagScore":
+            case "KnockbackDisplace":
+            case "HitSelect":
+            case "Shift":
+            case "AutoFish":
+            case "HorseJump":
+            case "AutoRespawn":
                 return true;
             default:
-                return t == CheckType.BACKTRACK_E || t == CheckType.BACKTRACK_F || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                return WTapChecks.judges(t) || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
                         || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
         }
     }
@@ -397,7 +422,7 @@ class CorpusTest {
             if (firstFlagAt[0] < 0 && v.confirmed) {
                 firstFlagAt[0] = holder[0].evaluatedAttacks();
             }
-        }, !via);
+        });
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(cfg, rate);
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
@@ -590,6 +615,8 @@ class CorpusTest {
                 walls.drain(wallView, nanos, WallChecks.NEVER, ++wallMark[0], wallMark[0]);
                 interact.drain(wallView, nanos, InteractChecks.NEVER, wallMark[0], wallMark[0]);
             });
+            // The chunk columns the client has, before any check of the tick reads a block.
+            ctx.addTickListener((p, nanos) -> blocks.at(p.latency().ackedSequence()));
             // ScaffoldF/H and NukerB on traces that name their scan boxes (from 2026-12-22): the clicked or dug block's
             // state the client certainly had, as the plugin's BlockSync passes it on the main thread.
             WorldClicks clicks = new WorldClicks();
@@ -639,6 +666,10 @@ class CorpusTest {
             ctx.addItemUseListener(fastPlace);
             ctx.addPlaceListener(scaffold);
             ctx.addTickListener(scaffold);
+            if (via) {
+                // The main thread's drain (WallService): the fuzzer's client never swims or crawls.
+                ctx.addTickListener((p, nanos) -> scaffold.drain(ModernClientReplay.DRY));
+            }
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);
             ctx.addPacketFieldListener(interact);

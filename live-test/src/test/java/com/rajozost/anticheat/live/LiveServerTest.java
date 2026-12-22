@@ -4,7 +4,9 @@ import com.rajozost.anticheat.live.script.Builder;
 import com.rajozost.anticheat.live.script.ChestUser;
 import com.rajozost.anticheat.live.script.Cheats;
 import com.rajozost.anticheat.live.script.Dummy;
+import com.rajozost.anticheat.live.script.Eater;
 import com.rajozost.anticheat.live.script.Fighter;
+import com.rajozost.anticheat.live.script.GhostEater;
 import com.rajozost.anticheat.live.script.Walker;
 import org.junit.jupiter.api.Test;
 
@@ -166,6 +168,22 @@ class LiveServerTest {
                 "KillAuraB", "HitboxA", "KillAuraA"));
         r.add(new Role("AuraDummyA", true, 302.0, GROUND, 300.5, 90.0F, new Dummy()));
         r.add(new Role("AuraDummyB", true, 300.5, GROUND, 302.0, 180.0F, new Dummy()));
+        // ItemUseFix: a meal the client left is over on the server at the first hit, an honest one is not.
+        GhostEater ghost = new GhostEater("GhostDummy");
+        Role ghostEater = new Role("CheatGhostEater", false, 700.5, GROUND, 0.5, -90.0F, ghost, "KillAuraE")
+                .give("golden_apple", 40);
+        ghostEater.activity = "meals ended at a hit (0 if one was finished)";
+        ghostEater.activityCount = ghost::ended;
+        ghostEater.activityMin = 5;
+        r.add(ghostEater);
+        r.add(new Role("GhostDummy", true, 702.5, GROUND, 0.5, 90.0F, new Dummy()));
+        Eater eater = new Eater("EaterDummy");
+        Role legitEater = new Role("LegitEater", true, 700.5, GROUND, 100.5, -90.0F, eater).give("golden_apple", 20);
+        legitEater.activity = "golden apples eaten";
+        legitEater.activityCount = () -> eater.eaten;
+        legitEater.activityMin = 4;
+        r.add(legitEater);
+        r.add(new Role("EaterDummy", true, 703.5, GROUND, 100.5, 90.0F, target(703.5, 100.5)));
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
                 "TimerA", "TimerB", "TimerC"));
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),

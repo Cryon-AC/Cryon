@@ -4,8 +4,10 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
@@ -48,6 +50,12 @@ class KnockbackDelayChecksTest {
          * this simulation had before 2026-12-21, under which a freeze ending with the answer was always seen).
          */
         boolean answersFirst = true;
+        /** The client's protocol: 1.9+ skips the flying packets of idle ticks. */
+        int protocol = Protocols.V1_8;
+        /** A 1.9+ client stands still in [a, b) (client time): it ticks and answers, but sends no flying packet. */
+        final List<long[]> idle = new ArrayList<>();
+        /** ViaVersion's idle packet (proxy): a status-only flying packet every 50 ms of its own clock while idle. */
+        boolean filler;
 
         Wire(long downMs, long upMs) {
             this.downMs = downMs;
@@ -69,7 +77,18 @@ class KnockbackDelayChecksTest {
             long order = 0;
             for (long t = 25; t < durationMs; t += 50) {
                 long client = release(hitches, t);
-                events.add(new long[]{client + upMs, order++, 0, 0});
+                if (release(idle, client) == client) {
+                    events.add(new long[]{client + upMs, order++, 0, 0});
+                }
+            }
+            if (filler) {
+                for (long[] span : idle) {
+                    // ViaVersion's clock (offset 37 ms) from a tick after the last packet it saw.
+                    for (long u = span[0] + upMs + 50 + Math.floorMod(37 - (span[0] + upMs + 50), 50L);
+                         u < span[1] + upMs; u += 50) {
+                        events.add(new long[]{u, order++, 4, 0});
+                    }
+                }
             }
             List<long[]> written = new ArrayList<>();
             for (long s = 0; s < durationMs; s += 50) {
@@ -102,11 +121,17 @@ class KnockbackDelayChecksTest {
             ctx.addTransactionListener(checks);
             ctx.addTickListener(checks);
             ctx.serverJoinGame(0, SELF);
+            if (protocol != Protocols.V1_8) {
+                ctx.clientVersion(0L, protocol);
+            }
             for (long[] e : events) {
                 long nanos = e[0] * MS;
                 switch ((int) e[2]) {
                     case 0:
                         ctx.clientFlying(nanos, true, 0, 70, 0, true, 0, 0, false);
+                        break;
+                    case 4:
+                        ctx.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, false);
                         break;
                     case 1:
                         ctx.clientTransaction(nanos, 0, (short) e[3], true);
@@ -203,7 +228,14 @@ class KnockbackDelayChecksTest {
 
     /** A {@link MovementSimulation} duel (a hit every 14-25 ticks, a transaction right before and after each S12). */
     private static KnockbackDelayChecks duel(long seed, int ticks, Consumer<MovementSimulation> tweak) {
+        return duel(seed, ticks, Protocols.V1_8, tweak);
+    }
+
+    private static KnockbackDelayChecks duel(long seed, int ticks, int protocol, Consumer<MovementSimulation> tweak) {
         PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
+        if (protocol != Protocols.V1_8) {
+            ctx.clientVersion(0L, protocol);
+        }
         KnockbackDelayChecks checks = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
         ctx.addListeners(checks);
         MovementSimulation sim = new MovementSimulation(seed, ticks, MovementSimulation.Cheat.NONE, ctx);
@@ -418,4 +450,120 @@ class KnockbackDelayChecksTest {
         assertEquals(0, checks.longHeld());
         assertTrue(checks.judged() > 30);
     }
+
+    /**
+     * A 1.9+ client (ViaVersion) sends nothing in the ticks it stands still: a bad connection, frame hitches and idle
+     * spans between the knockbacks fail nothing, with ViaVersion's idle packets (proxy) or without.
+     */
+    @ParameterizedTest(name = "protocol {0}, idle packets {1}")
+    @CsvSource({"340,false", "340,true", "763,false", "763,true"})
+    void idleSpansOfAOneNineClientDoNotFail(int protocol, boolean filler) {
+        for (int seed = 0; seed < 10; seed++) {
+            Random rnd = new Random(300 + seed);
+            Wire w = new Wire(40, 40);
+            w.sameFlush = true;
+            w.protocol = protocol;
+            w.filler = filler;
+            knockbacks(w, 300_000, rnd);
+            w.idle.add(new long[]{500, 4_500});
+            for (long k : w.knockbacks) {
+                if (rnd.nextDouble() < 0.4D) {
+                    // Flown off with the knockback, then standing still until the next one.
+                    w.idle.add(new long[]{k + 250 + rnd.nextInt(100), k + 640});
+                }
+            }
+            for (long t = rnd.nextInt(2_000); t < 300_000; t += 1_000 + rnd.nextInt(4_000)) {
+                w.hitches.add(new long[]{t, t + 100 + rnd.nextInt(400)});
+            }
+            for (long t = rnd.nextInt(5_000); t < 300_000; t += 2_000 + rnd.nextInt(10_000)) {
+                w.inboundHolds.add(new long[]{t, t + 60 + rnd.nextInt(600)});
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(300_000, failures);
+            assertTrue(failures.isEmpty(), "seed " + seed + ": " + failures);
+            assertTrue(checks.judged() > 300, "seed " + seed + ": " + checks.judged() + " judged");
+        }
+    }
+
+    /**
+     * A 1.9+ client that holds its packets from the knockback on: flown off by earlier hits and walking, it keeps
+     * sending its ticks (A, as on 1.8.9); standing still through the hold, it sends none (E).
+     */
+    @ParameterizedTest(name = "protocol {0}, idle packets {1}")
+    @CsvSource({"340,false", "340,true", "763,false", "763,true"})
+    void heldKnockbacksOfAOneNineClientAreConfirmed(int protocol, boolean filler) {
+        for (long delay : new long[]{100, 250, 600}) {
+            for (boolean still : new boolean[]{false, true}) {
+                Random rnd = new Random(delay);
+                Wire w = new Wire(30, 30);
+                w.sameFlush = true;
+                w.protocol = protocol;
+                w.filler = filler;
+                knockbacks(w, 60_000, rnd);
+                w.idle.add(new long[]{500, 4_500});
+                for (long k : w.knockbacks) {
+                    long arrive = k + w.downMs;
+                    w.inboundHolds.add(new long[]{arrive, arrive + delay});
+                    if (still) {
+                        w.idle.add(new long[]{arrive - 100, arrive + delay});
+                    }
+                }
+                List<String> failures = new ArrayList<>();
+                KnockbackDelayChecks checks = w.run(60_000, failures);
+                CheckType check = still ? CheckType.KNOCKBACK_DELAY_E : CheckType.KNOCKBACK_DELAY_A;
+                assertTrue(checks.violations(check) > 0, delay + " ms, still " + still + ": " + checks.delayed()
+                        + " held, " + checks.frozenHeld() + " frozen of " + checks.judged());
+            }
+        }
+    }
+
+    /**
+     * KnockbackDelayD on a 1.9+ client: the knockback's flight proves the ticks after it by their moves, so a slowed
+     * timer fails once the fight's own jumps have given the reference windows ({@code LATE_MIN_REFS}). The movement here
+     * is 1.8.9's, which clears the motion at a jump's top and so proves fewer jumps than a 1.9+ client's would.
+     */
+    @ParameterizedTest(name = "protocol {0}")
+    @ValueSource(ints = {340, 763})
+    void ticksSlowedAfterTheKnockbackFailKnockbackDelayDOnAOneNineClient(int protocol) {
+        double[][] settings = {{0.73D, 5, 1.45D}, {0.8D, 2, 1.3D}, {0.9D, 2, 1.2D}};
+        for (double[] x : settings) {
+            int caught = 0;
+            for (long seed = 1; seed <= 3; seed++) {
+                KnockbackDelayChecks checks = duel(seed, ONE_NINE_DUEL_TICKS, protocol, sim -> {
+                    sim.jumpNoise = 0.3D;
+                    sim.kbTimerSpeed = x[0];
+                    sim.kbTimerTicks = (int) x[1];
+                    sim.kbTimerCatchUp = x[2];
+                });
+                System.out.printf("1.9+ D %d speed %.2f x %.0f seed %d: %d late of %d, 10^%.1f, reference %.3f of %.0f%n",
+                        protocol, x[0], x[1], seed, checks.lateHeld(), checks.lateJudged(), checks.lowestLateLog(),
+                        checks.lateBaseline(), checks.lateRefs());
+                if (checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0) {
+                    caught++;
+                }
+            }
+            // A seed whose jumps gave fewer than LATE_MIN_REFS reference windows in twenty minutes judges nothing yet.
+            assertTrue(caught >= 2, "speed " + x[0] + " x " + x[1] + ": caught in " + caught + " of 3");
+        }
+    }
+
+    @ParameterizedTest(name = "protocol {0}")
+    @ValueSource(ints = {340, 763})
+    void legitDuelsOfAOneNineClientDoNotFailKnockbackDelayD(int protocol) {
+        int judged = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            KnockbackDelayChecks checks = duel(seed, ONE_NINE_DUEL_TICKS, protocol, sim -> sim.jumpNoise = 0.3D);
+            System.out.printf("1.9+ D %d legit seed %d: %d late of %d, 10^%.1f, reference %.3f of %.0f%n", protocol, seed,
+                    checks.lateHeld(), checks.lateJudged(), checks.lowestLateLog(), checks.lateBaseline(),
+                    checks.lateRefs());
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + checks.lateHeld()
+                    + " late of " + checks.lateJudged() + ", reference " + checks.lateBaseline());
+            assertTrue(checks.lowestLateLog() > -4.0D, "seed " + seed + ": 10^" + checks.lowestLateLog());
+            judged += checks.lateJudged() > 0 ? 1 : 0;
+        }
+        assertTrue(judged >= 5, judged + " of 10 seeds judged");
+    }
+
+    /** Twenty minutes of fighting: enough jumps for the reference windows of a 1.9+ client. */
+    private static final int ONE_NINE_DUEL_TICKS = 24_000;
 }
