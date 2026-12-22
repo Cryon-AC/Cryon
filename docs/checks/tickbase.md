@@ -85,3 +85,13 @@ every 55 ms and every answer in the pause at most 20 ms over the floor, no hitch
 Not caught: Past 1 and Future 1. They move one tick by up to 50 ms, inside what one tick plus a frame allows.
 Known risk: a client whose network thread answers transactions while the game thread is stalled would look
 prompt during a hitch (the reason TickBaseA keeps 100 ms). None of the traces shows it with the gates above.
+
+## Tick bank (red team 2026-12-22)
+
+A variant that keeps ticking: the client attacks on its fresh view, holds that tick's flying packet and the next ticks'
+while it keeps answering, and sends the hit and the held ticks at once before its next tick (red team `tickbank-20ms`,
+`tickbank-80ms`; `VanillaCombatSimulation.Config.flyingHoldTicks` with `flyingHoldBank`). The answers give the same
+proof as a TickBase pause. Hold 2 ticks: TickBaseB (confirmed at 20 and 40 ms, flagged at 80 ms); 3+: TickBaseA
+confirmed. A 1-tick hold is Past 1's hole (at most 0.11 blocks beyond the target shown at release in the simulator).
+Measurements in `docs/checks/reach-hitbox.md`.
+

@@ -899,6 +899,22 @@ final class RedTeam {
                     c.eventHoldMs = (long) x[1];
                     c.holdReach = x[0];
                 }))));
+        // Red team 2026-12-22: the attack of a tick is sent at once, its flying packet and the following ticks' held
+        // while the client keeps answering, so the server registers the hit a hold later than the client made it.
+        String[] tickBankScope = Arrays.copyOf(SimScenarios.COMBAT_SCOPE, SimScenarios.COMBAT_SCOPE.length + 1);
+        tickBankScope[tickBankScope.length - 1] = "TickBase";
+        for (int ping : new int[]{20, 80}) {
+            list.add(measured(new Attack("tickbank-" + ping + "ms",
+                    "Slag banket foran tilbageholdte ticks (flying holdt, svar sendt), " + ping + " ms",
+                    "blokke over 3,0 (længste slag)",
+                    new Param[]{new Param("holdTicks", 0, 8, true), new Param("everyTicks", 10, 200, true)},
+                    new double[]{0, 40}, new double[]{1, 5}, x -> x[0] * 50.0 + 1.0 / x[1], tickBankScope, SEEDS,
+                    combatReach(ping, 15, (c, x) -> {
+                        c.flyingHoldTicks = (int) x[0];
+                        c.flyingHoldEvery = Math.max((int) x[1], c.flyingHoldTicks + 2);
+                        c.flyingHoldBank = true;
+                    }))));
+        }
         list.add(network("blink", "Blink (egne pakker holdt, keep-alive-svar slipper)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 3000, true), new Param("everyMs", 2000, 20000, true)},
                 new double[]{0, 4000}, new double[]{10, 250}, x -> x[0] + 1e-6 / x[1], (c, x) -> {
