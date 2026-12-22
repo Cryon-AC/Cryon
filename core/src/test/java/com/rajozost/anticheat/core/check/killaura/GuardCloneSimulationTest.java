@@ -1,10 +1,13 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -31,6 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>A legit player attacks only what its mouse-over holds, so it never fails KillAuraL, whatever its ping, movement
  * or aim; that includes a player who sees the clone peek out and aims at it. A lowest-health aura that attacks the
  * clone is confirmed.
+ *
+ * <p>{@code protocol}: a 1.9+ client through ViaVersion instead, by its release's rules: the pick without the border
+ * and with the current yaw from 1.11, its look formula, sneaking eye and sneaking boxes, the 1.21.11+ item pick, the
+ * attack before its swing, its move threshold, and no flying packet for a tick that neither moved nor turned.
  */
 class GuardCloneSimulationTest {
 
@@ -38,7 +45,6 @@ class GuardCloneSimulationTest {
     private static final int CLONE = 9_000;
     private static final double DEPTH = 0.5D;
     private static final double EYE = 1.62D;
-    private static final double BORDER = Aabb.COLLISION_BORDER;
 
     enum Attacker {
         /** Aims at the guard, edges included; attacks what the mouse-over holds. */
@@ -50,6 +56,9 @@ class GuardCloneSimulationTest {
     }
 
     static final class Sim {
+        int protocol = Protocols.V1_8;
+        /** Sneaking players and ticks without input (always for 1.9+; the 1.8.9 runs keep to the fight). */
+        boolean idles;
         double rttMs = 100;
         double jitterMs = 0;
         int ticks = 1200;
@@ -82,6 +91,7 @@ class GuardCloneSimulationTest {
         private Random r;
         private PlayerContext ctx;
         private long nowMs;
+        private boolean skips;
 
         // server
         private int gx = 112;
@@ -95,6 +105,12 @@ class GuardCloneSimulationTest {
         // client
         private double px = 0.5;
         private double pz = 0.5;
+        private boolean sneaking;
+        private boolean sentSneaking;
+        private int idleFor;
+        private float sentYaw = -90F;
+        private float sentPitch;
+        private int guardFlags;
         private float yaw = -90F;
         private float pitch = 0F;
         private double sentX = 0.5;
@@ -125,6 +141,14 @@ class GuardCloneSimulationTest {
             double ty;
             double tz;
             int steps;
+            boolean sneaks;
+            double height = 1.8F;
+
+            /** The box height the release gives a player with this sneak flag. */
+            void resize(int protocol) {
+                height = !sneaks ? 1.8F : Protocols.othersCrouch(protocol) ? 1.5F
+                        : Protocols.othersShrink(protocol) ? 1.65F : 1.8F;
+            }
 
             void spawn(int fx, int fy, int fz) {
                 spawned = true;
@@ -158,8 +182,16 @@ class GuardCloneSimulationTest {
                 steps = 3;
             }
 
-            void step() {
-                if (steps > 0) {
+            void step(int protocol) {
+                resize(protocol);
+                if (steps > 0 && protocol >= Protocols.V1_20_2) {
+                    // Mth.lerp(1.0 / steps, x, target)
+                    double f = 1.0D / steps;
+                    x = x + f * (tx - x);
+                    y = y + f * (ty - y);
+                    z = z + f * (tz - z);
+                    steps--;
+                } else if (steps > 0) {
                     x += (tx - x) / steps;
                     y += (ty - y) / steps;
                     z += (tz - z) / steps;
@@ -175,6 +207,15 @@ class GuardCloneSimulationTest {
                     CheckConfig.KILLAURA_L_SETTINGS.withEnabled(true));
             checks = new GuardCloneChecks(() -> config, raised::add, null, EntityWallChecks.Occluders.PACKETS_ONLY);
             ctx.addTickListener(checks);
+            boolean tickEnd = protocol >= Protocols.V1_21_2;
+            skips = Protocols.skipsTicks(protocol, tickEnd);
+            idles |= Protocols.newerThan18(protocol);
+            if (protocol != Protocols.V1_8) {
+                ctx.clientVersion(0, protocol);
+                if (tickEnd) {
+                    ctx.clientTickEnd(0);
+                }
+            }
             // Joined, standing, the guard known on both sides before the fight starts.
             ctx.serverJoinGame(0, 1);
             ctx.serverPlayerPosLook(0, px, 64, pz, yaw, 0F, 0);
@@ -265,6 +306,20 @@ class GuardCloneSimulationTest {
                     checks.guardMoved(ctx);
                 }
             }
+            if (idles && r.nextInt(30) == 0) {
+                guardFlags ^= 2;
+                int flags = guardFlags;
+                ctx.serverEntityFlags(nanos(), GUARD, flags);
+                checks.cloneFlags(ctx, flags);
+                toClient(() -> {
+                    guard.sneaks = flags != 0;
+                    clone.sneaks = flags != 0;
+                    if (Protocols.othersCrouch(protocol)) {
+                        guard.resize(protocol);
+                        clone.resize(protocol);
+                    }
+                });
+            }
             short id = nextTransaction--;
             ctx.serverTransaction(nanos(), 0, id, false);
             toClient(() -> toServer(() -> ctx.clientTransaction(nanos(), 0, id, true)));
@@ -276,11 +331,17 @@ class GuardCloneSimulationTest {
                 toClient.pollFirst().run();
             }
             float headYaw = yaw;
-            aim();
+            if (idles && idleFor <= 0 && r.nextInt(40) == 0) {
+                idleFor = 1 + r.nextInt(12);
+            }
+            boolean idle = idleFor-- > 0;
+            if (!idle) {
+                aim();
+            }
             double ex = px;
-            double ey = 64 + EYE;
+            double ey = 64 + eye();
             double ez = pz;
-            int picked = pick(ex, ey, ez, headYaw, pitch);
+            int picked = pick(ex, ey, ez, headYaw);
             if (r.nextDouble() < clickChance) {
                 clicks++;
                 int target = -1;
@@ -291,7 +352,10 @@ class GuardCloneSimulationTest {
                 } else {
                     target = picked;
                 }
-                toServer(() -> ctx.clientSwing(nanos()));
+                boolean swingsAfter = Protocols.swingsAfterAttack(protocol);
+                if (!swingsAfter) {
+                    toServer(() -> ctx.clientSwing(nanos()));
+                }
                 if (target == GUARD) {
                     guardAttacks++;
                     toServer(() -> ctx.clientAttack(nanos(), GUARD));
@@ -302,13 +366,24 @@ class GuardCloneSimulationTest {
                         checks.cloneAttacked(ctx, nanos());
                     });
                 }
+                if (swingsAfter) {
+                    toServer(() -> ctx.clientSwing(nanos()));
+                }
             }
-            guard.step();
-            clone.step();
-            moveSelf();
+            guard.step(protocol);
+            clone.step(protocol);
+            if (!idle) {
+                moveSelf();
+                sneaking ^= idles && r.nextInt(50) == 0;
+            }
+            if (sneaking != sentSneaking) {
+                sentSneaking = sneaking;
+                int action = sneaking ? ConnectionEvents.ACTION_START_SNEAKING : ConnectionEvents.ACTION_STOP_SNEAKING;
+                toServer(() -> ctx.clientEntityAction(nanos(), action));
+            }
             double mx = px - sentX;
             double mz = pz - sentZ;
-            boolean hasPos = mx * mx + mz * mz > 9.0E-4D || ++unsent >= 20;
+            boolean hasPos = mx * mx + mz * mz > Protocols.movementThresholdSquared(protocol) || ++unsent >= 20;
             if (hasPos) {
                 sentX = px;
                 sentZ = pz;
@@ -318,7 +393,16 @@ class GuardCloneSimulationTest {
             double fz = pz;
             float fy = yaw;
             float fp = pitch;
-            toServer(() -> ctx.clientFlying(nanos(), hasPos, fx, 64, fz, true, fy, fp, true));
+            boolean hasLook = !idles || yaw != sentYaw || pitch != sentPitch;
+            sentYaw = yaw;
+            sentPitch = pitch;
+            if (hasPos || hasLook || !skips) {
+                toServer(() -> ctx.clientFlying(nanos(), hasPos, fx, 64, fz, hasLook, fy, fp, true));
+            }
+        }
+
+        private double eye() {
+            return sneaking ? Protocols.sneakEyeHeight(protocol) : EYE;
         }
 
         private void aim() {
@@ -348,15 +432,35 @@ class GuardCloneSimulationTest {
                 tz = e.z + aimZ + (r.nextDouble() * 2 - 1) * 0.03;
             }
             double dx = tx - px;
-            double dy = ty - (64 + EYE);
+            double dy = ty - (64 + eye());
             double dz = tz - pz;
             yaw = (float) -Math.toDegrees(Math.atan2(dx, dz));
             pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
         }
 
-        /** getMouseOver: the nearest of the guard and the clone along the look, if within 3.0; else -1. */
-        private int pick(double ex, double ey, double ez, float yaw, float pitch) {
-            LookVector.vanilla(yaw, pitch, look);
+        /** The mouse-over: the nearest of the guard and the clone along the look, if within 3.0; else -1. */
+        private int pick(double ex, double ey, double ez, float headYaw) {
+            int formula = Protocols.lookFormula(protocol);
+            if (Protocols.picksWithItemRange(protocol)) {
+                // LocalPlayer.raycastHitResult with an item in hand: the nearest hit point, sent if within 3.1.
+                LookVector.variant(formula, 0, headYaw, pitch, look);
+                double best = Double.POSITIVE_INFINITY;
+                int id = -1;
+                for (int i = 0; i < 2; i++) {
+                    Entity e = i == 0 ? guard : clone;
+                    double[] p = !e.spawned ? null : VanillaCombatSimulation.itemPick(ex, ey, ez, look, box(e, 0.0D), 3.0D);
+                    double d = p == null ? Double.POSITIVE_INFINITY : Math.sqrt((p[0] - ex) * (p[0] - ex)
+                            + (p[1] - ey) * (p[1] - ey) + (p[2] - ez) * (p[2] - ez));
+                    if (d < best) {
+                        best = d;
+                        id = i == 0 ? GUARD : CLONE;
+                    }
+                }
+                if (id >= 0) {
+                    return best <= 3.0F + 0.1F ? id : -1;
+                }
+            }
+            LookVector.variant(formula, 0, Protocols.picksWithHeadYaw(protocol) ? headYaw : yaw, pitch, look);
             double best = 4.5D;
             int id = -1;
             for (int i = 0; i < 2; i++) {
@@ -364,9 +468,8 @@ class GuardCloneSimulationTest {
                 if (!e.spawned) {
                     continue;
                 }
-                box.set(e.x - 0.3 - BORDER, e.y - BORDER, e.z - 0.3 - BORDER, e.x + 0.3 + BORDER, e.y + 1.8 + BORDER,
-                        e.z + 0.3 + BORDER);
-                double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
+                double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z,
+                        box(e, Protocols.pickBorder(protocol)));
                 if (d >= 0 && d < best) {
                     best = d;
                     id = i == 0 ? GUARD : CLONE;
@@ -375,11 +478,12 @@ class GuardCloneSimulationTest {
             return best <= 3.0D ? id : -1;
         }
 
-        private static double nearest(double ex, double ey, double ez, Entity e) {
-            double dx = Math.max(0, Math.max(e.x - 0.3 - BORDER - ex, ex - e.x - 0.3 - BORDER));
-            double dy = Math.max(0, Math.max(e.y - BORDER - ey, ey - e.y - 1.8 - BORDER));
-            double dz = Math.max(0, Math.max(e.z - 0.3 - BORDER - ez, ez - e.z - 0.3 - BORDER));
-            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        private Aabb box(Entity e, double border) {
+            return box.set(e.x - 0.3F, e.y, e.z - 0.3F, e.x + 0.3F, e.y + e.height, e.z + 0.3F).expand(border);
+        }
+
+        private double nearest(double ex, double ey, double ez, Entity e) {
+            return Intersections.pointDistance(ex, ey, ez, box(e, Protocols.pickBorder(protocol)));
         }
 
         private void moveSelf() {
@@ -402,7 +506,7 @@ class GuardCloneSimulationTest {
     }
 
     private static String describe(Sim s) {
-        return String.format("rtt %.0f jitter %.0f seed %d lockstep %s: clicks %d, guard hits %d, clone hits %d,"
+        return Protocols.name(s.protocol) + String.format(" rtt %.0f jitter %.0f seed %d lockstep %s: clicks %d, guard hits %d, clone hits %d,"
                         + " verdicts hidden %d aimed %d open %d unjudged %d missed %d, failures %d, flags %d",
                 s.rttMs, s.jitterMs, s.seed, s.lockstep, s.clicks, s.guardAttacks, s.cloneAttacks,
                 s.verdicts[GuardCloneChecks.HIDDEN], s.verdicts[GuardCloneChecks.AIMED],
@@ -495,5 +599,68 @@ class GuardCloneSimulationTest {
             }
         }
         System.out.print("KillAuraL sim aura:\n" + report);
+    }
+
+    /** 1.9, 1.11, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4, 1.21.11. */
+    private static final int[] RELEASES = {Protocols.V1_9, Protocols.V1_11, 340, 404,
+            498, 754, Protocols.V1_20, Protocols.V1_21, Protocols.V1_21_4,
+            Protocols.V1_21_11};
+
+    @Test
+    void legitPlayersOfEveryReleaseNeverFail() {
+        for (int protocol : RELEASES) {
+            long cloneHits = 0;
+            long judged = 0;
+            long clicks = 0;
+            for (Attacker who : new Attacker[]{Attacker.LEGIT, Attacker.LEGIT_AT_CLONE}) {
+                for (double rtt : new double[]{0, 100, 300}) {
+                    for (double jitter : new double[]{0, 30}) {
+                        for (long seed = 1; seed <= 4; seed++) {
+                            Sim s = new Sim();
+                            s.protocol = protocol;
+                            s.attacker = who;
+                            s.rttMs = rtt;
+                            s.jitterMs = jitter;
+                            s.seed = seed * 31 + protocol;
+                            s.run();
+                            assertEquals(0, s.verdicts[GuardCloneChecks.AIMED] + s.verdicts[GuardCloneChecks.MISSED]
+                                    + s.verdicts[GuardCloneChecks.HIDDEN], () -> who + " " + describe(s) + " " + s.raised);
+                            cloneHits += s.cloneAttacks;
+                            judged += s.verdicts[GuardCloneChecks.OPEN];
+                            clicks += s.clicks;
+                        }
+                    }
+                }
+            }
+            System.out.printf("KillAuraL sim legit %s: %d clicks, %d clone hits, %d judged open, 0 failures%n",
+                    Protocols.name(protocol), clicks, cloneHits, judged);
+            assertTrue(judged > 0, Protocols.name(protocol) + ": some hit on a peeking clone must be judged");
+        }
+    }
+
+    @Test
+    void lowestHealthAuraIsConfirmedOnEveryRelease() {
+        for (int protocol : RELEASES) {
+            StringBuilder report = new StringBuilder();
+            for (double rtt : new double[]{20, 100, 250}) {
+                for (boolean rotates : new boolean[]{true, false}) {
+                    for (double speed : new double[]{0.0, 0.2}) {
+                        Sim s = new Sim();
+                        s.protocol = protocol;
+                        s.attacker = Attacker.AURA;
+                        s.rttMs = rtt;
+                        s.jitterMs = 10;
+                        s.auraRotates = rotates;
+                        s.auraRange = 3.0;
+                        s.attackerSpeed = speed;
+                        s.ticks = 600;
+                        s.run();
+                        report.append(String.format("  rotates %s speed %.1f: %s%n", rotates, speed, describe(s)));
+                        assertTrue(s.checks.violations() > 0, () -> "aura not confirmed: " + describe(s));
+                    }
+                }
+            }
+            System.out.print("KillAuraL sim aura " + Protocols.name(protocol) + ":\n" + report);
+        }
     }
 }

@@ -1,10 +1,10 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
-import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.tracking.Fireballs;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.Combat;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
@@ -29,6 +30,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCombatEvent;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
@@ -180,13 +182,13 @@ final class OutboundBridge implements PacketListener {
             sink.serverPlayerPosLook(now, look.getX(), look.getY(), look.getZ(), look.getYaw(), look.getPitch(),
                     look.getRelativeFlags().getMask());
         } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {
-            if (session.check(WallChecks.class) != null) {
+            if (session.followsBlocks()) {
                 WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
                 Vector3i p = change.getBlockPosition();
                 blockSent(session, p.getX(), p.getY(), p.getZ(), change.getBlockId(), now);
             }
         } else if (type == PacketType.Play.Server.BLOCK_ACTION) {
-            if (session.check(WallChecks.class) != null) {
+            if (session.followsBlocks()) {
                 WrapperPlayServerBlockAction action = new WrapperPlayServerBlockAction(event);
                 int id = action.getBlockTypeId();
                 if (id == 29 || id == 33) {
@@ -203,7 +205,7 @@ final class OutboundBridge implements PacketListener {
                 }
             }
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
-            if (session.check(WallChecks.class) != null) {
+            if (session.followsBlocks()) {
                 for (WrapperPlayServerMultiBlockChange.EncodedBlock b
                         : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
                     blockSent(session, b.getX(), b.getY(), b.getZ(), b.getBlockId(), now);
@@ -211,7 +213,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.EXPLOSION) {
             WrapperPlayServerExplosion explosion = new WrapperPlayServerExplosion(event);
-            if (session.check(WallChecks.class) != null) {
+            if (session.followsBlocks()) {
                 // The client removes these blocks itself when it handles the explosion.
                 for (Vector3i p : explosion.getRecords()) {
                     blockSent(session, p.getX(), p.getY(), p.getZ(), 0, now);
@@ -284,11 +286,11 @@ final class OutboundBridge implements PacketListener {
                 sink.serverRemoveEntityEffect(now, effect.getEntityId(), effect.getPotionType().getId(CLIENT));
             }
         } else if (type == PacketType.Play.Server.CHUNK_DATA) {
-            if (session.check(WallChecks.class) != null) {
+            if (session.followsBlocks()) {
                 chunkData(event, session, now);
             }
         } else if (type == PacketType.Play.Server.MAP_CHUNK_BULK) {
-            if (session.check(WallChecks.class) != null) {
+            if (session.followsBlocks()) {
                 chunkBulk(event, session, now);
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {
@@ -301,6 +303,12 @@ final class OutboundBridge implements PacketListener {
             // Status 3 for the own entity: EntityLivingBase.handleStatusUpdate runs onDeath on the client.
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             if (status.getStatus() == 3 && status.getEntityId() == session.context().selfEntityId()) {
+                sink.serverSelfDeath(now);
+                schedulePostTransaction(event, session);
+            }
+        } else if (type == PacketType.Play.Server.COMBAT_EVENT) {
+            // A 1.9+ client opens the death screen on it (1.8.9 only once the health is 0).
+            if (Protocols.combatEventKills(session.protocol()) && namesDead(event, session.context().selfEntityId())) {
                 sink.serverSelfDeath(now);
                 schedulePostTransaction(event, session);
             }
@@ -488,12 +496,12 @@ final class OutboundBridge implements PacketListener {
 
     /**
      * {@code S01}/{@code S07}: the client builds a new world without chunks. Where this session's chunk data and
-     * unloads are followed (WallChecks registered), a column sent nothing since is empty on the client once it has
+     * unloads are followed ({@link Session#followsBlocks}), a column sent nothing since is empty on the client once it has
      * handled this ({@link BlockSync#column}). Returns the {@code traceChunk} kind for it, written after the packet's
      * own record (a trace starts with the join).
      */
     private static int newWorld(Session session) {
-        if (session.check(WallChecks.class) != null) {
+        if (session.followsBlocks()) {
             session.blockSync().clear(session.context().latency().sentSequence());
             return ConnectionEvents.CHUNK_NEW_WORLD;
         }
@@ -692,6 +700,25 @@ final class OutboundBridge implements PacketListener {
             }
         }
         sink.serverWindowItems(now, windowId);
+    }
+
+    /**
+     * {@code S42} ENTITY_DIED for {@code self}. Read from the buffer: the 1.8 packet's message is plain text, which the
+     * wrapper parses as a component.
+     */
+    private static boolean namesDead(PacketSendEvent event, int self) {
+        Object used = event.getLastUsedWrapper();
+        if (used instanceof WrapperPlayServerCombatEvent) {
+            WrapperPlayServerCombatEvent combat = (WrapperPlayServerCombatEvent) used;
+            return combat.getCombat() == Combat.ENTITY_DEAD && combat.getPlayerId() == self;
+        }
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            return ByteBufHelper.readVarInt(buf) == Combat.ENTITY_DEAD.getId() && ByteBufHelper.readVarInt(buf) == self;
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
     }
 
     /** Network thread: one own transaction after the burst of packets this one belongs to. */

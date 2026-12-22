@@ -111,6 +111,7 @@ public final class Session {
     // The client's version; set at login, and once more when a proxy names the real one (network thread).
     private volatile boolean nativeClient;
     private volatile boolean fullChecks;
+    private final boolean viaHere;
     private final AtomicInteger transactionCounter = new AtomicInteger();
     static final int CANARY_MIN_TICKS = 40;
     static final int CANARY_MAX_TICKS = 120;
@@ -289,6 +290,7 @@ public final class Session {
         context.serverSelfFlags(System.nanoTime(), -1);
         this.fullChecks = nativeClient || context.legacyClient();
         this.blocks = BlockFeed.of(engine, context);
+        this.viaHere = Protocols.newerThan18(protocol);
     }
 
     /**
@@ -437,7 +439,7 @@ public final class Session {
 
     /** Any thread (CheckService.onViolation): false if {@code v} must not be judged now ({@link VersionHold}). */
     boolean admit(Violation v) {
-        return versionHold.admit(v);
+        return versionHold.admit(v, System.nanoTime());
     }
 
     /**
@@ -455,7 +457,7 @@ public final class Session {
             sink.clientVersion(System.nanoTime(), protocol);
             this.fullChecks = judged;
         }
-        return versionHold.settle(judged);
+        return versionHold.settle(judged, System.nanoTime());
     }
 
     public User user() {
@@ -520,6 +522,11 @@ public final class Session {
      */
     public boolean fullChecks() {
         return fullChecks;
+    }
+
+    /** True if this server's ViaVersion translates the client (1.9+ at login), not a proxy's. */
+    boolean viaHere() {
+        return viaHere;
     }
 
     HitHold hitHold() {
@@ -923,6 +930,14 @@ public final class Session {
         return type.cast(checks.get(type));
     }
 
+    /**
+     * Whether the blocks and chunks this client is sent are followed ({@link #blockSync}): a registered check judges
+     * it against the world. PredictionA does for every version; the wall checks are only registered for 1.8 and older.
+     */
+    boolean followsBlocks() {
+        return check(PredictionChecks.class) != null || check(WallChecks.class) != null;
+    }
+
     /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */
     BlockSync blockSync() {
         return blockSync;
@@ -1165,7 +1180,9 @@ public final class Session {
      * connection works (BlinkB). If {@code steady}: also one at least every {@value #PROBE_STEADY_MS} ms while the
      * player ticks. A keep-alive the client answers ahead of a transaction written before it, while held ticks keep
      * coming, shows a client that holds its own packets and lets keep-alives through (FakeLagC); the server writes one
-     * only every 2 s. The answers are dropped before the server sees them. Returns the keep-alive for the
+     * only every 2 s. The answers are dropped before the server sees them. A 1.9+ client answers them the same way
+     * (1.19.4+ hold them while the window is frozen, {@code Protocols.defersKeepAliveWhileFrozen}); it sends nothing
+     * while it stands still, and ViaVersion's idle packets do not count as its flying packets ({@code InboundBridge}). Returns the keep-alive for the
      * {@link Pinger} to write, or null.
      */
     PacketWrapper<?> probePacket(long now, boolean silent, boolean steady) {

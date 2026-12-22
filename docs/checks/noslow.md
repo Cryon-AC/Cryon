@@ -72,7 +72,7 @@ a new use is otherwise judged whatever `C09` follows it (1.7 and 1.8 clients). A
 Trace records (from this build): `traceItemUse` (42) right before each `C08` item use, `S2F` (39) and `S30` (43).
 
 **1.9+ clients** (from 2026-12-22, flag only; `docs/CLIENT-1.9.md`, "NoSlow"). `SureUse` holds the use for both checks: a
-window click and a drop end it too, and so does the server's own flag byte without the use bit, which ViaVersion turns into
+window click that may move the stack in use and a drop end it too (from #390 not a click elsewhere or without effect), and so does the server's own flag byte without the use bit, which ViaVersion turns into
 a stop on the client. The byte with the bit starts the use, so a use that raced with an earlier end is judged again once
 the client answered past it. That byte also makes the sword block of 1.9-1.21.3 sure, whether or not ViaVersion's shield is
 there.

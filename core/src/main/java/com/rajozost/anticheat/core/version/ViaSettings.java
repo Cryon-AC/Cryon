@@ -37,13 +37,15 @@ public final class ViaSettings {
     public static final int SIMULATE_PT = 1 << 13;
     /** {@code nms-player-ticking}: the server ticks an idle 1.9+ player itself. */
     public static final int NMS_PLAYER_TICKING = 1 << 14;
+    /** {@code use-1_15-instant-respawn}: 1.15+ clients respawn at once, without the death screen. */
+    public static final int INSTANT_RESPAWN = 1 << 15;
 
     /** The {@code config.yml} key of each bit, in bit order. */
     private static final String[] KEYS = {
             "use-1_8-hitbox-margin", "shield-blocking", "no-delay-shield-blocking", "show-shield-when-sword-in-hand",
             "cancel-swing-in-inventory", "change-1_9-hitbox", "change-1_14-hitbox", "fix-low-snow-collision",
             "vine-climb-fix", "serverside-blockconnections", "prevent-collision", "emulate-negative-jump-boost",
-            "fix-1_21-placement-rotation", "simulate-pt", "nms-player-ticking"};
+            "fix-1_21-placement-rotation", "simulate-pt", "nms-player-ticking", "use-1_15-instant-respawn"};
 
     /** ViaVersion 5.13's defaults. */
     public static final int DEFAULTS = HITBOX_MARGIN | SHIELD_BLOCKING | CANCEL_SWING_IN_INVENTORY | BLOCK_CONNECTIONS

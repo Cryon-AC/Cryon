@@ -183,7 +183,9 @@ public final class BlockSync {
      * -1 if not read, air, or two reads differ: the block the client dug at while it still held it.
      */
     private static final int DIG_STATE = 18;
-    private static final int RECORD = 19;
+    /** 1 if the last change of the record was a block change written with {@link #LAST_STATE}, 0 if not. */
+    private static final int SENT_LAST = 19;
+    private static final int RECORD = 20;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -407,6 +409,7 @@ public final class BlockSync {
         }
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
         b[LAST_STATE] = state;
+        b[SENT_LAST] = 1;
         if (state >>> 4 == 36) {
             b[FLAGS] |= SENT_MOVING;
         }
@@ -442,9 +445,11 @@ public final class BlockSync {
     /**
      * Main thread: the platform is about to send this cell again with {@code state}, the state its world holds there
      * (a resync of the blocks around a setback target). Where the client already holds it (the block is settled and
-     * not a ghost), that write changes nothing on the client, so it does not unsettle the block as other block
-     * changes do; anywhere else the write counts as usual (it is what fixes the client). At most {@value #RESENDS}
-     * pending; the write must follow within {@link #RESEND_NANOS}.
+     * not a ghost), or is about to (the last change of the block was a write of the same state), that write changes
+     * nothing on the client, so it does not unsettle the block as other block changes do, nor put off when it settles
+     * (setbacks coming faster than {@link #WINDOW_NANOS} would keep a block placed just before them unknown for good);
+     * anywhere else the write counts as usual (it is what fixes the client). At most {@value #RESENDS} pending; the
+     * write must follow within {@link #RESEND_NANOS}.
      */
     public synchronized void resent(int x, int y, int z, int state, long nanos) {
         resendKeys[resendNext] = blockKey(x, y, z);
@@ -456,7 +461,10 @@ public final class BlockSync {
         }
     }
 
-    /** True if this write is a pending {@link #resent} of a block the client already holds (then consumed). */
+    /**
+     * True if this write is a pending {@link #resent} of a block the client already holds or was last sent (then
+     * consumed).
+     */
     private boolean takeResend(long key, int state, long sequence, long nanos, long ackedNow) {
         for (int k = 1; k <= resendCount; k++) {
             int i = (resendNext - k + RESENDS) % RESENDS;
@@ -466,10 +474,10 @@ public final class BlockSync {
             }
             resendNanos[i] = Long.MIN_VALUE;
             long[] b = blocks.get(key);
-            if (b != null && !settled(b, ackedNow, nanos)) {
-                return false;
-            }
             long[] c = chunks.get(chunkKey((int) (key >> 38) >> 4, (int) (key << 38 >> 38) >> 4));
+            if (b != null && !settled(b, ackedNow, nanos)) {
+                return b[SENT_LAST] != 0 && b[LAST_STATE] == state && c != null && c[0] <= b[SEQ];
+            }
             return c != null && c[0] < sequence;
         }
         return false;
@@ -958,6 +966,7 @@ public final class BlockSync {
             b[SEQ] = Math.max(b[SEQ], sequence);
             b[NANOS] = nanos;
         }
+        b[SENT_LAST] = 0;
         if (blocks.size() >= PRUNE_AT && ++changesSincePrune >= PRUNE_AT / 4) {
             changesSincePrune = 0;
             prune(ackedNow, nanos);

@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.tracking.SkipClock;
 
 import java.util.function.Supplier;
 
@@ -29,9 +30,10 @@ import java.util.function.Supplier;
  * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}): from 1.14 {@code startDestroyBlock} sends START without syncing the
  * slot, so a number key in the click's tick sends its {@code C09} after the START (from {@code continueDestroyBlock}),
  * and a {@code C09} before a fresh START is a scroll of the frames before the tick or a module that switches on the dig
- * (as on 1.8.9). A switch while the button holds sends {@code C09}, ABORT, START, as on 1.8.9. A client that skips idle ticks may send a switch and a later tick's START between two flying
- * packets: a switch is taken as the START's own only where the span is certainly one tick ({@link
- * PlayerContext#tickGapAt}); otherwise the start is not judged. O(1) per packet, no allocation unless it reports.
+ * (as on 1.8.9). A switch while the button holds sends {@code C09}, ABORT, START, as on 1.8.9. A client that skips idle
+ * ticks may send a switch and a later tick's START between two flying packets: a start whose switch may belong to a tick
+ * the client skipped is not judged and uses that tick up ({@link SkipClock}). O(1) per packet, no allocation unless it
+ * reports.
  *
  * <p>AutoToolB: the hotbar switched to another slot in the very tick of a hit on a player, hit after hit (AutoWeapon,
  * attribute and axe swap macros: the server takes the enchantments of the item in hand at the hit and the damage of the
@@ -67,8 +69,6 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     private boolean pendingStart;
     /** The START of this tick came with an ABORT before it (the held button restarted the block). */
     private boolean pendingRestart;
-    /** The span up to the START may hold more ticks than its own (a client that skips idle ticks). */
-    private boolean pendingGap;
     // A fresh START without a same-tick switch, judged at the end of the next tick (a switch then may still belong).
     private boolean held;
     private long heldTick;
@@ -78,8 +78,11 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     private int heldBlock;
     private double heldDamage;
     private boolean heldRecent;
-    /** The held START's span was certainly one tick (its restart a span later is then a tick later). */
-    private boolean heldExact;
+    /** A client that skips ticks: those that explained a switch, and whether one was left at the START and since. */
+    private final SkipClock skips = new SkipClock();
+    /** The span up to the START may hold more ticks than its own. */
+    private boolean pendingGap;
+    private boolean heldGap;
     private int streak;
     private int longestStreak;
     private long judged;
@@ -173,7 +176,7 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
             usedInSlot = true;
             pendingStart = true;
             pendingRestart = abortThisTick;
-            pendingGap = player.tickGapAt(nanos) > 0;
+            pendingGap = player.skipsTicks() && skips.mostAt(player, nanos) > 0;
         }
     }
 
@@ -186,11 +189,15 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         if (pendingRestart) {
             // Switching while the button holds on a block aborts and restarts it (PlayerControllerMP.clickBlock):
             // a switch to the tool one tick after the fresh START is the module that switches on the dig.
-            if (held && tick == heldTick + 1 && heldExact && !pendingGap && x == heldX && y == heldY && z == heldZ
-                    && blockId == heldBlock && switchedThisTick
-                    && BreakSpeed.damage(blockId, itemId, efficiency) > heldDamage) {
+            if (held && tick == heldTick + 1 && x == heldX && y == heldY && z == heldZ && blockId == heldBlock
+                    && switchedThisTick && BreakSpeed.damage(blockId, itemId, efficiency) > heldDamage) {
                 held = false;
-                judge(player, true, true, itemId, blockId);
+                if (heldGap || pendingGap) {
+                    // More than one tick may lie between them: one the client skipped, used up here.
+                    skips.take(1);
+                } else {
+                    judge(player, true, true, itemId, blockId);
+                }
             }
             return;
         }
@@ -198,7 +205,8 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
             return;
         }
         if (switchedThisTick && pendingGap) {
-            // The switch may belong to an earlier tick of the span.
+            // The switch may belong to an earlier tick of the span, one the client skipped.
+            skips.take(1);
             return;
         }
         if (switchedThisTick) {
@@ -255,7 +263,10 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         if (held && tick > heldTick) {
             resolveHeld(player);
         } else if (held) {
-            heldExact = player.tickGap() == 0;
+            heldGap = player.skipsTicks() && skips.most(player, nanos) > 0;
+        }
+        if (player.skipsTicks()) {
+            skips.settle(player);
         }
         tick++;
         if (hitThisTick) {

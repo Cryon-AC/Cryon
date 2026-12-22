@@ -692,4 +692,41 @@ class TraceRoundTripTest {
         assertEquals(java.util.Arrays.asList("block 1 -29999995 255 29999999 65535", "abilities 2 6 0.05 0.1",
                 "speed 3 0.1 [1, -2][3, 4][0.3, -0.15][2, 2]"), seen);
     }
+
+    @Test
+    void vehicleRecords() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "vehicle", UUID.randomUUID(), "")) {
+            writer.serverVehicle(1L, 7, ConnectionEvents.VEHICLE_STRIDER, 0.9F, 1.7F, 0.2F, Double.NaN);
+            writer.clientVehicleMove(2L, 1.25D, -60.5D, 3.0E7D, 181.5F, -3.0F);
+            writer.serverVehicleMove(3L, -1.25D, 64.0D, 0.1D, 90.0F, 0.0F);
+            writer.serverVehicleMotion(4L, 7, 0.5D, -0.25D, 1.0E-4D);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                                      double gravity) {
+                seen.add(nanos + " " + entityId + " " + kind + " " + width + " " + height + " " + speed + " "
+                        + gravity);
+            }
+
+            @Override
+            public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+                seen.add(nanos + " c " + x + " " + y + " " + z + " " + yaw + " " + pitch);
+            }
+
+            @Override
+            public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+                seen.add(nanos + " s " + x + " " + y + " " + z + " " + yaw + " " + pitch);
+            }
+
+            @Override
+            public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+                seen.add(nanos + " " + entityId + " " + x + " " + y + " " + z);
+            }
+        });
+        assertEquals(Arrays.asList("1 7 4 0.9 1.7 0.2 NaN", "2 c 1.25 -60.5 3.0E7 181.5 -3.0",
+                "3 s -1.25 64.0 0.1 90.0 0.0", "4 7 0.5 -0.25 1.0E-4"), seen);
+    }
 }
