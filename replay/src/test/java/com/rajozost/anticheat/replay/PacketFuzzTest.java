@@ -94,8 +94,6 @@ class PacketFuzzTest {
                 + "from TCP retransmission (STATUS.md)"));
         KNOWN.put("CriticalsC", new Known(2, "#82: low frame rates; flying packets on the frame grid stretch the "
                 + "median fall"));
-        KNOWN.put("VelocityB", new Known(0, "#124: knockback into a block placed a few ticks before, during a "
-                + "downlink stall"));
     }
 
     static final class Run {
