@@ -84,6 +84,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, LagScore, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
+| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -165,6 +166,40 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
 
 The automatic red team (`docs/REDTEAM.md`) searches these generators' cheat settings for the strongest one no check
 flags and keeps the resulting hole map as its own baseline.
+
+## Player-automation modules (2026-12-22)
+
+`sim-*` from `AutomationSimulation`, part of the coverage map of public open-source clients' modules
+(`docs/research/cheat-modules.md`, issue #267). Each module runs with the defaults its clients document; the legit
+patterns do the same by hand (reaction 250-700 ms, turns over several ticks, real eating, drawing and respawn times).
+Every legit pattern is clean in every check family, also over a sweep of 162 legit runs (9 activities, 20/150/300 ms
+with a third of that as jitter, 30 and 144 fps, 3 seeds; not in the baseline) and of 36 more for the chest and for
+fishing with baits.
+
+| Pattern | Module (defaults) | Caught by (violations, 3-10 min, 40 ms line) |
+|---|---|---|
+| `autopot` | AutoPot: below 15 health every 500 ms, switch, one tick at pitch 90 (server-side), throw and switch back after that tick's flying packet | AutoPotA 70, AutoPotB 70, PacketOrderC 70, BadPacketsK 68, AutoPotC 4 |
+| `autopot-spread` | AutoPot over three ticks with a visible look down, in the first tick the health is low | AutoPotC 3 (the reflex share, over the long-term profile) |
+| `autosoup` | AutoSoup: switch, eat, drop the bowl, switch back in one tick | AutoPotA 75, PacketOrderC 75, AutoPotC 4 |
+| `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 4 |
+| `refill-simulated` | the same with "simulate inventory": open, click and close in one tick | RefillB 69 |
+| `cheststealer` | ChestStealer: the first click in the first tick the window is seen, then one every 150-200 ms | ChestStealerA 35 |
+| `cheststealer-instant` | ChestStealer with delay 0: every item in the first tick | ChestStealerA 43, ChestStealerB 38, ChestStealerC 6 |
+| `fastuse-instant`, `-ncp` | FastUse Instant (35 flying packets and the release in the use tick), NCP (20 after 14 ticks) | FastEatA 13 / 12, TimerA 450 / 235, BadPacketsE 26 / 12 |
+| `fastuse-timer` | FastUse with the game timer at 1.22x while eating | FastEatA 12, TimerA 64 |
+| `regen-100`, `-10` | Regen: 100 / 10 extra flying packets per tick while health is below 18 | RegenA 41 / 43, TimerA, BadPacketsE |
+| `fastbow` | FastBow: use, 20 look packets and release every tick the bow is held | FastBowA 335, TimerA, BadPacketsD/E/I, AutoBlockA |
+| `bowaimbot-silent` | BowAimbot, silent: the tick before the release looks 30-60 degrees away | FastBowB 21 |
+| `autofish` | AutoFish: reels in the tick after the bite, casts again 500 ms later | AutoFishA 44 |
+| `autofish-baits` | the same with the plugin's silent baits (2-5 s after a cast, at most every 20-40 s) | AutoFishA 39, AutoFishB 15 |
+| `autorespawn` | AutoRespawn: respawns in the first tick after the death | AutoRespawnA 10 |
+| `perfect-horse-jump` | PerfectHorseJump: full jump power whatever the key | HorseJumpA 61 |
+| `norotate` | NoRotate: teleports answered with the own rotation | BadPacketsJ 16 |
+| `derp` | Derp, headless and spinning, toggled on 20 s of every 60 s | BadPacketsC 5 |
+
+AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
+Modules that need the movement engine (AntiHunger, KeepSprint) or the world (place and dig modules) are profiled in
+`RedTeam` and the build simulations, not here; the coverage map lists which ones still have no profile.
 
 ## Adding a pattern
 

@@ -128,6 +128,21 @@ public final class VanillaCombatSimulation {
          * which the server does not see.
          */
         public boolean viaTeleportRotation;
+        /**
+         * Cheat ("movement blink"): every {@link #flyingHoldEvery} ticks from tick 600 on, the client holds its tick
+         * packets (flying packet, sprint/sneak actions) of this many ticks while it keeps handling the server's
+         * packets, answering them and ticking (its own view stays fresh), then sends them at once before its next
+         * tick; 0: never.
+         */
+        public int flyingHoldTicks;
+        public int flyingHoldEvery = 40;
+        /**
+         * With a flying hold: the attack is banked. One the vanilla mouse-over allows (within 3.0) in the hold's first
+         * tick is sent only at the end of the hold, right before the held packets, so it belongs to that first tick
+         * whatever the target did meanwhile (backtrack by the hold). Without it, attacks go out at once, ahead of their
+         * tick's held flying packet (KillAuraA and BadPacketsK see the answers between them).
+         */
+        public boolean flyingHoldBank;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -527,6 +542,15 @@ public final class VanillaCombatSimulation {
     }
 
     private long currentFrameTime;
+    // Flying hold (movement blink): the held tick packets, and an attack banked in the hold's first tick.
+    private final List<WireEvent> heldTickPackets = new ArrayList<>();
+    private boolean flyingHolding;
+    private boolean bankedAttack;
+    private long bankedTick;
+    private double bankedEyeX;
+    private double bankedEyeY;
+    private double bankedEyeZ;
+    private long bankedAttacks;
     /** The player neither moves nor turns before this client tick (idle stretch). */
     private long idleUntilTick;
     private long idleSkips;
@@ -539,6 +563,11 @@ public final class VanillaCombatSimulation {
     /** Ticks a 1.9+ client sent no flying packet for because it neither moved nor turned. */
     public long idleSkips() {
         return idleSkips;
+    }
+
+    /** Attacks a {@link Config#flyingHoldBank} cheat sent at the end of a hold. */
+    public long bankedAttacks() {
+        return bankedAttacks;
     }
 
     /** Ticks the {@link Config#skipEvery} cheat left out. */
@@ -579,6 +608,13 @@ public final class VanillaCombatSimulation {
     private void clientTick(long frameTime) {
         currentFrameTime = frameTime;
         clientTick++;
+        int phase = cfg.flyingHoldTicks > 0 && clientTick >= 600 ? (int) (clientTick % cfg.flyingHoldEvery) : -1;
+        flyingHolding = phase >= 0 && phase < cfg.flyingHoldTicks;
+        boolean firstHeld = flyingHolding && phase == 0;
+        if (!flyingHolding && (bankedAttack || !heldTickPackets.isEmpty())) {
+            // The hold ends before this tick runs: the held ticks went out a hold late.
+            releaseHeldTicks(frameTime);
+        }
         if (clientTick == cfg.switchTick) {
             cfg.reach = cfg.switchReach;
             cfg.aimNoiseDeg = cfg.switchAimNoiseDeg;
@@ -632,7 +668,16 @@ public final class VanillaCombatSimulation {
                         && Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, old) <= 3.0
                         && Intersections.pointDistance(ex, ey, ez, old) <= 3.0;
             }
-            if (d <= reach && allowed && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance
+            boolean bank = flyingHolding && cfg.flyingHoldBank;
+            if (bank && firstHeld && d <= Math.min(reach, 3.0) && random.nextDouble() < cfg.clickChance) {
+                // Banked: sent at the end of the hold, right before the held packets (so it belongs to this tick).
+                bankedAttack = true;
+                bankedTick = clientTick;
+                bankedEyeX = ex;
+                bankedEyeY = ey;
+                bankedEyeZ = ez;
+            } else if (!bank && d <= reach && allowed && d >= cfg.minHitDistance
+                    && random.nextDouble() < cfg.clickChance
                     && (!far || random.nextDouble() < cfg.farHitChance)) {
                 attacks.add(new TrueAttack(clientTick, d));
                 if (Protocols.swingsAfterAttack(cfg.protocol)) {
@@ -644,7 +689,8 @@ public final class VanillaCombatSimulation {
                     toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
                 }
             }
-            if (cfg.rightClickChance > 0 && d <= cfg.interactReach && random.nextDouble() < cfg.rightClickChance) {
+            if (!flyingHolding && cfg.rightClickChance > 0 && d <= cfg.interactReach
+                    && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
                 // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.
                 double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
@@ -710,7 +756,7 @@ public final class VanillaCombatSimulation {
         }
         if (sneaking != sentSneaking) {
             final int action = sneaking ? ConnectionEvents.ACTION_START_SNEAKING : ConnectionEvents.ACTION_STOP_SNEAKING;
-            toServerAt(frameTime, (s, n) -> s.clientEntityAction(n, action));
+            tickPacket(frameTime, (s, n) -> s.clientEntityAction(n, action));
             sentSneaking = sneaking;
         }
         headYaw = cYaw;
@@ -730,7 +776,7 @@ public final class VanillaCombatSimulation {
             return;
         }
         if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
-            toServerAt(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
+            tickPacket(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
         } else {
             idleSkips++;
         }
@@ -745,6 +791,35 @@ public final class VanillaCombatSimulation {
             lastSentYaw = cYaw;
             lastSentPitch = cPitch;
         }
+    }
+
+    /** A packet of the client's tick: sent now, or held while a flying hold runs. */
+    private void tickPacket(long frameTime, WireEvent e) {
+        if (flyingHolding) {
+            heldTickPackets.add(e);
+        } else {
+            toServerAt(frameTime, e);
+        }
+    }
+
+    /**
+     * End of a flying hold: a banked attack, then every held packet in order. Its distance is how far the target the
+     * client shows now is from the eye it attacked with (nearest point): the backtrack the hold gave the hit.
+     */
+    private void releaseHeldTicks(long frameTime) {
+        if (bankedAttack && eSpawned) {
+            Aabb now = new Aabb().setPlayer(eX, eY, eZ).expand(Protocols.pickBorder(cfg.protocol));
+            attacks.add(new TrueAttack(bankedTick,
+                    Intersections.pointDistance(bankedEyeX, bankedEyeY, bankedEyeZ, now)));
+            bankedAttacks++;
+            toServerAt(frameTime, (s, n) -> s.clientSwing(n));
+            toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
+        }
+        bankedAttack = false;
+        for (WireEvent e : heldTickPackets) {
+            toServerAt(frameTime, e);
+        }
+        heldTickPackets.clear();
     }
 
     private double eyeHeight() {

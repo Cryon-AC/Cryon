@@ -161,6 +161,42 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   bracketed by two, and compatible branches merge at the cap; `LegitLagBranchesTest` runs a jittering client with
   split bursts against a running target: no loss); the fresh view's unknown window is capped at 1 s, not 2.
 
+## Red team 2: small reach, interpolation, transaction timing, attack order (2026-12-22)
+
+A second search for 1.8.9 bypasses after the reviews above (riders, mobs over 96, guard clones and game-mode windows
+not repeated). Nothing in the hit model changed; one new red-team attack.
+
+- **Small reach and expand** (3.05-3.1 blocks, 0.05-0.1 expand, on every hit or a share of them): the red team's
+  `reach-*` and `hitbox-*` attacks stay at their `holes.tsv` sizes (at most 0.006 blocks).
+- **Interpolation.** The decompiled 1.8.9 client (`NetHandlerPlayClient.handleEntityTeleport`) puts a teleported
+  target at `serverPos / 32` with no offset, as the model does; relative moves and the 3-step interpolation match
+  `TrackedPlayer`. An interpolation the client skips or slows only shows positions the branches already hold.
+- **Transaction timing.** Answers held while hitting (`ackhold-reach-40ms`, 0.69 blocks at a 173 ms hold, BacktrackE
+  above it) is a ping spoof by construction: the view is legit for the round trip the answers show (PingSpoofC/D
+  judge that round trip). Answers held after a respawn or a teleport (`spawnhold`, `teleporthold`): 0.
+- **Attack after its tick's move** (C02 after the flying packet of its tick): resolved at the next flying packet with
+  that tick's position and rotation, so it gains no reach; KillAuraA and BadPacketsK flag the order.
+- **Attack ahead of held ticks ("tick bank", new red-team attacks `tickbank-20ms` and `tickbank-80ms`).** The client
+  attacks on its fresh view, then holds that tick's flying packet and the next ticks' while it keeps answering
+  transactions, and sends the hit with the held ticks right before its next tick. The model judges the hit on the
+  view of its tick, which is right; the server only registers it a hold later, a backtrack of the hold through the
+  uplink. The hold looks like an uplink stall (BacktrackE gives those credit); what tells it apart is TickBase's proof:
+  answers written after the hold began arrive before the hit. Vanilla combat simulator, hold every 20 ticks, ±15 ms
+  jitter, 2 seeds per cell:
+
+  | Hold | Longest hit beyond the target shown at release | Flags (20 / 40 / 80 ms) |
+  |---|---|---|
+  | 1 tick | 0.07-0.11 blocks | single HitboxB/C, MisplaceB (HitboxC confirmed at 20 ms) / same / none |
+  | 2 ticks | 0.17-0.31 | TickBaseB confirmed / TickBaseB confirmed / TickBaseB flagged |
+  | 3-4 ticks | 0.31-0.57 | TickBaseA confirmed (+ HitboxA from 3) |
+
+  Red team: 0 blocks at both lines (every hold of a tick or more is flagged on at least one of five seeds). The one
+  tick that passes at 80 ms is TickBase Past 1's hole (`docs/checks/tickbase.md`): with a transaction every 50 ms the
+  answers cannot prove one tick of frames without a flying packet, at 40 ms the proof's lead is 0-10 ms. Tried and not
+  kept: judging BacktrackE on the fresh view without the stale branches when answers prove the pause (refuses only from
+  8 ticks: the unknown calm window is 200 ms), and a lower TickBaseB span gated on rotations from several frames in the
+  burst (the lead it needs is not there). A denser proof (a transaction every ~25 ms while fighting) would reach it.
+
 ## Uncertainty per hit (2026-12-08)
 
 Every hit is already judged on its own possible distance with margin 0: the target from the transaction-bracketed
