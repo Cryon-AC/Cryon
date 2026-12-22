@@ -64,11 +64,26 @@ tasks.register<Test>("redTeam") {
     classpath = test.runtimeClasspath
     filter { includeTestsMatching("*RedTeamTest") }
     systemProperty("redteam", "true")
-    listOf("redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
+    listOf("checks.off", "redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
     // Not part of the coverage report, and the probes (one shared array per class, written on every branch) make the
     // parallel searches fight over the same cache lines: 13 times slower per attack than one at a time.
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
+
+// What each check catches alone: every check's violations and first flag per trace and red-team attack, as tsv in
+// build/consolidation. -Dchecks.off=<ids> turns checks off first (also for redTeam), to see what their removal loses.
+tasks.register<Test>("consolidation") {
+    val test = project.the<SourceSetContainer>()["test"]
+    testClassesDirs = test.output.classesDirs
+    classpath = test.runtimeClasspath
+    filter { includeTestsMatching("*ConsolidationTest*") }
+    systemProperty("consolidation", "true")
+    System.getProperty("checks.off")?.let { systemProperty("checks.off", it) }
+    maxHeapSize = "4g"
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
