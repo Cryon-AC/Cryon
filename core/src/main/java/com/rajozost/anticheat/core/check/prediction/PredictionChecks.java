@@ -101,6 +101,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int FLY_SPEED_UNSURE = 1 << 12;
     /** One other attribute or Jump Boost may hold in this tick: both are tried (MovementPredictor.Tick#effectAlt). */
     private static final int EFFECT_ALT = 1 << 13;
+    /** {@link MovementPredictor.Tick#maybeAnswer}. */
+    private static final int MAYBE_ANSWER = 1 << 21;
+    /** {@link MovementPredictor.Tick#resetDoubt}, two bits. */
+    private static final int RESET_DOUBT = 22;
     /** With EFFECT_ALT: the attribute and Jump Boost are each unsure, the 4 combinations are tried (Tick#effectMix). */
     private static final int EFFECT_MIX = 1 << 18;
     /** {@link MovementPredictor.Tick#pending}. */
@@ -616,6 +620,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     private boolean itemEnded;
     private long itemEndSeq = -1;
+    /** The position last reported in a tick. */
+    private double reportedX = Double.NaN;
+    private double reportedY = Double.NaN;
+    private double reportedZ = Double.NaN;
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
@@ -663,7 +671,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= UNKNOWN;
         }
         if (teleported) {
-            flags |= RESET;
+            flags |= RESET | player.teleportAnswerDoubt() << RESET_DOUBT;
+        }
+        if (player.maybeTeleportAnswer()) {
+            flags |= MAYBE_ANSWER;
         }
         if (player.pendingTeleports() > 0) {
             flags |= TELEPORT_PENDING;
@@ -804,10 +815,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 qRX[i] = player.teleportAnswerX();
                 qRY[i] = player.teleportAnswerY();
                 qRZ[i] = player.teleportAnswerZ();
-                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState).
-                qRSX[i] = self.baseX();
-                qRSY[i] = self.baseY();
-                qRSZ[i] = self.baseZ();
+                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState);
+                // so is every idle tick's before one with a position.
+                boolean omitted = !self.positionExact();
+                qRSX[i] = omitted ? self.baseX() : reportedX;
+                qRSY[i] = omitted ? self.baseY() : reportedY;
+                qRSZ[i] = omitted ? self.baseZ() : reportedZ;
                 qKeeps[i] = player.teleportAnswerKeeps();
                 qHandled[i] = player.teleportAnswerMotions() - unseen;
                 qClearedX[i] = player.teleportClearedX() - unseen;
@@ -839,6 +852,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qGhosts[i] = ghosts;
             written++;
         }
+        reportedX = self.baseX();
+        reportedY = self.baseY();
+        reportedZ = self.baseZ();
     }
 
 
@@ -1505,6 +1521,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         blindStart = (flags & BLIND_START) != 0;
         t.reset = (flags & RESET) != 0;
         t.resetKeeps = qKeeps[i];
+        t.resetDoubt = flags >> RESET_DOUBT & 3;
+        t.maybeAnswer = (flags & MAYBE_ANSWER) != 0;
         t.resetX = qRX[i];
         t.resetY = qRY[i];
         t.resetZ = qRZ[i];
