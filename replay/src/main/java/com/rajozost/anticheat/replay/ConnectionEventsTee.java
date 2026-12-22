@@ -390,6 +390,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        first.serverSlotItem(nanos, windowId, slot, item);
+        second.serverSlotItem(nanos, windowId, slot, item);
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        first.serverViaAttackSpeed(nanos, speed);
+        second.serverViaAttackSpeed(nanos, speed);
+    }
+
+    @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         first.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
         second.digTarget(nanos, x, y, z, blockId, itemId, efficiency);

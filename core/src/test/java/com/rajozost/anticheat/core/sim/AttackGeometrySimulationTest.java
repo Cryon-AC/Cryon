@@ -1,16 +1,16 @@
 package com.rajozost.anticheat.core.sim;
 
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.combat.AttackGeometry;
-import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.geometry.Aabb;
-import com.rajozost.anticheat.geometry.Intersections;
+import java.util.Random;
 import com.rajozost.anticheat.geometry.Vec3;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -125,8 +125,7 @@ class AttackGeometrySimulationTest {
     /**
      * Newer clients through ViaVersion 5.13+ that end every tick with a flying packet (1.21.2+: 1.21.4, 1.21.11 with the
      * double table index): a legitimate one is never out of reach or off its box on its own geometry, and one that
-     * hits the box grown by 1.8's 0.1 border (what the 1.8 model would allow it) with its normal pick is caught (a
-     * 1.21.11 client's fists: with an item ViaVersion gives it a 0.1 margin of its own).
+     * hits the box grown by 1.8's 0.1 border (what the 1.8 model would allow it) is caught.
      */
     @Test
     void modernClientsAreJudgedOnTheirOwnGeometry() {
@@ -159,8 +158,6 @@ class AttackGeometrySimulationTest {
                 cfg.ticks = 1500;
                 cfg.hitboxExpand = 0.1;
                 cfg.reach = 3.1;
-                // 1.21.11+ with an item has that border legitimately (itemPickOfNewClientsIsLegit); with fists not.
-                cfg.holdsItem = false;
                 int caught = 0;
                 int judged = 0;
                 for (AttackResult r : run(cfg).results) {

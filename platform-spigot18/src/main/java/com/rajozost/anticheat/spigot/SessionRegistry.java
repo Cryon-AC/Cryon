@@ -37,6 +37,13 @@ public final class SessionRegistry {
         viaTickEnd = on;
     }
 
+    /** The attack speed ViaVersion on this server gives 1.9+ clients ({@code AntiCheatPlugin.viaAttackSpeed}). */
+    private volatile float viaAttackSpeed;
+
+    void viaAttackSpeed(float speed) {
+        viaAttackSpeed = speed;
+    }
+
     void viaSettings(int settings) {
         viaSettings = settings;
     }
@@ -46,7 +53,7 @@ public final class SessionRegistry {
     }
 
     Session create(User user) {
-        Session session = new Session(user, viaTickEnd, viaSettings, serverProtocol);
+        Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, serverProtocol);
         checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);

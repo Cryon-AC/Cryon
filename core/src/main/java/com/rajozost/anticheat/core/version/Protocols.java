@@ -151,6 +151,11 @@ public final class Protocols {
         return protocol >= V1_18_2 ? 2.0E-4D : 0.03D;
     }
 
+    /** 1.21.9+: an entity velocity arrives rounded to 15 bits of the vector's scale ({@link LowPrecisionVelocity}). */
+    public static boolean lowPrecisionVelocity(int protocol) {
+        return protocol >= V1_21_9;
+    }
+
     /** The client's own test, on the squared move: {@code > 9.0E-4}, from 1.18.2 {@code > Mth.square(2.0E-4)}. */
     public static double movementThresholdSquared(int protocol) {
         return protocol >= V1_18_2 ? 2.0E-4D * 2.0E-4D : 9.0E-4D;

@@ -52,6 +52,7 @@ final class AttackQueue {
     private final long[] pendingNanos = new long[MAX_PENDING_ATTACKS];
     private final boolean[] pendingSwung = new boolean[MAX_PENDING_ATTACKS];
     private final boolean[] pendingAfterAction = new boolean[MAX_PENDING_ATTACKS];
+    private final byte[] pendingCharge = new byte[MAX_PENDING_ATTACKS];
     private final long[] pendingAcked = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingAnswers = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingSerials = new long[MAX_PENDING_ATTACKS];
@@ -121,12 +122,13 @@ final class AttackQueue {
     /**
      * Queues the attack that just arrived ({@link #onArrival}) until the flying packet that ends its tick. One the full
      * queue cannot hold is dropped, unless the client skips idle ticks: then {@link #judgeUnaimed} judges it. Returns
-     * whether it was queued.
+     * whether it was queued. {@code charge}: {@link AttackResult#charge}.
      */
-    boolean enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, long teleportAnswers) {
+    boolean enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, long teleportAnswers,
+                    byte charge) {
         if (pendingCount == MAX_PENDING_ATTACKS) {
             if (owner.skipsTicks()) {
-                judgeUnaimed(nanos, entityId, swung, afterEntityAction, teleportAnswers);
+                judgeUnaimed(nanos, entityId, swung, afterEntityAction, teleportAnswers, charge);
             } else {
                 droppedAttacks++;
             }
@@ -136,6 +138,7 @@ final class AttackQueue {
         pendingNanos[pendingCount] = nanos;
         pendingSwung[pendingCount] = swung;
         pendingAfterAction[pendingCount] = afterEntityAction;
+        pendingCharge[pendingCount] = charge;
         pendingAcked[pendingCount] = latency.ackedSequence();
         pendingAnswers[pendingCount] = teleportAnswers;
         pendingSerials[pendingCount] = attackSerial;
@@ -342,6 +345,7 @@ final class AttackQueue {
             r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy, freshSeq);
             r.swung = pendingSwung[i];
             r.afterEntityAction = pendingAfterAction[i];
+            r.charge = pendingCharge[i];
             r.ackedSequenceAtArrival = pendingAcked[i];
             r.teleportAnswersAtArrival = pendingAnswers[i];
             r.heldNanos = pendingHeld[i];
@@ -391,7 +395,7 @@ final class AttackQueue {
      * dropped: a cheat could otherwise send sixteen attacks and then an impossible one.
      */
     private void judgeUnaimed(long nanos, int entityId, boolean swung, boolean afterEntityAction,
-                              long teleportAnswers) {
+                              long teleportAnswers, byte charge) {
         unaimedAttacks++;
         AttackResult r = attackResult;
         r.reset();
@@ -435,6 +439,7 @@ final class AttackQueue {
         r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
         r.swung = swung;
         r.afterEntityAction = afterEntityAction;
+        r.charge = charge;
         r.ackedSequenceAtArrival = latency.ackedSequence();
         r.teleportAnswersAtArrival = teleportAnswers;
         dispatch(r);

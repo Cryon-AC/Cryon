@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
@@ -19,6 +20,7 @@ import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.version.ViaSettings;
@@ -106,6 +108,8 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean lastInteractQueued;
     private final ContextListeners listeners = new ContextListeners();
     private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, mobs, gameMode, listeners);
+    /** A 1.9+ client's attack charge at each attack (1.8 and 1.7 have none). */
+    private final AttackCharge charge = new AttackCharge();
     private final TeleportQueue teleports = new TeleportQueue(this, latency, self, listeners);
     private long clientPackets;
     private final TransactionAnswers answers = new TransactionAnswers();
@@ -907,6 +911,7 @@ public final class PlayerContext implements ConnectionEvents {
                     && (latency.ackedSequence() != orderAcked || teleports.answers() != orderAnswers) ? orderKind : -1;
             orderKind = -1;
             actionsThisTick = 0;
+            charge.onTickEnd(latency.ackedSequence());
             self.endTick();
             entityActionThisTick = false;
             serverRotations.endTick(latency.ackedSequence());
@@ -1013,6 +1018,7 @@ public final class PlayerContext implements ConnectionEvents {
             hiddenSyncedSlot = slotPacketCount;
         }
         hiddenAttacksThisTick++;
+        charge.hidden();
     }
 
     @Override
@@ -1037,7 +1043,9 @@ public final class PlayerContext implements ConnectionEvents {
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
-        boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
+        byte attackCharge = charge.onAttack(latency.ackedSequence());
+        boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers(),
+                attackCharge);
         if (modern) {
             expectSwing(entityId, queued);
         }
@@ -1090,6 +1098,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientSwing(long nanos) {
         clientPackets++;
         swingFollows();
+        charge.onSwing();
         orderAction(ORDER_SWING);
         swingArmed = true;
         swungThisTick = true;
@@ -1109,6 +1118,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientDigging(long nanos, int action) {
         clientPackets++;
+        charge.onDigging(action);
         orderAction(ORDER_DIG);
         // Holding the button on a block swings every tick (sendClickBlockToController), also through the 5-tick
         // blockHitDelay after a break and when instant-breaking a block per tick (a new START each tick).
@@ -1192,6 +1202,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientBlockPlace(long nanos, int face) {
         clientPackets++;
+        charge.onPlace(face, nextUseKind);
         orderAction(ORDER_PLACE);
         swingArmed = false; // rightClickMouse runs after the tick's clickMouse calls: never between C0A and C02
         worldAction(WORLD_USE);
@@ -1435,6 +1446,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientTickEnd(long nanos) {
         tickEnd = true;
         attacks.setVersion(protocol, true);
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        charge.viaAttackSpeed(speed);
     }
 
     @Override
@@ -1861,6 +1877,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverRespawn(long nanos) {
+        charge.newPlayer(latency.sentSequence());
         life.respawn(latency.sentSequence());
         border.respawn(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
@@ -1910,6 +1927,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
+        charge.newPlayer(latency.sentSequence());
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
@@ -1958,10 +1976,19 @@ public final class PlayerContext implements ConnectionEvents {
         }
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
-        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
+        double x = velX / 8000.0D;
+        double y = velY / 8000.0D;
+        double z = velZ / 8000.0D;
+        if (Protocols.lowPrecisionVelocity(protocol)) {
+            double scale = LowPrecisionVelocity.scale(x, y, z);
+            x = LowPrecisionVelocity.component(x, scale);
+            y = LowPrecisionVelocity.component(y, scale);
+            z = LowPrecisionVelocity.component(z, scale);
+        }
         for (MotionListener listener : listeners.motion) {
             try {
-                listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+                listener.onServerVelocity(this, x, y, z);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -1997,6 +2024,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
+        charge.ownAttributes(latency.sentSequence());
         moveAttributeBefore = moveAttribute;
         moveAttribute = IdleSkips.attributeValue(base, amounts, operations);
         for (MotionListener listener : listeners.motion) {
@@ -2067,6 +2095,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientHeldItemChange(long nanos, int slot) {
         clientPackets++;
+        charge.onHeldItemChange(slot);
         orderAction(ORDER_HELD_ITEM);
         // The same slot again keeps the stack in hand, and with it the server's item use.
         boolean changed = heldSlot < 0 || slot != heldSlot;
@@ -2128,6 +2157,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
+        charge.onWindowClick();
         // 1.13+ handle the screen's input while the frame polls its events, after its ticks: no tick's action.
         if (Protocols.windowClicksInTick(protocol)) {
             orderAction(ORDER_WINDOW_CLICK);
@@ -2214,6 +2244,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverHeldItemChange(long nanos, int slot) {
+        charge.onServerHeldItemChange(slot, latency.sentSequence());
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
         }
@@ -2246,6 +2277,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverSetSlot(long nanos, int windowId, int slot) {
+        charge.onSetSlot(windowId, slot, latency.sentSequence());
         if (windowId == -1) {
             // The stack on the cursor.
             return;
@@ -2259,7 +2291,13 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        charge.slotItem(windowId, slot, item);
+    }
+
+    @Override
     public void serverWindowItems(long nanos, int windowId) {
+        charge.onWindowItems(windowId, latency.sentSequence());
         itemUseEnd(true);
     }
 
@@ -2359,6 +2397,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     public LatencyTracker latency() {
         return latency;
+    }
+
+    /** What the packets prove about a 1.9+ client's attack charge (meaningless for 1.8 and 1.7 clients). */
+    public AttackCharge attackCharge() {
+        return charge;
     }
 
     public SelfState self() {

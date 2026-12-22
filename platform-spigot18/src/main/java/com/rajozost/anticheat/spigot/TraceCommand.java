@@ -173,6 +173,9 @@ final class TraceCommand {
                     if (ctx.tickEndReported()) {
                         writer.clientTickEnd(now);
                     }
+                    if (ctx.attackCharge().viaSpeed() > 0.0F) {
+                        writer.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
+                    }
                 }
                 if (ctx.viaSettingsReported()) {
                     writer.clientViaSettings(now, ctx.viaSettings());

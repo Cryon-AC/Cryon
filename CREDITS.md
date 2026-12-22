@@ -156,6 +156,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   with its `up` rule, `GlassConnectionHandler`'s cross on a 1.8 server, `VineConnectionHandler`, `ConnectionData`'s
   stored blocks) and the `ViaVersionConfig` settings that switch it. Its `blockConnections.nbt` table was read to check which 1.8 cubes
   every fence, wall and pane joins. Read from the source (2026-12-22); no code or data taken.
+- The attack charge of 1.9+ clients (`core/.../combat/AttackCharge.java`, the 1.9+ branch of `KeepSprintChecks`,
+  `AntiCheatPlugin.viaAttackSpeed`): the attack speed ViaVersion writes into the player's own `UPDATE_ATTRIBUTES`
+  (`EntityPacketRewriter1_9`: 20 from 5.1 on, 15.9 with `minimize-cooldown` before). Read from the source
+  (2026-12-22), facts only; the charge model is our own, from the decompiled clients.
 
 ### Not used
 

@@ -127,6 +127,11 @@ public final class AttackResult {
     public boolean swung;
     /** True if a sneak or sprint change (entity action) arrived earlier in the same client tick. */
     public boolean afterEntityAction;
+    /**
+     * A 1.9+ client's attack charge when it arrived: {@link AttackCharge#FULL} (surely above 0.9),
+     * {@link AttackCharge#LOW} or {@link AttackCharge#UNKNOWN}. Meaningless for 1.8 and 1.7 clients.
+     */
+    public byte charge = AttackCharge.UNKNOWN;
     /** {@code LatencyTracker.ackedSequence()} when the attack arrived. */
     public long ackedSequenceAtArrival;
     /** {@code PlayerContext.teleportAnswers()} when the attack arrived. */
@@ -200,6 +205,7 @@ public final class AttackResult {
         freshPointDistance = Double.NaN;
         floorNanos = -1;
         windowNanos = -1;
+        charge = AttackCharge.UNKNOWN;
     }
 
     @Override

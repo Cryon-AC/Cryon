@@ -1436,7 +1436,9 @@ public final class CheckService implements ViolationSink {
             // taken for one tick). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols,
             // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
             // AutoPot, FastEat, FastBow, Regen): tick counts and same-tick rules on spans proven one tick, the C16 only
-            // up to 1.11.2. HitboxC's aim interpretations are still 1.8-specific.
+            // up to 1.11.2. So do KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the
+            // release's position send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8).
+            // HitboxC's aim interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1462,6 +1464,11 @@ public final class CheckService implements ViolationSink {
             // Drained by WallService like a 1.8 client's (BukkitMotionView: unpushed, plainFloorUnder).
             session.register(new SpeedChecks(cfg, sink));
             session.register(new FlyChecks(cfg, sink));
+            // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
+            // (AttackCharge: ViaVersion's attack speed, resets, item changes); judged on the main thread like 1.8.
+            session.register(new KeepSprintChecks(cfg, sink));
+            // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
+            session.register(new CriticalsChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
@@ -1520,7 +1527,7 @@ public final class CheckService implements ViolationSink {
         session.register(new KillAuraChecks(cfg, sink, session.camera()));
         session.register(new AuraBaitChecks(cfg, sink));
         session.register(new InventoryChecks(cfg, sink));
-        // Needs one flying packet per tick and the 1.8.9 position-send rule.
+        // The 1.8.9 position-send rule (1.9+: the release's, above).
         session.register(new CriticalsChecks(cfg, sink));
         session.register(new LagChecks(cfg, sink));
         session.context().addTickListener(session::trackTick);
@@ -1904,7 +1911,7 @@ public final class CheckService implements ViolationSink {
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction",
             "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step",
-            "KillAura", "Aim", "AutoClicker", "AutoBlock",
+            "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen"));

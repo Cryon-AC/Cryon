@@ -484,7 +484,7 @@ Measured (`TimerSkippedTicksTest`, 1.12.2 client at 60 fps, idle/walk/jump/fall,
 TimerC 2 with or without the filler. Timer 0.6 while falling: TimerB 104 (112 before the free-fall proof, which
 starts one packet later in each fall). Hovering or sinking in water at 80 ± 40 ms, 3 seeds x 300 s: 0 failures (543
 TimerB failures in one hover seed before). Packet fuzzer, 300 version seeds: TimerB 0 (2 before). The
-real 1.12.2 trace (`ViaTraceTest`, 2,821 ticks): 0 failures (139 TimerB failures when read as a 1.8 client).
+real 1.21.9+ trace (`ViaTraceTest`, 2,821 ticks): 0 failures (139 TimerB failures when read as a 1.8 client).
 Limitations: for these clients TimerB has far fewer judgeable ticks than for 1.8.9 (only proven-adjacent ones, in a
 free fall).
 

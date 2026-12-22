@@ -844,12 +844,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C and FastLadderA, each with the release's
-            // rule (the ticks a skipping client may have run without a packet, the sprint rules of its aiStep). The
+            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C, FastLadderA and CriticalsE, each with the
+            // release's rule (the ticks a skipping client may have run without a packet, the sprint rules of its aiStep). The
             // rest read 1.8.9 rules the version branches do not have yet (item and window proofs, the fight's move
-            // fix, the crit hop, the W-tap stop).
+            // fix, the W-tap stop).
             fix = OFF;
-            critE = OFF;
             noSlowB = OFF;
             invWalk = OFF;
             wtapC = OFF;

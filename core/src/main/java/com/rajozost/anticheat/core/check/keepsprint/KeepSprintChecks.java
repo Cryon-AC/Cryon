@@ -7,10 +7,12 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
 import java.util.ArrayDeque;
@@ -56,6 +58,18 @@ import java.util.function.Supplier;
  * sprinting (a later hit on the same target past its invulnerability surely stopped it). After a catch-up burst of
  * transactions (a frozen client) the order of echo and hit is unknown and the hit is not judged either. An echo only
  * ever leaves a hit unslowed, never slowed more, so KeepSprintB judges hits inside echo windows too.
+ *
+ * <h2>1.9+ clients (ViaVersion)</h2>
+ * {@code Player.attack} counts sprinting as knockback only when the attack charge was above 0.9 (decompiled 1.21.11
+ * and 26.1, the same from 1.9), and only that knockback slows the attacker and ends its sprint
+ * ({@code causeExtraKnockback}); a Knockback enchantment does until 1.20.6, never from 1.21 on (the client no longer
+ * counts it). A tick is judged only when its first attack was surely charged ({@link AttackCharge#FULL}: with
+ * ViaVersion's attack speed any attack not preceded by a reset in its own tick or a new item at the end of the
+ * previous one, otherwise one 5 ticks after the last reset); an attack earlier in the tick on anything reset the
+ * charge, so later player hits only slow with the enchantment, which the factors already allow. The rest is the 1.8
+ * model: {@code RemotePlayer.hurtClient} returns true and mobs never slow the attacker, the attack runs before the
+ * move, friction, input and sprint jump are the same; the release's motion cutoff ({@link Protocols#motionCutoff},
+ * by length from 1.21.5) and its sneak rule (held back at edges in the air from 1.16.2) apply.
  *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
@@ -133,6 +147,17 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     private int playerHits;
     private boolean unclearAttack;
+    /** The tick's first attack (on anything) was a player hit with a surely full charge (1.9+). */
+    private boolean firstAttackSeen;
+    private boolean firstCharged;
+    /** The client's release and what follows from it ({@link #version}). */
+    private int protocol = Integer.MIN_VALUE;
+    private boolean modern;
+    private double cutoff = 0.005D;
+    private boolean cutByLength;
+    private boolean sneakInAir;
+    /** 1.21+: the client no longer counts a Knockback enchantment, so only the tick's first (charged) hit slows. */
+    private boolean oneSlowdown;
     private long ackedAtAttack = -1;
 
     private boolean hasPrev;
@@ -299,6 +324,11 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             // Not the order a vanilla client sends (KillAuraA): the sprint state at the hit is not known.
             unclearAttack = true;
         }
+        if (!firstAttackSeen) {
+            firstAttackSeen = true;
+            firstCharged = attack.charge == AttackCharge.FULL && (attack.status == AttackResult.Status.OK
+                    || attack.status == AttackResult.Status.DEGRADED || attack.status == AttackResult.Status.UNAIMED);
+        }
         ackedAtAttack = Math.max(ackedAtAttack, attack.ackedSequenceAtArrival);
     }
 
@@ -306,12 +336,17 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     public void onClientTick(PlayerContext player, long nanos) {
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
-        int hits = playerHits;
-        boolean unclear = unclearAttack;
+        version(player);
+        // 1.21+: a later hit of the tick has a reset charge and no enchantment counts, so it never slows.
+        int hits = oneSlowdown ? Math.min(playerHits, 1) : playerHits;
+        // 1.9+: the sprint knockback needs the first attack of the tick to have been charged (class comment).
+        boolean unclear = unclearAttack || (modern && hits > 0 && !firstCharged);
         long hitAcked = ackedAtAttack;
         playerHits = 0;
         unclearAttack = false;
         ackedAtAttack = -1;
+        firstAttackSeen = false;
+        firstCharged = false;
 
         // A velocity or explosion the client may have applied sets the motion of this tick and the next.
         boolean motion = false;
@@ -461,8 +496,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         if (Math.sqrt(bx * bx + bz * bz) < MIN_BASE) {
             return;
         }
-        if (prevOnGround && (prevSneaking || self.sneaking())) {
-            // Sneaking on the ground stops at edges (Entity.moveEntity).
+        if ((prevOnGround || sneakInAir) && (prevSneaking || self.sneaking())) {
+            // Sneaking on the ground stops at edges (Entity.moveEntity), from 1.16.2 also in the air near ground.
             return;
         }
         double unreported = (ppExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
@@ -484,7 +519,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         directions(sin, cos, dirs);
 
         // A component that did not move at all while the motion had one: a block stopped that axis.
-        if ((dx == 0.0D && Math.abs(bx * SLOWDOWN) >= 0.005D) || (dz == 0.0D && Math.abs(bz * SLOWDOWN) >= 0.005D)) {
+        if ((dx == 0.0D && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
+                || (dz == 0.0D && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
             return;
         }
         double vanilla = Double.MAX_VALUE;
@@ -590,7 +626,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         if (jumped && !cleanJump(self.y() - prevY, slack)) {
             return false;
         }
-        if ((dx == 0.0D && Math.abs(bx * SLOWDOWN) >= 0.005D) || (dz == 0.0D && Math.abs(bz * SLOWDOWN) >= 0.005D)) {
+        if ((dx == 0.0D && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
+                || (dz == 0.0D && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
             return false;
         }
         double accel = prevOnGround ? groundAccel(Math.max(speed.max(), learnedSpeed)) : AIR_ACCEL;
@@ -612,14 +649,14 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
      * True if a block that stopped one axis part-way explains the move: the other axis follows the vanilla slowdown
      * and this one moved between zero and its vanilla displacement.
      */
-    static boolean axisCut(double bx, double bz, int hits, double dx, double dz, boolean jumped, double accel,
-                           float sin, float cos, double slack) {
+    private boolean axisCut(double bx, double bz, int hits, double dx, double dz, boolean jumped, double accel,
+                            float sin, float cos, double slack) {
         double scale = 1.0D;
         for (int k = 1; k <= Math.min(hits, MAX_SLOWDOWNS); k++) {
             scale *= SLOWDOWN;
             for (int j = 0; j < (jumped ? 2 : 1); j++) {
-                double ox = zeroSmall(bx * scale) - (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
-                double oz = zeroSmall(bz * scale) + (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
+                double ox = cut(bx * scale, bz * scale) - (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
+                double oz = cut(bz * scale, bx * scale) + (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
                 for (int strafe = -1; strafe <= 1; strafe++) {
                     for (int forward = -1; forward <= 1; forward++) {
                         double ux = strafe * cos - forward * sin;
@@ -655,13 +692,13 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     }
 
     /** Distance from the displacement to the nearest one with this factor and some vanilla input. */
-    static double miss(double bx, double bz, double scale, double dx, double dz, boolean jumped, double accel,
-                       float sin, float cos, double[] dirs) {
+    private double miss(double bx, double bz, double scale, double dx, double dz, boolean jumped, double accel,
+                        float sin, float cos, double[] dirs) {
         double best = Double.MAX_VALUE;
         for (int j = 0; j < (jumped ? 2 : 1); j++) {
             // Attacks slow x/z before onLivingUpdate zeroes small components; then the sprint jump.
-            double rx = dx - zeroSmall(bx * scale) + (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
-            double rz = dz - zeroSmall(bz * scale) - (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
+            double rx = dx - cut(bx * scale, bz * scale) + (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
+            double rz = dz - cut(bz * scale, bx * scale) - (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
             best = Math.min(best, Math.sqrt(rx * rx + rz * rz));
             for (int i = 0; i < DIRECTIONS * 2; i += 2) {
                 double ux = dirs[i];
@@ -697,9 +734,29 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         }
     }
 
-    private static double zeroSmall(double v) {
-        // EntityLivingBase.onLivingUpdate zeroes motion components under 0.005 before moving.
-        return Math.abs(v) < 0.005D ? 0.0D : v;
+    /**
+     * The horizontal component {@code v} (the other one {@code other}) after {@code onLivingUpdate} zeroed small motion
+     * before the move: under 0.005 up to 1.8, 0.003 from 1.9, and from 1.21.5 both when the length is under it.
+     */
+    private double cut(double v, double other) {
+        if (cutByLength) {
+            return v * v + other * other < cutoff * cutoff ? 0.0D : v;
+        }
+        return Math.abs(v) < cutoff ? 0.0D : v;
+    }
+
+    /** Reads the client's release (it may change once, when a proxy names it) and the rules that follow from it. */
+    private void version(PlayerContext player) {
+        int now = player.protocol();
+        if (now == protocol) {
+            return;
+        }
+        protocol = now;
+        modern = Protocols.newerThan18(now);
+        cutoff = Protocols.motionCutoff(now);
+        cutByLength = Protocols.horizontalCutoffByLength(now);
+        sneakInAir = Protocols.sneakEdgeInAir(now);
+        oneSlowdown = now >= Protocols.V1_21;
     }
 
     // ---- main thread -------------------------------------------------------------------------------------------

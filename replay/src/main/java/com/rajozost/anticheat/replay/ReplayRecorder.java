@@ -348,6 +348,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.inputReported()) {
             w.clientInput(now, InputKeys.STATE | ctx.inputKeys());
         }
+        if (ctx.attackCharge().viaSpeed() > 0.0F) {
+            w.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
+        }
         if (ctx.selfFlagsReported()) {
             w.serverSelfFlags(now, -1);
         }
@@ -1032,6 +1035,24 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverWindowItems(nanos, windowId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSlotItem(nanos, windowId, slot, item);
+        end(nanos);
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverViaAttackSpeed(nanos, speed);
         end(nanos);
     }
 

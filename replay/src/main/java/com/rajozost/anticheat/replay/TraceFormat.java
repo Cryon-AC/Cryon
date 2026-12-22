@@ -191,6 +191,20 @@ public final class TraceFormat {
      */
     public static final byte TRACE_SCAN = 77;
 
+    /**
+     * {@code float speed}: the attack speed ViaVersion on the server writes into this 1.9+ client's own {@code S20}s;
+     * right after {@link #CLIENT_VERSION} and {@link #CLIENT_TICK_END} when it does (from 2026-12-22). See
+     * {@code ConnectionEvents.serverViaAttackSpeed}.
+     */
+    public static final byte SERVER_VIA_ATTACK_SPEED = 78;
+
+    /**
+     * {@code byte windowId, short slot, int item}: the item of a hotbar stack in window 0 ({@code id << 16 | data},
+     * data 0 with durability, -1 empty), right before the {@code S2F} or {@code S30} that sends it (from 2026-12-22).
+     * See {@code ConnectionEvents.serverSlotItem}.
+     */
+    public static final byte SERVER_SLOT_ITEM = 79;
+
     private TraceFormat() {
     }
 }

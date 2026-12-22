@@ -243,9 +243,11 @@ public final class Session {
      * @param viaTickEnd     ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
      *                       {@code AntiCheatPlugin.viaTickEnd})
      * @param viaSettings    the options of ViaVersion on this server ({@code ViaSettings} bits), or -1 without it
+     * @param viaAttackSpeed the attack speed ViaVersion on this server writes into a 1.9+ client's own S20, 0 for none
+     *                       ({@code AntiCheatPlugin.viaAttackSpeed})
      * @param serverProtocol the server engine's protocol ({@code ServerEngine.protocol}, 47 for 1.8.8)
      */
-    Session(User user, boolean viaTickEnd, int viaSettings, int serverProtocol) {
+    Session(User user, boolean viaTickEnd, int viaSettings, float viaAttackSpeed, int serverProtocol) {
         this.user = user;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
@@ -266,6 +268,9 @@ public final class Session {
             }
             if (viaSettings >= 0) {
                 context.clientViaSettings(System.nanoTime(), viaSettings);
+            }
+            if (viaAttackSpeed > 0.0F && Protocols.newerThan18(protocol)) {
+                context.serverViaAttackSpeed(System.nanoTime(), viaAttackSpeed);
             }
         }
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.

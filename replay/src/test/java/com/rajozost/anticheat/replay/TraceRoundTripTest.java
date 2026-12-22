@@ -197,6 +197,32 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void attackChargeRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "charge", uuid, "")) {
+            writer.serverViaAttackSpeed(1L, 20.0F);
+            writer.serverSlotItem(2L, 0, 36, 276 << 16);
+            writer.serverSlotItem(3L, 0, 44, ConnectionEvents.ITEM_EMPTY);
+            writer.serverSlotItem(4L, 0, 40, 373 << 16 | 16421);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverViaAttackSpeed(long nanos, float speed) {
+                seen.add(nanos + " speed " + speed);
+            }
+
+            @Override
+            public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+                seen.add(nanos + " " + windowId + " " + slot + " " + item);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 speed 20.0", "2 0 36 " + (276 << 16), "3 0 44 -1",
+                "4 0 40 " + (373 << 16 | 16421)), seen);
+    }
+
+    @Test
     void fishSignalRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
