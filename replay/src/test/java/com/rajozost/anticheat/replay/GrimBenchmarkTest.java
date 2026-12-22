@@ -432,8 +432,8 @@ class GrimBenchmarkTest {
 
     /** The benchmark family of a red-team attack, null when Grim's port does not cover its scope. */
     static String attackFamily(RedTeam.Attack a) {
-        if (a.floor || a.prediction) {
-            return null; // aim, velocity and movement: Grim's checks for them are not ported
+        if (a.floor || a.prediction || a.modern) {
+            return null; // aim, velocity and movement: Grim's checks for them are not ported; its port is of 1.8 only
         }
         for (String s : a.scope) {
             if (s.equals("Prediction") || s.equals("Velocity") || s.equals("Aim")) {

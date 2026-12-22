@@ -28,6 +28,7 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 | Sneaking eye | ≤1.13.2 / 1.14+ | `1.62F - 0.08F` / `1.27F` | 1.14+ crouching pose, `withEyeHeight(1.27F)` |
 | Crouching while flying | 1.14+ | standing pose | `updatePlayerPose`: `isShiftKeyDown() && !abilities.flying` |
 | Swimming eye | 1.13+ | `0.4F` | swimming pose; swimming needs sprinting in water |
+| Sneak state at an attack | 1.9+ | the last one sent | a change of the shift key is sent in the tick that made it, after that tick's attacks, and the pose changes in the same tick; the next tick picks with it (`LocalPlayer.tick`, `Player.updatePlayerPose`) |
 | Pick yaw | ≤1.10 / 1.11+ | head yaw (previous tick) / current | 1.9-1.10 `EntityLivingBase.getLook(1.0F)` uses `rotationYawHead` (MC-67665); 1.11+ `LocalPlayer` overrides it (`getViewYRot`: current yaw unless riding) |
 | Look formula | ≤1.12.2 / 1.13+ | `getVectorForRotation` / `calculateViewVector` | 1.13+: `(sin(-yaw) cos(pitch), -sin(pitch), cos(-yaw) cos(pitch))`, no half turn |
 | Sine table index | ≤1.21.10 / 1.21.11+ | `(int)(a * 10430.378F)` / `(long)(a * 10430.378350470453)` | `Mth.sin(float)` became `Mth.sin(double)` in 1.21.11 |
@@ -405,6 +406,54 @@ known, so both picks are always allowed. The nearest point of an attack may be 0
 impossible-hit gate), a right click's not. KillAuraI's crosshair counts the item pick as on. A server that turns the
 option off gets the lenient side of this.
 
+## The eye of a 1.9+ client (from 2026-12-22, #236)
+
+What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hitbox and the shared geometry):
+
+- **Position**. A client that skips idle ticks (1.9-1.21.1; 1.21.2+ without the tick-end packet) can have moved less
+  than its threshold in a tick it sent nothing for, so its eye is a ball (0.03, from 1.18.2 0.0002) around the last
+  position sent. Where the packets' timing proves that the span since the last flying packet was one tick
+  (`PlayerContext.tickGap() == 0` with a full window of anchors), there was no such tick: the eye is exactly there.
+- **Rotation**. The previous packet's whole rotation (the aim of an attack in a skipped tick) is a candidate only while
+  the span may hold a skipped tick.
+- **Sneaking**. The eye is the one of the sneak state last sent before the attack, for each attack of a tick on its own.
+  Before, a client that changed its sneaking within the last tick had both heights (0.35 apart from 1.14).
+- **Swimming**. The packets do not say whether a sprinting 1.13+ client swims. Before, every hit could use the swimming
+  eye, 1.22 below the standing one: a hit over the target's head was explained by it. Now a hit is measured from the
+  standing and sneaking eyes first; only one that they cannot explain and the swimming eye can waits (`SwimHits`, 16 at
+  most) until the main thread has looked at the blocks (`BukkitMotionView.upright`, `SwimPose`): the pose needs water
+  within a block of the player's box (it was set in the tick before, from where the player stood a tick earlier), or a
+  block in the way of a standing player. Neither: the hit is judged without that eye. A block that changed or is not
+  known to the client, or more hits than fit: judged with it, as before.
+- A use's own flying packet (1.17+, the position and look repeated) is not counted as a tick: counting it hid a skipped
+  one for a second.
+
+A target nobody updates while the client idles: each covering of unseen ticks now keeps a branch's ball if it already
+holds every way the target can go (`TrackedPlayer.coverUnseenTicks`), so a resting target stays exact and one that moved
+is exact again when it has arrived.
+
+What cooldown abuse gives: nothing here. A 1.8 server has no attack cooldown, so an aura that ignores the client's own
+only clicks faster (AutoClickerA, D, E, I and the KillAura checks); the hit itself is measured the same.
+
+Measured (`AttackGeometrySimulationTest`, `ModernClientReplay`): 1.27 million attacks of legit clients of nine releases
+(1.9, 1.12.2, 1.13.2, 1.14, 1.18.1, 1.18.2, 1.21.1, 1.21.4, 1.21.11; standing, walking, running, idling, stalls, up to
+300 ms and 200 ms of jitter): 0 out of reach or off the box. Of 494,000 eyes claimed to be exact, 4 were off, by less
+than the threshold, all at 80 ms with 200 ms of jitter (`SkippedTicks`' bound fails when a packet is faster than the
+whole second before it). Legit swimmers of five releases: 0 of 21,904 hits fail, and each of the 9,657 that need the
+swimming eye fails without it. Cheats, the strongest setting without a flag in five fights of two minutes, before and
+after these rules, in blocks (`docs/REDTEAM.md`, `via-*`):
+
+| Cheat | Line | 1.12.2 | 1.21.1 | 1.21.11 |
+|---|---|---|---|---|
+| Reach over 3.0 | 40 ms | 0.018 → 0 | 0 → 0 | 0.018 → 0 |
+| | 150 ms | 0.029 → 0 | 0 → 0 | 0 → 0 |
+| Hitbox grown on every side | 40 ms | 0.014 → 0 | 0 → 0 | 0.009 → 0 |
+| | 150 ms | 0.028 → 0 | 0 → 0 | 0 → 0 |
+| Hitbox grown upwards only, aiming over the head | 40 ms | 0.029 → 0 | 1.5 (the most searched) → 0 | 0.469 → 0 |
+| | 150 ms | 0.029 → 0 | 1.5 (the most searched) → 0 | 0.146 → 0.006 |
+
+The next step up, 0.005-0.006 blocks, is caught in each by HitboxA or HitboxB.
+
 ## 26.2 to 26.4.1 (from 2026-12-22, #270 G3)
 
 Decompiled 26.2, 26.3 and 26.4.1 against 26.1, with ViaVersion `29e220a` (`Protocol26_2To26_3`, `26_3To26_4`):
@@ -767,8 +816,8 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 - A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server
   does not know the world here, so such a hit is judged with the standing eye. Rare; it can only fail a hit on a
   target lower than the eye.
-- The swimming eye is allowed whenever a 1.13+ client may sprint (sprinting, sprint just stopped, or not yet known):
-  the server does not know if it is in water. It only shortens distances to targets below the eye.
+- The swimming eye (0.4) is allowed only where a 1.13+ client that may sprint can have swum: water within a block of its
+  box, or a block in the way of a standing one ("The eye of a 1.9+ client"). There a dry sprinter still gets it.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
   clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
 - Infested blocks on 1.13-1.16 break at START without FINISH: FastBreakA sees no break to judge.

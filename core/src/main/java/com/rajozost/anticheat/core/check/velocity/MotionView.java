@@ -60,6 +60,16 @@ public interface MotionView {
     }
 
     /**
+     * True only if a 1.13+ client whose feet were at {@code x, y, z} when it attacked certainly had its standing or
+     * sneaking eye, not the swimming pose's (0.4): no water where it may have been the tick before, and room to stand,
+     * all of it settled on the client ({@code SwimPose}). When in doubt, false: such a hit is then judged with the
+     * swimming eye too.
+     */
+    default boolean upright(double x, double y, double z, long ackedSequence) {
+        return false;
+    }
+
+    /**
      * True only if nothing could hold feet anywhere in {@code minX..maxX, minZ..maxZ} at a height in
      * {@code minFeetY..maxFeetY} (FlyB): every block whose collision box could have its top there is certainly
      * passable on the client and settled, no boat or minecart is close, and the player may not fly. When in doubt,

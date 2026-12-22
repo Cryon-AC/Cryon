@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -21,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClientVersionGeometryTest {
 
     private static final int TARGET = 7;
+    private static final int START_SNEAKING = 0;
+    private static final int STOP_SNEAKING = 1;
     private static final int START_SPRINTING = 3;
     private static final int STOP_SPRINTING = 4;
 
@@ -41,9 +45,7 @@ class ClientVersionGeometryTest {
         }
         ctx.addAttackListener((p, a) -> {
             AttackResult copy = new AttackResult();
-            copy.status = a.status;
-            copy.minPointDistance = a.minPointDistance;
-            copy.minRayDistance = a.minRayDistance;
+            copy.copyFrom(a);
             results.add(copy);
         });
         ctx.serverJoinGame(now++, 1);
@@ -65,9 +67,14 @@ class ClientVersionGeometryTest {
     }
 
     private AttackResult attack() {
+        return attack(-90F);
+    }
+
+    /** An attack in a tick that ends turned to {@code yaw}. */
+    private AttackResult attack(float yaw) {
         ctx.clientSwing(now++);
         ctx.clientAttack(now++, TARGET);
-        tick();
+        ctx.clientFlying(now++, true, 0, 64, 0, true, yaw, 0F, true);
         AttackResult r = results.get(results.size() - 1);
         assertEquals(AttackResult.Status.OK, r.status);
         return r;
@@ -95,6 +102,108 @@ class ClientVersionGeometryTest {
     }
 
     /**
+     * A client that skips idle ticks is judged like one that ends each tick with a packet while its packets come too
+     * close together for a tick without one: the eye is the reported one (1.12.2 leaves out moves up to 0.03) and the
+     * rotation that tick's, not the one before it. A gap long enough for a tick brings both back, until the window of
+     * packets the timing is judged on ({@code SkippedTicks}) is past it.
+     */
+    @Test
+    void aSpanOfOneTickLeavesNoRoomForASkippedOne() {
+        start(340, 107, 0);
+        assertTrue(ctx.skipsTicks());
+        assertEquals(3.04375D - 0.03D, attack().minRayDistance, 1.0e-5D, "the first packets may all have come late");
+        ticks(20);
+        assertEquals(3.04375D, attack().minRayDistance, 1.0e-5D);
+        assertEquals(Double.POSITIVE_INFINITY, attack(0F).minRayDistance, "turned away from the target");
+        tick();
+
+        now += 150_000_000L;
+        assertEquals(3.04375D - 0.03D, attack().minRayDistance, 1.0e-5D);
+        assertEquals(3.04375D - 0.03D, attack(0F).minRayDistance, 1.0e-5D, "may be the skipped tick's attack");
+        ticks(20);
+        assertEquals(3.04375D, attack().minRayDistance, 1.0e-5D);
+    }
+
+    private void ticks(int count) {
+        for (int i = 0; i < count; i++) {
+            tick();
+        }
+    }
+
+    /**
+     * A 1.17+ click that ViaVersion cancels (a sword's use while it blocks with a shield) leaves its position-and-look
+     * packet before the tick's own, which has the same rotation: one tick, not two. Counted as two, the tick after it
+     * that sent nothing was hidden, and an attack made in that tick was judged with the next one's rotation.
+     */
+    @Test
+    void aUsesFlyingPacketHidesNoSkippedTick() {
+        start(765, 96, 0);
+        for (int i = 0; i < 25; i++) {
+            now += SkippedTicks.TICK_NANOS;
+            ctx.clientFlying(now, true, 0, 64, 0, true, i % 2 == 0 ? -90F : -91F, 0F, true);
+        }
+        // The use's packet, then the tick's own a little late.
+        now += SkippedTicks.TICK_NANOS;
+        long tick = now;
+        ctx.clientFlying(now, true, 0, 64, 0, true, -91F, 0F, true);
+        now += 35_000_000L;
+        ctx.clientFlying(now, true, 0.0D, 64, 0.05D, true, -91F, 0F, true);
+        // A tick that attacks and sends no flying packet, then one that turns away.
+        now = tick + SkippedTicks.TICK_NANOS;
+        ctx.clientAttack(now, TARGET);
+        ctx.clientSwing(now);
+        now += SkippedTicks.TICK_NANOS;
+        ctx.clientFlying(now, false, 0, 0, 0, true, 0F, 0F, true);
+        assertEquals(1, results.size());
+        assertEquals(2.7D, results.get(0).minRayDistance, 1.0e-2D);
+    }
+
+    /**
+     * A 1.14+ client that toggles sneaking between its hits: each hit has the eye of the state it last sent, 1.27 or
+     * 1.62, never both. The target's feet are 2 blocks up, so the sneaking eye is farther from it.
+     */
+    @Test
+    void theEyeIsTheOneOfTheSneakStateLastSent() {
+        start(769, 64, 64);
+        ctx.clientEntityAction(now++, STOP_SPRINTING);
+        ticks(3);
+        double standing = attack().minPointDistance;
+        assertEquals(Math.hypot(1.7D, 0.38D), standing, 1.0e-4D);
+        double sneaking = Math.hypot(1.7D, 0.73D);
+        for (int i = 0; i < 3; i++) {
+            // Sent in the tick that made it, after that tick's attack.
+            ctx.clientSwing(now++);
+            ctx.clientAttack(now++, TARGET);
+            ctx.clientEntityAction(now++, START_SNEAKING);
+            tick();
+            assertEquals(standing, results.get(results.size() - 1).minPointDistance, 1.0e-4D);
+            ctx.clientSwing(now++);
+            ctx.clientAttack(now++, TARGET);
+            ctx.clientEntityAction(now++, STOP_SNEAKING);
+            tick();
+            assertEquals(sneaking, results.get(results.size() - 1).minPointDistance, 1.0e-4D);
+        }
+        assertEquals(standing, attack().minPointDistance, 1.0e-4D);
+    }
+
+    /** Two attacks of one tick with the sneak change between them: each has its own eye. */
+    @Test
+    void attacksOfOneTickKeepTheirOwnSneakState() {
+        start(769, 64, 64);
+        ctx.clientEntityAction(now++, STOP_SPRINTING);
+        ticks(3);
+        ctx.clientAttack(now++, TARGET);
+        ctx.clientSwing(now++);
+        ctx.clientEntityAction(now++, START_SNEAKING);
+        ctx.clientAttack(now++, TARGET);
+        ctx.clientSwing(now++);
+        tick();
+        assertEquals(2, results.size());
+        assertEquals(Math.hypot(1.7D, 0.38D), results.get(0).minPointDistance, 1.0e-4D);
+        assertEquals(Math.hypot(1.7D, 0.73D), results.get(1).minPointDistance, 1.0e-4D);
+    }
+
+    /**
      * A sprinting 1.21.4 client may swim (eye 0.4): its nearest point to a target below is from there. Until a sprint
      * action tells the state, it may be sprinting.
      */
@@ -110,6 +219,19 @@ class ClientVersionGeometryTest {
         tick();
         double swimming = attack().minPointDistance;
         assertTrue(swimming < standing - 0.5D, standing + " -> " + swimming);
+        AttackResult hit = results.get(results.size() - 1);
+        assertTrue(hit.swimEye);
+        hit.standUp();
+        assertEquals(standing, hit.minPointDistance, 1.0e-9D, "out of water it stood");
+    }
+
+    /** A hit the standing eye explains never asks whether the client swam, also when the other eye is nearer. */
+    @Test
+    void aHitFromTheStandingEyeNeedsNoSwimming() {
+        start(769, 80, 0);
+        AttackResult hit = attack();
+        assertEquals(2.2D, hit.minRayDistance, 1.0e-5D);
+        assertFalse(hit.swimEye);
     }
 
     /**
