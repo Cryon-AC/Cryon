@@ -1882,7 +1882,7 @@ public final class CheckService implements ViolationSink {
         // every one; this one is counted below). A Blink check below its setback-vl sets back neither way.
         if (kind == Punishments.Kind.SETBACK && setback && !blink
                 && p.setsBack(v.check, v.confirmed, session.confirmed(v.check), setbackFirstFail)) {
-            session.requestSetback();
+            session.requestSetback(SetbackRules.judgesPlace(v.check));
         }
         if (v.confirmed) {
             if (p.mitigate(v.check) && kind == Punishments.Kind.HITS && cancelHits) {

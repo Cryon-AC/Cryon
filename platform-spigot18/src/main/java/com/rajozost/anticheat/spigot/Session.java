@@ -185,7 +185,10 @@ public final class Session {
     private long cpsMessageNanos;
     private boolean cpsMessageSent;
     private volatile long lastMoveFailNanos = Long.MIN_VALUE;
-    private final AtomicBoolean setbackPending = new AtomicBoolean();
+    /** 0 none, else {@link #SETBACK_ASKED}, with {@link #SETBACK_PLACE} if a check that judges the position asked. */
+    private final AtomicInteger setbackPending = new AtomicInteger();
+    static final int SETBACK_ASKED = 1;
+    static final int SETBACK_PLACE = 2;
     // Blink setback. Network thread: the position after the last tick before the newest stall of 150 ms+ (a blink's
     // start), and the target copied from it when a Blink check fails; the main thread reads the target after taking
     // the flag (the AtomicBoolean orders the plain fields).
@@ -230,6 +233,7 @@ public final class Session {
     int setbackStale;
     int setbackCancelled;
     int setbackExempt;
+    int setbackLift;
     /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
     private long seenTeleportAnswers;
     // Last safe position: on the ground with no movement failure for 1 s, or where the server placed the player (join,
@@ -523,8 +527,13 @@ public final class Session {
         return lastMoveFailNanos;
     }
 
-    void requestSetback() {
-        setbackPending.set(true);
+    /** {@code place}: asked by a check that judges the position itself ({@link SetbackRules#judgesPlace}). */
+    void requestSetback(boolean place) {
+        int asked = place ? SETBACK_ASKED | SETBACK_PLACE : SETBACK_ASKED;
+        int was;
+        do {
+            was = setbackPending.get();
+        } while ((was | asked) != was && !setbackPending.compareAndSet(was, was | asked));
     }
 
     /**
@@ -581,9 +590,9 @@ public final class Session {
         return true;
     }
 
-    /** Main thread: true (and cleared) if a setback was requested since the last call. */
-    boolean takeSetback() {
-        return setbackPending.getAndSet(false);
+    /** Main thread: the setback requested since the last call ({@link #SETBACK_ASKED} bits, cleared), 0 if none. */
+    int takeSetback() {
+        return setbackPending.getAndSet(0);
     }
 
     void countSetback() {
@@ -627,6 +636,7 @@ public final class Session {
         return "requested " + setbackRequests + "; not sent: loop limit " + setbackHeld + ", no safe position "
                 + setbackNoSafe + ", target in flight " + setbackInFlight + ", target stale " + setbackStale
                 + ", cancelled by a plugin " + setbackCancelled + ", exempt " + setbackExempt
+                + ", would lift out of a fall " + setbackLift
                 + "; loop limit reached " + setbackGovernor.stalls() + " times";
     }
 

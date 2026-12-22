@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -47,6 +48,57 @@ final class SetbackRules {
      */
     static boolean placesSafely(PlayerTeleportEvent.TeleportCause cause) {
         return cause != null && cause != PlayerTeleportEvent.TeleportCause.UNKNOWN;
+    }
+
+    /**
+     * Whether a check's setback stands on where the player is. Not TimerA, InventoryWalkA and NoSlowA: they judge the
+     * time, the window or the item, and the fall they may be confirmed in is a real one.
+     */
+    static boolean judgesPlace(CheckType type) {
+        return type != CheckType.TIMER_A && type != CheckType.INVENTORY_WALK_A && type != CheckType.NOSLOW_A;
+    }
+
+    /** Fall distance from which a player counts as falling: above a tick on a ladder or in water, which clears it. */
+    static final float FALLING = 1.0F;
+
+    /**
+     * Whether the safe position would lift a player out of a fall (back on the ledge it fell from): in the air, fallen
+     * {@link #FALLING} or more, and the target is above it.
+     */
+    static boolean liftsOutOfFall(boolean onGround, float fallen, double fromY, double toY) {
+        return !onGround && fallen >= FALLING && toY > fromY;
+    }
+
+    /*
+     * The fall distance after a setback. The 1.8.8 server counts a fall from the client's moves only: a teleport keeps
+     * the distance as it was, so the way a setback carries a player down is never counted (a hovering client brought
+     * down by setbacks landed without damage), and a player set back up falls the same way twice.
+     */
+
+    /**
+     * After a setback to the safe position (on the ground): what the fall down to it adds up to. The height above it
+     * counts only for a player already falling, so one who climbed or swam up from it is not hurt.
+     */
+    static float fallAtSafe(float fallen, double fromY, double toY) {
+        return toY < fromY && fallen < FALLING ? fallen : (float) Math.max(0.0D, fallen + (fromY - toY));
+    }
+
+    /** After a Blink setback: what the player had fallen when the held stall began (0 once it landed since). */
+    static float fallAtStall(float fallen, double fromY, double toY) {
+        return (float) Math.max(0.0D, fallen - Math.max(0.0D, toY - fromY));
+    }
+
+    /**
+     * After a PredictionA setback with {@code motionY} sent after it: up, the way fallen too far is taken back; down,
+     * the drop of the tick the target ends is added, read from the motion that tick left ({@code (dy - 0.08) * 0.98}).
+     * No more than that one tick: the rest of the way down can be height the cheat gained, not a fall.
+     */
+    static float fallAtTarget(float fallen, double fromY, double toY, double motionY) {
+        if (toY >= fromY) {
+            return (float) Math.max(0.0D, fallen - (toY - fromY));
+        }
+        double drop = -(motionY / 0.98D + 0.08D);
+        return (float) (fallen + Math.max(0.0D, Math.min(fromY - toY, drop)));
     }
 
     /** Most cells of the resync area in one chunk column (all 27 when the 3x3 lies inside one). */

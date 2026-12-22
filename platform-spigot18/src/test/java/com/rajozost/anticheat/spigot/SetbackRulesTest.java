@@ -140,4 +140,63 @@ class SetbackRulesTest {
         }
         assertFalse(SetbackRules.placesSafely(null));
     }
+
+    /**
+     * A client hovering 20 blocks up that PredictionA sets back every tick to where 1.8.9 falls: the server counts none
+     * of it itself (each answer stands at its target), so the setbacks must add up to the whole fall.
+     */
+    @Test
+    void aHoverBroughtDownBySetbacksHasFallenTheWholeWay() {
+        double y = 20.0;
+        double motion = 0.0;
+        float fallen = 0.0F;
+        while (y > 0.5) {
+            double target = y + motion;
+            motion = (motion - 0.08) * 0.98;
+            fallen = SetbackRules.fallAtTarget(fallen, y, target, motion);
+            y = target;
+        }
+        assertEquals(20.0 - y, fallen, 1e-4);
+    }
+
+    @Test
+    void aPredictionTargetTakesBackTheWayFallenTooFarAndIgnoresHeightGained() {
+        assertEquals(3.0F, SetbackRules.fallAtTarget(5.0F, 60.0, 62.0, -0.5), 1e-6);
+        assertEquals(0.0F, SetbackRules.fallAtTarget(1.0F, 60.0, 62.0, -0.5), 1e-6);
+        // A high jump 5 blocks above the legit one, on its way up: no fall.
+        assertEquals(0.0F, SetbackRules.fallAtTarget(0.0F, 66.0, 61.0, 0.2), 1e-6);
+        // Standing (the motion gravity leaves on the ground): none either.
+        assertEquals(0.0F, SetbackRules.fallAtTarget(0.0F, 61.0, 60.0, -0.0784), 1e-6);
+    }
+
+    @Test
+    void theSafePositionSettlesTheFallDownToIt() {
+        assertEquals(0.0F, SetbackRules.fallAtSafe(4.0F, 60.0, 64.0), 1e-6);
+        assertEquals(20.0F, SetbackRules.fallAtSafe(5.0F, 75.0, 60.0), 1e-6);
+        // Climbed or swam up (the server clears the distance there), or only jumped: not hurt.
+        assertEquals(0.0F, SetbackRules.fallAtSafe(0.0F, 70.0, 60.0), 1e-6);
+        assertEquals(0.15F, SetbackRules.fallAtSafe(0.15F, 70.0, 60.0), 1e-6);
+    }
+
+    @Test
+    void aBlinkSetbackGivesTheFallDistanceOfTheStall() {
+        // 12 blocks fallen before the stall, 6 more in the burst: not 0, or each blink would end the fall.
+        assertEquals(12.0F, SetbackRules.fallAtStall(18.0F, 50.0, 56.0), 1e-6);
+        assertEquals(0.0F, SetbackRules.fallAtStall(6.0F, 50.0, 56.2), 1e-6);
+        assertEquals(2.0F, SetbackRules.fallAtStall(2.0F, 60.0, 56.0), 1e-6);
+    }
+
+    @Test
+    void onlyAFallingPlayerBelowTheSafePositionWouldBeLifted() {
+        assertTrue(SetbackRules.liftsOutOfFall(false, 5.0F, 59.0, 64.0));
+        assertFalse(SetbackRules.liftsOutOfFall(true, 0.0F, 59.0, 64.0));
+        assertFalse(SetbackRules.liftsOutOfFall(false, 0.3F, 63.7, 64.0));
+        assertFalse(SetbackRules.liftsOutOfFall(false, 5.0F, 65.0, 64.0));
+        for (CheckType type : CheckType.values()) {
+            if (Punishments.kind(type) == Punishments.Kind.SETBACK) {
+                assertEquals(type == CheckType.TIMER_A || type == CheckType.NOSLOW_A
+                        || type == CheckType.INVENTORY_WALK_A, !SetbackRules.judgesPlace(type), type.name());
+            }
+        }
+    }
 }
