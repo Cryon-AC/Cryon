@@ -306,6 +306,63 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                              double gravity) {
+        try {
+            head(TraceFormat.SERVER_VEHICLE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(kind);
+            out.writeFloat(width);
+            out.writeFloat(height);
+            out.writeFloat(speed);
+            out.writeDouble(gravity);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        try {
+            head(TraceFormat.CLIENT_VEHICLE_MOVE, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        try {
+            head(TraceFormat.SERVER_VEHICLE_MOVE, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+        try {
+            head(TraceFormat.SERVER_VEHICLE_MOTION, nanos);
+            out.writeInt(entityId);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         try {
             head(TraceFormat.CLIENT_STEER_VEHICLE, nanos);

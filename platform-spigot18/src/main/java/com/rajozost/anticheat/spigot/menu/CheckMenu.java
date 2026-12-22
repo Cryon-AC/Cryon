@@ -233,6 +233,7 @@ public final class CheckMenu implements Listener {
                     new Tile("NoSlow", Material.COOKED_BEEF, 0, null),
                     new Tile("InventoryWalk", Material.CHEST, 0, null),
                     new Tile("HorseJump", Material.SADDLE, 0, null),
+                    new Tile("Vehicle", Material.MINECART, 0, null),
                     new Tile("FastLadder", Material.VINE, 0, null)),
             new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Packet timing: timer, held-back packets and"
                     + " fake ping.", 23,
@@ -1579,6 +1580,8 @@ public final class CheckMenu implements Listener {
                 + " before a hit (TickBase).");
         FAMILY_TEXT.put("AutoRespawn", "Respawned before the death screen's buttons can be pressed.");
         FAMILY_TEXT.put("AntiFireball", "Hit fireballs away without having them under the crosshair.");
+        FAMILY_TEXT.put("Vehicle", "Moved a boat or mount as vanilla does not: BoatFly, vehicle speed (servers from"
+                + " 1.20.5; on 1.8.8 the server moves vehicles itself).");
         FAMILY_TEXT.put("HorseJump", "Jumped with the horse harder than the space bar charged the jump.");
         FAMILY_TEXT.put("Tower", "Builds up under itself faster than a jump can lift the player (Tower).");
         FAMILY_TEXT.put("AutoFish", "Reels the fishing rod in faster than a human can react to a bite.");
@@ -1831,6 +1834,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");
         CHECK_TEXT.put(CheckType.ANTIFIREBALL_A, "Hit a fireball from beyond reach or without looking at it.");
         CHECK_TEXT.put(CheckType.ANTIFIREBALL_B, "Hit a blaze's small fireball or a wither skull, which no crosshair can hit.");
+        CHECK_TEXT.put(CheckType.VEHICLE_A, "Boat or mount hung in the air, rose or fell as vanilla physics does not (BoatFly).");
+        CHECK_TEXT.put(CheckType.VEHICLE_B, "Boat or mount went faster than its last move, the ground and its keys allow.");
+        CHECK_TEXT.put(CheckType.VEHICLE_C, "Vehicle moves no client sends: two in one tick, without a vehicle, or ignoring the server's correction.");
         CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Horse jump with more power than the ticks the space bar was held (full jump on a tap).");
         CHECK_TEXT.put(CheckType.BADPACKETS_J, "Answered a teleport with its own rotation instead of the server's (NoRotate).");
         CHECK_TEXT.put(CheckType.BADPACKETS_Q, "Answered a decoy transaction that 1.8.9 never answers: the client makes its own answers (disabler, ping spoof, backtrack).");
