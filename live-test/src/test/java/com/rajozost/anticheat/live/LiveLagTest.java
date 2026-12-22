@@ -81,7 +81,11 @@ class LiveLagTest {
                     + "|the server held it at y [0-9.]+, its twin at most [0-9.]+",
                     "#172: the setback targets follow the refused knockback (simulator: 84-100 % of the legit push),"
                             + " but live runs still vary: pushed 18-69 against a twin's 25-65, up to 0.08 above its"
-                            + " highest point (Velocity checks confirm, hits cancelled)"));
+                            + " highest point (Velocity checks confirm, hits cancelled)"),
+            new Known("LagVeloFixed6", "pushed [0-9.]+, its legit twin [0-9.]+",
+                    "#172: the same pushes at the same ticks for both, turned every 6, so the net way is a small"
+                            + " difference of large ones; per push the setbacks keep about 75 % of the twin's path live"
+                            + " (offline, with jitter: 80-87 %; follow-up under #172)"));
 
     private static final int GROUND = 4;
 

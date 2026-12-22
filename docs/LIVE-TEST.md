@@ -104,18 +104,23 @@ minimum RTO and up). TCP stays in order: a held read holds everything behind it,
 never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
 
-Bots (29), seeded per role:
+Bots (31), seeded per role:
 - Legit at each profile, each profile in its own row: a walker (sprint, jump, sneak, inventory), a fighter and its
   target (knockback both ways), a builder.
 - Courses along +x, each cheat next to a legit twin with the same profile, seed and script but no cheat (`script/Runner`):
   Speed (1.3 times the move) at all three profiles; Timer (1.05), NoSlow (blocking at full speed) and a glide (no fall
   after a jump) at 300 ms.
 - At 300 ms: Phase through a 1-block wall (`Cheats.phase`), and anti-knockback (`Cheats.velocity`) against a legit
-  dummy hit by the same kind of fighter.
+  dummy hit by the same kind of fighter. A second anti-knockback pair (`LagVeloFixed6`, twin `LagFixedTwin6`) is pushed
+  by the helper plugin instead (`livekb`: the punch's velocity, 0.4 away and 0.36 up, at the same server ticks for
+  both, gaps 10, 10, 8, 8, 12, 10, 9 and 14 ticks, the direction turned after every 6), so both get the same pushes
+  whatever the fighters do.
 
-Run: join through the proxies, teleport, setup, a count, `livepos reset`, play `live.lag.seconds`, then every cheat
-stops (script hooks and bot flags), 2.5 s to settle, a count, 5 s, a second count. Server-side positions and the
-highest y the server held come from the helper plugin's `livepos` (sampled every tick from the reset), setbacks from
+Run: join through the proxies, teleport, setup, a count, `livepos reset`, `livekb start`, play `live.lag.seconds`,
+`livekb stop`, then every cheat stops (script hooks and bot flags), 2.5 s to settle, a count, 5 s, a second count.
+Server-side positions and the highest y the server held come from the helper plugin's `livepos` (sampled every tick
+from the reset; also the knockbacks taken, the horizontal way held, and the rise over the 20 ticks after each hit, so
+the report gives path and rise per hit for the anti-knockback pairs), setbacks from
 `/ac info` (`setbacks N`, and where the requested ones went), teleports from the bot's own `S08` count, the server's
 own corrections from its console ("<name> moved wrongly!", "moved too quickly!").
 
