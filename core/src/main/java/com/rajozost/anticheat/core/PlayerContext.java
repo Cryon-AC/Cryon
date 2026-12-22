@@ -212,9 +212,12 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean sliding;
     private boolean slidBefore;
     /**
-     * Tick-ending flying packets since the translator's last idle filler, or since the client was named one that skips
-     * ticks when that came after the join (capped at {@link SkippedTicks#WINDOW}).
+     * Tick-ending flying packets still to come whose spans are not proven one tick: a client named one that skips ticks
+     * after the join (its ViaVersion is on a proxy) was followed as one that never does, so neither the bounds nor what
+     * the checks remember of its last ticks can be trusted before {@link SkippedTicks} has its window.
      */
+    private int unprovenSpans;
+    /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
     private int sinceIdleFiller = SkippedTicks.WINDOW;
     /** Swing packets ({@code C0A}) so far. */
     private long swings;
@@ -913,6 +916,10 @@ public final class PlayerContext implements ConnectionEvents {
                 // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
                 // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
                 skippedBeforeTick = skipped;
+                if (unprovenSpans > 0) {
+                    unprovenSpans--;
+                    skippedBeforeTick = UNBOUNDED_GAP;
+                }
             } else {
                 skippedBeforeTick = 0;
             }
@@ -1534,9 +1541,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         if (clientPackets > 0) {
-            // Named after the join (ViaVersion on a proxy): SkippedTicks starts with the next packet and has no second
-            // of packets to bound the first spans by.
-            sinceIdleFiller = 0;
+            unprovenSpans = SkippedTicks.WINDOW;
         }
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd);
@@ -2864,7 +2869,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (!skipsTicks()) {
             return 0;
         }
-        return sinceIdleFiller < SkippedTicks.WINDOW ? UNBOUNDED_GAP : skippedTicks.bound(nanos);
+        return sinceIdleFiller < SkippedTicks.WINDOW || unprovenSpans > 0 ? UNBOUNDED_GAP : skippedTicks.bound(nanos);
     }
 
     /**

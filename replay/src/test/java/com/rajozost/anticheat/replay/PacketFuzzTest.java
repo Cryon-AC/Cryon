@@ -179,6 +179,8 @@ class PacketFuzzTest {
 
     static {
         KNOWN_PROXIED.put("BacktrackA", new Known(4, "#131: a steady 10-20 fps in a fight, as on 1.8.9"));
+        KNOWN_PROXIED.put("BlinkA", KNOWN.get("BlinkA"));
+        KNOWN_PROXIED.put("InteractD", KNOWN_VERSIONS.get("InteractD"));
     }
 
     /**
@@ -291,11 +293,12 @@ class PacketFuzzTest {
             CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
             byte[] bytes = run.trace;
             long[] clock = new long[1];
-            boolean[] named = {client.namedAfter == 0L};
+            // Reports count from here: a second after the version is known, if it came late (VersionHold).
+            long[] countsFrom = {client.namedAfter == 0L ? Long.MIN_VALUE : Long.MAX_VALUE};
             ViolationSink record = v -> {
                 String id = v.check.id();
-                if (!named[0]) {
-                    return; // held until the version is known, then dropped
+                if (clock[0] < countsFrom[0]) {
+                    return;
                 }
                 if (!client.counts(v.check)) {
                     run.unregistered.merge(id, 1, Integer::sum);
@@ -320,7 +323,9 @@ class PacketFuzzTest {
 
                 @Override
                 public void clientVersion(long nanos, int protocol) {
-                    named[0] = true;
+                    if (client.namedAfter > 0L) {
+                        countsFrom[0] = nanos + 1_000_000_000L;
+                    }
                 }
 
                 @Override
@@ -549,8 +554,8 @@ class PacketFuzzTest {
 
     /**
      * {@link #versions} with ViaVersion on a proxy ({@link PacketFuzzer#namedAfter}): the checks were attached as for 1.8
-     * and learn the release 0.1-2 s after the join. What they report until then is dropped, after it the checks of
-     * {@link LateVersion} count.
+     * and learn the release 0.1-2 s after the join. What they report until a second after that is dropped, then the
+     * checks of {@link LateVersion} count.
      */
     @Test
     void proxied() {

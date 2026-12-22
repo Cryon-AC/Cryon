@@ -29,6 +29,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
+| `proxied` | 6000001, ... | As `versions` for the 1.9+ clients with ViaVersion on a proxy: attached as 1.8, the version named 0.1-2 s after the join, ViaVersion's idle packets on its own 50 ms clock. From a second after the naming only the checks in `LateVersion` count (`KNOWN_PROXIED` capped). |
 | `versionsChaos` | 4000001, ... | As `chaos`, one version per seed. |
 | `versionsMemory` | 5000001-5000003 | As `memory`, for 1.7.10, 1.12.2 (skipping idle ticks) and 1.21.11 (tick end). |
 | `deterministic` | 42 | Both modes, 1.8.9, 1.7.10, 1.12.2 and 1.21.11: same seed, same bytes. |

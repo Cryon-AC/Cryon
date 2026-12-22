@@ -363,7 +363,7 @@ public final class Session {
 
     /** Any thread (CheckService.onViolation): false if {@code v} must not be judged now ({@link VersionHold}). */
     boolean admit(Violation v) {
-        return versionHold.admit(v);
+        return versionHold.admit(v, System.nanoTime());
     }
 
     /**
@@ -381,7 +381,7 @@ public final class Session {
             sink.clientVersion(System.nanoTime(), protocol);
             this.fullChecks = judged;
         }
-        return versionHold.settle(judged);
+        return versionHold.settle(judged, System.nanoTime());
     }
 
     public User user() {
