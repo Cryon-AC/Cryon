@@ -14,7 +14,7 @@ PredictionA. From 2026-12-19 a live test on a real Paper 1.8.8 server runs in CI
 legit bots (fighting, walking, building, chest) at 0 flags; caught there: ReachA/B, KeepSprintA, VelocityA/B/F,
 KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, ScaffoldA/B/F. From 2026-12-21 a seed-based packet fuzzer runs in CI
 (`docs/FUZZ.md`): 300 vanilla 1.8.9 connections (frame-rate changes, hitches, jitter, TCP stalls, server lag) must raise
-no flag outside the capped known false positives (BacktrackA #131, BacktrackE #132, CriticalsC #82, NoSlowA #41,
+no flag outside the capped known false positives (BacktrackA #131, BacktrackE #132, CriticalsC #82,
 KnockbackDelayD #124), 300 chaos connections may not throw or hang, and long runs may not grow the per-player state.
 
 | Check | PR | Code | Test | Note |
@@ -103,7 +103,7 @@ KnockbackDelayD #124), 300 chaos connections may not throw or hang, and long run
 | CriticalsE | #275 | Merged | Needs traces | Critical hit after a jump that the prediction engine strictly proves no 1.8.9 key makes at that height (MiniJump 0.1/0.2, LowHop, packet jump 0.0625 and NCP 0.11). Simulated: all jumps with hits caught, 0 on legit jumps. 0 failures on 293 real traces. Alerts, ban-vl 0. |
 | KeepSprintA | #23, #28 | Merged (margin 0 in #28) | Tested | Slinky 81/81; Vape 1.0/0.8/0.7/0.65: 24/24, 36/38, 68/79, 41/48 judged hits; 0 failures on 2,387 judged hits without KeepSprint. |
 | KeepSprintB | #28 | Merged | Tested offline | Slinky Retained 0: 4/28 judged hits fail (x0.10, 3 confirmed); 0 failures on 1,625 judged legit hits. Retained 50 cannot be told apart. Margin 0 like A since 2026-12-20 (was 0.02, margin audit): 0 legit failures. |
-| NoSlowA | #26 | Merged | Partly tested | NoSlow/NoItemRelease caught in Slinky traces (953/713 flags). Bow with slot change fixed (legit bow trace in the corpus, 0 failures); needs legit sword and food traces with item records. A Q drop while eating only ends the use at the server's S2F (2026-11-18). |
+| NoSlowA | #26 | Merged | Partly tested | NoSlow/NoItemRelease caught in Slinky traces (953/713 flags). Bow with slot change fixed (legit bow trace in the corpus, 0 failures); needs legit sword and food traces with item records. A Q drop while eating only ends the use at the server's S2F (2026-11-18). From 2026-12-22: motion kept through a sneak at a block edge, the client's own speed attribute (S20 with the sprint modifier while blocking) and several explosions in one round trip no longer fail it (#41); learned speed only until the first S20. |
 | NoSlowB | #274 | Merged | Needs traces | NoSlow judged by the prediction engine: a tick where the item is surely in use (NoSlowA's rules) that only a movement without x0.2 reaches. Also judges at walls, ice, water, stairs and knockback, which NoSlowA skips. 0 failures on 232 traces (1,659 ticks in use) and legit sword block in the simulator; catches synthetic NoSlow everywhere. Needs a cheat trace with item records. Alerts only. |
 | KnockbackDelayA | #25, #39 | Merged | Tested | Strict (21 ms): all 6 Slinky/Vape KB delay traces confirmed, also Slinky 25 ms; 0 failures on 43 legit traces. |
 | KnockbackDelayB | #27, #39 | Merged | Tested | Strict (8 ms, 4 of 10): all 6 KB delay traces confirmed; 0 failures on 43 legit traces. |
