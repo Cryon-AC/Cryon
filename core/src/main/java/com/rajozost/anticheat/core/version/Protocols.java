@@ -92,6 +92,16 @@ public final class Protocols {
         return protocol >= V1_14 ? (double) 1.27F : (double) (1.62F - 0.08F);
     }
 
+    /**
+     * The lowest box the client may move with (width 0.6F always): 1.8F up to 1.8.9; 1.9-1.12.2 1.65F while sneaking
+     * ({@code EntityPlayer.updateSize}, kept under a low ceiling until the standing box fits); 1.13 0.6F while swimming
+     * (kept likewise out of the water), 1.14+ also crawling ({@code Pose.SWIMMING}, when neither the standing nor the
+     * crouching 1.5F box fits).
+     */
+    public static double lowestBox(int protocol) {
+        return protocol >= V1_13 ? (double) 0.6F : protocol >= V1_9 ? (double) 1.65F : (double) 1.8F;
+    }
+
     /** 1.13+: sprinting in water swims, with the swimming pose's eye height 0.4F. */
     public static boolean swims(int protocol) {
         return protocol >= V1_13;

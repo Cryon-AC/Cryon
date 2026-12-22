@@ -7,8 +7,10 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayDeque;
 import java.util.UUID;
@@ -56,6 +58,16 @@ import java.util.function.Supplier;
  * ({@link MotionView#unsupported}); traces carry none. The y move comes before x and z, so the block that held the
  * feet may lie under the start of the tick (sliding off an edge keeps {@code onGround}): every spot from the previous
  * position to this one counts. Landings and every {@link #GROUND_SAMPLE}th tick on the ground are judged.
+ *
+ * <h2>1.9+ clients</h2>
+ * Version branches of the same model ({@code docs/CLIENT-1.9.md}): gravity, drag, the jump, the step height and the
+ * landing rule are the same in every release; the motion cutoff is 0.003 ({@code LivingEntity.aiStep}) and an omitted
+ * position lies within the release's move threshold of the last sent one. A tick may end without a flying packet
+ * ({@code LocalPlayer.sendPosition}): the translator's idle packet is not a tick, and before a packet that may follow
+ * idle ticks ({@link PlayerContext#skippedBeforeTick}) any number of them, up to that bound, are tried, each in the air
+ * within the threshold of the last sent position (an idle tick does not change the ground state). StepA/StepB allow
+ * the threshold such a tick may have moved. A takeoff's floor must be plain under the whole box at the 1.8 and the
+ * 1.15+ friction layer ({@link MotionView#plainFloorUnder}: from 1.12 a bed bounces like slime).
  *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
@@ -147,6 +159,15 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private final double[] scratchHi = new double[MAX_HYPOTHESES];
     private final double[] scratchMo = new double[MAX_HYPOTHESES];
     private int groundRun;
+    /** The client's release ({@link PlayerContext#protocol}): its motion cutoff and move threshold. */
+    private int protocol = Protocols.V1_8;
+    private double cutoff = MIN_MOTION;
+    /** How far an omitted position may be from the last sent one: 0.03, for 1.9+ the release's move threshold. */
+    private double omitted = OMITTED;
+    /** Translator idle packets since the client's last own flying packet (1.9+ that skip idle ticks). */
+    private int fillers;
+    /** Idle ticks the client may have run without a flying packet before this packet's tick. */
+    private int ghosts;
     // StepA/StepB (network thread).
     private final SubCheck[] steps = SubCheck.of(CheckType.STEP_A, CheckType.STEP_B);
     private long stepJudged;
@@ -223,6 +244,19 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        int idle = 0;
+        if (player.skipsTicks()) {
+            if (player.tickStatusOnly()) {
+                // The translator's idle packet (ViaVersion on a proxy, or with nms-player-ticking off), not a tick of
+                // the client: it may have run an idle tick then, which the next packet tries.
+                fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
+                return;
+            }
+            idle = Math.min(fillers + player.skippedBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            fillers = 0;
+        }
+        ghosts = idle;
+        version(player.protocol());
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         boolean serverMotion = serverMotionSince(acked);
@@ -250,7 +284,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         boolean onGround = self.onGround();
         boolean continuous = usable && prevValid;
         if (continuous && prevOnGround && onGround && exact && prevExact) {
-            judgeStep(player, self.y() - prevY);
+            judgeStep(player, self.y() - prevY, ghosts > 0 ? omitted : 0.0D);
         }
         if (!continuous || (prevOnGround && onGround)) {
             count = 0;
@@ -270,6 +304,9 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                     add(prevY, prevY, UNLOADED_MOTION);
                 }
             }
+            if (count > 0 && ghosts > 0) {
+                idleTicks(ghosts);
+            }
             if (count > 0) {
                 move(player, self, exact, onGround, acked, false);
             }
@@ -281,8 +318,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 // started, and the feet may then slide off its edge with onGround still true. The feet may have stood
                 // anywhere between the previous position and this one,
                 // at this height (a step up ends on the step).
-                double slack = exact ? EPSILON : OMITTED;
-                double prevSlack = prevExact ? EPSILON : OMITTED;
+                double slack = exact ? EPSILON : omitted;
+                double prevSlack = (prevExact ? EPSILON : omitted) + (ghosts > 0 ? omitted : 0.0D);
                 Judgement j = obtain().box(
                         Math.min(self.x() - slack, prevX - prevSlack) - HALF_WIDTH, self.y() - slack,
                         Math.min(self.z() - slack, prevZ - prevSlack) - HALF_WIDTH,
@@ -294,8 +331,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
             groundRun = 0;
         }
 
-        // A velocity tick's own move still fixes the motion of the next one.
-        lastDyValid = steady && prevValid && exact && prevExact;
+        // A velocity tick's own move still fixes the motion of the next one; a move after idle ticks spans several.
+        lastDyValid = steady && prevValid && exact && prevExact && ghosts == 0;
         lastDy = self.y() - prevY;
         if (prevValid && steady) {
             beforeX = prevX;
@@ -314,21 +351,71 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         prevOnGround = onGround;
     }
 
+    /** The release's constants ({@link Protocols}); 1.8 and 1.7 keep the 1.8.9 ones. */
+    private void version(int p) {
+        if (p == protocol) {
+            return;
+        }
+        protocol = p;
+        cutoff = Protocols.motionCutoff(p);
+        omitted = Protocols.newerThan18(p) ? Protocols.movementThreshold(p) : OMITTED;
+    }
+
+    /**
+     * 1.9+: up to {@code idle} ticks the client may have run without a flying packet before this one, any number of
+     * them from none. Each stayed in the air (its ground state was not sent) within the move threshold of the last sent
+     * position, so every hypothesis is advanced once per tick and kept beside the ones before, clipped to that range.
+     * A free fall leaves it within two or three ticks, so the hypotheses stop changing long before the bound.
+     */
+    private void idleTicks(int idle) {
+        boolean unloaded = ticksSinceReset <= UNLOADED_TICKS;
+        double reach = omitted + EPSILON;
+        double[] l = scratchLo;
+        double[] h = scratchHi;
+        double[] m = scratchMo;
+        for (int t = 0; t < idle; t++) {
+            int n = count;
+            System.arraycopy(lo, 0, l, 0, n);
+            System.arraycopy(hi, 0, h, 0, n);
+            System.arraycopy(mo, 0, m, 0, n);
+            boolean any = false;
+            for (int i = 0; i < n; i++) {
+                double d = zeroSmall(m[i]);
+                any |= keep(l[i] + d, h[i] + d, (d - GRAVITY) * DRAG, prevY, reach);
+                if (unloaded) {
+                    any |= keep(l[i] + d, h[i] + d, UNLOADED_MOTION, prevY, reach);
+                }
+                if (d > 0.0D) {
+                    any |= keep(l[i], h[i] + d, RESET_MOTION, prevY, reach);
+                }
+            }
+            if (overflow) {
+                // More explanations than the model follows: judge nothing until it is fixed again.
+                count = 0;
+                return;
+            }
+            if (!any) {
+                return;
+            }
+        }
+    }
+
     /**
      * StepA/StepB, network thread: a move from the ground to the ground. The motion on the ground is
      * {@link #RESET_MOTION} down, and {@code moveEntity} lifts the box at most {@link #STEP_HEIGHT} when a wall stops
      * it; a move that stays on the ground can neither rise more nor sink faster. No block can explain more, so no
      * {@link MotionView} is needed.
      */
-    private void judgeStep(PlayerContext player, double dy) {
+    private void judgeStep(PlayerContext player, double dy, double idleSlack) {
         CheckConfig cfg = config.get();
         CheckSettings up = cfg.get(CheckType.STEP_A);
         CheckSettings down = cfg.get(CheckType.STEP_B);
         stepJudged++;
         maxStep = Math.max(maxStep, dy);
         minStep = Math.min(minStep, dy);
-        double over = dy - STEP_HEIGHT - EPSILON - up.margin;
-        double under = RESET_MOTION - EPSILON - down.margin - dy;
+        // After idle ticks (1.9+) the tick started up to the move threshold from the last sent position.
+        double over = dy - STEP_HEIGHT - EPSILON - idleSlack - up.margin;
+        double under = RESET_MOTION - EPSILON - idleSlack - down.margin - dy;
         if (over > 0.0D && up.enabled) {
             stepFail(player, 0, up, over, String.format("stepped up %.4f in one tick on the ground (max %.1f)", dy,
                     STEP_HEIGHT));
@@ -394,8 +481,10 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         takeoffX = prevX;
         takeoffY = prevY;
         takeoffZ = prevZ;
-        double lo = prevExact ? prevY : prevY - OMITTED;
-        double hi = prevExact ? prevY : prevY + OMITTED;
+        // Idle ticks on the ground before it (1.9+) ended within the threshold of the last sent position too.
+        double slack = (prevExact ? 0.0D : omitted) + (ghosts > 0 ? omitted : 0.0D);
+        double lo = prevY - slack;
+        double hi = prevY + slack;
         count = 0;
         add(lo, hi, RESET_MOTION);
         for (int level = 0; level <= maxJumpLevel(); level++) {
@@ -428,7 +517,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         count = 0;
         overflow = false;
         double target = self.y();
-        double reach = exact ? EPSILON : OMITTED + EPSILON;
+        double reach = exact ? EPSILON : omitted + EPSILON;
         boolean landed = false;
         boolean free = false;
         for (int i = 0; i < n; i++) {
@@ -509,7 +598,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 add(target, target, RESET_MOTION);
             }
         } else {
-            add(target - OMITTED, target + OMITTED, RESET_MOTION);
+            add(target - omitted, target + omitted, RESET_MOTION);
         }
     }
 
@@ -554,7 +643,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
      */
     private void fail(PlayerContext player, SelfState self, long acked, double miss, boolean floor, double from,
                       double to, String detail) {
-        double omitted = (prevExact ? 0.0D : OMITTED) + (self.positionExact() ? 0.0D : OMITTED);
+        double omitted = (prevExact ? 0.0D : this.omitted) + (self.positionExact() ? 0.0D : this.omitted)
+                + (ghosts > 0 ? this.omitted : 0.0D);
         double side = HALF_WIDTH + omitted + 0.05D;
         // The previous tick's start too: water there set the motion this move starts with (climbing out of water).
         double lowY = Math.min(Math.min(Math.min(prevY, self.y()), beforeY), Math.min(from, to)) - omitted + INSET;
@@ -585,6 +675,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private void enqueue(PlayerContext player, Judgement j, CheckType type, boolean passed, double magnitude,
                          String detail, long acked) {
         j.set(type, passed, magnitude, detail, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
+        j.modern = Protocols.newerThan18(protocol);
         synchronized (queue) {
             if (queue.size() == MAX_QUEUED) {
                 free.addLast(queue.removeFirst());
@@ -593,8 +684,9 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         }
     }
 
-    private static double zeroSmall(double v) {
-        return Math.abs(v) < MIN_MOTION ? 0.0D : v;
+    /** {@code onLivingUpdate} zeroes a motion under the cutoff: 0.005, 1.9+ 0.003 (y per axis in every release). */
+    private double zeroSmall(double v) {
+        return Math.abs(v) < cutoff ? 0.0D : v;
     }
 
     // ---- main thread -------------------------------------------------------------------------------------------
@@ -636,7 +728,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 continue;
             }
             if (!view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
-                    || (j.floor != null && !view.plainFloor(j.floor[0], j.floor[1], j.floor[2], j.acked))) {
+                    || (j.floor != null && !(j.modern ? view.plainFloorUnder(j.floor[0], j.floor[1], j.floor[2], j.acked)
+                    : view.plainFloor(j.floor[0], j.floor[1], j.floor[2], j.acked)))) {
                 // A block may explain it: neither pass nor fail.
                 judged--;
                 continue;
@@ -700,6 +793,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         UUID player;
         String name;
         long pingNanos;
+        /** A 1.9+ client: its floor is read under the whole box ({@link MotionView#plainFloorUnder}). */
+        boolean modern;
         private final double[] boxStore = new double[6];
         private final double[] floorStore = new double[3];
 

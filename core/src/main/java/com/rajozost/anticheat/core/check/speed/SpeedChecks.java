@@ -7,8 +7,10 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
 import java.util.ArrayDeque;
@@ -57,6 +59,18 @@ import java.util.function.Supplier;
  * pushes from a player within reach of the boxes, liquids, ice and slime under the feet, a block the client may push
  * the player out of ({@link MotionView#stuck}), positions the client did not send (it moved less than 0.03). Speed effects are taken from the server's {@code S1D}/{@code S1E}; a raised walk
  * speed from a plugin is not known.
+ *
+ * <h2>1.9+ clients</h2>
+ * Version branches of the same model ({@code docs/CLIENT-1.9.md}): the release's motion cutoff (0.003, from 1.21.5 the
+ * horizontal motion as a whole), ground and air acceleration ({@link Protocols#groundAcceleration},
+ * {@link Protocols#airSpeed}; from 1.19.4 the air speed follows the sprint of the tick itself), the sneak edge in the
+ * air from 1.16.2 and the move threshold for omitted positions. A tick may end without a flying packet: the
+ * translator's idle packet is not a tick, and a packet that may follow idle ticks ({@link
+ * PlayerContext#skippedBeforeTick}) starts within the threshold of the last sent position with at most twice the
+ * threshold of carried motion ({@code IdleSkips}); SpeedB does not judge such a span. The client pushes itself away
+ * from players and mobs ({@code LivingEntity.pushEntities}): ticks near one are not judged
+ * ({@link MotionView#unpushed}). Friction comes from {@code floor(y - 0.5000001)} from 1.15 and from the supporting
+ * block from 1.20, so every block under the box must be plain; from 1.14 a block anywhere in the box's column pushes.
  *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
@@ -143,6 +157,22 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     /** Upper bound per axis on the unclipped motion of the move ending at the previous tick. */
     private double prevBoundX;
     private double prevBoundZ;
+    /** The client's release ({@link PlayerContext#protocol}), read every tick, and what follows from it. */
+    private int protocol = Protocols.V1_8;
+    private double cutoff = 0.005D;
+    private boolean cutByLength;
+    private double groundMultiplier = GROUND_MULTIPLIER;
+    private double sprintAir = SPRINT_AIR_ACCEL;
+    private boolean sneakInAir;
+    private boolean sneakStopsSprint = true;
+    private boolean airSprintNow;
+    /** How far an omitted position may be from the last sent one (the release's move threshold). */
+    private double radius = SelfState.OMITTED_POSITION_RADIUS;
+    /** Translator idle packets since the client's last own flying packet (1.9+ that skip idle ticks). */
+    private int fillers;
+    /** Idle ticks the client may have run without a flying packet before this packet's tick, and before the last. */
+    private int ghosts;
+    private int prevGhosts;
 
 
     // Main thread.
@@ -197,6 +227,19 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        int idle = 0;
+        if (player.skipsTicks()) {
+            if (player.tickStatusOnly()) {
+                // The translator's idle packet (ViaVersion on a proxy, or with nms-player-ticking off), not a tick of
+                // the client: it may have run an idle tick then, which the next packet allows for.
+                fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
+                return;
+            }
+            idle = Math.min(fillers + player.skippedBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            fillers = 0;
+        }
+        ghosts = idle;
+        version(player.protocol());
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         clientSpeed.tick(player);
@@ -242,6 +285,24 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         prevOnGround = self.onGround();
         prevTeleportAnswers = player.teleportAnswers();
         prevWalking = self.sprintKnown() && !self.sprinting();
+        prevGhosts = ghosts;
+    }
+
+    /** The release's constants ({@link Protocols}); 1.8 and 1.7 keep the 1.8.9 ones. */
+    private void version(int p) {
+        if (p == protocol) {
+            return;
+        }
+        protocol = p;
+        boolean modern = Protocols.newerThan18(p);
+        cutoff = Protocols.motionCutoff(p);
+        cutByLength = Protocols.horizontalCutoffByLength(p);
+        groundMultiplier = modern ? (double) Protocols.groundAcceleration(p, 0.6F) : GROUND_MULTIPLIER;
+        sprintAir = modern ? (double) Protocols.airSpeed(p, true, true) : SPRINT_AIR_ACCEL;
+        sneakInAir = Protocols.sneakEdgeInAir(p);
+        sneakStopsSprint = Protocols.sneakStopsSprint(p);
+        airSprintNow = p >= Protocols.V1_19_4;
+        radius = modern ? Protocols.movementThreshold(p) : SelfState.OMITTED_POSITION_RADIUS;
     }
 
     /**
@@ -250,23 +311,25 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
      * of the move before, times its friction, plus the largest input.
      */
     private void updateBound(SelfState self, boolean usable) {
-        boolean clip = hasPrev && prevOnGround && (self.sneaking() || self.sneakChangedWithin(2));
-        // An omitted position lies within 0.03 of the last sent one, which SelfState keeps.
-        double slack = !hasPrev || !self.positionExact() ? OMITTED_MOVE
-                : prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
-        double ax = slack == OMITTED_MOVE ? slack : Math.abs(self.x() - prevX) + slack;
-        double az = slack == OMITTED_MOVE ? slack : Math.abs(self.z() - prevZ) + slack;
+        boolean clip = hasPrev && (prevOnGround || sneakInAir) && (self.sneaking() || self.sneakChangedWithin(2));
+        // An omitted position lies within 0.03 (1.9+: the move threshold) of the last sent one, which SelfState keeps;
+        // so does the start of a tick after idle ones.
+        boolean whole = !hasPrev || !self.positionExact();
+        double slack = whole ? 2.0D * radius : (prevExact ? 0.0D : radius) + (ghosts > 0 ? radius : 0.0D);
+        double ax = whole ? slack : Math.abs(self.x() - prevX) + slack;
+        double az = whole ? slack : Math.abs(self.z() - prevZ) + slack;
         if (!clip) {
             prevBoundX = ax;
             prevBoundZ = az;
-        } else if (!usable || !prevUsable) {
+        } else if (!usable || !prevUsable || ghosts > 0) {
             prevBoundX = UNKNOWN_MOTION;
             prevBoundZ = UNKNOWN_MOTION;
         } else {
-            // Steady sneaking also stops sprinting before the jump (moveForward < 0.8): no jump boost.
+            // Steady sneaking also stops sprinting before the jump (moveForward < 0.8): no jump boost. From 1.14 (but
+            // not in 1.21.4) a sprint goes on crouched, and so does its jump boost.
             boolean steady = self.sneaking() && !self.sneakChangedWithin(2);
-            double input = clientSpeed.maxSprint() * GROUND_MULTIPLIER * (steady ? SNEAK_INPUT : 1.0D)
-                    + (steady || !jumped(self) ? 0.0D : JUMP_BOOST);
+            double input = clientSpeed.maxSprint() * groundMultiplier * (steady ? SNEAK_INPUT : 1.0D)
+                    + (steady && sneakStopsSprint || !jumped(self) ? 0.0D : JUMP_BOOST);
             double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
             prevBoundX = Math.max(ax, Math.min(UNKNOWN_MOTION, prevBoundX * friction + input));
             prevBoundZ = Math.max(az, Math.min(UNKNOWN_MOTION, prevBoundZ * friction + input));
@@ -303,9 +366,27 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             loZ = fz > 0.0D ? fz : -bz;
             hiZ = fz < 0.0D ? fz : bz;
         }
+        if (prevGhosts > 0) {
+            // 1.9+: the move into the previous packet followed idle ticks, so its last tick started up to the threshold
+            // from the position before it.
+            double w = radius * friction;
+            loX -= w;
+            hiX += w;
+            loZ -= w;
+            hiZ += w;
+        }
+        if (ghosts > 0) {
+            // 1.9+: idle ticks may come before this one. Each ended within the threshold of the last sent position,
+            // so this tick starts there and carries at most twice the threshold times the air friction.
+            double s = radius * (1.0D + 2.0D * AIR_FRICTION);
+            loX = Math.min(loX, -s);
+            hiX = Math.max(hiX, s);
+            loZ = Math.min(loZ, -s);
+            hiZ = Math.max(hiZ, s);
+        }
         double dx = self.x() - prevX;
         double dz = self.z() - prevZ;
-        double accel = prevOnGround ? clientSpeed.maxSprint() * GROUND_MULTIPLIER : SPRINT_AIR_ACCEL;
+        double accel = prevOnGround ? clientSpeed.maxSprint() * groundMultiplier : sprintAir;
 
         // A jump leaves the ground in this move: only then may a sprinting jump add its boost along the yaw. The
         // sprint flag is not trusted for it: unknown when a trace starts mid-session, and the server's S1C can set it.
@@ -327,11 +408,17 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         boolean boosted = false;
         double scale = 1.0D;
         for (int k = 0; k <= Math.min(player.movementAttacksThisTick(), MAX_SLOWDOWNS); k++) {
-            // zeroSmall maps the range onto one holding every zeroed motion in it.
-            double sLoX = zeroSmall(loX * scale);
-            double sHiX = zeroSmall(hiX * scale);
-            double sLoZ = zeroSmall(loZ * scale);
-            double sHiZ = zeroSmall(hiZ * scale);
+            // zeroLow/zeroHigh map the range onto one holding every zeroed motion in it.
+            double sLoX = zeroLow(loX * scale);
+            double sHiX = zeroHigh(hiX * scale);
+            double sLoZ = zeroLow(loZ * scale);
+            double sHiZ = zeroHigh(hiZ * scale);
+            if (cutByLength && loX == hiX && loZ == hiZ) {
+                // The motion is known: the cutoff on its length zeroes both components or none.
+                boolean zero = (loX * loX + loZ * loZ) * scale * scale < cutoff * cutoff;
+                sLoX = sHiX = zero ? 0.0D : loX * scale;
+                sLoZ = sHiZ = zero ? 0.0D : loZ * scale;
+            }
             for (int boost = 0; boost <= (mayBoost ? 1 : 0); boost++) {
                 double bx = boost == 1 ? jx : 0.0D;
                 double bz = boost == 1 ? jz : 0.0D;
@@ -368,8 +455,10 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double excessA = bestA - accel - (boosted ? JUMP_BOOST * FAST_MATH_RAD : 0.0D) - EPSILON;
         // Sneaking on the ground stops the move at a block edge without a block in the box (Entity.moveEntity tests
         // the space one block down) and leaves the motion unclipped: SpeedB cannot tell that from Strafe.
-        boolean edgeSneak = prevOnGround && (self.sneaking() || self.sneakChangedWithin(2));
-        double excessB = bestR < MIN_DIRECTED || edgeSneak || prevSneakClip ? Double.NaN : bestExcessB - EPSILON;
+        // From 1.16.2 also in the air while ground is within the step height below (Player.isAboveGround).
+        boolean edgeSneak = (prevOnGround || sneakInAir) && (self.sneaking() || self.sneakChangedWithin(2));
+        double excessB = bestR < MIN_DIRECTED || edgeSneak || prevSneakClip || ghosts > 0 || prevGhosts > 0
+                ? Double.NaN : bestExcessB - EPSILON;
 
         double margin = HALF_WIDTH + 0.05D;
         double boxMinX = Math.min(ppX, Math.min(prevX, self.x())) - margin;
@@ -383,8 +472,9 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         // the speed attribute) before the move and onUpdateWalkingPlayer reports it after, so on the ground the
         // tick's actions show the state the move used. In the air the input is jumpMovementFactor, which
         // EntityPlayer.onLivingUpdate sets after the move: the state the previous tick reported.
-        boolean walking = prevOnGround ? self.sprintKnown() && !self.sprinting() : prevWalking;
-        double walkAccel = prevOnGround ? clientSpeed.maxWalk() * GROUND_MULTIPLIER : WALK_AIR_ACCEL;
+        // From 1.19.4 the air speed too follows the sprint state of the tick itself (Player.getFlyingSpeed).
+        boolean walking = prevOnGround || airSprintNow ? self.sprintKnown() && !self.sprinting() : prevWalking;
+        double walkAccel = prevOnGround ? clientSpeed.maxWalk() * groundMultiplier : WALK_AIR_ACCEL;
         double excessC = walking ? bestWalk - walkAccel - EPSILON : Double.NaN;
         String detailC = !(excessC > 0.0D) ? null : String.format("moved with input %.4f = x%.2f of walking (%s) "
                 + "while not sprinting", bestWalk, bestWalk / walkAccel, prevOnGround ? "ground" : "air");
@@ -403,6 +493,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         box[5] = boxMaxZ;
         j.set(excessA, excessB, excessC, detailA, detailB, detailC, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
                 prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
+        j.protocol = protocol;
         enqueue(j);
     }
 
@@ -478,9 +569,19 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         return v < lo ? lo : v > hi ? hi : v;
     }
 
-    private static double zeroSmall(double v) {
-        // EntityLivingBase.onLivingUpdate zeroes motion components under 0.005 before moving.
-        return Math.abs(v) < 0.005D ? 0.0D : v;
+    /**
+     * The low end of a carried range after {@code onLivingUpdate} zeroed components under the cutoff (0.005; 1.9+
+     * 0.003); from 1.21.5 the horizontal motion is zeroed only as a whole, so both the zeroed and the kept value stay.
+     */
+    private double zeroLow(double v) {
+        double z = Math.abs(v) < cutoff ? 0.0D : v;
+        return cutByLength ? Math.min(v, z) : z;
+    }
+
+    /** The high end of a carried range after the cutoff ({@link #zeroLow}). */
+    private double zeroHigh(double v) {
+        double z = Math.abs(v) < cutoff ? 0.0D : v;
+        return cutByLength ? Math.max(v, z) : z;
     }
 
     // ---- main thread -------------------------------------------------------------------------------------------
@@ -511,7 +612,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
                     // Slime scales the motion of a move that ends on it (BlockSlime.onEntityCollidedWithBlock).
                     || (j.onGroundAtStart && !view.plainFloor(j.startX, j.startY, j.startZ, j.acked))
-                    || view.stuck(j.startX, j.startY, j.startZ, j.acked)) {
+                    || view.stuck(j.startX, j.startY, j.startZ, j.acked)
+                    || (Protocols.newerThan18(j.protocol) && !modernCalm(view, j))) {
                 // Liquid, flight, a slippery floor or a push out of a block may explain it: neither pass nor fail.
                 continue;
             }
@@ -529,6 +631,30 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 b.judge(sb, j.excessB, j.detailB, j);
             }
         }
+    }
+
+    /**
+     * The 1.9+ client's own surroundings: no player or mob it pushes itself away from, every block its friction or
+     * slime may be read from under the box plain (1.15+ {@code floor(y - 0.5000001)}, 1.20+ the supporting block), and
+     * from 1.14 no block in the box's column it would move towards the closest space from.
+     */
+    private static boolean modernCalm(MotionView view, Judgement j) {
+        double[] b = j.box;
+        if (!view.unpushed(b[0], b[1], b[2], b[3], b[4], b[5])) {
+            return false;
+        }
+        if ((j.groundFriction && !view.plainFloorUnder(j.floorX, j.floorY, j.floorZ, j.acked))
+                || (j.onGroundAtStart && !view.plainFloorUnder(j.startX, j.startY, j.startZ, j.acked))) {
+            return false;
+        }
+        if (j.protocol < Protocols.V1_14) {
+            return true;
+        }
+        // stuck(y) reads the layers of y + 0.5 and the one above: here the feet's and the next, then a third the head
+        // reaches.
+        return !view.stuck(j.startX, j.startY - 0.5D, j.startZ, j.acked)
+                && (Math.floor(j.startY + PLAYER_HEIGHT - INSET) <= Math.floor(j.startY) + 1.0D
+                || !view.stuck(j.startX, j.startY + 0.5D, j.startZ, j.acked));
     }
 
     public boolean hasQueued() {
@@ -637,6 +763,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         UUID player;
         String name;
         long pingNanos;
+        /** The client's release when the tick was judged. */
+        int protocol = Protocols.V1_8;
 
         void set(double excessA, double excessB, double excessC, String detailA, String detailB, String detailC,
                  boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ,

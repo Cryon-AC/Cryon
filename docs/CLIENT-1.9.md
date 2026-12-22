@@ -236,9 +236,10 @@ before it (held at an edge, or at rest), since its motion may be another. A velo
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch judge 1.9+ too (below); NoSlowB,
+From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch, and PhaseA-D, judge 1.9+ too
+(below); NoSlowB,
 InventoryWalkC, KillAuraH, CriticalsE, WTapC and the NoFall debt still read 1.8.9 rules the branches do not have. Only
-flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint and FastLadder families for 1.9+ (no setback target
+flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint, FastLadder and Phase families for 1.9+ (no setback target
 is held, no ban).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
@@ -288,6 +289,34 @@ holding the jump key): 0 GroundSpoof/Jump/Sprint failures. NoFall (GroundSpoofA)
 a wall started a sprint after a knockback) and the 1.18+ minor wall judged with the first keys the search landed with (in
 a corner every key ends alike). The 1.12.2 seed holding the jump key at a sneak edge on a pillar fails PredictionA once
 (0.0014, the jump tick's clamp); handed to the PredictionA audit.
+
+## Phase (from 2026-12-22)
+
+PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6 swimming/crawling from 1.13), both
+horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
+the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
+
+## Speed, Fly and Step (from 2026-12-22)
+
+SpeedA-C, FlyA/B and StepA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`,
+`step.md`) and these branches; flag only.
+
+| Rule | 1.8.9 | 1.9+ |
+|---|---|---|
+| Motion cutoff | 0.005 per axis | 0.003 per axis; from 1.21.5 x and z together by their length (y alone) |
+| Ground / air acceleration | `moveFlying` | `Protocols.groundAcceleration`, `airSpeed`; from 1.19.4 SpeedC reads the sprint of the tick itself in the air too |
+| Left-out position | within 0.03 | within the release's threshold (0.03; 0.0002 from 1.18.2) |
+| Idle ticks | always a flying packet | none, or the translator's filler, which is not a tick. A packet that may follow idle ticks: Speed also allows a start within the threshold with at most twice the threshold carried in (SpeedB does not judge it); FlyA tries every number of idle ticks up to the bound, each in the air within the threshold; StepA/B add the threshold |
+| Sneak edge | on the ground | from 1.16.2 in the air as well (SpeedA's bound, SpeedB not judged) |
+| Crouched sprint jump | impossible | 1.14+ except 1.21.4: the bound at a sneak edge holds the 0.2 boost |
+| Entity pushing | server only | the client pushes itself (`LivingEntity.pushEntities`): Speed does not judge near players and mobs (`MotionView.unpushed`) |
+| Friction and slime | `floor(y) - 1` at the centre | 1.15+ `floor(y - 0.5000001)`, 1.20+ the supporting block: every column under the box must be plain at both layers (`plainFloorUnder`); beds count as slime (1.12+ bounce) |
+| Push out of blocks | feet + 0.5 and + 1.5 | from 1.14 the whole height of the box |
+
+Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end): 408 legit runs of 6,000 ticks (24
+seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
+flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
+the 1.8.9 model, 0 with the branches. Not tested on a live server with a real 1.9+ client yet.
 
 ## KillAura and AutoClicker (from 2026-12-21)
 

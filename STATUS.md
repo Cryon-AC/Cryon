@@ -271,8 +271,11 @@ at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 m
 2026-12-22 also GroundSpoofA/B, JumpA, SprintA/B/C and FastLadderA (each release's sprint, sneak-pose, minor-wall and
 idle-tick rules on its own prediction, only flags): 13 simulated releases with skipped ticks, ping, knockback, hunger and
 head hitters 0 legit failures, NoFall/NoGround/OmniSprint/wall sprint/sneak sprint/NoJumpDelay flagged on every one
-(`ModernMovementChecksTest`). From
-2026-12-22 (#261) also KillAuraD, F, G, M, N and AimA-O, only flags: each packet's turn is one tick's, the windows count
+(`ModernMovementChecksTest`). From 2026-12-22 also PhaseA-D (the release's lowest box, 1.14+ axis order, move
+threshold, `ModernBlocks` shapes; flag only): 0 legit failures, walking into walls flagged on every release; and
+SpeedA-C, FlyA/B and StepA/B (cutoff, acceleration, idle ticks, entity pushing, floor under the whole box; flag only):
+0 failures in 408 legit runs, seven cheats flagged on every release.
+From 2026-12-22 (#261) also KillAuraD, F, G, M, N and AimA-O, only flags: each packet's turn is one tick's, the windows count
 the most ticks a span may hold, runs break at a possible skipped tick; crosshair half width 0.3, the release's eyes;
 1.11+ one-frame snaps at low FPS not judged (KillAuraF/G), AimD 7 of 20 for 1.13-1.20.4 (a turn per cursor event),
 AimK/L up to 1.12.2. The simulation turns as each release's decompiled mouse code (1.12.2, 1.16.5, 1.20.1, 1.21.1,

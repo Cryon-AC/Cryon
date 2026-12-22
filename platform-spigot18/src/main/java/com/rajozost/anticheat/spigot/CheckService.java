@@ -1449,9 +1449,19 @@ public final class CheckService implements ViolationSink {
             // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with them
             // JumpA, GroundSpoofA/B, SprintA-C and FastLadderA by the release's rules. Only flags (no NoFall debt).
             // The version is the login's here, so this server's ViaVersion translates: its block settings apply.
+            // PhaseA-D with the release's lowest box, axis order, move threshold and shapes (no glitch guard), drained
+            // first, so a move Phase fails is Phase's alert.
+            PhaseChecks modernPhase = new PhaseChecks(cfg, sink);
+            session.register(modernPhase);
             PredictionChecks modernPrediction = new PredictionChecks(cfg, sink);
             modernPrediction.setVia(viaBlocks);
+            modernPrediction.setMoveOwner(modernPhase);
             session.register(modernPrediction);
+            // SpeedA-C, FlyA/B and StepA/B with the release's cutoff, accelerations and move threshold; ticks the client
+            // may have skipped are allowed for, and players or mobs it pushes itself from end a tick's judgement.
+            // Drained by WallService like a 1.8 client's (BukkitMotionView: unpushed, plainFloorUnder).
+            session.register(new SpeedChecks(cfg, sink));
+            session.register(new FlyChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
@@ -1893,7 +1903,7 @@ public final class CheckService implements ViolationSink {
     /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly(Session, CheckType)}); Reach and Hitbox are not new. */
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction",
-            "GroundSpoof", "Jump", "Sprint", "FastLadder",
+            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step",
             "KillAura", "Aim", "AutoClicker", "AutoBlock",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
