@@ -35,7 +35,7 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 | Move threshold | ≤1.18.1 / 1.18.2+ | 0.03 / 0.0002 | `sendPosition`: `> 9.0E-4` (squared) became `> Mth.square(2.0E-4)` |
 | Pick timing | all checked | start of the tick, partial tick 1.0 | `Minecraft.tick`: `gameRenderer.pick(1.0F)`, then keybinds (attacks), then the level tick (movement packet) |
 | Entity reach | all | 3.0 survival | 1.21.4 `GameRenderer.pick`: hit closer than `entityInteractionRange()` (3.0) |
-| Item pick | 1.21.11+ holding an item | head yaw, box + 0.1F, hit point within 3.1F | ViaVersion 5.7.0+ `use-1_8-hitbox-margin` (default on) gives every item on a 1.8 server `attack_range` (reach 3, creative 4, margin 0.1F); `LocalPlayer.raycastHitResult` picks with it first ("The 1.21.11+ item pick") |
+| Item pick | 1.21.11+ holding an item | head yaw, box + 0.1F, hit point within 3.1F | ViaVersion 5.7.0+ `use-1_8-hitbox-margin` (default on) gives every item on a 1.8 server `attack_range` (reach 3, creative 4, margin 0.1F); `LocalPlayer.raycastHitResult` picks with it first, blocks too ("The 1.21.11+ item pick") |
 | Motion cutoff | ≤1.8 / 1.9+ | 0.005 / 0.003 per axis | `LivingEntity.aiStep`: `Math.abs(x) < 0.003` (Grim `getMovementThreshold`) |
 | Knockback precision | ≤1.21.8 / 1.21.9+ | `short / 8000` per axis / each axis 15 bits of the vector's largest component rounded up: 0.385 arrives as 0.38497 | 1.21.9 `ClientboundSetEntityMotionPacket` is an `LpVec3`; ViaVersion `EntityPacketRewriter1_21_9` writes `short / 8000` into it. An explosion's push stays three doubles (`LowPrecisionVelocity`) |
 | Horizontal cutoff | 1.21.5+ | by length: x and z zeroed together when `x² + z² < 9.0E-6` | 1.21.5 `aiStep` `horizontalDistanceSqr` (Grim) |
@@ -64,6 +64,18 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   whole rotation (a tick with no flying packet after it), and the entity model follows the ticks they may have run
   without a packet (`SkippedTicks`, `IdleSkips`, `docs/checks/reach-hitbox.md`), so every attack is judged. A vanilla
   client skips a tick only while it moves less than the threshold, and sends a position at least every 20 ticks.
+- **Idle packets** (from 2026-12-22): that task (`ViaIdleThread`, `MovementTracker`) runs on its own 50 ms clock and
+  writes whenever its count of the client's flying packets is behind, for up to a second. Such a packet can land
+  between two packets of one client tick, and it keeps coming while the client's own packets are held up on the way, so
+  it says nothing about the client's ticks. Counted as ticks they failed legit 1.9-1.21.1 clients behind a proxy
+  (Hitbox, InteractD, ScaffoldB, PacketOrderA-C, BadPacketsK). `PlayerContext.idlePacket` now drops a status-only packet
+  with the onGround the client last sent, before anything counts it: 1.9+ sends one only when its onGround changes
+  (1.21.2+ also when it touches or leaves a wall, kept where the server's ViaVersion settings say that the task never
+  writes for it). Every client that skips idle ticks is then followed by its own packets alone, as with ViaVersion's
+  defaults on this server. 1.8.9 and 1.21.2+ with the tick end never skip ticks, so nothing changes for them. A cheat
+  that writes these packets itself gets nothing for it: `IdlePacketTest` compares every Timer, Blink, TickBase,
+  KillAura, BadPackets, PacketOrder and FastPlace violation with and without them on four releases. A teleport answer
+  is the first clock anchor of a session (`SkippedTicks.answered`).
 - **1.21.2+ end every tick** with `CLIENT_TICK_END` (`Minecraft.tick`, after the level tick). ViaVersion 5.13.0
   (2026-12-11, #5108, `MovementTracker.endClientTick`) turns it into a status-only flying packet when the tick sent no
   movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on). One flying packet per
@@ -72,6 +84,15 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
   answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
   tick has no flying packet of its own. From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+- **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
+  once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
+  taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
+  1.21.9 30 s, `LevelLoadTracker`), while `CLIENT_TICK_END` goes on and ViaVersion writes a status-only packet per
+  tick with the new player's onGround (false). `PlayerContext.loadingWorld` lasts from the respawn to the first
+  position of its own, which a new player always sends. A camera on another entity (`isControlledCamera`) and a dead
+  player send no movement either. 1.8.9 sends no flying packet in any of these ticks, and 1.21.2-1.21.3 always tick:
+  their `LocalPlayer.tick` has no chunk check (up to 1.21.1 `hasChunkAt`), so a teleport into a missing chunk of the
+  same world stops no 1.21.2+ client.
 - **1.21+ use-item rotation**: 1.21's `USE_ITEM` carries the rotation and 1.20.5 has none, so with
   `fix-1_21-placement-rotation` (default on, `BlockItemPacketRewriter1_21`) ViaVersion writes a position-and-look packet
   before every one: its stored last position and onGround, the use's rotation. It marks the tick's movement, so it is
@@ -109,7 +130,8 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   ViaVersion the server sees 1.8 frames). `PlayerContext.inputKeysThroughout()` has the keys held in every input state
   since the last tick (a key let go in a tick whose only flying packet was a use rotation). Read by the 1.21.2+
   branches of JumpA (NoJumpDelay from the jump key, `checks/jump.md`), InventoryWalkC (keys behind a screen,
-  `checks/inventory.md`) and SprintA (sprint without the forward impulse out of water, or hungry, `checks/sprint.md`);
+  `checks/inventory.md`), SprintA (sprint without the forward impulse out of water, or hungry, `checks/sprint.md`) and
+  RefillA/B (own inventory clicked without its screen, `checks/refill.md`);
   PredictionA, NoSlow and KeepSprint can once the 1.9+ movement engine runs.
 - **ViaVersion's options** (from 2026-12-22): the ones in `research/modern-clients.md` section 3 are read once at
   startup from its `config.yml` (`ViaConfig`, defaults for a missing key; the hitbox margin only on 5.7.0+), logged
@@ -142,6 +164,20 @@ Read in ViaVersion `29e220a` (5.13.x) and the decompiled 1.9.4, 1.12.2, 1.16.5, 
 
 A 1.9+ client moves window stacks and drops its stack in hand itself (1.8.9 waits for the server), so a window click or
 a drop may end its item use without a release.
+
+**The server's flag byte starts and stops the client's item use.** ViaVersion adds the 1.9 hand state to every `S1C` with
+a player's flag byte, the client's own included: bit 0x10 (eating, blocking, drawing) becomes "main hand active"
+(`EntityPacketRewriter1_9.handleEntityData`, ViaVersion `29e220a`). When the client processes it, it stops a use that the
+byte does not have, and starts one with whatever is in its main hand when the byte has it and it uses nothing
+(`LocalPlayer.onSyncedDataUpdated` / `notifyDataManagerChange`, read in 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.17.1, 1.19.4 and
+1.21.1-1.21.11). 1.8.9 ignores the bit for itself. What follows (`PlayerContext.ItemUseListener.onServerUseFlag`):
+
+- The byte of a release reaches a client that draws or blocks again: the new use stops, and with the key held the client
+  sends another `C08` without a `C07` (AutoBlockA).
+- The byte of a use that was shorter than the round trip arrives after its release: the client uses the item again and,
+  the key being up, sends a second `C07` without a `C08` (BadPacketsI); with the key down it uses without a `C08`.
+- Once the client answered the transaction after a byte that turned the bit on, it surely uses something, a sword it
+  cannot block with included (NoSlowA/B).
 
 ### The attack charge (`AttackCharge`, from 2026-12-22)
 
@@ -198,8 +234,13 @@ TimerA/B/C and VelocityA-C, E-J judge 1.9+ clients in the same engine as 1.8.9, 
 idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a skipped tick can and cannot hide
 (`core/.../version/TickGaps.java`, per check):
 
-- A status-only flying packet with unchanged onGround is the translator's idle filler (or the 20-tick refresh with no
-  move); it is not a tick for TimerA/C or Velocity (`PlayerContext.tickStatusOnly`).
+- A status-only flying packet with unchanged onGround is the translator's idle filler, which `PlayerContext.clientFlying`
+  drops before any check sees it: ViaVersion's idle task writes it on its own 50 ms clock, between any two of the
+  client's packets (an attack and its swing, an ABORT and its START). Every client then looks like one whose ViaVersion
+  runs on the server: its own packets alone tell its ticks. The filler has the last tick's onGround
+  (`SelfState.tickGround`), up to ViaVersion 5.13.0 also a teleport answer's. TimerA still judges when it comes
+  (`IdlePacketListener`). Such a packet is kept only when ViaVersion on this server writes none
+  (`PlayerContext.idleFillerHidden`): a 1.21.2+ client then sent it itself, when its wall contact changed.
 - Two packets are proven adjacent ticks when the fall between them is too large to hide a skipped tick: in the air
   gravity alone adds 0.08 x 0.98 per tick, so after the first air tick a skipped tick would have moved more than the
   move threshold. `adjacent()` needs nothing but the fall (world-free); `adjacentInOpenAir()` also uses the rise and
@@ -294,9 +335,9 @@ prediction follows the client. An item may be in use the server does not see (th
 shows for a sword): both are tried.
 
 Skipped idle ticks (1.9-1.21.1, and 1.21.2+ before ViaVersion 5.13): a tick without a packet moved less than the move
-threshold from the last sent position, kept the rotation and the on-ground. The translator's idle fillers are dropped
-as ticks (`tickStatusOnly`); the most ticks that can have run before a packet (`Tick.ghosts`) are the fillers since the
-last tick plus `PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
+threshold from the last sent position, kept the rotation and the on-ground. The translator's idle packets never
+reach the checks ("Idle packets"); the most ticks that can have run before a packet (`Tick.ghosts`) are
+`PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
 the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
 or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
 stops at a fixed point. After a tie (inputs that ended alike and left different states) the runs start from each of
@@ -308,10 +349,9 @@ before it (held at an edge, or at rest), since its motion may be another. A velo
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch, and PhaseA-D, judge 1.9+ too
-(below), CriticalsE and WTapC (`docs/checks/criticals.md`, `wtap.md`); NoSlowB, InventoryWalkC, KillAuraH and the NoFall debt
-still read 1.8.9 rules the branches do not have. Only flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint,
-FastLadder and Phase families for 1.9+ (no setback target
+From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch (NoSlowB included), and PhaseA-D,
+judge 1.9+ too (below), CriticalsE and WTapC (`docs/checks/criticals.md`, `wtap.md`); InventoryWalkC, KillAuraH and the
+NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no setback target
 is held, no ban).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
@@ -404,6 +444,20 @@ doors, trapdoors and farmland too (11 releases, 4 seeds each, with PredictionA, 
 1.15.2, 1.16.5 and 1.18.2 (soul sand), VelocityC 9 in 44 runs (soul sand), PhaseD 2 (the step that ends lower) and FlyA
 failed 3 times at the top of a ladder after idle ticks (the start's height now also comes from the last sent one).
 
+## NoSlow (from 2026-12-22)
+
+NoSlowA and NoSlowB judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
+same 0.2 on both inputs in every release (`LocalPlayer.aiStep`; 1.21.5+ `modifyInput`, with the same length for a
+diagonal). The branches:
+
+| Rule | 1.8.9 | 1.9+ |
+|---|---|---|
+| Sprint while using | stops before the move | the same up to 1.13.2 and in 1.21.4; 1.14-1.21.3 and 1.21.5+ sprint on (only no start), with the sprint's speed and jump boost |
+| When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
+| What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click, a drop |
+| Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
+| Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
+
 ## KillAura and AutoClicker (from 2026-12-21)
 
 Facts (decompiled clients, ViaVersion source, cheat sources):
@@ -422,11 +476,10 @@ Facts (decompiled clients, ViaVersion source, cheat sources):
 Checks (version branches in `KillAuraChecks.modernTick`, `TriggerCheck.version`, `AutoClickerChecks`; only flags, also
 with ViaVersion on the proxy through `LateViaCombat`):
 
-- **KillAuraA**: the swing must come directly after the attack; a transaction answer or ViaVersion's idle packet may
-  come between, any other packet breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
-- **KillAuraB**: two players in one tick, judged only where the span is proven one tick (`skippedBeforeTick() == 0`)
-  and no idle packet of the translator lies in or right before it (it comes on its own 50 ms clock, so the attacks on
-  either side of it may lie in several ticks).
+- **KillAuraA**: the swing must come directly after the attack; a transaction answer may come
+  between, any other packet breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
+- **KillAuraB**: two players in one tick, judged only where the span is proven one tick
+  (`skippedBeforeTick() == 0`).
 - **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
   sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans; for 1.21.11+
   also the item pick (from 2026-12-22, "The 1.21.11+ item pick").
@@ -453,7 +506,7 @@ Measured:
 
 - Real 1.21.9+ trace (`ViaTraceTest`): 0 attacks without a swing, KillAuraA/B/I 0 failures. Its two swings per attack
   double its click rate: AutoClickerA 18 failures (a cheat trace; no vanilla client swings twice).
-- `ModernAuraTest` (18 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
+- `ModernAuraTest` (19 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
   a bounded clicker on a 1.12.2 client standing still a tick every 10 s fails AutoClickerH, a clicker in every tick
   over 0-80 ms of jitter fails AutoClickerD).
 - `ViaTriggerTest`: every `TriggerTest` case (legit hands pass, triggerbots fail) as a 1.12.2 and a 1.21.1 client.
@@ -506,6 +559,13 @@ ticks) with the client's own hit point (`itemHitDistance`) less 0.1F against the
 known, so both picks are always allowed. The nearest point of an attack may be 0.1F farther (ReachB, the
 impossible-hit gate), a right click's not. KillAuraI's crosshair counts the item pick as on. A server that turns the
 option off gets the lenient side of this.
+
+Blocks are picked the same way: a block within 3 blocks (plus the motion) of the eye is found along the previous
+tick's yaw with the live pitch. `version.BlockPick` tries that rotation too from 1.21.11 (InteractA-D, ScaffoldA-I,
+resumed digs), at any distance: it is a yaw the client held a tick before, so a silent rotation gains nothing. Before,
+a legit 1.21.11 client that digs or builds while it turns failed InteractD and ScaffoldB (490 and 109 confirmed flags in
+`CrystalPvpTest`'s simulated fights; after it 0 flags of any check in 1,120 fights of 3 minutes on 7 releases, half
+behind a proxy).
 
 ## The eye of a 1.9+ client (from 2026-12-22, #236)
 
@@ -583,7 +643,7 @@ Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
 - A tick without a flying packet did not turn (no rotation change, no move of the threshold), so each packet's rotation
   change is one tick's turn; only the number of ticks between two packets is uncertain. `PlayerContext.tickGap`: the
   most ticks beyond one before the packet (0 when every tick ends with a flying packet, 1.8.9 and 1.21.2+ with the tick
-  end; the `SkippedTicks` bound for 1.9-1.21.1; unbounded for 20 packets after the translator's idle filler).
+  end; the `SkippedTicks` bound for 1.9-1.21.1).
 - 1.13-1.20.4 turn on every cursor event: with a mouse that reports one count at a time, every count of a tick adds the
   same float increment (within a binade of the angle), so turns of the same count total are the same float whatever
   the frames; 1.8.9's float also depends on how the frames split the counts.
@@ -598,8 +658,8 @@ Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags
 - Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M/N, AimF, H, J, M, O) count the most
   ticks a span may hold, windows "more than N ticks" (AimN's calm) one tick per packet. Runs of consecutive ticks
   (AimA-C, H, J, M, N's pairs, KillAuraN's share runs, AimO's tracking) start again after a span that may hold skipped
-  ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window. The
-  translator's idle filler is no tick: the aim checks skip it and its attacks go to the next tick.
+  ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window.
+  An attack before the translator's idle filler belongs to the client's next own packet.
 - AimF, KillAuraG and AimO: the crosshair half width 0.3. AimE: the sneaking eye of the release.
 - KillAuraF and G for 1.11+: a snap (or jump) attacked in its own tick whose next tick did not turn, or held exactly
   before the return, is one frame of a low frame rate and not judged. An aura that re-aims in the next tick is.
@@ -663,10 +723,12 @@ the release by themselves, `VersionHold.versionFree`):
 - **ScaffoldA-I**: `version.BlockPick` holds the release's pick: eye heights (sneaking 1.27 from 1.14, swimming 0.4 from
   1.13 while sprint is possible, a flying 1.14+ player with shift standing), look formula and pick yaw (≤1.10 the head
   yaw: 1.8.9's combinations of previous, current and tick-end rotation; 1.11+ the current rotation, and the previous one
-  as well when the tick may have been skipped), and the eye grown by the move threshold whenever the position may lie
-  behind (a skipping client never has an exact eye). A, B and C take every eye and rotation; E only clicks with one
-  certain eye; D and G do not compare turns across a span that may hold skipped ticks; chains count every tick a span
-  may hold. H accepts the 1.14+ hit at the eye inside the block; F accepts fire from 1.16.
+  as well when the tick may have been skipped; 1.21.11+ also the previous yaw with the current pitch, the item pick),
+  and the eye grown by the move threshold whenever the position may lie behind (a skipping client never has an exact
+  eye). A, B and C take every eye and rotation; E only clicks with one certain eye, and across a span that may hold
+  skipped ticks only where every candidate ray meets the clicked cell; D and G do not compare turns across a span that
+  may hold skipped ticks; chains count every tick a span may hold. H accepts the 1.14+ hit at the eye inside the block;
+  F accepts fire from 1.16.
 - **FastPlaceA-C**: B judges only spans that are certainly one tick (the clicks of a skipped tick arrive with the next
   tick's); A and C measure an interval only between clicks whose ticks are certain, a span that may hold more ends the
   run (a held button standing still sends no flying packet between its clicks).
@@ -826,17 +888,15 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
   `S2D` (`swingDroppedInWindow`, `PlayerContext.swingMayBeDroppedInTick`).
 - Ticks: a 1.9-1.21.1 client (and 1.21.2+ without the tick end) sends nothing in an idle tick, so a span between two
   flying packets may hold several ticks, each with its own sprint/sneak update, `updateController`, pick and
-  `positionReminder` step; ViaVersion's idle filler is no tick (`TickSpans`, the KillAura rule).
+  `positionReminder` step (`TickSpans`, the KillAura rule).
 - Sword blocking does not exist from 1.9 (ViaVersion's shield), and from 1.14 an item use does not stop sprinting
   (`itemUseStopsSprint`).
 
 Checks (version branches, only flags, also with ViaVersion on the proxy through `VersionHold.versionFree`):
 
-- Unchanged on 1.9+: A, C, H, I, N, O, P, R, U, V.
-- **T**: the idle filler can come between an ABORT and the START it belongs to.
-- **B**: ViaVersion's idle filler is no proof that the client kept ticking.
+- Unchanged on 1.9+: A, B, C, E, H, I, N, O, P, R, T, U, V.
+- **E**: ticks only the tick end may have sent are not counted (`tickEndAlone`).
 - **D**: a rotation repeating one from a use-shaped packet (`tickMaybeUse`) is not judged.
-- **E**: idle fillers are not counted.
 - **F**, **K**: judged on spans proven one tick (`TickSpans`); K counts no 1.13+ window click.
 - **G**: not judged (no sword blocking).
 - **J**: the release's rotation (above). **M**: the riding 1.21.2+ confirmation counts as the answer; without it such a
@@ -845,7 +905,7 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
 - **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in, and the idle filler does not end the tick between a dig and its swing. KillAuraA follows the same swing rule.
+  swing in. KillAuraA follows the same swing rule.
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
@@ -892,7 +952,8 @@ A client that skips idle ticks (`skipsTicks`, 1.9-1.21.1) sends no flying packet
   and InventoryWalkA (this span and the previous) judge only spans proven one tick (`TickSpans`).
 - ChestStealerC and AutoPotC count each span as the most ticks it may hold (`skippedBeforeTick`), so the rate window
   never covers more than a second and a heal is never counted closer to the drop than it was.
-- RefillB counts ticks between the `C16` and the click and is not judged for them (1.12+ send no `C16`).
+- RefillB counts the most ticks since the `C16` (1.12+: since the last attack, use, dig or turn, `ModernRefillChecks`)
+  and judges only a first click that is surely fast or surely slow.
 - FastEatA, FastBowA and RegenA read TimerA's extra ticks, which judges every 1.9+ client.
 
 Measured: `RefillVersionTest`, `ChestStealerVersionTest`, `AutoPotVersionTest`, `InventoryVersionTest`,
@@ -914,8 +975,9 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
 - ChestStealerB, AutoPotA/B, FastBowB and InventoryWalkA need spans proven one tick, and ChestStealerC and AutoPotC
-  count the most ticks a span may hold: an idle 1.9-1.21.1 client is judged less by them than a 1.8.9 one (RefillB not
-  at all). ChestStealerA judges it by the send time, as a 1.8.9 click before its answer.
+  count the most ticks a span may hold: an idle 1.9-1.21.1 client is judged less by them than a 1.8.9 one (RefillB
+  only after an action or turn whose span is proven). ChestStealerA judges it by the send time, as a 1.8.9 click
+  before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a

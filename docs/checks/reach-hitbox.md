@@ -146,6 +146,14 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   dismount puts the rider on its vehicle's top (`Entity.mount(null)`), so the model's box of that rider is grown over
   it until its own updates catch up (`TrackedPlayer.seatWithin`). Vehicles whose position or seat the model does not
   have stay unjudged (NaN). `RidingReachTest` (11 cases), facts from the decompiled 1.8.8 server.
+- **The end of a ride (2026-12-22).** A ride also ends when the client removes the vehicle or the rider (`S13`,
+  `World.removeEntity`); before, the rider counted as riding until its next vehicle or world. A target put off a
+  vehicle the model does not have (a boat, a minecart, a seat of armor stands) is unjudged until the client may have
+  handled its next absolute position (`S18`); from there the model is a ball around that position that shrinks with the
+  interpolation (`TrackedPlayer.onPutOff`): before, hits on it in those ticks were judged at the place where it had
+  mounted. Against a simulated client (`PutOffTest`: 3,000 rides, 9 releases, up to 12 packets of backlog, the target
+  moving on at once) the ball always holds the shown place, and it is gone after 14 ticks in the median and 30 at most
+  on 1.8. The attacker's own eye is unknown until its first tick after the ride. `RideEndTest`.
 - **Game-mode windows.** Creative reach and the spectator exemption lasted until the client's answers proved the change
   processed, so a client that held its answers kept them for as long as it held. A change a client answering within
   the window (the fresh-view floor) would have processed now counts as processed (`GameModeTracker.possiblyAtPick`
@@ -186,7 +194,7 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
 
   | Hold | Longest hit beyond the target shown at release | Flags (20 / 40 / 80 ms) |
   |---|---|---|
-  | 1 tick | 0.07-0.11 blocks | single HitboxB/C, MisplaceB (HitboxC confirmed at 20 ms) / same / none |
+  | 1 tick | 0-0.11 blocks | single HitboxB/C, MisplaceB (HitboxC confirmed at 20 ms) / same / none |
   | 2 ticks | 0.17-0.31 | TickBaseB confirmed / TickBaseB confirmed / TickBaseB flagged |
   | 3-4 ticks | 0.31-0.57 | TickBaseA confirmed (+ HitboxA from 3) |
 
@@ -196,6 +204,15 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
   kept: judging BacktrackE on the fresh view without the stale branches when answers prove the pause (refuses only from
   8 ticks: the unknown calm window is 200 ms), and a lower TickBaseB span gated on rotations from several frames in the
   burst (the lead it needs is not there). A denser proof (a transaction every ~25 ms while fighting) would reach it.
+- **The target's own updates** (red team 3, after the per-release entity view): reach and expand while the target
+  turns its head every other server tick (rotation-only packets, which restart 1.8.9's interpolation:
+  `reach-headturn-40ms`, `hitbox-headturn-40ms`) or teleports on a quarter of its updates (the near rule:
+  `reach-teleports-40ms`, and on 1.7.10 with its 1/64 lift and no near rule: `reach-teleports-1.7-40ms`). Holes 0,
+  caught from the first step (0.005-0.006 blocks) like the plain attacks.
+- **The attacker's own line and frames** (red team 3): reach behind self-made jitter (15-200 ms, `reach-jitter-40ms`),
+  behind own frame stalls (up to 600 ms, `reach-stalls-40ms`) and between two fast players at 150 ms
+  (`reach-fasttarget-150ms`), where the most views of the target are possible at once. Holes 0, caught from 0.006-0.012
+  blocks.
 
 ## Uncertainty per hit (2026-12-08)
 
@@ -353,6 +370,12 @@ dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian,
 (`S0E`). At most 96 mobs per player get the full model (`PlayerContext.MAX_MOBS`); beyond that new ones are kept
 as the box of their server positions (ReachB only, up to 1,024; see the third review above).
 Via clients (1.7, 1.9+) do not track mobs: 1.9+ gives some mobs other boxes (villager 1.95 high).
+
+**End crystals (2026-12-22, 1.9+ clients only).** The end crystal (`S0E` type 51) is 2 x 2 in every release and never
+moves, so a 1.9+ client's hits on it are judged like a mob's: ReachA/B, HitboxA/B, hit validation, and KillAuraB when
+two are attacked in one tick. One that a plugin moves is forgotten (the client shows it at the new place at once, not
+in steps). For 1.8.9 clients crystals stay unknown targets, as before. On a 1.8 server they stand in the End only;
+`serverSpawnObject` (trace record 84) is also what a modern server will feed.
 
 Not judged for mobs: HitboxC (aim interpretations, players only) and the arrival-time cancel. BacktrackE judges
 mobs since 2026-12-20 (external review: the fresh view is the same branch model, with the mob's box; red team

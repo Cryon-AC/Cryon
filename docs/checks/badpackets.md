@@ -111,8 +111,17 @@ is confirmed.
 |---|---|---|
 | BadPacketsC | a pitch beyond +-90 (only judged when the last one was within), a `C09` slot outside 0-8, an attack or (from 2026-12-22) a right click (`INTERACT`/`INTERACT_AT`) on its own entity | `setAngles` clamps the pitch; `currentItem` is 0-8; `getMouseOver` never returns the camera entity |
 | BadPacketsD | a `C05`/`C06` rotation equal to the last one sent, or a `C09` to the slot of the last `C09` | `onUpdateWalkingPlayer` sends a rotation only when it differs from `lastReportedYaw/Pitch`; `syncCurrentPlayItem` sends a slot only when it differs from `currentPlayerItem` |
-| BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position; not while a 1.21.2+ client waits for its chunk after a teleport (ViaVersion still ends each tick with an empty packet) |
+| BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position. 1.21.2+: not in ticks only the tick end may have sent (the world loads after a join or respawn, a camera on another entity, death: `docs/CLIENT-1.9.md`) |
 | BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; 0 on all traces, see `wtap.md` |
+
+**BadPacketsC for 1.9+ clients (2026-12-22): a click on an entity the client was not sent.** A crosshair only picks
+what is in the client's world, so an attack or right click on an entity id fails if that id's first spawn is written
+only after the click, or was written but certainly not processed (a transaction written before it is not answered).
+Crystal auras that attack the id their next crystal will get do this. The server counts entity ids up, so only ids
+above every one the client was sent are looked at (`UnspawnedTargets`, no entity map), and nothing fails until that id
+really is spawned: an id only another plugin's hidden packets use never is. Ids from 2^30 (name tag and NPC plugins)
+are left out. A removed and re-shown entity is not a first spawn. 1.8.9 clients are judged as before. Exact; no trace
+yet.
 
 Not judged: riding (a `C06` every tick), a tick in which a server teleport, join or respawn may have applied (a new
 player entity reports from 0/0 and from position 0; the session starts in `PlayerJoinEvent`, so it can miss a spawn
@@ -140,7 +149,7 @@ and closed source: ideas only, own implementation from the 1.8.9 client code).
 
 | Check | Fails | Client rule |
 |---|---|---|
-| BadPacketsG | sprinting at the end of a tick while blocking with a sword (`C08`, no release since), unless the next tick brings a `C09` or a click on the slot in hand (2026-12-20: any window click; the durability `S2F` ends the block only once the client may have processed it) | `onLivingUpdate` scales `moveForward` by 0.2 while an item is used; sprinting needs 0.8, so `setSprinting(false)` runs in the tick the block starts and `C0B STOP_SPRINTING` goes out before that tick's flying packet. A slot change ends the use in the client's tick, but its `C09` is only sent by `updateController` at the start of the next tick |
+| BadPacketsG | sprinting at the end of a tick while blocking with a sword (`C08`, no release since), unless the next tick brings a `C09` or, from 1.9, a click on the slot in hand (until 2026-12-22 also up to 1.8.9, where the release comes before any click: `docs/checks/killaura.md`, KillAuraE; the durability `S2F` ends the block only once the client may have processed it) | `onLivingUpdate` scales `moveForward` by 0.2 while an item is used; sprinting needs 0.8, so `setSprinting(false)` runs in the tick the block starts and `C0B STOP_SPRINTING` goes out before that tick's flying packet. A slot change ends the use in the client's tick, but its `C09` is only sent by `updateController` at the start of the next tick |
 | BadPacketsH | an attack, arm swing, `C07 START_DESTROY_BLOCK` or `C08` while a window is proven open | `displayGuiScreen` calls `KeyBinding.unPressAllKeys()` and mouse input goes to the screen until `closeScreen` sends `C0D` |
 
 BadPacketsG judges swords only: a bow is drawn only when the client has arrows, and an arrow pickup may reach the
@@ -173,6 +182,12 @@ blocked, and NoSlow modes that spam releases.
 Measured: all uploaded traces and the corpus, 2,157 releases judged, **0 failures**. `BadPacketsChecksTest` covers a
 second release and the mid-session start. No cheat trace yet. A failure weighs 2, the second is confirmed. Alerts only,
 ban-vl 0.
+
+**1.9+ clients.** The server's flag byte with the use bit starts a use on them (`docs/CLIENT-1.9.md`, "The server's flag
+byte"). After a tap shorter than the round trip it arrives when the key is up, and the client releases a second time
+without a `C08`. Each such byte excuses one release: the first that arrives after the client may have processed it.
+Before (2026-12-22, `ModernAutoBlockTest`): a legit 1.9.4 blockhitter failed 6 times in 2 minutes at 50 ms ping; now 0 on
+6 releases, 4 ViaVersion settings and 0-300 ms. A release spam is still caught at every ping.
 
 ## BadPacketsJ: NoRotate (2026-11-22)
 
@@ -225,6 +240,12 @@ their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/Auto
 Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
 answer falls between them.
 
+
+**Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
+that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
+click and its flying packet is about a millisecond of every 50). `decay` is now 0.0005: two within about 150 s confirm.
+C, E, F and V passed on every tick or look the same way and got the same value. Corpus, archive and simulator: no flag
+moved, 0 legit. D and L keep 0.05: a trace that starts in the middle of a session fails them at its start.
 
 ## BadPacketsL: a position the client would have left out (2026-11-22)
 
@@ -416,9 +437,10 @@ the player sitting on anything.
 
 **The proof.** `EntityPlayerSP.onUpdate` only sends `C0C` while `isRiding()`, and `C0B RIDING_JUMP`/`OPEN_INVENTORY`
 only while `isRidingHorse()`. The client only mounts when the server sends `S1B` with its entity (a client-side
-`interactFirst` never mounts in `isRemote`). So the client's riding is a subset of the server's. A riding packet while
-every `S1B` and respawn written to the player has been processed (a later transaction is answered) and none of them left
-it on an animal/vehicle fails. Exact; only judged once the player's own entity is known.
+`interactFirst` never mounts in `isRemote`), and it dismounts when its vehicle leaves its world (`S13`). So the client's
+riding is a subset of the server's. A riding packet while every `S1B`, respawn and removal of its vehicle written to the
+player has been processed (a later transaction is answered) and none of them left it on an animal/vehicle fails. Exact;
+only judged once the player's own entity is known.
 
 **Buffer.** Like P. Alerts only, ban-vl 0.
 
@@ -585,3 +607,33 @@ The state is learned from the first C07 START, ABORT or FINISH after a join or t
 FINISHes): 0 failures. The packet fuzzer's vanilla client (24 seeds) and every simulator pattern: 0. Caught:
 `sim-disabler-dig` (an ABORT every tick), 1,198 of 1,199 stops (the first one only learns). Unit tests in
 `BadPacketsChecksTest`.
+
+## BadPacketsY: answers without movement packets (2026-12-22)
+
+**Gap it closes.** Freecam and Freeze modules that cancel every `C03`, and PotionSaver, send no flying packet for seconds
+while transactions and keep-alives are answered on time. The server's player stands still. Timer judges only packets that
+arrive, Blink and TickBase judge the release, and here none comes.
+
+**The proof.** Transactions are answered at the start of a frame and the frame then runs its ticks, each with a flying
+packet, also when standing still. After the last flying packet one answer arrives at time `a`; a later answer is to a
+transaction written at `b`. The client wrote both from frames at least `b - a` apart (TickBaseA's proof), whatever the
+network did. 600 ms fails, and every further 600 ms again. Answers more than 500 ms apart restart the count: a frame that
+long runs few ticks, over a second none. A frozen game answers everything in one frame and proves nothing.
+
+A client that skips idle ticks (1.9-1.21.1) still sends a position every 20 ticks: 2.5 s there, and ViaVersion's idle
+filler does not count as a packet of the client.
+
+**Not judged:** dead (the client stops ticking 20 ticks after the death), riding, a camera on another entity, a respawn or
+world change since the last tick, until the first tick after a teleport, and right after entering a chunk (1.14+ clients
+stop in one they do not have).
+
+**Buffer.** Each failure adds 2, a flying packet removes 0.05 (threshold 2.5): the second failure of one silence confirms,
+after about 1.2 s. Alerts only, ban-vl 0.
+
+**Measured.** 187 corpus and archive traces: the longest such stretch of a living player is 282 ms on legit traces and 390 ms
+on a timer trace. One failure, unconfirmed, on `archive/velocity-test3022`: the player died (20 empty ticks after the killing
+hit, then silence until the respawn), and the trace predates the death record that excuses it. Caught:
+`sim-potionsaver`, `sim-freecam-cancel`.
+
+**Known false positives.** None. A client mod that answers transactions off the game thread and freezes for over 600 ms
+would fail; none was seen. Wanted: a Freecam or PotionSaver trace, and legit traces with a resource pack reload (F3+T).

@@ -938,6 +938,16 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                  int speedY, int speedZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ);
+        end(nanos);
+    }
+
+    @Override
     public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
                           String detail) {
         if (!begin(nanos)) {

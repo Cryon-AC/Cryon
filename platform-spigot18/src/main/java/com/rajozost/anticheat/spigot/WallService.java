@@ -542,8 +542,9 @@ final class WallService implements Listener {
                 // back by the loop limit, the target stays held (until an answer or SETBACK_HOLD_TICKS). While one of
                 // our other setbacks is on its way, the target is from the ticks before the client gets there: sent
                 // after it, it would put the client back where it cheated (and, 1.8.9 keeping onGround across an S08,
-                // let it jump from there). It lets go with that setback's answer.
-                if (session.setbackOnItsWayAtDrain) {
+                // let it jump from there). It lets go with that setback's answer, which is judged a few ticks late: until
+                // then the target is stale too (#340).
+                if (session.setbackOnItsWayAtDrain || prediction.setbackStale()) {
                     session.setbackStale++;
                 } else if (!mayTeleport(session, player, now)) {
                     session.setbackHeld++;

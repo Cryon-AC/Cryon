@@ -66,8 +66,9 @@ import java.util.function.Supplier;
  * more later or with an answer in between ("split"), or when an answer came more than a tick after the last flying
  * packet and the next tick followed it {@link #SILENT_MS} (+ {@code margin}) or more later ("silent"). A frozen client
  * answers in the frame that runs its late ticks; a stalled uplink delivers the answer and the tick behind it together.
- * A lost packet does split ticks (TCP holds what follows until it is resent), but in the air and on the ground alike:
- * a held tick in the air (a critical) fails, next to an attack, when the share of held ticks in the air is at least
+ * A lost packet does split ticks (TCP holds what follows until it is resent), but on the way down and elsewhere alike:
+ * a held tick on the way down (a critical; "air" below, the way up counts with the ground) fails, next to an attack,
+ * when the share of held ticks in the air is at least
  * {@link #MIN_AIR_RATE}, {@link #HELD_RATIO} times the share on the ground and {@link #HELD_SIGMAS} deviations above
  * it: a few lost packets in the air by chance are none. Not around teleports or riding.
  *
@@ -204,7 +205,8 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
 
     // D.
     private long lastFlyingNanos = Long.MIN_VALUE;
-    private boolean lastFlyingAir;
+    /** The server gives a critical: in the air and down since the ground, by the last flying packet. */
+    private boolean fell;
     private long firstAttackNanos = Long.MIN_VALUE;
     private long lastAnswerNanos = Long.MIN_VALUE;
     private long silentAnswerNanos = Long.MIN_VALUE;
@@ -324,11 +326,17 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         long silentNanos = silentAnswerNanos;
         long answerNanos = lastAnswerNanos;
         long previous = lastFlyingNanos;
-        boolean air = lastFlyingAir;
+        boolean falling = fell;
         firstAttackNanos = Long.MIN_VALUE;
         silentAnswerNanos = Long.MIN_VALUE;
         lastFlyingNanos = nanos;
-        lastFlyingAir = !player.self().onGround();
+        SelfState self = player.self();
+        if (self.onGround()) {
+            fell = false;
+        } else if (sentValid && self.positionExact() && self.y() < sentY) {
+            fell = true;
+        }
+        falling |= fell;
         if (unsure || previous == Long.MIN_VALUE || !adjacent) {
             return;
         }
@@ -349,7 +357,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             return;
         }
         boolean held = split || silent;
-        if (!air) {
+        if (!falling) {
             groundHeld += (held ? 1 : 0) - (groundWindow[groundNextD] ? 1 : 0);
             groundWindow[groundNextD] = held;
             groundNextD = (groundNextD + 1) % groundWindow.length;

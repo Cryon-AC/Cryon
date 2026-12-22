@@ -269,6 +269,12 @@ public final class KillAuraSimulation {
         public int hitSelectWait;
         /** HitSelect: share of landed hits after which the module holds the clicks back. */
         public double hitSelectChance = 1.0D;
+        /** What the player does every 5 s of a fight ({@link Busy}). */
+        public Busy busy = Busy.NONE;
+        /** Share of the clicks that attack while the player is {@link #busy} (0: vanilla, every one is swallowed). */
+        public double busyAttackChance;
+        /** How the aura makes the use look over before it attacks through it ({@link Hide}). */
+        public Hide busyHide = Hide.NONE;
         /**
          * A legit player's hand fitted to a corpus trace ({@link HumanHand}, {@code docs/HUMAN-MODEL.md}): aims in
          * fights in place of the default hand. Null: the default hand.
@@ -303,11 +309,39 @@ public final class KillAuraSimulation {
         }
     }
 
+    /** How an aura makes a use look over while the server goes on with it. */
+    public enum Hide {
+        /** Not at all. */
+        NONE,
+        /** One click without effect (mode 3 in survival) on the slot in hand, the window closed again. */
+        CLICK,
+        /** Another slot at the tick's start and back right before the tick's attack: one server tick, so it goes on. */
+        SWAP,
+        /** The server resends the inventory (a click it rejects): the client's use is over, the server's is not. */
+        RESYNC
+    }
+
+    /** A use or dig during which a vanilla client sends no attack without ending it first ({@code Minecraft.runTick}). */
+    public enum Busy {
+        NONE,
+        /** Eats a golden apple: C08, over once the server's S2F arrives (32 server ticks and the way back). */
+        EAT,
+        /** Blocks with an unbreakable sword for 2 s: C08, then C07 RELEASE. */
+        BLOCK,
+        /**
+         * Breaks stone with a wooden pickaxe (23 ticks): C07 START, a swing per tick, C07 FINISH. The crosshair stays on
+         * the block, so vanilla clicks hit nobody.
+         */
+        DIG
+    }
+
     /** What the simulated client did. */
     public static final class Stats {
         public long frames;
         public long ticks;
         public long attacks;
+        /** Attacks sent while {@link Profile#busy}. */
+        public long busyAttacks;
         public long fightTicks;
         public long smoothedFrames;
         public long scaledFrames;
@@ -465,6 +499,18 @@ public final class KillAuraSimulation {
     /** HitSelect: the tick of the last landed hit in the module's own count, and the first tick it lets clicks through. */
     private long landedTick = Long.MIN_VALUE / 2;
     private long holdUntil = Long.MIN_VALUE / 2;
+    /** Busy: the clicks kept, from their own random stream; since and until which tick. */
+    private final Random busyRnd;
+    private long busySince = -1;
+    /** {@link Hide}: from when on the use looks over (NaN: not yet asked for). */
+    private double hiddenAt;
+    /** When the server ends the use of the item ({@link #selfFlags}). */
+    private double serverUseUntil;
+    private long busyUntil = -1;
+    /** EAT: when the client has the server's S2F. */
+    private double eatenAt;
+    private long nextBusy = 100;
+    private int digX;
     private double lastReportedX;
     private double lastReportedY;
     private double lastReportedZ;
@@ -551,6 +597,7 @@ public final class KillAuraSimulation {
         this.rnd = new Random(seed);
         this.auraRnd = new Random(seed * 31L + 5);
         this.resetRnd = new Random(seed * 31L + 11);
+        this.busyRnd = new Random(seed * 31L + 13);
         this.sensitivity = profile.sensitivity;
         this.sensitivityD = profile.sensitivity;
         this.mouse = Protocols.mouseTurn(profile.protocol);
@@ -845,7 +892,15 @@ public final class KillAuraSimulation {
         int n = presses;
         presses = 0;
         int auraClicks = 0;
+        boolean busy = busyTick(t);
         for (int i = 0; i < n; i++) {
+            if (busy) {
+                if (hit != -1 && busySince >= 0 && busyRnd.nextDouble() < p.busyAttackChance && hidden(t, hit)) {
+                    stats.busyAttacks++;
+                    click(hit);
+                }
+                continue;
+            }
             if (tickIndex < holdUntil) {
                 // The module drops the whole click while the target cannot take damage (and its extra wait).
                 continue;
@@ -911,6 +966,7 @@ public final class KillAuraSimulation {
             smoothCamPitch = 0.0F;
         }
 
+        startBusy(t, fight, n);
         // Minecraft.runTick: the use key (rightClickMouse: C08 before the player tick), its release (C07).
         if (p.sprintReset == SprintReset.BLOCK_HIT) {
             if (tickIndex == resetFrom) {
@@ -924,7 +980,8 @@ public final class KillAuraSimulation {
         // World.updateEntities -> EntityPlayerSP.onUpdate: onLivingUpdate, then onUpdateWalkingPlayer.
         x = strafeCenterX + STRAFE * Math.sin(2.0D * Math.PI * tickIndex / STRAFE_PERIOD_TICKS);
         // W up or an item in use: forward input under 0.8, the sprint stops and does not start.
-        boolean slowed = tickIndex >= resetFrom && tickIndex < resetUntil;
+        boolean slowed = tickIndex >= resetFrom && tickIndex < resetUntil
+                || busySince >= 0 && p.busy != Busy.DIG;
         if (p.sprintReset == SprintReset.DOUBLE_TAP) {
             // EntityPlayerSP.onLivingUpdate without the sprint key (on the ground, not sneaking, fed). Not sprinting and
             // no double tap under way: the hand starts another one.
@@ -1068,11 +1125,8 @@ public final class KillAuraSimulation {
             int action = sprinting ? ConnectionEvents.ACTION_START_SPRINTING : ConnectionEvents.ACTION_STOP_SPRINTING;
             up(t, (s, nn) -> s.clientEntityAction(nn, action));
             serverSprintState = sprinting;
-            if (p.reportSelfFlags) {
-                // The server's tick after the action's arrival sends the flag byte back, after that tick's transaction.
-                int flags = sprinting ? 8 : 0;
-                write((Math.floor(lastUp / 50.0D) + 1.0D) * 50.0D, (s, nn) -> s.serverSelfFlags(nn, flags));
-            }
+            // The server's tick after the action's arrival sends the flag byte back, after that tick's transaction.
+            selfFlags((Math.floor(lastUp / 50.0D) + 1.0D) * 50.0D);
         }
         double dx = x - lastReportedX;
         double dy = y - lastReportedY;
@@ -1112,6 +1166,114 @@ public final class KillAuraSimulation {
                 click(FRONT_ID);
             }
         }
+    }
+
+    /** Whether the use looks over, so the aura attacks; {@link Hide#SWAP} attacks {@code hit} itself the first time. */
+    private boolean hidden(double t, int hit) {
+        if (p.busyHide == Hide.NONE || t >= hiddenAt) {
+            return true;
+        }
+        if (!Double.isNaN(hiddenAt)) {
+            return false;
+        }
+        switch (p.busyHide) {
+            case CLICK:
+                up(t, (s, n) -> s.clientWindowClick(n, 0, 36, 2, 3));
+                up(t, (s, n) -> s.clientCloseWindow(n, 0));
+                hiddenAt = t + 1.0D;
+                return false;
+            case SWAP:
+                up(t, (s, n) -> s.clientHeldItemChange(n, 1));
+                swing();
+                up(t, (s, n) -> s.clientHeldItemChange(n, 0));
+                attack(hit);
+                stats.busyAttacks++;
+                hiddenAt = t + 1.0D;
+                return false;
+            default:
+                double resent = (Math.floor(lastUp / 50.0D) + 1.0D) * 50.0D;
+                write(resent + 0.001D, (s, n) -> s.serverWindowItems(n, 0));
+                hiddenAt = resent + p.pingMs / 2.0D + p.jitterMs + 50.0D;
+                return false;
+        }
+    }
+
+    /** The own flag byte as the server sends it back: sprint and item use. */
+    private void selfFlags(double t) {
+        if (p.reportSelfFlags) {
+            int flags = (serverSprintState ? 8 : 0) | (t < serverUseUntil ? 16 : 0);
+            write(t, (s, n) -> s.serverSelfFlags(n, flags));
+        }
+    }
+
+    /** Whether the tick's clicks are swallowed: {@link Profile#busy} since an earlier tick. Ends what is over. */
+    private boolean busyTick(double t) {
+        if (busySince < 0) {
+            return false;
+        }
+        if (p.busy == Busy.EAT ? t < eatenAt : tickIndex < busyUntil) {
+            return true;
+        }
+        busySince = -1;
+        if (p.busy == Busy.EAT) {
+            return false;
+        }
+        // The tick of the release or of the FINISH swallows its clicks too.
+        if (p.busy == Busy.BLOCK) {
+            up(t, (s, n) -> s.clientDigging(n, ConnectionEvents.DIG_RELEASE_USE_ITEM));
+            serverUseUntil = (Math.floor(lastUp / 50.0D) + 1.0D) * 50.0D;
+            selfFlags(serverUseUntil);
+        } else {
+            dig(t, ConnectionEvents.DIG_FINISH);
+            swing();
+        }
+        return true;
+    }
+
+    /** After the tick's clicks: the right click that starts a use, a dig's START and its swing per tick. */
+    private void startBusy(double t, boolean fight, int clicked) {
+        if (p.busy == Busy.NONE) {
+            return;
+        }
+        if (busySince >= 0) {
+            if (p.busy == Busy.DIG) {
+                swing(); // sendClickBlockToController
+            }
+            return;
+        }
+        if (!fight || tickIndex < nextBusy || t < guiUntil || view[0] == null || p.busy == Busy.DIG && clicked > 0) {
+            return;
+        }
+        nextBusy = tickIndex + 100;
+        busySince = tickIndex;
+        if (p.busy == Busy.DIG) {
+            // The button held onto the block: START without damage in this tick, then 23 ticks of it.
+            busyUntil = tickIndex + 23;
+            digX++;
+            dig(t, ConnectionEvents.DIG_START);
+            swing();
+            return;
+        }
+        busyUntil = tickIndex + 40; // BLOCK
+        int kind = p.busy == Busy.EAT ? ConnectionEvents.USE_CONSUME : ConnectionEvents.USE_BLOCK;
+        up(t, (s, n) -> s.traceItemUse(n, kind));
+        up(t, (s, n) -> s.clientBlockPlace(n, 255));
+        hiddenAt = Double.NaN;
+        serverUseUntil = Double.POSITIVE_INFINITY;
+        selfFlags((Math.floor(lastUp / 50.0D) + 1.0D) * 50.0D);
+        if (p.busy == Busy.EAT) {
+            double finished = (Math.floor(lastUp / 50.0D) + 33.0D) * 50.0D;
+            write(finished + 0.001D, (s, n) -> s.serverSetSlot(n, 0, 36));
+            serverUseUntil = finished;
+            selfFlags(finished + 0.0015D);
+            eatenAt = finished + p.pingMs / 2.0D + p.jitterMs;
+        }
+    }
+
+    private void dig(double t, int action) {
+        int bx = digX;
+        up(t, (s, n) -> s.clientDigging(n, action));
+        up(t, (s, n) -> s.digTarget(n, bx, 63, 1, 1, 270, 0));
     }
 
     private void swing() {

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.combat;
 
 import com.rajozost.anticheat.core.latency.SyncedValue;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.PickTarget;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -642,6 +643,19 @@ public final class AttackGeometry {
                          float prevYaw, float prevPitch, float curYaw, float curPitch,
                          float tickYaw, float tickPitch, TrackedPlayer target, double reachLimit,
                          AttackResult out) {
+        evaluate(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, prevYaw, prevPitch, curYaw,
+                curPitch, tickYaw, tickPitch, target, border, reachLimit, out);
+    }
+
+    /**
+     * {@link #evaluate} for any pickable {@code target} with its own pick border ({@code Entity.getCollisionBorderSize}:
+     * 1.0 for a fireball in every release).
+     */
+    public void evaluate(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                         boolean sneaking, boolean sneakUncertain,
+                         float prevYaw, float prevPitch, float curYaw, float curPitch,
+                         float tickYaw, float tickPitch, PickTarget target, double border, double reachLimit,
+                         AttackResult out) {
         out.reset();
         out.reachLimit = reachLimit;
         out.attackerPositionApproximate = !exact(positionExact);
@@ -669,11 +683,12 @@ public final class AttackGeometry {
         bestReachExpansion = Double.POSITIVE_INFINITY;
         // The swimming eye comes last in eyes(): only a hit the others do not explain asks for it.
         int upright = swimPossible ? eyeCount - 1 : eyeCount;
-        evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, 0, upright, lookCount, positionSlack, target, reachLimit, out);
+        evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, 0, upright, lookCount, positionSlack, target, border, reachLimit,
+                out);
         if (upright < eyeCount && out.minRayDistance > reachLimit) {
             out.keepUpright();
-            evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, upright, eyeCount, lookCount, positionSlack, target, reachLimit,
-                    out);
+            evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, upright, eyeCount, lookCount, positionSlack, target, border,
+                    reachLimit, out);
             out.markSwimEye();
         }
     }
@@ -684,7 +699,8 @@ public final class AttackGeometry {
 
     /** Adds the eyes {@code fromEye} (inclusive) to {@code toEye} of {@link #eyeHeights} to {@code out}. */
     private void evaluateEyes(double eyeBaseX, double eyeBaseY, double eyeBaseZ, int fromEye, int toEye, int lookCount,
-                              double positionSlack, TrackedPlayer target, double reachLimit, AttackResult out) {
+                              double positionSlack, PickTarget target, double border, double reachLimit,
+                              AttackResult out) {
         double expansion = border + reachSlack;
         double margin = attackMargin();
         for (int c = 0; c < out.targetCandidates; c++) {

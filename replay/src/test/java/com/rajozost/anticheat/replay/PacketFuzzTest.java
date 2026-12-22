@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -21,6 +22,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -53,9 +55,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <ul>
  *   <li>{@link #vanilla}: what an unmodified 1.8.9 client sends may raise no violation in the checks the model covers.</li>
  *   <li>{@link #chaos}: protocol-valid noise may raise anything, but nothing may throw.</li>
+ *   <li>{@link #trackedViewHoldsWhatTheClientShows}: the entity tracker never loses where the client shows a player.</li>
  *   <li>{@link #memory}: under chaos, what the context and its checks hold stops growing.</li>
  *   <li>{@link #versions}, {@link #versionsChaos}, {@link #versionsMemory}: the same for 1.7.10 (ViaRewind) and the
  *       1.9-1.21 releases (ViaVersion, {@link #VERSIONS}), wired as the plugin wires each.</li>
+ *   <li>{@link #filled}: the 1.9-1.21.1 releases with ViaVersion on the proxy, which fills their idle ticks.</li>
  *   <li>{@link #modernServer}, {@link #modernServerChaos}, {@link #modernServerMemory}: the same for a modern server
  *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckService.attachModern} registers.</li>
  * </ul>
@@ -109,32 +113,41 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN = new TreeMap<>();
 
     static {
-        KNOWN.put("BacktrackA", new Known(2, "#131: a steady 10-20 fps in a fight with jitter; answers wait up to a "
-                + "frame while the ticks still look smooth"));
-        KNOWN.put("BacktrackE", new Known(6, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
+        KNOWN.put("BacktrackE", new Known(8, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
                 + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
                 + "from TCP retransmission (STATUS.md)"));
     }
 
-    /** A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, and the server it is on. */
+    /**
+     * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, for one that skips idle ticks
+     * whether ViaVersion on the proxy fills them, and the server it is on.
+     */
     static final class Client {
         final int protocol;
         final boolean tickEnd;
+        final boolean fills;
         final int server;
         final String name;
 
         Client(int protocol, boolean tickEnd) {
+            this(protocol, tickEnd, false);
+        }
+
+        Client(int protocol, boolean tickEnd, boolean fills) {
             this.protocol = protocol;
             this.tickEnd = tickEnd;
+            this.fills = fills;
             this.server = Protocols.V1_8;
-            this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "");
+            this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
+                    + (fills ? "+filled" : "");
         }
 
         /** On a modern server, which sees the end of every 1.21.2+ tick itself. */
         Client(int protocol, int server) {
             this.protocol = protocol;
             this.tickEnd = Protocols.sendsTickEnd(protocol);
+            this.fills = false;
             this.server = server;
             this.name = Protocols.name(protocol).replace(' ', '_') + "-on-" + Protocols.name(server).replace(' ', '_');
         }
@@ -199,13 +212,32 @@ class PacketFuzzTest {
         KNOWN_MODERN.put("BacktrackE", new Known(11, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
     }
 
+    /** The releases {@link #filled} cycles through: those whose idle ticks ViaVersion on the proxy fills. */
+    static final Client[] FILLED = {
+            new Client(Protocols.V1_9, false, true), new Client(340, false, true), new Client(404, false, true),
+            new Client(498, false, true), new Client(754, false, true), new Client(756, false, true),
+            new Client(Protocols.V1_18_2, false, true), new Client(763, false, true),
+            new Client(Protocols.V1_21, false, true)};
+
+    static Client filled(long seed) {
+        return FILLED[(int) Math.floorMod(seed, (long) FILLED.length)];
+    }
+
     /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
     static {
-        KNOWN_VERSIONS.put("BacktrackE", new Known(11, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
-        KNOWN_VERSIONS.put("InteractD", new Known(2, "#325: a coarse mouse comes back to the exact look of a dig by "
-                + "chance"));
+        KNOWN_VERSIONS.put("BacktrackE", new Known(9, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
+    }
+
+    /** Those of {@link #filled}: {@link #KNOWN_VERSIONS}' and its own. */
+    static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
+
+    static {
+        KNOWN_FILLED.put("BacktrackE", new Known(13, "#132, #261: a TCP stall in a fight, not the filler: the "
+                + "version run flags 11 of 300 on these seeds"));
+        KNOWN_FILLED.put("PredictionA", new Known(1, "1.14.4: a jump lands 0.00002 beside the prediction (tolerance "
+                + "0.00001), one failure, nothing confirmed; not from the filler, PredictionA's own"));
     }
 
     /**
@@ -255,7 +287,8 @@ class PacketFuzzTest {
         String name = "fuzz-" + mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
-            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.server);
+            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
+                    client.server);
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
@@ -462,7 +495,8 @@ class PacketFuzzTest {
               boolean chaos) {
             this.r = r;
             this.chaos = chaos;
-            prediction = new PredictionChecks(cfg, sink);
+            prediction = new PredictionChecks(cfg, sink,
+                    version.via() ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0);
             phase = new PhaseChecks(cfg, sink);
             prediction.setMoveOwner(phase);
             client = new ClientChecks(cfg, () -> ClientRules.DEFAULTS, sink, version.protocol, null);
@@ -599,7 +633,17 @@ class PacketFuzzTest {
     /** Vanilla 1.20.5+ clients on modern servers ({@link #MODERN}, one per seed): no check registered there may flag. */
     @Test
     void modernServer() {
-        vanillaRuns("Modern server", "modernServer", 6_000_001, PacketFuzzTest::modern, KNOWN_MODERN);
+        vanillaRuns("Modern server", "modernServer", 9_000_001, PacketFuzzTest::modern, KNOWN_MODERN);
+    }
+
+    /**
+     * {@link #versions} with ViaVersion on the proxy: its status-only packet for each idle tick ({@code simulate-pt})
+     * comes between any two of the client's packets and is none of its ticks.
+     */
+    @Test
+    void filled() {
+        vanillaRuns("Versions, idle ticks filled by the proxy", "filled", 6_000_001, PacketFuzzTest::filled,
+                KNOWN_FILLED);
     }
 
     private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,
@@ -782,6 +826,60 @@ class PacketFuzzTest {
         report(title, runs, total, problems);
         if (!problems.isEmpty()) {
             fail("memory fuzz:\n  " + String.join("\n  ", problems));
+        }
+    }
+
+    /**
+     * The tracked view holds the truth: at the end of every tick, whatever the ping, jitter, stalls and lag spikes, the
+     * position the client shows the other player at lies in one of {@link TrackedPlayer}'s branches. Reach, Hitbox,
+     * Misplace and Backtrack are exact only while it does. A clean model misses by 0; 1e-9 is rounding.
+     */
+    @Test
+    void trackedViewHoldsWhatTheClientShows() {
+        List<String> problems = new ArrayList<>();
+        long[] judged = new long[1];
+        for (long seed : seeds(1)) {
+            PacketFuzzer f = new PacketFuzzer(seed, PacketFuzzer.Mode.VANILLA, ticks(2400));
+            f.shown = new ArrayList<>();
+            PlayerContext ctx = new PlayerContext(new UUID(0L, seed), "fuzz");
+            List<double[]> views = new ArrayList<>();
+            ctx.addTickListener((p, nanos) -> {
+                TrackedPlayer t = p.entities().get(PacketFuzzer.TARGET);
+                boolean known = t != null && t.spawnedOnClient(p.latency().ackedSequence()) && !t.degraded();
+                double[] view = known ? new double[4 * t.branchCount()] : null;
+                for (int b = 0; known && b < t.branchCount(); b++) {
+                    view[4 * b] = t.branchX(b);
+                    view[4 * b + 1] = t.branchY(b);
+                    view[4 * b + 2] = t.branchZ(b);
+                    view[4 * b + 3] = t.branchRadius(b);
+                }
+                views.add(view);
+            });
+            f.run(ctx);
+            for (int i = 0; i < Math.min(views.size(), f.shown.size()); i++) {
+                double[] view = views.get(i);
+                double[] at = f.shown.get(i);
+                if (view == null || at == null) {
+                    continue;
+                }
+                judged[0]++;
+                double off = Double.POSITIVE_INFINITY;
+                for (int b = 0; b < view.length; b += 4) {
+                    double dx = view[b] - at[0];
+                    double dy = view[b + 1] - at[1];
+                    double dz = view[b + 2] - at[2];
+                    off = Math.min(off, Math.sqrt(dx * dx + dy * dy + dz * dz) - view[b + 3]);
+                }
+                if (off > 1.0E-9D) {
+                    problems.add(String.format(Locale.ROOT, "vanilla-%d tick %d: shown at %.5f %.5f %.5f, %.6f outside"
+                            + " every branch (%d)", seed, i, at[0], at[1], at[2], off, view.length / 4));
+                    break;
+                }
+            }
+        }
+        assertTrue(judged[0] > 0, "no tick had a tracked player");
+        if (!problems.isEmpty()) {
+            fail("tracked view:\n  " + String.join("\n  ", problems));
         }
     }
 

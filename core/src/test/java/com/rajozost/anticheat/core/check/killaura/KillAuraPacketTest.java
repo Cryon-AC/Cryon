@@ -35,6 +35,9 @@ class KillAuraPacketTest {
     KillAuraPacketTest() {
         ctx.addAttackListener(checks);
         ctx.addTickListener(checks);
+        ctx.addDigListener(checks);
+        ctx.addPlaceListener(checks);
+        ctx.addItemUseListener(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverPlayerPosLook(0, 0.5, 64, 0.5, -90F, 0F, 0);
         ctx.clientFlying(1, true, 0.5, 64, 0.5, true, -90F, 0F, false);
@@ -67,6 +70,90 @@ class KillAuraPacketTest {
 
     private List<Violation> of(CheckType type) {
         return raised.stream().filter(v -> v.check == type).collect(Collectors.toList());
+    }
+
+    private void dig(int action) {
+        ctx.clientDigging(t++, action);
+        if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH) {
+            ctx.digTarget(t++, 2, 63, 0, 1, 0, 0);
+        }
+    }
+
+    @Test
+    void attackThatAbortsTheDigPasses() {
+        // A player steps in front of the block: clickMouse attacks, sendClickBlockToController aborts in that tick.
+        ctx.clientSwing(t++);
+        dig(ConnectionEvents.DIG_START);
+        tick();
+        for (int i = 0; i < 5; i++) {
+            ctx.clientSwing(t++);
+            tick();
+        }
+        click(FRONT);
+        dig(ConnectionEvents.DIG_ABORT);
+        tick();
+        click(FRONT); // the dig is closed: no further ABORT
+        tick();
+        // Back on the block with the button held: it goes on without a START, and a hit in between sends no ABORT.
+        ctx.clientSwing(t++);
+        tick();
+        click(FRONT);
+        tick();
+        dig(ConnectionEvents.DIG_FINISH);
+        ctx.clientSwing(t++);
+        tick();
+        assertEquals(0, of(CheckType.KILLAURA_A).size(), raised.toString());
+    }
+
+    @Test
+    void attackAfterABlockBrokenAtOncePasses() {
+        // Grass, or creative: START leaves no open dig, so the attack sends no ABORT and the next stop has its START.
+        ctx.clientSwing(t++);
+        dig(ConnectionEvents.DIG_START);
+        tick();
+        click(FRONT);
+        tick();
+        ctx.clientSwing(t++);
+        dig(ConnectionEvents.DIG_START);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT);
+        tick();
+        assertEquals(0, of(CheckType.KILLAURA_A).size(), raised.toString());
+    }
+
+    @Test
+    void attackInTheMiddleOfADigFails() {
+        for (int stop : new int[] {ConnectionEvents.DIG_FINISH, ConnectionEvents.DIG_ABORT}) {
+            raised.clear();
+            dig(ConnectionEvents.DIG_START);
+            ctx.clientSwing(t++);
+            tick();
+            click(FRONT);
+            tick();
+            tick();
+            click(FRONT);
+            tick();
+            assertEquals(0, of(CheckType.KILLAURA_A).size(), "not proven before the dig ends: " + raised);
+            dig(stop);
+            ctx.clientSwing(t++);
+            tick();
+            assertEquals(1, of(CheckType.KILLAURA_A).size(), raised.toString());
+            assertTrue(raised.get(0).detail.contains("2 attack ticks"), raised.toString());
+        }
+    }
+
+    @Test
+    void attackBeforeAUseInTheTickMayLeaveTheDigOpen() {
+        // sendClickBlockToController does nothing while an item is in use (a 1.8.0 client may use one mid-dig).
+        dig(ConnectionEvents.DIG_START);
+        ctx.clientSwing(t++);
+        tick();
+        click(FRONT);
+        ctx.clientBlockPlace(t++, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT);
+        tick();
+        assertEquals(0, of(CheckType.KILLAURA_A).size(), raised.toString());
     }
 
     @Test

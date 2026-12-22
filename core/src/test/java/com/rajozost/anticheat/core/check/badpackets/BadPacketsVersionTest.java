@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -124,8 +125,9 @@ class BadPacketsVersionTest {
 
     // ---- E, F, G, K ------------------------------------------------------------------------------------------------
 
+    /** 1.21.4+ ticks its player in a chunk it does not have too: only a join or respawn stops it. */
     @Test
-    void waitingForAChunkAfterATeleportIsNotJudgedE() {
+    void teleportToAChunkNotLoadedOwesItsPositionE() {
         version(769);
         player.clientTickEnd(0);
         fly(0, true, 1.0, true, 0F);
@@ -134,17 +136,10 @@ class BadPacketsVersionTest {
         player.clientFlying(20 * MS, true, 500.0, 64, 1, true, 90F, 10F, false);
         player.clientTransaction(21 * MS, 0, (short) -1, true);
         long ms = 20;
-        for (int i = 0; i < 60; i++) {
-            fly(ms += 50, false, 0, false, 0F);
-        }
-        assertEquals(0, failures(CheckType.BADPACKETS_E));
-        // The chunk came and the first player tick sent its position: from there one is due every 20 ticks again.
-        fly(ms += 50, true, 500.0, true, 90F);
-        for (int i = 0; i < 25; i++) {
+        for (int i = 0; i < 22; i++) {
             fly(ms += 50, false, 0, false, 0F);
         }
         assertEquals(1, failures(CheckType.BADPACKETS_E));
-        assertEquals(0, failures(CheckType.BADPACKETS_L));
     }
 
     @Test
@@ -399,31 +394,83 @@ class BadPacketsVersionTest {
         assertTrue(failures(CheckType.BADPACKETS_S) > 0);
     }
 
-    // ---- T ---------------------------------------------------------------------------------------------------------
+    // ---- E ---------------------------------------------------------------------------------------------------------
 
-    private void dig(long ms, int action, int face) {
-        player.clientRawFields(ms * MS, ConnectionEvents.RAW_DIG, action, 10, 64, -3, face);
-        player.clientDigging(ms * MS, action);
+    /** {@code count} ticks of a client that sent no movement: ViaVersion's flying packet for each tick end. */
+    private long tickEnds(long ms, int count) {
+        for (int i = 0; i < count; i++) {
+            fly(ms += 50, false, 0, false, 0F);
+        }
+        return ms;
+    }
+
+    private short transaction;
+
+    /** The client answered a transaction written after everything so far. */
+    private void answered(long ms) {
+        player.serverTransaction(ms * MS, 0, --transaction, false);
+        player.clientTransaction(ms * MS, 0, transaction, true);
+    }
+
+    private long joined(int protocol) {
+        version(protocol);
+        player.clientTickEnd(0);
+        player.serverJoinGame(0, 7);
+        player.serverPlayerPosLook(0, 1, 64, 1, 0F, 10F, 0);
+        player.clientFlying(10 * MS, true, 1, 64, 1, true, 0F, 10F, false);
+        answered(10);
+        return 10;
     }
 
     @Test
-    void idleFillerBetweenAbortAndStartPassesT() {
-        version(340);
-        fly(0, true, 1.0, true, 0F);
-        dig(20, ConnectionEvents.DIG_ABORT, 4);
-        fly(20, false, 0, false, 0F); // ViaVersion's idle filler
-        dig(20, ConnectionEvents.DIG_START, 4);
-        fly(50, true, 1.1, true, 1F);
-        assertEquals(0, failures(CheckType.BADPACKETS_T));
-        // No START behind the filler: the client's own tick ends without one, or another packet came first.
-        dig(70, ConnectionEvents.DIG_ABORT, 4);
-        fly(70, false, 0, false, 0F);
-        fly(100, true, 1.2, true, 2F);
-        assertEquals(1, failures(CheckType.BADPACKETS_T));
-        dig(120, ConnectionEvents.DIG_ABORT, 4);
-        fly(120, false, 0, false, 0F);
-        player.clientSwing(120 * MS);
-        dig(120, ConnectionEvents.DIG_START, 4);
-        assertEquals(2, failures(CheckType.BADPACKETS_T));
+    void worldLoadingAfterAJoinSendsNoPositionE() {
+        long ms = joined(Protocols.V1_21_4);
+        ms = tickEnds(ms, 59); // clientLoadedTimeoutTimer: the 60th tick runs at the latest
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+        fly(ms += 50, true, 1.0, true, 5F);
+        ms = tickEnds(ms, 20);
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+        tickEnds(ms, 1); // its own movement began: the position refresh is due
+        assertEquals(1, failures(CheckType.BADPACKETS_E));
+    }
+
+    @Test
+    void worldLoadingAfterARespawnSendsNoPositionE() {
+        long ms = joined(Protocols.V1_21_4);
+        fly(ms += 50, true, 1.0, true, 5F);
+        player.serverRespawn(ms * MS);
+        player.serverPlayerPosLook(ms * MS, 1, 64, 1, 0F, 10F, 0);
+        player.clientFlying(ms * MS, true, 1, 64, 1, true, 0F, 10F, false);
+        answered(ms);
+        ms = tickEnds(ms, 59);
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+        // The world is loaded by now: no reason to send no position is left.
+        tickEnds(ms, 22);
+        assertEquals(1, failures(CheckType.BADPACKETS_E));
+    }
+
+    @Test
+    void releasesThatTickWhileLoadingAreJudgedE() {
+        tickEnds(joined(Protocols.V1_21_2), 22); // the first may still be the teleport's
+        assertEquals(1, failures(CheckType.BADPACKETS_E));
+    }
+
+    @Test
+    void cameraOnAnotherEntitySendsNoPositionE() {
+        long ms = joined(Protocols.V1_21_4);
+        fly(ms += 50, true, 1.0, true, 5F);
+        player.serverCamera(ms * MS, 99);
+        ms = tickEnds(ms, 100);
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+        // Back on the player from the tick that processed it: a tick end alone does not prove it.
+        player.serverCamera(ms * MS, 7);
+        player.serverTransaction(ms * MS, 0, --transaction, false);
+        ms = tickEnds(ms, 30);
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+        player.clientTransaction(ms * MS, 0, transaction, true);
+        ms = tickEnds(ms, 21);
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+        tickEnds(ms, 1);
+        assertEquals(1, failures(CheckType.BADPACKETS_E));
     }
 }

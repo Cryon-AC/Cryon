@@ -14,10 +14,11 @@ import com.rajozost.anticheat.geometry.Vec3;
  * {@code onPlayerDamageBlock} asks {@code isHittingPosition}, digs on from zero and swings every tick without a new
  * START (every release). Those swings are not clicks.
  *
- * <p>The button was certainly let go once the client attacks, sends a START, or swings while its look is off the block:
- * a held button swings only on a block, and a new click on this one would send a START. So a clicker is excused for
- * nothing but swings at the block it last aborted, until its first hit or miss. One per {@link PlayerContext}, network
- * thread, no allocation.
+ * <p>Only a START or the FINISH ends it. An attack or a miss in between does not: a player who hits the opponent in front
+ * of the block and keeps the button down digs on once the crosshair is back ({@code sendClickBlockToController} runs
+ * every tick the button is held). A new click on this block sends a START, so a swing that is no attack while the look
+ * is on it, one a tick, is always the held button's: a clicker is excused for nothing. One per {@link PlayerContext},
+ * network thread, no allocation.
  */
 final class ResumedDig {
 
@@ -34,6 +35,9 @@ final class ResumedDig {
     private final Aabb block = new Aabb();
     private boolean blockKnown;
     private boolean possible;
+    /** No attack or miss since the ABORT: the button may never have come up. */
+    private boolean held;
+    private boolean swungThisTick;
 
     /** A START: the client digs, or broke the block at once. Its block follows in {@link #target}, if it is known. */
     void started() {
@@ -50,6 +54,7 @@ final class ResumedDig {
     /** An ABORT, or a FINISH after which the client keeps the block. */
     void stopped() {
         possible = blockKnown;
+        held = possible;
     }
 
     /** The client can no longer go on with the block. */
@@ -57,9 +62,9 @@ final class ResumedDig {
         possible = false;
     }
 
-    /** The button may still be down since the ABORT. */
-    boolean possible() {
-        return possible;
+    /** The button may still be down since the ABORT, or swung at the block in the tick that just ended. */
+    boolean mayHold() {
+        return possible && held || swungThisTick;
     }
 
     /**
@@ -67,14 +72,21 @@ final class ResumedDig {
      * and uses) of the span it ends, given its attacks and its look.
      */
     int clicks(PlayerContext player, int swings, int attacks, float yaw, float pitch) {
+        swungThisTick = false;
         if (!possible || swings == 0 && attacks == 0) {
             return swings;
         }
-        if (attacks > 0 || swings > 1 + player.tickGap() || !onBlock(player, yaw, pitch)) {
-            possible = false;
+        int gap = player.tickGap();
+        if (attacks == 0 && swings > 1 + gap) {
+            possible = false; // no client swings twice a tick at a block without a START
             return swings;
         }
-        return 0;
+        // An attack's tick picked the entity: only the span's other ticks (1.9+) may have dug.
+        int ticks = attacks > 0 ? gap : 1 + gap;
+        boolean dug = swings > 0 && ticks > 0 && onBlock(player, yaw, pitch);
+        held &= dug && attacks == 0;
+        swungThisTick = dug;
+        return dug ? Math.max(0, swings - ticks) : swings;
     }
 
     private boolean onBlock(PlayerContext player, float yaw, float pitch) {

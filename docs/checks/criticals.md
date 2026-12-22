@@ -14,7 +14,7 @@ from the attacker's own movement packets. Criticals cheats fake that state.
 | CriticalsB | a packet with `onGround=false` exactly at the height the player last stood at, coming down, next to an attack | Packets mode that returns to the ground height (0.0625/0, 0.0625/0/1.1E-5/0) |
 | CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (Slinky slows the game on the way down after a jump, optional boost on the ground) |
 | CriticalsE | an attack while the server sees a falling hop, when a packet in the hop's first 12 ticks misses every 1.8.9 input in height (strict prediction) | MiniJump/LowHop/Hop modes (motionY 0.1, 0.2, a jump cut short) and packet hops (0.0625/0.01, NCP 0.11/0.1100013579/0.0000013579) |
-| CriticalsD | in the air, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 20 % of the last 40 such ticks, 1.5x as often as on the ground and 3 deviations above it | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
+| CriticalsD | while falling, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 20 % of the last 40 such ticks, 1.5x as often as in the rest and 3 deviations above it | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
 
 ## CriticalsA: positions the client would not send
 
@@ -98,6 +98,13 @@ B) fails when at least 20 % of the air ticks were held, that is at least 1.5x th
 are at least `n g + 3 sqrt(n g (1 - g))` of the `n` in the air. Packet loss holds in the air and on the ground alike; a
 lag critical only in the air. Not judged around teleports or riding. Attack evidence weight 2, threshold 2.5; an
 attack without evidence removes `decay` (0.05).
+
+**Falling, not in the air (2026-12-22).** The server only gives a critical on the way down, so a tick counts as "in the
+air" above only from the first packet that came down until the landing; the way up is measured with the ground. Simulated
+(40 runs of 60 s, held from the first falling packet the server got, confirmed before and after): half the falls held for
+100 ms with the answers 2 and 27, a third of the falls 100 ms 10 and 37, 300 ms with the answers 12 and 34. Losses behind
+the attack's segment (400 legit runs each), confirmed: 5 % 5 and 1, 8 % 24 and 18, 12 % 76 and 55. FakeLag traces that hold
+in the whole jump weigh less here (Dynamic 300: 20 and 9 flags, LagRange 300: 3 and 1); the lag checks name them.
 
 **Packet loss (2026-12-22).** Until then 20 ticks in the air, 25 % and the 1.5x alone. On a line that loses 5-8 % of
 its packets 4-5 of 20 ticks in the air are split by chance while the last 40 on the ground hold less, which confirmed a
