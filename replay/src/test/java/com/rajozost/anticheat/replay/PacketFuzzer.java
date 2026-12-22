@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -48,7 +49,7 @@ final class PacketFuzzer {
 
     /** Packet kinds counted in {@link #counts} (coverage of the requested packet types). */
     static final String[] KINDS = {"C03", "C04", "C05", "C06", "C0F", "C00", "C02 attack", "C02 interact", "C08 block",
-            "C08 use", "C07", "C09", "C13", "C0A", "C0B", "C0E", "C0D", "C16", "S08", "S12", "chaos"};
+            "C08 use", "C07", "C09", "C13", "C0A", "C0B", "C0E", "C0D", "C16", "S08", "S12", "chaos", "keys"};
     static final int K_FLYING = 0;
     static final int K_POS = 1;
     static final int K_LOOK = 2;
@@ -70,6 +71,7 @@ final class PacketFuzzer {
     static final int K_TELEPORT = 18;
     static final int K_VELOCITY = 19;
     static final int K_CHAOS = 20;
+    static final int K_INPUT = 21;
 
     static final int SELF = 1;
     static final int TARGET = 2;
@@ -247,6 +249,23 @@ final class PacketFuzzer {
     private int digY;
     private int digZ;
     private float digDamage;
+    /** The item {@code clickBlock} started with (currentItemHittingBlock): another one in hand is another target. */
+    private int digItem = Integer.MIN_VALUE;
+    /** Ticks the crosshair is held away from the dig target (key down), and by how much. */
+    private int digAway;
+    private float digAwayYaw;
+    private float digAwayPitch;
+    /** Where on the block the crosshair rests: a hand comes back to another point than it left. */
+    private float digAimYaw;
+    private float digAimPitch;
+    /** Ticks another placed block than the nearest is aimed at. */
+    private int digOther;
+    private int digOtherIndex;
+    /** Choices of the dig model only, so the rest of a seed's stream does not depend on them. */
+    private final Random digRandom;
+    /** True if this server reads the client's keys before ViaVersion (1.21.2+, ViaInputTap), and the last ones sent. */
+    private final boolean keys;
+    private int sentKeys;
     private int blockHitDelay;
     private boolean screen;
     private int screenLeft;
@@ -284,6 +303,8 @@ final class PacketFuzzer {
         this.world.protocol = protocol;
         this.moveThreshold = Protocols.movementThresholdSquared(protocol);
         this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
+        this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
+        this.keys = tickEnd && Protocols.playerInputPacketId(protocol) >= 0;
     }
 
     /** Writes the whole connection to {@code out}. */
@@ -370,6 +391,9 @@ final class PacketFuzzer {
         if (tickEnd) {
             // A fact of the connection, right after the version (Session: ViaVersion 5.13+ ends 1.21.2+ ticks).
             sink.clientTickEnd(t);
+        }
+        if (keys) {
+            sink.clientInput(t, InputKeys.STATE);
         }
         sink.serverJoinGame(t, SELF);
         sink.serverSelfFlags(t, -1);
@@ -704,8 +728,7 @@ final class PacketFuzzer {
                         // A short click on the floor: clickBlock, and the key is up again by the tick
                         // (sendClickBlockToController(false) aborts it).
                         clickBlock(at);
-                        digging = false;
-                        dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
+                        resetBlockRemoving(at);
                     } else if (hit.type == Hit.ENTITY) {
                         sync(at);
                         send(at, Pk.attack(TARGET));
@@ -726,6 +749,7 @@ final class PacketFuzzer {
                 }
             }
             if (intent == I_DIG) {
+                distractDig();
                 digTick(at);
             } else if (digKey) {
                 releaseDigKey(at);
@@ -896,7 +920,7 @@ final class PacketFuzzer {
                 break;
             case I_DIG:
                 if (placed > 0) {
-                    int k = nearestPlaced();
+                    int k = digOther > 0 && digOtherIndex < placed ? digOtherIndex : nearestPlaced();
                     double dx = placedX[k] + 0.5D - p.x;
                     double dz = placedZ[k] + 0.5D - p.z;
                     double dy = placedY[k] + 0.5D - (p.y + 1.62D);
@@ -905,8 +929,14 @@ final class PacketFuzzer {
                     double h = dx * dx + dz * dz;
                     forward = h > 9.0D ? 1 : h < 1.5D ? -1 : 0;
                     strafe = 0;
-                    if (digging) {
+                    if (digging || digAway > 0) {
                         forward = 0;
+                    }
+                    wantYaw += digAimYaw;
+                    wantPitch += digAimPitch;
+                    if (digAway > 0) {
+                        wantYaw += digAwayYaw;
+                        wantPitch += digAwayPitch;
                     }
                 }
                 break;
@@ -1013,16 +1043,15 @@ final class PacketFuzzer {
         }
         // sendClickBlockToController(true)
         if (hit.type != Hit.BLOCK) {
-            if (digging) {
-                digging = false;
-                dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
-            }
+            resetBlockRemoving(at);
             return;
         }
         sync(at);
         if (blockHitDelay > 0) {
             blockHitDelay--;
-        } else if (digging && hit.x == digX && hit.y == digY && hit.z == digZ) {
+        } else if (hittingPosition()) {
+            // Also after an ABORT (the crosshair went off the block and back with the key down): no new START, the
+            // damage starts again from 0, and a FINISH follows.
             int state = world.state(digX, digY, digZ);
             if (state == 0) {
                 digging = false;
@@ -1049,7 +1078,7 @@ final class PacketFuzzer {
 
     /** clickBlock: aborts the block it was on, starts this one (no damage yet). */
     private void clickBlock(long at) {
-        if (digging && hit.x == digX && hit.y == digY && hit.z == digZ) {
+        if (digging && hittingPosition()) {
             return;
         }
         if (digging) {
@@ -1060,6 +1089,7 @@ final class PacketFuzzer {
         digX = hit.x;
         digY = hit.y;
         digZ = hit.z;
+        digItem = heldItem();
         digDamage = 0.0F;
         dig(at, ConnectionEvents.DIG_START, digX, digY, digZ, hit.face, true);
     }
@@ -1067,9 +1097,53 @@ final class PacketFuzzer {
     /** The attack key let go: resetBlockRemoving. */
     private void releaseDigKey(long at) {
         digKey = false;
+        resetBlockRemoving(at);
+    }
+
+    /** resetBlockRemoving: aborts, but keeps currentBlock and its item. */
+    private void resetBlockRemoving(long at) {
         if (digging) {
             digging = false;
+            digDamage = 0.0F;
             dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
+        }
+    }
+
+    /** isHittingPosition: the crosshair is on currentBlock with the same item in hand, digging or not. */
+    private boolean hittingPosition() {
+        return hit.x == digX && hit.y == digY && hit.z == digZ && heldItem() == digItem;
+    }
+
+    private int heldItem() {
+        return slot == 0 ? SWORD : slot == 1 ? DIRT_ID : 0;
+    }
+
+    /**
+     * What a hand does while it holds the attack key on a block: the crosshair slips off for a moment, goes to another
+     * block, or the hotbar slot changes (same or other item).
+     */
+    private void distractDig() {
+        if (digAway > 0) {
+            digAway--;
+        }
+        if (digOther > 0) {
+            digOther--;
+        }
+        if (!digKey) {
+            return;
+        }
+        int k = digRandom.nextInt(120);
+        if (k < 4 && digAway == 0) {
+            digAway = 2 + digRandom.nextInt(8);
+            digAimYaw = (digRandom.nextFloat() - 0.5F) * 12.0F;
+            digAimPitch = (digRandom.nextFloat() - 0.5F) * 12.0F;
+            digAwayYaw = (digRandom.nextFloat() - 0.5F) * 100.0F;
+            digAwayPitch = digRandom.nextInt(3) == 0 ? 0.0F : -20.0F - digRandom.nextFloat() * 60.0F;
+        } else if (k < 6 && placed > 1) {
+            digOther = 5 + digRandom.nextInt(20);
+            digOtherIndex = digRandom.nextInt(placed);
+        } else if (k < 8) {
+            slot = digRandom.nextInt(9);
         }
     }
 
@@ -1077,7 +1151,7 @@ final class PacketFuzzer {
     private void dig(long at, int action, int x, int y, int z, int face, boolean target) {
         Pk k = Pk.dig(action, x, y, z, face, target);
         k.blockId = world.state(x, y, z) >>> 4;
-        k.itemId = slot == 0 ? SWORD : slot == 1 ? DIRT_ID : 0;
+        k.itemId = heldItem();
         send(at, k);
     }
 
@@ -1248,6 +1322,9 @@ final class PacketFuzzer {
         if (jumpBefore && !p.flying) {
             jumpKey = false;
         }
+        if (keys) {
+            sendKeys(at, keyForward, keyStrafe, keyJump, keySneak);
+        }
         // onUpdateWalkingPlayer: sprint, sneak, then the flying packet (M2, M3).
         if (sprint != sentSprint) {
             sentSprint = sprint;
@@ -1289,6 +1366,22 @@ final class PacketFuzzer {
         sentOnGround = p.onGround;
         sentCollided = p.collidedHorizontally;
         teleportAnswered = false;
+    }
+
+    /** 1.21.2+ LocalPlayer.tick: PLAYER_INPUT after the move, before the movement packet, when the keys changed. */
+    private void sendKeys(long at, int keyForward, int keyStrafe, boolean keyJump, boolean keySneak) {
+        int k = (keyForward > 0 ? InputKeys.FORWARD : keyForward < 0 ? InputKeys.BACKWARD : 0)
+                | (keyStrafe > 0 ? InputKeys.LEFT : keyStrafe < 0 ? InputKeys.RIGHT : 0)
+                | (keyJump ? InputKeys.JUMP : 0) | (keySneak ? InputKeys.SHIFT : 0)
+                | (sprintKey && !screen ? InputKeys.SPRINT : 0);
+        if (k != sentKeys) {
+            sentKeys = k;
+            send(at, Pk.input(k));
+        }
+        if (mode == Mode.CHAOS && digRandom.nextInt(40) == 0) {
+            sentKeys = digRandom.nextInt(InputKeys.ALL + 1);
+            send(at, Pk.input(sentKeys));
+        }
     }
 
     // =====================================================================================================
@@ -1673,6 +1766,7 @@ final class PacketFuzzer {
         static final int STEER = 15;
         static final int BLOCK = 16;
         static final int USE_ROTATION = 17;
+        static final int INPUT = 18;
 
         final int type;
         boolean b1;
@@ -1709,6 +1803,12 @@ final class PacketFuzzer {
             k.f1 = hasLook ? yaw : 0.0F;
             k.f2 = hasLook ? pitch : 0.0F;
             k.b3 = onGround;
+            return k;
+        }
+
+        static Pk input(int flags) {
+            Pk k = new Pk(INPUT);
+            k.b = flags;
             return k;
         }
 
@@ -1994,6 +2094,10 @@ final class PacketFuzzer {
                 break;
             case Pk.BLOCK:
                 sink.traceBlock(t, k.b, k.c, k.d, k.e);
+                break;
+            case Pk.INPUT:
+                sink.clientInput(t, k.b);
+                count(K_INPUT);
                 break;
             case Pk.USE_ROTATION:
                 if (bridgeStops(k)) {
