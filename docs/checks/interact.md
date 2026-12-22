@@ -78,13 +78,14 @@ passes where 1.8's and 1.13's fail InteractD, a dig aimed with the previous rota
 
 **End crystals as covers (InteractB, 1.9+ clients, 2026-12-22).** A crosshair picks an end crystal like a player, its
 box is 2 x 2 and never moves, and it stays in the client's world until the client processed the server's destroy: no
-release takes it away itself when it is hit (1.21.11 `EndCrystal.hurtClient`, `MultiPlayerGameMode.attack`). A click or
-dig on a block fails when every line from the eye enters the box of a crystal the client surely has: its spawn is
-processed, and its destroy is not written, or the transaction written before it is not answered. An eye surely inside
+release takes it away itself when it is hit (1.21.11 `EndCrystal.hurtClient`, `MultiPlayerGameMode.attack`), but widely
+used mods do ("crystal optimizer", one alone has millions of downloads), so a crystal the client has hit is no cover. A
+click or dig on a block fails when every line from the eye enters the box of a crystal the client surely has: its spawn
+is processed, and its destroy is not written, or the transaction written before it is not answered. An eye surely inside
 the box picks the crystal too (`ProjectileUtil.getEntityHitResult`); one that only may be inside is not judged against
-that crystal. The crystal never moves, so spans with skipped ticks are judged as well. This is the place order of a
-crystal aura that clicks the next base before the last crystal can be gone. Client mods that remove a crystal at the hit
-("crystal optimizer" mods) send the same packets: such a client is not vanilla, and it flags. `ModernInteractTest`.
+that crystal. The crystal never moves, so spans with skipped ticks are judged as well. This is a crystal aura that
+clicks a base through a crystal it has not hit. `ModernInteractTest`; `CrystalPvpTest`'s legit fights, half with such a
+mod: 0 flags.
 
 ## Skipped (honest limits)
 

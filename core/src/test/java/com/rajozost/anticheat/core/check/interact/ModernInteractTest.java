@@ -292,7 +292,7 @@ class ModernInteractTest {
         ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32 + 16, 64 * 32, 16, 0, 0, 0);
     }
 
-    /** A crystal aura that places again right after its hit: the crystal still stands there on the client. */
+    /** A crystal aura that places while a crystal stands there on the client. */
     @Test
     void clickOnTheBaseThroughItsCrystalFailsB() {
         start(Protocols.V1_21_11);
@@ -305,6 +305,24 @@ class ModernInteractTest {
         clickBase();
         assertEquals(1, checks.failures(CheckType.INTERACT_B));
         assertTrue(raised.get(0).detail.contains("end crystal #7"), raised.toString());
+    }
+
+    /** "Crystal optimizer" mods take the crystal out of the client's world at the hit; the next one counts again. */
+    @Test
+    void crystalTheClientHitIsNoCover() {
+        start(Protocols.V1_21_11);
+        crystal();
+        roundTrip();
+        ctx.clientAttack(now += MS, 7);
+        ctx.clientSwing(now += MS);
+        tick();
+        clickBase();
+        assertEquals(0, checks.failures(CheckType.INTERACT_B));
+        ctx.serverDestroyEntities(now += MS, new int[]{7});
+        crystal();
+        roundTrip();
+        clickBase();
+        assertEquals(1, checks.failures(CheckType.INTERACT_B));
     }
 
     /** Written, but the transaction before it is not answered: the client still has the crystal. */

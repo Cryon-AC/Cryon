@@ -1063,6 +1063,10 @@ public final class PlayerContext implements ConnectionEvents {
         clientPackets++;
         attacks.onArrival(nanos);
         removedTarget(entityId, true, nanos);
+        TrackedPlayer mob = mobs.size() > 0 ? mobs.get(entityId) : null;
+        if (mob != null) {
+            mob.onAttacked();
+        }
         lastAttackPointExcess = attacks.pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
         boolean modern = Protocols.swingsAfterAttack(protocol);

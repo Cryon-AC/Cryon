@@ -164,6 +164,7 @@ public final class TrackedPlayer {
     private final long spawnSeq;
 
     /** Transaction sequence before the destroy packet, or -1 while alive in the client's world. */
+    private boolean attacked;
     private long destroySeq = -1;
 
     /**
@@ -356,6 +357,16 @@ public final class TrackedPlayer {
     /** True once the client has certainly processed the destroy packet, so the entity can be forgotten. */
     public boolean removableAt(long ackedSeq) {
         return destroySeq >= 0 && ackedSeq > destroySeq;
+    }
+
+    /** The client sent an attack on this entity ({@link #attacked}). */
+    public void onAttacked() {
+        attacked = true;
+    }
+
+    /** True once the client attacked it; a mod may have taken an end crystal out of its world then. */
+    public boolean attacked() {
+        return attacked;
     }
 
     /** True once a destroy packet was written; the client may already have removed the entity. */
