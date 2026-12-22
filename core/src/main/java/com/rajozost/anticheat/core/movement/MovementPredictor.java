@@ -144,7 +144,8 @@ public final class MovementPredictor {
         public boolean maybeAnswer;
         /**
          * With {@link #reset}, the answer to the check's own setback: {@link #SETBACK_AIR} (the target was in the air:
-         * the start is in the air, whatever the client reports, so a setback never gives a jump) or
+         * no jump, so a setback never gives one; a client that last reported the ground may still move and slow down as
+         * on it, as the S08 leaves its on-ground alone) or
          * {@link #SETBACK_GROUND} (on the ground: the client's flag may be either, both are tried, the jump with
          * them); 0 for any other tick.
          */
@@ -857,7 +858,7 @@ public final class MovementPredictor {
         jumpHeld = heldClimbs(w);
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         stateGround = start.onGround;
-        otherGround = groundOpen && lastReportedGround != stateGround && !airSetback || groundSetback;
+        otherGround = (groundOpen || airSetback) && lastReportedGround != stateGround || groundSetback;
         // Depth Strider only matters in water; not knowing the boots, every level is tried there.
         anyStrider = t.depthStrider < 0 && liquid;
         striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
@@ -1031,7 +1032,7 @@ public final class MovementPredictor {
                         || mayFly || climbJump(w, start, t);
                 jumpHeld = heldClimbs(w);
                 stateGround = start.onGround;
-                otherGround = groundOpen && lastReportedGround != stateGround && !airSetback || groundSetback;
+                otherGround = (groundOpen || airSetback) && lastReportedGround != stateGround || groundSetback;
                 anyStrider = t.depthStrider < 0 && liquid;
                 striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
                 striderTo = anyStrider ? 3 : striderFrom;
@@ -1053,7 +1054,7 @@ public final class MovementPredictor {
                     || mayFly || climbJump(w, start, t);
             jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
-            otherGround = groundOpen && lastReportedGround != stateGround && !airSetback || groundSetback;
+            otherGround = (groundOpen || airSetback) && lastReportedGround != stateGround || groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
             striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
             striderTo = anyStrider ? 3 : striderFrom;
@@ -1071,7 +1072,7 @@ public final class MovementPredictor {
             mayJump = start.onGround || liquid || groundSetback || mayFly || climbJump(w, start, t);
             jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
-            otherGround = groundSetback;
+            otherGround = airSetback && lastReportedGround != stateGround || groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
             striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
             striderTo = anyStrider ? 3 : striderFrom;
@@ -1167,7 +1168,7 @@ public final class MovementPredictor {
         proofs(w, t, bestScore, striderFrom, striderTo, otherGround, stateGround, mayJump, mayFly, mixedDigs,
                 freeBefore);
         if (t.exact) {
-            spread = follow(w, t, spread, slack, motionSlackBefore, pinned, mayJump, mayFly && mayWalk, mixedDigs,
+            spread = follow(w, t, spread, slack, motionSlackBefore, pinned, mayJump, mayFly, mayFly && mayWalk, mixedDigs,
                     anyStrider);
         } else {
             followLeftOut(w, t, bestScore, startSlack);
@@ -1381,7 +1382,8 @@ public final class MovementPredictor {
      * how far the motions of the inputs that end alike lie apart. {@code flightOpen}: flying and not were both possible.
      */
     private double follow(BlockStates w, Tick t, double spread, double slack, double motionSlackBefore, boolean pinned,
-                          boolean mayJump, boolean flightOpen, boolean mixedDigs, boolean anyStrider) {
+                          boolean mayJump, boolean mayFly, boolean flightOpen, boolean mixedDigs,
+                          boolean anyStrider) {
         double dx = t.x - best.x;
         double dy = t.y - best.y;
         double dz = t.z - best.z;
@@ -1484,7 +1486,10 @@ public final class MovementPredictor {
                 double mx = t.x - start.x;
                 double mz = t.z - start.z;
                 // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more.
-                double vertical = mayJump && posSlack > 0.0D ? MAX_SLACK : 0.08D;
+                // A client that stands where it last sent (a reminder) hid none: a jump that ends there hit a ceiling at
+                // once, which cleared it (not in flight).
+                double vertical = mayJump && posSlack > 0.0D && (mayFly || Math.abs(t.x - sentX) > LANDED
+                        || Math.abs(t.y - sentY) > LANDED || Math.abs(t.z - sentZ) > LANDED) ? MAX_SLACK : 0.08D;
                 if (offset > LANDED && Protocols.newerThan18(w.protocol())
                         && (trial.onLadder || trial.endsOnLadder(w))) {
                     // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move

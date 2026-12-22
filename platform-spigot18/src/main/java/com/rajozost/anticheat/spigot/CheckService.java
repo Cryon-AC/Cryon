@@ -1953,10 +1953,11 @@ public final class CheckService implements ViolationSink {
      * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per player).
      */
     private void punish(Session session, Violation v) {
-        if (viaFlagOnly(session, v.check)) {
+        Punishments.Kind kind = Punishments.kind(v.check);
+        boolean flagOnly = viaFlagOnly(session, v.check);
+        if (flagOnly && !setbackRules.setsBackNewer(kind, session.engine().fullPlatform())) {
             return;
         }
-        Punishments.Kind kind = Punishments.kind(v.check);
         long now = System.nanoTime();
         if (kind == Punishments.Kind.SETBACK) {
             session.markMoveFail(now);
@@ -1987,7 +1988,7 @@ public final class CheckService implements ViolationSink {
             }
             session.addConfirmed(v.check);
         }
-        if (!autoBan) {
+        if (!autoBan || flagOnly) {
             return;
         }
         BanRules rules = banRules;
@@ -2019,7 +2020,8 @@ public final class CheckService implements ViolationSink {
     /**
      * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and
      * log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban
-     * comes from them. Neither from any check on a modern server.
+     * comes from them. {@code mitigation.setback-newer-clients} (off by default) lets the movement checks set back.
+     * Nor from any check on a modern server, whatever that switch says.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!session.engine().fullPlatform()) {

@@ -421,4 +421,30 @@ class ModernMovementTest {
             assertEquals(expected, p.motionY, 1.0E-9, Protocols.name(protocol));
         }
     }
+
+    /**
+     * Facing along an axis the sideways part of the input is about 1E-17: the 1.14+ collision clips a move under
+     * 1.0E-7 to 0, which is no wall ({@code horizontalCollision} is {@code Mth.equal}). As a wall it stopped the sprint
+     * of a client on flat ground (WTapC, live bot on 1.16.5).
+     */
+    @Test
+    void walkingAlongAnAxisOnFlatGroundIsNoWall() {
+        Arena flat = new Arena(0);
+        for (int protocol : new int[] {Protocols.V1_14, Protocols.V1_16_2, 754, Protocols.V1_18_2, Protocols.V1_21_5}) {
+            PlayerPhysics c = new PlayerPhysics();
+            BlockStates world = new ModernBlocks().of(flat, protocol);
+            c.x = 12.0D;
+            c.y = 1.0D;
+            c.z = 12.0D;
+            c.onGround = true;
+            c.yaw = 90.003F; // the sine table's step at 180 degrees: sin(PI) = 1.2E-16
+            c.moveSpeed = 0.13F;
+            c.sprinting = true;
+            for (int i = 0; i < 15; i++) {
+                c.tick(world, 1, 0, false, false);
+                assertFalse(c.collidedHorizontally, Protocols.name(protocol) + " tick " + i + " x " + c.x + " z " + c.z);
+            }
+            assertTrue(c.x < 9.0D, Protocols.name(protocol) + " x " + c.x);
+        }
+    }
 }
