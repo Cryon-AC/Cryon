@@ -3,7 +3,6 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
-import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -212,6 +211,8 @@ public class Bot {
     protected boolean tickBeforeSpawn = true;
     /** 1.9+: no player tick (and no movement packet) while the chunk under the player is not loaded. */
     protected boolean skipUnloaded;
+    /** Without its chunk the player sinks at 0.1 a tick; from 1.16.4 (ClientLevel.hasChunk is always true) it falls. */
+    protected boolean sinksUnloaded = true;
     /** 1.21.4+: only until the first loaded one after a join or respawn, at most this many ticks; 0 always. */
     protected int worldLoadTicks;
     private int loadingTicks;
@@ -1041,9 +1042,9 @@ public class Bot {
         p.moveSpeed = moveSpeed();
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
         p.crouched = keySneak; // 1.14+ Player.updatePlayerPose at the end of the tick; not read before 1.14
-        if (world.protocol() < Protocols.V1_16_4 && !world.loaded(floor(p.x), floor(p.z))) {
+        if (sinksUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
-            // of gravity, then the drag. 1.16.4+ falls with gravity there (ClientLevel.hasChunk is always true).
+            // of gravity, then the drag.
             p.motionY = (p.y > 0.0D ? -0.1D : 0.0D) * 0.9800000190734863D;
         }
         if (go && started) {
