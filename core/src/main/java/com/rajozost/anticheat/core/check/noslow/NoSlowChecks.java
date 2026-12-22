@@ -498,8 +498,8 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         String detail = excess <= 0.0D ? null : String.format("moved %.3f using %s, vanilla at most %.3f + %.4f "
                         + "input (%s, input %.4f = x%.1f)", Math.sqrt(dx * dx + dz * dz), kindName(use.kind()),
                 Math.sqrt(bx * bx + bz * bz), allowed, prevOnGround ? "ground" : "air", input, input / allowed);
-        pending = new Judgement(excess, detail, box, protocol, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(),
-                player.name(), player.latency().medianRttNanos());
+        pending = new Judgement(excess, detail, box, protocol, ppOnGround, ppX, ppY, ppZ, prevOnGround,
+                prevX, prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
         pendingSlot = player.heldSlot();
     }
 
@@ -586,6 +586,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
                     || (Protocols.newerThan18(j.protocol) && (j.groundFriction
                     && !view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked)
+                    || j.onGroundAtStart && !view.plainFloorFor(j.protocol, j.startX, j.startY, j.startZ, j.acked)
                     || !view.unpushed(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
                     || !view.noSpeedFactor(j.protocol, j.box[0], j.box[1], j.box[2], j.box[3], j.box[5], j.acked)))) {
                 // A block may explain it: neither pass nor fail.
@@ -700,13 +701,19 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         final double floorX;
         final double floorY;
         final double floorZ;
+        /** The last move ended on the ground there: slime under it slowed what the client kept of it. */
+        final boolean onGroundAtStart;
+        final double startX;
+        final double startY;
+        final double startZ;
         final long acked;
         final UUID player;
         final String name;
         final long pingNanos;
 
         Judgement(double excess, String detail, double[] box, int protocol, boolean groundFriction, double floorX,
-                  double floorY, double floorZ, long acked, UUID player, String name, long pingNanos) {
+                  double floorY, double floorZ, boolean onGroundAtStart, double startX, double startY, double startZ,
+                  long acked, UUID player, String name, long pingNanos) {
             this.excess = excess;
             this.detail = detail;
             this.box = box;
@@ -715,6 +722,10 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             this.floorX = floorX;
             this.floorY = floorY;
             this.floorZ = floorZ;
+            this.onGroundAtStart = onGroundAtStart;
+            this.startX = startX;
+            this.startY = startY;
+            this.startZ = startZ;
             this.acked = acked;
             this.player = player;
             this.name = name;
