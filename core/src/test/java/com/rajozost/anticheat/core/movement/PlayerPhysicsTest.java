@@ -362,6 +362,49 @@ class PlayerPhysicsTest {
         assertEquals(0.5, r.x, 0.0);
     }
 
+    /**
+     * A teleport leaves the block that supports a 1.20+ client ({@code Entity.mainSupportingBlockPos}): teleported from
+     * slime onto stone it takes one more step with the slime's friction (a real 1.20.4 client, 2026-12-22).
+     */
+    @Test
+    void theFirstStepAfterATeleportHasTheOldFloorsFriction() {
+        World floor = new World();
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                floor.put(x, 63, z, 165, 0);
+            }
+        }
+        for (int protocol : new int[] {762, Protocols.V1_20, 765, Protocols.V1_21_5}) {
+            BlockStates w = new BlockStates() {
+                @Override
+                public int state(int x, int y, int z) {
+                    return floor.state(x, y, z);
+                }
+
+                @Override
+                public int protocol() {
+                    return protocol;
+                }
+            };
+            PlayerPhysics p = standing(0.5, 64, 0.5);
+            p.tick(w, 0, 0, false, false);
+            p.motionX = 0.0;
+            p.motionY = 0.0;
+            p.motionZ = 0.0;
+            p.onGround = true;
+            p.place(20.5, 64, 0.5);
+            p.tick(w, 1, 0, false, false);
+            double slip = protocol >= Protocols.V1_20 ? 0.216 / 0.512 : 1.0;
+            assertEquals(0.098 * slip, p.z - 0.5, 1.0E-4, "protocol " + protocol);
+            // The move found the new floor.
+            p.motionZ = 0.0;
+            p.onGround = true;
+            double z = p.z;
+            p.tick(w, 1, 0, false, false);
+            assertEquals(0.098, p.z - z, 1.0E-4, "protocol " + protocol);
+        }
+    }
+
     /** A knockback up from the ground against a ceiling's edge steps under it: the step ends lower, still a bump. */
     @Test
     void stepUnderACeilingEdgeIsABump() {

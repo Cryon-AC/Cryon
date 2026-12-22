@@ -559,10 +559,7 @@ public final class MovementPredictor {
     }
 
     private static void place(PlayerPhysics s, Tick t) {
-        s.x = t.resetX;
-        s.y = t.resetY;
-        s.z = t.resetZ;
-        s.placed();
+        s.place(t.resetX, t.resetY, t.resetZ);
         if ((t.resetKeeps & 1) == 0) {
             s.motionX = 0.0D;
         }

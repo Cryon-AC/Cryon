@@ -262,6 +262,10 @@ public final class PlayerPhysics {
         protocol = o.protocol;
         crouched = o.crouched;
         fallDistance = o.fallDistance;
+        heldSupport = o.heldSupport;
+        supportX = o.supportX;
+        supportY = o.supportY;
+        supportZ = o.supportZ;
         lastMoveX = o.lastMoveX;
         lastMoveZ = o.lastMoveZ;
         pitch = o.pitch;
@@ -787,6 +791,18 @@ public final class PlayerPhysics {
     private double marginX;
     private double marginY;
     private double marginZ;
+
+    /** Moves the player as a teleport does: {@link #placed}, and its supporting block stays ({@link #heldSupport}). */
+    void place(double px, double py, double pz) {
+        heldSupport = true;
+        supportX = x;
+        supportY = y;
+        supportZ = z;
+        x = px;
+        y = py;
+        z = pz;
+        placed();
+    }
 
     /** A teleport set this position ({@code Entity.setPosition}): {@link #exactX}. */
     public void placed() {
@@ -1796,6 +1812,7 @@ public final class PlayerPhysics {
             y += ry;
             z += rz;
         }
+        heldSupport = false;
         lastMoveX = rx;
         lastMoveZ = rz;
         boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
@@ -1971,6 +1988,14 @@ public final class PlayerPhysics {
     /** The horizontal part of the last move ({@link #supportCells}). */
     private double lastMoveX;
     private double lastMoveZ;
+    /**
+     * 1.20+: a teleport leaves {@code mainSupportingBlockPos}, so the next tick's friction comes from the column the
+     * last move ended on ({@code supportX, supportY, supportZ}: the position then), at the height of the new position.
+     */
+    private boolean heldSupport;
+    private double supportX;
+    private double supportY;
+    private double supportZ;
     private int supportX0;
     private int supportX1;
     private int supportZ0;
@@ -1981,18 +2006,21 @@ public final class PlayerPhysics {
      * box, or when nothing is there (the fall ended on a block the same move then left) under the box moved back.
      */
     private void supportCells(BlockStates w) {
-        supportX0 = floor(x - HALF_WIDTH);
-        supportX1 = floor(x + HALF_WIDTH);
-        supportZ0 = floor(z - HALF_WIDTH);
-        supportZ1 = floor(z + HALF_WIDTH);
-        int x0 = floor(x - lastMoveX - HALF_WIDTH);
-        int x1 = floor(x - lastMoveX + HALF_WIDTH);
-        int z0 = floor(z - lastMoveZ - HALF_WIDTH);
-        int z1 = floor(z - lastMoveZ + HALF_WIDTH);
+        double px = heldSupport ? supportX : x;
+        double py = heldSupport ? supportY : y;
+        double pz = heldSupport ? supportZ : z;
+        supportX0 = floor(px - HALF_WIDTH);
+        supportX1 = floor(px + HALF_WIDTH);
+        supportZ0 = floor(pz - HALF_WIDTH);
+        supportZ1 = floor(pz + HALF_WIDTH);
+        int x0 = floor(px - lastMoveX - HALF_WIDTH);
+        int x1 = floor(px - lastMoveX + HALF_WIDTH);
+        int z0 = floor(pz - lastMoveZ - HALF_WIDTH);
+        int z1 = floor(pz - lastMoveZ + HALF_WIDTH);
         if (x0 == supportX0 && x1 == supportX1 && z0 == supportZ0 && z1 == supportZ1) {
             return;
         }
-        collide(w, x - HALF_WIDTH, y - 1.0E-6D, z - HALF_WIDTH, x + HALF_WIDTH, y, z + HALF_WIDTH);
+        collide(w, px - HALF_WIDTH, py - 1.0E-6D, pz - HALF_WIDTH, px + HALF_WIDTH, py, pz + HALF_WIDTH);
         if (boxes.size() == 0) {
             supportX0 = x0;
             supportX1 = x1;
