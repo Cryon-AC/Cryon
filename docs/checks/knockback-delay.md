@@ -73,7 +73,8 @@ inside TimerA's balance of about 50 ms + RTT/2). TimerA's allowance cannot shrin
   legit flags and a smaller hole).
 - **References**: the same window after the connection's other transaction answers, in the same fight only (10 to 60
   ticks after a knockback, never within 10 ticks before the next one), so a frame rate that drops in fights is on both
-  sides. Decayed over ~3,000 windows, prior 1 in 20; no judgement before 100 references.
+  sides. Decayed over ~3,000 windows; no judgement before 100 references. Prior: Jeffreys' (half a late window in
+  one), counted in independent windows (+5 late in +10 references), see below.
 - Not counted: a window with a gap over 500 ms (a stall is BlinkD/F's), a death or respawn in it, or a server pause
   (the server's own transactions 150+ ms apart; test servers paused right after hits).
 - **Judged** at each knockback: the late ones among the last 100 knockbacks have a binomial tail below `10^-margin`
@@ -85,6 +86,21 @@ caught on 5 of 5 seeds; 20 legit duels 0 failures, lowest tail above 10^-4. 295 
 failures, lowest legit tail 10^-0.83. Red team: 92.6 → 7.8 ms stretched (speed 0.928 for 2 ticks, catch-up 1.285);
 the next step is caught by KnockbackDelayD. What is left is one tick slowed by about 7 %, inside the jitter of a
 tick.
+
+**Prior per independent window (2026-12-22, #239).** The references overlap: one starts at every answer, so
+neighbours share 9 of their 10 ticks, and a frame hitch or a stretch at a low frame rate makes a whole run of them
+late at once. 240 references are about 24 windows' evidence. The old prior (1 late in 20 references) was weighed
+against the raw count, so a fight without such a moment took the rate to 0.4 % within seconds, and three ordinary
+hitches that fell in knockback windows failed: the packet fuzzer's vanilla seed 16 (two 300-430 ms hitches and a
+short low-fps patch in 3 of 4 judged knockbacks, "chance 10^-6.7"). The prior is now Jeffreys' (Beta(1/2, 1/2)) in
+windows of 10 ticks: +5 late in +10 references. Against the old prior the rate can only rise (`(late + 5)/(refs + 10)`
+is above `(late + 1)/(refs + 20)` for any counts), so no new failure is possible; the same seed comes out at 10^-4.5,
+and no vanilla fuzzer seed of 1,300 flags D. Laplace's rule (+10 in +20) fixes it too, with the same red team result,
+but leaves the rate higher than needed. `KnockbackDelayChecksTest.aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD`
+(10 seeds, 140 ms each way, three 300-450 ms hitches in knockback windows) failed before ("3 of the last 4 knockbacks
+this late, 10^-6.5") and now stays above 10^-4.5. Detection: the three timer settings still fail on 5 of 5 seeds, the 20
+legit duels stay above 10^-4. Red team `velocity-timer`: 7.8 → 9.7 ms stretched without a flag (speed 0.838 for one
+tick, caught from 10.1 ms); the setting is seed luck at the edge both before and after (0 of 5 new seeds clean).
 
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
@@ -194,6 +210,8 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
   one step below the defaults.
 - Server lag right after a hit only delays the server's own writes (v+1 is written later and its round trip starts
   later), so it does not create an onset.
+- KnockbackDelayD: frame hitches or a low frame rate that happen to fall in several knockback windows early in a
+  fight, before the references have seen one. The prior per independent window covers three in a few knockbacks.
 - KnockbackDelayD: a client whose frame rate drops on every hit it takes (a hit sound or particle effect that stalls a
   weak PC) while it does not drop on its own hits. The references come from the same fights; no legit trace has it.
 

@@ -99,7 +99,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, slow (from join) | 1.16 % slower | speed 0.988 | TimerB |
 | Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
-| Timer around knockback (slow after the hit, caught up after) | **7.8 ms** of knockback stretched (caught on 5 new seeds; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.928 for 2 ticks, catch-up 1.29 | KnockbackDelayD |
+| Timer around knockback (slow after the hit, caught up after) | **9.7 ms** of knockback stretched (caught on 5 new seeds; 7.8 ms before the reference prior counted independent windows, #239; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.838 for 1 tick, catch-up 1.94 | KnockbackDelayD |
 | Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D/F |
 | Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D/F |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
@@ -148,8 +148,9 @@ What it means:
   any rate: VelocityI catches it from 20 % reset knockbacks. Knockback Delay that holds a second on a few knockbacks
   passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. A timer that slowed 5 ticks
   after the hit (93 ms stretched) stayed inside TimerA's balance until KnockbackDelayD (2026-12-20), which compares
-  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 7.8 ms is
-  left (one or two ticks slowed by about 7 %).
+  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 9.7 ms is
+  left (one tick slowed by about 16 %; 7.8 ms before #239 counted the reference prior in independent windows, and both
+  are caught on 5 of 5 new seeds).
   A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
   KB plugins) passed VelocityB; now only the jump motion counts as a jump.
 - **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %

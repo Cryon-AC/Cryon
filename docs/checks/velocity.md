@@ -475,7 +475,7 @@ too), and what passes now:
 | Cut behind a sneak tap in the knockback tick | without PredictionA: no flag from A/B/C/F | 0 % | PredictionA, VelocityD; B/F on a full floor |
 | Jump reset with random jumps | every knockback reset | 20 % of knockbacks reset | VelocityI |
 | Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
-| Timer slow after the hit | 97 ms stretched | 7.8 ms (93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
+| Timer slow after the hit | 97 ms stretched | 9.7 ms (7.8 ms before #239; 93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
 | Sprint jump's 0.2 without a jump on high knockbacks | 7.3 % of the horizontal knockback (PredictionA caught it, B did not) | 0 % | PredictionA, VelocityB/F/D |
 | Cut on HCF knockback, burning, self-punch | - | 0 % | PredictionA, VelocityB/D/F |
 | Cut one or more ticks after the knockback tick, horizontal (2026-12-21) | without PredictionA: passed on ground hits (VelocityC skips the first air tick after the ground) | 0 % | PredictionA, VelocityD; VelocityH/J/C without it |

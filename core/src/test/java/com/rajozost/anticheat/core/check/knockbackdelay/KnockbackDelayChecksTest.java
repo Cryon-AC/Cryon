@@ -224,6 +224,35 @@ class KnockbackDelayChecksTest {
         }
     }
 
+    /**
+     * Packet fuzzer seed 16: three frame hitches that happen to land in knockback windows, while the references of the
+     * same fight saw none. Overlapping reference windows (one per answer, nine of ten ticks shared) are no more than
+     * one window in ten as evidence that the connection never hitches.
+     */
+    @Test
+    void aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD() {
+        for (int seed = 0; seed < 10; seed++) {
+            Random rnd = new Random(seed);
+            Wire w = new Wire(140, 140);
+            w.sameFlush = true;
+            // A knockback every 2-3 s (the references lie between them), for a minute.
+            for (long t = 5_000; t < 60_000; t += 2_000 + rnd.nextInt(1_000)) {
+                w.knockbacks.add(t + 1 + rnd.nextInt(48));
+            }
+            // A 300-450 ms hitch a few ticks after the 6th, 7th and 8th knockback, once the references count.
+            for (int n : new int[]{5, 6, 7}) {
+                long start = w.knockbacks.get(n) + w.downMs + 120 + rnd.nextInt(200);
+                w.hitches.add(new long[]{start, start + 300 + rnd.nextInt(150)});
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(62_000, failures);
+            assertTrue(checks.lateHeld() >= 3, "seed " + seed + ": " + checks.lateHeld() + " late of "
+                    + checks.lateJudged());
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+            assertTrue(checks.lowestLateLog() > -5.0D, "seed " + seed + ": 10^" + checks.lowestLateLog());
+        }
+    }
+
     @Test
     void legitDuelsDoNotFailKnockbackDelayD() {
         for (long seed = 1; seed <= 20; seed++) {

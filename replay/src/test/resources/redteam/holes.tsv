@@ -77,7 +77,7 @@ velocity-ground	0.000000	% knockback fjernet (på jorden)	kept 1	5/5	0.391: Pred
 velocity-sneak	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 861 VelocityB 1 VelocityD 426
 velocity-kbdelay	7.652655	ms holdt i snit pr. knockback	holdMs 1000, chance 0.008	5/5	13.2: KnockbackDelayC 1
 velocity-jumpreset	19.805195	% af knockbacks nulstillet	chance 0.832, noise 0.042	0/5	19.9: VelocityC 1 VelocityI 4
-velocity-timer	7.814383	ms knockback strakt	speed 0.928, ticks 2, catchUp 1.285	0/5	7.895: KnockbackDelayD 196
+velocity-timer	9.667093	ms knockback strakt	speed 0.838, ticks 1, catchUp 1.939	0/5	10.1: KnockbackDelayD 155
 velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.073: PredictionA 353 VelocityD 17
 velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1243 VelocityB 164 VelocityD 952 VelocityF 349
 velocity-delay	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 926 VelocityD 805 VelocityH 646
