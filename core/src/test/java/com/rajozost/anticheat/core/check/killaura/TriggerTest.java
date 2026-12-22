@@ -39,6 +39,7 @@ class TriggerTest {
         ctx.addFlagListener(checks);
         ctx.addItemUseListener(checks);
         ctx.addPlaceListener(checks);
+        ctx.addDigListener(checks);
         ctx.serverJoinGame(0, 1);
         if (server() != 47) {
             ctx.serverEntitySpawn(2, TARGET, -1, 2.5, 64, 0.5);
@@ -134,6 +135,37 @@ class TriggerTest {
             last = yaw;
         }
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
+
+    @Test
+    void humanWhoseMissesHitAWallPasses() {
+        // Clicks every other tick. The crosshair slips off for 12 ticks: two clicks on a block there, then one into the
+        // air, after which 1.8.9 takes no click for 10 ticks (leftClickCounter).
+        float last = 0.0F;
+        for (int i = 0; i < 1300; i++) {
+            int p = i % 26;
+            if (p == 15 || p == 17) {
+                wallClick();
+            }
+            tick(p < 14 ? ON : OFF, p >= 3 && p <= 13 && p % 2 == 1 || p == 19, last == ON);
+            last = p < 14 ? ON : OFF;
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertTrue(checks.judged(CheckType.KILLAURA_I) > 100, "judged");
+    }
+
+    /** A click on a block, let go in the same tick: swing, START, ABORT (1.9+ swings after the START). */
+    private void wallClick() {
+        boolean modern = Protocols.swingsAfterAttack(protocol());
+        if (!modern) {
+            ctx.clientSwing(t++);
+        }
+        ctx.clientDigging(t++, 0);
+        ctx.digTarget(t++, 2, 65, 2, 1, 0, 0);
+        if (modern) {
+            ctx.clientSwing(t++);
+        }
+        ctx.clientDigging(t++, 1);
     }
 
     @Test

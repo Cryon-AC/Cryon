@@ -23,8 +23,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  *       angle moves at least {@value #TRACK_MIN} degree per tick, {@value #RUN} ticks in a row.</li>
  *   <li>AimD: {@value #REPEAT_LIMIT} of the last {@value #REPEAT_WINDOW} combat yaw turns of half a degree or more
  *       (at high sensitivity {@value #REPEAT_MIN_STEPS} mouse steps or more) are the exact same float;
- *       {@value #REPEAT_LIMIT_EVENTS} for a client that turns on every cursor event
- *       ({@link Protocols#turnsPerCursorEvent}).</li>
+ *       {@value #REPEAT_LIMIT_COARSE} from about 102 % sensitivity, else {@value #REPEAT_LIMIT_EVENTS} for a client
+ *       that turns on every cursor event ({@link Protocols#turnsPerCursorEvent}).</li>
  *   <li>AimH: {@value #PROP_RUN} yaw turns in a row are one share {@code k} of the angle left to the attacked player's
  *       centre (each within one mouse step, angle at least {@value #PROP_MIN_ERROR} degrees, k between
  *       {@value #PROP_MIN_SHARE} and {@value #PROP_MAX_SHARE}): smoothing that moves k % of the remaining angle per
@@ -63,6 +63,16 @@ final class AimHeuristics {
      * against 74-89 per frame, and 7 in fewer than 1.8.9 makes 6.
      */
     static final int REPEAT_LIMIT_EVENTS = 7;
+    /**
+     * The coarser the mouse, the fewer counts a hand's turns differ by, and the more of them are equal by chance. From
+     * this step on (about 102 %; 100 % is 0.15 degree) {@value #REPEAT_LIMIT_COARSE} equal turns fail.
+     */
+    static final double REPEAT_STEP_HIGH = 0.155D;
+    /**
+     * Simulated hand at 104-130 % and 60-300 FPS ({@code AimSensitivityTest}): 6 equal turns confirmed up to 16 of 16
+     * two-minute fights at 120 %, 8 still 3 of 16, 9 none.
+     */
+    static final int REPEAT_LIMIT_COARSE = 9;
     static final double HEIGHT_TOLERANCE = 0.001D;
     static final double HEIGHT_MIN_MOVE = 0.02D;
     /** Humans: at most 1 match in a whole trace. */
@@ -335,7 +345,9 @@ final class AimHeuristics {
         if (!s.enabled) {
             return;
         }
-        if (same >= (Protocols.turnsPerCursorEvent(player.protocol()) ? REPEAT_LIMIT_EVENTS : REPEAT_LIMIT)) {
+        int limit = step >= REPEAT_STEP_HIGH ? REPEAT_LIMIT_COARSE
+                : Protocols.turnsPerCursorEvent(player.protocol()) ? REPEAT_LIMIT_EVENTS : REPEAT_LIMIT;
+        if (same >= limit) {
             repeat.fail(player, s, sink, 1.0D, String.format(
                     "%d of the last %d combat yaw turns were exactly %.4f deg", same, repeatCount, dYaw));
             repeatCount = 0;

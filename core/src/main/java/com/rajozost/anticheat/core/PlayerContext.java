@@ -222,8 +222,6 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
     private int clicksThisTick;
-    /** A START on a new block since the previous tick-ending flying ({@link #blockClickThisTick()}). */
-    private boolean blockClickThisTick;
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
@@ -1101,7 +1099,6 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             clicksThisTick = 0;
-            blockClickThisTick = false;
             attacksThisTick = 0;
             useTickThisTick = false;
             hiddenAttacksThisTick = 0;
@@ -1331,7 +1328,6 @@ public final class PlayerContext implements ConnectionEvents {
         if (action == DIG_START) {
             // clickBlock sends ABORT for the block it was hitting right before the START and keeps isHittingBlock.
             diggingBeforeStart = digging || abortPacket == clientPackets - 1;
-            blockClickThisTick |= !diggingBeforeStart;
             if (gameMode.possibly(GameModeTracker.SURVIVAL) || gameMode.possibly(GameModeTracker.ADVENTURE)) {
                 digging = true;
                 startPending = true;
@@ -3473,15 +3469,6 @@ public final class PlayerContext implements ConnectionEvents {
     /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */
     public int clicksThisTick() {
         return clicksThisTick;
-    }
-
-    /**
-     * Valid during {@link TickListener} callbacks: this tick began to dig a block after it dug none. That is a left click
-     * on the block, or the button held down since the last one broke. A 1.9+ client swings behind its START, so
-     * {@link #clicksThisTick()} takes that swing for the dig's (1.8's comes before the START and counts).
-     */
-    public boolean blockClickThisTick() {
-        return blockClickThisTick;
     }
 
     /** Valid during {@link TickListener} callbacks: ticks since the last dig packet ({@code C07}), 0 for this tick's. */

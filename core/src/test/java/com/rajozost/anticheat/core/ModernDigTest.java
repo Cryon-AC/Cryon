@@ -19,7 +19,6 @@ class ModernDigTest {
     private static final int TARGET = 7;
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "modern");
     private final List<Integer> clicks = new ArrayList<>();
-    private final List<Boolean> onBlocks = new ArrayList<>();
     private long t = 10;
 
     private void join(int server, int protocol) {
@@ -29,13 +28,9 @@ class ModernDigTest {
         ctx.clientVersion(0, protocol);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, ConnectionEvents.GAME_MODE_SURVIVAL);
-        ctx.addTickListener((p, nanos) -> {
-            clicks.add(p.clicksThisTick());
-            onBlocks.add(p.blockClickThisTick());
-        });
+        ctx.addTickListener((p, nanos) -> clicks.add(p.clicksThisTick()));
         tick();
         clicks.clear();
-        onBlocks.clear();
     }
 
     /** Looks at the block (0, 63, 2) from the origin. */
@@ -64,7 +59,6 @@ class ModernDigTest {
         swings(30);
         assertEquals(31, clicks.size());
         assertEquals(0, clicks.stream().mapToInt(Integer::intValue).sum());
-        assertEquals(Arrays.asList(true, false), onBlocks.subList(0, 2));
     }
 
     /** A block that broke at once leaves nothing to abort: the next swings into the air are clicks. */

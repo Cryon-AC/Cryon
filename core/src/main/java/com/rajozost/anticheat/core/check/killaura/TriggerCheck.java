@@ -28,11 +28,13 @@ import java.util.function.Consumer;
  * auras has hits while off (2-47).
  *
  * <p>A miss is exact: the client sends an attack ({@code C02}) with its swing only when its own mouse-over is a player,
- * so a swing without an attack is a click on nothing. The crosshair state is the client's mouse-over at the start of a
- * tick, where that tick's clicks look: from the eye at the end of the tick before, against every candidate box of
- * every tracked player then (grown by the collision border and the branch radius), with the tick's own pitch and
- * either yaw (vanilla aims with the previous tick's yaw, a mouse delay fix with the tick's own). "Next to" is the eye
- * within 3 blocks of a box; "on" is either ray entering a box within 3 blocks, so off is off for both clients.
+ * so a swing without an attack is a click on nothing. A click on a block ({@code C07 START}: the floor or a wall behind
+ * the player) is a miss too, although its swing counts as digging ({@link PlayerContext#clicksThisTick}). The crosshair
+ * state is the client's mouse-over at the start of a tick, where that tick's clicks look: from the eye at the end of
+ * the tick before, against every candidate box of every tracked player then (grown by the collision border and the
+ * branch radius), with the tick's own pitch and either yaw (vanilla aims with the previous tick's yaw, a mouse delay
+ * fix with the tick's own). "Next to" is the eye within 3 blocks of a box; "on" is either ray entering a box within 3
+ * blocks, so off is off for both clients.
  *
  * <p>A time off the crosshair counts as an exit only while the player was clicking: a click came while it was off
  * (a hit there is the aura's own evidence; a miss ends the streak anyway), or the last click came at most {@link #GAP}
@@ -53,8 +55,7 @@ import java.util.function.Consumer;
  * with 50 hits in a row lost the target 4-18 times. Not judged: spectator, camera on another entity, riding, unknown
  * look or position. O(players in range) per tick, no allocation.
  *
- * <p>1.9+ clients ({@link #version}): a START on a new block is a click that hit no player (its swing comes behind it and
- * counts as the dig's; 1.8's comes before it). The release's pick (no collision border, its look formula), every eye height
+ * <p>1.9+ clients ({@link #version}): the release's pick (no collision border, its look formula), every eye height
  * its pose allows (standing, sneaking, and swimming from 1.13), and for a client that skips idle ticks the boxes grown
  * by the move such a tick hides (the eye may be that far from the reported position). Every one of them counts for
  * "on", so off is off for all of them. A span that may hold ticks without a flying packet is not judged
@@ -166,7 +167,9 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private final double[] eyes = new double[3];
     private int eyeCount;
 
-    void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, ViolationSink sink) {
+    /** {@code blockClick}: the tick had a C07 START, the attack key on a block. */
+    void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, boolean blockClick,
+                ViolationSink sink) {
         tick++;
         version(player);
         boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown
@@ -186,15 +189,15 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             track(tick - 1, prevNear, on);
             if (prevNear) {
                 int c = player.clicksThisTick();
-                boolean onBlock = modern && player.blockClickThisTick();
-                if (c > 0 || onBlock) {
+                if (c > 0 || blockClick) {
                     settle();
                 }
                 int hits = Math.min(c, player.attacksThisTick());
                 for (int k = 0; k < c; k++) {
                     click(player, cfg, sink, k >= hits, !on);
                 }
-                if (onBlock) {
+                if (blockClick && c == hits) {
+                    // Its swing was not counted.
                     click(player, cfg, sink, true, !on);
                 }
             }

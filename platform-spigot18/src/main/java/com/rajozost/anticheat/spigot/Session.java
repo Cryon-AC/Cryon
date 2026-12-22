@@ -238,6 +238,8 @@ public final class Session {
     int setbackCancelled;
     int setbackExempt;
     int setbackLift;
+    /** Main thread: asks in this fall for a setback out of it ({@link SetbackRules#FALL_ASKS}). */
+    int fallAsks;
     /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
     private long seenTeleportAnswers;
     // Last safe position: on the ground with no movement failure for 1 s, or where the server placed the player (join,

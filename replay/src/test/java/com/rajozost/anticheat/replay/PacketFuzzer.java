@@ -503,6 +503,8 @@ final class PacketFuzzer {
         }
         if (tickEnd && Protocols.worldLoadTicks(protocol) > 0) {
             loading = r.nextInt(Math.min(200, Protocols.worldLoadTicks(protocol)));
+            // The new player has not moved yet, so it is on no ground: a knockback taken while loading meets air control.
+            p.onGround = loading == 0;
             if (r.nextBoolean()) {
                 // Spawned in the air: the player hangs there until it ticks.
                 p.y = 66.0D;
