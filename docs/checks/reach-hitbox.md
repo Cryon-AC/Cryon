@@ -186,7 +186,7 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
 
   | Hold | Longest hit beyond the target shown at release | Flags (20 / 40 / 80 ms) |
   |---|---|---|
-  | 1 tick | 0.07-0.11 blocks | single HitboxB/C, MisplaceB (HitboxC confirmed at 20 ms) / same / none |
+  | 1 tick | 0-0.11 blocks | single HitboxB/C, MisplaceB (HitboxC confirmed at 20 ms) / same / none |
   | 2 ticks | 0.17-0.31 | TickBaseB confirmed / TickBaseB confirmed / TickBaseB flagged |
   | 3-4 ticks | 0.31-0.57 | TickBaseA confirmed (+ HitboxA from 3) |
 
@@ -201,6 +201,10 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
   `reach-headturn-40ms`, `hitbox-headturn-40ms`) or teleports on a quarter of its updates (the near rule:
   `reach-teleports-40ms`, and on 1.7.10 with its 1/64 lift and no near rule: `reach-teleports-1.7-40ms`). Holes 0,
   caught from the first step (0.005-0.006 blocks) like the plain attacks.
+- **The attacker's own line and frames** (red team 3): reach behind self-made jitter (15-200 ms, `reach-jitter-40ms`),
+  behind own frame stalls (up to 600 ms, `reach-stalls-40ms`) and between two fast players at 150 ms
+  (`reach-fasttarget-150ms`), where the most views of the target are possible at once. Holes 0, caught from 0.006-0.012
+  blocks.
 
 ## Uncertainty per hit (2026-12-08)
 

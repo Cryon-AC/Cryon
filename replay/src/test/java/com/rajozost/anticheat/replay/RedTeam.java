@@ -763,6 +763,31 @@ final class RedTeam {
                     c.teleportChance = 0.25;
                     c.protocol = Protocols.V1_7_6;
                 })));
+        // The attacker's own line and frames: more jitter or frame stalls make more views of the target possible, and
+        // two fast players spread those views the most.
+        list.add(new Attack("reach-jitter-40ms", "Reach bag selvskabt jitter, 40 ms", "blokke over 3,0",
+                new Param[]{new Param("reach", 3.0, 4.5, false), new Param("jitterMs", 15, 200, true)},
+                new double[]{3.0, 15}, new double[]{0.01, 5}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS,
+                combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.jitterMs = x[1];
+                })));
+        list.add(new Attack("reach-stalls-40ms", "Reach bag egne frame-stop (0,5 % af frames), 40 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("stallMs", 0, 600, true)}, new double[]{3.0, 0}, new double[]{0.01, 10}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.stallChance = 0.005;
+                    c.stallMs = (long) x[1];
+                })));
+        list.add(new Attack("reach-fasttarget-150ms",
+                "Reach mod et hurtigt mål (0,45 blokke/tick), angriberen strafer med fart, 150 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(150, 25, (c, x) -> {
+                    c.reach = x[0];
+                    c.targetSpeed = 0.45;
+                    c.moveAccel = 0.1;
+                })));
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
