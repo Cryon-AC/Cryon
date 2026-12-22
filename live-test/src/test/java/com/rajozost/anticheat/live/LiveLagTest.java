@@ -82,20 +82,36 @@ class LiveLagTest {
                     "#172: each is hit by its own fighter at its own times, so neither the way per hit (2.38-2.49"
                             + " against a twin's 2.46-2.96 between runs) nor the arcs (up to 0.08 above its highest"
                             + " point seen) are the anti-knockback bot's; LagVeloFixed6, with the same pushes at the"
-                            + " same ticks, is judged on both"));
+                            + " same ticks, is judged on its setbacks"));
 
     /**
-     * Anti-knockback against its twin: the horizontal way the server held it per knockback taken, at least this share
-     * of the twin's. The net way is no measure: the fighters stand where they happen to (the twin alone 25-106 blocks
-     * between runs), and the fixed pair turns every 6 pushes (a small difference of large ones). A setback target is
-     * placed at most once a round trip, and only after a failure, so its path cuts the corners where a push turns:
-     * 82-97 % offline over lines with jitter and stalls at 200-400 ms, 83-95 % at 300 ms (PredictionSetbackTest). Live
-     * the setbacks come less often (85-102 for 122 pushes): 75-86 % before the setback chains went on from the exact
-     * state (#172), 80 % after; the way per knockback is the setback rate's, the target's accuracy shows in the height.
-     * The floor catches a target that does not follow the push (one tick of it per round trip, the first #172: 18-47 %
-     * offline). The fixed pair is the measure; the fighter pair's is known (KNOWN).
+     * The fighter pair against its twin: the horizontal way the server held it per knockback taken, at least this share
+     * of the twin's. Known (KNOWN): each is hit by its own fighter. The net way is no measure: the fighters stand where
+     * they happen to (the twin alone 25-106 blocks between runs), and the fixed pair turns every 6 pushes (a small
+     * difference of large ones).
      */
     static final double PUSH_PER_HIT = 0.70D;
+
+    /**
+     * The fixed pair, judged on what its setbacks do. A target is placed at most once a round trip, and only after a
+     * failure, so how many of the pushes get one is the line's luck (62-84 % over 11 runs at 300 ms), and the way per
+     * push follows that number alone (69-95 % of the twin's): both are too loose together to say whether the targets are
+     * right. So the two are judged apart: at least this share of the pushes brings a setback, and
+     */
+    static final double SETBACKS_PER_PUSH = 0.50D;
+    /**
+     * each setback moves it at least this share of the twin's way per push (106-119 % in the same runs: a target covers
+     * its push and part of the next). A target that does not follow the push (one tick of it per round trip, the first
+     * #172: 18-47 % of the way per push offline) stays under 80 %.
+     */
+    static final double WAY_PER_SETBACK = 0.90D;
+    /**
+     * What one push of {@link #FIXED_VELOCITY} lifts a player: 0.36, then (v - 0.08) x 0.98 a tick. The highest point of
+     * a run says little: it depends on how many pushes the jitter lets land in the air (the legit twin's own is 6.80 to
+     * 7.38 between runs), so the bot may be one push above its twin's there. That its setbacks lift it no more than the
+     * knockback would is judged on the mean rise per push (0.22-0.31 against the twin's 0.41-0.46).
+     */
+    static final double ONE_PUSH_RISE = 0.961D;
 
     private static final int GROUND = 4;
 
@@ -596,6 +612,21 @@ class LiveLagTest {
         }
     }
 
+    /** The fixed pair: how many pushes brought a setback, and what each did ({@link #SETBACKS_PER_PUSH}). */
+    private static void fixedPair(Lagged role, double[] twin, List<String> problems) {
+        double[] s = role.server;
+        int setbacks = role.setbacksEnd - role.setbacksAtGo;
+        if (setbacks < SETBACKS_PER_PUSH * s[4]) {
+            problems.add(String.format(Locale.ROOT, "%d setbacks for %.0f pushes", setbacks, s[4]));
+        } else if (s[5] / setbacks < WAY_PER_SETBACK * (twin[5] / twin[4])) {
+            problems.add(String.format(Locale.ROOT, "moved %.2f per setback, its legit twin %.2f per push",
+                    s[5] / setbacks, twin[5] / twin[4]));
+        }
+        if (s[6] > twin[6]) {
+            problems.add(String.format(Locale.ROOT, "lifted %.2f per push, its legit twin %.2f", s[6], twin[6]));
+        }
+    }
+
     /** Net blocks ahead of the twin (or past the wall, or the share of the twin's push), and the problems it shows. */
     static String measure(Lagged role, Lagged twin, List<String> problems) {
         double[] s = role.server;
@@ -637,13 +668,15 @@ class LiveLagTest {
                 if (!(s[4] >= 10.0D && twin.server[4] >= 10.0D)) {
                     problems.add(String.format(Locale.ROOT, "too few knockbacks to judge: %.0f, its twin %.0f", s[4],
                             twin.server[4]));
+                } else if (role.fixedKnockback) {
+                    fixedPair(role, twin.server, problems);
                 } else if (s[5] / s[4] < PUSH_PER_HIT * (twin.server[5] / twin.server[4])) {
                     problems.add(String.format(Locale.ROOT, "pushed %.2f per hit, its legit twin %.2f", s[5] / s[4],
                             twin.server[5] / twin.server[4]));
                 }
                 // Its setbacks follow the knockback it refused: they must not hold it higher than a legit client
                 // hit the same way.
-                if (s[3] > twin.server[3] + 0.05D) {
+                if (s[3] > twin.server[3] + (role.fixedKnockback ? ONE_PUSH_RISE : 0.05D)) {
                     problems.add(String.format(Locale.ROOT, "the server held it at y %.3f, its twin at most %.3f",
                             s[3], twin.server[3]));
                 }

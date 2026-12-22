@@ -359,8 +359,8 @@ class LagChecksTest {
     @Test
     void blinksOfChangingLengthBothWaysFailBlinkF() {
         // Slinky Both with a changing duration (the owner, 2026-11-18): the server's packets wait too, so the answers come
-        // late (no BlinkA/B/E) and no two lengths match (no BlinkC). Judged up to an 80 ms round trip.
-        for (long ping : new long[]{4, 35}) {
+        // late (no BlinkA/B/E) and no two lengths match (no BlinkC). At any ping: the minimum grows with the floor.
+        for (long ping : new long[]{4, 35, 50, 90, 150}) {
             Wire w = probed(ping, ping);
             long[] lengths = {1_510, 1_850, 1_500, 2_090, 1_560, 3_620, 3_940};
             w.varying(w.outboundHolds, 2_000, 6_000, lengths, lengths.length);
@@ -389,6 +389,70 @@ class LagChecksTest {
         o.holds(o.outboundHolds, 2_000, 32_000, 2_500, 2, false);
         o.holds(o.inboundHolds, 2_000, 32_000, 2_500, 2, false);
         assertEquals(0, o.run(40_000).failures(CheckType.BLINK_F));
+    }
+
+    @Test
+    void lostUplinkSegmentsOnASlowLineAreNotBlinkF() {
+        // As the legit traces at 160-315 ms floors: a segment lost once stalls ~the floor + 250 ms, lost again ~2 x the
+        // floor + 500 ms (850 ms at 163 ms), two of those within 30 s; a third loss (~4 x the floor + 1.1 s) comes
+        // once a minute between dozens of short stalls. The downlink keeps flowing, so the answers are on time.
+        for (long ping : new long[]{45, 82, 150}) {
+            long floor = 2 * ping;
+            long[] lengths = new long[40];
+            for (int i = 0; i < lengths.length; i++) {
+                lengths[i] = floor + 210 + 37 * (i % 5);
+            }
+            lengths[3] = 2 * floor + 500;
+            lengths[9] = 2 * floor + 530;
+            lengths[24] = 2 * floor + 510;
+            lengths[17] = 4 * floor + 1_100;
+            lengths[29] = 4 * floor + 1_100;
+            Wire w = probed(ping, ping);
+            w.varying(w.outboundHolds, 2_000, 4 * floor + 1_700, lengths, lengths.length);
+            assertEquals(0, w.run(2_000 + 40 * (4 * floor + 1_700)).failures(CheckType.BLINK_F), "ping " + ping);
+        }
+    }
+
+    @Test
+    void heavyLossOnASlowLineIsNotBlinkF() {
+        // 10 % loss (simulated lines at 150-400 ms): one stall in four is of a segment lost three times.
+        Wire w = probed(82, 82);
+        w.varying(w.outboundHolds, 2_000, 1_500, new long[]{400, 420, 1_010, 390}, 60);
+        assertEquals(0, w.run(93_000).failures(CheckType.BLINK_F));
+    }
+
+    @Test
+    void aSingleLossAfterAnotherOnASlowLineIsNotBlinkF() {
+        // Two retransmission timeouts of a segment lost twice, back to back (legit-player-lag75-drop3: 850 and 833 ms).
+        Wire w = probed(82, 82);
+        w.varying(w.outboundHolds, 2_000, 4_000, new long[]{850, 833}, 2);
+        assertEquals(0, w.run(12_000).failures(CheckType.BLINK_F));
+    }
+
+    @Test
+    void blinksOverHalfASecondWithoutShortStallsFailBlinkF() {
+        // A Blink of changing length under BlinkF's minimum: every hold is longer than one lost packet makes a stall,
+        // none is shorter, and the server's packets were handled on time in each. The 4th in a minute fails.
+        long[] low = {560, 610, 530, 660, 590, 540};
+        long[] slow = {670, 730, 690, 810, 760, 680};
+        for (long ping : new long[]{8, 75}) {
+            Wire w = probed(ping, ping);
+            w.varying(w.outboundHolds, 2_000, 7_000, ping == 8 ? low : slow, 6);
+            assertEquals(3, w.run(45_000).failures(CheckType.BLINK_F), "ping " + ping);
+            // The same outages both ways: the line was down, no answer is on time.
+            Wire down = probed(ping, ping);
+            down.varying(down.outboundHolds, 2_000, 7_000, ping == 8 ? low : slow, 6);
+            down.varying(down.inboundHolds, 2_000, 7_000, ping == 8 ? low : slow, 6);
+            assertEquals(0, down.run(45_000).failures(CheckType.BLINK_F), "outage, ping " + ping);
+        }
+    }
+
+    @Test
+    void longStallsBetweenManyShortOnesAreNotBlinkF() {
+        // Heavy loss: one stall in three is of a segment lost twice, all with the downlink flowing.
+        Wire w = probed(8, 8);
+        w.varying(w.outboundHolds, 2_000, 1_500, new long[]{260, 310, 590, 240, 330, 620}, 36);
+        assertEquals(0, w.run(58_000).failures(CheckType.BLINK_F));
     }
 
     @Test
@@ -811,6 +875,27 @@ class LagChecksTest {
         Wire w = new Wire(8, 8);
         w.holds(w.outboundHolds, 2_000, 4_000, 600, 12, false);
         assertEquals(7, w.run(52_000).failures(CheckType.BLINK_D));
+    }
+
+    @Test
+    void longEqualHoldsOnASlowLineFailBlinkD() {
+        // Both ways, so no answer is on time (no BlinkF run), under BlinkF's minimum at this floor (1000 ms), always the
+        // same length: longer than one lost packet makes a stall, and doubled timeouts do not repeat to 8 ms.
+        Wire w = new Wire(90, 90);
+        w.holds(w.outboundHolds, 2_000, 4_000, 700, 12, false);
+        w.holds(w.inboundHolds, 2_000, 4_000, 700, 12, false);
+        LagChecks checks = w.run(52_000);
+        assertEquals(7, checks.failures(CheckType.BLINK_D));
+        assertEquals(0, checks.failures(CheckType.BLINK_F));
+    }
+
+    @Test
+    void repeatedDoubleLossesOnASlowLineAreNotBlinkD() {
+        // 10 % loss on a steady 180 ms round trip: a segment lost twice stalls for the same 700 ms every time, between as
+        // many stalls of one loss.
+        Wire w = new Wire(90, 90);
+        w.varying(w.outboundHolds, 2_000, 1_500, new long[]{430, 700, 470, 700, 450, 410, 700}, 60);
+        assertEquals(0, w.run(93_000).failures(CheckType.BLINK_D));
     }
 
     @Test
