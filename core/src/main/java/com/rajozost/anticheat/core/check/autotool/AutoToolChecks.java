@@ -21,15 +21,15 @@ import java.util.function.Supplier;
  * AutoTool hooks the dig start and switches in that tick every time. Judged are fresh starts (no {@code ABORT} in the
  * same tick: switching while holding the button on a block aborts and restarts it) that came with a slot change in the
  * last {@value #RECENT_TICKS} ticks; a switch to a better tool in the tick after a fresh START, which restarts the same
- * block (ABORT, C09, START), counts as switched at the start too (AutoTool that switches on the dig, a tick late); a start counts as "switched in the same tick" only when the item dug with breaks
- * the block faster than a hand. {@value #STREAK} such starts in a row fail, every further one too; one start whose
+ * block ({@code C09}, ABORT, START: {@code onPlayerDamageBlock} syncs the slot first), counts as switched at the start
+ * too (AutoTool that switches on the dig, a tick late); a start counts as "switched in the same tick" only when the
+ * item dug with breaks the block faster than a hand. {@value #STREAK} such starts in a row fail, every further one too; one start whose
  * switch came earlier ends the streak. Corpus and archive: legit maximum 1 in a row (33 switched digs).
  *
  * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}): from 1.14 {@code startDestroyBlock} sends START without syncing the
  * slot, so a number key in the click's tick sends its {@code C09} after the START (from {@code continueDestroyBlock}),
  * and a {@code C09} before a fresh START is a scroll of the frames before the tick or a module that switches on the dig
- * (as on 1.8.9). A switch while the button holds sends {@code C09}, ABORT, START (1.8.9: ABORT, {@code C09}, START);
- * both are taken. A client that skips idle ticks may send a switch and a later tick's START between two flying
+ * (as on 1.8.9). A switch while the button holds sends {@code C09}, ABORT, START, as on 1.8.9. A client that skips idle ticks may send a switch and a later tick's START between two flying
  * packets: a switch is taken as the START's own only where the span is certainly one tick ({@link
  * PlayerContext#tickGapAt}); otherwise the start is not judged. O(1) per packet, no allocation unless it reports.
  */

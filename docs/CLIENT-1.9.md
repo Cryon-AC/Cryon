@@ -598,7 +598,7 @@ items and block properties; ViaVersion source):
   that tick). Every tick spent digging swings once, the 5-tick `destroyDelay` after a break included, after the tick's
   FINISH. From 1.14 `destroyBlockPos` keeps its y after a break (1.8-1.13 set it to -1).
 - The slot: from 1.14 `startDestroyBlock` does not sync it; a number key in the click's tick sends its `C09` after
-  START. A switch while the button holds sends `C09`, ABORT, START (1.8.9: ABORT, `C09`, START).
+  START. A switch while the button holds sends `C09`, ABORT, START, as on 1.8.9.
 - Damage per tick is 1.8.9's (`speed / hardness / 30`, 100 without the right tool, Efficiency, Haste, Mining Fatigue,
   a fifth off the ground; water is not known to the server). The 1.8 blocks keep their hardness except pistons (0.5 up
   to 1.15, 1.5 from 1.16) and infested blocks (0.75 in 1.8, 0 in 1.13-1.16, broken at START without FINISH; half the
