@@ -1,0 +1,353 @@
+package com.rajozost.anticheat.live;
+
+import com.rajozost.anticheat.live.net.LagProxy;
+import com.rajozost.anticheat.live.script.Bridger;
+import com.rajozost.anticheat.live.script.Fighter;
+import com.rajozost.anticheat.live.script.Parkour;
+import com.rajozost.anticheat.live.script.Swimmer;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.IntSupplier;
+
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * Synthetic legit corpus (docs/LIVE-TEST.md, "Menneskelige bots"): legit 1.8.9 bots that play like people (sneak
+ * bridging, parkour, swimming, PvP with drifting click rates, jumps and block-hits) on the real server, each behaviour
+ * on a clean link and through {@link LagProxy} links (ping, jitter, loss). Every bot is legit: any confirmed violation
+ * fails the run. Each bot's trace is copied to {@code live-test/build/live/humans/corpus/} as
+ * {@code synthetic-legit_<behaviour>_<link>.actrace} with {@code manifest.tsv}: the synthetic legit corpus.
+ * Run: {@code LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans}.
+ */
+class LiveHumansTest {
+
+    /** A link: name in file names, profile (null: straight to the server). */
+    static final class Link {
+        final String tag;
+        final LagProxy.Profile profile;
+
+        Link(String tag, LagProxy.Profile profile) {
+            this.tag = tag;
+            this.profile = profile;
+        }
+
+        String describe() {
+            return profile == null ? "direkte" : profile.toString();
+        }
+    }
+
+    static final Link[] LINKS = {
+        new Link("clean", null),
+        new Link("60ms", new LagProxy.Profile("60 ms", 30, 5, 0.5D)),
+        new Link("150ms", new LagProxy.Profile("150 ms", 75, 15, 1.0D)),
+        new Link("300ms", new LagProxy.Profile("300 ms", 150, 40, 3.0D)),
+    };
+
+    /** Frame rates people play at; each bot draws one. */
+    private static final int[] FPS = {40, 60, 75, 120, 144};
+
+    static final class Human {
+        final String name;
+        final String behaviour;
+        final Link link;
+        final long seed;
+        final double x;
+        final double y;
+        final double z;
+        final float yaw;
+        final Bot.Script script;
+        final List<String> setup = new ArrayList<>();
+        String activity;
+        IntSupplier activityCount;
+        int activityMin;
+        LagProxy proxy;
+        Bot bot;
+
+        Human(String name, String behaviour, Link link, long seed, double x, double y, double z, float yaw,
+              Bot.Script script) {
+            this.name = name;
+            this.behaviour = behaviour;
+            this.link = link;
+            this.seed = seed;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yaw = yaw;
+            this.script = script;
+        }
+
+        Human activity(String what, int min, IntSupplier count) {
+            activity = what;
+            activityMin = min;
+            activityCount = count;
+            return this;
+        }
+    }
+
+    /** Ground blocks' top (a player on the ground stands at 4). */
+    private static final int GROUND = 4;
+
+    static List<Human> humans() {
+        List<Human> h = new ArrayList<>();
+        long seed = 0x4E4D;
+        for (int i = 0; i < LINKS.length; i++) {
+            Link l = LINKS[i];
+            int row = i * 200;
+            String t = l.tag.replace("ms", "");
+            // Sneak bridging from a 4-block platform two blocks above the ground.
+            int bridgeZ = row;
+            Bridger bridger = new Bridger(GROUND + 2, bridgeZ, 160);
+            Human b = new Human("SynBridge" + t, "bridge", l, seed++, -1.5, GROUND + 3, bridgeZ + 0.5, 90.0F, bridger)
+                    .activity("blocks placed", 15, () -> bridger.placed);
+            b.setup.add(String.format(Locale.ROOT, "fill -3 %d %d 0 %d %d stone", GROUND + 2, bridgeZ, GROUND + 2,
+                    bridgeZ));
+            for (int k = 0; k < 4; k++) {
+                b.setup.add("give " + b.name + " dirt 64");
+            }
+            h.add(b);
+            // Parkour lane, platforms one above the ground.
+            int parkourZ = row + 40;
+            Parkour parkour = new Parkour(GROUND, parkourZ, 0, 70);
+            Human p = new Human("SynParkour" + t, "parkour", l, seed++, 1.5, GROUND + 1, parkourZ + 0.5, -90.0F,
+                    parkour).activity("gap jumps landed", 8, () -> parkour.jumps);
+            p.setup.addAll(Parkour.course(0, 70, GROUND, parkourZ, seed * 31L));
+            h.add(p);
+            // A pool 10 x 6, three deep.
+            int poolZ = row + 80;
+            Swimmer swimmer = new Swimmer(0, poolZ, 9, poolZ + 5);
+            Human s = new Human("SynSwim" + t, "swim", l, seed++, -2.5, GROUND, poolZ + 2.5, -90.0F, swimmer)
+                    .activity("ticks in water", 200, () -> swimmer.waterTicks);
+            s.setup.add(Swimmer.pool(0, poolZ, 9, poolZ + 5, GROUND - 1));
+            h.add(s);
+            // A PvP pair fighting each other: one with jump approaches, one block-hitting with a sword.
+            int pvpZ = row + 120;
+            Fighter a = new Fighter("SynPvpB" + t);
+            a.cps = 8.0D;
+            a.cpsDrift = 1.0D;
+            a.cpsMin = 5.5D;
+            a.cpsMax = 12.0D;
+            a.jumpChance = 0.04D;
+            Fighter c = new Fighter("SynPvpA" + t);
+            c.cps = 10.5D;
+            c.cpsDrift = 1.5D;
+            c.cpsMin = 7.0D;
+            c.cpsMax = 14.0D;
+            c.keepDistance = 2.7D;
+            c.rightClickChance = 0.03D;
+            Human pa = new Human("SynPvpA" + t, "pvp", l, seed++, 0.5, GROUND, pvpZ + 0.5, -90.0F, a);
+            Human pb = new Human("SynPvpB" + t, "pvp-blockhit", l, seed++, 4.5, GROUND, pvpZ + 0.5, 90.0F, c);
+            pa.activity("attacks", 15, () -> pa.bot.attacksSent);
+            pb.activity("attacks", 15, () -> pb.bot.attacksSent);
+            pb.setup.add("give " + pb.name + " iron_sword 1");
+            h.add(pa);
+            h.add(pb);
+        }
+        return h;
+    }
+
+    @Test
+    void live() throws Exception {
+        if (!"humans".equals(System.getProperty("live.scenario"))) {
+            return;
+        }
+        Path dir = Paths.get(System.getProperty("live.dir"));
+        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
+        Path java = Paths.get(System.getProperty("live.java",
+                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        Path plugin = Paths.get(System.getProperty("live.plugin"));
+        long seconds = Long.getLong("live.humans.seconds", 120L);
+        List<Human> humans = humans();
+        String only = System.getProperty("live.only");
+        if (only != null && !only.isEmpty()) {
+            List<String> names = Arrays.asList(only.split(","));
+            humans.removeIf(x -> !names.contains(x.name));
+        }
+        List<String> problems = new ArrayList<>();
+        StringBuilder report = new StringBuilder();
+        Path out = dir.resolve("humans");
+        try (TestServer server = new TestServer(out.resolve("server"), cache, java, plugin)) {
+            String helper = System.getProperty("live.helper");
+            if (helper != null) {
+                server.helper(Paths.get(helper));
+            }
+            server.start(null);
+            for (Human x : humans) {
+                server.command("ac trace " + x.name);
+            }
+            for (Human x : humans) {
+                x.bot = new Bot(x.name, x.seed, x.script);
+                x.bot.sensitivity = 0.3F + (float) x.bot.random.nextInt(9) * 0.05F;
+                x.bot.fps = FPS[x.bot.random.nextInt(FPS.length)];
+                int port = server.port;
+                if (x.link.profile != null) {
+                    x.proxy = new LagProxy(server.port, x.link.profile, x.seed * 7919L + x.name.hashCode());
+                    port = x.proxy.port;
+                }
+                x.bot.connect("127.0.0.1", port);
+                Thread.sleep(120);
+            }
+            waitUntil(() -> humans.stream().allMatch(x -> x.bot.spawned || !x.bot.connected()), 60);
+            for (Human x : humans) {
+                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name, x.x, x.y, x.z,
+                        x.yaw));
+                server.command("effect " + x.name + " 11 100000 255 true");
+            }
+            // Courses are built once a bot stands next to them (the chunks are loaded), then the items.
+            Thread.sleep(4000);
+            for (Human x : humans) {
+                for (String cmd : x.setup) {
+                    server.command(cmd);
+                }
+            }
+            Thread.sleep(3000);
+            for (Human x : humans) {
+                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name, x.x, x.y, x.z,
+                        x.yaw));
+            }
+            Thread.sleep(3000);
+            for (Human x : humans) {
+                x.bot.go = true;
+            }
+            Thread.sleep(seconds * 1000L);
+            for (Human x : humans) {
+                x.bot.go = false;
+            }
+            Thread.sleep(2000);
+            for (Human x : humans) {
+                if (x.bot.disconnectReason != null) {
+                    problems.add(x.name + " lost its connection: " + x.bot.disconnectReason);
+                }
+                x.bot.disconnect();
+            }
+            Thread.sleep(3000);
+            server.close();
+            for (String e : LiveServerTest.pluginErrors(server.output(0))) {
+                problems.add("server log: " + e);
+            }
+            Violations v = Violations.read(server.dataFolder().resolve("violations.log"));
+            Path corpus = out.resolve("corpus");
+            Files.createDirectories(corpus);
+            StringBuilder manifest = new StringBuilder(
+                    "file\tbehaviour\tclient\tlink\trtt_ms\tjitter_ms\tloss_pct\tseed\tfps\tsensitivity\tseconds"
+                            + "\tactivity\tfailures\tconfirmed\n");
+            report.append("## Menneskelige bots (syntetisk legit-corpus, rigtig Paper 1.8.8, ").append(humans.size())
+                    .append(" bots, ").append(seconds).append(" s)\n\n");
+            report.append("| Bot | Adfærd | Link | FPS | Aktivitet | Fejl (ubekræftet) | Bekræftet | Resultat |\n")
+                    .append("|---|---|---|---|---|---|---|---|\n");
+            for (Human x : humans) {
+                int confirmed = 0;
+                Map<String, Integer> all = v.byCheck(x.name);
+                StringBuilder conf = new StringBuilder();
+                for (Violations.Entry e : v.of(x.name)) {
+                    if (e.confirmed) {
+                        confirmed++;
+                        if (conf.indexOf(e.check) < 0) {
+                            conf.append(conf.length() == 0 ? "" : ", ").append(e.check);
+                        }
+                    }
+                }
+                String result = "OK";
+                if (confirmed > 0) {
+                    problems.add(x.name + " (legit, " + x.behaviour + ", " + x.link.tag + ") confirmed: " + conf);
+                    result = "FEJL: bekræftet flag";
+                }
+                int n = x.activityCount.getAsInt();
+                if (n < x.activityMin) {
+                    problems.add(x.name + " did too little: " + n + " " + x.activity + " (at least " + x.activityMin
+                            + ")");
+                    result = "FEJL: for lidt aktivitet";
+                }
+                String file = String.format(Locale.ROOT, "synthetic-legit_%s_%s_s%d.actrace", x.behaviour, x.link.tag,
+                        x.seed);
+                Path trace = findTrace(server.dataFolder().resolve("traces"), x.name);
+                if (trace != null) {
+                    Files.copy(trace, corpus.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+                } else {
+                    problems.add(x.name + ": no trace written");
+                    file = "-";
+                }
+                LagProxy.Profile pr = x.link.profile;
+                manifest.append(file).append('\t').append(x.behaviour).append("\t1.8.9\t").append(x.link.tag)
+                        .append('\t').append(pr == null ? 0 : 2 * pr.oneWayMs)
+                        .append('\t').append(pr == null ? 0 : pr.jitterMs)
+                        .append('\t').append(pr == null ? "0" : String.format(Locale.ROOT, "%.1f", pr.lossPercent))
+                        .append('\t').append(x.seed).append('\t').append(x.bot.fps)
+                        .append('\t').append(String.format(Locale.ROOT, "%.2f", x.bot.sensitivity))
+                        .append('\t').append(seconds).append('\t').append(n).append(' ').append(x.activity)
+                        .append('\t').append(all.isEmpty() ? "-" : all.toString().replaceAll("[{} ]", ""))
+                        .append('\t').append(confirmed).append('\n');
+                report.append("| ").append(x.name).append(" | ").append(x.behaviour).append(" | ")
+                        .append(x.link.describe()).append(" | ").append(x.bot.fps).append(" | ").append(n).append(' ')
+                        .append(x.activity).append(" | ").append(all.isEmpty() ? "-" : all.toString()
+                                .replaceAll("[{}]", "")).append(" | ").append(conf.length() == 0 ? "-" : conf)
+                        .append(" | ").append(result).append(" |\n");
+            }
+            Files.write(corpus.resolve("manifest.tsv"), manifest.toString().getBytes(StandardCharsets.UTF_8));
+            if (!problems.isEmpty()) {
+                report.append("\n### Problemer\n\n");
+                for (String p : problems) {
+                    report.append("- ").append(p.replace("|", "\\|")).append('\n');
+                }
+            }
+            report.append("\nTraces: artifact `live-test-build<run>`, `humans/corpus/` (manifest.tsv). Alle bots er")
+                    .append(" syntetiske (scriptede klienter), ingen rigtige spillere.\n");
+            report.append("\n<details><summary>violations.log</summary>\n\n```\n");
+            for (Violations.Entry e : v.entries) {
+                report.append(e.line).append('\n');
+            }
+            report.append("```\n</details>\n");
+            Files.write(dir.resolve("live-humans-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+            System.out.println(report);
+        } finally {
+            for (Human x : humans) {
+                if (x.bot != null) {
+                    x.bot.disconnect();
+                }
+                if (x.proxy != null) {
+                    x.proxy.close();
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
+        }
+    }
+
+    /** The bot's trace: {@code <nr>_<player>-<time>.actrace}, the newest if there are several. */
+    static Path findTrace(Path traces, String player) throws IOException {
+        if (!Files.isDirectory(traces)) {
+            return null;
+        }
+        Path best = null;
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(traces, "*_" + player + "-*.actrace")) {
+            for (Path p : ds) {
+                if (best == null || Files.getLastModifiedTime(p).compareTo(Files.getLastModifiedTime(best)) > 0) {
+                    best = p;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static void waitUntil(LiveServerTest.Check c, int seconds) throws InterruptedException, IOException {
+        long end = System.nanoTime() + seconds * 1_000_000_000L;
+        while (!c.ok()) {
+            if (System.nanoTime() > end) {
+                throw new IOException("timed out");
+            }
+            Thread.sleep(100);
+        }
+    }
+}
