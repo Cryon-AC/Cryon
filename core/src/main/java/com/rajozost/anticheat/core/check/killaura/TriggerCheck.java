@@ -53,7 +53,8 @@ import java.util.function.Consumer;
  * with 50 hits in a row lost the target 4-18 times. Not judged: spectator, camera on another entity, riding, unknown
  * look or position. O(players in range) per tick, no allocation.
  *
- * <p>1.9+ clients ({@link #version}): the release's pick (no collision border, its look formula), every eye height
+ * <p>1.9+ clients ({@link #version}): a START on a new block is a click that hit no player (its swing comes behind it and
+ * counts as the dig's; 1.8's comes before it). The release's pick (no collision border, its look formula), every eye height
  * its pose allows (standing, sneaking, and swimming from 1.13), and for a client that skips idle ticks the boxes grown
  * by the move such a tick hides (the eye may be that far from the reported position). Every one of them counts for
  * "on", so off is off for all of them. A span that may hold ticks without a flying packet is not judged
@@ -185,12 +186,16 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             track(tick - 1, prevNear, on);
             if (prevNear) {
                 int c = player.clicksThisTick();
-                if (c > 0) {
+                boolean onBlock = modern && player.blockClickThisTick();
+                if (c > 0 || onBlock) {
                     settle();
                 }
                 int hits = Math.min(c, player.attacksThisTick());
                 for (int k = 0; k < c; k++) {
                     click(player, cfg, sink, k >= hits, !on);
+                }
+                if (onBlock) {
+                    click(player, cfg, sink, true, !on);
                 }
             }
         }

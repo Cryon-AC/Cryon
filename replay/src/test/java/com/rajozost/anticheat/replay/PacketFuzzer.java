@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.self.InputKeys;
@@ -43,6 +44,12 @@ import java.util.Random;
  * passed, and with {@link #tickEnd} (ViaVersion 5.13+, 1.21.2+) ends every other tick with a status-only one; from
  * 1.12 it sends no {@code C16} when the inventory opens. The movement follows the release when {@link PlayerPhysics}
  * has its version branch ({@link World#protocol}).
+ *
+ * <p>On a modern server ({@link #server}, 1.20.5+; 1.20.5+ clients) the stream is what the plugin's modern bridge writes:
+ * teleports with ids and their confirmations, the server's rotations (1.21.2+), other players in doubles and 1/4096
+ * steps with their pose and scale, this client's reach and scale, a shield in the off hand, drops, blocks that break at
+ * once and several clicks in one tick; the tick's end closes a 1.21.2+ client's tick that moved nothing. Its blocks and
+ * velocity are not written (the bridge does not read them yet).
  */
 final class PacketFuzzer {
 
@@ -50,7 +57,8 @@ final class PacketFuzzer {
 
     /** Packet kinds counted in {@link #counts} (coverage of the requested packet types). */
     static final String[] KINDS = {"C03", "C04", "C05", "C06", "C0F", "C00", "C02 attack", "C02 interact", "C08 block",
-            "C08 use", "C07", "C09", "C13", "C0A", "C0B", "C0E", "C0D", "C16", "S08", "S12", "chaos", "keys"};
+            "C08 use", "C07", "C09", "C13", "C0A", "C0B", "C0E", "C0D", "C16", "S08", "S12", "chaos", "keys", "off hand",
+            "rotation", "pose/scale/reach"};
     static final int K_FLYING = 0;
     static final int K_POS = 1;
     static final int K_LOOK = 2;
@@ -73,6 +81,9 @@ final class PacketFuzzer {
     static final int K_VELOCITY = 19;
     static final int K_CHAOS = 20;
     static final int K_INPUT = 21;
+    static final int K_OFFHAND = 22;
+    static final int K_ROTATION = 23;
+    static final int K_SHAPE = 24;
 
     static final int SELF = 1;
     static final int TARGET = 2;
@@ -82,6 +93,7 @@ final class PacketFuzzer {
     private static final int DIRT_ID = 3;
     private static final int DIRT = DIRT_ID << 4;
     private static final int SWORD = 267;
+    private static final int SHIELD = ConnectionEvents.ITEM_MODERN;
     private static final int COBBLE = 4;
     private static final int FLYING = 2;
     private static final int ALLOW = 4;
@@ -111,6 +123,11 @@ final class PacketFuzzer {
     final int protocol;
     /** A 1.21.2+ client whose ticks end with a flying packet (ViaVersion 5.13+ on the server). */
     final boolean tickEnd;
+    /** The server's protocol: 47 (1.8.8, clients of other versions through a translator) or a modern one (1.20.5+). */
+    final int server;
+    private final boolean onModern;
+    /** Choices of a modern server and its clients only, so the other seeds' streams do not depend on them. */
+    private final Random n;
     private final boolean legacy;
     private final boolean modern;
     /** 1.9+ without {@link #tickEnd}: a tick that moved nothing sends nothing. */
@@ -147,6 +164,14 @@ final class PacketFuzzer {
     private static final int D_DESTROY = 5;
     private static final int D_POSLOOK = 6;
     private static final int D_VELOCITY = 7;
+    private static final int D_CONFIRM = 8;
+    private static final int D_TURN = 9;
+    private static final int D_FACE = 10;
+    private static final int D_ENTITY_TURN = 11;
+    private static final int D_POSE = 12;
+    private static final int D_SCALE = 13;
+    private static final int D_SELF_SCALE = 14;
+    private static final int D_RANGE = 15;
     private long upBase;
     private long upJitter;
     private long downBase;
@@ -186,6 +211,13 @@ final class PacketFuzzer {
     private int sy;
     private int sz;
     private boolean targetSpawned;
+    /** The same on a modern server, in 1/4096 block. */
+    private long nx;
+    private long ny;
+    private long nz;
+    /** A packet of this server tick that the plugin closes with a transaction of its own. */
+    private boolean postTransaction;
+    private int teleportId;
     private double wantAngle;
     private double wantDistance = 2.2D;
 
@@ -217,6 +249,14 @@ final class PacketFuzzer {
     /** The other player as the client's release shows it. */
     private boolean cTarget;
     private final ClientEntityView target;
+    /** What the server last said of its box, and the box it has: a scale is applied in the entity's own tick. */
+    private double cTargetHeight = PlayerPhysics.HEIGHT;
+    private float cTargetScale = 1.0F;
+    private float cTargetNextScale = 1.0F;
+    /** This client's own eye and reach as the server set them. */
+    private float selfScale = 1.0F;
+    private float selfNextScale = 1.0F;
+    private double entityReach = ENTITY_REACH;
     private int slot;
     private int syncedSlot;
     private int intent = I_WALK;
@@ -281,6 +321,10 @@ final class PacketFuzzer {
     }
 
     PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd) {
+        this(seed, mode, ticks, protocol, tickEnd, Protocols.V1_8);
+    }
+
+    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, int server) {
         if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
             throw new IllegalArgumentException("only 1.21.2+ clients end their ticks: " + protocol);
         }
@@ -290,6 +334,9 @@ final class PacketFuzzer {
         this.protocol = protocol;
         this.target = new ClientEntityView(protocol, false, seed);
         this.tickEnd = tickEnd;
+        this.server = server;
+        this.onModern = server != Protocols.V1_8;
+        this.n = new Random(seed * 0xD1B54A32D192ED03L + mode.ordinal());
         this.legacy = Protocols.legacy(protocol);
         this.modern = Protocols.newerThan18(protocol);
         this.skips = Protocols.skipsTicks(protocol, tickEnd);
@@ -380,6 +427,9 @@ final class PacketFuzzer {
     // =====================================================================================================
 
     private void join(long t) {
+        if (onModern) {
+            sink.serverVersion(t, server);
+        }
         sink.clientVersion(t, protocol);
         if (tickEnd) {
             // A fact of the connection, right after the version (Session: ViaVersion 5.13+ ends 1.21.2+ ticks).
@@ -391,11 +441,13 @@ final class PacketFuzzer {
         sink.serverJoinGame(t, SELF);
         sink.serverSelfFlags(t, -1);
         sink.serverGameMode(t, ConnectionEvents.GAME_MODE_SURVIVAL);
-        sink.serverHealth(t, 20.0F, 20);
+        if (!onModern) {
+            sink.serverHealth(t, 20.0F, 20);
+        }
         if (allowFlying) {
             sink.serverAbilities(t, ALLOW, 0.05F, 0.1F);
         }
-        for (int x = -R - 2; x < R + 2; x++) {
+        for (int x = -R - 2; x < R + 2 && !onModern; x++) {
             for (int z = -R - 2; z < R + 2; z++) {
                 for (int y = 62; y <= 70; y++) {
                     sink.traceBlock(t, x, y, z, world.state(x, y, z));
@@ -413,13 +465,35 @@ final class PacketFuzzer {
         pitch = 0.0F;
         headYaw = yaw;
         // The join's S08: answered with a C06 at exactly that position (M4).
-        sink.serverPlayerPosLook(t, p.x, p.y, p.z, yaw, pitch, 0);
-        count(K_TELEPORT);
-        down(t, D_POSLOOK, 0, p.x, p.y, p.z, yaw);
+        teleport(t, p.x, p.y, p.z, yaw, 0);
         spawnTarget(t);
+        if (onModern && n.nextInt(3) == 0) {
+            shape(t);
+        }
+    }
+
+    /** An S08; on a modern server with its id, which the client confirms before it answers. */
+    private void teleport(long t, double x, double y, double z, float toYaw, int flags) {
+        if (onModern) {
+            sink.serverTeleport(t, ++teleportId, x, y, z, 0.0D, 0.0D, 0.0D, toYaw, 0.0F, flags);
+        } else {
+            sink.serverPlayerPosLook(t, x, y, z, toYaw, 0.0F, flags);
+        }
+        count(K_TELEPORT);
+        down(t, D_POSLOOK, (long) teleportId << 32 | flags, x, y, z, toYaw);
     }
 
     private void spawnTarget(long t) {
+        if (onModern) {
+            nx = Math.round((p.x + 2.0D) * 4096.0D) + n.nextInt(4096);
+            ny = 64L * 4096L;
+            nz = Math.round(p.z * 4096.0D) + n.nextInt(4096);
+            sink.serverEntitySpawn(t, TARGET, -1, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D);
+            targetSpawned = true;
+            postTransaction = true;
+            down(t, D_SPAWN, 0, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, 0);
+            return;
+        }
         sx = (int) Math.floor((p.x + 2.0D) * 32.0D);
         sy = 64 * 32;
         sz = (int) Math.floor(p.z * 32.0D);
@@ -485,9 +559,19 @@ final class PacketFuzzer {
             double nz = Math.floor(p.z) + 0.5D + r.nextInt(5) - 2;
             if (Math.abs(nx) < ROAM && Math.abs(nz) < ROAM && world.free(nx, 64.0D, nz)) {
                 float ny = r.nextFloat() * 360.0F - 180.0F;
-                sink.serverPlayerPosLook(t + 3, nx, 64.0D, nz, ny, 0.0F, 0);
-                count(K_TELEPORT);
-                down(t + 3, D_POSLOOK, 0, nx, 64.0D, nz, ny);
+                // Vanilla's own on a modern server may leave the rotation to the client (relative, no change).
+                boolean keepsLook = onModern && n.nextInt(3) == 0;
+                teleport(t + 3, nx, 64.0D, nz, keepsLook ? 0.0F : ny,
+                        keepsLook ? PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH : 0);
+            }
+        }
+        if (onModern && mode == Mode.VANILLA) {
+            if (n.nextInt(1200) == 0) {
+                turnPlayer(t + 3);
+            }
+            // A plugin that does so all the time, on a third of the seeds.
+            if (n.nextInt(seed % 3 == 0 ? 40 : 900) == 0) {
+                shape(t + 3);
             }
         }
         if (mode == Mode.VANILLA && r.nextInt(400) == 0) {
@@ -500,7 +584,9 @@ final class PacketFuzzer {
             sink.serverTransaction(t + 4, 0, tx, false);
             down(t + 4, D_TX, tx, 0, 0, 0, 0);
             tx = (short) (tx == -30_000 ? -1 : tx - 1);
-            sink.serverEntityVelocity(t + 4, SELF, vx, vy, vz);
+            if (!onModern) {
+                sink.serverEntityVelocity(t + 4, SELF, vx, vy, vz);
+            }
             count(K_VELOCITY);
             down(t + 4, D_VELOCITY, 0, vx, vy, vz, 0);
             sink.serverTransaction(t + 4, 0, tx, false);
@@ -508,7 +594,75 @@ final class PacketFuzzer {
             tx = (short) (tx == -30_000 ? -1 : tx - 1);
         }
         if (mode == Mode.CHAOS && r.nextInt(4) == 0) {
-            chaosServer(t + 5);
+            if (onModern && n.nextInt(3) > 0) {
+                chaosModernServer(t + 5);
+            } else {
+                chaosServer(t + 5);
+            }
+        }
+        if (postTransaction) {
+            // OutboundBridge.schedulePostTransaction: one behind the packets of this tick.
+            postTransaction = false;
+            sink.serverTransaction(t + 6, 0, tx, false);
+            down(t + 6, D_TX, tx, 0, 0, 0, 0);
+            tx = (short) (tx == -30_000 ? -1 : tx - 1);
+        }
+    }
+
+    /**
+     * A plugin turns the player: a rotation packet (1.21.2+; from 1.21.9 relative axes too), or a point to look at,
+     * which the client answers with nothing.
+     */
+    private void turnPlayer(long t) {
+        postTransaction = true;
+        count(K_ROTATION);
+        if (server < Protocols.V1_21_2 || protocol < Protocols.V1_21_2 || n.nextInt(3) == 0) {
+            sink.serverRotation(t, 0.0F, 0.0F, ConnectionEvents.ROTATION_LOOK_AT);
+            down(t, D_FACE, 0, n.nextFloat() * 90.0F - 45.0F, 0, 0, n.nextFloat() * 360.0F - 180.0F);
+            return;
+        }
+        boolean newest = server >= Protocols.V1_21_9 && protocol >= Protocols.V1_21_9;
+        int flags = newest ? (n.nextInt(3) == 0 ? PlayerContext.RELATIVE_YAW : 0)
+                | (n.nextInt(3) == 0 ? PlayerContext.RELATIVE_PITCH : 0) : 0;
+        float toYaw = n.nextFloat() * 360.0F - 180.0F;
+        float toPitch = n.nextInt(8) == 0 ? 100.0F : n.nextFloat() * 90.0F - 45.0F;
+        sink.serverRotation(t, toYaw, toPitch, flags);
+        down(t, D_TURN, flags, toPitch, 0, 0, toYaw);
+    }
+
+    /** A pose or scale of the other player, or this client's own scale or reach: metadata and attributes. */
+    private void shape(long t) {
+        postTransaction = true;
+        count(K_SHAPE);
+        switch (n.nextInt(4)) {
+            case 0: {
+                float scale = n.nextInt(3) == 0 ? 1.0F : 0.5F + n.nextFloat() * 1.5F;
+                sink.serverEntityAttribute(t, SELF, ConnectionEvents.ATTRIBUTE_SCALE, scale);
+                down(t, D_SELF_SCALE, 0, scale, 0, 0, 0);
+                break;
+            }
+            case 1: {
+                double range = n.nextInt(3) == 0 ? 3.0D : 1.5D + n.nextDouble() * 4.0D;
+                sink.serverEntityAttribute(t, SELF, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, range);
+                down(t, D_RANGE, 0, range, 0, 0, 0);
+                break;
+            }
+            case 2:
+                if (targetSpawned) {
+                    float scale = n.nextInt(3) == 0 ? 1.0F : 0.5F + n.nextFloat() * 1.5F;
+                    sink.serverEntityAttribute(t, TARGET, ConnectionEvents.ATTRIBUTE_SCALE, scale);
+                    down(t, D_SCALE, 0, scale, 0, 0, 0);
+                }
+                break;
+            default:
+                if (targetSpawned) {
+                    int pose = n.nextInt(3);
+                    pose = pose == 0 ? ConnectionEvents.POSE_STANDING : pose == 1 ? ConnectionEvents.POSE_CROUCHING
+                            : ConnectionEvents.POSE_SWIMMING;
+                    sink.serverEntityPose(t, TARGET, pose);
+                    down(t, D_POSE, pose, 0, 0, 0, 0);
+                }
+                break;
         }
     }
 
@@ -521,6 +675,10 @@ final class PacketFuzzer {
         wantAngle += r.nextGaussian() * 0.05D;
         double gx = p.x + Math.sin(wantAngle) * wantDistance;
         double gz = p.z + Math.cos(wantAngle) * wantDistance;
+        if (onModern) {
+            moveModernTarget(t, gx, gz);
+            return;
+        }
         double cx = sx / 32.0D;
         double cz = sz / 32.0D;
         double dx = gx - cx;
@@ -545,6 +703,37 @@ final class PacketFuzzer {
         sx += mx;
         sz += mz;
         sink.serverEntityRelativeMove(t, TARGET, mx, 0, mz, true);
+        down(t, D_MOVE, 0, mx, 0, mz, 0);
+    }
+
+    /** {@code ServerEntity.sendChanges}: a player every other tick, its position stated in full now and then. */
+    private void moveModernTarget(long t, double gx, double gz) {
+        if ((serverTicks & 1) != 0) {
+            return;
+        }
+        double dx = gx - nx / 4096.0D;
+        double dz = gz - nz / 4096.0D;
+        double len = Math.sqrt(dx * dx + dz * dz);
+        double step = Math.min(len, 0.56D);
+        if (len < 0.02D) {
+            if (n.nextInt(3) == 0) {
+                sink.serverEntityRotation(t, TARGET, true);
+                down(t, D_ENTITY_TURN, 0, 0, 0, 0, 0);
+                postTransaction = true;
+            }
+            return;
+        }
+        long mx = Math.round(dx / len * step * 4096.0D);
+        long mz = Math.round(dz / len * step * 4096.0D);
+        nx += mx;
+        nz += mz;
+        postTransaction = true;
+        if (n.nextInt(60) == 0) {
+            sink.serverEntityPosition(t, TARGET, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, true, true);
+            down(t, D_TELEPORT_ENTITY, 0, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, 0);
+            return;
+        }
+        sink.serverEntityDelta(t, TARGET, (int) mx, 0, (int) mz, true);
         down(t, D_MOVE, 0, mx, 0, mz, 0);
     }
 
@@ -598,14 +787,61 @@ final class PacketFuzzer {
                     // handleKeepAlive runs on the network thread: answered above, on arrival (T10).
                     break;
                 case D_MOVE:
-                    target.move((int) b, (int) c, (int) d);
+                    if (onModern) {
+                        target.delta((long) b, (long) c, (long) d);
+                    } else {
+                        target.move((int) b, (int) c, (int) d);
+                    }
                     break;
                 case D_TELEPORT_ENTITY:
-                    target.teleport((int) b, (int) c, (int) d);
+                    if (onModern) {
+                        target.sync(b, c, d);
+                    } else {
+                        target.teleport((int) b, (int) c, (int) d);
+                    }
                     break;
                 case D_SPAWN:
                     cTarget = true;
-                    target.spawn((int) b, (int) c, (int) d);
+                    if (onModern) {
+                        target.spawnAt(b, c, d);
+                        cTargetHeight = PlayerPhysics.HEIGHT;
+                        cTargetScale = cTargetNextScale = 1.0F;
+                    } else {
+                        target.spawn((int) b, (int) c, (int) d);
+                    }
+                    break;
+                case D_CONFIRM:
+                    send(at, Pk.confirm((int) a));
+                    break;
+                case D_TURN:
+                    // handleRotatePlayer: answered at once, on the ground false; the last reported rotation stays.
+                    yaw = (a & PlayerContext.RELATIVE_YAW) != 0 ? yaw + qYaw : qYaw;
+                    pitch = Math.max(-90.0F, Math.min(90.0F,
+                            (a & PlayerContext.RELATIVE_PITCH) != 0 ? pitch + (float) b : (float) b));
+                    headYaw = yaw;
+                    send(at, Pk.flying(false, 0, 0, 0, true, yaw, pitch, false));
+                    break;
+                case D_FACE:
+                    // handleLookAt: no packet.
+                    yaw = qYaw;
+                    pitch = (float) b;
+                    headYaw = yaw;
+                    break;
+                case D_ENTITY_TURN:
+                    target.rotation();
+                    break;
+                case D_POSE:
+                    cTargetHeight = a == ConnectionEvents.POSE_CROUCHING ? 1.5F : a == ConnectionEvents.POSE_SWIMMING
+                            ? 0.6F : PlayerPhysics.HEIGHT;
+                    break;
+                case D_SCALE:
+                    cTargetNextScale = (float) b;
+                    break;
+                case D_SELF_SCALE:
+                    selfNextScale = (float) b;
+                    break;
+                case D_RANGE:
+                    entityReach = b;
                     break;
                 case D_DESTROY:
                     cTarget = false;
@@ -619,11 +855,17 @@ final class PacketFuzzer {
                     p.motionX = 0.0D;
                     p.motionY = 0.0D;
                     p.motionZ = 0.0D;
-                    yaw = qYaw;
-                    pitch = 0.0F;
+                    if (onModern) {
+                        send(at, Pk.confirm((int) (a >> 32)));
+                    }
+                    yaw = (a & PlayerContext.RELATIVE_YAW) != 0 ? yaw + qYaw : qYaw;
+                    if ((a & PlayerContext.RELATIVE_PITCH) == 0) {
+                        pitch = 0.0F;
+                    }
                     headYaw = yaw;
                     send(at, Pk.flying(true, p.x, p.y, p.z, true, yaw, pitch, false));
-                    teleportAnswered = true;
+                    // The modern bridge tells an answer from the tick's own movement (Session.tickMoved).
+                    teleportAnswered = !onModern;
                     if (legacy) {
                         p.ySize = 0.0F; // 1.7.10 setPositionAndRotation
                     }
@@ -675,6 +917,9 @@ final class PacketFuzzer {
         // 1.7.10: posY is the eye, minY + 1.62 - ySize (1.54 while sneaking, rising back over a few ticks after).
         float eye = legacy ? 1.62F - p.ySize
                 : sneakBefore ? modern ? (float) Protocols.sneakEyeHeight(protocol) : 1.54F : 1.62F;
+        if (onModern) {
+            eye *= selfScale;
+        }
         double ex = p.x;
         double ey = p.y + eye;
         double ez = p.z;
@@ -705,6 +950,11 @@ final class PacketFuzzer {
                     } else if (hit.type == Hit.ENTITY) {
                         sync(at);
                         send(at, Pk.attack(TARGET));
+                        if (onModern && n.nextInt(12) == 0) {
+                            // A second click of the same tick (while keyAttack.consumeClick()): the same crosshair.
+                            send(at, Pk.swing());
+                            send(at, Pk.attack(TARGET));
+                        }
                         if (p.sprinting && hitsThisTick == 0) {
                             // V5: a knockback hit slows and stops the sprint; with the sprint key down it starts
                             // again in the same tick (no C0B).
@@ -727,6 +977,9 @@ final class PacketFuzzer {
             } else if (digKey) {
                 releaseDigKey(at);
             }
+            if (onModern && intent == I_WALK && n.nextInt(200) == 0) {
+                modernKeys(at);
+            }
             if (rightDelay <= 0 && (intent == I_BUILD && slot == 1 || intent == I_BLOCK && slot == 0)) {
                 rightClick(at);
             }
@@ -739,7 +992,55 @@ final class PacketFuzzer {
         move(at);
         // The other player's interpolation step, after ours (it joined later, so it is later in the entity list).
         target.tick();
+        // LivingEntity.tick: refreshDirtyAttributes, the new scale from here on.
+        cTargetScale = cTargetNextScale;
+        selfScale = selfNextScale;
         headYaw = yaw;
+    }
+
+    /** The keys only a modern client has a use for here: swap with the off hand (F), and dropping an item (Q). */
+    private void modernKeys(long at) {
+        if (n.nextInt(4) == 0) {
+            send(at, Pk.offhand(ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0));
+            return;
+        }
+        dig(at, ConnectionEvents.DIG_DROP_ITEM, 0, 0, 0, 0, false);
+        send(at, Pk.swing());
+    }
+
+    /**
+     * {@code Minecraft.startUseItem} with a sword in the main hand and a shield in the off hand: the main hand's packets
+     * first (nothing takes them), then the off hand's, whose use begins. No swing.
+     */
+    private void raiseShield(long at) {
+        rightDelay = 4;
+        sync(at);
+        if (hit.type == Hit.ENTITY) {
+            send(at, Pk.interact(TARGET, true, (float) (hit.hx - target.x), (float) (hit.hy - target.y),
+                    (float) (hit.hz - target.z)));
+            send(at, Pk.interact(TARGET, false, Float.NaN, Float.NaN, Float.NaN));
+        } else if (hit.type == Hit.BLOCK) {
+            send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, 8, 8, 8, SWORD));
+        }
+        useRotation(at);
+        send(at, Pk.use(SWORD, ConnectionEvents.USE_NONE));
+        if (hit.type == Hit.ENTITY) {
+            send(at, Pk.offhand(ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, TARGET));
+            send(at, Pk.offhand(ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, TARGET));
+        } else if (hit.type == Hit.BLOCK) {
+            send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE_ON, SHIELD, ConnectionEvents.USE_NONE, 0));
+        }
+        useRotation(at);
+        send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE, SHIELD, ConnectionEvents.USE_BLOCK, 0));
+        using = true;
+        useLeft = 5 + n.nextInt(35);
+    }
+
+    /** 1.17-1.20.6: a full movement packet before each use-item packet (MultiPlayerGameMode.useItem). */
+    private void useRotation(long at) {
+        if (protocol < Protocols.V1_21) {
+            send(at, Pk.useRotation(p.x, p.y, p.z, yaw, pitch, p.onGround));
+        }
     }
 
     private void chooseIntent(long at) {
@@ -766,7 +1067,7 @@ final class PacketFuzzer {
         } else {
             next = allowFlying ? I_FLY : I_WALK;
         }
-        if (next == I_BLOCK && modern) {
+        if (next == I_BLOCK && modern && !onModern) {
             // 1.9+ swords do not block (the shield took it over); the right click does nothing then.
             next = I_WALK;
         }
@@ -1057,6 +1358,13 @@ final class PacketFuzzer {
         digItem = heldItem();
         digDamage = 0.0F;
         dig(at, ConnectionEvents.DIG_START, digX, digY, digZ, hit.face, true);
+        if (onModern && world.state(digX, digY, digZ) != 0 && digY > 63 && (digX * 31 + digZ & 3) == 0) {
+            // A block that breaks at once (slime, a high Haste): startDestroyBlock never sets isDestroying.
+            digging = false;
+            digItem = Integer.MIN_VALUE;
+            removePlaced(digX, digY, digZ);
+            world.set(digX, digY, digZ, 0);
+        }
     }
 
     /** The attack key let go: resetBlockRemoving. */
@@ -1134,6 +1442,12 @@ final class PacketFuzzer {
 
     /** rightClickMouse (T10, T11): a block placed, or the sword raised. */
     private void rightClick(long at) {
+        if (onModern && intent == I_BLOCK) {
+            if (n.nextInt(5) == 0) {
+                raiseShield(at);
+            }
+            return;
+        }
         if (intent == I_BUILD) {
             if (hit.type != Hit.BLOCK || placed >= MAX_PLACED || r.nextInt(3) == 0) {
                 return;
@@ -1298,8 +1612,11 @@ final class PacketFuzzer {
         }
         if (keySneak != sentSneak) {
             sentSneak = keySneak;
-            send(at, Pk.action(keySneak ? ConnectionEvents.ACTION_START_SNEAKING
-                    : ConnectionEvents.ACTION_STOP_SNEAKING));
+            if (!onModern || server < Protocols.V1_21_6) {
+                // On a 1.21.6+ server the keys alone say so (ModernInboundBridge.input: with them, before the sprint).
+                send(at, Pk.action(keySneak ? ConnectionEvents.ACTION_START_SNEAKING
+                        : ConnectionEvents.ACTION_STOP_SNEAKING));
+            }
         }
         sinceSent++;
         double dx = p.x - sentX;
@@ -1374,15 +1691,25 @@ final class PacketFuzzer {
             LookVector.variant(Protocols.lookFormula(protocol), PlayerPhysics.TRIG_VANILLA, lookYaw, lookPitch, look);
         }
         hit.type = Hit.MISS;
-        double blockDist = raycast(ex, ey, ez, look.x, look.y, look.z, BLOCK_REACH);
+        double farthest = Math.max(BLOCK_REACH, entityReach);
+        double blockDist = raycast(ex, ey, ez, look.x, look.y, look.z, farthest);
+        if (blockDist > BLOCK_REACH) {
+            hit.type = Hit.MISS; // filterHitResult
+        }
         if (cTarget) {
             double border = Protocols.pickBorder(protocol);
             double w = PlayerPhysics.HALF_WIDTH + border;
+            double h = PlayerPhysics.HEIGHT;
+            if (onModern) {
+                // EntityDimensions.scale, makeBoundingBox.
+                w = 0.6F * cTargetScale / 2.0F;
+                h = (float) cTargetHeight * cTargetScale;
+            }
             box.set(target.x - w, target.y - border, target.z - w, target.x + w,
-                    target.y + PlayerPhysics.HEIGHT + border, target.z + w);
+                    target.y + h + border, target.z + w);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
-            if (d < blockDist && d <= BLOCK_REACH) {
-                if (d > ENTITY_REACH) {
+            if (d < blockDist && d <= farthest) {
+                if (d > entityReach) {
                     hit.type = Hit.MISS;
                     return;
                 }
@@ -1637,6 +1964,53 @@ final class PacketFuzzer {
         }
     }
 
+    /** What only a modern server sends, any values. */
+    private void chaosModernServer(long t) {
+        count(K_CHAOS);
+        int id = n.nextInt(8) == 0 ? SELF : 2 + n.nextInt(32);
+        switch (n.nextInt(10)) {
+            case 0:
+                sink.serverEntitySpawn(t, id, n.nextInt(4) - 2, coord(p.x), coord(p.y), coord(p.z));
+                break;
+            case 1:
+                sink.serverEntityDelta(t, id, (short) n.nextInt(), (short) n.nextInt(), (short) n.nextInt(),
+                        n.nextBoolean());
+                break;
+            case 2:
+                sink.serverEntityPosition(t, id, coord(p.x), coord(p.y), coord(p.z), n.nextBoolean(), n.nextBoolean());
+                break;
+            case 3:
+                sink.serverEntityRotation(t, id, n.nextBoolean());
+                break;
+            case 4:
+                sink.serverEntityPose(t, id, n.nextInt(20) - 1);
+                break;
+            case 5:
+                sink.serverEntityAttribute(t, id, n.nextInt(4) - 1, n.nextInt(4) == 0 ? chaosFloat()
+                        : n.nextDouble() * 20.0D);
+                break;
+            case 6: {
+                int teleport = n.nextInt(3) == 0 ? n.nextInt() : teleportId + n.nextInt(5) - 2;
+                sink.serverTeleport(t, teleport, coord(p.x), coord(p.y), coord(p.z), n.nextGaussian(), n.nextGaussian(),
+                        n.nextGaussian(), angle(), angle(), n.nextInt(512));
+                if (n.nextInt(3) > 0) {
+                    down(t, D_CONFIRM, teleport + (n.nextInt(5) == 0 ? 1 : 0), 0, 0, 0, 0);
+                }
+                break;
+            }
+            case 7:
+                sink.serverRotation(t, angle(), angle(), n.nextInt(32));
+                break;
+            case 8:
+                sink.serverTickRate(t, n.nextInt(4) == 0 ? chaosFloat() : 1.0F + n.nextFloat() * 100.0F,
+                        n.nextInt(4) == 0);
+                break;
+            default:
+                sink.serverTickSteps(t, n.nextInt(5) == 0 ? n.nextInt() : n.nextInt(40));
+                break;
+        }
+    }
+
     private static boolean contains(int[] a, int v) {
         for (int x : a) {
             if (x == v) {
@@ -1733,6 +2107,8 @@ final class PacketFuzzer {
         static final int BLOCK = 16;
         static final int USE_ROTATION = 17;
         static final int INPUT = 18;
+        static final int CONFIRM = 19;
+        static final int OFFHAND = 20;
 
         final int type;
         boolean b1;
@@ -1769,6 +2145,21 @@ final class PacketFuzzer {
             k.f1 = hasLook ? yaw : 0.0F;
             k.f2 = hasLook ? pitch : 0.0F;
             k.b3 = onGround;
+            return k;
+        }
+
+        static Pk confirm(int id) {
+            Pk k = new Pk(CONFIRM);
+            k.b = id;
+            return k;
+        }
+
+        static Pk offhand(int kind, int item, int use, int x) {
+            Pk k = new Pk(OFFHAND);
+            k.b = kind;
+            k.itemId = item;
+            k.c = use;
+            k.d = x;
             return k;
         }
 
@@ -1974,6 +2365,9 @@ final class PacketFuzzer {
         upWritten++;
         long t = Math.max(at, written);
         written = t;
+        if (onModern && writeModern(k, t)) {
+            return;
+        }
         switch (k.type) {
             case Pk.FLY:
                 if (bridgeStops(k)) {
@@ -2078,6 +2472,71 @@ final class PacketFuzzer {
         }
     }
 
+    private boolean wroteSneak;
+
+    /** The packets the modern bridge writes otherwise than the 1.8 one ({@code ModernInboundBridge}). */
+    private boolean writeModern(Pk k, long t) {
+        switch (k.type) {
+            case Pk.CONFIRM:
+                sink.clientTeleportConfirm(t, k.b);
+                return true;
+            case Pk.OFFHAND:
+                sink.clientOffhand(t, k.b, k.itemId, k.c, k.d, 0, 0, 0);
+                count(K_OFFHAND);
+                return true;
+            case Pk.PLACE:
+                sink.traceUsedItem(t, k.itemId, 0);
+                sink.clientBlockPlace(t, k.e);
+                sink.placeTarget(t, k.b, k.c, k.d, k.g >>> 16 & 0xFF, k.g >>> 8 & 0xFF, k.g & 0xFF);
+                count(K_PLACE);
+                return true;
+            case Pk.USE:
+                sink.traceUsedItem(t, k.itemId, 0);
+                sink.traceItemUse(t, k.b);
+                sink.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                count(K_USE);
+                return true;
+            case Pk.DIG:
+                sink.clientDigging(t, (int) k.a);
+                if (k.b1 && (k.a == ConnectionEvents.DIG_START || k.a == ConnectionEvents.DIG_FINISH)) {
+                    sink.digTarget(t, k.b, k.c, k.d, -1, Math.max(0, k.itemId), 0);
+                }
+                count(K_DIG);
+                return true;
+            case Pk.ACTION:
+                if (k.a != 2 && k.a != 5) {
+                    sink.clientEntityAction(t, (int) k.a);
+                }
+                count(K_ACTION);
+                return true;
+            case Pk.CLICK:
+                sink.clientWindowClick(t, k.b, k.c, k.d, k.e);
+                count(K_CLICK);
+                return true;
+            case Pk.INPUT: {
+                sink.clientInput(t, k.b);
+                boolean shift = (k.b & InputKeys.SHIFT) != 0;
+                if (server >= Protocols.V1_21_6 && shift != wroteSneak) {
+                    sink.clientEntityAction(t, shift ? ConnectionEvents.ACTION_START_SNEAKING
+                            : ConnectionEvents.ACTION_STOP_SNEAKING);
+                    wroteSneak = shift;
+                }
+                count(K_INPUT);
+                return true;
+            }
+            case Pk.STEER:
+            case Pk.BLOCK:
+                return true; // not read
+            case Pk.USE_ROTATION:
+                if (!bridgeStops(k)) {
+                    sink.clientUseRotation(t, k.x, k.y, k.z, k.f1, k.f2, k.b3);
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /**
      * A flying packet the plugin's InboundBridge stops before the context and its trace see it (CrasherD's numbers:
      * a position outside the world, beyond {@code CrasherChecks.MAX_XZ} and {@code MAX_Y}, or a rotation that is not a
@@ -2115,9 +2574,7 @@ final class PacketFuzzer {
         downB[i] = b;
         downC[i] = c;
         downD[i] = d;
-        if (kind == D_POSLOOK) {
-            downYawQ[i] = yawArg;
-        }
+        downYawQ[i] = yawArg;
         downSize++;
     }
 
