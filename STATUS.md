@@ -14,7 +14,7 @@ PredictionA. From 2026-12-19 a live test on a real Paper 1.8.8 server runs in CI
 legit bots (fighting, walking, building, chest) at 0 flags; caught there: ReachA/B, KeepSprintA, VelocityA/B/F,
 KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, ScaffoldA/B/F. From 2026-12-21 a seed-based packet fuzzer runs in CI
 (`docs/FUZZ.md`): 300 vanilla 1.8.9 connections (frame-rate changes, hitches, jitter, TCP stalls, server lag) must raise
-no flag outside the capped known false positives (BacktrackA #131, BacktrackE #132, CriticalsC #82;
+no flag outside the capped known false positives (BacktrackA #131, BacktrackE #132;
 KnockbackDelayD fixed in #239), 300 chaos connections may not throw or hang, and long runs may not grow the per-player state.
 
 | Check | PR | Code | Test | Note |
