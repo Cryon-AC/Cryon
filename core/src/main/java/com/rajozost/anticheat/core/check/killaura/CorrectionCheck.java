@@ -47,7 +47,11 @@ final class CorrectionCheck {
     private float lastYaw;
     private float lastPitch;
     private final int[] targets = new int[RING];
+    /** {@link #clock} at each tick. */
+    private final long[] clocks = new long[RING];
     private long ticks;
+    /** The most ticks so far: one per call plus its gap; {@code sinceAttack} counts the same way. */
+    private long clock;
     /** Consecutive ticks between attacks on one target, each turned but the first, ending at the last judged. */
     private int run;
 
@@ -63,14 +67,19 @@ final class CorrectionCheck {
     private long judged;
     private double maxScore = Double.NEGATIVE_INFINITY;
 
-    /** Called once per tick-ending flying with the first player attacked in the tick, or -1. */
-    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced,
+    /**
+     * Called once per tick-ending flying with the first player attacked in the tick, or -1. {@code gap}: the most ticks
+     * beyond one since the last call ({@link PlayerContext#tickGap}); the attack windows count the most ticks, and a
+     * call after a gap only starts a run (the ticks of a row must follow each other).
+     */
+    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
                 ViolationSink sink) {
+        clock += 1L + gap;
         if (attacked >= 0) {
             target = attacked;
             sinceAttack = 0;
         } else if (sinceAttack < Integer.MAX_VALUE) {
-            sinceAttack++;
+            sinceAttack = (int) Math.min(Integer.MAX_VALUE, sinceAttack + 1L + gap);
         }
         if (!s.enabled) {
             if (ticks != 0) {
@@ -101,10 +110,11 @@ final class CorrectionCheck {
         yaw[i] = yawNow;
         direction[i] = dir;
         usable[i] = ok;
-        turned[i] = yawNow != lastYaw || pitchNow != lastPitch;
+        turned[i] = (yawNow != lastYaw || pitchNow != lastPitch) && gap == 0;
         lastYaw = yawNow;
         lastPitch = pitchNow;
         targets[i] = target;
+        clocks[i] = clock;
         ticks++;
         if (ticks > AFTER) {
             // The tick AFTER ticks ago: an attack since then (sinceAttack <= AFTER) puts it between attacks.
@@ -113,7 +123,9 @@ final class CorrectionCheck {
     }
 
     private void judgeTick(PlayerContext player, CheckSettings s, ViolationSink sink, int j) {
-        if (!usable[j] || sinceAttack > AFTER) {
+        // The last attack came at or after tick j, at most AFTER ticks after it.
+        long span = clock - clocks[j];
+        if (!usable[j] || sinceAttack > span || span - sinceAttack > AFTER) {
             run = 0;
             return;
         }

@@ -80,6 +80,12 @@ public final class SelfState {
         this.lastFlyingNanos = nanos;
     }
 
+    /** The client reported this rotation in a packet that was not applied as a flying packet. */
+    public void turned(float yaw, float pitch) {
+        this.yaw = yaw;
+        this.pitch = pitch;
+    }
+
     /**
      * Marks the flying packet just applied as tick-ending. A teleport answer also carries a rotation (the S08's), but
      * {@code handlePlayerPosLook} sets it with {@code setPositionAndRotation}, which leaves {@code rotationYawHead}
@@ -112,18 +118,33 @@ public final class SelfState {
         this.onGround = onGround;
     }
 
+    /** Sneak changes ({@code C0B}) since the connection began: two between flying packets passed the other state. */
+    private int sneakChanges;
+    /** Sprint changes, as {@link #sneakChanges}. */
+    private int sprintChanges;
+
+    public int sneakChanges() {
+        return sneakChanges;
+    }
+
+    public int sprintChanges() {
+        return sprintChanges;
+    }
+
     public void onEntityAction(int action, int startSneaking, int stopSneaking, int startSprinting, int stopSprinting) {
         if (action == startSneaking || action == stopSneaking) {
             boolean now = action == startSneaking;
             if (now != sneaking) {
                 sneaking = now;
                 sneakChangedTick = tick;
+                sneakChanges++;
             }
         } else if (action == startSprinting || action == stopSprinting) {
             boolean now = action == startSprinting;
             if (now != sprinting) {
                 sprinting = now;
                 sprintChangedTick = tick;
+                sprintChanges++;
             }
             sprintKnown = true;
         }

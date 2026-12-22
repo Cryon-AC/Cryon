@@ -30,6 +30,11 @@ public final class CheckConfig {
      */
     public static final CheckSettings LAG_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
     /**
+     * BadPacketsA passes about 20 times a second (every transaction answer). A failure is an exact protocol fact, so it
+     * is remembered: two within ~150 s confirm (0.05 forgot one after 1.5 s).
+     */
+    public static final CheckSettings BADPACKETS_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0005D, 0.0D);
+    /**
      * BlinkA: log only (no alert). A 1 s+ stall of the uplink with every tick and answer in the burst is also what TCP
      * retransmission on a lossy connection gives; BlinkB (proven silence) and BlinkC (repeated length) catch the cheats.
      */
@@ -415,7 +420,7 @@ public final class CheckConfig {
     public static final CheckSettings CHESTSTEALER_C_SETTINGS = new CheckSettings(true, false, 3.5D, 0.5D, 0.0D);
     /** AutoPotA: a use and a slot change/drop in one tick is impossible for vanilla; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings AUTOPOT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
-    /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
+    /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. A 1.17+ use's own rotation has no margin. */
     public static final CheckSettings AUTOPOT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
     /** AutoPotC: margin = largest legit share of reflex heals (all sessions); a judged share at or under it removes 0.5. */
     public static final CheckSettings AUTOPOT_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.6D);
@@ -567,6 +572,8 @@ public final class CheckConfig {
             case FAKELAG_D:
             case BADPACKETS_B:
                 return LAG_SETTINGS;
+            case BADPACKETS_A:
+                return BADPACKETS_A_SETTINGS;
             case PHASE_A:
             case PHASE_B:
             case PHASE_C:

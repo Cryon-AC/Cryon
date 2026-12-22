@@ -118,6 +118,25 @@ public final class AttackResult {
     /** True if the attacker's last movement packet omitted its position (adds {@code 0.03} uncertainty). */
     public boolean attackerPositionApproximate;
 
+    /** The attacker's feet the eyes were measured from: where its last position packet before the attack put it. */
+    public double baseX;
+    public double baseY;
+    public double baseZ;
+
+    /**
+     * True if the swimming pose's eye (1.13+, {@link AttackGeometry#SWIM_EYE_HEIGHT}) explains the hit better than the
+     * client's other eye heights, which do not explain it as a legitimate one. The distances and expansions of this
+     * result count it; {@link #standUp} replaces them with those of the other eyes, for a client that was not in water.
+     */
+    public boolean swimEye;
+    private double uprightRayDistance;
+    private double uprightVanillaRayDistance;
+    private double uprightPointDistance;
+    private double uprightExpansion;
+    private double uprightReachExpansion;
+    private double uprightFreshRayDistance;
+    private double uprightFreshPointDistance;
+
     // Packet-order facts recorded when the attack arrived (set by PlayerContext, not by the geometry).
 
     /**
@@ -127,6 +146,11 @@ public final class AttackResult {
     public boolean swung;
     /** True if a sneak or sprint change (entity action) arrived earlier in the same client tick. */
     public boolean afterEntityAction;
+    /**
+     * A 1.9+ client's attack charge when it arrived: {@link AttackCharge#FULL} (surely above 0.9),
+     * {@link AttackCharge#LOW} or {@link AttackCharge#UNKNOWN}. Meaningless for 1.8 and 1.7 clients.
+     */
+    public byte charge = AttackCharge.UNKNOWN;
     /** {@code LatencyTracker.ackedSequence()} when the attack arrived. */
     public long ackedSequenceAtArrival;
     /** {@code PlayerContext.teleportAnswers()} when the attack arrived. */
@@ -178,6 +202,121 @@ public final class AttackResult {
                 && freshRayDistance > reachLimit;
     }
 
+    /** The eyes measured so far are the ones of a client that does not swim: kept for {@link #standUp}. */
+    void keepUpright() {
+        uprightRayDistance = minRayDistance;
+        uprightVanillaRayDistance = vanillaRayDistance;
+        uprightPointDistance = minPointDistance;
+        uprightExpansion = requiredExpansion;
+        uprightReachExpansion = reachExpansion;
+        uprightFreshRayDistance = Double.NaN;
+        uprightFreshPointDistance = Double.NaN;
+    }
+
+    /** After {@link #keepUpright} and the swimming eye's measurements: whether that eye explains more than the others. */
+    void markSwimEye() {
+        swimEye = minRayDistance < uprightRayDistance || minPointDistance < uprightPointDistance
+                || requiredExpansion < uprightExpansion || reachExpansion < uprightReachExpansion;
+    }
+
+    /**
+     * Sets the fresh view's distances: {@code uprightRay} and {@code uprightPoint} without the swimming eye, {@code ray}
+     * and {@code point} with it (the same values when it was not asked for).
+     */
+    public void setFresh(double uprightRay, double uprightPoint, double ray, double point) {
+        if (!swimEye) {
+            if (!(ray < uprightRay || point < uprightPoint)) {
+                freshRayDistance = ray;
+                freshPointDistance = point;
+                return;
+            }
+            // Only the fresh view needs the swimming eye: the client's own view was explained without.
+            keepUpright();
+            swimEye = true;
+        }
+        uprightFreshRayDistance = uprightRay;
+        uprightFreshPointDistance = uprightPoint;
+        freshRayDistance = ray;
+        freshPointDistance = point;
+    }
+
+    /** The fresh view shows what the client's own does. */
+    public void freshAsShown() {
+        freshRayDistance = minRayDistance;
+        freshPointDistance = minPointDistance;
+        uprightFreshRayDistance = uprightRayDistance;
+        uprightFreshPointDistance = uprightPointDistance;
+    }
+
+    /**
+     * The client was not swimming ({@link #swimEye}): only its other eye heights explain the hit. The yaw
+     * interpretations keep what they have: only 1.8.9 clients, which cannot swim, are judged on them.
+     */
+    public void standUp() {
+        if (!swimEye) {
+            return;
+        }
+        swimEye = false;
+        minRayDistance = uprightRayDistance;
+        vanillaRayDistance = uprightVanillaRayDistance;
+        minPointDistance = uprightPointDistance;
+        requiredExpansion = uprightExpansion;
+        reachExpansion = uprightReachExpansion;
+        freshRayDistance = uprightFreshRayDistance;
+        freshPointDistance = uprightFreshPointDistance;
+    }
+
+    /** Takes every value of {@code a}: a listener that judges an attack later keeps a copy ({@link AttackListener}). */
+    public void copyFrom(AttackResult a) {
+        status = a.status;
+        targetId = a.targetId;
+        mob = a.mob;
+        serial = a.serial;
+        arrivalNanos = a.arrivalNanos;
+        clientTick = a.clientTick;
+        minRayDistance = a.minRayDistance;
+        vanillaRayDistance = a.vanillaRayDistance;
+        minPointDistance = a.minPointDistance;
+        requiredExpansion = a.requiredExpansion;
+        reachExpansion = a.reachExpansion;
+        reachInterpretations = a.reachInterpretations;
+        System.arraycopy(a.interpretationRayDistance, 0, interpretationRayDistance, 0, interpretationRayDistance.length);
+        reachLimit = a.reachLimit;
+        spectatorPossible = a.spectatorPossible;
+        prevYaw = a.prevYaw;
+        prevPitch = a.prevPitch;
+        curYaw = a.curYaw;
+        curPitch = a.curPitch;
+        tickYaw = a.tickYaw;
+        tickPitch = a.tickPitch;
+        combinations = a.combinations;
+        targetCandidates = a.targetCandidates;
+        lowResolution = a.lowResolution;
+        attackerPositionApproximate = a.attackerPositionApproximate;
+        baseX = a.baseX;
+        baseY = a.baseY;
+        baseZ = a.baseZ;
+        swimEye = a.swimEye;
+        uprightRayDistance = a.uprightRayDistance;
+        uprightVanillaRayDistance = a.uprightVanillaRayDistance;
+        uprightPointDistance = a.uprightPointDistance;
+        uprightExpansion = a.uprightExpansion;
+        uprightReachExpansion = a.uprightReachExpansion;
+        uprightFreshRayDistance = a.uprightFreshRayDistance;
+        uprightFreshPointDistance = a.uprightFreshPointDistance;
+        swung = a.swung;
+        afterEntityAction = a.afterEntityAction;
+        charge = a.charge;
+        ackedSequenceAtArrival = a.ackedSequenceAtArrival;
+        teleportAnswersAtArrival = a.teleportAnswersAtArrival;
+        heldNanos = a.heldNanos;
+        answersStalled = a.answersStalled;
+        freshRayDistance = a.freshRayDistance;
+        freshPointDistance = a.freshPointDistance;
+        floorNanos = a.floorNanos;
+        windowNanos = a.windowNanos;
+    }
+
     /** Back to an attack not yet evaluated: {@link Status#OK}, no geometry, no fresh view. */
     public void reset() {
         status = Status.OK;
@@ -192,6 +331,7 @@ public final class AttackResult {
         targetCandidates = 0;
         lowResolution = false;
         attackerPositionApproximate = false;
+        swimEye = false;
         reachLimit = SURVIVAL_REACH;
         spectatorPossible = false;
         heldNanos = -1;
@@ -200,6 +340,7 @@ public final class AttackResult {
         freshPointDistance = Double.NaN;
         floorNanos = -1;
         windowNanos = -1;
+        charge = AttackCharge.UNKNOWN;
     }
 
     @Override

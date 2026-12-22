@@ -1039,6 +1039,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double slack = (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
                 + (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EPSILON
                 + (gap ? threshold : 0.0D);
+        // How far the tick's start may be from the last sent position (the start's part of the slack).
+        double startUnreported = (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + (gap ? threshold : 0.0D);
         double dx = self.x() - prevX;
         double dy = self.y() - prevY;
         double dz = self.z() - prevZ;
@@ -1087,7 +1089,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 if (miss < p.verticalMiss) {
                     p.verticalMiss = miss;
                     column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,
-                            p.verticalBox);
+                            startUnreported, p.verticalBox);
                     p.verticalDy = dy;
                 }
             }
@@ -1128,11 +1130,15 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 double[] boxX = sweepBoxX;
                 boxX[0] = prevX - HALF_WIDTH + Math.min(0.0D, sweepLow(p.vx, attacks) - r) + INSET;
                 boxX[1] = y0;
-                // 1.14+ moves the larger of x and z first: x may then sweep over the z already moved.
-                boxX[2] = prevZ - HALF_WIDTH + (axesByMagnitude ? Math.min(0.0D, dz) - unreported : 0.0D) + INSET;
+                // 1.14+ moves the larger of x and z first: x may then sweep over the z already moved. Before, x sweeps
+                // at the start's z, which may be off the last sent one by what the client left unreported there (a
+                // block beside the sent box stopped x while the x axis counted as clear, packet fuzzer, #252).
+                boxX[2] = prevZ - HALF_WIDTH + (axesByMagnitude ? Math.min(0.0D, dz) - unreported : -startUnreported)
+                        + INSET;
                 boxX[3] = prevX + HALF_WIDTH + Math.max(0.0D, sweepHigh(p.vx, attacks) + r) - INSET;
                 boxX[4] = y1;
-                boxX[5] = prevZ + HALF_WIDTH + (axesByMagnitude ? Math.max(0.0D, dz) + unreported : 0.0D) - INSET;
+                boxX[5] = prevZ + HALF_WIDTH + (axesByMagnitude ? Math.max(0.0D, dz) + unreported : startUnreported)
+                        - INSET;
                 double[] boxZ = sweepBoxZ;
                 boxZ[0] = prevX - HALF_WIDTH + Math.min(0.0D, dx) - unreported + INSET;
                 boxZ[1] = y0;
@@ -1389,27 +1395,28 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * The space the y move may have swept: in the air the column above the player (y moves before x and z), on the
      * ground also every horizontal sweep, since stepping up a block there changes y ({@code reach} &lt; 0: in the air).
      * A velocity down adds the column below, as deep as the fall plus the slack: a floor there may have stopped it
-     * (a client that says it was or landed on the ground is not judged at all, see judge).
+     * (a client that says it was or landed on the ground is not judged at all, see judge). {@code start}: how far the
+     * tick's start may be from the last sent position (#252).
      */
-    private void column(Pending p, double jumpTop, double reach, double slack, double[] out) {
+    private void column(Pending p, double jumpTop, double reach, double slack, double start, double[] out) {
         double up = Math.max(Math.max(p.vy, 0.0D), jumpTop) + 0.05D;
         // Down: the space the fall goes through, so a floor (or the block stood on) that stopped it is in the box.
         double bottom = prevY + (p.vy < 0.0D ? p.vy - slack : INSET);
         if (reach < 0.0D) {
-            out[0] = prevX - HALF_WIDTH + INSET;
+            out[0] = prevX - HALF_WIDTH - start + INSET;
             out[1] = bottom;
-            out[2] = prevZ - HALF_WIDTH + INSET;
-            out[3] = prevX + HALF_WIDTH - INSET;
+            out[2] = prevZ - HALF_WIDTH - start + INSET;
+            out[3] = prevX + HALF_WIDTH + start - INSET;
             out[4] = prevY + PLAYER_HEIGHT + up;
-            out[5] = prevZ + HALF_WIDTH - INSET;
+            out[5] = prevZ + HALF_WIDTH + start - INSET;
             return;
         }
-        out[0] = prevX - HALF_WIDTH + Math.min(0.0D, p.vx) - reach;
+        out[0] = prevX - HALF_WIDTH + Math.min(0.0D, p.vx) - reach - start;
         out[1] = bottom;
-        out[2] = prevZ - HALF_WIDTH + Math.min(0.0D, p.vz) - reach;
-        out[3] = prevX + HALF_WIDTH + Math.max(0.0D, p.vx) + reach;
+        out[2] = prevZ - HALF_WIDTH + Math.min(0.0D, p.vz) - reach - start;
+        out[3] = prevX + HALF_WIDTH + Math.max(0.0D, p.vx) + reach + start;
         out[4] = prevY + PLAYER_HEIGHT + up;
-        out[5] = prevZ + HALF_WIDTH + Math.max(0.0D, p.vz) + reach;
+        out[5] = prevZ + HALF_WIDTH + Math.max(0.0D, p.vz) + reach + start;
     }
 
     /**

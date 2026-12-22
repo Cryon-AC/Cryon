@@ -2,6 +2,8 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.util.BoxSet;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -19,7 +21,7 @@ import java.util.Set;
  * had settled on it ({@link BlockSync}), no block event touched it recently, and the player cannot fly and has not
  * been allowed to for {@link #FLIGHT_GRACE_NANOS}.
  */
-final class BukkitMotionView implements MotionView {
+final class BukkitMotionView implements MotionView, SwimPose.Cells {
 
     /**
      * No collision box in any state and no effect on movement. Left out on purpose: liquids, cobweb, ladders and vines
@@ -50,6 +52,11 @@ final class BukkitMotionView implements MotionView {
             Material.WATER, Material.STATIONARY_WATER, Material.LAVA, Material.STATIONARY_LAVA,
             Material.PISTON_MOVING_PIECE, Material.PISTON_EXTENSION, Material.SOUL_SAND, Material.WEB);
 
+    private static final Set<Material> WATER = EnumSet.of(Material.WATER, Material.STATIONARY_WATER);
+
+    /** Collision boxes that start at the bottom of their cell: a player whose feet are in it stands on them. */
+    private static final Set<Material> COVERS = EnumSet.of(Material.CARPET, Material.SNOW);
+
     /** An entity this close to the box (0.2 reach plus up to a wide mob's half width) may push the player. */
     private static final double ENTITY_REACH = 0.2D + 1.0D;
 
@@ -79,6 +86,7 @@ final class BukkitMotionView implements MotionView {
     }
 
     void use(Player player, BlockSync sync, long now, long flightNanos) {
+        pushKnown = false;
         this.player = player;
         this.world = player.getWorld();
         this.sync = sync;
@@ -198,6 +206,21 @@ final class BukkitMotionView implements MotionView {
         return true;
     }
 
+    /** Players and mobs near the player, read once per {@link #use} ({@link #unpushed}). */
+    private final BoxSet pushers = new BoxSet();
+    private boolean pushKnown;
+    private final Location here = new Location(null, 0, 0, 0);
+
+    /** As PredictionA's world ({@link BukkitPredictionWorld#scanPushers}): only asked for 1.9+ clients. */
+    @Override
+    public boolean unpushed(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        if (!pushKnown) {
+            pushKnown = true;
+            BukkitPredictionWorld.scanPushers(player, here, pushers);
+        }
+        return !pushers.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
     @Override
     public boolean plainFloor(double x, double y, double z, long ackedSequence) {
         int bx = floor(x);
@@ -207,6 +230,38 @@ final class BukkitMotionView implements MotionView {
             return false;
         }
         return !SLIPPERY.contains(type(bx, by, bz)) && settled(bx, by, bz, ackedSequence);
+    }
+
+    /**
+     * Every column under the box's corners (plus the move threshold) at {@code floor(y) - 1} and at the 1.15+
+     * {@code floor(y - 0.5000001)} is neither slippery nor a bed (1.12+ bounces), and settled.
+     */
+    @Override
+    public boolean plainFloorUnder(double x, double y, double z, long ackedSequence) {
+        int y0 = floor(y - 0.5000001D);
+        int y1 = floor(y) - 1;
+        if (Math.min(y0, y1) < 0 || Math.max(y0, y1) > 255) {
+            return false;
+        }
+        double h = 0.3D + 0.03D;
+        int x0 = floor(x - h);
+        int x1 = floor(x + h);
+        int z0 = floor(z - h);
+        int z1 = floor(z + h);
+        for (int bx = x0; bx <= x1; bx++) {
+            for (int bz = z0; bz <= z1; bz++) {
+                if (!loaded(bx, bz)) {
+                    return false;
+                }
+                for (int by = Math.min(y0, y1); by <= Math.max(y0, y1); by++) {
+                    Material type = type(bx, by, bz);
+                    if (SLIPPERY.contains(type) || type == Material.BED_BLOCK || !settled(bx, by, bz, ackedSequence)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -277,6 +332,28 @@ final class BukkitMotionView implements MotionView {
             }
         }
         return true;
+    }
+
+    /** {@link SwimPose} on the blocks around the attack's position. */
+    @Override
+    public boolean upright(double x, double y, double z, long ackedSequence) {
+        poseAcked = ackedSequence;
+        return !SwimPose.possible(x, y, z, this);
+    }
+
+    /** The acknowledged sequence {@link #upright}'s blocks must be settled at. */
+    private long poseAcked;
+
+    @Override
+    public int at(int x, int y, int z) {
+        if (!loaded(x, z) || !settled(x, y, z, poseAcked)) {
+            return SwimPose.UNSURE;
+        }
+        Material block = type(x, y, z);
+        if (WATER.contains(block)) {
+            return SwimPose.WATER;
+        }
+        return PASSABLE.contains(block) || COVERS.contains(block) ? SwimPose.OPEN : SwimPose.SOLID;
     }
 
     /**

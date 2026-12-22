@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -62,7 +63,15 @@ import java.util.function.Supplier;
  *       second. Catches stealers, Refill and InvManager with a start delay and one click per tick (20 per second),
  *       which A and B miss.</li>
  * </ul>
- * At most {@value #TICK_CLICKS} steps per click, and {@value #TICK_CLICKS}^2/2 at the end of a tick with a burst; no
+ * 1.9+ clients (ViaVersion): a 1.13+ client handles the screen's mouse in GLFW callbacks between ticks, so a click
+ * belongs to the span between two flying packets as a 1.8.9 click belongs to its tick. A client that skips idle ticks
+ * ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) sends no flying packet while it stands still at a chest, so its ticks
+ * are not counted: ChestStealerA judges its first click from the {@code S2D}'s send time (the bound above, whether or
+ * not the answer came), ChestStealerB judges only spans proven one tick ({@link TickSpans}), and ChestStealerC moves
+ * its second on by the most ticks each span may hold ({@link PlayerContext#skippedBeforeTick}), so the counted window
+ * never covers more than a second.
+ *
+ * <p>At most {@value #TICK_CLICKS} steps per click, and {@value #TICK_CLICKS}^2/2 at the end of a tick with a burst; no
  * allocation unless it reports.
  */
 public final class ChestStealerChecks implements PlayerContext.WindowListener, PlayerContext.TransactionListener,
@@ -103,6 +112,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private final SubCheck reaction = new SubCheck(CheckType.CHESTSTEALER_A);
     private final SubCheck burst = new SubCheck(CheckType.CHESTSTEALER_B);
     private final SubCheck rate = new SubCheck(CheckType.CHESTSTEALER_C);
+    private final TickSpans spans = new TickSpans();
 
     // ChestStealerA
     private int window = -1;
@@ -211,6 +221,11 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
                 // A right click: the opening right click repeated (spam-clicking a chest, crate or menu block) lands
                 // in the new screen at once. Stealers take items with left or shift clicks.
                 rightFirst++;
+            } else if (player.skipsTicks()) {
+                if (ticksSinceOpen >= 0 || openSeq >= 0) {
+                    // Its ticks are not counted: only the send time bounds the reaction.
+                    judgeBeforeAnswer(player, nanos);
+                }
             } else if (ticksSinceOpen >= 0) {
                 judgeReaction(player, ticksSinceOpen, nanos - openNanos);
             } else if (openSeq >= 0) {
@@ -320,10 +335,18 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         rateFailed = false;
     }
 
-    /** {@code releaseClicks}: of this tick's counted clicks, those of an excused release (they count as two). */
-    private void judgeRate(PlayerContext player, int releaseClicks) {
+    /**
+     * {@code releaseClicks}: of this tick's counted clicks, those of an excused release (they count as two).
+     * {@code skipped}: ticks the span may hold besides its own, each an empty tick of the window.
+     */
+    private void judgeRate(PlayerContext player, int releaseClicks, int skipped) {
         int counted = rateThisTick - releaseClicks + Math.min(2, releaseClicks);
         rateThisTick = 0;
+        for (int k = Math.min(skipped, RATE_TICKS); k > 0; k--) {
+            rateSum -= rateRing[rateIndex];
+            rateRing[rateIndex] = 0;
+            rateIndex = (rateIndex + 1) % RATE_TICKS;
+        }
         rateSum += counted - rateRing[rateIndex];
         rateRing[rateIndex] = counted;
         rateIndex = (rateIndex + 1) % RATE_TICKS;
@@ -427,8 +450,9 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
             rateThisTick = 0;
             releaseClicks = 0;
         }
-        judgeRate(player, releaseClicks);
-        if (count == 0 || player.cameraAwayThisTick()) {
+        boolean oneTick = spans.next(player);
+        judgeRate(player, releaseClicks, player.skipsTicks() ? player.skippedBeforeTick() : 0);
+        if (count == 0 || player.cameraAwayThisTick() || !oneTick) {
             return;
         }
         CheckSettings s = config.get().get(CheckType.CHESTSTEALER_B);

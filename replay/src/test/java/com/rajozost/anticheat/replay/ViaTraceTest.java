@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -34,15 +35,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Reach/Hitbox for clients joining through ViaVersion, as the plugin attaches them for non-1.8 clients: every attack
  * judged, the entity model taking the ticks the client may have left out. The Foxtrotplayer trace (1.9+ client, real
- * reach; recorded before traces carried the version, replayed as 1.12.2) is confirmed, and on the legit corpus traces
+ * reach; recorded before traces carried the version, replayed as 1.21.9) is confirmed, and on the legit corpus traces
  * the skipped-tick model only adds positions: every attack is judged, and none is further from the target than the
  * same release judges it when every tick ends with a flying packet (1.21 against 1.21.2+ with ViaVersion's tick end:
  * the same geometry, so only the model differs).
  */
 class ViaTraceTest {
 
-    /** The version the via trace is replayed as (it has no version record): 1.12.2. */
-    private static final int VIA_TRACE_PROTOCOL = 340;
+    /**
+     * The version the via trace is replayed as. It has no version record, but the client's motion names it: every
+     * knockback it took is rounded as only 1.21.9+ clients get it (0.385 as 0.38497, {@code LowPrecisionVelocity}).
+     */
+    private static final int VIA_TRACE_PROTOCOL = Protocols.V1_21_9;
     private static final String[] LEGIT = {"legit-pvp-a-01.actrace", "legit-pvp-b-01.actrace",
             "legit-player-02.actrace", "legit-player-lag150-330ms.actrace", "legit-highping-200ms-25min.actrace"};
 
@@ -76,7 +80,8 @@ class ViaTraceTest {
 
     /**
      * Timer and Velocity judge 1.9+ clients as version branches (CheckService.attach): the real 1.9+ trace (a reach
-     * cheat that skips idle ticks; no timer, no anti-knockback) fails neither family.
+     * cheat that skips idle ticks; no timer, no anti-knockback) fails neither family. KeepSprint judges it by the attack
+     * charge (AttackCharge) and confirms it: the client never slows after a charged sprint hit.
      */
     @Test
     void viaTraceFailsNoTimerOrVelocity() throws IOException {
@@ -88,7 +93,7 @@ class ViaTraceTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             // Recorded before traces carried the version (record 66): a 1.9+ client that skips idle ticks, named as
-            // the plugin names it at login. 1.12.2 has the larger move threshold (0.03) of 1.9-1.18.1.
+            // the plugin names it at login.
             ctx.clientVersion(0L, VIA_TRACE_PROTOCOL);
             TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> failed.merge(v.check, 1, Integer::sum));
             VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults,
@@ -104,6 +109,12 @@ class ViaTraceTest {
             ctx.addTickListener(hits);
             ctx.addAttackListener(hits);
             ctx.addMotionListener(hits);
+            KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults,
+                    v -> failed.merge(v.check, 1, Integer::sum));
+            ctx.addTickListener(keepSprint);
+            ctx.addAttackListener(keepSprint);
+            ctx.addMotionListener(keepSprint);
+            ctx.addFlagListener(keepSprint);
             TraceWorld blocks = new TraceWorld();
             TraceHints hints = new TraceHints();
             MotionView plain = new MotionView() {
@@ -128,6 +139,7 @@ class ViaTraceTest {
                     info[2]++;
                 }
                 velocity.drain(view);
+                keepSprint.drain(view);
             });
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
@@ -136,9 +148,10 @@ class ViaTraceTest {
                 }
             }));
             velocity.drain(view);
-            System.out.printf("via reach-via-foxtrotplayer (%s, %d ticks, skips %d): Timer/Velocity failures %s,"
-                    + " knockbacks judged %d%n", Protocols.name(info[1]), info[0], info[2], failed,
-                    velocity.judged());
+            keepSprint.drain(view);
+            System.out.printf("via reach-via-foxtrotplayer (%s, %d ticks, skips %d): Timer/Velocity/KeepSprint failures"
+                    + " %s, knockbacks judged %d, sprint hits %d, KeepSprint judged %d%n", Protocols.name(info[1]),
+                    info[0], info[2], failed, velocity.judged(), keepSprint.sprintHits(), keepSprint.judged());
         }
         assertTrue(Protocols.newerThan18(info[1]), "a 1.9+ trace");
         for (CheckType t : CheckType.values()) {
@@ -146,11 +159,15 @@ class ViaTraceTest {
                 assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.9+ trace");
             }
         }
+        // The reach client kept x1.00 of its motion on every sprint hit judged (charged by the speed-4 rule: no
+        // ViaVersion speed in this old trace); a 1.21.9 client slows on each (docs/checks/keepsprint.md).
+        assertEquals(0, failed.getOrDefault(CheckType.KEEPSPRINT_B, 0).intValue(), "KeepSprintB on the 1.9+ trace");
+        assertTrue(failed.getOrDefault(CheckType.KEEPSPRINT_A, 0) >= 5, "KeepSprintA should confirm the reach client");
     }
 
     /**
      * KillAura and AutoClicker judge 1.9+ clients as version branches (CheckService.attach): the real 1.9+ trace (a
-     * reach cheat that swings after each attack as 1.12.2 does) sends every swing directly after its attack.
+     * reach cheat that swings after each attack as every 1.9+ client does) sends every swing directly after its attack.
      */
     @Test
     void viaTraceSwingsAfterEveryAttack() throws IOException {
@@ -193,14 +210,15 @@ class ViaTraceTest {
                     info[0], info[1], info[2], info[3], info[4], info[5], ctx.attacksWithoutSwing(),
                     clicker.unknownIntervals(), block.judgedClicks(), block.judgedTicks(), failed);
             assertEquals(0L, ctx.attacksWithoutSwing(), "every attack swung");
-            assertEquals(0, failed.getOrDefault(CheckType.AUTOBLOCK_A, 0).intValue(), "AutoBlockA, 1.12.2 shield");
-            assertEquals(0, failed.getOrDefault(CheckType.AUTOBLOCK_B, 0).intValue(), "AutoBlockB, 1.12.2 shield");
+            assertEquals(0, failed.getOrDefault(CheckType.AUTOBLOCK_A, 0).intValue(), "AutoBlockA");
+            assertEquals(0, failed.getOrDefault(CheckType.AUTOBLOCK_B, 0).intValue(), "AutoBlockB");
         }
     }
 
     /**
      * PredictionA and VelocityD judge 1.9+ clients by their release's movement code (CheckService.attach): the real
-     * 1.12.2 trace's ticks are predicted and judged. It is no zero-failure proof: recorded without its blocks (the
+     * 1.21.9+ trace's ticks are predicted and judged, and every knockback judged is explained (VelocityD). It is no
+     * zero-failure proof for PredictionA: recorded without its blocks (its 5 failures touch walls that are missing; the
      * floor is inferred, as for the 1.8 traces whose failures PredictionTraceTest does not count) and from a cheat
      * that sends its own sprint packets around its hits; the legit proof is ModernMovementTest.
      */
@@ -210,7 +228,7 @@ class ViaTraceTest {
         Map<CheckType, Integer> failed = new EnumMap<>(CheckType.class);
         PredictionChecks prediction = new PredictionChecks(CheckConfig::defaults, v -> {
             failed.merge(v.check, 1, Integer::sum);
-            if (details.size() < 12) {
+            if (details.size() < 12 || v.check == CheckType.CRITICALS_E) {
                 details.add(v.check.id() + " " + v.detail);
             }
         });
@@ -244,7 +262,7 @@ class ViaTraceTest {
                 }
             }));
         }
-        System.out.printf("via reach-via-foxtrotplayer (1.12.2) %s: PredictionA judged %d strict %d failed %d,"
+        System.out.printf("via reach-via-foxtrotplayer (1.21.9) %s: PredictionA judged %d strict %d failed %d,"
                         + " max-pass %.2e; VelocityD judged %d failed %d; idle runs %d; failures %s%n",
                 world.recorded() ? "blocks" : "infer", prediction.judged(), prediction.strict(),
                 prediction.failures(), prediction.maxPassed(), prediction.knockbackJudged(),
@@ -254,12 +272,53 @@ class ViaTraceTest {
         }
         assertTrue(prediction.judged() > 300, "1.9+ ticks are judged");
         assertTrue(prediction.strict() > 150, "1.9+ ticks are judged strictly");
+        assertTrue(prediction.failures() <= 5, "PredictionA failures " + prediction.failures());
+        assertTrue(prediction.knockbackJudged() >= 9, "knockbacks judged " + prediction.knockbackJudged());
+        assertEquals(0, prediction.knockbackFailures(), "VelocityD");
         for (CheckType t : CheckType.values()) {
             if (PredictionChecks.judges(t) && t != CheckType.PREDICTION_A && t != CheckType.VELOCITY_D) {
                 // The rest of PredictionChecks does not judge 1.9+.
-                assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.12.2 trace");
+                assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.9+ trace");
             }
         }
+    }
+
+    /**
+     * The aim checks of KillAuraChecks judge 1.9+ clients as version branches: on the real 1.9+ trace (1.21.9+, idle
+     * ticks skipped) no aim check fails more often than with the trace replayed as a 1.8.9 client. KillAura
+     * A, B and I have their own 1.9+ rules (above), E and J are not judged for 1.9+.
+     */
+    @Test
+    void viaTraceFailsTheAimChecksNoMoreThanAsOneEight() throws IOException {
+        Map<CheckType, Integer> modern = aimFailures(VIA_TRACE_PROTOCOL);
+        Map<CheckType, Integer> legacy = aimFailures(Protocols.V1_8);
+        System.out.printf("via reach-via-foxtrotplayer aim failures: as 1.21.9 %s, as 1.8.9 %s%n", modern, legacy);
+        for (Map.Entry<CheckType, Integer> e : modern.entrySet()) {
+            assertTrue(e.getValue() <= legacy.getOrDefault(e.getKey(), 0), e.getKey().id() + " " + modern + " vs "
+                    + legacy);
+        }
+    }
+
+    private static Map<CheckType, Integer> aimFailures(int protocol) throws IOException {
+        Map<CheckType, Integer> failed = new EnumMap<>(CheckType.class);
+        InputStream raw = ViaTraceTest.class.getResourceAsStream("/via/reach-via-foxtrotplayer.actrace");
+        assertNotNull(raw);
+        try (InputStream in = new BufferedInputStream(raw)) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            if (protocol != Protocols.V1_8) {
+                ctx.clientVersion(0L, protocol);
+            }
+            ctx.addListeners(new KillAuraChecks(CheckConfig::defaults, v -> {
+                if (v.check.family().equals("Aim") || v.check == CheckType.KILLAURA_D || v.check == CheckType.KILLAURA_F
+                        || v.check == CheckType.KILLAURA_G || v.check == CheckType.KILLAURA_M
+                        || v.check == CheckType.KILLAURA_N) {
+                    failed.merge(v.check, 1, Integer::sum);
+                }
+            }));
+            reader.replay(ctx);
+        }
+        return failed;
     }
 
     /**
@@ -298,6 +357,7 @@ class ViaTraceTest {
         double[] ray = new double[1024];
         double[] point = new double[1024];
         double[] expansion = new double[1024];
+        final AttackResult copy = new AttackResult();
         int size;
 
         @Override
@@ -310,9 +370,12 @@ class ViaTraceTest {
                 point = Arrays.copyOf(point, size * 2);
                 expansion = Arrays.copyOf(expansion, size * 2);
             }
-            ray[size] = attack.minRayDistance;
-            point[size] = attack.minPointDistance;
-            expansion[size] = attack.requiredExpansion;
+            // The swimming eye is only asked for when the others do not explain the hit, so without it.
+            copy.copyFrom(attack);
+            copy.standUp();
+            ray[size] = copy.minRayDistance;
+            point[size] = copy.minPointDistance;
+            expansion[size] = copy.requiredExpansion;
             size++;
         }
     }

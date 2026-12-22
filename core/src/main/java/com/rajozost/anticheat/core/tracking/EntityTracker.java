@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.tracking;
 
 import com.rajozost.anticheat.core.util.IntObjectMap;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * All other players one viewer's client knows about, keyed by entity id. Owned by the viewer's connection thread.
@@ -10,6 +11,8 @@ public final class EntityTracker {
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
     /** The viewer gives sneaking players the crouching pose (1.14+, {@code Protocols.othersCrouch}). */
     private boolean poses;
+    /** The viewer's release ({@link TrackedPlayer#setVersion}); 1.8 until known. */
+    private int protocol = Protocols.V1_8;
     private final int[] removalScratch = new int[64];
     /** Where each entity's next generation of branches is built in turn. */
     private final TrackedPlayer.Generation generation;
@@ -37,7 +40,19 @@ public final class EntityTracker {
     public void onSpawn(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
         TrackedPlayer p = new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore);
         p.setPoses(poses);
+        p.setVersion(protocol);
         players.put(entityId, p);
+    }
+
+    /** The viewer's release: how its client applies every tracked entity's updates from now on. */
+    public void setVersion(int protocol) {
+        this.protocol = protocol;
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null) {
+                p.setVersion(protocol);
+            }
+        }
     }
 
     /** Whether the viewer's client gives sneaking players the crouching pose; applies to every tracked player. */
@@ -53,7 +68,9 @@ public final class EntityTracker {
 
     /** A mob of a {@link MobSizes#tracked} type. */
     public void onSpawnMob(int entityId, int type, int fixedX, int fixedY, int fixedZ, long seqBefore) {
-        players.put(entityId, new TrackedPlayer(entityId, type, fixedX, fixedY, fixedZ, seqBefore));
+        TrackedPlayer mob = new TrackedPlayer(entityId, type, fixedX, fixedY, fixedZ, seqBefore);
+        mob.setVersion(protocol);
+        players.put(entityId, mob);
     }
 
     /** Forgets an entity at once (its id was taken by another spawn). */
@@ -66,6 +83,15 @@ public final class EntityTracker {
         TrackedPlayer p = players.get(entityId);
         if (p != null) {
             p.onRelativeMove(dx, dy, dz, seqBefore);
+        }
+        return p;
+    }
+
+    /** A rotation-only packet ({@link TrackedPlayer#onRotation}). Returns the entity, or null if it is not tracked. */
+    public TrackedPlayer onRotation(int entityId, long seqBefore) {
+        TrackedPlayer p = players.get(entityId);
+        if (p != null) {
+            p.onRotation(seqBefore);
         }
         return p;
     }
@@ -153,7 +179,7 @@ public final class EntityTracker {
             for (int slot = 0; slot < players.capacity(); slot++) {
                 TrackedPlayer p = players.valueAt(slot);
                 if (p != null) {
-                    p.coverUnseenTicks(ackedHi, beyond);
+                    p.coverUnseenTicks(ackedHi, beyond, generation);
                 }
             }
         }

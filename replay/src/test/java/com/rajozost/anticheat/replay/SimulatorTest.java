@@ -218,7 +218,7 @@ class SimulatorTest {
         CorpusTest.run("", name, source, label, expected, () -> cfg, new CorpusTest.Probe() {
             @Override
             public void onViolation(Violation v) {
-                if (scope != null && !inScope(v.check, scope)) {
+                if (scope != null && !SimScenarios.inScope(v.check, scope)) {
                     return;
                 }
                 r.counts.merge(v.check.id(), 1, Integer::sum);
@@ -238,15 +238,6 @@ class SimulatorTest {
             }
         });
         return r;
-    }
-
-    private static boolean inScope(CheckType t, String[] scope) {
-        for (String family : scope) {
-            if (t.family().equals(family)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static String flags(Map<String, Integer> counts) {

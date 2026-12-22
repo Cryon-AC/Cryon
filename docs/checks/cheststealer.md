@@ -108,6 +108,15 @@ Corpus (238) and simulator: no change. The live test's chest bot clicks 150-450 
 **Tighten or loosen with traces:** a legit trace of the fastest looting (SkyWars, soup refill) decides whether 15
 can go down; a legit flag decides whether it must go up.
 
+## 1.9+ clients (2026-12-22)
+
+All three judge 1.9+ clients. 1.13+ clicks come between ticks and belong to the span between two flying packets. For a
+client that skips idle ticks (1.9-1.21.1; it sends no flying packet while it stands at the chest): A judges the first
+click by the `S2D`'s send time only (at most 50 ms after the send less the fastest round trip), B only spans proven
+one tick, and C moves its second on by the most ticks each span may hold, so the window never covers more than a
+second.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+
 ## False positives and traces
 
 **Fixed 2026-12-21:** ChestStealerB (and C) on the vanilla shift double-click with a stack on the cursor (see B).

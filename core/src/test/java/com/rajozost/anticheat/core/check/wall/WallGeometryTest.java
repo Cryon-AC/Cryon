@@ -83,6 +83,27 @@ class WallGeometryTest {
         assertEquals("x=12 (+)", plane(eye, player(13.5, 64, 0.5)));
     }
 
+    @Test
+    void aTargetThatMayBeAnywhereCostsBoundedWork() {
+        // PacketFuzzTest.versionsChaos seed 4000029: a candidate with radius 1.4E17 had 2^64 cells per layer, 0 in a long.
+        int[] calls = new int[1];
+        BlockView counting = new BlockView() {
+            @Override
+            public boolean solid(int x, int y, int z, long acked) {
+                assertTrue(++calls[0] < MAX_CALLS, "every block of a layer is looked up");
+                return false;
+            }
+
+            @Override
+            public boolean shapes() {
+                return true;
+            }
+        };
+        double r = 1.4e17;
+        assertNull(WallGeometry.prove(eye(0.5, 64, 0.5), new double[]{-r, -r, -r, r, r, r},
+                (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true));
+    }
+
     /** Block lookups allowed per far position above (with the bound it needs a few thousand). */
     private static final int MAX_CALLS = 100_000;
 

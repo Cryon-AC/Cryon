@@ -26,16 +26,24 @@ final class AimStatisticsCheck {
     private Window calm = new Window();
     private Window baseline = new Window();
     private final Window fight = new Window();
-    private long tick;
-    private long lastAttack = Long.MIN_VALUE / 2;
+    private long tick, packets;
+    private long lastAttack = Long.MIN_VALUE / 2, lastAttackPacket = Long.MIN_VALUE / 2;
     private long judged;
     private boolean previous, previousPair, previousFight;
     private double yaw, pitch, step, dy, dp;
 
+    /**
+     * {@code gap}: the most ticks beyond one since the last call ({@link PlayerContext#tickGap}). The fight window counts
+     * the most ticks and the calm window the fewest (one per call); a pair needs two calls one tick apart.
+     */
     void onTick(PlayerContext player, CheckSettings settings, boolean attacked, boolean unknown,
-                boolean forced, double mouseStep, ViolationSink sink) {
-        tick++;
-        if (attacked) lastAttack = tick;
+                boolean forced, int gap, double mouseStep, ViolationSink sink) {
+        tick += 1L + gap;
+        packets++;
+        if (attacked) {
+            lastAttack = tick;
+            lastAttackPacket = packets;
+        }
         double y = player.self().yaw(), p = player.self().pitch();
         boolean usable = settings.enabled && mouseStep > 0 && player.self().hasLook() && !unknown && !forced
                 && !player.selfPossiblyRiding() && Math.abs(p) < 89.5D && Double.isFinite(y);
@@ -43,7 +51,7 @@ final class AimStatisticsCheck {
             calm.clear(); baseline.clear(); fight.clear(); previousPair = false; previous = false;
         }
         boolean inFight = tick - lastAttack < FIGHT_TICKS;
-        boolean inCalm = tick - lastAttack > CALM_TICKS;
+        boolean inCalm = packets - lastAttackPacket > CALM_TICKS;
         boolean pair = false;
         double ny = 0, np = 0;
         if (usable && previous && (inFight || inCalm) && Math.abs(pitch) < 89.5D) {
@@ -54,7 +62,7 @@ final class AimStatisticsCheck {
             pair = Math.abs(ny) < 10_000 && Math.abs(np) < 10_000
                     && Math.abs(rawY - ny * mouseStep) <= Math.min(mouseStep * .15D, yawTolerance + Math.abs(rawY) * .001D)
                     && Math.abs(rawP - np * mouseStep) <= Math.min(mouseStep * .15D, MouseStep.PITCH_TOLERANCE + Math.abs(rawP) * .001D);
-            if (pair && previousPair && inFight == previousFight) {
+            if (pair && previousPair && gap == 0 && inFight == previousFight) {
                 Window w = inFight ? fight : calm;
                 w.add(ny, np, dy, dp);
                 if (calm.count == CALM_SAMPLES) {

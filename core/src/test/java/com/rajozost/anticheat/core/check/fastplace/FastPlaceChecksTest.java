@@ -358,4 +358,69 @@ class FastPlaceChecksTest {
         tick();
         assertEquals(0, checks.failures(CheckType.FASTPLACE_A));
     }
+
+    // ---- 1.9+ clients that skip idle ticks ----------------------------------------------------------------------
+
+    /** A 1.9 client (no tick end) with a steady second of flying packets behind it. */
+    private void skippingClient() {
+        player.clientVersion(t, 107);
+        for (int i = 0; i < 40; i++) {
+            tick();
+        }
+    }
+
+    @Test
+    void skippingClientTwoTargetsInOneTickFail() {
+        skippingClient();
+        for (int i = 0; i < 5; i++) {
+            click(0, 63, i, 1, 8, 16, 8);
+            click(0, 63, i + 1, 1, 8, 16, 8);
+            tick();
+            tick();
+            tick();
+        }
+        assertEquals(5, checks.failures(CheckType.FASTPLACE_B));
+    }
+
+    @Test
+    void skippingClientTargetsOfSeveralTicksInOneSpanPass() {
+        skippingClient();
+        for (int i = 0; i < 20; i++) {
+            // A held button standing still: a click, three idle ticks without a flying packet, the next click.
+            click(0, 64 + 2 * i, 0, 1, 8, 16, 8);
+            t += 150 * MS;
+            click(0, 65 + 2 * i, 0, 1, 8, 16, 8);
+            tick();
+            tick();
+        }
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_B), violations.toString());
+        assertEquals(20, checks.sameTickClicks());
+    }
+
+    @Test
+    void skippingClientHeldButtonWithIdleTicksPasses() {
+        skippingClient();
+        // Clicks every 4th tick, a flying packet only every other tick: two flying packets per click.
+        for (int i = 0; i < 400; i++) {
+            if (i % 4 == 0) {
+                place();
+            }
+            if (i % 2 == 0) {
+                t += 50 * MS;
+            } else {
+                tick();
+            }
+        }
+        assertTrue(violations.isEmpty(), violations.toString());
+    }
+
+    @Test
+    void skippingClientPlacingEveryTickFails() {
+        skippingClient();
+        for (int i = 0; i < 40; i++) {
+            place();
+            tick();
+        }
+        assertTrue(checks.violations(CheckType.FASTPLACE_A) > 0, violations.toString());
+    }
 }

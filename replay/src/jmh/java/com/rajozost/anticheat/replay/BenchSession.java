@@ -58,6 +58,9 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.check.shift.ShiftChecks;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
+import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -167,6 +170,7 @@ final class BenchSession {
         PhaseChecks phase = new PhaseChecks(CFG, out);
         PredictionChecks prediction = new PredictionChecks(CFG, out);
         CrasherChecks crasher = new CrasherChecks(CFG, out);
+        SprintChecks sprint = new SprintChecks(CFG, out);
         Object[] rest = {
                 new TickBaseChecks(CFG, out),
                 new BacktrackWaitChecks(CFG, out),
@@ -217,6 +221,9 @@ final class BenchSession {
                 new HitSelectChecks(CFG, out),
                 new VelocityHitChecks(CFG, out),
                 new ShiftChecks(CFG, out),
+                new JumpChecks(CFG, out),
+                new InventoryWalkChecks(CFG, out),
+                sprint,
         };
         for (Object[] group : new Object[][] {all, rest}) {
             for (Object c : group) {
@@ -234,6 +241,7 @@ final class BenchSession {
         boolean pr = keep.test(prediction);
         boolean w = keep.test(walls);
         boolean in = keep.test(interact);
+        boolean sp = keep.test(sprint);
         {
             // Always installed, so the test's block world (it allocates as it grows) costs the same in every family
             // and "none" subtracts it.
@@ -260,6 +268,9 @@ final class BenchSession {
                 }
                 if (f) {
                     fly.drain(view);
+                }
+                if (sp) {
+                    sprint.drain(view);
                 }
                 if (ph) {
                     phase.drain(wallView, false);

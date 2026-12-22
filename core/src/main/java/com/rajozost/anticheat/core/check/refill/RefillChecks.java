@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -20,7 +21,8 @@ import java.util.function.Supplier;
  *       {@code C16 OPEN_INVENTORY_ACHIEVEMENT} right before {@code displayGuiScreen(new GuiInventory)}, so every own
  *       inventory a 1.8.9 client clicks in was announced. Refill/InventoryFill modules that move potions or soup to
  *       the hotbar without opening the screen fail it. Exact; one failure (weight 2) per closed span, the
- *       second is confirmed. A close by the server ({@code S2E}, another {@code S2D}) counts once the client answered
+ *       second is confirmed; a span also ends at every close and {@value #SPAN_TICKS} client ticks after its failure,
+ *       so an InvManager that never opens (with or without {@code C0D}) is confirmed at its second burst. A close by the server ({@code S2E}, another {@code S2D}) counts once the client answered
  *       a transaction written after it. Not judged before the first C16 or close of the session (a trace or a plugin
  *       reload may start with the inventory open), or in creative.</li>
  *   <li><b>RefillB</b>: the first click after {@code C16} came at most {@value #FAST_TICKS} client tick and
@@ -29,7 +31,12 @@ import java.util.function.Supplier;
  *       appeared lands once, so a failure adds 1 and a slower first click removes {@code decay}: the third fast
  *       inventory in a row is confirmed.</li>
  * </ul>
- * The alert names the module from the item the click carries ({@link PlayerContext#clickedItem()}) and the slot:
+ * 1.9+ clients (ViaVersion): 1.9-1.11.2 send the C16 as 1.8.9 does ({@link Protocols#announcesInventory}), so RefillA
+ * judges them alike; 1.12+ open the own inventory without a packet and are not judged by RefillA. RefillB counts the
+ * client ticks with a flying packet each: a client that skips idle ticks ({@link PlayerContext#skipsTicks}, 1.9-1.21.1)
+ * is not judged by it.
+ *
+ * <p>The alert names the module from the item the click carries ({@link PlayerContext#clickedItem()}) and the slot:
  * armour or an armour slot (5-8) is AutoArmor, a potion or soup is Refill, anything else InvManager.
  * O(1) per packet, no allocation unless it reports.
  */
@@ -38,6 +45,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     static final int FAST_TICKS = 1;
     static final int FAST_MS = 110;
     private static final long MS = 1_000_000L;
+    /** A span without C16 ends this many client ticks after its failure. */
+    static final int SPAN_TICKS = 20;
     private static final int OWN_INVENTORY = 0;
 
     private final Supplier<CheckConfig> config;
@@ -48,8 +57,11 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     /** The state of window 0 is known (a C16 or a close was seen). */
     private boolean known;
     private boolean announced;
-    /** One RefillA failure per span without C16. */
-    private boolean failedThisSpan;
+    /**
+     * Client ticks since this span's RefillA failure, -1 for none: one failure per span without C16, and a span ends
+     * at every close and {@value #SPAN_TICKS} client ticks after its failure (a module that never opens or closes).
+     */
+    private int ticksSinceFailure = -1;
     /** Client ticks since the C16, or -1 once the first click was judged. */
     private int ticksSinceOpen = -1;
     private long openNanos;
@@ -67,7 +79,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     public void onOpenInventory(PlayerContext player, long nanos) {
         known = true;
         announced = true;
-        failedThisSpan = false;
+        ticksSinceFailure = -1;
         ticksSinceOpen = 0;
         openNanos = nanos;
     }
@@ -86,6 +98,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     private void closed(PlayerContext player, boolean fromServer) {
         known = true;
         announced = false;
+        ticksSinceFailure = -1;
         ticksSinceOpen = -1;
         serverCloseSeq = fromServer ? player.latency().sentSequence() : -1L;
     }
@@ -97,12 +110,16 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
         }
         clicksJudged++;
         if (!announced) {
+            if (!Protocols.announcesInventory(player.protocol())) {
+                // 1.12+: the own inventory opens without a packet.
+                return;
+            }
             if (serverCloseSeq >= 0 && player.latency().ackedSequence() <= serverCloseSeq) {
                 return;
             }
             CheckSettings s = config.get().get(CheckType.REFILL_A);
-            if (s.enabled && !failedThisSpan) {
-                failedThisSpan = true;
+            if (s.enabled && ticksSinceFailure < 0) {
+                ticksSinceFailure = 0;
                 unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, describe(player.clickedItem(), slot, mode)
                         + " in the inventory without opening it");
             }
@@ -112,7 +129,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
             int ticks = ticksSinceOpen;
             ticksSinceOpen = -1;
             CheckSettings s = config.get().get(CheckType.REFILL_B);
-            if (!s.enabled) {
+            if (!s.enabled || player.skipsTicks()) {
+                // Ticks without a flying packet are not counted: the tick bound proves nothing.
                 return;
             }
             opensJudged++;
@@ -131,6 +149,9 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     public void onClientTick(PlayerContext player, long nanos) {
         if (ticksSinceOpen >= 0 && ++ticksSinceOpen > 200) {
             ticksSinceOpen = -1;
+        }
+        if (ticksSinceFailure >= 0 && ++ticksSinceFailure >= SPAN_TICKS) {
+            ticksSinceFailure = -1;
         }
     }
 

@@ -49,6 +49,25 @@ Creative has no timed FINISH, so FastBreakA skips it, including pending switches
 that break at START also have no FINISH. A missing START, an unknown or unbreakable block and a different block
 or position at FINISH produce no verdict.
 
+An ABORT does not always end the dig: when the crosshair leaves the block with the button held, the client keeps the
+block, and back on it digs on from 0 without a new START (`isHittingPosition`). From an ABORT on, the ticks count anew
+from the next one (from the ABORT's own tick on 1.9+), and a FINISH without a START is judged against them.
+
+## 1.9+ clients (2026-12-22, #303)
+
+Only flags (`docs/CLIENT-1.9.md`, Interact, FastBreak, AutoTool and Nuker). Damage per tick is 1.8.9's; where the
+release's tool or hardness breaks faster (pickaxe on stone buttons and infested blocks, axe on wooden buttons, pickaxe
+on pistons and hoe on leaves, sponge and hay from 1.16, shears on vines from 1.16.2; pistons 1.5 hard from 1.16) the
+faster one counts (`BreakSpeed.modernStrength/modernHardness`). A 1.9+ client sends START before the click's swing and
+damages in the START tick after it; every digging tick swings once. A span between flying packets counts as many
+ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break delay first), never more damage ticks plus delay
+ticks than swings since START (the START's tick counts two, in 1.8.9's order too). Unit tests (`ModernFastBreakTest`):
+skipping and tick-end vanilla digging pass, one tick early fails, a fast break across skipped ticks fails, swing spam
+with a flying packet every tick fails, hoe on hay and pickaxe on pistons follow their release.
+
+A 1.16+ dig during which ViaVersion may have dropped swings (a window the server opened is open in its view, before the
+client has it: `PlayerContext.swingMayBeDropped`) is not judged: the missing swings would bound its ticks too low.
+
 ## Buffer
 
 A failure adds `1 + min(1, speed - 1)`; a passed break removes `decay`. Defaults (strict): threshold 2.05, decay 0.1,

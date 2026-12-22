@@ -342,6 +342,45 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     /**
+     * The boxes of the players and mobs near {@code player} that a 1.9+ client may push its own player away from, grown
+     * by how far the client's copy of each may be from the server's ({@link #pushFree}; also {@code BukkitMotionView}).
+     * Main thread or a drain lane (entity scans through {@link EntityScans}).
+     */
+    static void scanPushers(Player player, Location here, BoxSet out) {
+        out.clear();
+        for (Entity e : EntityScans.near(player, ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
+            if (!(e instanceof LivingEntity) || e instanceof ArmorStand || e == player) {
+                continue;
+            }
+            Location l = e.getLocation(here);
+            double half = PUSHER_HALF;
+            double height = PUSHER_HEIGHT;
+            if (e instanceof Slime) {
+                // 1.8 EntitySlime.setSize: 0.51F x size wide and high (magma cubes too).
+                int size = ((Slime) e).getSize();
+                half = 0.255D * size;
+                height = 0.51D * size;
+            } else if (e instanceof Ghast) {
+                half = 2.0D;
+                height = 4.0D;
+            } else if (e instanceof Giant || e instanceof EnderDragon) {
+                half = 8.0D;
+                height = 12.0D;
+            }
+            double m;
+            if (e instanceof Player) {
+                m = PLAYER_MARGIN;
+            } else {
+                org.bukkit.util.Vector v = e.getVelocity();
+                double speed = Math.sqrt(v.getX() * v.getX() + v.getY() * v.getY() + v.getZ() * v.getZ());
+                m = PUSHER_MARGIN + OBSTACLE_SPEED_TICKS * speed;
+            }
+            out.add(l.getX() - half - m, l.getY() - m, l.getZ() - half - m,
+                    l.getX() + half + m, l.getY() + height + m, l.getZ() + half + m);
+        }
+    }
+
+    /**
      * {@code LivingEntity.pushEntities} of a 1.9+ client: every living entity but armor stands may push its own player
      * (other players too: whether the translator turns collisions off is not known here). Entity scans go through
      * {@link EntityScans} (lanes, #144).
@@ -350,37 +389,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     public boolean pushFree(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         if (!pushKnown) {
             pushKnown = true;
-            pushers.clear();
-            for (Entity e : EntityScans.near(player, ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
-                if (!(e instanceof LivingEntity) || e instanceof ArmorStand || e == player) {
-                    continue;
-                }
-                Location l = e.getLocation(here);
-                double half = PUSHER_HALF;
-                double height = PUSHER_HEIGHT;
-                if (e instanceof Slime) {
-                    // 1.8 EntitySlime.setSize: 0.51F x size wide and high (magma cubes too).
-                    int size = ((Slime) e).getSize();
-                    half = 0.255D * size;
-                    height = 0.51D * size;
-                } else if (e instanceof Ghast) {
-                    half = 2.0D;
-                    height = 4.0D;
-                } else if (e instanceof Giant || e instanceof EnderDragon) {
-                    half = 8.0D;
-                    height = 12.0D;
-                }
-                double m;
-                if (e instanceof Player) {
-                    m = PLAYER_MARGIN;
-                } else {
-                    org.bukkit.util.Vector v = e.getVelocity();
-                    double speed = Math.sqrt(v.getX() * v.getX() + v.getY() * v.getY() + v.getZ() * v.getZ());
-                    m = PUSHER_MARGIN + OBSTACLE_SPEED_TICKS * speed;
-                }
-                pushers.add(l.getX() - half - m, l.getY() - m, l.getZ() - half - m,
-                        l.getX() + half + m, l.getY() + height + m, l.getZ() + half + m);
-            }
+            scanPushers(player, here, pushers);
         }
         return !pushers.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
     }
@@ -521,18 +530,16 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
      * even where it has no chunk. 1 stone, 0 the world's block, -1 not known. From the client's own border at the
      * tick ({@link ClientBorder}); where that is not known, the server's border with its time windows.
      */
+    @Override
+    public int borderWall(int x, int z) {
+        return borderCell(x, z);
+    }
+
     private int borderCell(int x, int z) {
         if (borderInside == ClientBorder.NOT_KNOWN) {
             return border.inside(world, x, z, now) ? 0 : walled ? 1 : -1;
         }
-        if (borderInside == ClientBorder.OUTSIDE) {
-            return 0;
-        }
-        int contains = ClientBorder.contains(borderBounds, x, z);
-        if (contains == 1) {
-            return 0;
-        }
-        return contains == 0 && borderInside == ClientBorder.INSIDE ? 1 : -1;
+        return ClientBorder.wall(borderInside, borderBounds, x, z);
     }
 
     @Override
@@ -550,10 +557,6 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
 
     @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private int read(int x, int y, int z) {
-        int wall = borderCell(x, z);
-        if (wall != 0) {
-            return wall > 0 ? 1 << 4 : UNKNOWN;
-        }
         if (y < 0 || y > 255) {
             // World.getBlockState: air outside World.isValid, on the client as on the server.
             return 0;

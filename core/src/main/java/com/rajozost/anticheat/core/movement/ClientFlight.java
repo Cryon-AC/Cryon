@@ -63,6 +63,7 @@ public final class ClientFlight {
 
     // This tick (after tick()).
     private int mask = WALKING;
+    private int toggle;
     private float tickSpeed = DEFAULT_SPEED;
     private boolean speedUnsure;
     private boolean mayAllow;
@@ -162,12 +163,24 @@ public final class ClientFlight {
         if (firstC13 >= 0) {
             // A start is a double jump before the move; a stop is a double jump (walked) or a landing (flew).
             mask = (firstC13 & 2) != 0 ? FLYING : m | WALKING | LANDING;
+            toggle = (firstC13 & 2) != 0 ? PlayerPhysics.TOGGLE_START : PlayerPhysics.TOGGLE_STOP;
             base = (lastC13 & 2) != 0 ? FLYING : WALKING;
             firstC13 = -1;
             lastC13 = -1;
         } else {
             mask = m;
+            toggle = 0;
         }
+    }
+
+    /**
+     * The flight the last tick began with, where its first {@code C13} changed it: {@link PlayerPhysics#TOGGLE_START}
+     * (it began walking), {@link PlayerPhysics#TOGGLE_STOP} (it began flying: a double tap stopped it before the move or
+     * a landing after it), 0 no {@code C13} (it began with the flight it moved with). The water test at the start of
+     * the tick reads it ({@code isPushedByWater}).
+     */
+    public int toggle() {
+        return toggle;
     }
 
     /** {@link #WALKING}, {@link #FLYING} and/or {@link #LANDING}: how the client may have moved in the last tick. */

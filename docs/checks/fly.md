@@ -63,6 +63,9 @@ also needs a plain floor (a slime block bounces).
   abilities change).
 - The death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2).
 
+1.9+ clients (ViaVersion) follow their release's rules as version branches, flag only (cutoff 0.003, move threshold,
+idle ticks without a packet, beds that bounce): `docs/CLIENT-1.9.md`, "Speed, Fly and Step".
+
 ## FlyB: ground without ground (live only)
 
 A flying packet with `onGround=true` claims the move ended on a collision box. FlyB fails when every block whose

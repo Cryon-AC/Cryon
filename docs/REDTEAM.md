@@ -21,11 +21,12 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
 ## How it searches
 
 - **Generators** (core `testFixtures`, same as `SimulatorTest`): `BridgeSimulation` (scaffold, tower, eagle; see
-  below), `VanillaCombatSimulation` (reach, hitbox),
+  below), `VanillaCombatSimulation` (reach, hitbox; the `via-*` attacks are 1.12.2, 1.21.1 and 1.21.11 clients, judged
+  by the checks and geometry a 1.9+ client gets, `ModernClientReplay`),
   `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
-  to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
-  `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
+  to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand`,
+  `hitboxTop` with `aimHeight` (a box grown upwards only) and `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
   and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
@@ -36,8 +37,11 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   (`kbHorizontal` / `kbVertical` / `kbVerticalLimit`, `kbFromFront`, `kbSprintShare`), burning (`fireEvery`: fire's
   `S12` with the server's own motion), a Punch bow shot at itself (`selfPunchEvery` / `selfPunchLevel`) and
   `velocityPhantomJump` (2026-12-20), `velocityAirOnly` and the delayed cut `velocityDelayTicks` / `velocityCutTicks`
-  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later).
-  The simulated world records its stone border too.
+  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later),
+  and for modern anti-knockback modes (2026-12-22, #248) `txHoldMs` / `txHoldChance` (the knockback taken at once, the
+  transaction answers after it held, then sent at once), `velocityTurn` (the motion turned towards the look in the
+  delayed cut's ticks) and `velocityWhere` (the cut only in water or lava, on a ladder, in a web, next to a wall or
+  under a ceiling). The simulated world records its stone border too.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
   positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
@@ -68,6 +72,11 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Cheat | Max advantage without a flag | Setting | Next step caught by |
 |---|---|---|---|
 | Blink that holds the keep-alive answers too (Slinky) | **456 ms** every 4.3 s (449 before 2026-12-20) | | BlinkD |
+| Blink of changing length held both ways (Slinky Both), every 4 s, 20 / 150 ms line | **402 / 808 ms** on average (402 / 925 before 2026-12-22) | drawn from the 150 ms below the longest | BlinkD / BlinkF |
+| Blink of changing length, every 4 s, 20 / 150 ms line | **410 / 543 ms** on average (512 / 918 before 2026-12-22) | same | BlinkF |
+| Same, two of three 240 ms shorter | **446 / 594 ms** on average (446 / 984 before 2026-12-22) | same | BlinkF |
+| Blink of changing length, every 20 s, 20 / 150 ms line | **504 / 629 ms** on average (598 / 1,879 before 2026-12-22) | same | BlinkF |
+| Lag switch in fights (line held both ways every 1.5 s), 20 / 150 ms line | **67 / 168 ms** on average | same | BacktrackE |
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
 | Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
@@ -107,7 +116,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, slow (from join) | 1.16 % slower | speed 0.988 | TimerB |
 | Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
-| Timer around knockback (slow after the hit, caught up after) | **7.8 ms** of knockback stretched (caught on 5 new seeds; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.928 for 2 ticks, catch-up 1.29 | KnockbackDelayD |
+| Timer around knockback (slow after the hit, caught up after) | **9.7 ms** of knockback stretched (caught on 5 new seeds; 7.8 ms before the reference prior counted independent windows, #239; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.838 for 1 tick, catch-up 1.94 | KnockbackDelayD |
 | Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D/F |
 | Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D/F |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
@@ -122,6 +131,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
+| Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |
+| A box grown upwards only, aiming over the head, as the same clients (2026-12-22, #236) | **closed** (0.006 caught, on 1.21.11 at 150 ms 0.012; before, 1.21.1 1.5, the most searched, 1.21.11 0.47, 1.12.2 0.029) | | HitboxA |
 | Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
 | PingSpoof (keep-alives + transactions) | **closed** (4 ms caught; 94 ms before PingSpoofH, 2026-12-20) | | PingSpoofH |
@@ -156,10 +167,20 @@ What it means:
   any rate: VelocityI catches it from 20 % reset knockbacks. Knockback Delay that holds a second on a few knockbacks
   passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. A timer that slowed 5 ticks
   after the hit (93 ms stretched) stayed inside TimerA's balance until KnockbackDelayD (2026-12-20), which compares
-  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 7.8 ms is
-  left (one or two ticks slowed by about 7 %).
+  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 9.7 ms is
+  left (one tick slowed by about 16 %; 7.8 ms before #239 counted the reference prior in independent windows, and both
+  are caught on 5 of 5 new seeds).
   A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
   KB plugins) passed VelocityB; now only the jump motion counts as a jump.
+- **Modern anti-knockback modes** (2026-12-22, #248): a transaction mode (the knockback taken and cut at once, the
+  transaction answers after it held up to 1 s), a smooth reduce (a share off the motion in each of 1-10 ticks after
+  the knockback tick), strafe and reverse (the knockback turned towards the look by up to 180 degrees) and a cut only
+  where a model is least sure (water, ladder, web, next to a wall, under a ceiling) are caught at the first step with
+  PredictionA (0.39 % for the places, as a plain cut); without it the Velocity checks alone catch them the same
+  (VelocityB/F, VelocityH, and VelocityA/B/F for the places). Eight attacks keep it that way (`velocity-txhold`,
+  `velocity-smooth`, `velocity-turn`, `velocity-where` and each `-open`). The attack-reduce mode (a hit sent in the
+  knockback tick: vanilla x0.6) passed VelocityG's 40 knockbacks on part of the knockbacks or over a fast hand; its
+  windows of 120 and 300 knockbacks catch it in a longer fight (`docs/checks/velocity.md`, VelocityG).
 - **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %
   kept in 1 % steps (with and without PredictionA), and without PredictionA vertical, both, chance, ground only, air
   only, jump reset with a cut, sneak tap, and cuts 1-10 ticks after the knockback tick (1 or 3 ticks long) at
@@ -191,6 +212,11 @@ What it means:
   spaced minimum of 420 ms (gain: 456 → about 420) is within reach of one Windows retransmission (300 ms minimum
   timeout + the round trip + the server's delayed ACK + up to a tick), and the traces have no legit loss at a low
   floor to show otherwise, so it stays at 500 until a real packet-loss trace at low ping exists.
+  Lengths drawn per blink (`blink-random`, `blink-mixed`, `blink-both`, `blink-rare`, ai:claude-2, 2026-12-22, without a
+  hit in them) keep out of BlinkC's and BlinkD's equal lengths, and nothing judged them above an 80 ms floor. BlinkF now
+  takes stalls longer than one lost packet makes them when the answers in them are on time, and judges at any floor with
+  a minimum that grows with it (`docs/checks/backtrack-fakelag.md`). What is left at 20 ms is one timeout again; held
+  both ways there are no answers on time, and only the length counts. A lag switch in fights is BacktrackE's at any ping.
 - **Clickers** (2026-12-20, `docs/checks/autoclicker.md` "Red team"): eight clickers built to look human. The best
   (in-client tick draws, humanized delays) pass at 15-16 CPS; AutoClickerA under adaptive strictness and H stop the
   next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4 and bounded

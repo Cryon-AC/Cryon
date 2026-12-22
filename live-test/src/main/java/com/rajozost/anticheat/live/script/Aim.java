@@ -19,6 +19,12 @@ public final class Aim {
     /** Tremor, degrees per tick (standard deviation). */
     public double tremor = 0.35D;
 
+    /**
+     * Motor noise that grows with the turn (a hand's error is about proportional to its speed): standard deviation as a
+     * share of the turn, on top of {@link #tremor}. 0 = tremor only.
+     */
+    public double motorNoise;
+
     /** Degrees still off the target at the last {@link #toward} (the larger of yaw and pitch). */
     public float error;
 
@@ -34,6 +40,10 @@ public final class Aim {
         double share = minShare + r.nextDouble() * (maxShare - minShare);
         double ty = ey * share + r.nextGaussian() * tremor;
         double tp = ep * share + r.nextGaussian() * tremor * 0.6D;
+        if (motorNoise > 0.0D) {
+            ty += r.nextGaussian() * motorNoise * Math.abs(ty);
+            tp += r.nextGaussian() * motorNoise * Math.abs(tp);
+        }
         boolean yawRest = Math.abs(ey) < 0.4F && r.nextInt(3) > 0;
         if (yawRest) {
             ty = 0.0D; // a hand at rest on the target does not twitch every tick

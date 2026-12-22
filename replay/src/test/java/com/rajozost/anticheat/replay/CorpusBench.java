@@ -290,6 +290,7 @@ class CorpusBench {
         ctx.addItemUseListener(killAura);
         ctx.addPlaceListener(killAura);
         ctx.addTickListener(inventory);
+        ctx.addWindowListener(inventory);
         ctx.addTickListener(criticals);
         ctx.addAttackListener(criticals);
         ctx.addTransactionListener(criticals);

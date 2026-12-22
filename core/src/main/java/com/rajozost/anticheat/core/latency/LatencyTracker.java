@@ -77,10 +77,14 @@ public final class LatencyTracker {
 
     // Keep-alives written and not yet answered: the server's own and the anti-cheat's probes, oldest first.
     private static final int KEEPALIVE_CAPACITY = 64;
+    /** Later transactions answered (about 2 s of them) before a pending keep-alive counts as ignored. */
+    static final int KEEPALIVE_IGNORED_AFTER = 40;
     private final long[] keepAliveIds = new long[KEEPALIVE_CAPACITY];
     private final long[] keepAliveNanos = new long[KEEPALIVE_CAPACITY];
     /** The last own transaction written before each pending keep-alive ({@link #sentSequence()} at its write). */
     private final long[] keepAliveSeqs = new long[KEEPALIVE_CAPACITY];
+    /** Judged for {@link #ignoredKeepAlive()}, or exempt: a later one was written before its answer was due. */
+    private final boolean[] keepAliveSettled = new boolean[KEEPALIVE_CAPACITY];
     private int keepAliveHead;
     private int keepAliveSize;
     private long lastKeepAliveRttNanos = -1;
@@ -277,6 +281,12 @@ public final class LatencyTracker {
         keepAliveIds[slot] = id;
         keepAliveNanos[slot] = nanos;
         keepAliveSeqs[slot] = sentSequence;
+        keepAliveSettled[slot] = false;
+        if (keepAliveSize > 0) {
+            int before = (slot + KEEPALIVE_CAPACITY - 1) % KEEPALIVE_CAPACITY;
+            // Two under way: a proxy that remembers only the last id drops the first one's answer.
+            keepAliveSettled[before] |= ackedSequence <= keepAliveSeqs[before];
+        }
         keepAliveSize++;
     }
 
@@ -297,6 +307,31 @@ public final class LatencyTracker {
             }
         }
         return -1;
+    }
+
+    /**
+     * After a transaction answer: how many transactions written after a pending keep-alive are answered, once that is
+     * {@value #KEEPALIVE_IGNORED_AFTER} or more, or 0. The client reads both in order and answers the keep-alive first, so
+     * this one is not coming. Each keep-alive counts once, and not when another was written before its answer was due.
+     */
+    public long ignoredKeepAlive() {
+        for (int i = 0; i < keepAliveSize; i++) {
+            int slot = (keepAliveHead + i) % KEEPALIVE_CAPACITY;
+            long after = ackedSequence - keepAliveSeqs[slot];
+            if (after < KEEPALIVE_IGNORED_AFTER) {
+                return 0L;
+            }
+            if (!keepAliveSettled[slot] && keepAliveSeqs[slot] > 0L) {
+                keepAliveSettled[slot] = true;
+                return after;
+            }
+        }
+        return 0L;
+    }
+
+    /** Sequence of the oldest unanswered own transaction, or -1 if none is pending. */
+    public long oldestPendingSequence() {
+        return pendingSize == 0 ? -1L : pendingSeqs[pendingHead];
     }
 
     /** Sequence number of the last own transaction written. Safe from any thread. */

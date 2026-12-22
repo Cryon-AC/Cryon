@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
@@ -7,6 +8,8 @@ import com.rajozost.anticheat.core.sim.AutomationSimulation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Activity;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Module;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
+import com.rajozost.anticheat.core.sim.HumanClicks;
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 
@@ -78,10 +81,21 @@ final class SimScenarios {
     /**
      * {@link NetworkSimulation}: packet timing over the line (ping, jitter, loss, bursts, freezes, lag cheats, timer)
      * and the hit geometry are exact; the player stands still, ignores knockback and aims by atan2, so movement,
-     * velocity, aim and packet-content checks are out.
+     * velocity, aim and packet-content checks are out (of BadPackets only the transaction and teleport order is exact).
      */
     static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
+            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase",
+            "BadPacketsA", "BadPacketsB", "BadPacketsM"};
+
+    /** {@code scope} names families, or single checks by ID. */
+    static boolean inScope(CheckType t, String[] scope) {
+        for (String name : scope) {
+            if (t.family().equals(name) || t.id().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** {@link NetworkSimulation} with blocks between the players ({@code Config.blocks}): the wall checks too. */
     static final String[] WALL_SCOPE = {"Wall", "Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
@@ -164,6 +178,15 @@ final class SimScenarios {
             c.down.jitterMs = c.up.jitterMs = 40;
             c.down.burstsPerSecond = 0.5;
         }));
+        // Over an 80 ms floor every lost segment stalls the player longer; BlinkD and BlinkF judge there too.
+        s.add(network("sim-legit-net-165ms-uplink-loss", "legit", "-",
+                "165 ms, jitter 25, 5 % uplink loss, uplink bursts 0.2/s, 300 s with seven fights", 34, c -> {
+                    longFights(c);
+                    c.down.baseMs = c.up.baseMs = 82.5;
+                    c.down.jitterMs = c.up.jitterMs = 25;
+                    c.up.loss = 0.05;
+                    c.up.burstsPerSecond = 0.2;
+                }));
         s.add(network("sim-constant-delay-200", "pending", "-", "own packets delayed 200 ms from the start: plain ping",
                 16, c -> {
                     c.cheat = NetworkSimulation.Cheat.CONSTANT_DELAY;
@@ -237,6 +260,33 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 300;
                 }));
+        s.add(network("sim-blink-random-150ms", "cheat", "BlinkF",
+                "holds all own packets 0.65-0.85 s, drawn per blink, every 4 s, 150 ms ping", 35, c -> {
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 850;
+                    c.cheatMinMs = 650;
+                    c.blinkHoldsKeepAlives = true;
+                }));
+        s.add(network("sim-blink-both-150ms", "cheat", "BlinkF",
+                "holds the line both ways 0.95-1.25 s, drawn per blink, every 4 s (Slinky Both), 150 ms ping", 37, c -> {
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 1250;
+                    c.cheatMinMs = 950;
+                    c.blinkHoldsKeepAlives = true;
+                    c.blinkHoldsIncoming = true;
+                }));
+        s.add(network("sim-lagswitch-100ms", "cheat", "BacktrackE",
+                "lag switch: the line held both ways 400 ms every 1.5 s of fighting, 100 ms ping", 36, c -> {
+                    c.down.baseMs = c.up.baseMs = 50;
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 400;
+                    c.blinkEveryMs = 1500;
+                    c.blinkHoldsKeepAlives = true;
+                    c.blinkHoldsIncoming = true;
+                    c.blinkInFights = true;
+                }));
         s.add(network("sim-timer-1.03", "cheat", "TimerA", "client ticks 3 % fast", 30, c -> c.timerSpeed = 1.03D));
         s.add(network("sim-timer-1.1", "cheat", "TimerA", "client ticks 10 % fast", 31, c -> c.timerSpeed = 1.1D));
         s.add(network("sim-timer-0.8", "cheat", "TimerB", "client ticks 20 % slow", 32, c -> c.timerSpeed = 0.8D));
@@ -303,6 +353,19 @@ final class SimScenarios {
                     c.cheatMs = 60;
                     c.cheatOnTick = true;
                 }));
+        s.add(network("sim-disabler-transaction-drop", "cheat", "BadPacketsA",
+                "one C0F dropped every 10 s, the rest answered on time", 153, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DROP;
+                    c.cheatMs = 10_000;
+                }));
+        s.add(network("sim-disabler-transaction-stop", "cheat", "BadPacketsB",
+                "no C0F at all from 10 s on, keep-alives and ticks go on", 154, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DROP;
+                    c.cheatMs = 0;
+                }));
+        s.add(network("sim-disabler-keepalive-drop", "cheat", "PingSpoofA",
+                "no C00 at all from 10 s on, transactions answered on time", 155, c ->
+                c.cheat = NetworkSimulation.Cheat.KEEPALIVE_DROP));
         s.add(network("sim-bypass-timer-pulse", "cheat", "TimerA,TimerB", "Timer Pulse: 20 ticks 0.5x, 20 ticks 2x", 45, c ->
                 c.cheat = NetworkSimulation.Cheat.TIMER_PULSE));
         s.add(network("sim-bypass-timer-pulse-balanced", "cheat", "TimerA,TimerB",
@@ -618,6 +681,7 @@ final class SimScenarios {
                     p.resetDelayMax = 2;
                     p.resetHoldMax = 2;
                 }));
+        humans(s);
         s.add(sprint("sim-hitselect-10", "cheat", "HitSelectA", "HitSelect: every click in the 10 ticks after a landed"
                 + " hit dropped, 12 CPS", 208, p -> {
                     p.cps = 12;
@@ -744,6 +808,41 @@ final class SimScenarios {
                 c -> c.durationMs = 300_000));
         s.add(automation("sim-cheststealer-instant", "cheat", "ChestStealerA,ChestStealerB,ChestStealerC", "ChestStealer"
                 + " with delay 0: every item in the first tick", 339, Activity.CHEST, Module.CHESTSTEALER_INSTANT,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-disabler-sprint", "cheat", "WTapB", "Disabler, sprint mode: C0B START_SPRINTING every tick", 340,
+                Activity.IDLE, Module.DISABLER_SPRINT, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-sprint-toggle", "cheat", "BadPacketsF", "Disabler, sprint toggle: STOP and START_SPRINTING every tick", 341,
+                Activity.IDLE, Module.DISABLER_SPRINT_TOGGLE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-sneak", "cheat", "BadPacketsF", "Disabler, sneak mode: START and STOP_SNEAKING every tick", 342,
+                Activity.IDLE, Module.DISABLER_SNEAK, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-abilities", "cheat", "BadPacketsO", "Disabler, abilities mode: C13 flying every tick without flight", 343,
+                Activity.IDLE, Module.DISABLER_ABILITIES, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-vehicle", "cheat", "BadPacketsR", "Disabler, vehicle/input mode: C0C every tick without riding", 344,
+                Activity.IDLE, Module.DISABLER_VEHICLE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-place", "cheat", "BadPacketsT", "Disabler, place mode: an item use at the own block every tick", 345,
+                Activity.IDLE, Module.DISABLER_PLACE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-dig", "cheat", "BadPacketsX", "Disabler, digging mode: C07 ABORT every tick with no dig started", 346,
+                Activity.IDLE, Module.DISABLER_DIG, c -> c.durationMs = 60_000));
+        s.add(automation("sim-legit-inventory-walk", "legit", "-", "walks a lane, opens the inventory on the way (keys"
+                + " released), clicks 1-3 items, closes after 0.8-2.5 s", 347, Activity.INVENTORY_WALK, Module.NONE,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-inventory-walk-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 348,
+                Activity.INVENTORY_WALK, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-invmove", "cheat", "InventoryWalkA", "InventoryMove: keeps walking with the inventory open",
+                349, Activity.INVENTORY_WALK, Module.INVMOVE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-invmove-rotate", "cheat", "InventoryWalkA,InventoryWalkB", "InventoryMove with rotate: also"
+                + " turns with the arrow keys while it is open", 350, Activity.INVENTORY_WALK, Module.INVMOVE_ROTATE,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-invmanager-silent", "cheat", "RefillB", "InvManager/AutoArmor while walking, open inventory"
+                + " on: C16, 1-3 clicks and C0D inside one tick every 1.5-3 s", 351, Activity.INVENTORY_WALK,
+                Module.INVMANAGER_SILENT, c -> c.durationMs = 300_000));
+        s.add(automation("sim-invmanager-no-open", "cheat", "RefillA,InventoryWalkA", "the same with open inventory off:"
+                + " 1-3 clicks in one tick, no C16 and no C0D", 352, Activity.INVENTORY_WALK, Module.INVMANAGER_NO_OPEN,
                 c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
@@ -924,6 +1023,90 @@ final class SimScenarios {
         });
     }
 
+    /**
+     * {@link KillAuraSimulation} with a hand and clicks fitted to a legit corpus trace ({@link HumanHand},
+     * {@link HumanClicks}, {@code docs/HUMAN-MODEL.md}): the aim and click families. The opponents stand still, so
+     * the bearings change slower than in a real fight.
+     */
+    static final String[] HUMAN_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace", "AutoClicker"};
+
+    /** Ping, jitter and fps the fitted players are spread over (index by player, cycled). */
+    private static final double[][] HUMAN_LINES = {{40, 10}, {80, 20}, {150, 40}};
+    private static final double[] HUMAN_FPS = {120, 60, 240, 144};
+
+    /**
+     * Every fitted legit hand with its own trace's clicks (another fitted player's where the trace has too few), and
+     * every fitted clicker over {@link NetworkSimulation}'s exact lag model.
+     */
+    private static void humans(List<Scenario> s) {
+        for (int i = 0; i < HumanHand.CORPUS.length; i++) {
+            HumanHand.Skill hand = HumanHand.CORPUS[i];
+            HumanClicks.Skill clicks = HumanClicks.CORPUS[i % HumanClicks.CORPUS.length];
+            for (HumanClicks.Skill c : HumanClicks.CORPUS) {
+                if (c.trace.equals(hand.trace)) {
+                    clicks = c;
+                }
+            }
+            double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
+            double fps = HUMAN_FPS[i % HUMAN_FPS.length];
+            HumanClicks.Skill fitted = clicks;
+            String name = "sim-legit-human-" + hand.trace.replaceFirst("^legit-", "");
+            s.add(human(name, humanKnown(name), "fitted hand of " + hand.trace
+                    + ", clicks of " + clicks.trace + ", " + (int) line[0] + " ms, jitter " + (int) line[1] + ", "
+                    + (int) fps + " fps", 300 + i, p -> {
+                        p.human(hand, fitted);
+                        p.pingMs = line[0];
+                        p.jitterMs = line[1];
+                        p.fps = fps;
+                        p.fightMinMs = 2_000;
+                        p.fightMaxMs = 12_000;
+                    }));
+        }
+        for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
+            HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
+            double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
+            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", ""), "legit", "-",
+                    "fitted clicks of " + clicks.trace + " for whole fights of 6-15 s, " + (int) line[0]
+                            + " ms, jitter " + (int) line[1], 330 + i, c -> {
+                        c.clicker = NetworkSimulation.Clicker.HUMAN;
+                        c.humanClicks = clicks;
+                        c.down.baseMs = line[0] / 2;
+                        c.up.baseMs = line[0] / 2;
+                        c.down.jitterMs = line[1] / 2;
+                        c.up.jitterMs = line[1] / 2;
+                        c.fights = new long[][]{{20_000, 32_000}, {45_000, 52_000}, {65_000, 80_000},
+                                {95_000, 101_000}, {108_000, 116_000}};
+                    }));
+        }
+    }
+
+    /**
+     * What the fitted players get here and not in their own traces ({@code docs/HUMAN-MODEL.md}, "In the simulator"):
+     * the opponents stand still, so a hand that matches a player's fights rarely misses (KillAuraI: no clicks off the
+     * target, unconfirmed) and corrects with less of the target's motion in AimM's fit (single windows at 0.18-0.21,
+     * unconfirmed).
+     */
+    private static String humanKnown(String name) {
+        switch (name) {
+            case "sim-legit-human-drop4-alfa":
+                return "KillAuraI";
+            case "sim-legit-human-lag75-delta002-02":
+            case "sim-legit-human-velocity-LEGITCPS034":
+                return "AimM";
+            default:
+                return "-";
+        }
+    }
+
+    private static Scenario human(String name, String known, String notes, long seed,
+                                  Consumer<KillAuraSimulation.Profile> tweak) {
+        return new Scenario(name, "legit", "-", known, notes, HUMAN_SCOPE, sink -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            tweak.accept(p);
+            new KillAuraSimulation(p, seed).run(sink);
+        });
+    }
+
     private static Scenario bridge(String name, String label, String expected, String known, String notes, long seed,
                                    BridgeSimulation.Technique technique, Consumer<BridgeSimulation> tweak) {
         return new Scenario(name, label, expected, known, notes, RedTeam.BUILD_SCOPE, sink -> {
@@ -938,7 +1121,7 @@ final class SimScenarios {
      * respawn and horse rules it models, the packet content and order (its flying packets follow
      * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
      */
-    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "FastEat", "Regen", "FastBow", "AutoFish",
+    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastEat", "Regen", "FastBow", "AutoFish",
             "AutoRespawn", "HorseJump", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
             "PingSpoof", "FakeLag", "LagScore"};
 

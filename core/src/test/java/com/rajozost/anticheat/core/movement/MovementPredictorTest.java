@@ -934,6 +934,89 @@ class MovementPredictorTest {
     }
 
     /**
+     * Sneaking at an edge with no motion left, a key that walks off it is held back to where no key at all ends, with
+     * another motion: with a jump the next tick is in the air and shows it. Before 2026-12-22 the search stopped at the
+     * first input that ended there (no keys) and the legit tick after it failed (0.0014 blocks, both 1.8 and 1.12.2).
+     */
+    @Test
+    void heldBackAtAnEdgeIsATie() {
+        PlayerPhysicsTest.World w = new PlayerPhysicsTest.World();
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                if (Math.abs(x) > 2 || Math.abs(z) > 2) {
+                    w.put(x, 63, z, 0, 0);
+                }
+            }
+        }
+        long failed = 0;
+        long judged = 0;
+        long held = 0;
+        Random r = new Random(3);
+        for (int walk = 0; walk < 200; walk++) {
+            PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 64, 0.5);
+            client.sneaking = true;
+            MovementPredictor predictor = new MovementPredictor();
+            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            float yaw = walk < 100 ? r.nextInt(8) * 45.0F : r.nextFloat() * 360.0F;
+            // Walk to the edge, stand until the motion is gone, hop straight up and land (the prediction settles in the
+            // air), then press towards the edge (held back; a jump on even walks) and walk away from it.
+            int phase = 0;
+            int still = 0;
+            for (int i = 0; i < 120; i++) {
+                double before = client.x * 31 + client.z;
+                client.yaw = yaw;
+                int forward = 0;
+                int strafe = 0;
+                boolean jump = false;
+                if (phase == 0) {
+                    forward = 1;
+                } else if (phase == 1 && ++still > 15) {
+                    jump = true;
+                    phase = 2;
+                } else if (phase == 3) {
+                    forward = 1;
+                    jump = walk % 2 == 0;
+                    phase = 4;
+                } else if (phase == 4) {
+                    forward = walk % 4 < 2 ? -1 : 0;
+                    strafe = walk % 4 == 3 ? 1 : 0;
+                }
+                client.tick(w, forward, strafe, jump, false);
+                if (phase == 0 && i > 5 && client.x * 31 + client.z == before) {
+                    phase = 1;
+                } else if (phase == 2 && client.onGround) {
+                    phase = 3;
+                } else if (phase == 4 && client.edged && forward == 1) {
+                    held++;
+                }
+                t.unknown = false;
+                t.reset = false;
+                t.noJudge = client.uncertain;
+                t.exact = true;
+                t.x = client.x;
+                t.y = client.y;
+                t.z = client.z;
+                t.yaw = yaw;
+                t.onGround = client.onGround;
+                t.sprinting = false;
+                t.sneaking = true;
+                t.itemUse = 0;
+                t.attacks = 0;
+                predictor.tick(w, t);
+                if (predictor.judged()) {
+                    judged++;
+                    if (predictor.offset() > predictor.tolerance()) {
+                        failed++;
+                    }
+                }
+            }
+        }
+        System.out.println("held back at an edge: " + held + " walks, failed " + failed + " of " + judged);
+        assertTrue(held >= 100, "held back " + held);
+        assertEquals(0, failed, "a sneaking player held back at an edge failed");
+    }
+
+    /**
      * VelocityD: an anti-knockback's ticks fail PredictionA, and the same inputs with a share of the knockback explain
      * them (walls and water included, as the arena has both).
      */

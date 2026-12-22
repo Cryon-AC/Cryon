@@ -14,7 +14,7 @@ from the attacker's own movement packets. Criticals cheats fake that state.
 | CriticalsB | a packet with `onGround=false` exactly at the height the player last stood at, coming down, next to an attack | Packets mode that returns to the ground height (0.0625/0, 0.0625/0/1.1E-5/0) |
 | CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (Slinky slows the game on the way down after a jump, optional boost on the ground) |
 | CriticalsE | an attack while the server sees a falling hop, when a packet in the hop's first 12 ticks misses every 1.8.9 input in height (strict prediction) | MiniJump/LowHop/Hop modes (motionY 0.1, 0.2, a jump cut short) and packet hops (0.0625/0.01, NCP 0.11/0.1100013579/0.0000013579) |
-| CriticalsD | in the air, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 25 % of the last 20 such ticks and 1.5x as often as on the ground | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
+| CriticalsD | in the air, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 20 % of the last 40 such ticks, 1.5x as often as on the ground and 3 deviations above it | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
 
 ## CriticalsA: positions the client would not send
 
@@ -79,16 +79,26 @@ Two 1.8.9 facts:
 A frozen client answers in the frame that runs its late ticks, and a stalled uplink delivers the answer and the tick
 behind it together. Lost packets do not: TCP holds everything after a lost segment until it is resent, which splits
 ticks too (legit Clumsy Drop 4 %: 15 failures; delta002 bad wifi: 20 failures with a per-tick rule). So CriticalsD
-compares: a tick in the air with a split or silent answer is "held"; the last 20 judged ticks in the air and the last
+compares: a tick in the air with a split or silent answer is "held"; the last 40 judged ticks in the air and the last
 40 on the ground are kept (the ground starts from 1 in 10). A held tick in the air next to an attack (8 ticks, as A and
-B) fails when at least 25 % of the air ticks were held and that is at least 1.5x the ground's share. Packet loss holds
-in the air and on the ground alike; a lag critical only in the air. Not judged around teleports or riding. Attack
-evidence weight 2, threshold 2.5; an attack without evidence removes `decay` (0.05).
+B) fails when at least 20 % of the air ticks were held, that is at least 1.5x the ground's share `g`, and the held ticks
+are at least `n g + 3 sqrt(n g (1 - g))` of the `n` in the air. Packet loss holds in the air and on the ground alike; a
+lag critical only in the air. Not judged around teleports or riding. Attack evidence weight 2, threshold 2.5; an
+attack without evidence removes `decay` (0.05).
+
+**Packet loss (2026-12-22).** Until then 20 ticks in the air, 25 % and the 1.5x alone. On a line that loses 5-8 % of
+its packets 4-5 of 20 ticks in the air are split by chance while the last 40 on the ground hold less, which confirmed a
+legit fighter (the live test's human bots; a loss per packet here splits a tick twice as often as Clumsy's). Simulated,
+400 sessions of 60 s of jumping and hitting each, 1.12.2 and 1.21.4, confirmed: at 5 % loss 6 before, 3 after; at 8 %
+49 before, 12-20 after; at 3 % and less 0. The window doubles and the deviations bound what chance can hold; the lower
+share keeps the holds of 100 ms of the simulated cheat. Lag cheats without criticals (below), flags before and after:
+Vape FakeLag Dynamic 300 18 and 20, Latency 300 11 and 1, Drip FakeLag Static 200 with Flush 6 and 1, LagRange 300 2
+and 3; the other lag checks name them as before (`simulator/baseline.tsv`).
 
 Measured (2026-10-28):
 - **Legit traces:** 0 failures. Closest: Clumsy Drop 4 % (alfa) fails at 20 % / 3x, delta002 bad wifi at 20 % / 2x.
 - **Lag cheats without criticals** also hold more in the air in fights: Vape FakeLag Dynamic 300 (21 flags), Vape
-  FakeLag Latency 300 (10), Drip FakeLag Static 200 with Flush (4).
+  FakeLag Latency 300 (10), Drip FakeLag Static 200 with Flush (4), before the deviations of 2026-12-22.
 - **Simulated Slinky Packets** (`CriticalsChecksTest.lagFight`, 60 s jump-and-hit, hold from the first falling tick):
   holding only the movement for 50-300 ms fails ~60 times a minute; holding answers too fails from 100 ms on (Max
   delay 50 is mostly invisible when everything is held). Uplink stalls on 8-20 % of ticks: 0 failures.
@@ -126,6 +136,33 @@ Measured (2026-12-10):
 
 Needs traces: a client's Criticals in MiniJump/LowHop/Jump mode (Vape, Drip, Slinky), and legit fights with jumping on
 slabs, stairs and in water with blocks recorded.
+
+## 1.9+ clients (from 2026-12-22)
+
+The critical is still the 1.8 server's: in the air with a fall above 0, both from the client's movement packets. The
+1.9+ client's own rule (charge above 0.9, not sprinting) only draws particles, so the attack charge plays no part. What
+changes is what a vanilla client of the release sends (`docs/CLIENT-1.9.md`). Only flags (`CheckService.viaFlagOnly`).
+
+- **A**: the release's move threshold (0.03, from 1.18.2 0.0002). A client that skips idle ticks (1.9-1.21.1; 1.21.2+
+  before ViaVersion 5.13) still repeats its position after 20 ticks, but the ticks it ran without a packet are not seen.
+  A step is therefore judged by time: within 450 ms of the last sent position on the client's clock (the write time of
+  the latest transaction it had answered), or 450 ms by arrival with at most 20 packets between. A client that froze
+  runs at most 10 ticks at once, so 20 ticks take at least half a second; packet criticals send their steps in one
+  burst. With the threshold of 0.0002 an offset of 0.0625 or 0.11 is a real move there, which E judges.
+- **B**: unchanged; a landing is the same collision and `onGround` on every release.
+- **C**: not judged. A fall of a client that skips ticks has no exact length, and its timer is TimerA-C's.
+- **D**: the same frame order (answers at the start of a frame, clicks before the tick's movement). An attack's
+  movement packet may belong to a later tick after a skipped one, and an answer may be followed by skipped ticks: a tick
+  is judged only where it is proven adjacent to the one before (`TickGaps`, a fall), and ViaVersion's idle filler is no
+  tick.
+- **E**: PredictionA's movement code of the release (jump, step, cutoffs, climbing) predicts the hop.
+
+Measured: `ModernCriticalsTest` (1.9, 1.12.2, 1.18.1, 1.18.2, 1.20.4, 1.21.1 and 1.21.4, with and without ViaVersion's
+idle packets, 1.21.4 also with the tick end): legit fights with idle spells at 0 and 3 % loss, 10 seeds: 0 failures of
+A, B and D; standing still between hits: 0 failures of A; packet criticals fail A or B, movement held for 100-300 ms
+while falling is confirmed by D, on every release. `ModernCriticalsHopTest`: 13 releases walking, jumping and hitting
+over uneven ground, 8 seeds each: 0 failures of E on 173-225 criticals a release; a 0.2 mini jump is confirmed on each.
+Real trace (`ViaTraceTest`, a 1.21.9+ reach client): 0 failures of A, B, D and E.
 
 ## TimerA / TimerB overlap
 

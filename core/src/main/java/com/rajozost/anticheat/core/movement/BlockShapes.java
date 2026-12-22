@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * 1.8.9 collision boxes of every block ({@code Block.addCollisionBoxesToList}, with the neighbour-dependent shapes of
  * stairs, fences, walls, panes, doors and chests), written from the 1.8.9 client's block classes. Shapes it cannot
@@ -21,6 +23,8 @@ public final class BlockShapes {
     private static final boolean[] OPAQUE_CUBE = new boolean[256];
     /** {@code Block.isFullBlock()}: {@code isOpaqueCube()} when the block was constructed; panes join them. */
     private static final boolean[] FULL_BLOCK = new boolean[256];
+    /** Cubes every 1.9+ fence, wall and pane joins ({@link #modernJoin}). */
+    private static final boolean[] PLAIN = new boolean[256];
 
     static {
         for (int i = 0; i < 256; i++) {
@@ -69,6 +73,16 @@ public final class BlockShapes {
             FULL_BLOCK[id] = false;
         }
         FULL_BLOCK[88] = true;
+        // Plain cubes: every fence, wall and pane joins them in every 1.9+ release (1.9-1.11: opaque full cube, full
+        // block; 1.12: a solid face and no exception; 1.13+: ViaVersion's connection table, all four faces). Left out,
+        // because some release or ViaVersion answers otherwise or not certainly: note blocks, double slabs, spawners,
+        // soul sand, mushroom blocks, end portal frames, slime; bark-only logs ({@link #plain}).
+        for (int id = 0; id < 256; id++) {
+            PLAIN[id] = KIND[id] == FULL && OPAQUE_CUBE[id] && FULL_BLOCK[id];
+        }
+        for (int id : new int[] {25, 43, 52, 88, 99, 100, 120, 125, 165, 181}) {
+            PLAIN[id] = false;
+        }
     }
 
     private BlockShapes() {
@@ -101,14 +115,15 @@ public final class BlockShapes {
     }
 
     /**
-     * {@code Block.isNormalCube}: an opaque full cube that gives no redstone power. Unknown ids count as one, so a
-     * caller that skips on a normal cube also skips on them.
+     * {@code Block.isNormalCube}: an opaque full cube that gives no redstone power (not the redstone block). Pumpkins,
+     * jack o'lanterns and melons (gourd) and barriers are normal cubes, though fences and walls do not join them.
+     * Unknown ids count as one, so a caller that skips on a normal cube also skips on them.
      */
     public static boolean normalCube(int id) {
         if (id < 0 || id >= 256) {
             return true;
         }
-        return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152);
+        return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152) || id == 86 || id == 91 || id == 103 || id == 166;
     }
 
     /** True if this class knows the block's shape and properties (false for moving pistons and unknown ids). */
@@ -156,6 +171,10 @@ public final class BlockShapes {
             case NONE:
                 return;
             case FULL:
+                if (id == FARMLAND && w.protocol() >= Protocols.V1_10) {
+                    farmland(w.protocol(), a);
+                    return;
+                }
                 a.box(0, 0, 0, 1, 1, 1);
                 return;
             case UNSURE:
@@ -177,17 +196,27 @@ public final class BlockShapes {
                 return;
             case 53: case 67: case 108: case 109: case 114: case 128: case 134: case 135: case 136: case 156:
             case 163: case 164: case 180:
-                stairs(w, x, y, z, meta, a);
+                if (!stairs(w, x, y, z, meta, a) && w.protocol() >= Protocols.V1_13 && !w.viaJoins()) {
+                    // 1.13+ keeps the shape it is sent: ViaVersion's joins give 1.12's (StairConnectionHandler is
+                    // getStairsShape), without them every stair is straight. A corner is not known then.
+                    a.uncertain();
+                }
                 return;
             case 85: case 113: case 188: case 189: case 190: case 191: case 192:
-                fence(w, x, y, z, id, a);
+                if (w.protocol() >= Protocols.V1_9) {
+                    modernFence(w, x, y, z, id, a);
+                } else {
+                    fence(w, x, y, z, id, a);
+                }
                 return;
             case 107: case 183: case 184: case 185: case 186: case 187: // fence gates
                 if ((meta & 4) == 0) {
                     int facing = meta & 3; // 0 south, 1 west, 2 north, 3 east
-                    // BlockFenceGate.getCollisionBoundingBox: float arithmetic on the position.
+                    // BlockFenceGate.getCollisionBoundingBox: float arithmetic on the position. 1.7.10 tests the whole
+                    // metadata (l != 2 && l != 0): a powered gate (data 8, which 1.8 sends) facing south or north
+                    // has the box across x.
                     double top = (double) ((float) y + 1.5F);
-                    if (facing == 0 || facing == 2) {
+                    if (w.legacy() ? meta == 0 || meta == 2 : facing == 0 || facing == 2) {
                         a.abs(x, y, (double) ((float) z + 0.375F), x + 1, top, (double) ((float) z + 0.625F));
                     } else {
                         a.abs((double) ((float) x + 0.375F), y, z, (double) ((float) x + 0.625F), top, z + 1);
@@ -195,19 +224,32 @@ public final class BlockShapes {
                 }
                 return;
             case 139:
-                wall(w, x, y, z, a);
+                if (w.protocol() >= Protocols.V1_9) {
+                    modernWall(w, x, y, z, a);
+                } else {
+                    wall(w, x, y, z, a);
+                }
                 return;
             case 101: case 102: case 160:
-                pane(w, x, y, z, a);
+                if (w.protocol() >= Protocols.V1_9) {
+                    modernPane(w, x, y, z, a);
+                } else {
+                    pane(w, x, y, z, a);
+                }
                 return;
             case 64: case 71: case 193: case 194: case 195: case 196: case 197:
-                door(w, x, y, z, meta, a);
+                if (w.protocol() >= Protocols.V1_9) {
+                    modernDoor(w, x, y, z, id, meta, a);
+                } else {
+                    door(w, x, y, z, meta, a);
+                }
                 return;
             case 96: case 167:
                 trapdoor(meta, a);
                 return;
             case 65:
-                ladder(meta, a);
+                // 1.9+ ladders are 3/16 deep (BlockLadder's boxes, 1.13+ Block.box(..., 3.0D)).
+                ladder(meta, w.protocol() >= Protocols.V1_9 ? 0.1875D : 0.125D, a);
                 return;
             case 78: { // snow layer: (layers - 1) / 8 high, so one layer is a box of height 0
                 int layers = (meta & 7) + 1;
@@ -239,7 +281,11 @@ public final class BlockShapes {
                 a.box(0, 0, 0, 1, 0.5625, 1);
                 return;
             case 54: case 146:
-                chest(w, x, y, z, id, a);
+                if (w.protocol() >= Protocols.V1_9) {
+                    modernChest(w, x, y, z, id, meta, a);
+                } else {
+                    chest(w, x, y, z, id, a);
+                }
                 return;
             case 130:
                 a.box(0.0625, 0, 0.0625, 0.9375, 0.875, 0.9375);
@@ -316,7 +362,11 @@ public final class BlockShapes {
         }
     }
 
-    private static void stairs(BlockStates w, int x, int y, int z, int meta, Adder a) {
+    /**
+     * The stair's boxes; true if its shape is straight (no outer or inner corner: 1.12's {@code StairsShape.STRAIGHT},
+     * the shape ViaVersion gives a 1.13+ client without its joins).
+     */
+    private static boolean stairs(BlockStates w, int x, int y, int z, int meta, Adder a) {
         boolean top = (meta & 4) != 0;
         int facing = meta & 3; // 0 east, 1 west, 2 south, 3 north
         if (top) {
@@ -393,7 +443,7 @@ public final class BlockShapes {
         }
         a.box(f2, f, f4, f3, f1, f5);
         if (!full) {
-            return;
+            return false;
         }
         // Inner corner.
         f2 = 0;
@@ -465,6 +515,7 @@ public final class BlockShapes {
         if (corner) {
             a.box(f2, f, f4, f3, f1, f5);
         }
+        return !corner;
     }
 
     private static boolean sameHalfStairs(int state, boolean top) {
@@ -611,6 +662,197 @@ public final class BlockShapes {
         }
     }
 
+    // ---- 1.9+ fences, walls, panes (ModernBlocks) ------------------------------------------------------------------
+
+    private static final int FENCE = 0;
+    private static final int WALL = 1;
+    private static final int PANE = 2;
+
+    private static boolean anyFence(int id) {
+        return id == 113 || woodFence(id);
+    }
+
+    private static boolean anyPane(int id) {
+        return id == 101 || id == 102 || id == 160;
+    }
+
+    /**
+     * A cube every 1.9+ fence, wall and pane joins: {@link #PLAIN}, and a log only with its bark on two sides. Each is
+     * also an occluding state in ViaVersion's table (a vine on its side stays a vine, {@link ModernBlocks}).
+     */
+    static boolean plain(int state) {
+        int id = state >>> 4;
+        return PLAIN[id] && !((id == 17 || id == 162) && (state & 12) == 12);
+    }
+
+    /**
+     * Whether a 1.9+ client joins the fence, wall or pane ({@code kind}, id {@code self}) to the neighbour
+     * {@code state}: 1 yes, 0 no, -1 not certain (the shape is then uncertain). Only the answers every rule gives:
+     * 1.9-1.11 ({@code canConnectTo}: same fence material, a wall to a wall, a pane to a pane, glass or a full block,
+     * an opaque full cube), 1.12 (block face shapes; a block of another kind: not certain) and 1.13+ (ViaVersion's
+     * connection handlers and table: same as 1.9-1.11 for these blocks). Blocks without a box, carpet and half slabs
+     * join nothing; gates, stairs, barriers, glass for a fence or wall and every other block are not certain.
+     */
+    static int modernJoin(int kind, int self, int state, int protocol) {
+        if (state == BlockStates.UNKNOWN || BlockStates.twoStates(state)) {
+            return -1;
+        }
+        int id = state >>> 4;
+        if (id >= 256) {
+            return -1;
+        }
+        if (KIND[id] == NONE || id == 171 || id == 44 || id == 126 || id == 182) {
+            return 0;
+        }
+        if (plain(state)) {
+            return 1;
+        }
+        boolean v112 = protocol >= Protocols.V1_12 && protocol < Protocols.V1_13;
+        switch (kind) {
+            case FENCE:
+                if (anyFence(id)) {
+                    return (id == 113) == (self == 113) ? 1 : 0;
+                }
+                return id == 139 || anyPane(id) ? (v112 ? -1 : 0) : -1;
+            case WALL:
+                if (id == 139) {
+                    return 1;
+                }
+                return anyFence(id) || anyPane(id) ? (v112 ? -1 : 0) : -1;
+            default:
+                if (anyPane(id)) {
+                    return 1;
+                }
+                if (id == 20 || id == 95) {
+                    return v112 ? -1 : 1;
+                }
+                return anyFence(id) || id == 139 ? (v112 ? -1 : 0) : -1;
+        }
+    }
+
+    /**
+     * The joins of a 1.9+ fence, wall or pane, as bits (1 north, 2 south, 4 west, 8 east), or -1 if a join is not
+     * certain, or the client is 1.13+ and the joins ViaVersion shows it are not known ({@link BlockStates#viaJoins}).
+     */
+    private static int modernJoins(BlockStates w, int x, int y, int z, int kind, int self) {
+        int protocol = w.protocol();
+        if (protocol >= Protocols.V1_13 && !w.viaJoins()) {
+            return -1;
+        }
+        int n = modernJoin(kind, self, w.state(x, y, z - 1), protocol);
+        int s = modernJoin(kind, self, w.state(x, y, z + 1), protocol);
+        int we = modernJoin(kind, self, w.state(x - 1, y, z), protocol);
+        int e = modernJoin(kind, self, w.state(x + 1, y, z), protocol);
+        if ((n | s | we | e) < 0) {
+            return -1;
+        }
+        return n | s << 1 | we << 2 | e << 3;
+    }
+
+    /** A center post and an arm to each joined side, {@code half} wide either side of the middle, {@code top} high. */
+    private static void posts(int joins, double post, double half, double top, Adder a) {
+        if (post > 0) {
+            a.box(0.5 - post, 0, 0.5 - post, 0.5 + post, top, 0.5 + post);
+        }
+        double lo = 0.5 - half;
+        double hi = 0.5 + half;
+        if ((joins & 1) != 0) {
+            a.box(lo, 0, 0, hi, top, hi);
+        }
+        if ((joins & 2) != 0) {
+            a.box(lo, 0, lo, hi, top, 1);
+        }
+        if ((joins & 4) != 0) {
+            a.box(0, 0, lo, hi, top, hi);
+        }
+        if ((joins & 8) != 0) {
+            a.box(lo, 0, lo, 1, top, hi);
+        }
+    }
+
+    /**
+     * 1.9+ fence: a post 4/16 wide and an arm to each joined side, 1.5 high, in every release (1.9-1.12
+     * {@code BlockFence} pillar and side boxes, 1.13+ {@code FenceBlock} shapes).
+     */
+    private static void modernFence(BlockStates w, int x, int y, int z, int id, Adder a) {
+        int joins = modernJoins(w, x, y, z, FENCE, id);
+        if (joins < 0) {
+            a.uncertain();
+            return;
+        }
+        posts(joins, 0.125, 0.125, 1.5, a);
+    }
+
+    /**
+     * 1.9+ wall. 1.9-1.12: one box, as 1.8's ({@code BlockWall.CLIP_AABB_BY_INDEX}). 1.13+: arms 6/16 wide to the
+     * joined sides and a post 8/16 wide, all 1.5 high, the post left out only on a straight wall with air above
+     * (ViaVersion's {@code WallConnectionHandler.up}; a block above that ViaVersion does not store is not certain).
+     */
+    private static void modernWall(BlockStates w, int x, int y, int z, Adder a) {
+        int joins = modernJoins(w, x, y, z, WALL, 139);
+        if (joins < 0) {
+            a.uncertain();
+            return;
+        }
+        if (w.protocol() < Protocols.V1_13) {
+            wallBox(joins, a);
+            return;
+        }
+        boolean post = true;
+        if (joins == 3 || joins == 12) {
+            int above = w.state(x, y + 1, z);
+            if (above == 0) {
+                post = false;
+            } else if (above == BlockStates.UNKNOWN || BlockStates.twoStates(above) || !viaStored(above)) {
+                a.uncertain();
+                return;
+            }
+        }
+        posts(joins, post ? 0.25 : 0, 0.1875, 1.5, a);
+    }
+
+    /** Blocks ViaVersion keeps for its joins (plain cubes, fences, walls, panes), so it reads them the same always. */
+    private static boolean viaStored(int state) {
+        int id = state >>> 4;
+        return id < 256 && (plain(state) || anyFence(id) || anyPane(id) || id == 139);
+    }
+
+    private static void wallBox(int joins, Adder a) {
+        boolean n = (joins & 1) != 0;
+        boolean s = (joins & 2) != 0;
+        boolean we = (joins & 4) != 0;
+        boolean e = (joins & 8) != 0;
+        double f = we ? 0 : 0.25;
+        double f1 = e ? 1 : 0.75;
+        double f2 = n ? 0 : 0.25;
+        double f3 = s ? 1 : 0.75;
+        if (joins == 3) {
+            f = 0.3125;
+            f1 = 0.6875;
+        } else if (joins == 12) {
+            f2 = 0.3125;
+            f3 = 0.6875;
+        }
+        a.box(f, 0, f2, f1, 1.5, f3);
+    }
+
+    /**
+     * 1.9+ pane and iron bars: a post 2/16 wide and an arm to each joined side, 1 high. A pane joined to nothing is
+     * the post alone up to 1.12; a 1.13+ client gets it with all four arms (ViaVersion's {@code GlassConnectionHandler}
+     * for a 1.8 server).
+     */
+    private static void modernPane(BlockStates w, int x, int y, int z, Adder a) {
+        int joins = modernJoins(w, x, y, z, PANE, 102);
+        if (joins < 0) {
+            a.uncertain();
+            return;
+        }
+        if (joins == 0 && w.protocol() >= Protocols.V1_13) {
+            joins = 15;
+        }
+        posts(joins, 0.0625, 0.0625, 1, a);
+    }
+
     // ---- doors, trapdoors, ladders, chests, skulls, pistons ---------------------------------------------------------
 
     private static void door(BlockStates w, int x, int y, int z, int meta, Adder a) {
@@ -633,43 +875,72 @@ public final class BlockShapes {
             }
             upper = above & 15;
         }
+        doorBox(doorSide(lower, upper), a);
+    }
+
+    /** The four door boxes, 3/16 thick: along the west, north, east or south side of the cell. */
+    private static final int DOOR_WEST = 0;
+    private static final int DOOR_NORTH = 1;
+    private static final int DOOR_EAST = 2;
+    private static final int DOOR_SOUTH = 3;
+
+    /**
+     * {@code BlockDoor.setBoundBasedOnMeta}: the side the door covers, from the lower half's data (facing, open) and the
+     * upper half's (hinge).
+     */
+    private static int doorSide(int lower, int upper) {
         int facing = lower & 3; // 0 east, 1 south, 2 west, 3 north (getHorizontal(meta & 3).rotateYCCW())
         boolean open = (lower & 4) != 0;
         boolean right = (upper & 1) != 0;
-        double f = 0.1875;
         if (facing == 0) {
-            if (!open) {
-                a.box(0, 0, 0, f, 1, 1);
-            } else if (!right) {
-                a.box(0, 0, 0, 1, 1, f);
-            } else {
-                a.box(0, 0, 1 - f, 1, 1, 1);
-            }
+            return !open ? DOOR_WEST : !right ? DOOR_NORTH : DOOR_SOUTH;
         } else if (facing == 1) {
-            if (!open) {
-                a.box(0, 0, 0, 1, 1, f);
-            } else if (!right) {
-                a.box(1 - f, 0, 0, 1, 1, 1);
-            } else {
-                a.box(0, 0, 0, f, 1, 1);
-            }
+            return !open ? DOOR_NORTH : !right ? DOOR_EAST : DOOR_WEST;
         } else if (facing == 2) {
-            if (!open) {
-                a.box(1 - f, 0, 0, 1, 1, 1);
-            } else if (!right) {
-                a.box(0, 0, 1 - f, 1, 1, 1);
-            } else {
-                a.box(0, 0, 0, 1, 1, f);
-            }
-        } else {
-            if (!open) {
-                a.box(0, 0, 1 - f, 1, 1, 1);
-            } else if (!right) {
-                a.box(0, 0, 0, f, 1, 1);
-            } else {
-                a.box(1 - f, 0, 0, 1, 1, 1);
-            }
+            return !open ? DOOR_EAST : !right ? DOOR_SOUTH : DOOR_NORTH;
         }
+        return !open ? DOOR_SOUTH : !right ? DOOR_WEST : DOOR_EAST;
+    }
+
+    private static void doorBox(int side, Adder a) {
+        double f = 0.1875;
+        switch (side) {
+            case DOOR_WEST:
+                a.box(0, 0, 0, f, 1, 1);
+                return;
+            case DOOR_NORTH:
+                a.box(0, 0, 0, 1, 1, f);
+                return;
+            case DOOR_EAST:
+                a.box(1 - f, 0, 0, 1, 1, 1);
+                return;
+            default:
+                a.box(0, 0, 1 - f, 1, 1, 1);
+        }
+    }
+
+    /**
+     * 1.9+ doors. 1.9-1.12 join the halves only of the same door ({@code getActualState}: {@code getBlock() == this});
+     * 1.13+ keeps the states it is sent: ViaVersion's joins give each half the joined state
+     * ({@code DoorConnectionHandler}, from any door), without them each half keeps its own data, the lower half with
+     * the right hinge, the upper half facing east and closed. Halves that are not one door are not followed.
+     */
+    private static void modernDoor(BlockStates w, int x, int y, int z, int id, int meta, Adder a) {
+        boolean top = (meta & 8) != 0;
+        int other = w.state(x, y + (top ? -1 : 1), z);
+        if (other == BlockStates.UNKNOWN || BlockStates.twoStates(other) || other >>> 4 != id
+                || ((other & 8) != 0) == top) {
+            a.uncertain();
+            return;
+        }
+        int lower = top ? other & 15 : meta;
+        int upper = top ? meta : other & 15;
+        int side = doorSide(lower, upper);
+        if (w.protocol() >= Protocols.V1_13 && !w.viaJoins()
+                && side != (top ? DOOR_WEST : doorSide(lower, 1))) {
+            a.uncertain();
+        }
+        doorBox(side, a);
     }
 
     private static void trapdoor(int meta, Adder a) {
@@ -697,8 +968,7 @@ public final class BlockShapes {
         }
     }
 
-    private static void ladder(int meta, Adder a) {
-        double f = 0.125;
+    private static void ladder(int meta, double f, Adder a) {
         // getStateFromMeta: EnumFacing.getFront(meta) (meta % 6), up and down become north.
         switch (meta % 6) {
             case 5: // east
@@ -725,6 +995,23 @@ public final class BlockShapes {
         chestBox(v == BlockStates.OWN_BOUNDS ? chestVariant(w, x, y, z, id, a) : v, a);
     }
 
+    /**
+     * 1.9+ chests: each its own bounds ({@code BlockChest.getBoundingBox}, no shared bounds). 1.13+ keeps the chest type
+     * it is sent: ViaVersion's joins ({@code ChestConnectionHandler}, the neighbours in 1.12's order) give 1.12's side
+     * only for a chest facing across the join; without the joins every chest is single.
+     */
+    private static void modernChest(BlockStates w, int x, int y, int z, int id, int meta, Adder a) {
+        int v = chestVariant(w, x, y, z, id, a);
+        if (v != 0 && w.protocol() >= Protocols.V1_13) {
+            int facing = meta & 7; // 2 north, 3 south, 4 west, 5 east
+            boolean across = v <= 2 ? facing == 4 || facing == 5 : facing == 2 || facing == 3;
+            if (!w.viaJoins() || !across) {
+                a.uncertain();
+            }
+        }
+        chestBox(v, a);
+    }
+
     /** The chest's own bounds: the first neighbour of the same block, north, south, west, east. */
     private static int chestVariant(BlockStates w, int x, int y, int z, int id, Adder a) {
         if (sameId(w.state(x, y, z - 1), id, a)) {
@@ -741,6 +1028,24 @@ public final class BlockShapes {
 
     private static void chestBox(int v, Adder a) {
         a.box(v == 3 ? 0 : 0.0625, 0, v == 1 ? 0 : 0.0625, v == 4 ? 1 : 0.9375, 0.875, v == 2 ? 1 : 0.9375);
+    }
+
+    static final int FARMLAND = 60;
+
+    /**
+     * Farmland from 1.10: 15/16 high from 1.11; 1.10-1.10.2 share a protocol number but not the box (full in some,
+     * 15/16 in others), so not known there. Up to 1.9.4 the full cube.
+     */
+    private static void farmland(int protocol, Adder a) {
+        if (protocol < Protocols.V1_11) {
+            a.uncertain();
+        }
+        a.box(0, 0, 0, 1, 0.9375, 1);
+    }
+
+    /** {@link #fullCube} for a client of {@code protocol} (farmland is not one from 1.10). */
+    public static boolean fullCube(int id, int protocol) {
+        return fullCube(id) && (id != FARMLAND || protocol < Protocols.V1_10);
     }
 
     /** The anvil's own bounds ({@code BlockAnvil.setBlockBoundsBasedOnState}). */

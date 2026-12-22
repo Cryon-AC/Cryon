@@ -64,6 +64,9 @@ public final class TraceReport {
             });
             ctx.addAttackListener(checks);
             ctx.addInteractListener(checks);
+            // The report has no world: a hit only a swimming 1.13+ client's eye explains is judged with that eye.
+            ctx.addTickListener((p, nanos) ->
+                    checks.drain((minX, minY, minZ, maxX, maxY, maxZ, ackedSequence) -> false));
             TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> {
                 if (listAttacks) {
                     System.out.println("  VIOLATION " + v);
@@ -92,6 +95,7 @@ public final class TraceReport {
             });
             ctx.addTickListener(clicker);
             ctx.addTickListener(inventory);
+            ctx.addWindowListener(inventory);
             CriticalsChecks criticals = new CriticalsChecks(CheckConfig::defaults, v -> {
                 if (listAttacks) {
                     System.out.println("  VIOLATION " + v);
@@ -137,6 +141,7 @@ public final class TraceReport {
             });
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);
+            ctx.addPacketFieldListener(interact);
             ctx.addTickListener(interact);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
@@ -193,7 +198,8 @@ public final class TraceReport {
                     entityWalls.stillHeld(), entityWalls.eyeInside(), entityWalls.failures(), entityWalls.violations());
             StringBuilder uses = new StringBuilder(String.format("interact (InteractA needs blocks, not replayed): %d digs, "
                     + "%d with a player near:", interact.digsJudged(), interact.playerJudged()));
-            for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D}) {
+            for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
+                CheckType.INTERACT_E}) {
                 uses.append(String.format(" %s failed %d / violations %d;", t.id(), interact.failures(t),
                         interact.violations(t)));
             }
@@ -212,11 +218,12 @@ public final class TraceReport {
             System.out.println(click);
             System.out.printf("inventory: opens %d (C16) / %d (S2D), clicks %d, closes %d / %d (server), slot changes %d; "
                             + "InventoryWalkA most walking ticks in a window %d, failed %d / violations %d; InventoryWalkB ticks with a"
-                            + " window open %d, failed %d / violations %d%n",
+                            + " window open %d, failed %d / violations %d; InventoryWalkD judged %d, failed %d / violations %d%n",
                     counter.inventoryOpens, counter.windowOpens, counter.windowClicks, counter.windowCloses,
                     counter.serverCloses, counter.slotChanges, inventory.maxWalkingTicks(), inventory.failures(),
                     inventory.violations(), inventory.turnTicksJudged(), inventory.failuresB(),
-                    inventory.violationsB());
+                    inventory.violationsB(), inventory.sprintClicksJudged(), inventory.failuresD(),
+                    inventory.violationsD());
             System.out.printf("criticals: CriticalsA failed %d / violations %d (%d out of combat); CriticalsB failed %d "
                             + "/ violations %d (%d out of combat); CriticalsC %d combat jumps, air %.3f / ground %.3f, "
                             + "failed %d / violations %d; CriticalsD air/ground held ratio %.2f, failed %d / violations %d%n",

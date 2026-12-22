@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.tracking;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.Arrays;
@@ -75,8 +76,21 @@ public final class TrackedPlayer {
 
     private static final byte KIND_MOVE = 0;
     private static final byte KIND_TELEPORT = 1;
+    /** A rotation-only packet ({@code S16}, its own event from 2026-12-22; older traces carry it as a move of 0). */
+    private static final byte KIND_ROTATION = 2;
+    /**
+     * The rotation-only packet ViaVersion 5.13+ may add right after a teleport to a 1.9-1.14.4 client
+     * ({@link UpdateRules#teleportMayAddRotation}): both the client that got it and the one that did not are kept.
+     */
+    private static final byte KIND_MAYBE_ROTATION = 3;
+    /** {@code 1.0 / 3}: the first step of a release that interpolates by fraction ({@link UpdateRules#lerpsByFraction}). */
+    private static final double THIRD = 1.0D / 3.0D;
+    /** 1.21.2+ snap a position sync farther than this from the shown position ({@code distanceToSqr > 4096}). */
+    private static final double SNAP_DISTANCE_SQUARED = 4096.0D;
 
     private final int entityId;
+    /** How the viewer's release applies updates ({@link #setVersion}). */
+    private UpdateRules rules = UpdateRules.V1_8;
     /** {@code S0F} type of a tracked mob, or -1 for a player. */
     private final int mobType;
     /** Box half width and height as the client's {@code Entity.setPosition} builds it. */
@@ -219,7 +233,23 @@ public final class TrackedPlayer {
         return poses && flagsAcked && (flags & SNEAKING) != 0 ? CROUCHING_HEIGHT : standingHeight;
     }
 
+    /**
+     * The lowest height the client may show now: the crouching one while the viewer gives poses and the sneak bit is
+     * set or its last change may not be processed yet, else standing (a cover must hold in either pose).
+     */
+    public double minHeight() {
+        return poses && ((flags & SNEAKING) != 0 || !flagsAcked) ? CROUCHING_HEIGHT : standingHeight;
+    }
+
     private static final int SNEAKING = 2;
+
+    /**
+     * The viewer's release ({@code Protocols}): how its client applies this entity's updates from now on (teleport
+     * lift and near rule, rotation-only packets, interpolation rounding, far snaps, restated targets).
+     */
+    public void setVersion(int protocol) {
+        rules = UpdateRules.of(protocol);
+    }
 
     /** {@code S0F} type if this is a mob, -1 for a player. */
     public int mobType() {
@@ -238,11 +268,72 @@ public final class TrackedPlayer {
         enqueue(KIND_MOVE, seq);
     }
 
+    /**
+     * A rotation-only packet ({@code S16}) written after transaction {@code seq}: depending on the release it restarts
+     * the interpolation towards the server position, the running target or the shown position
+     * ({@link UpdateRules#rotationOnly}).
+     */
+    public void onRotation(long seq) {
+        enqueue(KIND_ROTATION, seq);
+    }
+
     public void onTeleport(int fixedX, int fixedY, int fixedZ, long seq) {
         serverX = fixedX;
         serverY = fixedY;
         serverZ = fixedZ;
         enqueue(KIND_TELEPORT, seq);
+        if (rules.teleportSnapsFar && mayBeFarFrom(fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D)) {
+            // The client puts it there at once when it handles the update, not over 3 ticks: until the box of where
+            // it can be is resolved again, hits are judged on that box.
+            markDegraded();
+        }
+        if (rules.teleportMayAddRotation) {
+            enqueue(KIND_MAYBE_ROTATION, seq);
+        }
+    }
+
+    /**
+     * Whether the client may show this entity more than 64 blocks from ({@code x}, {@code y}, {@code z}) when it
+     * handles the update just queued: the farthest corner of the box of every branch (with its radius), every branch
+     * target and every queued target. O(branches + queue), no allocation.
+     */
+    private boolean mayBeFarFrom(double x, double y, double z) {
+        double far = 0.0D;
+        if (hullActive) {
+            far = farthest(hullMinX, hullMinY, hullMinZ, hullMaxX, hullMaxY, hullMaxZ, x, y, z);
+        }
+        for (int b = 0; b < branchCount && far <= SNAP_DISTANCE_SQUARED; b++) {
+            int o = b * STRIDE;
+            double r = state[o + R];
+            far = Math.max(far, farthest(state[o + X] - r, state[o + Y] - r, state[o + Z] - r, state[o + X] + r,
+                    state[o + Y] + r, state[o + Z] + r, x, y, z));
+            far = Math.max(far, squared(state[o + TX] - x, state[o + TY] - y, state[o + TZ] - z));
+        }
+        for (long u = queueHead; u < queueTail && far <= SNAP_DISTANCE_SQUARED; u++) {
+            int slot = (int) u & queueMask;
+            far = Math.max(far, squared(targetX[slot] / 32.0D - x, clientTargetY(slot) - y,
+                    targetZ[slot] / 32.0D - z));
+        }
+        return far > SNAP_DISTANCE_SQUARED;
+    }
+
+    private static double farthest(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                                   double x, double y, double z) {
+        return squared(Math.max(Math.abs(minX - x), Math.abs(maxX - x)), Math.max(Math.abs(minY - y),
+                Math.abs(maxY - y)), Math.max(Math.abs(minZ - z), Math.abs(maxZ - z)));
+    }
+
+    private static double squared(double dx, double dy, double dz) {
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /**
+     * The height the client moves towards for queued update {@code slot}: the server's {@code y / 32}, plus a 1.7.10
+     * client's 1/64 on a teleport ({@link UpdateRules#teleportLift}).
+     */
+    private double clientTargetY(int slot) {
+        double y = targetY[slot] / 32.0D;
+        return kinds[slot] == KIND_TELEPORT ? y + rules.teleportLift : y;
     }
 
     public void onDestroy(long seq) {
@@ -273,9 +364,6 @@ public final class TrackedPlayer {
                 }
             }
         }
-        if (hullActive) {
-            include(serverX / 32.0D, serverY / 32.0D, serverZ / 32.0D, 0.0D);
-        }
         int slot = (int) queueTail & queueMask;
         kinds[slot] = kind;
         targetX[slot] = serverX;
@@ -283,6 +371,9 @@ public final class TrackedPlayer {
         targetZ[slot] = serverZ;
         seqBefore[slot] = seq;
         queueTail++;
+        if (hullActive) {
+            include(serverX / 32.0D, clientTargetY(slot), serverZ / 32.0D, 0.0D);
+        }
     }
 
     /**
@@ -441,71 +532,55 @@ public final class TrackedPlayer {
      * The client may have run more ticks since the last simulated one than are about to be simulated (more ticks
      * without a flying packet than {@link EntityTracker#skippedTicks} follows one by one). Each of them only moved the
      * entity towards a target: a branch's own, or that of an update processed by {@code ackedHi} at the latest. So the
-     * client shows it inside the box of every branch (with its radius) and every such target, and every branch whose
-     * skip clock allows them becomes the ball around that box: it then stands for anywhere in the box. The ticks simulated next
-     * (optional ones over the range of acknowledged sequences, then the real one) apply every update count and shrink
-     * the radius as the interpolation does; a client that took more steps towards a target is nearer to it, and the
-     * target is in the ball. O(branches + queue), no allocation.
+     * client of a branch whose skip clock allows them shows it somewhere between the branch (with its radius) and those
+     * targets, and the branch becomes the smallest ball around them: it then stands for anywhere in it. The ticks
+     * simulated next (optional ones over the range of acknowledged sequences, then the real one) apply every update
+     * count and shrink the radius as the interpolation does; a client that took more steps towards a target is nearer to
+     * it, and the target is in the ball. A branch at rest without a new update keeps the ball it has: no number of ticks
+     * moves the entity, and nothing would shrink a larger ball until the next update. Covering the same balls again keeps
+     * them (a ball around the box of a ball grows by up to sqrt(3) each time). O(branches + queue), no allocation;
+     * {@code scratch} is overwritten.
      */
-    void coverUnseenTicks(long ackedHi, double beyond) {
+    void coverUnseenTicks(long ackedHi, double beyond, Generation scratch) {
         if (hullActive) {
             // The hull already holds every position the client can show.
             return;
         }
-        boolean any = false;
-        for (int b = 0; b < branchCount && !any; b++) {
-            any = state[b * STRIDE + CLOCK] <= beyond;
-        }
-        if (!any) {
-            // No branch's skip clock allows more ticks than are followed one by one.
-            return;
-        }
-        double minX = Double.POSITIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double minZ = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        double maxZ = Double.NEGATIVE_INFINITY;
-        for (int b = 0; b < branchCount; b++) {
-            int o = b * STRIDE;
-            double r = state[o + R];
-            minX = Math.min(minX, Math.min(state[o + X] - r, state[o + TX]));
-            minY = Math.min(minY, Math.min(state[o + Y] - r, state[o + TY]));
-            minZ = Math.min(minZ, Math.min(state[o + Z] - r, state[o + TZ]));
-            maxX = Math.max(maxX, Math.max(state[o + X] + r, state[o + TX]));
-            maxY = Math.max(maxY, Math.max(state[o + Y] + r, state[o + TY]));
-            maxZ = Math.max(maxZ, Math.max(state[o + Z] + r, state[o + TZ]));
-        }
+        // One ball around the targets of all those updates.
+        double[] updates = scratch.state;
+        boolean queued = false;
         for (long u = queueHead; u < queueTail && seqBefore[(int) u & queueMask] <= ackedHi; u++) {
             int slot = (int) u & queueMask;
             double x = targetX[slot] / 32.0D;
-            double y = targetY[slot] / 32.0D;
+            double y = clientTargetY(slot);
             double z = targetZ[slot] / 32.0D;
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            minZ = Math.min(minZ, z);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-            maxZ = Math.max(maxZ, z);
-        }
-        double dx = maxX - minX;
-        double dy = maxY - minY;
-        double dz = maxZ - minZ;
-        double cx = (minX + maxX) * 0.5D;
-        double cy = (minY + maxY) * 0.5D;
-        double cz = (minZ + maxZ) * 0.5D;
-        // The ball around the box: rounding room as for a moved centre (enclose).
-        double radius = 0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz) + ENCLOSE_SLACK;
-        for (int b = 0; b < branchCount; b++) {
-            int o = b * STRIDE;
-            if (state[o + CLOCK] <= beyond) {
-                state[o + X] = cx;
-                state[o + Y] = cy;
-                state[o + Z] = cz;
-                state[o + R] = radius;
-                maxRadius = Math.max(maxRadius, radius);
+            if (queued) {
+                hold(updates, 0, x, y, z, 0.0D);
+            } else {
+                queued = true;
+                updates[X] = x;
+                updates[Y] = y;
+                updates[Z] = z;
+                updates[R] = 0.0D;
             }
         }
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            if (state[o + CLOCK] > beyond) {
+                // Its skip clock allows no more ticks than are followed one by one.
+                continue;
+            }
+            hold(state, o, state[o + TX], state[o + TY], state[o + TZ], 0.0D);
+            if (queued) {
+                hold(state, o, updates[X], updates[Y], updates[Z], updates[R]);
+            }
+            maxRadius = Math.max(maxRadius, state[o + R]);
+        }
+    }
+
+    /** Grows the ball at {@code o} to hold the ball of radius {@code r} around ({@code x}, {@code y}, {@code z}) too. */
+    private static void hold(double[] s, int o, double x, double y, double z, double r) {
+        enclose(s, o, x, y, z, r, Math.sqrt(squared(s[o + X] - x, s[o + Y] - y, s[o + Z] - z)));
     }
 
     /**
@@ -542,7 +617,7 @@ public final class TrackedPlayer {
         }
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
-            include(targetX[slot] / 32.0D, targetY[slot] / 32.0D, targetZ[slot] / 32.0D, 0.0D);
+            include(targetX[slot] / 32.0D, clientTargetY(slot), targetZ[slot] / 32.0D, 0.0D);
         }
     }
 
@@ -580,7 +655,7 @@ public final class TrackedPlayer {
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
             double x = targetX[slot] / 32.0D;
-            double y = targetY[slot] / 32.0D;
+            double y = clientTargetY(slot);
             double z = targetZ[slot] / 32.0D;
             minX = Math.min(minX, x);
             minY = Math.min(minY, y);
@@ -649,26 +724,61 @@ public final class TrackedPlayer {
     }
 
     /**
-     * Applies updates {@code from} to {@code count} to a branch in the given state, steps it once and inserts it.
+     * Applies updates {@code from} to {@code count} to a branch in the given state, steps it once and inserts it, as
+     * the viewer's release does ({@link #rules}, docs/CLIENT-1.9.md "Other entities"):
      *
-     * <p>A teleport within 1/32 (y: 1/64) of the client's position keeps that position as the target, so the client
-     * stays where it is. A branch with a radius stands for positions within it: if all of them are near, each stays
-     * where it is, so the branch keeps its radius (no steps left: 0, which moves nothing, as steps towards itself do);
-     * if only some are, both successors are built, the staying and the moving one. Recursion only at such a teleport.
+     * <ul>
+     *   <li>A move targets the server position with 3 steps.</li>
+     *   <li>A teleport too, its height lifted on 1.7 ({@link UpdateRules#teleportLift}). On 1.8-1.16.1 one within 1/32
+     *       (y: 1/64) of the client's position keeps that position as the target, so the client stays where it is. A
+     *       branch with a radius stands for positions within it: if all of them are near, each stays where it is, so
+     *       the branch keeps its radius (no steps left: 0, which moves nothing, as steps towards itself do); if only
+     *       some are, both successors are built, the staying and the moving one.</li>
+     *   <li>A rotation-only packet targets the server position, the shown position (the entity stops) or the running
+     *       target ({@link UpdateRules#rotationOnly}).</li>
+     *   <li>ViaVersion's possible rotation-only packet after a teleport: both successors.</li>
+     *   <li>1.21.9+: an update that restates the running target changes nothing if its rotation is the same too, which
+     *       is not known for a move without delta or a teleport: both successors.</li>
+     * </ul>
+     * Recursion only where both successors are built.
      */
     private void emit(Generation next, boolean coarse, double px, double py, double pz, double tx, double ty,
                       double tz, double r, double clock, int inc, long from, long count) {
+        UpdateRules rules = this.rules;
         for (long u = from; u < count; u++) {
             int slot = (int) u & queueMask;
+            byte kind = kinds[slot];
             double ux = targetX[slot] / 32.0D;
-            double uy = targetY[slot] / 32.0D;
+            double uy = clientTargetY(slot);
             double uz = targetZ[slot] / 32.0D;
-            boolean nearTeleport = false;
-            if (kinds[slot] == KIND_TELEPORT) {
+            if (kind == KIND_MAYBE_ROTATION) {
+                // Sent: restarts towards the teleport's position (a rotation-only packet up to 1.14.4). Or not.
+                emit(next, coarse, px, py, pz, ux, uy, uz, r, clock, 3, u + 1, count);
+                continue;
+            }
+            if (kind == KIND_ROTATION) {
+                int rule = rules.rotationOnly;
+                if (rule == Protocols.ROTATION_TO_SERVER) {
+                    tx = ux;
+                    ty = uy;
+                    tz = uz;
+                    inc = 3;
+                } else if (rule == Protocols.ROTATION_TO_TARGET && inc > 0) {
+                    inc = 3;
+                } else {
+                    // Towards where it is shown: it stays (a ball's positions each stay where they are).
+                    tx = px;
+                    ty = py;
+                    tz = pz;
+                    inc = r > 0.0D ? 0 : 3;
+                }
+                continue;
+            }
+            if (kind == KIND_TELEPORT && rules.nearTeleportStays) {
                 double ax = Math.abs(px - ux);
                 double ay = Math.abs(py - uy);
                 double az = Math.abs(pz - uz);
-                nearTeleport = ax < 0.03125D && ay < 0.015625D && az < 0.03125D;
+                boolean nearTeleport = ax < 0.03125D && ay < 0.015625D && az < 0.03125D;
                 if (r > 0.0D) {
                     boolean surelyNear = ax < 0.03125D - r && ay < 0.015625D - r && az < 0.03125D - r;
                     boolean surelyFar = ax >= 0.03125D + r || ay >= 0.015625D + r || az >= 0.03125D + r;
@@ -678,25 +788,38 @@ public final class TrackedPlayer {
                     }
                     nearTeleport = surelyNear;
                 }
+                if (nearTeleport) {
+                    tx = px;
+                    ty = py;
+                    tz = pz;
+                    inc = r > 0.0D ? 0 : 3;
+                    continue;
+                }
             }
-            if (nearTeleport) {
-                tx = px;
-                ty = py;
-                tz = pz;
-                inc = r > 0.0D ? 0 : 3;
-            } else {
-                tx = ux;
-                ty = uy;
-                tz = uz;
-                inc = 3;
+            if (rules.keepsRestatedTarget && inc > 0 && ux == tx && uy == ty && uz == tz) {
+                // Restates the running target: a move without rotation (or a teleport with the same rotation) changes
+                // nothing, one with a new rotation restarts the steps.
+                emit(next, coarse, px, py, pz, tx, ty, tz, r, clock, 3, u + 1, count);
+                continue;
             }
+            tx = ux;
+            ty = uy;
+            tz = uz;
+            inc = 3;
         }
-        // One interpolation step: p + (t - p) / inc and r * (1 - 1 / inc). Dividing by 1 or 2 is exact and so is
-        // multiplying by 1/2, so those take the cheap form with the same result; only a third needs the division.
+        // One interpolation step: p + (t - p) / inc (1.20.2+: p + (1 / inc) * (t - p)) and r * (1 - 1 / inc). Dividing
+        // by 1 or 2 is exact and so is multiplying by 1/2 or 1, so those take the cheap form with the same result in
+        // both; only a third rounds differently.
         if (inc == 3) {
-            px = px + (tx - px) / 3.0D;
-            py = py + (ty - py) / 3.0D;
-            pz = pz + (tz - pz) / 3.0D;
+            if (rules.lerpsByFraction) {
+                px = px + THIRD * (tx - px);
+                py = py + THIRD * (ty - py);
+                pz = pz + THIRD * (tz - pz);
+            } else {
+                px = px + (tx - px) / 3.0D;
+                py = py + (ty - py) / 3.0D;
+                pz = pz + (tz - pz) / 3.0D;
+            }
             r = r * KEEP_3;
             inc = 2;
         } else if (inc == 2) {
@@ -1107,26 +1230,40 @@ public final class TrackedPlayer {
             }
         }
         // The path towards the first target starts at whichever branch the fresh client shows: sampled from the
-        // branches' centre, each sample grown by how far a branch can be from it.
+        // branches' centre, each sample grown by how far a branch can be from it. Where a rotation-only packet stops
+        // the entity ({@link UpdateRules#rotationOnly}), it may stand anywhere on the path towards the last target, so
+        // the next path's samples are grown by how far that path lies from it.
+        boolean stops = rules.rotationOnly == Protocols.ROTATION_STOPS;
+        double reach = 0.0D;
+        double carry = 0.0D;
         double lx = branches ? cx : Double.NaN;
         double ly = cy;
         double lz = cz;
         for (long i = start; i < end; i++) {
             int slot = (int) i & queueMask;
+            byte kind = kinds[slot];
+            if (stops && kind == KIND_ROTATION) {
+                carry = reach;
+                continue;
+            }
             double x = targetX[slot] / 32.0D;
-            double y = targetY[slot] / 32.0D;
+            double y = clientTargetY(slot);
             double z = targetZ[slot] / 32.0D;
-            if (lx == lx && kinds[slot] == KIND_MOVE) {
+            if (lx == lx) {
                 double length = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz));
-                for (int k = 1; k <= samples; k++) {
-                    // Two samples: at a quarter and three quarters, each covering a quarter of the segment either way.
-                    // One: the middle, covering half of it either way. Together every point from one end to the other.
-                    double t = samples == 2 ? (2 * k - 1) / 4.0D : 0.5D;
-                    int o = offset + 4 * n++;
-                    out[o] = lx + (x - lx) * t;
-                    out[o + 1] = ly + (y - ly) * t;
-                    out[o + 2] = lz + (z - lz) * t;
-                    out[o + 3] = length / (2.0D * samples) + spread;
+                reach = length + spread + carry;
+                if (kind == KIND_MOVE) {
+                    for (int k = 1; k <= samples; k++) {
+                        // Two samples: at a quarter and three quarters, each covering a quarter of the segment either
+                        // way. One: the middle, covering half of it either way. Together every point from one end to
+                        // the other.
+                        double t = samples == 2 ? (2 * k - 1) / 4.0D : 0.5D;
+                        int o = offset + 4 * n++;
+                        out[o] = lx + (x - lx) * t;
+                        out[o + 1] = ly + (y - ly) * t;
+                        out[o + 2] = lz + (z - lz) * t;
+                        out[o + 3] = length / (2.0D * samples) + spread + carry;
+                    }
                 }
             }
             int o = offset + 4 * n++;
@@ -1138,6 +1275,7 @@ public final class TrackedPlayer {
             ly = y;
             lz = z;
             spread = 0.0D;
+            carry = 0.0D;
         }
         return n;
     }
@@ -1162,7 +1300,7 @@ public final class TrackedPlayer {
         for (long i = start; i < end; i++) {
             int slot = (int) i & queueMask;
             double x = targetX[slot] / 32.0D;
-            double y = targetY[slot] / 32.0D;
+            double y = clientTargetY(slot);
             double z = targetZ[slot] / 32.0D;
             minX = Math.min(minX, x);
             minY = Math.min(minY, y);
@@ -1240,7 +1378,7 @@ public final class TrackedPlayer {
             for (long u = queueHead; u < queueTail; u++) {
                 int slot = (int) u & queueMask;
                 double x = targetX[slot] / 32.0D;
-                double y = targetY[slot] / 32.0D;
+                double y = clientTargetY(slot);
                 double z = targetZ[slot] / 32.0D;
                 minX = Math.min(minX, x);
                 minY = Math.min(minY, y);

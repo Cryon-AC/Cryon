@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -29,6 +30,11 @@ import java.util.function.Supplier;
  * previous flying packet's rotation: the jumped one, where the camera never was. Same rule as AutoPotB, for the
  * release. Not judged while the camera may be on another entity, after a server rotation, or in creative/spectator.
  * O(1), no allocation unless it reports.
+ *
+ * <p>1.9+ clients (ViaVersion) release the bow from {@code handleKeybinds} before the tick's movement packet, as 1.8.9.
+ * FastBowA reads TimerA, which judges every 1.9+ client. A client that skips idle ticks
+ * ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) may send no flying packet for a tick: FastBowB judges a release only
+ * when its span and the jump's span are proven one tick ({@link TickSpans}), as AutoPotB.
  */
 public final class FastBowChecks implements PlayerContext.ItemUseListener, PlayerContext.TickListener,
         PlayerContext.FlagListener {
@@ -55,6 +61,9 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
     private float pitch1;
     private boolean releaseAfterLast;
     private boolean forcedLast;
+    /** The span that ended with the last tick (the jump's) was proven one tick. */
+    private boolean oneTickLast;
+    private final TickSpans spans = new TickSpans();
     private long releasesJudged;
 
     public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink, TimerChecks timer) {
@@ -85,7 +94,11 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         boolean forced = player.rotationForcedThisTick();
-        if (releaseAfterLast && have0 && have1 && !forced && !forcedLast && !player.cameraAwayThisTick()
+        boolean oneTick = spans.next(player);
+        boolean spansOneTick = oneTick && oneTickLast;
+        oneTickLast = oneTick;
+        if (releaseAfterLast && have0 && have1 && !forced && !forcedLast && spansOneTick
+                && !player.cameraAwayThisTick()
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             CheckSettings s = config.get().get(CheckType.FASTBOW_B);

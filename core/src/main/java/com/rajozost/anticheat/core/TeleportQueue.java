@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.PlayerContext.TeleportAnswerListener;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * Teleports ({@code S08}) of one {@link PlayerContext} the client has not confirmed yet, as the transaction sequence
@@ -12,6 +13,8 @@ final class TeleportQueue {
 
     private static final int CAPACITY = 16;
     private static final int ROTATIONS = 4;
+    /** Unanswered teleports to one place that make a lost setback burst ({@link #burstLost}). */
+    private static final int BURST = 5;
     private static final int RELATIVE_ROTATION = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
 
     private final PlayerContext owner;
@@ -34,7 +37,7 @@ final class TeleportQueue {
     private int count;
 
     private long unanswered;
-    /** Of {@link #unanswered}: proven only by an answer that skipped transactions (their answers may be lost too). */
+    /** Of {@link #unanswered}: in a lost setback burst ({@link #burstLost}), with skipped transactions. */
     private long unansweredAfterSkip;
     /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
     private boolean answerDeferred;
@@ -81,18 +84,21 @@ final class TeleportQueue {
         // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
         // processing the transaction written before the teleport; the one written after it is answered later. 1.7.10
         // echoes the S08's onGround instead, which ViaRewind fills with the last one the client sent.
-        boolean answerShape = hasPos && hasLook && (!onGround || owner.legacyClient());
+        // A 1.21.2+ client riding something answers at its seat; ViaVersion 5.13.1+ confirms the target for it with a
+        // position packet (onGround false) and drops that answer (Protocols.ridingTeleportConfirmedByTranslator).
+        boolean confirmed = hasPos && !hasLook && !onGround && ridingModern();
+        boolean answerShape = hasPos && (hasLook || confirmed) && (!onGround || owner.legacyClient());
         boolean atHead = answerShape && count > 0 && latency.ackedSequence() >= seqs[0]
                 && x == xs[0] && z == zs[0] && (y == ys[0] || owner.legacyClient() && y == legacyAnswerY(ys[0]));
         // The pending teleport comes first when this C06 is also exactly its answer: at join a plugin's teleport and the
         // join S08 go to the same place within one server tick (no transaction between), the client answers the first
         // and falls in its unloaded chunk before the second arrives; that answer is not a late one to the first.
-        if (answerShape && answeredSeq >= 0 && lateAnswer(x, y, z, yaw, pitch)
+        if (answerShape && !confirmed && answeredSeq >= 0 && lateAnswer(x, y, z, yaw, pitch)
                 && !(atHead && rotationMatches(yaw, pitch))) {
             teleportAnswer = true;
             answeredSeq = -1;
         } else if (atHead) {
-            if (self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
+            if (!confirmed && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
                     && !rotationMatches(yaw, pitch)) {
                 // The client already stood at the teleport position: a tick with no movement and no ground
                 // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
@@ -113,7 +119,7 @@ final class TeleportQueue {
                     // Written after the respawn: the client handled the S07 first and answers with its new entity.
                     respawnAnswered = true;
                 }
-                answerRotation(nanos, yaw, pitch);
+                answerRotation(nanos, !confirmed, yaw, pitch);
                 if (repeats[0] > 0) {
                     repeats[0]--;
                 } else {
@@ -139,10 +145,12 @@ final class TeleportQueue {
 
     /**
      * An own transaction was answered: {@code acked} is the new acknowledged sequence; {@code skipped} if that answer
-     * skipped older pending transactions (inbound packets lost before they reached us, BadPacketsA).
+     * skipped older pending transactions (BadPacketsA). Only a lost setback burst ({@link #burstLost}) is set apart then:
+     * a client that drops a teleport and a transaction answer with it ignored the teleport.
      */
     void onAcked(long acked, boolean skipped) {
         long before = unanswered;
+        boolean burst = skipped && burstLost(acked);
         if (answeredSeq >= 0 && acked > answeredSeq) {
             answeredSeq = -1;
         }
@@ -151,16 +159,33 @@ final class TeleportQueue {
         while (count > 0 && acked > seqs[0]) {
             if (answerDeferred) {
                 // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
-                answerRotation(deferredAnswerNanos, deferredAnswerYaw, deferredAnswerPitch);
+                answerRotation(deferredAnswerNanos, true, deferredAnswerYaw, deferredAnswerPitch);
                 unanswered += repeats[0];
-            } else {
+            } else if (!ridingModern()) {
                 unanswered += 1 + repeats[0];
             }
+            // A 1.21.2+ client riding answers at its seat, which only ViaVersion 5.13.1+ turns into the target:
+            // with an older translator nothing matches, so such a teleport is not counted as ignored.
             removeFirst();
         }
-        if (skipped) {
+        if (burst) {
             unansweredAfterSkip += unanswered - before;
         }
+    }
+
+    /**
+     * True if an answer up to {@code acked} leaves a burst of setbacks unanswered: {@value #BURST} or more teleports, all
+     * to the place of the last teleport answer. The client was already told to stand there and took it.
+     */
+    boolean burstLost(long acked) {
+        int lost = 0;
+        for (int i = 0; i < count && acked > seqs[i]; i++) {
+            if (answers == 0 || xs[i] != answerX || ys[i] != answerY || zs[i] != answerZ) {
+                return false;
+            }
+            lost += 1 + repeats[i];
+        }
+        return lost >= BURST;
     }
 
     /** An {@code S08} with an absolute position, written after transaction {@code seq}. */
@@ -238,6 +263,7 @@ final class TeleportQueue {
      * (absolute axes; a relative axis adds the client's own rotation, which the server cannot know to the bit).
      */
     private void addRotation(int index, float yaw, float pitch, int relativeFlags) {
+        int protocol = owner.protocol();
         int n = rotations[index];
         if (n < 0) {
             return;
@@ -246,9 +272,10 @@ final class TeleportQueue {
             rotations[index] = -1;
             return;
         }
-        boolean legacy = owner.legacyClient();
-        float y = legacy ? yaw : yaw % 360.0F;
-        float p = legacy ? pitch : pitch % 360.0F;
+        // Per release (Protocols.teleportYaw/teleportPitch): 1.8.9 % 360, 1.9-1.19.2 also clamps the pitch, 1.19.3+
+        // keeps the values as sent, 1.21.2+ clamps the pitch again; 1.7.10 answers with the S08's own.
+        float y = Protocols.teleportYaw(protocol, yaw);
+        float p = Protocols.teleportPitch(protocol, pitch);
         int base = index * ROTATIONS;
         for (int i = 0; i < n; i++) {
             if (yaws[base + i] == y && pitches[base + i] == p) {
@@ -288,14 +315,17 @@ final class TeleportQueue {
         return matched;
     }
 
-    /** The first pending teleport is answered with this rotation: tells the listeners whether it is one it set. */
-    private void answerRotation(long nanos, float yaw, float pitch) {
+    /**
+     * The first pending teleport is answered with this rotation: tells the listeners whether it is one it set. An answer
+     * without a rotation ({@code hasLook} false: the translator's confirmation for a riding 1.21.2+ client) is not judged.
+     */
+    private void answerRotation(long nanos, boolean hasLook, float yaw, float pitch) {
         if (listeners.teleportAnswer.isEmpty()) {
             return;
         }
         int n = rotations[0];
         int flags = rotationFlags[0];
-        boolean judged = n > 0 && flags != RELATIVE_ROTATION;
+        boolean judged = hasLook && n > 0 && flags != RELATIVE_ROTATION;
         boolean matched = rotationMatches(yaw, pitch);
         float expectedYaw = n > 0 ? yaws[0] : Float.NaN;
         float expectedPitch = n > 0 ? pitches[0] : Float.NaN;
@@ -310,6 +340,11 @@ final class TeleportQueue {
 
     int pending() {
         return count;
+    }
+
+    /** A 1.21.2+ client that may be riding: it does not take a teleport and answers at its seat. */
+    private boolean ridingModern() {
+        return Protocols.ridingTeleportConfirmedByTranslator(owner.protocol()) && owner.selfPossiblyRiding();
     }
 
     /** The own transaction written before the oldest pending teleport, -1 when none is pending. */

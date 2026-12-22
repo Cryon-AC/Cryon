@@ -267,7 +267,7 @@ class GrimBenchmarkTest {
         CorpusTest.run("", name, source, label, expected, () -> cfg, new CorpusTest.Probe() {
             @Override
             public void onViolation(Violation v) {
-                if (scope != null && !inScope(v.check, scope)) {
+                if (scope != null && !SimScenarios.inScope(v.check, scope)) {
                     return;
                 }
                 String fam = family(v.check.family());
@@ -306,15 +306,6 @@ class GrimBenchmarkTest {
         return r;
     }
 
-    private static boolean inScope(CheckType t, String[] scope) {
-        for (String f : scope) {
-            if (t.family().equals(f)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** The benchmark family of a cheat trace: its first expected comparable check, else its name. */
     static String traceFamily(String name, String expected) {
         for (String id : expected.split(",")) {
@@ -331,7 +322,7 @@ class GrimBenchmarkTest {
         if (n.contains("autoclicker") || n.contains("clicker")) {
             return "AutoClicker";
         }
-        if (n.contains("backtrack") || n.contains("fakelag") || n.contains("blink")) {
+        if (n.contains("backtrack") || n.contains("fakelag") || n.contains("blink") || n.contains("lagswitch")) {
             return "Lag";
         }
         if (n.contains("pingspoof") || n.contains("transaction")) {
@@ -432,8 +423,8 @@ class GrimBenchmarkTest {
 
     /** The benchmark family of a red-team attack, null when Grim's port does not cover its scope. */
     static String attackFamily(RedTeam.Attack a) {
-        if (a.floor || a.prediction) {
-            return null; // aim, velocity and movement: Grim's checks for them are not ported
+        if (a.floor || a.prediction || a.modern) {
+            return null; // aim, velocity and movement: Grim's checks for them are not ported; its port is of 1.8 only
         }
         for (String s : a.scope) {
             if (s.equals("Prediction") || s.equals("Velocity") || s.equals("Aim")) {
@@ -456,7 +447,8 @@ class GrimBenchmarkTest {
         if (id.startsWith("reach") || id.startsWith("misplace")) {
             return "Reach";
         }
-        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.contains("hold-")) {
+        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.startsWith("lagswitch")
+                || id.contains("hold-")) {
             return "Lag";
         }
         return null;

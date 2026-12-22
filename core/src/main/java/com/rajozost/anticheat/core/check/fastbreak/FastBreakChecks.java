@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -30,6 +31,15 @@ import java.util.function.Supplier;
  * and the break delay spent on every tick.
  * A break <b>fails</b> when that damage is below {@code 1 / (1 + margin)}, i.e. it was more than {@code 1 + margin}
  * times as fast as vanilla. Creative play is not judged; nor is a block that changed between START and FINISH.
+ *
+ * <h2>1.9+ clients ({@code docs/CLIENT-1.9.md})</h2>
+ * Same damage per tick, with the release's tool and hardness rules where they break faster ({@link BreakSpeed}). The
+ * order differs: a fresh click sends START, then its swing, then damages and swings again in the same tick; a held
+ * click moving to a new block sends START and one swing, without damage in that tick. Every tick spent digging,
+ * the break delay included, swings once, after the tick's FINISH. So the ticks dealing damage and spent in the delay
+ * since START are at most the swings since START, which bounds them instead of the swing before START. A client that
+ * skips idle ticks ({@link PlayerContext#tickGap}) may dig through ticks without a flying packet: each span counts
+ * as many ticks as it may hold ({@link PlayerContext#tickGapAt} up to FINISH), within the swing bound.
  */
 public final class FastBreakChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
@@ -68,7 +78,12 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     /** Damage per tick of the dug block with the START item, on the ground, without effects. */
     private double base;
     private float strength;
+    private float hardness;
     private boolean harvest;
+    /** A 1.9+ client's dig: damage ticks bounded by its swings since START. */
+    private boolean modern;
+    private long swingsAtStart;
+    private int damageTicks;
     private float progress;
     /** Sum before hardness, only needed to credit a faster item at FINISH without storing the ticks. */
     private double totalStrength;
@@ -90,20 +105,51 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
         if (action == ConnectionEvents.DIG_START) {
             digging = !player.gameMode().possibly(GameModeTracker.CREATIVE);
             awaitingStart = digging;
-            // Only a fresh click (C0A before START) damages in the START tick.
-            damagePending = slot && player.swungThisTick();
+            modern = Protocols.newerThan18(player.protocol());
+            // A swing earlier in the START's tick counts as that tick's: 1.8.9 swings before START, 1.9+ after it, and
+            // both swing once more after the tick's damage, so every order gives the START tick two.
+            swingsAtStart = player.swings() - (player.swungThisTick() ? 1 : 0);
+            damageTicks = 0;
+            if (modern && delay > 0) {
+                // The ticks it may have run since the last flying packet spent the break delay first.
+                delay = (int) Math.max(0L, delay - (long) player.tickGapAt(nanos));
+                slot = slot || delay == 0;
+            }
+            // Only a fresh click (C0A before START) damages in the START tick; a 1.9+ client's swings come after START
+            // and bound its damage ticks instead.
+            damagePending = slot && (modern || player.swungThisTick());
             base = Double.NaN;
             progress = 0.0F;
             totalStrength = 0.0D;
             ticks = 0;
             delayTicks = 0;
         } else if (action == ConnectionEvents.DIG_ABORT) {
-            digging = false;
-            awaitingStart = false;
+            if (awaitingStart) {
+                digging = false;
+                awaitingStart = false;
+            } else if (digging) {
+                // The block and item stay the client's (isHittingPosition): with the button held it digs on from 0
+                // without a new START once the crosshair is back, from the next tick (a 26.3+ client's teleport ABORT
+                // comes before its tick's dig). Every such tick swings once.
+                swingsAtStart = player.swings() - 1L;
+                damageTicks = 0;
+                damagePending = modern && slot;
+                progress = 0.0F;
+                totalStrength = 0.0D;
+                ticks = 0;
+                delayTicks = 0;
+            }
         } else if (action == ConnectionEvents.DIG_FINISH) {
-            awaitingFinish = digging && !awaitingStart;
-            if (awaitingFinish && damagePending) {
-                damage(player);
+            // Swings ViaVersion dropped while a window the server opened was open do not bound the ticks: not judged.
+            awaitingFinish = digging && !awaitingStart && !player.swingMayBeDropped();
+            if (awaitingFinish) {
+                if (modern) {
+                    // The ticks since the last flying packet up to this one: its own and those it may have skipped;
+                    // the FINISH's tick swings after it.
+                    span(player, player.tickGapAt(nanos), 0);
+                } else if (damagePending && progress < 1.0F) {
+                    damage(player);
+                }
             }
             digging = false;
             awaitingStart = false;
@@ -131,7 +177,11 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
                 digging = false;
             } else {
                 strength = BreakSpeed.effectiveStrength(blockId, itemId, efficiency);
+                hardness = BreakSpeed.hardness(blockId);
                 harvest = BreakSpeed.canHarvest(blockId, itemId);
+                if (modern) {
+                    base = modernRules(blockId, itemId, efficiency, player.protocol());
+                }
             }
         } else if (awaitingFinish) {
             awaitingFinish = false;
@@ -139,6 +189,18 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
                 return;
             }
             double finish = BreakSpeed.damage(blockId, itemId, efficiency);
+            if (modern && finish > 0.0D && !Double.isInfinite(finish)) {
+                float keepStrength = strength;
+                float keepHardness = hardness;
+                boolean keepHarvest = harvest;
+                strength = BreakSpeed.effectiveStrength(blockId, itemId, efficiency);
+                hardness = BreakSpeed.hardness(blockId);
+                harvest = BreakSpeed.canHarvest(blockId, itemId);
+                finish = modernRules(blockId, itemId, efficiency, player.protocol());
+                strength = keepStrength;
+                hardness = keepHardness;
+                harvest = keepHarvest;
+            }
             if (finish > base) {
                 // A slot change the server applied late: the faster item counts for every tick.
                 this.itemId = itemId;
@@ -149,11 +211,80 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
         }
     }
 
+    /**
+     * The 1.9+ release's rules where they break faster than 1.8's (set in {@link #strength}, {@link #hardness},
+     * {@link #harvest}, which hold 1.8's): the damage per tick taken.
+     */
+    private double modernRules(int blockId, int itemId, int efficiency, int protocol) {
+        float own = BreakSpeed.modernStrength(blockId, itemId, protocol);
+        double old = BreakSpeed.relativeDamage(hardness, strength, harvest);
+        if (own < 0.0F) {
+            return old;
+        }
+        if (own > 1.0F && efficiency > 0) {
+            own += (float) (efficiency * efficiency + 1);
+        }
+        float ownHardness = BreakSpeed.modernHardness(blockId, protocol);
+        double mine = BreakSpeed.relativeDamage(ownHardness, own, true);
+        if (mine <= old) {
+            return old;
+        }
+        strength = own;
+        hardness = ownHardness;
+        harvest = true;
+        return mine;
+    }
+
+    /**
+     * A 1.9+ client's ticks since the last flying packet: the first one as prepared then, {@code gap} more before it
+     * (the break delay first). A tick deals damage only while the ticks since START stay within the swings since START
+     * less {@code spare}: every digging tick swings once after its damage or delay, and the START's tick once more
+     * after a fresh click (none after a held button's START, which deals no damage), so at a tick's end the ticks
+     * since START are at most the swings less 1 ({@code spare} 1); at FINISH, whose own swing follows it, the swings
+     * ({@code spare} 0).
+     */
+    private void span(PlayerContext player, int gap, int spare) {
+        if (damagePending) {
+            damageWithin(player, spare);
+        }
+        for (int i = 0; i < gap; i++) {
+            if (delay > 0) {
+                delay--;
+                delayTicks++;
+            } else if (!damageWithin(player, spare)) {
+                // Out of swings, or broken already: more ticks change nothing.
+                break;
+            }
+        }
+    }
+
+    /** One 1.9+ damage tick if a swing since START is left for it; false once none is, or the block is broken. */
+    private boolean damageWithin(PlayerContext player, int spare) {
+        if (progress >= 1.0F || damageTicks + delayTicks >= player.swings() - swingsAtStart - spare) {
+            return false;
+        }
+        damageTicks++;
+        damage(player);
+        return true;
+    }
+
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         awaitingFinish = false;
-        if (digging && !awaitingStart && damagePending) {
-            damage(player);
+        int gap = 0;
+        if (player.swingMayBeDroppedInTick()) {
+            digging = false;
+        }
+        if (digging && !awaitingStart) {
+            if (modern) {
+                gap = player.tickGap();
+                span(player, gap, 1);
+            } else if (damagePending && progress < 1.0F) {
+                damage(player);
+            }
+        } else if (modern) {
+            // The break delay runs in ticks without a flying packet too.
+            delay = (int) Math.max(0L, delay - (long) player.tickGap());
         }
         groundBefore = ground;
         ground = player.self().onGround();
@@ -165,7 +296,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             slot = true;
         }
         if (digging && !awaitingStart) {
-            ticks++;
+            ticks += 1 + gap;
             damagePending = slot;
             if (!slot) {
                 delayTicks++;
@@ -207,7 +338,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             speed /= 5.0F;
         }
         totalStrength += speed;
-        progress += BreakSpeed.relativeDamage(blockId, speed, harvest);
+        progress += BreakSpeed.relativeDamage(hardness, speed, harvest);
     }
 
     private static float fatigueFactor(int level) {

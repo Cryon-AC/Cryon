@@ -26,11 +26,11 @@ reach-vape-3.25-lag-180ms-short.actrace	cheat	HitboxA=3 ReachB=3
 backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 AutoClickerH=4 BacktrackA=102 BacktrackB=53 BacktrackE=8 BacktrackF=9 LagScoreA=18
 backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2 BacktrackA=8
 backtrack-drip-delay250.actrace	cheat	AutoClickerJ=7
-lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=17 CriticalsD=2 FakeLagB=9 LagScoreA=7
-fakelag-vape-latency300.actrace	pending	AutoClickerH=1 CriticalsD=11
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 BacktrackA=2 BacktrackE=8 CriticalsC=9 CriticalsD=18 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=4
+lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=17 CriticalsD=3 FakeLagB=9 LagScoreA=7
+fakelag-vape-latency300.actrace	pending	AutoClickerH=1 CriticalsD=1
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 BacktrackA=2 BacktrackE=8 CriticalsC=9 CriticalsD=20 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=4
 fakelag-drip-static200.actrace	pending	AutoClickerH=1
-fakelag-drip-static200-legit-flush.actrace	cheat	CriticalsC=4 CriticalsD=6
+fakelag-drip-static200-legit-flush.actrace	cheat	CriticalsC=4 CriticalsD=1
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=194 TimerC=4
 legit-player-lag75-190ms.actrace	legit	-
 legit-player-lag75-drop3.actrace	legit	AutoClickerH=1
@@ -97,7 +97,7 @@ blink-slinky-in-0.5s.actrace	pending	-
 blink-slinky-in-2.0s.actrace	cheat	-
 blink-slinky-both-2.95s.actrace	cheat	BlinkC=4 BlinkF=6 LagScoreA=3
 blink-slinky-out-1.95s.actrace	cheat	BlinkA=1 BlinkC=6 BlinkF=12 LagScoreA=6
-blink-slinky-out-0.5s.actrace	cheat	BlinkD=24
+blink-slinky-out-0.5s.actrace	cheat	BlinkD=24 BlinkF=26 LagScoreA=5
 blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4
 blink-slinky-both-0.5s.actrace	cheat	BlinkD=6
 autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63 AutoClickerI=36
@@ -187,7 +187,7 @@ archive/legit-bow-taps-echo-foxtrot-01.actrace	legit	-
 archive/legit-join-lag-10tps.actrace	legit	-
 archive/legit-staircase-stack-1.actrace	legit	-
 archive/legit-staircase-stack-2.actrace	legit	-
-archive/legit-stuck-in-block-setbacks.actrace	legit	BadPacketsA=6 BadPacketsD=14 BadPacketsL=14 BadPacketsM=272 WTapB=1
+archive/legit-stuck-in-block-setbacks.actrace	legit	BadPacketsA=6 BadPacketsD=14 BadPacketsL=14 WTapB=1
 sim-legit-combat-40ms	legit	-
 sim-legit-combat-150ms-jitter	legit	-
 sim-legit-combat-300ms	legit	-
@@ -203,6 +203,7 @@ sim-legit-tabbed-out-4fps-lan	legit	-
 sim-legit-net-300ms-loss	legit	BacktrackE=1
 sim-legit-net-80ms	legit	-
 sim-legit-net-150ms-bursts	legit	-
+sim-legit-net-165ms-uplink-loss	legit	-
 sim-constant-delay-200	pending	-
 sim-backtrack-150	cheat	BacktrackE=151 BacktrackG=2 LagScoreA=4
 sim-legit-net-long-fights	legit	-
@@ -210,11 +211,14 @@ sim-backtrack-30-long	cheat	BacktrackG=5
 sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5 LagScoreA=3
 sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=151 LagScoreA=11
 sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194 LagScoreA=12 TimerA=1
-sim-blink-600	cheat	BlinkD=22
-sim-blink-600-every-8s	cheat	BacktrackE=9 BlinkD=6 LagScoreA=6
+sim-blink-600	cheat	BlinkD=22 BlinkF=25 LagScoreA=12
+sim-blink-600-every-8s	cheat	BacktrackE=9 BlinkD=6 BlinkF=11 LagScoreA=11
 sim-blink-1000	cheat	BlinkA=1 BlinkC=26 BlinkF=27 LagScoreA=14
 sim-blink-2000	cheat	BacktrackE=69 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=15
 sim-blink-vape-300	cheat	BlinkB=28
+sim-blink-random-150ms	cheat	BacktrackE=1 BlinkF=25 LagScoreA=11
+sim-blink-both-150ms	cheat	BacktrackE=3 BlinkC=2 BlinkF=27 LagScoreA=13
+sim-lagswitch-100ms	cheat	BacktrackE=29
 sim-timer-1.03	cheat	TimerA=71
 sim-timer-1.1	cheat	TimerA=238
 sim-timer-0.8	cheat	TimerB=435
@@ -228,6 +232,9 @@ sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
 sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofG=22
 sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
+sim-disabler-transaction-drop	cheat	BadPacketsA=11
+sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72 HitboxC=13
+sim-disabler-keepalive-drop	cheat	PingSpoofA=432
 sim-bypass-timer-pulse	cheat	TimerA=425 TimerB=588
 sim-bypass-timer-pulse-balanced	cheat	TimerA=749 TimerB=477
 sim-bypass-timer-pulse-mild	cheat	TimerA=77 TimerB=11
@@ -287,6 +294,27 @@ sim-wtap-module-perfect	cheat	WTapA=382
 sim-wtap-module-random-hold	cheat	WTapD=9
 sim-wtap-module-random-hold-old	cheat	-
 sim-wtap-module-delay2	cheat	WTapE=495
+sim-legit-human-pvp-a-01	legit	-
+sim-legit-human-pvp-b-01	legit	-
+sim-legit-human-player-02	legit	-
+sim-legit-human-player-lag-340ms	legit	-
+sim-legit-human-player-lag150-330ms	legit	-
+sim-legit-human-player-lag75-190ms	legit	-
+sim-legit-human-player-lag75-drop3	legit	-
+sim-legit-human-drop4-alfa	legit	KillAuraI=1
+sim-legit-human-drop4-delta002	legit	-
+sim-legit-human-lag75-alfa-02	legit	-
+sim-legit-human-lag75-delta002-02	legit	AimM=1
+sim-legit-human-keepsprint-slinky-trace6	legit	-
+sim-legit-human-velocity-LEGITCPS034	legit	AimM=1
+sim-legit-human-highping-200ms-25min	legit	-
+sim-legit-net-human-velocity-LEGITCPS029	legit	-
+sim-legit-net-human-velocity-LEGITCPS034	legit	-
+sim-legit-net-human-keepsprint-slinky-trace6	legit	-
+sim-legit-net-human-drop4-delta002	legit	-
+sim-legit-net-human-highping-200ms-25min	legit	-
+sim-legit-net-human-lag75-alfa-02	legit	-
+sim-legit-net-human-lag75-delta002-02	legit	-
 sim-hitselect-10	cheat	HitSelectA=39
 sim-legit-bridge-ninja	legit	-
 sim-legit-bridge-speed	legit	-
@@ -303,7 +331,7 @@ sim-autopot-spread	cheat	AutoPotC=3
 sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotA=75 AutoPotC=4 PacketOrderC=75
 sim-legit-refill	legit	-
-sim-refill-no-open	cheat	RefillA=4
+sim-refill-no-open	cheat	RefillA=12
 sim-refill-simulated	cheat	RefillB=69
 sim-legit-eat	legit	-
 sim-legit-eat-300ms	legit	-
@@ -326,6 +354,19 @@ sim-legit-chest	legit	-
 sim-legit-chest-150ms	legit	-
 sim-cheststealer	cheat	ChestStealerA=35
 sim-cheststealer-instant	cheat	ChestStealerA=43 ChestStealerB=38 ChestStealerC=6
+sim-disabler-sprint	cheat	WTapB=1198
+sim-disabler-sprint-toggle	cheat	BadPacketsF=1199
+sim-disabler-sneak	cheat	BadPacketsF=1199
+sim-disabler-abilities	cheat	BadPacketsO=1199
+sim-disabler-vehicle	cheat	BadPacketsR=1199
+sim-disabler-place	cheat	BadPacketsT=1199
+sim-disabler-dig	cheat	BadPacketsX=1198
+sim-legit-inventory-walk	legit	-
+sim-legit-inventory-walk-150ms	legit	-
+sim-invmove	cheat	InventoryWalkA=278
+sim-invmove-rotate	cheat	InventoryWalkA=273 InventoryWalkB=233
+sim-invmanager-silent	cheat	RefillB=93
+sim-invmanager-no-open	cheat	InventoryWalkA=286 InventoryWalkB=22 RefillA=102
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10
@@ -333,7 +374,7 @@ sim-legit-horse	legit	-
 sim-legit-idle	legit	-
 sim-legit-teleports	legit	-
 sim-norotate	cheat	BadPacketsJ=16
-sim-derp	cheat	BadPacketsC=5
+sim-derp	cheat	BadPacketsC=2000
 sim-perfect-horse-jump	cheat	HorseJumpA=61
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-

@@ -343,7 +343,10 @@ the runner's speed cancels out; allocation is measured in separate short forks w
 `family=all` measured 369-434 B per tick between runs of the same code on one machine. With it off, the figure is every allocation the code makes (`all` 496 B, `none`
 332 B on main e0382b4) and identical to the tenth of a byte across runs and CPU counts, so an allocation failure is a
 new allocation, even one C2 might hide on some runs. Over its time budget, everything is measured once more and the
-better run counts.
+better run counts. A run whose own error (JMH's 99.9 % interval) is above 10 % cannot tell 10 % apart, so its error is
+allowed on top: `ModernMovementBench` compiles to 31 or 39 µs per tick, by fork (run 463: a base with one of each,
+±17 %, failed a head that had not touched it). On CI every `ReplayBench` and `TrackedPlayerBench` row is within 5 %, so
+their limit stays 10 %.
 
 Only one machine's numbers are comparable. Between two GitHub runners the same code's time ratios differed by up to
 39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027, `KillAura` 1.49 and 1.79), and the runner's JDK 17 allocated about
