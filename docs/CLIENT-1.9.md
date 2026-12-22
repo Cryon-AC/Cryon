@@ -298,7 +298,33 @@ known, so both picks are always allowed. The nearest point of an attack may be 0
 impossible-hit gate), a right click's not. KillAuraI's crosshair counts the item pick as on. A server that turns the
 option off gets the lenient side of this.
 
+## 26.2 to 26.4.1 (from 2026-12-22, #270 G3)
+
+Decompiled 26.2, 26.3 and 26.4.1 against 26.1, with ViaVersion `29e220a` (`Protocol26_2To26_3`, `26_3To26_4`):
+
+| Fact | Releases | What reaches a 1.8 server | Where |
+|---|---|---|---|
+| Swing packet | 26.3+ | `PUNCH` replaces `SWING`, sent explicitly after an attack, a miss and each dig tick (`LocalPlayer` no longer sends one in `swing`); ViaVersion maps it to a main-hand swing, so `C02` then `C0A` as before. Spectators still attack without one. | `Minecraft.startAttack`, `continueAttack`; `EntityPacketRewriter26_3` |
+| Swing after use, place or interact | 26.3+ | none: `swing(hand, animation, false)` animates locally only, ViaVersion adds no packet. A `C08` comes without its `C0A` (26.2 and older: one right after a successful use). | `Minecraft.startUseItem` |
+| Teleport answer | 26.3+ | `ACCEPT_TELEPORTATION` carries the position and rotation; ViaVersion writes them as the position-and-look packet older clients send right after it (not on the ground): the same `C06` answer. | `ClientPacketListener.handleMovePlayer`; `EntityPacketRewriter26_3` |
+| Entity interpolation | 26.2 | as 26.1: 3 linear steps from the current position (`InterpolationHandler`) | `LivingEntity` |
+| Entity interpolation | 26.3 | `SteppedInterpolationHandler`: every move is queued as a step (ViaVersion: 3 ticks each), the entity walks the whole path of queued positions and only speeds up when it falls behind (`max(remaining / 2, 1)`, eased by half each tick; a player's update interval is 2). With a move every tick it trails about 2 moves, after a burst of moves several more. | `SteppedInterpolationHandler`, `LivingEntity.createInterpolationHandler`; `EntityPacketRewriter26_3` |
+| Entity interpolation | 26.4+ | stepped, but ViaVersion sets `startImmediately` for servers older than 26.3: each move cancels the queue and lerps from the current position over 3 ticks (`Player`: `create(this, 3)`), the same positions as 26.1. | `SteppedInterpolationHandler.startInterpolating`; `EntityPacketRewriter26_4.handleVecDelta` |
+| Attack charge, sprint knockback | 26.2-26.4.1 | unchanged (`Player.attack`, `causeExtraKnockback`, the same reset callers) | `Player`, `MultiPlayerGameMode`, `Minecraft` |
+| Move threshold, idle ticks, tick end | 26.2-26.4.1 | unchanged (`Mth.square(2.0E-4)`, 20-tick reminder, `CLIENT_TICK_END` every tick) | `LocalPlayer.sendPosition`, `Minecraft.tick` |
+| Tick order | 26.3+ | `gameMode.tick` (the slot packet) before the pick, not after; keys and attacks still follow both | `Minecraft.tick` |
+
+So 26.3 is the one release whose view of other players differs from the model (`TrackedPlayer` lerps 3 linear steps
+for every release): measured in a stand-alone model of both handlers with a target sprinting at 0.28 blocks a tick,
+the 26.3 position lies up to 0.15 blocks behind and 0.09 ahead of the linear one with a move every tick, 0.41/0.23
+with 3 ticks of jitter, and up to about 1.1 blocks behind when 5 % of the moves arrive 2-6 ticks late. Reach, Hitbox
+and Misplace can fail a legit 26.3 client on a target that runs towards it after a lag burst (known gap below).
+
 ## Known gaps
+
+- 26.3 clients (protocol 777) see other players through the stepped interpolation above, which the entity model does
+  not follow: Reach/Hitbox/Misplace may fail them after bursts. Needs a 26.3 branch in `TrackedPlayer` (the queued
+  path and its catch-up speed) or a wider view for that release; 26.2 and 26.4+ are unaffected.
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
