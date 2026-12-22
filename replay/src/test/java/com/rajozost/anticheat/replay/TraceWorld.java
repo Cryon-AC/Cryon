@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 /**
@@ -147,6 +148,35 @@ final class TraceWorld implements PredictionWorld {
             placed.remove(k);
             return;
         }
+        int i = timed(k);
+        placedPrior[i] = prior;
+        placedNanos[i] = nanos;
+        placedSettle[i] = settleSequence;
+    }
+
+    /**
+     * The client's own dig of a known block, as {@code BlockSync.clientState} follows it: a tick whose flying packet
+     * arrived before the dig finished ({@code nanos}, the arrival of its {@code C07}) still stands on the block, a later
+     * one finds air (the client removed it in that tick), or the block again while the server may have refused it,
+     * until the first transaction written after the change ({@code settleSequence}) is answered.
+     */
+    void dig(int x, int y, int z, long nanos, long settleSequence) {
+        long k = key(x, y, z);
+        int prior = cells.get(k, Integer.MIN_VALUE);
+        if (prior <= 0) {
+            block(x, y, z, 0); // nothing known there, or air already: a plain change
+            placed.remove(k);
+            return;
+        }
+        int i = timed(k);
+        block(x, y, z, 0);
+        placedPrior[i] = prior;
+        placedNanos[i] = nanos;
+        placedSettle[i] = settleSequence;
+    }
+
+    /** The slot of a timed change at {@code k}, new or the cell's last. */
+    private int timed(long k) {
         int i = placed.get(k, -1);
         if (i < 0) {
             if (placedCount == placedPrior.length) {
@@ -157,9 +187,7 @@ final class TraceWorld implements PredictionWorld {
             i = placedCount++;
             placed.put(k, i);
         }
-        placedPrior[i] = prior;
-        placedNanos[i] = nanos;
-        placedSettle[i] = settleSequence;
+        return i;
     }
 
     boolean recorded() {
@@ -237,7 +265,7 @@ final class TraceWorld implements PredictionWorld {
                 return placedPrior[i];
             }
             if (i >= 0 && tickAcked < placedSettle[i]) {
-                return s | OR_AIR;
+                return BlockStates.either(s, placedPrior[i]); // a placement: the block or air; a dig: air or the block
             }
         }
         return s >= 0 ? s : s == COVERED_AIR ? 0 : UNKNOWN;

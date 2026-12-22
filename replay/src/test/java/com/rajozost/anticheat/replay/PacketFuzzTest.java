@@ -434,6 +434,8 @@ class PacketFuzzTest {
                 // The client's own placement (the fuzzer writes it right behind its C08), as the plugin's BlockSync
                 // knows it: air for ticks before the click, then the block once the next transaction is answered.
                 world.placement(x, y, z, state, nanos, ctx.latency().sentSequence() + 1);
+            } else if (ctx != null && ticks > 0) {
+                world.dig(x, y, z, nanos, ctx.latency().sentSequence() + 1); // its own dig, written behind its C07
             } else {
                 world.block(x, y, z, state);
             }
