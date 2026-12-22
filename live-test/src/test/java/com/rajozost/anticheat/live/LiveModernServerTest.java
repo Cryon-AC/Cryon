@@ -22,13 +22,16 @@ import static org.junit.jupiter.api.Assertions.fail;
  * ({@code docs/design/multi-server-version.md}, phase 2): it enables without an error, two 1.21.11 clients join and
  * walk near each other through teleports, a second configuration phase and the server's {@code /tick rate} and
  * {@code freeze}, each session gets exactly the pings and teleports its client answered, and nobody of them is flagged;
- * a client joining while the server ticks slowly neither. Four clients that cheat are each flagged by their own check
- * and no other. Without the flag the same server is refused. {@code -Dlive.scenario=modern -Dlive.modernJava=<Java 21>}; report
+ * a client joining while the server ticks slowly neither. The clients that cheat are each flagged by their own check
+ * and no other. A trace of one client has its clicks as it made them, and its replay judges its hits as the server did.
+ * Without the flag the same server is refused. {@code -Dlive.scenario=modern -Dlive.modernJava=<Java 21>}; report
  * {@code live-test/build/live/live-modern-report.md}.
  */
 class LiveModernServerTest {
 
     private static final int SECONDS = 15;
+    /** How long the clients fight before the attributes change. */
+    private static final long FIGHT_SECONDS = Long.getLong("live.seconds", 15L);
     /** Each cheat with the checks that may flag it; at least one must. */
     private static final Map<ModernClient.Cheat, List<String>> CHEATS = new LinkedHashMap<>();
 
@@ -38,11 +41,17 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.DROPS_PINGS, Arrays.asList("BadPacketsA"));
         CHEATS.put(ModernClient.Cheat.IGNORES_TP, Arrays.asList("BadPacketsM"));
         CHEATS.put(ModernClient.Cheat.REACH, Arrays.asList("ReachA", "ReachB"));
-        CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA"));
+        // A ray past the side of the box meets the grown box closer than the real one (ReachB).
+        CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "ReachB"));
     }
 
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
             + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
+    /**
+     * A single failure is a problem for a legit client too, except this one: a runner that stops the clients' process for
+     * 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would.
+     */
+    static final String FROZEN = "BacktrackE count=1 confirmed=false";
     private static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
@@ -76,6 +85,7 @@ class LiveModernServerTest {
             server.start(null);
             run(server, problems, report);
             server.close();
+            trace(server, problems, report);
             flags(Violations.read(server.dataFolder().resolve("violations.log")), problems, report);
             for (String l : server.output(0)) {
                 if (PLUGIN_ERROR.matcher(l).find()) {
@@ -103,7 +113,7 @@ class LiveModernServerTest {
             }
         }
         for (Violations.Entry e : v.entries) {
-            if (e.player.startsWith("Modern")) {
+            if (e.player.startsWith("Modern") && !e.line.contains(FROZEN)) {
                 problems.add("legit client flagged: " + e.line);
             }
         }
@@ -130,7 +140,7 @@ class LiveModernServerTest {
         for (ModernClient c : fighters) {
             c.fight(true);
         }
-        Thread.sleep(SECONDS * 1000L);
+        Thread.sleep(FIGHT_SECONDS * 1000L);
         server.command("attribute Modern1 minecraft:entity_interaction_range base set 4.5");
         server.command("attribute Modern2 minecraft:scale base set 1.6");
         server.command("tp Modern1 -152.5 -60 -150.5");
@@ -144,6 +154,62 @@ class LiveModernServerTest {
         }
         if (clients.get(0).farHits() == 0) {
             throw new AssertionError("Modern1 never used its longer reach");
+        }
+    }
+
+    /** Modern1 places, uses, digs and clicks; its trace goes on through {@link #fight}. */
+    private static void work(TestServer server, ModernClient client) throws Exception {
+        for (String item : new String[]{"hotbar.0 with obsidian 8", "hotbar.1 with diamond_sword", "hotbar.2 with bow",
+                "hotbar.3 with spectral_arrow 8", "weapon.offhand with end_crystal 8"}) {
+            server.command("item replace entity " + client.name + " " + item);
+        }
+        Thread.sleep(500L);
+        client.startWork();
+        for (int i = 0; client.working() && i < 100; i++) {
+            Thread.sleep(100L);
+        }
+        Thread.sleep(500L);
+        server.command("kill @e[type=minecraft:end_crystal]");
+    }
+
+    /** The clicks of {@link ModernClient#startWork} as the trace has them, and the fight as its replay judges it. */
+    private static final List<String> CLICKS = Arrays.asList(
+            "item 49", "click 1", "at -193 -61 -197, 8 16 8",
+            "slot 1",
+            "item 276", "click 1", "at -193 -60 -197, 8 16 8", "item 276", "does 0", "click 255",
+            "off hand 2: 426 0 -193 -60 -197 1", "off hand 0: -1 0 0 0 0 0",
+            "off hand 4: -1 0 0 0 0 0", "off hand 4: -1 0 0 0 0 0",
+            "dig 0", "digs -193 -60 -197 with 276", "dig 1",
+            "slot 2", "item 261", "does 2", "click 255", "dig 5",
+            "window 0 37 0 0", "closed 0");
+
+    private static void trace(TestServer server, List<String> problems, StringBuilder report) throws Exception {
+        List<Path> files = new ArrayList<>();
+        try (java.util.stream.Stream<Path> all = Files.list(server.dataFolder().resolve("traces"))) {
+            all.filter(f -> f.toString().endsWith(".actrace")).forEach(files::add);
+        }
+        if (files.size() != 2) {
+            problems.add("two traces expected: " + files);
+        }
+        for (Path file : files) {
+            ModernTrace trace = new ModernTrace(file);
+            report.append("- Trace ").append(file.getFileName()).append(": ").append(trace.clicks.size())
+                    .append(" klik-hændelser, crystals ").append(trace.crystals).append(" (").append(trace.crystalsGone)
+                    .append(" fjernet), ").append(trace.judged).append(" af ").append(trace.attacks)
+                    .append(" slag bedømt i afspilningen, fejl ").append(trace.flags).append('\n');
+            if (trace.attacks < 50 || trace.judged < trace.attacks * 0.9 || !trace.flags.isEmpty()) {
+                problems.add(file.getFileName() + ": the replay judges " + trace.judged + " of " + trace.attacks
+                        + " hits, fails " + trace.flags);
+            }
+            if (!file.getFileName().toString().contains("Modern1")) {
+                continue;
+            }
+            if (!trace.clicks.equals(CLICKS)) {
+                problems.add("the trace's clicks are " + trace.clicks + ", not " + CLICKS);
+            }
+            if (!trace.crystals.equals(Collections.singletonList("-192.5 -59.0 -196.5")) || trace.crystalsGone != 1) {
+                problems.add("the trace's crystals: " + trace.crystals + ", removed " + trace.crystalsGone);
+            }
         }
     }
 
@@ -165,7 +231,12 @@ class LiveModernServerTest {
         }
         server.command("execute as IGNORES_TP at @s run tp @s ~3 ~ ~3");
         Thread.sleep(SECONDS * 1000L);
+        server.command("cryon trace Modern1");
+        server.command("cryon trace Modern2");
+        work(server, clients.get(0));
         fight(server, clients, cheats, report);
+        server.command("cryon trace Modern1");
+        server.command("cryon trace Modern2");
         for (ModernClient c : cheats) {
             if (c.closed() != null) {
                 problems.add(c.name + " lost its connection: " + c.closed());

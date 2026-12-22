@@ -66,6 +66,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@code C0E} mode 2: swap the hovered slot with the hotbar slot {@code button} (number keys). */
     private static final int CLICK_MODE_SWAP = 2;
     private static final int HOTBAR_LAST_SLOT = 44;
+    /** The off hand in the player's own window (1.9+). */
+    private static final int OFFHAND_SLOT = 45;
     /** C08 face of an item use without a block; it does not swing. */
     private static final int USE_ITEM_FACE = 255;
     /** blockHitDelay (5) plus one tick of packet order slack. */
@@ -269,6 +271,8 @@ public final class PlayerContext implements ConnectionEvents {
     private long useSwingPacket = -1L;
     /** What the next C08 item use does ({@link #traceItemUse}), or {@link #USE_UNKNOWN}. */
     private int nextUseKind = USE_UNKNOWN;
+    /** The item last used is the off hand's ({@link #clientOffhand}). */
+    private boolean offhandUse;
     /** The held item of the next and of the current C08 item use ({@link #traceUsedItem}), -1 if not known. */
     private int nextUsedItem = -1;
     private int nextUsedData;
@@ -1231,6 +1235,46 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+        clientPackets++;
+        swingArmed = false;
+        if (kind == OFFHAND_SWING) {
+            orderAction(ORDER_SWING);
+            worldAction(WORLD_SWING);
+            return;
+        }
+        if (kind == OFFHAND_SWAP) {
+            orderAction(ORDER_DIG);
+            worldAction(WORLD_DIG);
+            // The server stops the use as it swaps the hands (handlePlayerAction: stopUsingItem).
+            itemUseEnd(false);
+            return;
+        }
+        // The off hand's turn comes only when the main hand's use did nothing: no swing of that one follows.
+        placeSwingPending = false;
+        useSwingPacket = -1L;
+        if (kind == OFFHAND_INTERACT) {
+            orderAction(ORDER_INTERACT);
+            worldAction(WORLD_INTERACT);
+            return;
+        }
+        orderAction(ORDER_PLACE);
+        worldAction(WORLD_USE);
+        if (kind == OFFHAND_USE && use != USE_NONE) {
+            usedItem = item;
+            usedData = 0;
+            offhandUse = true;
+            for (ItemUseListener listener : listeners.itemUse) {
+                try {
+                    listener.onItemUse(this, use);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
+            }
+        }
+    }
+
+    @Override
     public void clientBlockPlace(long nanos, int face) {
         clientPackets++;
         charge.onPlace(face, nextUseKind);
@@ -1239,6 +1283,8 @@ public final class PlayerContext implements ConnectionEvents {
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
+            usedItem = nextUsedItem;
+            nextUsedItem = -1;
             for (PlaceListener listener : listeners.place) {
                 try {
                     listener.onBlockPlace(this, face, nanos);
@@ -1252,6 +1298,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             int kind = nextUseKind;
             nextUseKind = USE_UNKNOWN;
+            offhandUse = false;
             usedItem = nextUsedItem;
             usedData = nextUsedData;
             nextUsedItem = -1;
@@ -2259,7 +2306,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         // Switching items stops an item use on the server.
         flagPacket(FlagCause.HELD_ITEM, -1);
-        if (changed) {
+        if (changed && !offhandUse) {
             itemUseEnd(false);
         }
     }
@@ -2414,7 +2461,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * During {@link ItemUseListener#onItemUse}: the 1.8 item id of the used item ({@link #traceUsedItem}), -1 if not
-     * known (traces before 2026-12-19).
+     * known (traces before 2026-12-19). On a modern server also during {@link PlaceListener#onBlockPlace}.
      */
     public int usedItemId() {
         return usedItem;
@@ -2434,7 +2481,8 @@ public final class PlayerContext implements ConnectionEvents {
         }
         // Another window holds the hotbar at other indices: any change may replace the stack in hand.
         boolean hand = windowId != 0 || (heldSlot < 0
-                ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot);
+                ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot)
+                || offhandUse && slot == OFFHAND_SLOT;
         if (hand) {
             itemUseEnd(true);
         }

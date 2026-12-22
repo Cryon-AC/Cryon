@@ -83,6 +83,8 @@ val serverApiNewest by configurations.creating { isTransitive = false }
 
 dependencies {
     "testImplementation"("org.ow2.asm:asm:9.11.1")
+    // PacketEvents' item tables need it (NumericItemIdsTest); every server brings its own.
+    "testRuntimeOnly"("com.google.code.gson:gson:2.10.1")
     serverApiOldest("org.spigotmc:spigot-api:1.17.1-R0.1-SNAPSHOT")
     serverApiNewest("org.spigotmc:spigot-api:26.4.1-R0.1-SNAPSHOT")
 }

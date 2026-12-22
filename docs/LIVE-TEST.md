@@ -267,4 +267,12 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   (TimerB), every 20th ping unanswered (BadPacketsA), a teleport ignored (BadPacketsM), hits from up to 4.2 blocks
   (ReachA or B) and hits on boxes grown by 0.3 (HitboxA).
 
+- `/cryon trace` records both clients. One of them first places obsidian, puts an end crystal on it with the off hand,
+  swaps its hands, digs, draws a bow and clicks in its inventory (`ModernClient.startWork`): the trace must hold exactly
+  those clicks with their items and blocks. The replay of each trace must judge the hits the server judged, without a
+  failure (`ModernTrace`).
+- The clients run frames as vanilla does: the packets that came since the last frame, then the ticks that are due, at most
+  10. `-Dlive.seconds=300` makes the fight longer; stopping and continuing the test process or the server meanwhile
+  (`kill -STOP`, `-CONT`) shows what a freeze does to the checks.
+
 Report: `live-test/build/live/live-modern-report.md`.

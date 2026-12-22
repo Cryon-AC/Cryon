@@ -219,6 +219,27 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void offhandRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "offhand", uuid, "")) {
+            writer.clientOffhand(1L, ConnectionEvents.OFFHAND_USE_ON, ConnectionEvents.ITEM_RESPAWN_ANCHOR,
+                    ConnectionEvents.USE_NONE, -30_000_000, -64, 30_000_000, 5);
+            writer.clientOffhand(2L, ConnectionEvents.OFFHAND_USE, -1, ConnectionEvents.USE_UNKNOWN, 0, 0, 0, 0);
+            writer.clientOffhand(3L, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+                seen.add(nanos + " " + kind + " " + item + " " + use + " " + x + " " + y + " " + z + " " + face);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 2 2001 0 -30000000 -64 30000000 5", "2 1 -1 -1 0 0 0 0",
+                "3 4 -1 0 0 0 0 0"), seen);
+    }
+
+    @Test
     void attackChargeRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

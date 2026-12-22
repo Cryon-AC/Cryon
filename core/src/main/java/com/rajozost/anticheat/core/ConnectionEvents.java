@@ -512,10 +512,46 @@ public interface ConnectionEvents {
     default void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
     }
 
+    /** {@link #clientOffhand}: the off hand swings (a use of its item that succeeded). */
+    int OFFHAND_SWING = 0;
+    /** {@link #clientOffhand}: {@code USE_ITEM} with the off hand. */
+    int OFFHAND_USE = 1;
+    /** {@link #clientOffhand}: {@code USE_ITEM_ON} with the off hand, on the block at x, y, z and its face. */
+    int OFFHAND_USE_ON = 2;
+    /** {@link #clientOffhand}: a right click with the off hand on the entity whose id is in x. */
+    int OFFHAND_INTERACT = 3;
+    /** {@link #clientOffhand}: the key that swaps the hands' items ({@code SWAP_ITEM_WITH_OFFHAND}). */
+    int OFFHAND_SWAP = 4;
+
+    /**
+     * What a client does with its off hand on a modern server (from 2026-12-22; ViaVersion hides it from a 1.8 one). One
+     * right click tries the main hand and then, unless that did something, the off hand ({@code
+     * Minecraft.startUseItem}), so these are never clicks of their own and the main hand's events stay as on 1.8.
+     * {@code kind} is one of the {@code OFFHAND_*}; for the two uses {@code item} is the off hand's item as in {@link
+     * #traceUsedItem} and {@code use} what it does ({@code USE_*}), otherwise -1 and {@link #USE_NONE}.
+     */
+    default void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+    }
+
+    /**
+     * {@link #serverEntitySpawn} type of an object: this bit and its 1.8 {@code S0E} id (an end crystal: 51). A mob keeps
+     * its plain 1.8 id.
+     */
+    int SPAWN_OBJECT = 0x100;
+    int SPAWN_END_CRYSTAL = SPAWN_OBJECT | 51;
+
+    /**
+     * {@link #traceUsedItem} and {@link #digTarget} ids of items newer than the numeric ids (1.8's, and 1.9-1.12's for
+     * items new there: end crystal 426). Every other newer item is {@link #ITEM_MODERN}.
+     */
+    int ITEM_MODERN = 2000;
+    int ITEM_RESPAWN_ANCHOR = 2001;
+
     /**
      * Not a packet: the held item of a {@code C08} item use (face {@link #PLACE_FACE_USE_ITEM}) as the server saw it
      * when the packet arrived, its 1.8 item id (0 for an empty hand, -1 if not known) and damage value; written right
-     * before {@link #traceItemUse} for the same packet (AutoPotC, from 2026-12-19).
+     * before {@link #traceItemUse} for the same packet (AutoPotC, from 2026-12-19). On a modern server also before the
+     * {@link #clientBlockPlace} of a click on a block.
      */
     default void traceUsedItem(long nanos, int itemId, int data) {
     }

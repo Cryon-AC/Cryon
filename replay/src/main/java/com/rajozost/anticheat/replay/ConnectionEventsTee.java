@@ -228,6 +228,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+        first.clientOffhand(nanos, kind, item, use, x, y, z, face);
+        second.clientOffhand(nanos, kind, item, use, x, y, z, face);
+    }
+
+    @Override
     public void traceUsedItem(long nanos, int itemId, int data) {
         first.traceUsedItem(nanos, itemId, data);
         second.traceUsedItem(nanos, itemId, data);

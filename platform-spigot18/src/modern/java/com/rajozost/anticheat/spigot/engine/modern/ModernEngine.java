@@ -40,6 +40,11 @@ public final class ModernEngine implements ServerEngine {
     }
 
     @Override
+    public void start() {
+        ModernItems.load();
+    }
+
+    @Override
     public PacketWrapper<?> transaction(short id) {
         return new WrapperPlayServerPing(id);
     }
@@ -60,22 +65,24 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public int heldItem(Object bukkitPlayer, int heldSlot) {
-        return -1;
+        int id = ModernItems.id(bukkitPlayer, heldSlot);
+        return id < 0 ? -1 : id << 16;
     }
 
     @Override
     public int heldItemId(Object bukkitPlayer, int heldSlot) {
-        return -1;
+        return ModernItems.id(bukkitPlayer, heldSlot);
     }
 
     @Override
     public int itemUse(Object bukkitPlayer, int heldSlot) {
-        return ConnectionEvents.USE_UNKNOWN;
+        return ModernItems.use(bukkitPlayer, heldSlot);
     }
 
     @Override
     public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
-        sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, 0, 0);
+        // Which block it is comes with the modern server's own block model (phase 3): unknown is judged by no check.
+        sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, Math.max(0, ModernItems.id(player, wireSlot)), 0);
         return -1;
     }
 }

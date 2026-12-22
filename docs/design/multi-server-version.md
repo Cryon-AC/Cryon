@@ -161,8 +161,8 @@ inlines the calls.
 - Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
   ones, which read several packets straight from their 1.8 bytes.
 - Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
-  `CheckService.attachModern` (Reach, Hitbox, BacktrackE, TimerA-C, BadPacketsA/B/M; only flags); without the flag the
-  plugin refuses a modern server, as before.
+  `CheckService.attachModern` (Reach, Hitbox, BacktrackE, TimerA-C, BadPacketsA/B/M; only flags) and `/cryon trace` and
+  `/cryon version`; without the flag the plugin refuses a modern server, as before.
 - `plugin.yml` has `api-version: '1.13'` (§2.1); 1.8.8 ignores it.
 
 ### 3.3 The contract
@@ -182,8 +182,10 @@ it (signatures are decided there):
 | Teleport id and confirm (`serverTeleport`, `clientTeleportConfirm`; done) | `TeleportQueue` matches by id, exact. 1.21.11's `handleMovePlayer` sends `ACCEPT_TELEPORTATION` and its position (on ground false) right after it, wherever it stands; the server numbers each join's teleports from 1 |
 | Configuration start/end (done, no event) | The server takes the player out of the world and joins it again (new entity id, teleports numbered from 1), so the session ends at `CONFIGURATION_ACKNOWLEDGED` and the join starts a new one; no ping is sent in between |
 | Tick rate and steps (`serverTickRate`, `serverTickSteps`; done for Timer) | The client ticks every `max(50 ms, 1 s / rate)`, 50 ms while frozen (1.21.11's `getTickTargetMillis`); `latency/TickRate` keeps both lengths until the change is proven applied |
+| Clicks, digs, item uses, windows (done, on the 1.8 events) | `USE_ITEM_ON` with the main hand is a 1.8 block click (`clientBlockPlace` with the face, then `placeTarget`; `traceUsedItem` now before both), `USE_ITEM` a 1.8 item use. Items keep their numeric ids (`NumericItemIds`; `ITEM_MODERN` for those without one) |
+| The off hand (`clientOffhand`; done) | One right click tries the main hand, then the off hand. Its packets are events of their own, never clicks: uses, uses on a block or entity, its swing, the key that swaps the hands |
 | Block sequence ack | The client's own predicted block changes end exactly at the ack |
-| Object entities (crystals, boats, minecarts) | Collision and crystal hits |
+| Object entities (crystals: `serverEntitySpawn` with `SPAWN_END_CRYSTAL`, done; boats, minecarts) | Collision and crystal hits |
 
 ### 3.4 The server version in the core
 

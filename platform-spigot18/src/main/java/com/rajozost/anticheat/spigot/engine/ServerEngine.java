@@ -27,6 +27,13 @@ public interface ServerEngine {
      */
     boolean fullPlatform();
 
+    /** {@code heldSlot} of the calls below for the item in the off hand (a modern server's {@code Inventory.SLOT_OFFHAND}). */
+    int SLOT_OFFHAND = 40;
+
+    /** Main thread, once, as the plugin is enabled: builds what the calls on the network threads read. */
+    default void start() {
+    }
+
     /**
      * One own transaction with {@code id} (-1 .. -32767), which the client answers in order with everything before
      * it: an {@code S32} the client must answer on 1.8.8, a ping on 1.17+. Main thread or network thread.
@@ -46,7 +53,8 @@ public interface ServerEngine {
     void send(User user, PacketWrapper<?> packet);
 
     /**
-     * The held item as {@code id << 16 | damage} in 1.8 ids (0 for an empty hand), -1 if not known; {@code heldSlot}
+     * The held item as {@code id << 16 | damage} in 1.8 ids (0 for an empty hand; newer items: {@code
+     * ConnectionEvents.ITEM_MODERN}, always with damage 0), -1 if not known; {@code heldSlot}
      * the hotbar slot from the client's last {@code C09} or the server's last {@code S09}, or -1. Network thread.
      */
     int heldItem(Object bukkitPlayer, int heldSlot);

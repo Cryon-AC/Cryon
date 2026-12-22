@@ -39,6 +39,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private MainTick mainTick;
     private WallService walls;
     private Diagnostics diagnostics;
+    /** On a modern server only; {@link #diagnostics} has its own. */
+    private TraceCommand traces;
     private CheckMenu menu;
     private ReplayService replays;
     private TcpQueueProbe tcpProbe;
@@ -271,13 +273,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
-     * bridges, one ping per tick, the checks of {@code CheckService.attachModern} with their alerts, log and history; no
-     * probe, bait, clone, anti-ESP, menu or command.
+     * bridges, one ping per tick, the checks of {@code CheckService.attachModern} with their alerts, log and history, and
+     * traces ({@link ModernCommand}); no probe, bait, clone, anti-ESP or menu.
      */
     private void enableModern() {
         checks.load();
         checks.history().start();
         checks.startServices();
+        sessions.engine().start();
         // CLIENT_TICK_END is read as the client sent it (ModernInboundBridge); a server before 1.21.2 does not have it, and
         // ViaVersion drops a newer client's.
         sessions.viaTickEnd(Protocols.sendsTickEnd(sessions.engine().protocol()));
@@ -285,8 +288,18 @@ public final class AntiCheatPlugin extends JavaPlugin {
             sessions.alreadyOnline(p.getUniqueId());
         }
         mainTick = new MainTick(this, 0);
+        traces = new TraceCommand(this, sessions, new File(getDataFolder(), "traces"));
+        sessions.onCreate(traces::startArmedTrace);
+        sessions.onRemove(traces::closeTrace);
+        PluginCommand cryon = getCommand("cryon");
+        if (cryon != null) {
+            ModernCommand command = new ModernCommand(this, sessions, traces);
+            cryon.setExecutor(command);
+            cryon.setTabCompleter(command);
+        }
         inbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new ModernInboundBridge(sessions), PacketListenerPriority.LOWEST);
+                .registerListener(new ModernInboundBridge(sessions, sessions.engine().protocol()),
+                        PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol()),
                         PacketListenerPriority.MONITOR);
@@ -464,6 +477,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (diagnostics != null) {
             diagnostics.closeAll();
+        }
+        if (traces != null) {
+            traces.closeAll();
         }
         if (replays != null) {
             replays.stop();

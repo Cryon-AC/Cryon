@@ -4,38 +4,51 @@ import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.event.UserLoginEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3f;
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAnimation;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import org.bukkit.entity.Player;
 
 /**
  * {@link InboundBridge} of a modern server ({@code docs/design/multi-server-version.md}). Its own class, because the
  * packets differ in kind and layout: a 1.8.8 server never loads it, and {@link InboundBridge} has no branch for it.
- * So far the client's own state, its teleports, its answers to our pings and its hits; the rest of the wire table comes
- * with the checks.
+ * So far the client's own state, its teleports, its answers to our pings, its hits, clicks, digs and windows; the rest of
+ * the wire table comes with the checks.
  */
 final class ModernInboundBridge implements PacketListener {
 
     private final SessionRegistry sessions;
+    private final ModernWindows windows;
 
-    ModernInboundBridge(SessionRegistry sessions) {
+    ModernInboundBridge(SessionRegistry sessions, int serverProtocol) {
         this.sessions = sessions;
+        this.windows = new ModernWindows(serverProtocol);
     }
 
     @Override
@@ -103,6 +116,9 @@ final class ModernInboundBridge implements PacketListener {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 sink.clientAttack(now, interact.getEntityId());
+            } else if (interact.getHand() == InteractionHand.OFF_HAND) {
+                sink.clientOffhand(now, ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE,
+                        interact.getEntityId(), 0, 0, 0);
             } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
                 Vector3d at = interact.getLocation();
                 sink.clientInteractEntity(now, interact.getEntityId(), true, (float) at.getX(), (float) at.getY(),
@@ -116,6 +132,23 @@ final class ModernInboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.ANIMATION) {
             if (new WrapperPlayClientAnimation(event).getHand() == InteractionHand.MAIN_HAND) {
                 sink.clientSwing(now);
+            } else {
+                sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWING, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+            }
+        } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
+            useOn(session, new WrapperPlayClientPlayerBlockPlacement(event), event.getPlayer(), now);
+        } else if (type == PacketType.Play.Client.USE_ITEM) {
+            use(session, new WrapperPlayClientUseItem(event).getHand(), event.getPlayer(), now);
+        } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
+            dig(session, new WrapperPlayClientPlayerDigging(event), event.getPlayer(), now);
+        } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
+            windows.click(event.getByteBuf(), sink, now);
+        } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
+            sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
+        } else if (type == PacketType.Play.Client.CLIENT_STATUS) {
+            if (new WrapperPlayClientClientStatus(event).getAction()
+                    == WrapperPlayClientClientStatus.Action.PERFORM_RESPAWN) {
+                sink.clientStatus(now, ConnectionEvents.STATUS_PERFORM_RESPAWN);
             }
         } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
             int action = action(new WrapperPlayClientEntityAction(event).getAction());
@@ -152,6 +185,64 @@ final class ModernInboundBridge implements PacketListener {
         }
         session.markInWorld();
         session.markFlying(now);
+    }
+
+    /**
+     * {@code USE_ITEM_ON}, the right click on a block. The item and what it does come first, as before a 1.8 {@code
+     * C08}; the cursor in 1/16 block, as every client before 1.11 sent it.
+     */
+    private static void useOn(Session session, WrapperPlayClientPlayerBlockPlacement use, Object player, long now) {
+        ConnectionEvents sink = session.sink();
+        Vector3i at = use.getBlockPosition();
+        int face = use.getFaceId();
+        if (use.getHand() == InteractionHand.OFF_HAND) {
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE_ON,
+                    session.engine().heldItemId(player, ServerEngine.SLOT_OFFHAND), ConnectionEvents.USE_NONE,
+                    at.getX(), at.getY(), at.getZ(), face);
+            return;
+        }
+        sink.traceUsedItem(now, session.engine().heldItemId(player, session.heldSlot()), 0);
+        sink.clientBlockPlace(now, face);
+        Vector3f cursor = use.getCursorPosition();
+        sink.placeTarget(now, at.getX(), at.getY(), at.getZ(), sixteenths(cursor.getX()), sixteenths(cursor.getY()),
+                sixteenths(cursor.getZ()));
+    }
+
+    /** {@code USE_ITEM}: the held item itself, once no entity or block took the click. */
+    private static void use(Session session, InteractionHand hand, Object player, long now) {
+        ConnectionEvents sink = session.sink();
+        int slot = hand == InteractionHand.OFF_HAND ? ServerEngine.SLOT_OFFHAND : session.heldSlot();
+        int item = session.engine().heldItemId(player, slot);
+        int kind = session.engine().itemUse(player, slot);
+        if (hand == InteractionHand.OFF_HAND) {
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE, item, kind, 0, 0, 0, 0);
+            return;
+        }
+        sink.traceUsedItem(now, item, 0);
+        sink.traceItemUse(now, kind);
+        sink.clientBlockPlace(now, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    private static int sixteenths(float cursor) {
+        return (int) (cursor * 16.0F) & 0xFF;
+    }
+
+    private static void dig(Session session, WrapperPlayClientPlayerDigging dig, Object player, long now) {
+        ConnectionEvents sink = session.sink();
+        DiggingAction action = dig.getAction();
+        if (action == DiggingAction.SWAP_ITEM_WITH_OFFHAND) {
+            sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+            return;
+        }
+        int id = action.getId(ServerVersion.V_1_8_8);
+        if (id < ConnectionEvents.DIG_START || id > ConnectionEvents.DIG_RELEASE_USE_ITEM) {
+            return; // newer than 1.8 (a spear's stab): the swing after it is the click
+        }
+        sink.clientDigging(now, id);
+        if ((action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING)
+                && player instanceof Player) {
+            session.engine().digTarget(sink, now, (Player) player, session.heldSlot(), dig.getBlockPosition());
+        }
     }
 
     private static int action(WrapperPlayClientEntityAction.Action action) {

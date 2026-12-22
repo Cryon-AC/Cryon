@@ -939,6 +939,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientOffhand(nanos, kind, item, use, x, y, z, face);
+        end(nanos);
+    }
+
+    @Override
     public void traceUsedItem(long nanos, int itemId, int data) {
         if (!begin(nanos)) {
             return;

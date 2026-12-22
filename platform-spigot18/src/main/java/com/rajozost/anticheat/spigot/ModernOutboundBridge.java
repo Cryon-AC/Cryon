@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityPositionSync;
@@ -21,7 +22,10 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenHorseWindow;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
@@ -39,8 +43,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 /**
  * {@link OutboundBridge} of a modern server, its own class for the same reason as {@link ModernInboundBridge}: the
  * 1.8.8 bridge reads several packets straight from their 1.8 bytes. So far our pings, teleports, the server's
- * keep-alives and {@code /tick}, and what decides an attack: other players with their moves, poses and scales, and the
- * client's own reach, scale, pose, vehicle, game mode, abilities and camera.
+ * keep-alives and {@code /tick}, the windows and slots, end crystals, and what decides an attack: other players with
+ * their moves, poses and scales, and the client's own reach, scale, pose, vehicle, game mode, abilities and camera.
  */
 final class ModernOutboundBridge implements PacketListener {
 
@@ -55,6 +59,7 @@ final class ModernOutboundBridge implements PacketListener {
     private static final int RELATIVE_Z = 4;
 
     private final SessionRegistry sessions;
+    private final ModernWindows windows;
     private final int serverProtocol;
     /** False on 26.3+, whose moves carry steps of their own ({@code tracking/StepRows}): not read yet. */
     private final boolean entities;
@@ -62,6 +67,7 @@ final class ModernOutboundBridge implements PacketListener {
     ModernOutboundBridge(SessionRegistry sessions, int serverProtocol) {
         this.sessions = sessions;
         this.serverProtocol = serverProtocol;
+        this.windows = new ModernWindows(serverProtocol);
         this.entities = tracksEntities(serverProtocol);
     }
 
@@ -141,14 +147,48 @@ final class ModernOutboundBridge implements PacketListener {
                 sink.serverAbilities(now, flags, abilities.getFlySpeed(), abilities.getFOVModifier());
                 break;
             }
-            case CAMERA:
-                sink.serverCamera(now, new WrapperPlayServerCamera(event).getCameraId());
+            case CAMERA: {
+                int camera = new WrapperPlayServerCamera(event).getCameraId();
+                sink.serverCamera(now, camera);
+                int self = session.context().selfEntityId();
+                if (self == -1 || camera != self) {
+                    session.camera().cameraAway(session.context().latency().sentSequence());
+                }
+                break;
+            }
+            case OPEN_WINDOW:
+                sink.serverOpenWindow(now, new WrapperPlayServerOpenWindow(event).getContainerId());
+                OutboundBridge.schedulePostTransaction(event, session);
+                break;
+            case OPEN_HORSE_WINDOW:
+                sink.serverOpenWindow(now, new WrapperPlayServerOpenHorseWindow(event).getWindowId());
+                OutboundBridge.schedulePostTransaction(event, session);
+                break;
+            case CLOSE_WINDOW:
+                sink.serverCloseWindow(now, new WrapperPlayServerCloseWindow(event).getWindowId());
+                break;
+            case HELD_ITEM_CHANGE: {
+                int slot = new WrapperPlayServerHeldItemChange(event).getSlot();
+                session.setHeldSlot(slot);
+                sink.serverHeldItemChange(now, slot);
+                break;
+            }
+            case SET_SLOT:
+                windows.setSlot(event.getByteBuf(), sink, now);
+                break;
+            case SET_PLAYER_INVENTORY:
+                windows.setPlayerInventory(event.getByteBuf(), sink, now);
+                break;
+            case WINDOW_ITEMS:
+                windows.windowItems(event.getByteBuf(), sink, now);
                 break;
             case SPAWN_ENTITY: {
                 WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
-                if (spawn.getEntityType() == EntityTypes.PLAYER) {
+                int kind = spawn.getEntityType() == EntityTypes.PLAYER ? -1
+                        : spawn.getEntityType() == EntityTypes.END_CRYSTAL ? ConnectionEvents.SPAWN_END_CRYSTAL : 0;
+                if (kind != 0) {
                     Vector3d at = spawn.getPosition();
-                    sink.serverEntitySpawn(now, spawn.getEntityId(), -1, at.getX(), at.getY(), at.getZ());
+                    sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
                     OutboundBridge.schedulePostTransaction(event, session);
                 }
                 break;
@@ -220,6 +260,13 @@ final class ModernOutboundBridge implements PacketListener {
             case CHANGE_GAME_STATE:
             case PLAYER_ABILITIES:
             case CAMERA:
+            case OPEN_WINDOW:
+            case OPEN_HORSE_WINDOW:
+            case CLOSE_WINDOW:
+            case HELD_ITEM_CHANGE:
+            case SET_SLOT:
+            case SET_PLAYER_INVENTORY:
+            case WINDOW_ITEMS:
                 return true;
             case SPAWN_ENTITY:
             case ENTITY_RELATIVE_MOVE:

@@ -14,15 +14,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * A minimal 1.21.11 client: joins, answers teleports, keep-alives, pings and chunk batches as vanilla does, and walks
  * in a small circle on the flat world, with a pause now and then in which it sends nothing but {@code CLIENT_TICK_END}.
  * Its ticks are as long as the server's {@code /tick} makes them. From {@link #fight} on it hits the nearest player as
- * vanilla does ({@link #click}), and sneaks now and then. It has no physics: only for what does not judge movement
- * ({@code LiveModernServerTest}). Packet ids are protocol 774's.
+ * vanilla does ({@link #click}), and sneaks now and then; {@link #startWork} makes it build. It has no physics: only for
+ * what does not judge movement ({@code LiveModernServerTest}). Packet ids are protocol 774's.
  */
 public final class ModernClient implements Connection.Listener {
 
@@ -35,6 +37,7 @@ public final class ModernClient implements Connection.Listener {
     private static final int S_LOGIN = 0x30;
     private static final int S_MOVE_ENTITY_POS = 0x33;
     private static final int S_MOVE_ENTITY_POS_ROT = 0x34;
+    private static final int S_MOVE_ENTITY_ROT = 0x36;
     private static final int S_PING = 0x3B;
     private static final int S_POSITION = 0x46;
     private static final int S_REMOVE_ENTITIES = 0x4B;
@@ -46,15 +49,21 @@ public final class ModernClient implements Connection.Listener {
     private static final int C_CHUNK_BATCH_RECEIVED = 0x0A;
     private static final int C_TICK_END = 0x0C;
     private static final int C_CONFIGURATION_ACKNOWLEDGED = 0x0F;
+    private static final int C_CONTAINER_CLICK = 0x11;
+    private static final int C_CONTAINER_CLOSE = 0x12;
     private static final int C_INTERACT = 0x19;
     private static final int C_KEEP_ALIVE = 0x1B;
     private static final int C_POSITION = 0x1D;
     private static final int C_POSITION_LOOK = 0x1E;
     private static final int C_LOOK = 0x1F;
+    private static final int C_PLAYER_ACTION = 0x28;
     private static final int C_PLAYER_INPUT = 0x2A;
     private static final int C_PLAYER_LOADED = 0x2B;
     private static final int C_PONG = 0x2C;
+    private static final int C_SET_CARRIED_ITEM = 0x34;
     private static final int C_SWING = 0x3C;
+    private static final int C_USE_ITEM_ON = 0x3F;
+    private static final int C_USE_ITEM = 0x40;
 
     /** {@code BuiltInRegistries.ENTITY_TYPE} and {@code ATTRIBUTE} ids. */
     private static final int PLAYER_TYPE = 155;
@@ -62,12 +71,20 @@ public final class ModernClient implements Connection.Listener {
     private static final int ATTRIBUTE_SCALE = 25;
     /** {@code Input}: the sneak key. */
     private static final int SHIFT = 32;
+    /** {@code ServerboundPlayerActionPacket.Action}. */
+    private static final int DIG_START = 0;
+    private static final int DIG_ABORT = 1;
+    private static final int RELEASE_USE_ITEM = 5;
+    private static final int SWAP_HANDS = 6;
+    private static final int UP = 1;
     /** How much farther than the server allows {@link Cheat#REACH} hits, and how far {@link Cheat#HITBOX} grows boxes. */
     private static final double CHEAT_REACH = 1.2D;
     private static final double CHEAT_BOX = 0.3D;
 
     private static final long CONFIGURATION_DELAY_MS = 300L;
     private static final long TICK_NANOS = 50_000_000L;
+    /** Between two frames (about 200 a second). */
+    private static final long FRAME_MS = 5L;
 
     /** A cheat, from {@link #cheat} on; also a player name in the live test (16 characters at most). */
     public enum Cheat {
@@ -92,6 +109,8 @@ public final class ModernClient implements Connection.Listener {
     private double[] position = new double[3];
     private int dropped;
 
+    /** Read but not handled: that waits for the next frame ({@link #frames}). */
+    private final Queue<Object[]> received = new ConcurrentLinkedQueue<>();
     /** Packets between two bundle delimiters: handled together, so no tick sees half of them. Null outside a bundle. */
     private List<Object[]> bundle;
     private final Map<Integer, ModernPlayer> players = new HashMap<>();
@@ -106,7 +125,12 @@ public final class ModernClient implements Connection.Listener {
     private float pitch;
     private float sentYaw;
     private float sentPitch;
+    /** Ticks since the last position was sent. */
+    private int still;
     private int nextClick;
+    /** The tick {@link #work} started in, -1 when it is not at it. */
+    private volatile int working = -1;
+    private int sequence;
     private volatile int hits;
     private volatile int farHits;
 
@@ -117,7 +141,7 @@ public final class ModernClient implements Connection.Listener {
         connection = Connection.loginModern(host, port, name,
                 UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)));
         connection.startReading(name + "-read", this);
-        ticks = new Thread(this::walk, name + "-ticks");
+        ticks = new Thread(this::frames, name + "-ticks");
         ticks.setDaemon(true);
         ticks.start();
     }
@@ -146,6 +170,15 @@ public final class ModernClient implements Connection.Listener {
         fighting = on;
     }
 
+    /** Runs {@link #work} once, from the next tick on. */
+    public void startWork() {
+        working = Integer.MAX_VALUE;
+    }
+
+    public boolean working() {
+        return working != -1;
+    }
+
     /** Attack packets sent so far, and those of them from farther than 3 blocks. */
     public int hits() {
         return hits;
@@ -170,7 +203,11 @@ public final class ModernClient implements Connection.Listener {
     }
 
     @Override
-    public synchronized void onPacket(int id, Buf in) {
+    public void onPacket(int id, Buf in) {
+        received.add(new Object[]{id, in});
+    }
+
+    private void receive(int id, Buf in) {
         if (!configuring && id == S_BUNDLE_DELIMITER) {
             List<Object[]> packets = bundle;
             bundle = packets == null ? new ArrayList<>() : null;
@@ -265,7 +302,7 @@ public final class ModernClient implements Connection.Listener {
         } else if (id == S_UPDATE_ATTRIBUTES) {
             attributes(in.readVarInt(), in);
         } else if (id == S_MOVE_ENTITY_POS || id == S_MOVE_ENTITY_POS_ROT || id == S_ENTITY_POSITION_SYNC
-                || id == S_SET_ENTITY_DATA) {
+                || id == S_MOVE_ENTITY_ROT || id == S_SET_ENTITY_DATA) {
             ModernPlayer p = players.get(in.readVarInt());
             if (p == null) {
                 return;
@@ -274,6 +311,8 @@ public final class ModernClient implements Connection.Listener {
                 p.view.sync(in.readDouble(), in.readDouble(), in.readDouble());
             } else if (id == S_SET_ENTITY_DATA) {
                 p.data(in);
+            } else if (id == S_MOVE_ENTITY_ROT) {
+                p.view.rotation(); // starts its interpolation again, from where it is shown
             } else {
                 p.view.delta(in.readShort(), in.readShort(), in.readShort());
             }
@@ -348,6 +387,82 @@ public final class ModernClient implements Connection.Listener {
         connection.send(C_SWING, new Buf().writeVarInt(0));
     }
 
+    /**
+     * A player with obsidian, a sword and a bow in the first three hotbar slots, end crystals in the off hand and arrows:
+     * places the obsidian, puts a crystal on it with the sword in hand (every hand and use the client tries before that),
+     * swaps the hands and back, digs at the obsidian, draws the bow, and clicks in the inventory. Three blocks east of
+     * the last teleport, on the ground of a flat world.
+     */
+    private void work(int tick, double[] c) throws IOException {
+        if (working == -1) {
+            return;
+        }
+        if (working == Integer.MAX_VALUE) {
+            working = tick;
+        }
+        int x = (int) Math.floor(c[0]) + 3;
+        int y = (int) Math.floor(c[1]);
+        int z = (int) Math.floor(c[2]) - 1;
+        int step = tick - working;
+        if (step == 0) {
+            useOn(0, x, y - 1, z);
+            swing(0);
+        } else if (step == 5) {
+            hold(1);
+        } else if (step == 10) {
+            useOn(0, x, y, z);
+            use(0);
+            useOn(1, x, y, z);
+            swing(1);
+        } else if (step == 15 || step == 20) {
+            action(SWAP_HANDS, 0, 0, 0, 0);
+        } else if (step == 25) {
+            action(DIG_START, x, y, z, UP);
+            swing(0);
+        } else if (step > 25 && step < 30) {
+            swing(0);
+        } else if (step == 30) {
+            action(DIG_ABORT, x, y, z, UP);
+        } else if (step == 35) {
+            hold(2);
+        } else if (step == 40) {
+            use(0);
+        } else if (step == 55) {
+            action(RELEASE_USE_ITEM, 0, 0, 0, 0);
+        } else if (step == 60) {
+            // Window 0, no state id, the sword's slot, the left button, PICKUP; nothing changed, nothing carried.
+            connection.send(C_CONTAINER_CLICK, new Buf().writeVarInt(0).writeVarInt(0).writeShort(37).writeByte(0)
+                    .writeVarInt(0).writeVarInt(0).writeBoolean(false));
+        } else if (step == 65) {
+            connection.send(C_CONTAINER_CLOSE, new Buf().writeVarInt(0));
+            working = -1;
+        }
+    }
+
+    private void hold(int slot) throws IOException {
+        connection.send(C_SET_CARRIED_ITEM, new Buf().writeShort(slot));
+    }
+
+    private void swing(int hand) throws IOException {
+        connection.send(C_SWING, new Buf().writeVarInt(hand));
+    }
+
+    private void use(int hand) throws IOException {
+        connection.send(C_USE_ITEM, new Buf().writeVarInt(hand).writeVarInt(++sequence).writeFloat(yaw).writeFloat(pitch));
+    }
+
+    /** The middle of the block's top. */
+    private void useOn(int hand, int x, int y, int z) throws IOException {
+        connection.send(C_USE_ITEM_ON, new Buf().writeVarInt(hand).writePosition14(x, y, z).writeVarInt(UP)
+                .writeFloat(0.5F).writeFloat(1.0F).writeFloat(0.5F).writeBoolean(false).writeBoolean(false)
+                .writeVarInt(++sequence));
+    }
+
+    private void action(int action, int x, int y, int z, int face) throws IOException {
+        connection.send(C_PLAYER_ACTION, new Buf().writeVarInt(action).writePosition14(x, y, z).writeByte(face)
+                .writeVarInt(action == DIG_START ? ++sequence : 0));
+    }
+
     /** {@code LocalPlayer.tick}: the keys go out when they change, before the position. */
     private void sneak(int tick) throws IOException {
         boolean key = fighting && tick % 60 >= 40;
@@ -369,50 +484,62 @@ public final class ModernClient implements Connection.Listener {
         }
     }
 
-    private void walk() {
-        long next = System.nanoTime();
-        int still = 0;
+    /**
+     * {@code Minecraft.runTick}: how many ticks the time since the last frame makes ({@code DeltaTracker.Timer.advanceTime}),
+     * then the packets that came meanwhile, then the ticks, at most 10; the rest are lost.
+     */
+    private void frames() {
+        long last = System.nanoTime();
+        double due = 0.0D;
+        int tick = 0;
         try {
-            for (int t = 0; closed == null; t++) {
-                synchronized (this) {
-                    double[] c = at;
-                    if (c != null) {
-                        click(t);
-                        for (ModernPlayer p : players.values()) {
-                            p.tick();
-                        }
-                        scale = nextScale;
-                        sneak(t);
-                        if (t % 200 < 150) {
-                            // A fighter runs, 0.2 blocks a tick.
-                            double a = fighting ? t / 5.0 : t / 20.0;
-                            position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
-                            if (!fighting) {
-                                yaw = t % 360;
-                                pitch = 0F;
-                            }
-                            still = 20;
-                        } else {
-                            still++;
-                        }
-                        still = sendPosition(still);
-                        connection.send(C_TICK_END, new Buf());
-                        sentTicks++;
-                    }
-                }
+            while (closed == null) {
                 double speed = cheat == Cheat.TIMER_FAST ? 1.1D : cheat == Cheat.TIMER_SLOW ? 0.8D : 1.0D;
-                next += (long) (tickNanos / speed);
-                long wait = next - System.nanoTime();
-                if (wait > 0) {
-                    Thread.sleep(wait / 1_000_000L, (int) (wait % 1_000_000L));
-                } else if (-wait > 10 * tickNanos) {
-                    // Minecraft.runTick: at most 10 ticks in one frame, the rest are lost.
-                    next = System.nanoTime() - 10 * tickNanos;
+                long now = System.nanoTime();
+                due += (now - last) * speed / tickNanos;
+                last = now;
+                int run = (int) due;
+                due -= run;
+                for (Object[] p = received.poll(); p != null; p = received.poll()) {
+                    receive((Integer) p[0], (Buf) p[1]);
                 }
+                for (int i = 0; i < Math.min(10, run); i++) {
+                    tick(tick++);
+                }
+                Thread.sleep(FRAME_MS);
             }
         } catch (IOException | InterruptedException e) {
             // disconnected
         }
+    }
+
+    private void tick(int t) throws IOException {
+        double[] c = at;
+        if (c == null) {
+            return;
+        }
+        click(t);
+        work(t, c);
+        for (ModernPlayer p : players.values()) {
+            p.tick();
+        }
+        scale = nextScale;
+        sneak(t);
+        if (t % 200 < 150) {
+            // A fighter runs, 0.2 blocks a tick.
+            double a = fighting ? t / 5.0 : t / 20.0;
+            position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
+            if (!fighting) {
+                yaw = t % 360;
+                pitch = 0F;
+            }
+            still = 20;
+        } else {
+            still++;
+        }
+        still = sendPosition(still);
+        connection.send(C_TICK_END, new Buf());
+        sentTicks++;
     }
 
     /**

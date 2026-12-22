@@ -252,7 +252,8 @@ final class TraceCommand {
 
 
     private void startBlockTask() {
-        if (blockTask == null) {
+        // TraceBlocks reads 1.8 block ids: a modern server's traces have no blocks yet.
+        if (blockTask == null && sessions.engine().fullPlatform()) {
             blockTask = Bukkit.getScheduler().runTaskTimer(plugin,
                     MainTick.timed(com.rajozost.anticheat.core.perf.Perf.Part.TRACE, this::sampleBlocks), 1L, 1L);
         }

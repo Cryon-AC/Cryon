@@ -246,6 +246,10 @@ public final class TraceReader {
             case TraceFormat.SERVER_SPAWN_MOB:
                 sink.serverSpawnMob(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readInt());
                 break;
+            case TraceFormat.CLIENT_OFFHAND:
+                sink.clientOffhand(nanos, in.readByte(), in.readShort(), in.readByte(), in.readInt(), in.readInt(),
+                        in.readInt(), in.readUnsignedByte());
+                break;
             case TraceFormat.TRACE_USED_ITEM:
                 sink.traceUsedItem(nanos, in.readShort(), in.readShort());
                 break;

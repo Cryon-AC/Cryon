@@ -244,6 +244,12 @@ public final class TraceFormat {
     /** {@code int id, byte attribute, double value} (from 2026-12-22). See {@code ConnectionEvents.serverEntityAttribute}. */
     public static final byte SERVER_ENTITY_ATTRIBUTE = 89;
 
+    /**
+     * {@code byte kind, short item, byte use, int x, y, z, byte face}: the off hand on a modern server (from 2026-12-22).
+     * See {@code ConnectionEvents.clientOffhand}.
+     */
+    public static final byte CLIENT_OFFHAND = 90;
+
     private TraceFormat() {
     }
 }
