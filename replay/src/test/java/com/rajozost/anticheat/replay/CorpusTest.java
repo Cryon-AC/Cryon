@@ -329,7 +329,7 @@ class CorpusTest {
             case "Regen":
                 return true;
             default:
-                return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                return t == CheckType.BACKTRACK_E || t == CheckType.BACKTRACK_H || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
                         || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
         }
     }

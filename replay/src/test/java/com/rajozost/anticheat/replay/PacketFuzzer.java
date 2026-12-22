@@ -26,8 +26,8 @@ import java.util.Random;
  * tick), the flight toggle ({@code C13}), sprint and sneak ({@code C0B}, M3), then the flying packet (M1, M2). The
  * movement is {@link PlayerPhysics}; the mouse turns in whole sensitivity steps (M5); clicks use the mouse-over of the
  * tick start (T3, T6, T9) with the 3.0 entity cut (T1) and the 10-tick miss lock; block breaking takes the client's
- * own dig time; right clicks wait 4 ticks. The server ticks every 50 ms (a transaction each tick, a keep-alive every 40,
- * the other player's moves, now and then a teleport or knockback); ping, jitter, short TCP stalls and frame hitches
+ * own dig time; right clicks wait 4 ticks. The server ticks every 50 ms (a transaction at the start of each tick and one
+ * after its entity packets, a keep-alive every 40, the other player's moves, now and then a teleport or knockback); ping, jitter, short TCP stalls and frame hitches
  * come from the seed. Keep-alives are answered from the network thread (T10).
  *
  * <p>{@link Mode#CHAOS}: the same client, with protocol-valid noise mixed in: every field any value the 1.8 wire can
@@ -156,6 +156,11 @@ final class PacketFuzzer {
     private long serverNext;
     /** How far the server's tick schedule is behind (a lag spike being caught up), in ns; 0 on time. */
     private long serverBehind;
+    /** The server tick wrote entity packets; when its second transaction goes out, right after them. */
+    private boolean movesSent;
+    private long afterMoves = Long.MAX_VALUE;
+    /** This server's usual time from the start of a tick to the end of its entity packets: 0.2-12 ms. */
+    private long trackerDelay;
     /** Seed statistics for the report: frame-rate changes and server lag spikes. */
     int frameRateChanges;
     int serverLagSpikes;
@@ -317,6 +322,7 @@ final class PacketFuzzer {
         mouseStep = f * f * f * 8.0F;
         clickMean = 20.0F / (5.0F + r.nextFloat() * 6.0F);
         allowFlying = r.nextInt(3) == 0;
+        trackerDelay = MS / 5L + r.nextInt(12_000) * 1000L;
 
         join(t);
         // The first frame after the join's S08 arrived (no tick of the player before it).
@@ -424,6 +430,7 @@ final class PacketFuzzer {
         sy = 64 * 32;
         sz = (int) Math.floor(p.z * 32.0D);
         sink.serverSpawnPlayer(t, TARGET, sx, sy, sz);
+        movesSent = true;
         targetSpawned = true;
         down(t, D_SPAWN, 0, sx, sy, sz, 0);
     }
@@ -435,10 +442,21 @@ final class PacketFuzzer {
      * back to back, 1-5 ms apart, until the schedule is met again.
      */
     private void serverUntil(long until) {
-        while (serverNext <= until) {
+        while (Math.min(serverNext, afterMoves) <= until) {
+            if (afterMoves < serverNext) {
+                flushUp(afterMoves);
+                transaction(afterMoves);
+                afterMoves = Long.MAX_VALUE;
+                continue;
+            }
             long t = serverNext;
             flushUp(t);
             serverTick(t);
+            if (movesSent) {
+                // OutboundBridge.schedulePostTransaction: one more once the tick's entity packets are written.
+                movesSent = false;
+                afterMoves = t + (serverBehind > 0 ? MS / 2L : (long) (trackerDelay * (0.5D + r.nextDouble())));
+            }
             if (mode == Mode.VANILLA && serverBehind == 0 && r.nextInt(6000) == 0) {
                 // This tick takes 100-1500 ms instead of 50: the schedule falls behind by the difference.
                 long took = (100 + r.nextInt(1400)) * MS;
@@ -461,9 +479,7 @@ final class PacketFuzzer {
     private void serverTick(long t) {
         serverTicks++;
         // The plugin's Pinger: a transaction at the start of every tick.
-        sink.serverTransaction(t, 0, tx, false);
-        down(t, D_TX, tx, 0, 0, 0, 0);
-        tx = (short) (tx == -30_000 ? -1 : tx - 1);
+        transaction(t);
         if (serverTicks % 40 == 0) {
             keepAliveId = r.nextInt();
             sink.serverKeepAlive(t + 1, keepAliveId);
@@ -472,6 +488,7 @@ final class PacketFuzzer {
         if (targetSpawned && r.nextInt(3000) == 0) {
             // Out of tracking range and back (EntityTracker): destroyed, spawned again later.
             sink.serverDestroyEntities(t + 2, new int[]{TARGET});
+            movesSent = true;
             targetSpawned = false;
             down(t + 2, D_DESTROY, 0, 0, 0, 0, 0);
         } else if (!targetSpawned && r.nextInt(60) == 0) {
@@ -497,19 +514,21 @@ final class PacketFuzzer {
             int vx = (int) (Math.sin(a) * 0.4D * 8000.0D);
             int vz = (int) (Math.cos(a) * 0.4D * 8000.0D);
             int vy = p.onGround ? 3200 : (int) (r.nextDouble() * 3000.0D);
-            sink.serverTransaction(t + 4, 0, tx, false);
-            down(t + 4, D_TX, tx, 0, 0, 0, 0);
-            tx = (short) (tx == -30_000 ? -1 : tx - 1);
+            transaction(t + 4);
             sink.serverEntityVelocity(t + 4, SELF, vx, vy, vz);
             count(K_VELOCITY);
             down(t + 4, D_VELOCITY, 0, vx, vy, vz, 0);
-            sink.serverTransaction(t + 4, 0, tx, false);
-            down(t + 4, D_TX, tx, 0, 0, 0, 0);
-            tx = (short) (tx == -30_000 ? -1 : tx - 1);
+            transaction(t + 4);
         }
         if (mode == Mode.CHAOS && r.nextInt(4) == 0) {
             chaosServer(t + 5);
         }
+    }
+
+    private void transaction(long t) {
+        sink.serverTransaction(t, 0, tx, false);
+        down(t, D_TX, tx, 0, 0, 0, 0);
+        tx = (short) (tx == -30_000 ? -1 : tx - 1);
     }
 
     /** The other player walks around ours at 1.5-3.5 blocks, at most a sprint per tick (relative moves). */
@@ -539,12 +558,14 @@ final class PacketFuzzer {
             sx += mx;
             sz += mz;
             sink.serverEntityTeleport(t, TARGET, sx, sy, sz, true);
+            movesSent = true;
             down(t, D_TELEPORT_ENTITY, 0, sx, sy, sz, 0);
             return;
         }
         sx += mx;
         sz += mz;
         sink.serverEntityRelativeMove(t, TARGET, mx, 0, mz, true);
+        movesSent = true;
         down(t, D_MOVE, 0, mx, 0, mz, 0);
     }
 

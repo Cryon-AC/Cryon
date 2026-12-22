@@ -22,24 +22,35 @@ import java.util.function.Supplier;
  * have seen them later, holds the second answer and lets the first through, which leaves its ping alone.
  *
  * <p>A pair is judged while fighting (an own attack in the last {@value #COMBAT_MS} ms) when both were answered in
- * order and the server wrote them at most {@value #MAX_GAP_MS} ms apart. The second answer is late when it lost more
- * than {@value #MIN_LATE_MS} ms (+ {@code margin}), and more than the gap between the two, to the first. A frame can
- * begin between two packets {@code g} ms apart in {@code g} of its {@code T} ms, and costs {@code T - g} then, so at
- * any frame rate at most half of a vanilla client's pairs are late. Jitter and loss delay either packet, so they stay
- * below that too (measured: 35 % with 60 ms of jitter each way). Each late pair counts {@code +1}, any other
- * {@code -}{@value #ON_TIME}, never below 0: that only climbs when more than two thirds are late. Fails at
- * {@value #EVIDENCE} and starts over.
+ * order and the server wrote them at most {@value #MAX_GAP_MS} ms apart. The second answer is late when
+ * <ul>
+ *   <li>it came more than {@value #MIN_APART_MS} ms (+ {@code margin}) after the first: longer than a frame at 40 fps.
+ *   A client at 60 or 40 fps stays in step with the server's ticks, so its frames can begin between the two for
+ *   seconds on end;</li>
+ *   <li>it lost more to the first than the two were written apart. A frame of {@code T} ms begins between packets
+ *   {@code g} ms apart in {@code g} of {@code T} cases and costs {@code T - g} then, so with {@code T - g > g} at most
+ *   half of a slower client's pairs are late. Jitter and loss delay either packet and stay below that too;</li>
+ *   <li>the first answer did not come with a client tick ({@value #SAME_FRAME_MS} ms), or a tick came well between the
+ *   two. Around 20 fps, in step with the server as well, every frame has its tick, so every answer comes with one and
+ *   no tick comes between.</li>
+ * </ul>
+ * Each late pair counts {@code +1}, a pair whose first answer came with a tick {@code -}{@value #WITH_TICK}, any other
+ * {@code -}{@value #ON_TIME}, never below 0: that only climbs when more than two thirds are late. A pair on time whose
+ * first answer was released together with the one before it says nothing (a hold ends that way) and counts 0. Fails at
+ * {@value #EVIDENCE} and starts over. Measured on simulated legit lines (docs): at most 7.
  *
- * <p>O(1) per move and answer, no allocation.
+ * <p>O(1) per move, answer and tick, no allocation.
  */
 public final class BacktrackSplitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
-        AttackListener {
+        PlayerContext.TickListener, AttackListener {
 
     static final int COMBAT_MS = 2000;
     static final int MAX_GAP_MS = 24;
-    static final int MIN_LATE_MS = 10;
+    static final int MIN_APART_MS = 28;
+    static final int SAME_FRAME_MS = 5;
     static final int ON_TIME = 2;
-    static final int EVIDENCE = 25;
+    static final int WITH_TICK = 1;
+    static final int EVIDENCE = 15;
     /** Two failures confirm. */
     static final double WEIGHT = 2.0D;
     private static final int RING = 256;
@@ -55,6 +66,13 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
     private long lastSequence = -1L;
     private long lastRtt;
     private long lastAnswer;
+    private long lastTick = Long.MIN_VALUE / 2;
+    /** The last answer came with a client tick, before or after it. */
+    private boolean withTick;
+    /** The first tick more than a 40 fps frame after the last answer, 0 before it. */
+    private long laterTick;
+    /** The last answer came together with the one before it. */
+    private boolean together;
 
     private int evidence;
     private int maxEvidence;
@@ -89,15 +107,32 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
     }
 
     @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        lastTick = nanos;
+        if (nanos - lastAnswer <= SAME_FRAME_MS * MS) {
+            withTick = true;
+        } else if (laterTick == 0L && nanos - lastAnswer > MIN_APART_MS * MS) {
+            laterTick = nanos;
+        }
+    }
+
+    @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         long before = sequence - 1L;
         boolean pair = before == lastSequence && movedAfter[(int) (before & (RING - 1))] == before;
         // What the second answer lost to the first: the answers' distance less that of the transactions.
         long lost = rttNanos - lastRtt;
-        long gap = nanos - lastAnswer - lost;
+        long apart = nanos - lastAnswer;
+        long gap = apart - lost;
+        // A tick well between the two answers ran in a frame that had the second transaction.
+        boolean ticked = withTick && (laterTick == 0L || nanos - laterTick <= SAME_FRAME_MS * MS);
+        boolean released = together;
         lastSequence = sequence;
         lastRtt = rttNanos;
         lastAnswer = nanos;
+        withTick = nanos - lastTick <= SAME_FRAME_MS * MS;
+        laterTick = 0L;
+        together = apart <= SAME_FRAME_MS * MS;
         if (!pair || gap > MAX_GAP_MS * MS || lastAttack == Long.MIN_VALUE || nanos - lastAttack > COMBAT_MS * MS) {
             return;
         }
@@ -106,8 +141,8 @@ public final class BacktrackSplitChecks implements PlayerContext.TransactionList
             return;
         }
         judged++;
-        if (lost <= Math.max(MIN_LATE_MS * MS, gap) + (long) (s.margin * MS)) {
-            evidence -= ON_TIME;
+        if (ticked || lost <= gap || apart <= MIN_APART_MS * MS + (long) (s.margin * MS)) {
+            evidence -= ticked ? WITH_TICK : released ? 0 : ON_TIME;
             if (evidence <= 0) {
                 clear();
             }

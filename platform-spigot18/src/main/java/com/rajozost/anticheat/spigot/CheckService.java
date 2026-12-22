@@ -1471,6 +1471,8 @@ public final class CheckService implements ViolationSink {
             // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
             session.register(new CriticalsChecks(cfg, sink));
             session.context().addAttackListener(checks);
+            // BacktrackH: every release answers a tick's transactions in the first frame that has them.
+            session.register(new BacktrackSplitChecks(cfg, sink));
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand

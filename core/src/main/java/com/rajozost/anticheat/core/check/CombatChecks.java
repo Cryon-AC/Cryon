@@ -305,7 +305,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         if (fails(cfg, CheckType.BACKTRACK_E, held)) {
             CheckSettings s = cfg.get(CheckType.BACKTRACK_E);
             SubCheck c = checks[INDEX[CheckType.BACKTRACK_E.ordinal()]];
-            if (!a.answersHeld && c.buffer() + share * weight(held) < s.threshold) {
+            if (c.buffer() + share * weight(held) < s.threshold) {
                 c.failQuietly(s, share * weight(held));
                 return;
             }
