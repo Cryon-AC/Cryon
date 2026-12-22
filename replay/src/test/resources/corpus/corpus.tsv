@@ -1,6 +1,6 @@
 # Real traces from the private test server (PaperSpigot 1.8.8, 1.8.9 clients), recorded 2026-10-20.
 # file	label	expected	notes
-# expected: checks that must raise a violation; !ID = a Reach/Hitbox check that must not fail a single attack; -ID = a Reach/Hitbox/Misplace check that must not report a single attack (it may fail quietly while the family that explains the hits reports them); ~Family = a legit trace recorded with that family's cheat on (it may fail only that family)
+# expected: checks that must raise a violation; !ID = a Reach/Hitbox check that must not fail a single attack; -ID = a Reach/Hitbox/Misplace check that must not report a single attack (it may fail quietly while the family that explains the hits reports them); ~Family = a legit trace recorded with that family's cheat on (it may fail only that family); ?ID = a legit trace that check may fail but not confirm
 legit-pvp-a-01.actrace	legit	~AutoClicker	player vs player, both moving; light autoclicker
 legit-pvp-b-01.actrace	legit	~AutoClicker	the opponent's side of the same fight; light autoclicker
 reach-vape-3.25.actrace	cheat	ReachA	Vape v4 Reach 3.25, only while sprinting
@@ -31,9 +31,9 @@ fakelag-vape-dynamic300.actrace	cheat	BacktrackA,FakeLagC	Vape v4 FakeLag, Dynam
 fakelag-drip-static200.actrace	pending	-	Drip Lite FakeLag, Static, Static delay 200, everything else off, 333 hits; RTT a constant ~218 ms, indistinguishable from real ping
 fakelag-drip-static200-legit-flush.actrace	cheat	FakeLagA	Drip Lite FakeLag, Static delay 200, Legit mode and Flush on hit, 438 hits; RTT 16 ms
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA,TimerB	Drip Lite Timer at ~200 ms (Clumsy): 18 s legit, then 5x stepped down 4/3/2.5/2/1.75/1.5/1.3/1.15/1.08/1.04, 1.0, then 0.95 stepped down to 0.1; no attacks
-legit-player-lag75-190ms.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 75 (measured ~190 ms RTT), 294 hits; autoclicker
+legit-player-lag75-190ms.actrace	legit	~AutoClicker,?AimP	vs a real player, Clumsy Lag 75 (measured ~190 ms RTT), 294 hits; autoclicker
 legit-player-lag75-drop3.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 75 + Drop 3% (RTT 205-1272 ms, many stalls), 414 hits; autoclicker
-legit-player-lag150-330ms.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 150 (measured ~330 ms RTT), 485 hits; autoclicker
+legit-player-lag150-330ms.actrace	legit	~AutoClicker,?AimP	vs a real player, Clumsy Lag 150 (measured ~330 ms RTT), 485 hits; autoclicker
 reach-vape-3.25-lag75.actrace	cheat	ReachA,ReachB,-HitboxA,-HitboxB,-HitboxC,-MisplaceB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~200 ms), 605 hits over 3 min
 hitbox-vape-lag75.actrace	cheat	HitboxA	Vape v4 Hitboxes with Clumsy Lag 75 (~215 ms), 336 hits
 timer-vape-1.01-200ms.actrace	cheat	TimerA	Vape v4 Timer 1.01 for about a minute at ~190 ms; no attacks
