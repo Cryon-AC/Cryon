@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.util.Stamps;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ExperienceOrb;
@@ -56,7 +57,7 @@ final class PlayerObstacles {
     /** Looks around an attacker who fought recently. Main thread. */
     void scanAround(Session session, Player player, long now) {
         EntityWallChecks checks = session.check(EntityWallChecks.class);
-        if (checks == null || now - checks.lastAttackNanos() > ACTIVE_NANOS) {
+        if (checks == null || !Stamps.within(checks.lastAttackNanos(), now, ACTIVE_NANOS)) {
             return;
         }
         for (Entity e : player.getNearbyEntities(SCAN_HORIZONTAL, SCAN_VERTICAL, SCAN_HORIZONTAL)) {
