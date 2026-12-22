@@ -59,7 +59,7 @@ class ModernServerAuraTest {
     void aurasAreConfirmed() {
         List<String> missed = new ArrayList<>();
         for (int protocol : PROTOCOLS) {
-            for (Object[] c : ViaAimSimulationTest.auras()) {
+            for (Object[] c : ViaAimSimulationTest.auras(protocol)) {
                 Profile p = (Profile) c[0];
                 for (long seed = 1; seed <= 2; seed++) {
                     Run r = run(p, protocol, seed);

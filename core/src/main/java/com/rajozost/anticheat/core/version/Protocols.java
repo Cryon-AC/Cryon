@@ -25,6 +25,8 @@ public final class Protocols {
     public static final int V1_14_4 = 498;
     public static final int V1_15 = 573;
     public static final int V1_16 = 735;
+    /** 1.16.4 and 1.16.5. */
+    public static final int V1_16_4 = 754;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18 = 757;
@@ -95,6 +97,17 @@ public final class Protocols {
         return newerThan18(protocol) ? 0.0D : (double) 0.1F;
     }
 
+    /**
+     * A right click whose pick eye lies inside the target's box sends the eye as its hit point. Up to 1.12.2 the box's
+     * {@code calculateIntercept} tries all six faces, so from inside it returns the exit face and that is the hit point;
+     * from 1.13 ({@code AABB.clip}) only the faces the ray enters through are tried, nothing is found from inside, and
+     * the pick keeps the eye ({@code raytraceresult == null ? eye : hitVec}; 1.14+ {@code ProjectileUtil
+     * .getEntityHitResult}: {@code clip.orElse(from)}).
+     */
+    public static boolean hitPointAtEyeInside(int protocol) {
+        return protocol >= V1_13;
+    }
+
     /** Eye height while sneaking: 1.62F - 0.08F up to 1.13.2, the crouching pose's 1.27F from 1.14. */
     public static double sneakEyeHeight(int protocol) {
         return protocol >= V1_14 ? (double) 1.27F : (double) (1.62F - 0.08F);
@@ -127,6 +140,14 @@ public final class Protocols {
      */
     public static boolean othersCrouch(int protocol) {
         return protocol >= V1_14;
+    }
+
+    /**
+     * 1.9-1.13.2: every player whose sneak flag is set has a 1.65-high box ({@code EntityPlayer.updateSize}, run at the
+     * end of each of its updates), others too; 1.8.9 keeps it 1.8 high.
+     */
+    public static boolean othersShrink(int protocol) {
+        return newerThan18(protocol) && protocol < V1_14;
     }
 
     /**
@@ -321,10 +342,7 @@ public final class Protocols {
         return protocol >= V1_21;
     }
 
-    /**
-     * 1.18.2+: an axis loses its motion only if the move lost at least {@code 1.0E-5F} ({@code Mth.equal}). The
-     * horizontal collision flag goes by it since 1.14.
-     */
+    /** 1.18.2+: an axis stops (its motion) only if it lost at least {@code 1.0E-5F} ({@code Mth.equal}). */
     public static boolean clipByEpsilon(int protocol) {
         return protocol >= V1_18_2;
     }
@@ -343,6 +361,27 @@ public final class Protocols {
     /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */
     public static boolean sendsTickEnd(int protocol) {
         return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.21.2+: the keys are sent when one changes, not with every riding tick; ViaVersion repeats the last ones it saw
+     * since the player mounted after each rotation packet ({@code ClientVehicleStorage}).
+     */
+    public static boolean sendsKeysOnChange(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.9+: the combat event that names the own player dead ({@code S42} ENTITY_DIED) opens the death screen; 1.8.9
+     * opens it only in a tick with the health at 0.
+     */
+    public static boolean combatEventKills(int protocol) {
+        return newerThan18(protocol);
+    }
+
+    /** 1.15+: the server can have the client respawn at once, without the death screen. */
+    public static boolean respawnsAtOnce(int protocol) {
+        return protocol >= V1_15;
     }
 
     /**
@@ -392,6 +431,17 @@ public final class Protocols {
     }
 
     /**
+     * 1.19.4+: a keep-alive that arrives while the game has been inside {@code glfwPollEvents} for over 200 ms (a window
+     * dragged or resized) is answered in the first client tick after it, not at once on the network thread
+     * ({@code handleKeepAlive}: {@code sendWhen(..., () -> !RenderSystem.isFrozenAtPollEvents(), 1 min)}; the deferred
+     * answers go in {@code ClientPacketListener.tick} from {@code MultiPlayerGameMode.tick}, after the frame's own
+     * transaction answers). 1.19-1.19.3 and older answer at once.
+     */
+    public static boolean defersKeepAliveWhileFrozen(int protocol) {
+        return protocol >= V1_19_4;
+    }
+
+    /**
      * Whether a double tap of the forward key starts the sprint only on the ground (from 1.13 also with the eyes in
      * water). 1.21.5+ {@code LocalPlayer.aiStep} asks only {@code canStartSprinting}: in the air too.
      */
@@ -413,6 +463,16 @@ public final class Protocols {
      */
     public static int doubleTapTicks(int protocol) {
         return protocol >= V1_21_9 ? 10 : 7;
+    }
+
+    /**
+     * 1.16+: {@code handleRespawn} gives the new {@code LocalPlayer} the old one's sneak key and sprint flag as
+     * {@code wasShiftKeyDown}/{@code wasSprinting} ({@code MultiPlayerGameMode.createPlayer(..., boolean, boolean)}): a
+     * key held through a world change is not sent again, and one let go is ended with the new player's first tick.
+     * Older clients start with both off.
+     */
+    public static boolean respawnKeepsKeys(int protocol) {
+        return protocol >= V1_16;
     }
 
     /** 1.21.9+: blindness stops a running sprint ({@code isMobilityRestricted}); before, it only kept one from starting. */

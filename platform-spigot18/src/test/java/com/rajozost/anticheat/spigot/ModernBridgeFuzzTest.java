@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -54,35 +55,34 @@ class ModernBridgeFuzzTest {
         List<String> problems = new ArrayList<>();
         Map<String, Integer> flags = new TreeMap<>();
         int[][] pairs = SimulatedClient.pairs();
-        int splits = 0;
         for (int seed = 0; seed < SEEDS * pairs.length; seed++) {
             int[] pair = pairs[seed % pairs.length];
             ModernWire wire = new ModernWire(pair[0], pair[1], SimulatedClient.SELF,
                     v -> {
                         if (!SimulatedClient.notModelled(v.check)) {
-                            flags.merge(v.check.toString(), 1, Integer::sum);
+                            flags.merge(v.check + " " + pair[0] + "-" + pair[1], 1, Integer::sum);
                         }
                     });
             ModernEncoder encoder = new ModernEncoder(wire, pair[0], seed, true);
             SimulatedClient.play(9_000_001L + seed, false, TICKS, pair, encoder.events());
             encoder.finish();
             assertTrue(encoder.packets > TICKS, "only " + encoder.packets + " packets");
-            int n = Math.min(encoder.sent.size(), encoder.got.size());
+            List<String> sent = held(encoder.sent);
+            List<String> got = held(encoder.got);
+            int n = Math.min(sent.size(), got.size());
             int i = 0;
-            while (i < n && (encoder.sent.get(i).equals(encoder.got.get(i)) || split(encoder, i))) {
-                splits += encoder.sent.get(i).equals(encoder.got.get(i)) ? 0 : 1;
+            while (i < n && sent.get(i).equals(got.get(i))) {
                 i++;
             }
-            if (i < encoder.sent.size() || i < encoder.got.size()) {
+            if (i < sent.size() || i < got.size()) {
                 problems.add("seed " + seed + ", client " + pair[0] + " on " + pair[1] + ", event " + i + " of "
-                        + encoder.sent.size() + "/" + encoder.got.size() + "\n    sent " + around(encoder.sent, i)
-                        + "\n    got  " + around(encoder.got, i));
+                        + sent.size() + "/" + got.size() + "\n    sent " + around(sent, i) + "\n    got  "
+                        + around(got, i));
             }
         }
         assertEquals("", String.join("\n", problems));
-        assertTrue(splits <= 1 + SEEDS * pairs.length / 100, splits + " use rotations read as a tick's movement");
         // docs/FUZZ.md: BacktrackE is the one known false flag of these streams, capped by PacketFuzzTest.
-        flags.remove(CheckType.BACKTRACK_E.toString());
+        flags.keySet().removeIf(k -> k.startsWith(CheckType.BACKTRACK_E.toString()));
         assertEquals("{}", flags.toString());
     }
 
@@ -276,15 +276,28 @@ class ModernBridgeFuzzTest {
     }
 
     /**
-     * The one known difference (docs/FUZZ.md): a 1.20.5-1.20.6 client's rotation for a use whose use-item packet comes
-     * after a packet the server wrote in between. The bridge passes it on as the client's movement then.
+     * A position-and-look packet is held until the client's next packet tells whether it was a use's
+     * ({@code Session.offerUse}), so what the server wrote in between is reported first.
      */
-    private static boolean split(ModernEncoder encoder, int i) {
-        List<String> sent = encoder.sent;
-        String use = "clientUseRotation ";
-        return sent.get(i).startsWith(use) && i + 1 < sent.size() && sent.get(i + 1).startsWith("server")
-                && encoder.got.get(i).startsWith("clientFlying " + sent.get(i).split(" ")[1] + " true ");
+    private static List<String> held(List<String> events) {
+        List<String> out = new ArrayList<>(events.size());
+        List<String> waiting = new ArrayList<>();
+        for (String event : events) {
+            if (event.startsWith("clientUseRotation ") || LOOKS.matcher(event).lookingAt()) {
+                waiting.add(event);
+                continue;
+            }
+            if (!event.startsWith("server")) {
+                out.addAll(waiting);
+                waiting.clear();
+            }
+            out.add(event);
+        }
+        out.addAll(waiting);
+        return out;
     }
+
+    private static final Pattern LOOKS = Pattern.compile("clientFlying \\S+ true \\S+ \\S+ \\S+ true ");
 
     private static String around(List<String> events, int i) {
         return events.subList(Math.max(0, Math.min(i, events.size()) - 1), Math.min(events.size(), i + 3)).toString();

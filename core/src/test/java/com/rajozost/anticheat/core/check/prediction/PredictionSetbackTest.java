@@ -240,9 +240,12 @@ class PredictionSetbackTest {
         });
     }
 
-    /** S08 (absolute): the client moves there, clears its motion and answers with C06 (on-ground false). */
+    /**
+     * S08 (absolute place, the look left alone as the plugin's {@code SetbackRotation} does): the client moves there,
+     * clears its motion and answers with C06 (on-ground false).
+     */
     private void teleport(double x, double y, double z) {
-        ctx.serverPlayerPosLook(nanos, x, y, z, 0.0F, 0.0F, 0);
+        ctx.serverPlayerPosLook(nanos, x, y, z, 0.0F, 0.0F, PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH);
         send(c -> {
             c.x = x;
             c.y = y;

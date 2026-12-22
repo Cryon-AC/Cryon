@@ -343,4 +343,19 @@ class TrackedPlayerTest {
         tracker.optionalTick(1, Double.NaN, Double.NaN);
         assertEquals(1, tracker.get(5).branchCount());
     }
+
+    @Test
+    void theFreshViewFollowsTheSneakFlag() {
+        TrackedPlayer p = new TrackedPlayer(1, 0, 64 * 32, 0, 0);
+        p.setPoses(true);
+        p.onFlags(2, 1);
+        p.tick(2);
+        assertTrue(p.startFresh());
+        assertEquals(TrackedPlayer.CROUCHING_HEIGHT, p.fresh().height(), 0);
+        p.onFlags(0, 3); // stands up while the client holds its answers
+        p.tick(2);
+        p.tickFresh(4, true, new TrackedPlayer.Generation());
+        assertEquals(Aabb.PLAYER_HEIGHT, p.height(), 0);
+        assertEquals(Aabb.PLAYER_HEIGHT, p.fresh().height(), 0);
+    }
 }

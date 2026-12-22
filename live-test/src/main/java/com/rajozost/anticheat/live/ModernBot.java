@@ -144,7 +144,8 @@ public final class ModernBot extends Bot {
         sequences = protocol >= 759;
         chunks = new ModernChunks(protocol);
         tickBeforeSpawn = false;
-        skipUnloaded = true;
+        skipUnloaded = protocol < Protocols.V1_16_4 || Protocols.worldLoadTicks(protocol) > 0;
+        sinksUnloaded = protocol < Protocols.V1_16_4;
         worldLoadTicks = Protocols.worldLoadTicks(protocol);
         pickBorder = Protocols.pickBorder(protocol);
         pickCurrentYaw = !Protocols.picksWithHeadYaw(protocol);

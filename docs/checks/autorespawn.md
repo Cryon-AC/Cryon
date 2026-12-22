@@ -39,6 +39,22 @@ waits. Counting from the `S06` (builds up to 479) and then from `S19`/`S06` (bui
 slow server with 20 minus the gap, 17 to 19 at 10 TPS. Replay `0008_alfa-20261129-102602` (mc-test) shows it: 2
 flying packets with the death screen open before the `S06` was written, then 18 more and nothing after.
 
+## 1.9+ clients (from 2026-12-22)
+
+Every release up to 1.21.11 enables the buttons after the same 20 screen ticks. Two things differ: the combat event
+`S42` ENTITY_DIED for the own player opens the screen as well (the platform reports it as a death packet for these
+clients), and flying packets do not count the ticks (ViaVersion stops passing them on for a dead player, and an idle
+client sends none). So they are judged by time:
+
+- The screen was open for at most `arrival of the C16 - writing of the death packet - fastest recent round trip`.
+- 20 ticks take at least 19 x 50 ms less the length of the frame that opened the screen, since a client that stalled
+  catches up with at most ten ticks at once. That frame began after the client's last answer in an earlier frame.
+- Less than that (minus `margin` ticks and 25 ms) fails; the weights are the same.
+
+A calm connection has a limit of about 880 ms, one that just stalled at least 425 ms. ViaVersion's
+`use-1_15-instant-respawn` (read from this server's `config.yml`) makes 1.15+ clients respawn at once: not judged then.
+Numbers: `docs/CLIENT-1.9.md`. Flags only (`CheckService.VIA_FLAG_ONLY`).
+
 ## Results
 
 - Unit test (`AutoRespawnChecksTest`): a respawn after exactly 20 ticks passes. Respawns after 0, 1 and 19 ticks fail.
@@ -53,6 +69,8 @@ flying packets with the death screen open before the `S06` was written, then 18 
 
 ## Known false positives
 
+- ViaVersion on a proxy with `use-1_15-instant-respawn: true`: the server cannot read that option, so 1.15+ clients fail
+  at every death.
 - A death in a chunk the client has not loaded: the player does not tick there (`isBlockLoaded`), so it sends fewer
   flying packets while the screen timer still runs. This is very rare (death far outside the loaded area). Raise
   `margin` if it shows up.

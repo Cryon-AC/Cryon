@@ -428,12 +428,21 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         return false;
     }
 
+    /** {@link PlayerContext#newEntitySeq} at the last judged sprint action. */
+    private long repeatEntitySeq = Long.MIN_VALUE;
+
     private void judgeRepeat(PlayerContext player, PlayerContext.FlagCause cause) {
         PlayerContext.FlagCause last = lastSprintAction;
         if (player.latency().ackedSequence() <= player.newEntitySeq()) {
             // Maybe still the player entity before the join or respawn.
             lastSprintAction = null;
             return;
+        }
+        if (repeatEntitySeq != player.newEntitySeq()) {
+            // The first action certainly of the new player entity, which starts without a sprint: the last one was the
+            // old entity's (a world change in the middle of a sprint).
+            repeatEntitySeq = player.newEntitySeq();
+            last = null;
         }
         lastSprintAction = cause;
         if (last == null) {

@@ -480,7 +480,10 @@ public final class PlayerPhysics {
         // that is the neighbouring chunk, which the moves read nowhere else.
         int cx = (int) x;
         int cz = (int) z;
-        if (!w.columnLoaded(cx, cz)) {
+        // 1.16.4+ ClientLevel.hasChunk is always true: the same branch is never taken, the player falls. Between 1.13 and
+        // 1.16.3 not read: not judged.
+        if (protocol < Protocols.V1_16_4 && !w.columnLoaded(cx, cz)) {
+            uncertain |= protocol >= Protocols.V1_13;
             motionY = y > 0.0D ? -0.1D : 0.0D;
         } else {
             if ((cx >> 4 != floor(x) >> 4 || cz >> 4 != floor(z) >> 4)
@@ -1524,16 +1527,14 @@ public final class PlayerPhysics {
             y += ry;
             z += rz;
         }
-        boolean xWall = Math.abs(rx - ox) >= (double) 1.0E-5F;
-        boolean zWall = Math.abs(rz - oz) >= (double) 1.0E-5F;
-        boolean xClip = Protocols.clipByEpsilon(protocol) ? xWall : ox != rx;
-        boolean zClip = Protocols.clipByEpsilon(protocol) ? zWall : oz != rz;
-        // Entity.horizontalCollision, which stops the sprint: Mth.equal since 1.14; only the motion went by the exact
-        // compare until 1.18.2 (a move under 1.0E-7 on flat ground is clipped to 0 but is no wall).
-        collidedHorizontally = xWall || zWall;
+        boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
+        boolean zClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rz - oz) >= (double) 1.0E-5F : oz != rz;
+        // 1.14-1.18.1 stop the motion of every clipped axis, but horizontalCollision is Mth.equal's from 1.14 on: a
+        // sideways move under 1.0E-7, which the collision leaves out, is no wall and does not stop a sprint.
         clipH = Math.max(Math.abs(ox - rx), Math.abs(oz - rz));
-        if (xClip || zClip || ry > oy || stepped) {
-            floorOnly = !bumped && !xClip && !zClip && !stepTried && oy < 0.0D && ry <= 0.0D;
+        collidedHorizontally = clipH >= (double) 1.0E-5F;
+        if (collidedHorizontally || ry > oy || stepped) {
+            floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && ry <= 0.0D;
             bumped = true;
         }
         if (flying && ry < oy) {

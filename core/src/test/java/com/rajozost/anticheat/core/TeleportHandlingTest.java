@@ -62,6 +62,27 @@ class TeleportHandlingTest {
     }
 
     @Test
+    void repeatedTeleportsOverManyTransactionsAreAnsweredWithoutTicks() {
+        // Spigot repeats a teleport for every late packet; at 300 ms ping 50 were on the way before the first answer.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        for (int i = 0; i < 50; i++) {
+            ctx.serverPlayerPosLook(i, 3, 65, 3, 0F, 0F, 0);
+            ctx.serverTransaction(i, 0, (short) (-1 - i), false);
+        }
+        for (int i = 0; i < 50; i++) {
+            ctx.clientFlying(100 + i, true, 3, 65, 3, true, 0F, 0F, false);
+            ctx.clientTransaction(100 + i, 0, (short) (-1 - i), true);
+        }
+        assertEquals(0, ticks.size());
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+        assertEquals(50, ctx.teleportAnswers());
+        ctx.clientFlying(200, true, 3, 65, 3, true, 0F, 0F, false);
+        assertEquals(1, ticks.size());
+    }
+
+    @Test
     void burstOfIdenticalTeleportsIsAnsweredWithoutTicks() {
         // A player stuck in a block: a plugin sends dozens of setbacks at once, more than the queue holds.
         List<Long> ticks = new ArrayList<>();
@@ -268,5 +289,92 @@ class TeleportHandlingTest {
         ctx.clientTransaction(5, 0, (short) -2, true);
         assertEquals(1, ctx.teleportAnswers());
         assertEquals(0, ctx.pendingTeleports());
+    }
+
+    @Test
+    void thirtyPlacesInFlightAreAllAnswered() {
+        // A server that catches up after a hang writes one setback a tick, all before the first answer.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        for (int i = 0; i < 30; i++) {
+            ctx.serverTransaction(0, 0, (short) (-1 - i), false);
+            ctx.serverPlayerPosLook(0, i, 65, 3, 0F, 0F, 0);
+        }
+        for (int i = 0; i < 30; i++) {
+            ctx.clientTransaction(1, 0, (short) (-1 - i), true);
+            ctx.clientFlying(1, true, i, 65, 3, true, 0F, 0F, false);
+        }
+        assertEquals(30, ctx.teleportAnswers());
+        assertEquals(0, ticks.size());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
+
+    @Test
+    void aPacketAfterAnActionWhereTheClientStandsIsItsTick() {
+        // Set back in place while digging: the tick after one answer looks like the next one, but an answer goes out
+        // before the frame's ticks, so what comes after an action of the tick is the tick's own packet.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, 0);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, 0);
+        ctx.clientTransaction(1, 0, (short) -1, true);
+        ctx.clientFlying(1, true, 3, 65, 3, true, 0F, 0F, false);
+        ctx.clientDigging(2, ConnectionEvents.DIG_START);
+        ctx.clientFlying(2, true, 3, 65, 3, true, 0F, 0F, false);
+        assertEquals(1, ctx.teleportAnswers());
+        assertEquals(1, ticks.size());
+        ctx.clientFlying(3, true, 3, 65, 3, true, 0F, 0F, false);
+        assertEquals(2, ctx.teleportAnswers());
+        assertEquals(1, ticks.size());
+    }
+
+    @Test
+    void aJumpThroughTheTeleportsPlaceIsNotItsAnswer() {
+        // Jumping on the spot and set back to where it was some ticks ago: the next jump passes that height while the
+        // S08 is on its way.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        ctx.clientFlying(0, true, 3, 65, 3, true, 40F, 10F, true);
+        ctx.serverTransaction(1, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 3, 65.42, 3, 0F, 0F, 0);
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.clientTransaction(2, 0, (short) -1, true);
+        ctx.clientFlying(3, true, 3, 65.42, 3, true, 41F, 10F, false);
+        assertEquals(2, ticks.size());
+        assertEquals(0, ctx.teleportAnswers());
+        ctx.clientFlying(4, true, 3, 65.75, 3, true, 42F, 10F, false);
+        ctx.clientFlying(5, true, 3, 65.42, 3, true, 0F, 0F, false);
+        ctx.clientTransaction(5, 0, (short) -2, true);
+        assertEquals(3, ticks.size());
+        assertEquals(1, ctx.teleportAnswers());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
+
+    @Test
+    void theAnswerToASetbackThatKeepsTheRotationMayComeAfterATickAtItsPlace() {
+        // Two S08s to one place, the second leaves the rotation alone. The tick after the first answer looks like the
+        // second one; the real one comes some ticks later, in the rotation the client has by then.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        int relative = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, 0);
+        ctx.serverTransaction(0, 0, (short) -2, false);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, relative);
+        ctx.serverTransaction(0, 0, (short) -3, false);
+        ctx.clientTransaction(1, 0, (short) -1, true);
+        ctx.clientFlying(1, true, 3, 65, 3, true, 0F, 0F, false);
+        ctx.clientTransaction(1, 0, (short) -2, true);
+        ctx.clientFlying(1, true, 3, 65, 3, true, 4F, 7F, false);
+        ctx.clientFlying(2, true, 3, 64.9216, 3, true, 6F, 19F, false);
+        ctx.clientFlying(3, true, 3, 65, 3, true, 6F, 19F, false);
+        assertEquals(3, ctx.teleportAnswers());
+        assertEquals(1, ticks.size());
+        ctx.clientTransaction(3, 0, (short) -3, true);
+        assertEquals(0, ctx.unansweredTeleports());
+        // Not again: the next such packet is a tick.
+        ctx.clientFlying(4, true, 3, 65, 3, true, 6F, 19F, false);
+        assertEquals(2, ticks.size());
     }
 }

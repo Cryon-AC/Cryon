@@ -220,6 +220,11 @@ public final class MovementPredictor {
 
     /** Most idle ticks played before one tick ({@link Tick#ghosts}): a 1.9+ client sends a position every 20 ticks. */
     public static final int MAX_GHOSTS = 20;
+    /**
+     * Most idle ticks played after a hit: a sprinting player's motion, cut by the hit, stays under the threshold only
+     * against the opposite key, which moves the player past it in the second or third tick.
+     */
+    private static final int MAX_HIT_GHOSTS = 2;
     /** {@link #motionSlack} after idle ticks on a ladder: a climb against a slide, after gravity and drag. */
     static final double CLIMB_SLACK = (0.2D + 0.15D + 0.08D) * 0.98D;
     /** {@link #curStart} of a start after idle ticks ({@link #ghostSearch}). */
@@ -1183,7 +1188,8 @@ public final class MovementPredictor {
      * last sent position with the last sent on-ground. From the end of every such run the tick's inputs are searched
      * as from {@link #state}; true if one of them is closer than everything before ({@link #ghostBest} its start). A
      * run stops at a fixed point (longer runs end there too). A velocity always comes with the tick itself: a
-     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position.
+     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position. A hit
+     * may have come with the first idle tick: S-tapping a sprint hit moves about 0.02 (found by the live test's bots).
      */
     private boolean ghostSearch(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, boolean airSetback,
                                 boolean groundSetback, boolean mayFly) {
@@ -1199,7 +1205,10 @@ public final class MovementPredictor {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
-                    for (int keys = 0; keys < 9; keys++) {
+                    // A hit since the last packet may have cut the motion in the idle tick already; it ended the sprint.
+                    int runs = sprint ? 9 : 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
+                    for (int run = 0; run < runs; run++) {
+                        int keys = run % 9;
                         if (sprint && FORWARD[keys] != 1) {
                             // A sprint without the forward key stops before the move; the stop shows in this tick.
                             continue;
@@ -1209,6 +1218,10 @@ public final class MovementPredictor {
                             continue;
                         }
                         ghost.copyFrom(from);
+                        for (int k = run / 9; k > 0; k--) {
+                            ghost.motionX *= HIT_SLOWDOWN;
+                            ghost.motionZ *= HIT_SLOWDOWN;
+                        }
                         ghost.sprinting = sprint;
                         ghost.airSprinting = lastSprinting;
                         ghost.sneaking = sneak;
@@ -1220,7 +1233,7 @@ public final class MovementPredictor {
                         ghost.corrY = 0.0D;
                         ghost.corrZ = 0.0D;
                         ghost.exactBox = false;
-                        for (int n = 1; n <= most; n++) {
+                        for (int n = 1; n <= (run < 9 ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
                             ghostPrev.copyFrom(ghost);
                             ghost.crouched = ghostPrev.sneaking;
                             ghost.tick(w, FORWARD[keys], STRAFE[keys], false, item);
@@ -1280,11 +1293,18 @@ public final class MovementPredictor {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
-                    for (int keys = 0; keys < 9; keys++) {
+                    // A hit since the last packet may have cut the motion in the idle tick already; it ended the sprint.
+                    int runs = sprint ? 9 : 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
+                    for (int run = 0; run < runs; run++) {
+                        int keys = run % 9;
                         if (sprint && FORWARD[keys] != 1 || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
                             continue;
                         }
                         ghost.copyFrom(from);
+                        for (int k = run / 9; k > 0; k--) {
+                            ghost.motionX *= HIT_SLOWDOWN;
+                            ghost.motionZ *= HIT_SLOWDOWN;
+                        }
                         ghost.sprinting = sprint;
                         ghost.airSprinting = lastSprinting;
                         ghost.sneaking = sneak;

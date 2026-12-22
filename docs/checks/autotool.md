@@ -41,9 +41,9 @@ switching 3-6 ticks late 0 flags. Corpus and simulator unchanged.
 
 Only flags (`docs/CLIENT-1.9.md`). From 1.14 `startDestroyBlock` does not sync the slot: a number key in the click's
 tick sends its `C09` after START, and a switch while the button holds sends `C09`, ABORT, START, as on 1.8.9; both count
-as the start's switch. A client that skips idle ticks may send a switch and a later tick's START
-between two flying packets: a switch is taken as the START's own only where the span is certainly one tick
-(`PlayerContext.tickGapAt`), otherwise the start is not judged.
+as the start's switch. A client that skips idle ticks may send a switch and a later tick's START between two flying
+packets: such a start is not judged and takes the skipped tick (`SkipClock`, `docs/CLIENT-1.9.md`); with none left the
+switch is the START's own.
 
 ## AutoToolB (2026-12-22, #265)
 

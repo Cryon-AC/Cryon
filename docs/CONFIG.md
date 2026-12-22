@@ -88,6 +88,7 @@ must follow the project migration policy.
 | `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `CheckService` |
 | `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `CheckService` |
 | `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `CheckService` |
+| `mitigation.item-use-fix` | `true` | End a meal, drink or bow draw the server goes on with when the player attacks in it; boolean. | `CheckService` |
 | `mitigation.cancel-hits` | `true` | Allow configured combat-check hit cancellation; boolean. | `CheckService` |
 | `mitigation.cancel-hits-ms` | `2000` | Cancellation duration; nonnegative milliseconds. | `CheckService` |
 | `mitigation.cps-cap` | `false` | Enable separate CPS rate cap; boolean. | `CheckService` |
