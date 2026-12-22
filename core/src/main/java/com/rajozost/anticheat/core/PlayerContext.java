@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
+import com.rajozost.anticheat.core.tracking.SkipClock;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
@@ -1052,6 +1053,7 @@ public final class PlayerContext implements ConnectionEvents {
                 // mouse-over, so before its clicks and attacks are resolved.
                 int skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
                 oneTick = skippedTicks.anchored() && skipped == 0;
+                skippedTicks.arrive(nanos);
                 coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
                 if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
                     skippedTicks.record(nanos);
@@ -3084,7 +3086,8 @@ public final class PlayerContext implements ConnectionEvents {
      * Valid during {@link TickListener} callbacks: the most ticks beyond one that the span since the previous
      * tick-ending flying packet may hold, for checks that count ticks; 0 when it is one tick
      * ({@link #skippedBeforeTick}). Always 0 for a client that ends every tick with a flying packet (1.8, 1.21.2+ with
-     * {@link #clientTickEnd}).
+     * {@link #clientTickEnd}). One skipped tick may show in the gaps of many packets: a check that adds them up, or
+     * leaves a span out for one, counts them with a {@link SkipClock}.
      */
     public int tickGap() {
         return skippedBeforeTick;
@@ -3154,6 +3157,19 @@ public final class PlayerContext implements ConnectionEvents {
         }
         double ticks = (skippedTicks.now() - floor + SkippedTicks.SLACK_NANOS) / SkippedTicks.TICK_NANOS;
         return Math.max(0L, Math.min(gaps, (long) ticks));
+    }
+
+    /** The tick-ending flying packets of a client that skips idle ticks ({@link SkipClock}). */
+    public SkippedTicks skippedTicks() {
+        return skippedTicks;
+    }
+
+    /**
+     * A time the client's tick now arriving cannot have run before: when the server wrote the transaction the client
+     * answered last (the same TCP stream, so the answer came first), or the smallest long before any answer.
+     */
+    public long clientClock() {
+        return latency.ackedSequence() == 0 ? Long.MIN_VALUE : latency.lastAckNanos() - latency.lastRttNanos();
     }
 
     /** Swing packets ({@code C0A}) received so far: a 1.9+ client swings once in every tick it digs. */

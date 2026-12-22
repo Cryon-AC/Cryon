@@ -90,6 +90,16 @@ public final class BlockPick {
         return insideHits;
     }
 
+    /** Up to 1.10: the pick uses the previous tick's head yaw ({@link Protocols#picksWithHeadYaw}). */
+    public boolean headYaw() {
+        return headYaw;
+    }
+
+    /** From 1.21.11: the client first picks with the previous tick's head yaw, 3 blocks far. */
+    public boolean itemPick() {
+        return itemPick;
+    }
+
     /** The {@link LookVector} formula of the release's look vector. */
     public int lookFormula() {
         return lookFormula;

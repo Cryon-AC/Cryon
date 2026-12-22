@@ -750,20 +750,31 @@ Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
 Checks (version branches; only flags, also with ViaVersion on the proxy, where the instances attached as 1.8 follow
 the release by themselves, `VersionHold.versionFree`):
 
+Skipped ticks count once (`tracking.SkipClock`, every block check below). `PlayerContext.tickGap` says how many ticks one
+span may hold beyond its own, and a tick left out shows in the gaps of up to 20 packets after it. A check that needs a
+skipped tick to explain what it saw takes it from its own clock, and a taken tick explains nothing else. Two bounds, both
+true for every client whose ticks follow its clock: the delays of the last second's packets, and the client's own time
+(every packet and every taken tick is 50 ms of it, between the last transaction it answered and now, 11 ticks of
+catch-up allowed). A check judges as soon as no tick is left, and otherwise takes one instead of leaving the span out.
+
 - **ScaffoldA-I**: `version.BlockPick` holds the release's pick: eye heights (sneaking 1.27 from 1.14, swimming 0.4 from
   1.13 while sprint is possible, a flying 1.14+ player with shift standing), look formula and pick yaw (≤1.10 the head
   yaw: 1.8.9's combinations of previous, current and tick-end rotation; 1.11+ the current rotation, and the previous one
-  as well when the tick may have been skipped; 1.21.11+ also the previous yaw with the current pitch, the item pick),
-  and the eye grown by the move threshold whenever the position may lie behind (a skipping client never has an exact
-  eye). A, B and C take every eye and rotation; E only clicks with one certain eye, and across a span that may hold
-  skipped ticks only where every candidate ray meets the clicked cell; D and G do not compare turns across a span that
-  may hold skipped ticks; chains count every tick a span may hold. H accepts the 1.14+ hit at the eye inside the block;
-  F accepts fire from 1.16.
-- **FastPlaceA-C**: B judges only spans that are certainly one tick (the clicks of a skipped tick arrive with the next
-  tick's); A and C measure an interval only between clicks whose ticks are certain, a span that may hold more ends the
-  run (a held button standing still sends no flying packet between its clicks).
-- **TowerA**: every tick a span may hold is counted, and a placement is judged when its span ends with the most ticks
-  it may have taken.
+  as well while a skipped tick is left for the click; 1.21.11+ also the previous yaw with the current pitch, the item
+  pick), and the eye grown by the move threshold whenever the position may lie behind (a skipping client never has an
+  exact eye). A, B and C take every eye and rotation; a click only the 0.4 eye explains waits (`SwimClicks`, 16 at most)
+  until the main thread has looked for water or a low ceiling around the player, as Reach and Hitbox do (`SwimPose`), and
+  is judged without that eye if there was none. E judges clicks with one certain eye, and those of a sprinting 1.13+
+  client that the upright eye hits; a look that only grazes the clicked cell's cube uses a skipped tick, where another
+  look clicked. D counts the ticks a turn to the block may have been held, skipped ones included; G compares a turn after
+  a possible gap when the click cannot have come from the look before it. H accepts the 1.14+ hit at the eye inside the
+  block; F accepts fire from 1.16.
+- **FastPlaceA-C**: B takes a skipped tick for another target in the same span (the clicks of a skipped tick arrive with
+  the next tick's) and fails when none is left; A and C take one for an interval that is only as long as vanilla's with
+  it (a held button standing still sends no flying packet between its clicks).
+- **TowerA**: a placement takes the skipped ticks its jump needs and fails when they are not there. The run's first
+  placement is kept as well (every client, 1.8.9 too): a tower one tick a level faster than a jump fails over a longer
+  run.
 
 Measured:
 
@@ -817,17 +828,20 @@ Checks (version branches; only flags, also with ViaVersion on the proxy, `Versio
   (the others' interpolation may have run on through skipped ticks before it). InteractD's exact-return rule is
   unchanged: a tick without a flying packet holds the look.
 - **FastBreakA**: the faster of 1.8's and the release's tool and hardness (`BreakSpeed.modernStrength/modernHardness`).
-  A span between flying packets counts as many ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break
-  delay first), and no more damage ticks plus delay ticks than swings since START (the START's tick counts two in
-  either order).
+  A break takes the skipped ticks it needs (the break delay first) and leaves the rest for the next ones, and has no
+  more damage ticks plus delay ticks than swings since START (the START's tick counts two in either order).
 - **AutoToolB** (#265): a switch counts as the hit's own only in a span of one tick (`PlayerContext.likelyGap`).
-- **AutoToolA**: the 1.14+ `C09` after START counts as the start's switch; a switch is taken as a START's own only
-  where the span is certainly one tick.
-- **NukerA** judges only spans that are certainly one tick; **NukerB** takes fire as pickable from 1.16; **NukerC**
+- **AutoToolA**: the 1.14+ `C09` after START counts as the start's switch; a switch that may belong to a skipped tick
+  takes that tick, and is the START's own when none is left.
+- **NukerA** takes a skipped tick for each further block dug in one span and fails when none is left; **NukerB** takes fire as pickable from 1.16; **NukerC**
   is unchanged (every release sends ABORT and FINISH only for its `destroyBlockPos`).
 
 Measured:
 
+- `SkippedTickAttackTest`, `ModernScaffoldAttackTest`: fast breaks, a nuker, two targets in a tick, placing every tick
+  and every second tick, fast towers and scaffolds of a client that sends every flying packet, leaves one of 18 out,
+  leaves one out that the proxy fills, holds every second one back, or sends none: every one is caught where the time
+  can tell; vanilla digging in each of the five ways fails nothing.
 - Unit tests (`ModernFastBreakTest`, `ModernInteractTest`): a skipping 1.9+ client digging at vanilla speed passes
   FastBreakA, one a tick early fails, a fast break across skipped ticks fails, swing spam with a flying packet every
   tick fails; hoe on hay passes from 1.16 and fails before, pickaxe on a piston passes on 1.16 and fails on 1.15. The
