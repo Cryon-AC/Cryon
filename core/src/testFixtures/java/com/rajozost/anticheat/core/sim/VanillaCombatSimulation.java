@@ -372,6 +372,10 @@ public final class VanillaCombatSimulation {
             steps.clear();
             stepsRemainingTicks = 0.0F;
             stepsTotalWeight = 0.0F;
+            queue263.clear();
+            handlerX = handlerY = handlerZ = 0.0D;
+            remainingTicks = 0.0F;
+            interpolationSpeed = 1.0F;
             eSpawned = true;
             lagUpdate(eX, eY, eZ, true);
             if (respawn) {
@@ -480,7 +484,7 @@ public final class VanillaCombatSimulation {
     }
 
     // The viewer's release handling the target's updates, written down from the decompiled clients (1.7.10, 1.8.9,
-    // 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.20.1, 1.20.2, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.11)
+    // 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.20.1, 1.20.2, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.11, 26.3, 26.4)
     // independently of the model under test (TrackedPlayer, UpdateRules).
 
     // 26.4+ SteppedInterpolationHandler (AbstractInterpolationHandler.interpolateTo, startInterpolating, advance,
@@ -548,6 +552,80 @@ public final class VanillaCombatSimulation {
         eInc = stepsRemainingTicks > 0.0F ? 1 : 0;
     }
 
+    // 26.3 SteppedInterpolationHandler (no startImmediately): steps queue up. One object per step: end and tickOffset.
+    private final ArrayDeque<double[]> queue263 = new ArrayDeque<>();
+    private double lastStepX, lastStepY, lastStepZ;
+    private double handlerX, handlerY, handlerZ; // the handler's own position: the last step's end, 0 before the first
+    private float currentStepTicks;
+    private float remainingTicks;
+    private float interpolationSpeed = 1.0F;
+    /** Whether an update that restates the target also restates the rotation; its own stream, so no other run moves. */
+    private final Random rotations263 = new Random(263L);
+
+    /** {@code interpolateTo}; {@code sameRotation}: the update has the last one's rotation (or none). */
+    private void queued263(double tx, double ty, double tz, boolean sameRotation, int tickOffset) {
+        boolean same = tx == handlerX && ty == handlerY && tz == handlerZ;
+        if (!queue263.isEmpty() && same && sameRotation) {
+            return;
+        }
+        if (queue263.isEmpty()) {
+            lastStepX = eX;
+            lastStepY = eY;
+            lastStepZ = eZ;
+            currentStepTicks = 1.0F;
+        }
+        int offset = same ? updateInterval263() : tickOffset;
+        queue263.addLast(new double[]{tx, ty, tz, offset});
+        remainingTicks += (float) offset;
+        handlerX = tx;
+        handlerY = ty;
+        handlerZ = tz;
+    }
+
+    private int updateInterval263() {
+        return cfg.mobType >= 0 ? 3 : 2;
+    }
+
+    private void tick263() {
+        if (queue263.isEmpty()) {
+            remainingTicks = 0.0F;
+            interpolationSpeed = 1.0F;
+            return;
+        }
+        double x = handlerX, y = handlerY, z = handlerZ;
+        while (!queue263.isEmpty()) {
+            double[] step = queue263.getFirst();
+            int offset = (int) step[3];
+            if (currentStepTicks < (float) offset) {
+                double a = (double) (currentStepTicks / (float) offset);
+                x = lastStepX + a * (step[0] - lastStepX);
+                y = lastStepY + a * (step[1] - lastStepY);
+                z = lastStepZ + a * (step[2] - lastStepZ);
+                break;
+            }
+            currentStepTicks -= (float) offset;
+            lastStepX = step[0];
+            lastStepY = step[1];
+            lastStepZ = step[2];
+            queue263.removeFirst();
+        }
+        eX = x;
+        eY = y;
+        eZ = z;
+        float ticks = 1.0F;
+        int steps = updateInterval263();
+        float targetSpeed = Math.max(remainingTicks / (float) steps, 1.0F);
+        interpolationSpeed = interpolationSpeed + 1.0F / (float) steps * (targetSpeed - interpolationSpeed);
+        if (ticks * interpolationSpeed < remainingTicks) {
+            ticks *= interpolationSpeed;
+        } else {
+            ticks = remainingTicks;
+            interpolationSpeed = 1.0F;
+        }
+        currentStepTicks += ticks;
+        remainingTicks -= ticks;
+    }
+
     // The mob's box in the viewer's own release, written down from the decompiled clients (1.7.10 setSize, 1.9.4 and
     // 1.12.2 setSize, 1.14.4-26.4 EntityType sized) for the types the tests use, independently of MobSizes' tables;
     // other types as 1.8.9.
@@ -603,6 +681,11 @@ public final class VanillaCombatSimulation {
         if (clientKeeps(tx, ty, tz)) {
             return;
         }
+        if (cfg.protocol == 777) {
+            // Half of the restating updates have a new rotation.
+            queued263(tx, ty, tz, rotations263.nextBoolean(), 3);
+            return;
+        }
         if (cfg.protocol >= 778) {
             steppedTo(tx, ty, tz, true);
             return;
@@ -646,6 +729,14 @@ public final class VanillaCombatSimulation {
      */
     private void clientRotation() {
         int protocol = cfg.protocol;
+        if (protocol == 777) {
+            if (queue263.isEmpty()) {
+                queued263(eX, eY, eZ, false, updateInterval263());
+            } else {
+                queued263(handlerX, handlerY, handlerZ, false, updateInterval263());
+            }
+            return;
+        }
         if (protocol >= 778) {
             // moveOrInterpolateTo(yRot, xRot): the running target, or the shown position; a new rotation never matches.
             if (eInc > 0) {
@@ -665,6 +756,14 @@ public final class VanillaCombatSimulation {
             eTz = eZ;
         }
         eInc = 3;
+    }
+
+    private List<double[]> shownTarget;
+
+    /** From now on every flying packet adds where its tick left the target: x, y, z, 1 if the client has it (else 0). */
+    public List<double[]> recordShownTarget() {
+        shownTarget = new ArrayList<>();
+        return shownTarget;
     }
 
     private long currentFrameTime;
@@ -833,7 +932,9 @@ public final class VanillaCombatSimulation {
             lagInc--;
         }
         // Entity update: other player interpolation.
-        if (cfg.protocol >= 778) {
+        if (cfg.protocol == 777) {
+            tick263();
+        } else if (cfg.protocol >= 778) {
             steppedTick();
         } else if (eInc > 0) {
             if (cfg.protocol >= 764) {
@@ -904,6 +1005,9 @@ public final class VanillaCombatSimulation {
         }
         if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
             tickPacket(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
+            if (shownTarget != null) {
+                shownTarget.add(new double[]{eX, eY, eZ, eSpawned ? 1.0D : 0.0D});
+            }
         } else {
             idleSkips++;
         }

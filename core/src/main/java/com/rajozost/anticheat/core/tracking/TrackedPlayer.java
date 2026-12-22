@@ -45,7 +45,7 @@ public final class TrackedPlayer {
     /** Branches closer than this are merged (the radius absorbs the difference). */
     public static final double MERGE_DISTANCE = 1.0e-3D;
     /** Rounding room of a ball whose centre {@link #enclose} moved. */
-    private static final double ENCLOSE_SLACK = 1.0e-9D;
+    static final double ENCLOSE_SLACK = 1.0e-9D;
     private static final int QUEUE_CAPACITY = 256;
     /**
      * Arrays start this small and double up to {@link #QUEUE_CAPACITY} / {@link #MAX_BRANCHES} only when a busy or
@@ -185,6 +185,10 @@ public final class TrackedPlayer {
      */
     private static final int RESYNC_TICKS = 3;
     private double maxRadius;
+    /** The branches' queues of steps for a 26.3 viewer ({@link UpdateRules#queued}); null for every other. */
+    private StepRows steps;
+    /** While the hull is kept for such a viewer: at most this many ticks of steps are left on the client. */
+    private double hullWork;
     private final long spawnSeq;
 
     /** Transaction sequence before the destroy packet, or -1 while alive in the client's world. */
@@ -265,6 +269,9 @@ public final class TrackedPlayer {
      */
     public void setVersion(int protocol) {
         rules = UpdateRules.of(protocol);
+        if (rules.queued != (steps != null)) {
+            queueSteps(rules.queued);
+        }
         if (mobType >= 0) {
             // A mob's box is its type's in the viewer's release (MobSizes); a mob does not crouch.
             halfWidth = MobSizes.halfWidth(mobType, protocol);
@@ -272,6 +279,31 @@ public final class TrackedPlayer {
             height = standingHeight;
         }
     }
+
+    /** Turns the queues of steps on or off for the branches there are ({@link StepRows}). */
+    private void queueSteps(boolean on) {
+        if (!on) {
+            steps = null;
+            return;
+        }
+        steps = new StepRows(key.length, mobType >= 0);
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            if ((key[b] & INC_MASK) == 0L && state[o + R] == 0.0D) {
+                steps.rest(b, state[o + X], state[o + Y], state[o + Z]);
+                continue;
+            }
+            // Interpolating under the rules assumed until now: somewhere between there and its target.
+            double r = Math.max(state[o + R], targetDistance(state, o, o));
+            steps.fog(b, state[o + X], state[o + Y], state[o + Z], r, state[o + TX], state[o + TY], state[o + TZ],
+                    UNKNOWN_WORK);
+            state[o + R] = r;
+            key[b] &= ~INC_MASK;
+        }
+    }
+
+    /** Ticks of steps a queue that was not followed may have left: more than any burst that is not degraded. */
+    private static final double UNKNOWN_WORK = 3.0D * StepRows.MAX_STEPS;
 
     /** {@code S0F} type if this is a mob, -1 for a player. */
     public int mobType() {
@@ -330,6 +362,10 @@ public final class TrackedPlayer {
             far = Math.max(far, farthest(state[o + X] - r, state[o + Y] - r, state[o + Z] - r, state[o + X] + r,
                     state[o + Y] + r, state[o + Z] + r, x, y, z));
             far = Math.max(far, squared(state[o + TX] - x, state[o + TY] - y, state[o + TZ] - z));
+            for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
+                far = Math.max(far, squared(steps.stepEnd(b, i, 0) - x, steps.stepEnd(b, i, 1) - y,
+                        steps.stepEnd(b, i, 2) - z));
+            }
         }
         for (long u = queueHead; u < queueTail && far <= SNAP_DISTANCE_SQUARED; u++) {
             int slot = (int) u & queueMask;
@@ -394,6 +430,7 @@ public final class TrackedPlayer {
         seqBefore[slot] = seq;
         queueTail++;
         if (hullActive) {
+            hullWork += 3.0D;
             include(serverX / 32.0D, clientTargetY(slot), serverZ / 32.0D, 0.0D);
         }
     }
@@ -467,6 +504,10 @@ public final class TrackedPlayer {
         if (optional) {
             for (int b = 0; b < branchCount; b++) {
                 int o = b * STRIDE;
+                if (steps != null) {
+                    steps.keep(this, next, coarse, b, key[b] >> INC_BITS, state[o + CLOCK]);
+                    continue;
+                }
                 insert(next, coarse, state[o + X], state[o + Y], state[o + Z], state[o + TX], state[o + TY],
                         state[o + TZ], state[o + R], state[o + CLOCK], key[b]);
             }
@@ -480,10 +521,17 @@ public final class TrackedPlayer {
             long lo = Math.max(applied, must);
             long hi = Math.max(applied, may);
             for (long count = lo; count <= hi; count++) {
-                emit(next, coarse, b, count, cost);
+                if (steps != null) {
+                    steps.advance(this, next, coarse, b, applied, count, state[b * STRIDE + CLOCK] + cost, optional);
+                } else {
+                    emit(next, coarse, b, count, cost);
+                }
             }
         }
 
+        if (steps != null) {
+            steps.thin(next);
+        }
         // The next generation becomes the current one.
         int n = next.count;
         if (n > key.length) {
@@ -491,6 +539,10 @@ public final class TrackedPlayer {
         }
         System.arraycopy(next.state, 0, state, 0, n * STRIDE);
         System.arraycopy(next.key, 0, key, 0, n);
+        if (steps != null) {
+            steps.ensure(key.length);
+            steps.adopt(next.steps(), n);
+        }
         branchCount = n;
         maxRadius = 0.0D;
         long minApplied = Long.MAX_VALUE;
@@ -508,11 +560,14 @@ public final class TrackedPlayer {
             return;
         }
         if (degraded && hullActive && minApplied == queueTail) {
+            hullWork = Math.max(0.0D, hullWork - 1.0D);
             if (++cleanTicks >= RESYNC_TICKS) {
                 double dx = hullMaxX - hullMinX;
                 double dy = hullMaxY - hullMinY;
                 double dz = hullMaxZ - hullMinZ;
-                if (branchCount == 1) {
+                if (steps != null) {
+                    resumeSteps(0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz));
+                } else if (branchCount == 1) {
                     // The client is somewhere in the box; from here on the distance shrinks with the interpolation.
                     // (At rest both have reached the shared target: nothing to add, unless the client was put off
                     // the path of the updates.)
@@ -551,6 +606,38 @@ public final class TrackedPlayer {
     }
 
     /**
+     * As the end of {@link #tick} for a 26.3 viewer: the client has processed every update and is somewhere in the hull,
+     * with steps left that end there too. One branch of fog ({@link StepRows#fog}) with radius {@code r}.
+     */
+    private void resumeSteps(double r) {
+        double earliestClock = Double.POSITIVE_INFINITY;
+        for (int b = 0; b < branchCount; b++) {
+            earliestClock = Math.min(earliestClock, state[b * STRIDE + CLOCK]);
+        }
+        branchCount = 1;
+        double x = (hullMinX + hullMaxX) * 0.5D;
+        double y = (hullMinY + hullMaxY) * 0.5D;
+        double z = (hullMinZ + hullMaxZ) * 0.5D;
+        if (offPath) {
+            steps.offPath(0, x, y, z, r + ENCLOSE_SLACK, hullWork);
+            state[TX] = x;
+            state[TY] = y;
+            state[TZ] = z;
+        } else {
+            steps.fog(0, x, y, z, r + ENCLOSE_SLACK, serverX(), serverY(), serverZ(), hullWork);
+            state[TX] = serverX();
+            state[TY] = serverY();
+            state[TZ] = serverZ();
+        }
+        state[X] = x;
+        state[Y] = y;
+        state[Z] = z;
+        state[R] = r + ENCLOSE_SLACK;
+        state[CLOCK] = earliestClock;
+        key[0] = queueTail << INC_BITS;
+    }
+
+    /**
      * The client may have run more ticks since the last simulated one than are about to be simulated (more ticks
      * without a flying packet than {@link EntityTracker#skippedTicks} follows one by one). Each of them only moved the
      * entity towards a target: a branch's own, or that of an update processed by {@code ackedHi} at the latest. So the
@@ -571,6 +658,14 @@ public final class TrackedPlayer {
         }
         if (!any) {
             // No branch's skip clock allows more ticks than are followed one by one.
+            return;
+        }
+        if (steps != null) {
+            for (int b = 0; b < branchCount; b++) {
+                if (state[b * STRIDE + CLOCK] <= beyond) {
+                    steps.unseenTicks(b);
+                }
+            }
             return;
         }
         double minX = Double.POSITIVE_INFINITY;
@@ -669,6 +764,15 @@ public final class TrackedPlayer {
             include(state[o + X], state[o + Y], state[o + Z], state[o + R]);
             include(state[o + TX], state[o + TY], state[o + TZ], 0.0D);
         }
+        hullWork = 3.0D * (queueTail - queueHead);
+        double left = 0.0D;
+        for (int b = 0; steps != null && b < branchCount; b++) {
+            left = Math.max(left, steps.mostWork(b));
+            for (int i = steps.stepCount(b) - 1; i >= 0; i--) {
+                include(steps.stepEnd(b, i, 0), steps.stepEnd(b, i, 1), steps.stepEnd(b, i, 2), 0.0D);
+            }
+        }
+        hullWork += left;
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
             include(targetX[slot] / 32.0D, clientTargetY(slot), targetZ[slot] / 32.0D, 0.0D);
@@ -705,6 +809,14 @@ public final class TrackedPlayer {
             maxX = Math.max(maxX, Math.max(state[o + X] + r, state[o + TX]));
             maxY = Math.max(maxY, Math.max(state[o + Y] + r, state[o + TY]));
             maxZ = Math.max(maxZ, Math.max(state[o + Z] + r, state[o + TZ]));
+            for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
+                minX = Math.min(minX, steps.stepEnd(b, i, 0));
+                minY = Math.min(minY, steps.stepEnd(b, i, 1));
+                minZ = Math.min(minZ, steps.stepEnd(b, i, 2));
+                maxX = Math.max(maxX, steps.stepEnd(b, i, 0));
+                maxY = Math.max(maxY, steps.stepEnd(b, i, 1));
+                maxZ = Math.max(maxZ, steps.stepEnd(b, i, 2));
+            }
         }
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
@@ -756,6 +868,9 @@ public final class TrackedPlayer {
         state[TZ] = sz;
         state[R] = 0.5D * Math.sqrt(dx * dx + dy * dy + dz * dz) + ENCLOSE_SLACK;
         maxRadius = state[R];
+        if (steps != null) {
+            steps.fog(0, state[X], state[Y], state[Z], state[R], sx, sy, sz, UNKNOWN_WORK);
+        }
     }
 
     private void include(double x, double y, double z, double r) {
@@ -1189,6 +1304,43 @@ public final class TrackedPlayer {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
+    // For StepRows.
+
+    /** Whether queued update {@code u} only turns the entity. */
+    boolean turnsOnly(long u) {
+        byte kind = kinds[(int) u & queueMask];
+        return kind == KIND_ROTATION || kind == KIND_MAYBE_ROTATION;
+    }
+
+    double updateX(long u) {
+        return targetX[(int) u & queueMask] / 32.0D;
+    }
+
+    double updateY(long u) {
+        return clientTargetY((int) u & queueMask);
+    }
+
+    double updateZ(long u) {
+        return targetZ[(int) u & queueMask] / 32.0D;
+    }
+
+    /** Branch {@code b}'s position and radius into {@code out} from {@code at}. */
+    void shown(int b, double[] out, int at) {
+        copyShown(state, b * STRIDE, out, at);
+    }
+
+    static void copyShown(double[] s, int o, double[] out, int at) {
+        out[at] = s[o + X];
+        out[at + 1] = s[o + Y];
+        out[at + 2] = s[o + Z];
+        out[at + 3] = s[o + R];
+    }
+
+    /** No branch can stand for a view of the client any more ({@link #markDegraded}). */
+    void lose() {
+        markDegraded();
+    }
+
     /** Doubles the queue; every retained update moves to its slot under the new mask. */
     private void growQueue() {
         int capacity = kinds.length * 2;
@@ -1246,6 +1398,64 @@ public final class TrackedPlayer {
         final int[] link = new int[MAX_BRANCHES];
         int count;
         int groups;
+        /** For a 26.3 viewer's entities, made with the first. */
+        private StepRows.Scratch steps;
+
+        StepRows.Scratch steps() {
+            if (steps == null) {
+                steps = new StepRows.Scratch();
+            }
+            return steps;
+        }
+
+        double clock(int b) {
+            return state[b * STRIDE + CLOCK];
+        }
+
+        /** Branch {@code b}: applied updates, the ball it shows ({@code shown} from {@code at}), target, skip clock. */
+        void set(int b, long applied, double[] shown, int at, double tx, double ty, double tz, double clock) {
+            int o = b * STRIDE;
+            key[b] = applied << INC_BITS;
+            state[o + X] = shown[at];
+            state[o + Y] = shown[at + 1];
+            state[o + Z] = shown[at + 2];
+            state[o + TX] = tx;
+            state[o + TY] = ty;
+            state[o + TZ] = tz;
+            state[o + R] = shown[at + 3];
+            state[o + CLOCK] = clock;
+        }
+
+        long applied(int b) {
+            return key[b] >> INC_BITS;
+        }
+
+        /** Branch {@code b} also stands for another ball and skip clock. */
+        void include(int b, double[] shown, int at, double clock) {
+            int o = b * STRIDE;
+            double dx = shown[at] - state[o + X];
+            double dy = shown[at + 1] - state[o + Y];
+            double dz = shown[at + 2] - state[o + Z];
+            enclose(state, o, shown[at], shown[at + 1], shown[at + 2], shown[at + 3],
+                    Math.sqrt(dx * dx + dy * dy + dz * dz));
+            state[o + CLOCK] = Math.min(state[o + CLOCK], clock);
+        }
+
+        /** Branch {@code b} also stands for branch {@code other}. */
+        void include(int b, int other) {
+            int o = other * STRIDE;
+            double x = state[o + X] - state[b * STRIDE + X];
+            double y = state[o + Y] - state[b * STRIDE + Y];
+            double z = state[o + Z] - state[b * STRIDE + Z];
+            enclose(state, b * STRIDE, state[o + X], state[o + Y], state[o + Z], state[o + R],
+                    Math.sqrt(x * x + y * y + z * z));
+            state[b * STRIDE + CLOCK] = Math.min(state[b * STRIDE + CLOCK], state[o + CLOCK]);
+        }
+
+        void move(int from, int to) {
+            System.arraycopy(state, from * STRIDE, state, to * STRIDE, STRIDE);
+            key[to] = key[from];
+        }
     }
 
     /**
@@ -1307,6 +1517,11 @@ public final class TrackedPlayer {
                 double dy = state[so + Y] - cy;
                 double dz = state[so + Z] - cz;
                 spread = Math.max(spread, Math.sqrt(dx * dx + dy * dy + dz * dz) + state[so + R]);
+                for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
+                    // A 26.3 client walks to these first.
+                    spread = Math.max(spread, Math.sqrt(squared(steps.stepEnd(b, i, 0) - cx,
+                            steps.stepEnd(b, i, 1) - cy, steps.stepEnd(b, i, 2) - cz)));
+                }
             }
         }
         // Points each level of detail needs: updates (endpoints), and per move from a known start its samples.
@@ -1484,6 +1699,14 @@ public final class TrackedPlayer {
                     maxX = Math.max(maxX, state[o + TX]);
                     maxY = Math.max(maxY, state[o + TY]);
                     maxZ = Math.max(maxZ, state[o + TZ]);
+                    for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
+                        minX = Math.min(minX, steps.stepEnd(b, i, 0));
+                        minY = Math.min(minY, steps.stepEnd(b, i, 1));
+                        minZ = Math.min(minZ, steps.stepEnd(b, i, 2));
+                        maxX = Math.max(maxX, steps.stepEnd(b, i, 0));
+                        maxY = Math.max(maxY, steps.stepEnd(b, i, 1));
+                        maxZ = Math.max(maxZ, steps.stepEnd(b, i, 2));
+                    }
                 }
             }
         }

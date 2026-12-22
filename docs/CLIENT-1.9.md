@@ -268,6 +268,7 @@ multiplies 1.8's deltas, so the same positions), reached in 3 steps. The rest di
 | ViaVersion's rotation after a teleport | 1.9-1.14.4, ViaVersion 5.13.0+ | a rotation-only packet follows each teleport of a living entity (not seen by the server; both kept) | ViaVersion #5149 |
 | Stepped interpolation | 26.4+ | a move or position sync is one step of 3 ticks that starts at once (ViaVersion, `startImmediately`: the server is older than 26.3): fractions `1F / 3F`, a half, then exactly the target | `SteppedInterpolationHandler.advance`, `advanceToNextStep`; ViaVersion `EntityPacketRewriter26_3`/`26_4` |
 | | 26.4+ | a rotation-only packet adds a step at the target weighted with the type's update interval (players 2, mobs 3) and sets 3 ticks again: the entity gets there sooner (players 5/9, 7/9 or 2/3 of the way, then the target; mobs 2/3 or 5/6) | `AbstractInterpolationHandler.interpolateTo` with the running target, `startInterpolating` |
+| Queued steps | 26.3 | an update does not restart anything: a move or position sync adds a step of 3 ticks (ViaVersion), a rotation-only packet one of the type's update interval n (players 2, mobs 3) at the last end; each step is walked in a line from the one before it. A running interpolation ignores an update with the last step's end and rotation (the rotation is not known: both kept). Per tick `speed += 1F / n * (max(work / n, 1F) - speed)`, then `min(speed, work)` ticks of steps are walked (`work`: the ticks left) | `SteppedInterpolationHandler.getNewPositionAndRotation`, `advance`, `setStartingPoint`; `AbstractInterpolationHandler.interpolateTo` |
 | Mob boxes | 1.7 / 1.8 / 1.9+ / 26.1+ | 1.7.10: zombie and villager 1.8 high, skeleton (wither) 0.72 by 2.34, silverfish 0.3 by 0.7, snow golem 0.4 wide, cow 1.3; rabbit shown as a chicken, endermite as a squid (not tracked). 1.9+: creeper 1.7, skeleton (wither) 0.7 by 2.4, cow and mooshroom 1.4, wolf 0.85, villager 1.95, iron golem 2.7, horse 1.3964844 wide, rabbit 0.4 by 0.5 (26.1+: 0.49 by 0.6) | 1.7.10, 1.9.4, 1.12.2 `setSize`; 1.14.4-26.4 `EntityType` `sized`; ViaRewind `EntityPacketRewriter1_8` |
 
 `S16` is its own event since 2026-12-22 (`ConnectionEvents.serverEntityRotation`, trace record 75); older traces carry
@@ -278,15 +279,22 @@ teleports and rotation-only packets and six network profiles: 0 legitimate hits 
 290,000. The same runs judged with the 1.8.9 rules for every release: about 100 legitimate hits per 14,000 off the box
 on 1.15-1.20.1 and 1.21.5-1.21.8 (the stopped entity), and single ones just beyond 3.0 on 1.21.2+.
 
-26.3 introduced `SteppedInterpolationHandler`; in 26.3 it queues the steps (no restart) and adapts its speed, which is
-not modelled yet: 26.3 is judged with the 1.21.9+ rules (Known gaps). The same simulation for 26.4 and 26.4.1 (players
-and mobs): 0 legitimate failures; judged with the 1.21.9+ rules instead, 46 and 43 legitimate hits beyond reach (up to
-3.15).
+The same simulation for 26.4 and 26.4.1 (players and mobs): 0 legitimate failures; judged with the 1.21.9+ rules
+instead, 46 and 43 legitimate hits beyond reach (up to 3.15).
+
+26.3 (`StepRows`): what an entity shows next depends on its whole queue and on three floats (ticks into the step, ticks
+left, speed), so every branch holds a queue. Nothing restarts, so branches that differ only in the tick an update came
+in never meet exactly, they come closer: such branches merge into one with a timing slack, whose shown ball covers the
+path the slack stands for (1/256 tick, about 1 mm for a sprinting target, unless more than 16 branches are left). The
+norm the slack is measured in never grows with a tick (`StepRowsTest`). Judged with the 1.21.9+ rules, 163 of 21,534
+legitimate hits were beyond reach (up to 3.44) and 29 off the box, also without any ping; with the queue 0 and 0. A
+reach of 3.3 is measured as often as on 1.8.9 (87 % of the hits beyond 3.0 over six network profiles).
+
+`everyReleaseShowsTheTargetInsideABranch` checks the view after every client tick, not only at hits: on 10 releases
+(1.7.10 to 26.4, 26.3 among them) the place the client shows is inside a branch to 2E-9 in about 21,500 ticks each.
 
 ## Known gaps
 
-- Other entities on 26.3 (`SteppedInterpolationHandler` without `startImmediately`): moves are queued, not
-  restarted, and the speed adapts to the backlog; judged with the 1.21.9+ rules. 26.4+ is modelled.
 - A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
   shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
 

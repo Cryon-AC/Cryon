@@ -291,7 +291,9 @@ class TrackedPlayerVersionTest {
         assertTrue(UpdateRules.of(Protocols.V1_15) == UpdateRules.of(736));
         assertTrue(UpdateRules.of(Protocols.V1_16_2) == UpdateRules.of(763));
         assertFalse(UpdateRules.of(Protocols.V1_15) == UpdateRules.of(Protocols.V1_16_2));
-        assertTrue(UpdateRules.of(Protocols.V26_3) == UpdateRules.of(Protocols.V1_21_11));
+        assertTrue(UpdateRules.of(Protocols.V26_1) == UpdateRules.of(Protocols.V1_21_11));
+        assertTrue(UpdateRules.of(776) == UpdateRules.of(Protocols.V1_21_11));
+        assertFalse(UpdateRules.of(Protocols.V26_3) == UpdateRules.of(Protocols.V1_21_11));
         assertTrue(UpdateRules.of(Protocols.V26_4) == UpdateRules.of(779));
         assertFalse(UpdateRules.of(Protocols.V26_4) == UpdateRules.of(Protocols.V26_3));
     }

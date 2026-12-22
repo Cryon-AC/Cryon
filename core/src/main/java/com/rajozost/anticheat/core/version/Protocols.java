@@ -369,10 +369,18 @@ public final class Protocols {
      * EntityPacketRewriter26_3}/{@code 26_4}: the server is older than 26.3), so a move restarts from the shown position
      * as before, with float fractions ({@code advanceByWeight / weight}: {@code 1F / 3F}, then a half) and a last step
      * that lands exactly on the target. Only a rotation-only packet differs ({@link #ROTATION_STEPPED}). 26.3 queues the
-     * steps instead and is not modelled (docs/CLIENT-1.9.md, Known gaps).
+     * steps instead ({@link #queuedInterpolation}).
      */
     public static boolean steppedInterpolation(int protocol) {
         return protocol >= V26_4;
+    }
+
+    /**
+     * 26.3: {@code SteppedInterpolationHandler} without {@code startImmediately}: every update adds a step behind those
+     * not walked yet, and the entity walks them faster the more are left ({@code tracking/StepRows}).
+     */
+    public static boolean queuedInterpolation(int protocol) {
+        return protocol >= V26_3 && protocol < V26_4;
     }
 
     /**

@@ -2,6 +2,8 @@ package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -195,7 +197,7 @@ class AttackGeometrySimulationTest {
     @Test
     void everyReleaseSeesTheTargetWhereTheModelDoes() {
         int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774,
-                778, 779};
+                777, 778, 779};
         for (int protocol : protocols) {
             int judged = 0;
             java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
@@ -241,6 +243,70 @@ class AttackGeometrySimulationTest {
     }
 
     /**
+     * As {@link #everyReleaseSeesTheTargetWhereTheModelDoes}, after every client tick instead of at the hits: where the
+     * client shows the target is inside a branch, to the last bits.
+     */
+    @Test
+    void everyReleaseShowsTheTargetInsideABranch() {
+        for (int protocol : new int[]{5, 47, 340, 573, 754, 765, 770, 774, 777, 778}) {
+            int ticks = 0;
+            double widest = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (int variant = 0; variant < 3; variant++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.tickEnd = protocol >= 768;
+                    cfg.seed = 104729L * protocol + 31L * (long) net[0] + variant;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1200;
+                    cfg.targetSpeed = variant == 1 ? 0.012 : 0.22;
+                    cfg.teleportChance = 0.12;
+                    cfg.rotationChance = 0.35;
+                    cfg.viaTeleportRotation = variant == 1;
+                    cfg.mobType = variant == 2 ? 54 : cfg.mobType;
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                    List<double[]> shown = sim.recordShownTarget();
+                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                    String at = protocol + " net " + net[0] + "/" + net[1] + " variant " + variant + " tick ";
+                    int[] tick = {0, 0};
+                    double[] sum = {0};
+                    ctx.addTickListener((player, nanos) -> {
+                        double[] s = tick[0] < shown.size() ? shown.get(tick[0]++) : null;
+                        TrackedPlayer t = (cfg.mobType >= 0 ? player.mobs() : player.entities()).get(42);
+                        if (s == null || s[3] == 0 || t == null
+                                || !t.spawnedOnClient(player.latency().ackedSequence())) {
+                            return;
+                        }
+                        assertTrue(!t.degraded(), at + tick[0] + " degraded");
+                        double best = Double.POSITIVE_INFINITY;
+                        for (int b = 0; b < t.branchCount(); b++) {
+                            double dx = t.branchX(b) - s[0];
+                            double dy = t.branchY(b) - s[1];
+                            double dz = t.branchZ(b) - s[2];
+                            best = Math.min(best, Math.sqrt(dx * dx + dy * dy + dz * dz) - t.branchRadius(b));
+                        }
+                        assertTrue(best <= 2e-9, at + tick[0] + " outside by " + best);
+                        tick[1]++;
+                        sum[0] += t.maxRadius();
+                    });
+                    sim.run(ctx);
+                    ticks += tick[1];
+                    double radius = sum[0] / Math.max(1, tick[1]);
+                    widest = Math.max(widest, radius);
+                    // 26.3 queues what is uncertain, and 1.9-1.21.1 may have left out any tick's packet.
+                    double limit = (protocol == 777 || Protocols.skipsTicks(protocol, cfg.tickEnd) ? 0.05 : 0.01)
+                            * (net[1] <= 40 ? 1 : 6);
+                    assertTrue(radius < limit, at + "mean radius " + radius);
+                }
+            }
+            System.out.printf("protocol %d: %d ticks inside a branch, worst mean radius %.4f%n", protocol, ticks,
+                    widest);
+            assertTrue(ticks > 18_000, protocol + ": " + ticks);
+        }
+    }
+
+    /**
      * 1.12.2, 1.18.2 and 1.21.4 without the tick-end flying packet (ViaVersion before 5.13) skip idle ticks. With idle
      * stretches (no movement, no turning: no flying packet) and frame stalls (missed ticks run in one frame), every
      * attack is judged (the entity model follows the ticks the client may have skipped as optional ticks), and a
@@ -248,7 +314,7 @@ class AttackGeometrySimulationTest {
      */
     @Test
     void tickSkippingClientsAreAllJudgedAndFailNothing() {
-        for (int protocol : new int[]{340, 758, 769}) {
+        for (int protocol : new int[]{340, 758, 769, 777}) {
             int judged = 0;
             int attacks = 0;
             long skips = 0;
@@ -296,7 +362,7 @@ class AttackGeometrySimulationTest {
     void longIdleStretchesAndStallsFailNothing() {
         int judged = 0;
         int attacks = 0;
-        for (int protocol : new int[]{340, 769}) {
+        for (int protocol : new int[]{340, 769, 777}) {
             for (double[] net : NETWORK_PROFILES) {
                 for (long seed = 1; seed <= 2; seed++) {
                     VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
@@ -338,7 +404,7 @@ class AttackGeometrySimulationTest {
         int judged = 0;
         int attacks = 0;
         long skips = 0;
-        for (int protocol : new int[]{340, 758, 769}) {
+        for (int protocol : new int[]{340, 758, 769, 777}) {
             for (double accel : new double[]{0.13, 0.098}) {
                 for (double[] net : NETWORK_PROFILES) {
                     for (long seed = 1; seed <= 2; seed++) {

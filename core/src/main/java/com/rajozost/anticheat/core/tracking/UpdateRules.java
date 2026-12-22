@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class UpdateRules {
 
-    private static final UpdateRules[] SHARED = new UpdateRules[512];
+    private static final UpdateRules[] SHARED = new UpdateRules[1024];
 
     /** 1.8.9, and every client whose version is not known (yet). */
     static final UpdateRules V1_8 = of(Protocols.V1_8);
@@ -29,6 +29,8 @@ final class UpdateRules {
     final boolean teleportMayAddRotation;
     /** {@link Protocols#steppedInterpolation}. */
     final boolean stepped;
+    /** {@link Protocols#queuedInterpolation}. */
+    final boolean queued;
 
     private UpdateRules(int protocol) {
         teleportLift = Protocols.teleportLift(protocol);
@@ -39,6 +41,7 @@ final class UpdateRules {
         keepsRestatedTarget = Protocols.keepsRestatedTarget(protocol);
         teleportMayAddRotation = Protocols.teleportMayAddRotation(protocol);
         stepped = Protocols.steppedInterpolation(protocol);
+        queued = Protocols.queuedInterpolation(protocol);
     }
 
     /** The rules of {@code protocol}; the same instance for every release with the same facts. */
@@ -50,7 +53,8 @@ final class UpdateRules {
                 | (Protocols.teleportSnapsFar(protocol) ? 32 : 0)
                 | (Protocols.keepsRestatedTarget(protocol) ? 64 : 0)
                 | (Protocols.teleportMayAddRotation(protocol) ? 128 : 0)
-                | (Protocols.steppedInterpolation(protocol) ? 256 : 0);
+                | (Protocols.steppedInterpolation(protocol) ? 256 : 0)
+                | (Protocols.queuedInterpolation(protocol) ? 512 : 0);
         UpdateRules rules = SHARED[key];
         if (rules == null) {
             // A race only makes a second equal instance; both are immutable.
