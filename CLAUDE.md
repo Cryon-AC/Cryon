@@ -1,14 +1,16 @@
 # CLAUDE.md
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
-1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KnockbackDelay, KillAura (A, B, I),
-AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, WTap, BlockHit, HitSelect, Shift, PredictionA/
-VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
-PacketOrder og inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen) (som
-versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`; sværdblok: `C/version/SwordBlocking`; attack charge:
-`C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`; PredictionA og PhaseC/D kun på blokke
-`C/movement/ModernBlocks` modellerer; `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`), med versionens
-egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox/Misplace, Wall, Timer, Velocity, KillAura,
+AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA/VelocityD, lag-familierne (Backtrack,
+FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay, LagScore), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
+Phase, Speed, Fly, Step, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
+inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen), WTap, BlockHit,
+HitSelect, Shift, AutoFish, HorseJump og AutoRespawn (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
+sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
+blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/movement/ModernBlocks` modellerer;
+`Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `C/check/LateVersion`), med versionens egen
+geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
 dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og
 `IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/Cryon-Proxy;

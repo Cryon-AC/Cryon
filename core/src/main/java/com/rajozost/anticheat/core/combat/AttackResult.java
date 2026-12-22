@@ -109,6 +109,40 @@ public final class AttackResult {
     public float tickYaw;
     public float tickPitch;
 
+    /**
+     * Where the client's eye was and how its release picks, as {@link AttackGeometry#evaluate} took them: the centre of
+     * the feet positions, how far the eye may be from it (0, or the release's movement threshold), the lowest and
+     * highest eye height above it, the border around entity boxes and the look formula
+     * ({@code LookVector.FORMULA_LEGACY} and on). {@code eyeLowUpright} is the lowest one without the swimming pose, and
+     * {@code poseByWorld} is true for a release that has that pose (1.13+): whether the client could be in it depends on
+     * the blocks around it. For proofs about the same attack (WallA to WallE). Set with the rotations above.
+     */
+    public double eyeX;
+    public double eyeY;
+    public double eyeZ;
+    public double eyeSlack;
+    public double eyeLow;
+    public double eyeLowUpright;
+    public boolean poseByWorld;
+    public double eyeHigh;
+    public double pickBorder;
+    public int lookFormula;
+    /** The client may have picked with an item's attack range ({@code AttackGeometry.itemPick}, 1.21.11+). */
+    public boolean itemPick;
+
+    /** How far beyond the target's box a look may enter and still have picked it: the item pick's margin or the border. */
+    public double targetBorder() {
+        return itemPick ? AttackGeometry.ITEM_BORDER : pickBorder;
+    }
+
+    /**
+     * The longest a look may run before it enters the box grown by {@link #targetBorder}: {@link #reachLimit}, or for
+     * an item pick, whose hit point lies {@code AttackGeometry.ITEM_DEPTH} or less from there, its own limit and that.
+     */
+    public double lookLimit() {
+        return itemPick ? reachLimit + AttackGeometry.ITEM_MARGIN + AttackGeometry.ITEM_DEPTH : reachLimit;
+    }
+
     /** Number of (eye, rotation, box) combinations evaluated. */
     public int combinations;
     /** Number of candidate target positions (branches). */
@@ -117,11 +151,6 @@ public final class AttackResult {
     public boolean lowResolution;
     /** True if the attacker's last movement packet omitted its position (adds {@code 0.03} uncertainty). */
     public boolean attackerPositionApproximate;
-
-    /** The attacker's feet the eyes were measured from: where its last position packet before the attack put it. */
-    public double baseX;
-    public double baseY;
-    public double baseZ;
 
     /**
      * True if the swimming pose's eye (1.13+, {@link AttackGeometry#SWIM_EYE_HEIGHT}) explains the hit better than the
@@ -293,9 +322,17 @@ public final class AttackResult {
         targetCandidates = a.targetCandidates;
         lowResolution = a.lowResolution;
         attackerPositionApproximate = a.attackerPositionApproximate;
-        baseX = a.baseX;
-        baseY = a.baseY;
-        baseZ = a.baseZ;
+        eyeX = a.eyeX;
+        eyeY = a.eyeY;
+        eyeZ = a.eyeZ;
+        eyeSlack = a.eyeSlack;
+        eyeLow = a.eyeLow;
+        eyeLowUpright = a.eyeLowUpright;
+        poseByWorld = a.poseByWorld;
+        eyeHigh = a.eyeHigh;
+        pickBorder = a.pickBorder;
+        lookFormula = a.lookFormula;
+        itemPick = a.itemPick;
         swimEye = a.swimEye;
         uprightRayDistance = a.uprightRayDistance;
         uprightVanillaRayDistance = a.uprightVanillaRayDistance;

@@ -396,7 +396,7 @@ class ViaTraceTest {
             if (tickEnd) {
                 ctx.clientTickEnd(0L);
             }
-            CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { }, false);
+            CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { });
             ctx.addAttackListener(checks);
             ctx.addAttackListener(geometry);
             reader.replay(ctx);

@@ -134,15 +134,20 @@ class ViaAimSimulationTest {
         return false;
     }
 
-    /** A rotation aura on each version: the same check confirms it as on 1.8. */
+    /**
+     * A rotation aura on each version: the same check confirms it as on 1.8, in each run or (AimL, whose runs are long
+     * against 2 minutes) in one of them.
+     */
     @Test
     void rotationAurasAreConfirmed() {
         List<String> missed = new ArrayList<>();
         StringBuilder out = new StringBuilder("1.9+ aim, auras, 2 seeds x 2 min: confirmed violations\n");
         for (int protocol : PROTOCOLS) {
-            for (Object[] c : auras()) {
+            for (Object[] c : auras(protocol)) {
                 Profile p = (Profile) c[0];
                 CheckType[] expected = (CheckType[]) c[1];
+                boolean each = expected[0] != CheckType.AIM_L;
+                int all = 0;
                 StringBuilder line = new StringBuilder(String.format("  %3d %-30s", protocol, p.name));
                 for (long seed = 1; seed <= 2; seed++) {
                     Run r = run(p, protocol, seed);
@@ -151,9 +156,13 @@ class ViaAimSimulationTest {
                         confirmed += r.confirmed.getOrDefault(t, 0);
                     }
                     line.append(String.format("  %s", r.confirmed));
-                    if (confirmed == 0) {
+                    all += confirmed;
+                    if (each && confirmed == 0) {
                         missed.add(protocol + " " + p.name + " seed " + seed + ": " + r.failed);
                     }
+                }
+                if (all == 0) {
+                    missed.add(protocol + " " + p.name + ": no run");
                 }
                 out.append(line).append('\n');
             }
@@ -162,7 +171,7 @@ class ViaAimSimulationTest {
         assertTrue(missed.isEmpty(), String.join("\n", missed));
     }
 
-    private static List<Object[]> auras() {
+    private static List<Object[]> auras(int protocol) {
         List<Object[]> list = new ArrayList<>();
         list.add(new Object[]{new Profile().named("rotate visible").aura(Aura.ROTATE_VISIBLE),
                 new CheckType[]{CheckType.KILLAURA_D}});
@@ -181,6 +190,20 @@ class ViaAimSimulationTest {
         list.add(new Object[]{CorrectionTest.assist(0.4, 0.4, 1.5), new CheckType[]{CheckType.AIM_M}});
         list.add(new Object[]{FrozenPitchCheckTest.yawOnly(0.4, 0.5, true, true), new CheckType[]{CheckType.AIM_P}});
         list.add(new Object[]{AimReflexTest.hand(0, 0.4, 1, 5), new CheckType[]{CheckType.AIM_P}});
+        if (!Protocols.sliderSensitivity(protocol)) {
+            // The exact sensitivity is unknown: AimL also judges the turns AimK does up to 1.12.2 (a GCD fix).
+            list.add(new Object[]{smooth("smoothing in mouse counts", true), new CheckType[]{CheckType.AIM_L}});
+            list.add(new Object[]{smooth("smoothing with a GCD fix", false), new CheckType[]{CheckType.AIM_L}});
+        }
         return list;
+    }
+
+    private static Profile smooth(String name, boolean counts) {
+        Profile p = new Profile().named(name).aura(Aura.SMOOTH);
+        p.smoothMin = 0.43D;
+        p.smoothMax = 1.0D;
+        p.smoothNoiseDeg = 1.7D;
+        p.smoothMouseCounts = counts;
+        return p;
     }
 }

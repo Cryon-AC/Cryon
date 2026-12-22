@@ -614,7 +614,9 @@ final class AttackQueue {
                 pose();
                 r.attackerPositionApproximate = !geometry.exact(self.positionExact());
                 r.targetCandidates = target.branchCount();
-                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, geometry.border(), target.height());
+                r.border = geometry.border();
+                r.height = target.height();
+                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, r.border, r.height);
                 if (r.outsideBox > 0.0D) {
                     r.movedBox = geometry.hitPointMovedBox(self.baseX(), self.baseY(), self.baseZ(),
                             self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target, x, y, z);
@@ -632,6 +634,35 @@ final class AttackQueue {
             }
         }
         hitCount = 0;
+    }
+
+    /** {@link PlayerContext#eyeHeights}. */
+    int eyeHeights(double[] out) {
+        pose();
+        return geometry.eyeHeights(self.sneaking(), self.eyeHeightUncertain(), out);
+    }
+
+    /** {@link PlayerContext#clickFacts}, after the entities took the ticks the client may have skipped. */
+    void clickFacts(AttackResult out) {
+        out.reset();
+        pose();
+        geometry.eyeFacts(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), self.sneaking(),
+                self.eyeHeightUncertain(), out);
+        out.reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, owner.legacyClient())
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        out.prevYaw = self.yaw();
+        out.prevPitch = self.pitch();
+        out.tickYaw = self.tickYaw();
+        out.tickPitch = self.tickPitch();
+    }
+
+    /** {@link PlayerContext#clickExcess}. */
+    double clickExcess(TrackedPlayer decoy) {
+        pose();
+        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                self.sneaking(), self.eyeHeightUncertain(), decoy)
+                - (gameMode.possiblyAtPick(GameModeTracker.CREATIVE, owner.legacyClient())
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH);
     }
 
     /**
@@ -680,9 +711,19 @@ final class AttackQueue {
      * True if the mouse-over of the tick this flying packet ends ({@code curYaw}/{@code curPitch} its rotation) certainly
      * held player {@code entityId}: every legitimate look enters its box within 3.0 ({@link AttackGeometry#certainlyPicked}).
      * False whenever that is not sure (no exact eye, a teleport, riding, spectator or another camera, a degraded or
-     * unspawned target). Call before the flying packet moves the attacker or the entities.
+     * unspawned target). Call before the flying packet moves the attacker or the entities. {@code oneTick}: as
+     * {@link #resolve}; without it the eye of a client that skips idle ticks is not exact.
      */
-    boolean certainlyPicked(int entityId, float curYaw, float curPitch) {
+    boolean certainlyPicked(int entityId, float curYaw, float curPitch, boolean oneTick) {
+        geometry.setSpan(oneTick);
+        try {
+            return certainlyPicked(entityId, curYaw, curPitch);
+        } finally {
+            geometry.setSpan(false);
+        }
+    }
+
+    private boolean certainlyPicked(int entityId, float curYaw, float curPitch) {
         TrackedPlayer target = entities.get(entityId);
         boolean legacy = owner.legacyClient();
         if (target == null || target.degraded() || !target.spawnedOnClient(latency.ackedSequence())
@@ -696,6 +737,15 @@ final class AttackQueue {
         return geometry.certainlyPicked(self.baseX(), self.baseY(), self.baseZ(), self.sneaking(),
                 self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
                 self.tickPitch(), target, AttackResult.SURVIVAL_REACH);
+    }
+
+    /**
+     * The most the eye can be from {@code target}'s box where both stand now ({@link AttackGeometry#maxPointDistance}),
+     * whatever the look. Not for a degraded target.
+     */
+    double maxPointDistance(TrackedPlayer target) {
+        pose();
+        return geometry.maxPointDistance(self.x(), self.y(), self.z(), self.sneaking(), self.eyeHeightUncertain(), target);
     }
 
     /**

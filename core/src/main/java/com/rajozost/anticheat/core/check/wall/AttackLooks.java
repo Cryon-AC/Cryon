@@ -16,15 +16,24 @@ public final class AttackLooks {
     private final Vec3 look = new Vec3();
     private int count;
 
-    /** Fills the directions (yaws previous, attack, tick; pitches attack, previous, tick); returns how many. */
+    /** {@link #fill(int, float, float, float, float, float, float)} with 1.8.9's look formula. */
     public int fill(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch) {
+        return fill(LookVector.FORMULA_LEGACY, prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
+    }
+
+    /**
+     * Fills the directions (yaws previous, attack, tick; pitches attack, previous, tick) by the release's look
+     * {@code formula} ({@code LookVector.FORMULA_LEGACY} and on); returns how many.
+     */
+    public int fill(int formula, float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw,
+                    float tickPitch) {
         int n = 0;
         for (int y = 0; y < 3; y++) {
             float yaw = y == 0 ? prevYaw : y == 1 ? curYaw : tickYaw;
             for (int p = 0; p < 3; p++) {
                 float pitch = p == 0 ? curPitch : p == 1 ? prevPitch : tickPitch;
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                    LookVector.variant(trig, yaw, pitch, look);
+                    LookVector.variant(formula, trig, yaw, pitch, look);
                     boolean known = false;
                     for (int i = 0; i < n && !known; i++) {
                         known = dirs[i][0] == look.x && dirs[i][1] == look.y && dirs[i][2] == look.z;

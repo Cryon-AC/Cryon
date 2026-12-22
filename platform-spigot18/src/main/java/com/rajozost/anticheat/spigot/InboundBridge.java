@@ -335,11 +335,16 @@ final class InboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
             session.markInWorld();
-            session.markFlying(now);
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
             boolean hasLook = flying.hasRotationChanged();
+            if (!(session.context().skipsTicks() && !hasPos && !hasLook
+                    && flying.isOnGround() == session.context().self().onGround())) {
+                // Not the translator's idle filler for a 1.9+ client (PlayerContext.tickStatusOnly): its own clock
+                // says nothing of the client's ticks, so the silence probes (BlinkB) keep running through it.
+                session.markFlying(now);
+            }
             if (crasher != null && crasher.onFlying(session.context(), hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
                     loc.getYaw(), loc.getPitch())) {
                 // CrasherD: not a number or outside the world; kept out of the checks' models either way (also off).
