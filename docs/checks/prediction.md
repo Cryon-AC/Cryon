@@ -900,7 +900,7 @@ other position sent look-only, `<branch>-speed-omit`:
 |---|---|---|
 | water, ladder, web, soul sand, ice, slime | **0 %** (0.12-0.2 % faster already fails) | PredictionA |
 | soul sand, every other position left out | **0 %** | PredictionA |
-| water, every other position left out | 3.1 % (0 of 5 new seeds clean) | VelocityF |
+| water, every other position left out | 4.1 % (0 of 5 new seeds clean; 3.1 % before #252, when VelocityF still judged knockbacks whose left-out start may have touched the water or a block just beside the sent box) | PredictionA, VelocityA/B/F |
 | ladder, every other position left out | 5.5 % (0 of 5 new seeds clean) | PredictionA, VelocityA |
 | cobweb, every other position left out | 31.6 % (0 of 5 new seeds clean) | VelocityA |
 
