@@ -118,7 +118,7 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   with a shield (`shield-blocking`): a sword click then sends `C06`, `C06`, `C08` (off hand), or a lone `C06` while the
   client has no shield in its off hand yet. Before 2026-12-22 these were flying packets, an extra tick each (TimerA/C,
   Velocity's knockback tick, the entity model, AutoClicker's spans). `version.UseRotations` holds such a `C06` (up to
-  two, for ViaVersion's 1.21+ ones too) until the next packet: a `C08` with face 255 makes them use rotations
+  two, for ViaVersion's 1.21+ ones too, also on a 1.20.5/1.20.6 server) until the client's next packet: a `C08` with face 255 makes them use rotations
   (`clientUseRotation`), anything else passes them on, as use rotations if they repeat the rotation last sent (a tick's
   own position-and-look packet has turned), otherwise as flying packets (it may be the 20-tick position refresh with a
   turn). A 1.17-1.20.6 use rotation never gives a tick back (`stillUseRotations`, entity optional tick: 1.21+ only).

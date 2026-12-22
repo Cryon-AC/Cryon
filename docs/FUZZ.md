@@ -134,7 +134,7 @@ On a modern server the bridges themselves decide much of what the core gets, so 
 also written as packets: `ModernEncoder` turns each event into the bytes a vanilla client or server of that release sends
 (the client's by hand from its codecs, the server's by PacketEvents), `ModernWire` hands them to `ModernInboundBridge` and
 `ModernOutboundBridge`, and the core's events are compared with the sent ones, times included. Runs in
-`:platform-spigot18:test` (5 seeds for each of the 10 client and server pairs); `-Dbridge.fuzz.seeds=60` for a sweep.
+`:platform-spigot18:test` (5 seeds for each of the 16 client and server pairs, six of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
 
 - **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`).
 - **Hostile**: between a chaos client's packets, one packet in eight is of edge numbers (NaN, infinite, any id or slot),
@@ -145,9 +145,8 @@ also written as packets: `ModernEncoder` turns each event into the bytes a vanil
 An operator uses `/tick rate`, `freeze` and `step` all along on a third of the legit connections, and on every one of
 `PacketFuzzTest.modernServerTickCommands`.
 
-Known, in a sweep of 600 connections: a 1.20.5-1.20.6 client's rotation for a use counts as its movement when the server
-writes a packet before the use-item packet arrives (5 connections, one TimerC failure, not confirmed); ReachA and ReachB
-once with BacktrackE's cause (#132, #261).
+The client's position-and-look packets are compared by their order among the client's packets only: one is held until the
+client's next packet tells whether it was a use's, past what the server writes meanwhile.
 
 ## Known false positives (`PacketFuzzTest.KNOWN`)
 
@@ -198,6 +197,9 @@ None (2026-12-22, CI's 300 version seeds).
 | PredictionA hung on a 1.14+ client's move of millions of blocks (a server velocity or a far claimed position): every block on the way was read | `PlayerPhysics.moveModern`: not simulated above `MAX_MOVE`, as in `move` (#257) | `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay` (1.8 and 1.21.11) |
 | WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |
 | Harness: PredictionA failed on 8 of 28 vanilla seeds while building, and on 6 of 300 while digging out the block it stood on | `PacketFuzzTest.Extra`: the client's own placements and digs reach the world as the plugin's `BlockSync.clientState` has them (`TraceWorld.placement`, new `TraceWorld.dig`), not as plain changes a tick judged later already sees | 0 of 300 seeds after |
+| 1.20.5/1.20.6 servers: every item use of a 1.21+ client counted as its movement (ViaVersion writes a position-and-look packet before each) | `ModernInboundBridge`: held for the use, as an older client's own | `ModernBridgeFuzzTest` |
+| 1.17-1.20.6 clients: TimerC (6 in 60 connections on 1.20.5) when the server wrote anything between a use's rotation and the use | `OutboundBridge`, `ModernOutboundBridge`: only the client's next packet releases a held one | `ModernBridgeFuzzTest` |
+| 1.20.5/1.20.6 servers: the tick after a teleport answer lost when it repeats the answer's position and rotation | `Session.answered` | `ModernBridgeFuzzTest` |
 | Harness: PredictionA hung on positions beyond the `int` range (`blockCollisions`) | `PacketFuzzer.bridgeStops`: such flying packets never reach the context in the plugin | chaos 0 hangs on 1.8.9 after |
 | TickBaseA flagged one hitched frame in a fight (16 of 300 vanilla seeds) | `TickBaseChecks`: the answers that arrive with the burst are its own frame's and prove nothing (since 2026-12-22: the proof needs two frames, `docs/checks/tickbase.md`) | `TickBaseChecksTest.oneHitchedFrameIsNotProof`; 0 of 1,300 seeds after (#143) |
 | WallA/WallC: an attack from a far claimed position walked every block layer between eye and target on the main thread (chaos and memory seeds hung) | `WallChecks.capture`: attacks beyond every reach are not judged (#136) | `WallChecksTest.attacksFromBeyondReachAreNotJudgedAndCostBoundedWork` (hangs without the fix); chaos 300 seeds and memory 0 hangs after |

@@ -99,6 +99,14 @@ public final class UseRotations {
         held = 0;
     }
 
+    /** Anything else came next, and the held packets are known to be the client's own movement. */
+    public void release(ConnectionEvents sink) {
+        for (int i = 0; i < held; i++) {
+            sink.clientFlying(i == 0 ? nanos0 : nanos1, true, x, y, z, true, yaw, pitch, onGround);
+        }
+        held = 0;
+    }
+
     /** Packets held. */
     public int held() {
         return held;
