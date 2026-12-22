@@ -72,6 +72,19 @@ public final class BlockEffects {
         return (traits & BlockTable.COBWEB) != 0 ? COBWEB : (traits & BlockTable.BERRY_BUSH) != 0 ? BERRY_BUSH : FREE;
     }
 
+    /** Any state, two or none known as well: one that holds a player ({@link #stuck}), as far as it is known. */
+    static boolean mayStick(BlockStates w, int state) {
+        if (w.table() == null) {
+            return state != BlockStates.UNKNOWN && (state & ~BlockStates.OR_AIR) >>> 4 == 30;
+        }
+        return state != BlockStates.UNKNOWN && (sticks(w.table(), BlockStates.first(state))
+                || sticks(w.table(), BlockStates.second(state)));
+    }
+
+    private static boolean sticks(BlockTable table, int state) {
+        return BlockTable.holds(state) && table.is(state, BlockTable.COBWEB | BlockTable.BERRY_BUSH);
+    }
+
     static int bounce(BlockStates w, int state) {
         if (!tabled(state)) {
             return state >>> 4 == 165 ? SLIME : FREE;

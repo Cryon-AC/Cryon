@@ -1335,14 +1335,19 @@ public final class PlayerPhysics {
         for (int i = x0; i <= x1; i++) {
             for (int j = y0; j <= y1; j++) {
                 for (int k = z0; k <= z1; k++) {
-                    int s = w.state(i, j, k);
-                    if (s != BlockStates.UNKNOWN && (s & ~BlockStates.OR_AIR) >>> 4 == 30) {
+                    if (BlockEffects.mayStick(w, w.state(i, j, k))) {
                         return true;
                     }
                 }
             }
         }
         return false;
+    }
+
+    /** 1.21.5+: a move from {@code x0, y0, z0} to here may have been caught on its way ({@link #webOnTheWay}). */
+    boolean webPassed(BlockStates w, double x0, double y0, double z0) {
+        return protocol >= Protocols.V1_21_5 && !flying
+                && webNear(w, Math.max(Math.abs(x - x0), Math.max(Math.abs(y - y0), Math.abs(z - z0))));
     }
 
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */

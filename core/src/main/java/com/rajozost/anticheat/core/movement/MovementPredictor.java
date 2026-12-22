@@ -1674,6 +1674,7 @@ public final class MovementPredictor {
             if (web >= 0) {
                 state.inWeb = web == 1;
             }
+            this.webUnsure |= web == 0 && state.webPassed(w, start.x, start.y, start.z);
         }
         if (dig.touched > 0 && altStartCount == 0) {
             dig.air = !bestAir;
