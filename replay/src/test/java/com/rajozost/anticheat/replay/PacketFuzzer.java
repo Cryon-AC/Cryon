@@ -1583,6 +1583,9 @@ final class PacketFuzzer {
             case 1:
                 sink.serverSpawnMob(t, id, r.nextInt(256), r.nextInt(20_000) - 10_000, r.nextInt(8192),
                         r.nextInt(20_000) - 10_000);
+                sink.serverSpawnObject(t, 34 + r.nextInt(24), 63 + r.nextInt(4), r.nextInt(20_000) - 10_000,
+                        r.nextInt(8192), r.nextInt(20_000) - 10_000, r.nextInt(1601) - 800, r.nextInt(1601) - 800,
+                        r.nextInt(1601) - 800);
                 break;
             case 2:
                 sink.serverEntityRelativeMove(t, id, r.nextInt(256) - 128, r.nextInt(256) - 128, r.nextInt(256) - 128,

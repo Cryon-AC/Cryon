@@ -259,6 +259,25 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void fireballSpawnRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "fireball", uuid, "")) {
+            writer.serverSpawnObject(1L, 4242, 63, -3200, 2048, 99, -800, 12, 555);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverSpawnObject(long nanos, int entityId, int type, int x, int y, int z, int speedX,
+                                          int speedY, int speedZ) {
+                seen.add(nanos + " " + entityId + " " + type + " " + x + " " + y + " " + z + " " + speedX + " "
+                        + speedY + " " + speedZ);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("1 4242 63 -3200 2048 99 -800 12 555"), seen);
+    }
+
+    @Test
     void rotationOnlyRecordRoundTripsAndOldReadersSeeAMoveOfZero() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

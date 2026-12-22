@@ -25,6 +25,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
@@ -215,6 +216,7 @@ final class BenchSession {
                 new RegenChecks(CFG, out, timer),
                 new TowerChecks(CFG, out),
                 new HorseJumpChecks(CFG, out),
+                new AntiFireballChecks(CFG, out),
                 new AutoRespawnChecks(CFG, out),
                 new WTapChecks(CFG, out),
                 new BlockHitChecks(CFG, out),

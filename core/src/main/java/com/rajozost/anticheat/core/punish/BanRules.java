@@ -225,6 +225,8 @@ public final class BanRules {
             case KNOCKBACK_DELAY_C:
             case KNOCKBACK_DELAY_D:
             case KNOCKBACK_DELAY_E:
+            case ANTIFIREBALL_A:
+            case ANTIFIREBALL_B:
             case HORSEJUMP_A:
             case AUTORESPAWN_A:
             case CRASHER_A:

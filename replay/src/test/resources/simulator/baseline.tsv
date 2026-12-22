@@ -367,6 +367,12 @@ sim-invmove	cheat	InventoryWalkA=278
 sim-invmove-rotate	cheat	InventoryWalkA=273 InventoryWalkB=233
 sim-invmanager-silent	cheat	RefillB=93
 sim-invmanager-no-open	cheat	InventoryWalkA=286 InventoryWalkB=22 RefillA=102
+sim-legit-fireballs	legit	-
+sim-legit-fireballs-150ms	legit	-
+sim-legit-small-fireballs	legit	-
+sim-antifireball	cheat	AntiFireballA=62
+sim-antifireball-no-rotate	cheat	AntiFireballA=67
+sim-antifireball-small	cheat	AntiFireballB=63
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10

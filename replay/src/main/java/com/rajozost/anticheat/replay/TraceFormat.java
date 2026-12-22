@@ -205,6 +205,13 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SLOT_ITEM = 79;
 
+    /**
+     * {@code int entityId, byte type, int x, y, z, short speedX, speedY, speedZ}: {@code S0E} spawn of a fireball
+     * (63 large, 64 small, 66 wither skull), its acceleration times 8000 (from 2026-12-22). 80-83 are taken by
+     * records in review. Its {@code S12}s are {@link #SERVER_ENTITY_VELOCITY}.
+     */
+    public static final byte SERVER_SPAWN_OBJECT = 84;
+
     private TraceFormat() {
     }
 }

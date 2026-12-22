@@ -4,11 +4,14 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
@@ -44,6 +47,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerParticle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSoundEffect;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnLivingEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
@@ -157,6 +161,8 @@ final class OutboundBridge implements PacketListener {
             sink.serverSpawnMob(now, spawn.getEntityId(), spawn.getEntityType().getLegacyId(ClientVersion.V_1_8),
                     fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
             schedulePostTransaction(event, session);
+        } else if (type == PacketType.Play.Server.SPAWN_ENTITY) {
+            spawnObject(event, session, sink, now);
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             sink.serverDestroyEntities(now, new WrapperPlayServerDestroyEntities(event).getEntityIds());
             schedulePostTransaction(event, session);
@@ -228,6 +234,12 @@ final class OutboundBridge implements PacketListener {
                 session.writeTransactionBeforeSend();
                 Vector3d v = velocity.getVelocity();
                 sink.serverEntityVelocity(System.nanoTime(), velocity.getEntityId(), velocityShort(v.getX()),
+                        velocityShort(v.getY()), velocityShort(v.getZ()));
+                schedulePostTransaction(event, session);
+            } else if (session.context().fireballs().get(velocity.getEntityId()) != null) {
+                // Another player hit it, or a plugin threw it: the client's copy flies on with this motion.
+                Vector3d v = velocity.getVelocity();
+                sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()),
                         velocityShort(v.getY()), velocityShort(v.getZ()));
                 schedulePostTransaction(event, session);
             }
@@ -663,6 +675,23 @@ final class OutboundBridge implements PacketListener {
             session.releasePostTransaction();
             session.sendTransaction();
         }));
+    }
+
+    /** {@code S0E}: only fireballs are of interest (AntiFireball); dropped items and arrows are far more frequent. */
+    private static void spawnObject(PacketSendEvent event, Session session, ConnectionEvents sink, long now) {
+        WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
+        EntityType kind = spawn.getEntityType();
+        int type = kind == EntityTypes.FIREBALL ? Fireballs.LARGE : kind == EntityTypes.SMALL_FIREBALL
+                ? Fireballs.SMALL : kind == EntityTypes.WITHER_SKULL ? Fireballs.WITHER_SKULL : -1;
+        if (type == -1) {
+            return;
+        }
+        Vector3d pos = spawn.getPosition();
+        Vector3d speed = spawn.getVelocity().orElse(null);
+        sink.serverSpawnObject(now, spawn.getEntityId(), type, fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()),
+                speed == null ? 0 : velocityShort(speed.getX()), speed == null ? 0 : velocityShort(speed.getY()),
+                speed == null ? 0 : velocityShort(speed.getZ()));
+        schedulePostTransaction(event, session);
     }
 
     /** 1.8 sends velocity as shorts in 1/8000 block per tick; PacketEvents divides by 8000. */
