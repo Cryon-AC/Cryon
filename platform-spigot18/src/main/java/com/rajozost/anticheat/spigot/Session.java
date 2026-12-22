@@ -79,6 +79,7 @@ import com.rajozost.anticheat.replay.ReplayRecorder;
 import org.bukkit.Location;
 import org.bukkit.World;
 
+import io.github.retrooper.packetevents.util.viaversion.ViaVersionUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -86,6 +87,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntSupplier;
 
 /**
  * One connection: its PacketEvents user, its core context and the sink that receives its packets. The sink and the
@@ -265,8 +267,9 @@ public final class Session {
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
         this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();
-        this.protocol = version == null ? -1 : version.getProtocolVersion();
-        this.versionName = version == null ? null : version.getReleaseName();
+        this.protocol = clientProtocol(version, () -> viaProtocol(user));
+        this.versionName = version == null ? null
+                : protocol == version.getProtocolVersion() ? version.getReleaseName() : Protocols.name(protocol);
         if (protocol != ClientVersion.V_1_8.getProtocolVersion()) {
             // Before any packet: the checks read it (1.7 movement, eye, INTERACT); a trace writes it first.
             context.clientVersion(System.nanoTime(), protocol);
@@ -283,6 +286,27 @@ public final class Session {
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.
         context.serverSelfFlags(System.nanoTime(), -1);
         this.fullChecks = nativeClient || context.legacyClient();
+    }
+
+    /**
+     * The client's protocol number. PacketEvents names a release newer than the newest it knows as that one
+     * ({@code ClientVersion.getById}); ViaVersion on this server knows the client's own number.
+     */
+    static int clientProtocol(ClientVersion version, IntSupplier via) {
+        if (version == null) {
+            return -1;
+        }
+        int known = version.getProtocolVersion();
+        return version == ClientVersion.getLatest() ? Math.max(known, via.getAsInt()) : known;
+    }
+
+    /** ViaVersion's number for the client, or -1 without ViaVersion on this server. */
+    private static int viaProtocol(User user) {
+        try {
+            return ViaVersionUtil.isAvailable() ? ViaVersionUtil.getProtocolVersion(user) : -1;
+        } catch (RuntimeException | LinkageError e) {
+            return -1; // not in the pipeline (yet), or a ViaVersion PacketEvents cannot read: its own word stands
+        }
     }
 
     private boolean startedLate;

@@ -64,7 +64,11 @@ tasks.named<ProcessResources>("processResources") {
     filesMatching("plugin.yml") { expand(props) }
 }
 
+// ModernBridgeFuzzTest plays the packet fuzzer's client (replay's tests, docs/FUZZ.md) through the modern bridges.
+evaluationDependsOn(":replay")
 dependencies {
+    "testImplementation"(rootProject.project(":replay").the<SourceSetContainer>()["test"].output)
+    "testImplementation"(testFixtures(project(":core")))
     // Tests read config.yml with the same YAML library Bukkit bundles, and load the menu's Material constants.
     "testImplementation"("org.yaml:snakeyaml:1.33")
     "testImplementation"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
@@ -102,4 +106,5 @@ tasks.named<Test>("test") {
         systemProperty("serverapi.modern", modernClasses.files.joinToString(File.pathSeparator))
     }
     System.getProperty("serverapi.update")?.let { systemProperty("serverapi.update", it) }
+    System.getProperty("bridge.fuzz.seeds")?.let { systemProperty("bridge.fuzz.seeds", it) }
 }
