@@ -237,6 +237,11 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Wall | one box over the joined sides, 1.5 high (a straight wall narrowed to 6/16) | the same up to 1.12.2; 1.13+ arms 6/16 wide and a post 8/16 wide, all 1.5 high, the post left out only on a straight wall with air above (ViaVersion's `WallConnectionHandler`) |
 | Pane, iron bars | 2/16 thick; joined to nothing: a cross | 1.9+ a post and an arm to each joined side, 1 high; joined to nothing: the post alone up to 1.12.2, the cross for 1.13+ (ViaVersion's `GlassConnectionHandler` on a 1.8 server) |
 | Vine | climbable wherever it is | the same; a 1.13+ vine with no cube beside it may be air when ViaVersion's `vine-climb-fix` is on |
+| Stairs | slab and step, corners from the neighbouring stairs (in the client) | the same shapes; 1.13+ shows the shape ViaVersion computes (`StairConnectionHandler`, 1.12's `getStairsShape`), straight without its joins (from #230) |
+| Chest | 14/16 high, 1/16 in from each side, stretched to a chest of the same kind; one bounds shared by all chests | each chest its own bounds (`getBoundingBox`, north, south, west, east); 1.13+ the type ViaVersion computes (`ChestConnectionHandler`): 1.12's side only for a chest facing across the join, single without its joins; ender chest the same everywhere |
+| Door | 3/16 thick, side from the lower half (facing, open) and the upper half (hinge), whatever block is there | 1.9-1.12 the other half only from the same door; 1.13+ ViaVersion's joined state (`DoorConnectionHandler`), without its joins each half alone (the lower half with the right hinge, the upper half east and closed) |
+| Trapdoor | 3/16 thick, bottom, top or open against its side | the same shapes; 1.9+ an open trapdoor over a ladder may be climbed (not played: unknown) |
+| Farmland | full cube | the same up to 1.9.4; 1.11+ 15/16 high; 1.10-1.10.2 share a protocol number but not the box (not judged) |
 
 Fences, walls and panes join their neighbours by the release's rules: 1.9-1.12.2 clients join them themselves
 (`canConnectTo`; 1.12 by block face shapes), 1.13+ clients show the block states ViaVersion computes for them
@@ -247,6 +252,12 @@ half slabs. For 1.13+ the joins follow this server's ViaVersion settings (`serve
 `blockconnection-method`, read at enable from the configuration the running ViaVersion has loaded,
 `ViaBlockSettings`; settings that cannot be read count as not known); the same read tells whether `vine-climb-fix` may
 turn a free vine into air.
+
+Stairs, chests and doors are shaped the same way from #230: 1.9-1.12.2 by the client's own rules, 1.13+ by the state
+ViaVersion sends. Where that state depends on its joins and they are not known, only the shapes every setting gives are
+used (straight stairs, single chests, a door half whose own data already gives its box); the rest are not judged.
+Data that ViaVersion's 1.12 to 1.13 block mappings do not cover (stairs 8-15, chests not facing a side, farmland 8-15,
+doors 12-15) is another block on a 1.13+ client and is not judged either.
 
 World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
 uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
@@ -286,7 +297,12 @@ legit measure. From #263 the arena also has fences, walls, panes and iron bars (
 a pane line meeting bars, single pieces, random pieces): 0 failures on all 13 releases with ViaVersion's joins known and
 unknown, 856-1,389 judged ticks touching them per release, and a client that
 walks through them is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5 (18-65 failures per 4 seeds). The joins and
-shapes per release are in `ModernJoinsTest`.
+shapes per release are in `ModernJoinsTest`. From #230 a third arena has a stair field (outer and inner corners), a row
+of chests (single, joined across, joined along, north to south, an ender chest), doors (closed, open, halves of two
+doors), a trapdoor field, an open trapdoor over a ladder and farmland: 0 failures on all 13 releases with ViaVersion's
+joins known and unknown, 3,800-5,100 judged ticks touching them per release with the joins known (2,800-5,000
+unknown), and a client that walks through chests, doors and trapdoors is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5
+(93-152 failures per 4 seeds). Shapes per release: `ModernShapesTest`.
 No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
 
