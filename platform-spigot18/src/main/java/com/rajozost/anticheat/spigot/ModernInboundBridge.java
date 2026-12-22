@@ -112,6 +112,10 @@ final class ModernInboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
             // Minecraft.tick, 1.21.2+: the end of every tick in a world. A tick that sent no movement (idle, dead,
             // loading, looking through another entity) becomes the flying packet a 1.8 client would have sent.
+            // For an older client ViaBackwards makes them up, on a timer of its own (PlayerPacketsTickTask).
+            if (!Protocols.sendsTickEnd(session.protocol())) {
+                return;
+            }
             if (!session.tickMoved()) {
                 joined(session, event, now);
                 sink.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, session.context().self().onGround());
@@ -281,7 +285,9 @@ final class ModernInboundBridge implements PacketListener {
                 | (input.isLeft() ? InputKeys.LEFT : 0) | (input.isRight() ? InputKeys.RIGHT : 0)
                 | (input.isJump() ? InputKeys.JUMP : 0) | (input.isShift() ? InputKeys.SHIFT : 0)
                 | (input.isSprint() ? InputKeys.SPRINT : 0);
-        session.sink().clientInput(now, keys);
+        if (Protocols.sendsTickEnd(session.protocol())) {
+            session.sink().clientInput(now, keys); // an older client's are ViaBackwards' guess from its movement
+        }
         if (session.engine().protocol() >= Protocols.V1_21_6 && input.isShift() != session.context().self().sneaking()) {
             session.sink().clientEntityAction(now, input.isShift() ? ConnectionEvents.ACTION_START_SNEAKING
                     : ConnectionEvents.ACTION_STOP_SNEAKING);
