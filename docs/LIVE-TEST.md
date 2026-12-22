@@ -8,6 +8,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java       
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -16,6 +17,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | Property | Default | Meaning |
 |---|---|---|
 | `live.java` / env `LIVE_JAVA` | the test JVM | Java that runs the server (1.8.8 needs Java 8) |
+| `live.modernJava` / env `LIVE_MODERN_JAVA` | the test JVM | Java that runs the modern server (Java 21) |
 | `live.cache` | `live-test/build/live/cache` | Paper jar, its patched jar, PacketEvents (sha256 checked) |
 | `live.seconds` | 60 | play time of the main scenario |
 | `live.only` | all | comma list of bot names (a cheat bot and its dummy) |
@@ -165,3 +167,15 @@ listener of the other instance (as `InboundBridge` at `LOWEST` does on our own);
 the other instance's listeners changed them (as `OutboundBridge` at `MONITOR`). `HitHoldBridge`'s "after every other
 plugin" holds only for plugins on our instance: a plugin on another PacketEvents sees a held attack when it is
 released.
+
+## Modern server (`LiveModernServerTest`)
+
+The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache folder) with Java 21
+(`docs/design/multi-server-version.md`, phase 2):
+
+- Without `-Dcryon.modernServer=true` the plugin must refuse the server.
+- With it, two 1.21.11 clients (`ModernClient`: login, configuration phase, teleports, a circle at 20 ticks per second)
+  play 15 s. Each session's pings must be answered (the last five may be on their way when the client leaves), never
+  more than the client itself answered, with no latency anomaly and no plugin error in the server log.
+
+Report: `live-test/build/live/live-modern-report.md`.

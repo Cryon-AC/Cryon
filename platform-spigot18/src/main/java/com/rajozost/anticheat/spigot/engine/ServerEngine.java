@@ -1,5 +1,10 @@
 package com.rajozost.anticheat.spigot.engine;
 
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.rajozost.anticheat.core.ConnectionEvents;
+import org.bukkit.entity.Player;
+
 /**
  * Everything that depends on the server's own version, chosen once at startup by {@link ServerEngines#select}
  * ({@code docs/design/multi-server-version.md}). Only one implementation is loaded on a server, so calls through this
@@ -13,4 +18,42 @@ public interface ServerEngine {
 
     /** One line for the startup log. */
     String describe();
+
+    /**
+     * True if the whole plugin runs on this server: the world services ({@code WallService} and the checks it drains),
+     * the probes, baits and clones, anti-ESP, the menu, the commands and every check. False runs only the packet
+     * bridges and the pings (sessions and latency, no check), while the engine is being built (phase 2).
+     */
+    boolean fullPlatform();
+
+    /**
+     * One own transaction with {@code id} (-1 .. -32767), which the client answers in order with everything before
+     * it: an {@code S32} the client must answer on 1.8.8, a ping on 1.17+. Main thread or network thread.
+     */
+    PacketWrapper<?> transaction(short id);
+
+    /**
+     * BadPacketsQ's canary with {@code id}: a transaction the vanilla client reads and does not answer; null where the
+     * server has none (1.17+ pings are always answered).
+     */
+    PacketWrapper<?> canary(short id);
+
+    /**
+     * The held item as {@code id << 16 | damage} in 1.8 ids (0 for an empty hand), -1 if not known; {@code heldSlot}
+     * the hotbar slot from the client's last {@code C09} or the server's last {@code S09}, or -1. Network thread.
+     */
+    int heldItem(Object bukkitPlayer, int heldSlot);
+
+    /** The held item's 1.8 id (0 for an empty hand), -1 if not known; as {@link #heldItem}. */
+    int heldItemId(Object bukkitPlayer, int heldSlot);
+
+    /** What using the held item does ({@code ConnectionEvents.USE_*}); as {@link #heldItem}. */
+    int itemUse(Object bukkitPlayer, int heldSlot);
+
+    /**
+     * Writes {@link ConnectionEvents#digTarget} for a dig START or FINISH at {@code p} before the server handles it;
+     * returns the block state the server's world holds there ({@code id << 4 | data}), -1 if not known. Network
+     * thread.
+     */
+    int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p);
 }

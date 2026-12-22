@@ -9,7 +9,6 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
@@ -27,6 +26,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
@@ -103,6 +103,8 @@ public final class Session {
     private static final long PROBE_ID_BASE = -1_000_000_000L;
 
     private final User user;
+    /** The server engine: what an own transaction is on this server ({@link #nextTransaction}). */
+    private final ServerEngine engine;
     private final PlayerContext context;
     // The client's version; set at login, and once more when a proxy names the real one (network thread).
     private volatile boolean nativeClient;
@@ -242,15 +244,16 @@ public final class Session {
     /**
      * @param viaTickEnd ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
      *                   {@code AntiCheatPlugin.viaTickEnd})
-     * @param serverProtocol the server engine's protocol ({@code ServerEngine.protocol}, 47 for 1.8.8)
+     * @param engine     the server engine ({@code ServerEngines.select})
      */
-    Session(User user, boolean viaTickEnd, int serverProtocol) {
+    Session(User user, boolean viaTickEnd, ServerEngine engine) {
         this.user = user;
+        this.engine = engine;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
-        if (serverProtocol != Protocols.V1_8) {
+        if (engine.protocol() != Protocols.V1_8) {
             // Before everything else, also the client's version: the checks pick their server rules from it.
-            context.serverVersion(System.nanoTime(), serverProtocol);
+            context.serverVersion(System.nanoTime(), engine.protocol());
         }
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
@@ -979,9 +982,9 @@ public final class Session {
         return inWorld ? nextTransaction() : null;
     }
 
-    private WrapperPlayServerWindowConfirmation nextTransaction() {
+    private PacketWrapper<?> nextTransaction() {
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        return new WrapperPlayServerWindowConfirmation(0, (short) -(1 + n % 32767), false);
+        return engine.transaction((short) -(1 + n % 32767));
     }
 
     /**
@@ -998,8 +1001,7 @@ public final class Session {
         canaryCountdown = CANARY_MIN_TICKS
                 + java.util.concurrent.ThreadLocalRandom.current().nextInt(CANARY_MAX_TICKS - CANARY_MIN_TICKS + 1);
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        short id = (short) -(1 + n % 32767);
-        return new WrapperPlayServerWindowConfirmation(0, id, true);
+        return engine.canary((short) -(1 + n % 32767));
     }
 
     /**

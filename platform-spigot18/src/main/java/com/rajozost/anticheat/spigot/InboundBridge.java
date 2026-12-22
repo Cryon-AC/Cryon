@@ -44,6 +44,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +60,8 @@ final class InboundBridge implements PacketListener {
     private final SessionRegistry sessions;
 
     private final CheckService checks;
+    /** The server engine (item lookups, dig targets): one implementation per server, inlined by the JIT. */
+    private final ServerEngine engine;
     /** BlinkG behind a proxy: the proxy's answers arrive as plugin messages on this connection; null otherwise. */
     private volatile ProxyQueueProbe proxyProbe;
 
@@ -105,10 +108,16 @@ final class InboundBridge implements PacketListener {
     InboundBridge(SessionRegistry sessions, CheckService checks) {
         this.sessions = sessions;
         this.checks = checks;
+        this.engine = sessions.engine();
     }
 
     @Override
     public void onUserLogin(UserLoginEvent event) {
+        open(sessions, event);
+    }
+
+    /** Creates the session of a player who joined, with the entity id and game mode the server gave it. */
+    static void open(SessionRegistry sessions, UserLoginEvent event) {
         Object joined = event.getPlayer();
         if (joined instanceof org.bukkit.entity.Player) {
             // PacketEvents fills the profile when LOGIN_SUCCESS is encoded or from its own join listener; either can
@@ -547,15 +556,16 @@ final class InboundBridge implements PacketListener {
                     cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // Before the server handles it: the held item (AutoPotC) and what it does when used (NoSlowA).
-                int used = ItemUseKinds.held(event.getPlayer(), session.heldSlot());
+                int used = engine.heldItem(event.getPlayer(), session.heldSlot());
                 sink.traceUsedItem(now, used < 0 ? -1 : used >>> 16, used < 0 ? 0 : used & 0xFFFF);
-                sink.traceItemUse(now, ItemUseKinds.of(event.getPlayer(), session.heldSlot()));
+                sink.traceItemUse(now, engine.itemUse(event.getPlayer(), session.heldSlot()));
             }
             sink.clientBlockPlace(now, face);
             Vector3i clicked = place.getBlockPosition();
             ItemStack placeItem = place.getItemStack().orElse(null);
-            ClientBlockChanges.placed(session, event.getPlayer(), clicked.getX(), clicked.getY(), clicked.getZ(), face,
-                    cursorBytes, placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
+            ClientBlockChanges.placed(session, engine.heldItemId(event.getPlayer(), session.heldSlot()),
+                    clicked.getX(), clicked.getY(), clicked.getZ(), face, cursorBytes,
+                    placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
             if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // The 1.8 cursor is three unsigned bytes (1/16 block) that PacketEvents divides by 16 (FastPlaceB).
                 Vector3i pos = place.getBlockPosition();
@@ -612,7 +622,7 @@ final class InboundBridge implements PacketListener {
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
-                    state = DigTargets.write(sink, now, (org.bukkit.entity.Player) player,
+                    state = engine.digTarget(sink, now, (org.bukkit.entity.Player) player,
                             session.context().heldSlot(), dig.getBlockPosition());
                     if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)
                             && session.check(NukerChecks.class) != null) {

@@ -65,17 +65,9 @@ com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.World.getBlockTypeIdAt
 com.rajozost.anticheat.spigot.BukkitPredictionWorld	org.bukkit.World.getBlockTypeIdAt(III)I	missing
 com.rajozost.anticheat.spigot.BukkitPredictionWorld	org.bukkit.block.Block.getData()B	legacy-only
 com.rajozost.anticheat.spigot.BukkitPredictionWorld	org.bukkit.potion.PotionEffectType.FAST_DIGGING:Lorg/bukkit/potion/PotionEffectType;	missing
-com.rajozost.anticheat.spigot.ClientBlockChanges	org.bukkit.inventory.ItemStack.getTypeId()I	legacy-only
-com.rajozost.anticheat.spigot.DigTargets	org.bukkit.block.Block.getData()B	legacy-only
-com.rajozost.anticheat.spigot.DigTargets	org.bukkit.block.Block.getTypeId()I	missing
-com.rajozost.anticheat.spigot.DigTargets	org.bukkit.enchantments.Enchantment.DIG_SPEED:Lorg/bukkit/enchantments/Enchantment;	missing
-com.rajozost.anticheat.spigot.DigTargets	org.bukkit.inventory.ItemStack.getTypeId()I	legacy-only
 com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.Material.STATIONARY_WATER:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
 com.rajozost.anticheat.spigot.FishHooks	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
-com.rajozost.anticheat.spigot.ItemUseKinds	org.bukkit.Material.GOLD_SWORD:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.ItemUseKinds	org.bukkit.Material.WOOD_SWORD:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.ItemUseKinds	org.bukkit.inventory.ItemStack.getTypeId()I	legacy-only
 com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getData()B	legacy-only
 com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getTypeId()I	missing
 com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.STATIONARY_LAVA:Lorg/bukkit/Material;	missing

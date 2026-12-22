@@ -28,9 +28,10 @@ tasks.named<Test>("test") {
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.lag.seconds", "live.only", "live.fps", "live.serverArgs")
+    listOf("live.java", "live.modernJava", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.lag.seconds", "live.only", "live.fps", "live.serverArgs")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
+    System.getenv("LIVE_MODERN_JAVA")?.let { systemProperty("live.modernJava", it) }
     enabled = System.getenv("LIVE_TEST") == "1"
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }

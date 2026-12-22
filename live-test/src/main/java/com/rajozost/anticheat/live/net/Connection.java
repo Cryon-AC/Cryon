@@ -9,12 +9,14 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.UUID;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 /**
- * One protocol-47 (1.8.x) connection in offline mode: handshake, login (compression, no encryption), then play packets.
+ * One connection in offline mode: handshake, login (compression, no encryption), then play packets; protocol 47 (1.8.x,
+ * {@link #login}) or 1.21.11 with its configuration phase ({@link #loginModern}).
  * Frames are read on {@link #startReading}'s thread and handed to a {@link Listener}; {@link #send} may be called from
  * any thread and flushes every packet, as the 1.8.9 client's {@code NetworkManager} does ({@code writeAndFlush}).
  */
@@ -31,6 +33,7 @@ public final class Connection implements Closeable {
     }
 
     public static final int PROTOCOL_1_8 = 47;
+    public static final int PROTOCOL_1_21_11 = 774;
 
     private final Socket socket;
     private final DataInputStream in;
@@ -71,6 +74,54 @@ public final class Connection implements Closeable {
             } else if (id == 0x01) {
                 c.close();
                 throw new IOException("server asked for encryption: online-mode must be false");
+            }
+        }
+    }
+
+    /**
+     * Connects as a 1.21.11 client and logs in as {@code name}: login, then the configuration phase as a vanilla
+     * client answers it (no known data packs, so the server sends its registries whole); returns in the play phase.
+     */
+    public static Connection loginModern(String host, int port, String name, UUID uuid) throws IOException {
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress(host, port), 10_000);
+        s.setSoTimeout(30_000);
+        Connection c = new Connection(s);
+        c.send(0x00, new Buf().writeVarInt(PROTOCOL_1_21_11).writeString(host).writeShort(port).writeVarInt(2));
+        c.send(0x00, new Buf().writeString(name).writeLong(uuid.getMostSignificantBits())
+                .writeLong(uuid.getLeastSignificantBits()));
+        for (boolean login = true; login; ) {
+            Buf p = c.readPacket();
+            int id = p.readVarInt();
+            if (id == 0x03) {
+                c.threshold = p.readVarInt();
+            } else if (id == 0x02) {
+                c.send(0x03, new Buf()); // Login Acknowledged: configuration starts
+                login = false;
+            } else {
+                c.close();
+                throw new IOException("login refused: packet " + id);
+            }
+        }
+        // Client Information: locale, view distance, chat mode, colours, skin parts, main hand, filtering, listing,
+        // particles.
+        c.send(0x00, new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
+                .writeVarInt(1).writeBoolean(false).writeBoolean(true).writeVarInt(0));
+        while (true) {
+            Buf p = c.readPacket();
+            int id = p.readVarInt();
+            if (id == 0x03) {
+                c.send(0x03, new Buf()); // Finish Configuration: play starts
+                return c;
+            } else if (id == 0x04) {
+                c.send(0x04, new Buf().writeLong(p.readLong())); // Keep Alive
+            } else if (id == 0x05) {
+                c.send(0x05, new Buf().writeInt(p.readInt())); // Ping
+            } else if (id == 0x0E) {
+                c.send(0x07, new Buf().writeVarInt(0)); // Known Packs: none
+            } else if (id == 0x02) {
+                c.close();
+                throw new IOException("disconnected in configuration");
             }
         }
     }

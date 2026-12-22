@@ -24,7 +24,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -41,7 +40,8 @@ import org.objectweb.asm.Type;
  * only works for pre-1.13 data there ({@link #LEGACY_ONLY}), assumes a 1.8 server. Only the classes listed in
  * {@code server-api/legacy-only.tsv} may use such members, each exactly as listed: the file is the inventory of what
  * the modern engine must replace, and it may shrink, never grow. Classes of the 1.8.8 engine
- * ({@value #LEGACY_ENGINE}) are exempt: they are loaded on a 1.8.8 server only.
+ * ({@value #LEGACY_ENGINE}) are exempt: they are loaded on a 1.8.8 server only. Classes of the modern engine
+ * ({@value #MODERN_ENGINE}, the {@code modern} source set) may never use one.
  *
  * <p>{@code ./gradlew :platform-spigot18:test --tests '*ServerApiGuardTest*' -Dserverapi.update=true} rewrites the file.
  */
@@ -52,6 +52,8 @@ class ServerApiGuardTest {
     private static final String PLUGIN_PACKAGE = "com/rajozost/anticheat/spigot/";
     /** Package of the 1.8.8 engine: never loaded on a modern server, so free to use the 1.8 API. */
     private static final String LEGACY_ENGINE = "com.rajozost.anticheat.spigot.engine.legacy";
+    /** Package of the modern engine: loaded on a modern server only, so never a 1.8-only use, listed or not. */
+    private static final String MODERN_ENGINE = "com.rajozost.anticheat.spigot.engine.modern";
     private static final String BUKKIT = "org/bukkit/";
 
     /**
@@ -80,6 +82,7 @@ class ServerApiGuardTest {
         Api oldest = Api.read(System.getProperty("serverapi.oldest"));
         Api newest = Api.read(System.getProperty("serverapi.newest"));
         Map<String, Set<String>> found = new TreeMap<>();
+        List<String> modern = new ArrayList<>();
         for (Path file : pluginClasses()) {
             Refs refs = Refs.of(file);
             String owner = refs.name.replace('/', '.');
@@ -102,10 +105,15 @@ class ServerApiGuardTest {
                     legacy.add(dottedMember(member) + "\t" + why);
                 }
             }
-            if (!legacy.isEmpty()) {
+            if (owner.startsWith(MODERN_ENGINE + ".")) {
+                for (String l : legacy) {
+                    modern.add(owner + "\t" + l);
+                }
+            } else if (!legacy.isEmpty()) {
                 found.put(topLevel(owner), merge(found.get(topLevel(owner)), legacy));
             }
         }
+        assertTrue(modern.isEmpty(), () -> "the modern engine uses 1.8-only API:\n" + String.join("\n", modern));
         List<String> lines = new ArrayList<>();
         for (Map.Entry<String, Set<String>> e : found.entrySet()) {
             for (String l : e.getValue()) {
@@ -192,11 +200,26 @@ class ServerApiGuardTest {
         return out.toByteArray();
     }
 
+    /** The main classes, and the modern engine's ({@code serverapi.modern}, set by Gradle). */
     private static List<Path> pluginClasses() throws Exception {
-        Path root = Paths.get(AntiCheatPlugin.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        try (Stream<Path> s = Files.walk(root)) {
-            return s.filter(p -> p.toString().endsWith(".class")).sorted().collect(Collectors.toList());
+        List<Path> roots = new ArrayList<>();
+        roots.add(Paths.get(AntiCheatPlugin.class.getProtectionDomain().getCodeSource().getLocation().toURI()));
+        String modern = System.getProperty("serverapi.modern");
+        if (modern == null) {
+            throw new IllegalStateException("serverapi.modern not set: run through Gradle");
         }
+        for (String dir : modern.split(File.pathSeparator)) {
+            if (!dir.isEmpty() && new File(dir).isDirectory()) {
+                roots.add(Paths.get(dir));
+            }
+        }
+        List<Path> classes = new ArrayList<>();
+        for (Path root : roots) {
+            try (Stream<Path> s = Files.walk(root)) {
+                s.filter(p -> p.toString().endsWith(".class")).sorted().forEach(classes::add);
+            }
+        }
+        return classes;
     }
 
     /** Why {@code type} (internal name) assumes a 1.8 server, or null. */

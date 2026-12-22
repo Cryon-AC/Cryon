@@ -154,11 +154,15 @@ inlines the calls.
 
 - `platform-spigot18` keeps the common plugin code and the 1.8.8 engine, compiled to Java 8 against spigot-api 1.8.8.
   1.8-only classes move into `spigot.engine.legacy` as they are touched; until then the guard's list names them.
-- A new module `platform-modern` holds the modern engine, compiled with `--release 17` against spigot-api 1.17.1 (the
-  oldest planned API; the newest is checked by the guard), and depends on `platform-spigot18`. It is shaded into the
-  same jar. Its classes are only loaded on a modern server, which runs Java 21 or 25, so Java 8 servers never see
-  Java 17 bytecode. One jar for every server.
-- `plugin.yml` gets `api-version` when the modern engine ships (§2.1).
+- The source set `modern` in the same module holds the modern engine (`spigot.engine.modern`), compiled with
+  `--release 17` against spigot-api 1.17.1 (the oldest planned API; the guard also checks the newest, and allows it no
+  1.8-only use at all). It goes into the same jar and is loaded by name (`ServerEngines`), only on a modern server,
+  which runs Java 21 or 25, so Java 8 servers never see Java 17 bytecode. One jar for every server.
+- Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
+  ones, which read several packets straight from their 1.8 bytes.
+- Until checks run on it, the modern engine starts only with `-Dcryon.modernServer=true` and follows connections and
+  pings; without the flag the plugin refuses a modern server, as before.
+- `plugin.yml` has `api-version: '1.13'` (§2.1); 1.8.8 ignores it.
 
 ### 3.3 The contract
 
@@ -288,7 +292,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 |---|---|---|
 | 0 | This document; `ServerApiGuardTest` and the inventory | Merged |
 | 1 | `serverVersion` in the contract and traces; `ServerEngine` with `LegacyEngine`; startup selection | Corpus, simulator, JMH unchanged |
-| 2 | Contract additions (§3.3); `platform-modern` with bridges, pings, entity tracking; combat checks, Timer and the packet checks on native 1.20.5-26.x clients; world checks not judged; live test on modern Paper with modern-protocol bots | A legit bot gives 0 flags and every cheat bot is caught on Paper 1.21.x |
+| 2 | 2a: engine seam, `modern` source set, sessions and pings behind the flag, live test on Paper 1.21.11. 2b: contract additions (§3.3), entity tracking; combat checks, Timer and the packet checks on native 1.20.5-26.x clients; world checks not judged; live test on modern Paper with modern-protocol bots | A legit bot gives 0 flags and every cheat bot is caught on Paper 1.21.x |
 | 3 | Modern world: allocation-free reader, mapping tables; PredictionA, Wall, Phase, Interact, Scaffold on the mapped blocks | The oracle passes on a modern server's blocks |
 | 4 | Modern movement and blocks: every collision shape (Grim's `CollisionData` as the base, proven by the oracle), water/lava flow, swimming, crawling, elytra, riptide, powder snow, honey, bubble columns, scaffolding | PredictionA judges every block of 26.x |
 | 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |

@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.util.TimeStampMode;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.ServerEngines;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
@@ -109,19 +110,26 @@ public final class AntiCheatPlugin extends JavaPlugin {
             return;
         }
         String server = getServer().getBukkitVersion();
-        ServerEngine engine = ServerEngines.select(serverProtocol());
+        int protocol = serverProtocol();
+        ServerEngine engine = ServerEngines.select(protocol, release(server), Boolean.getBoolean(ServerEngines.MODERN_FLAG));
         if (engine == null) {
             // On a server no engine knows the checks would judge every player against the wrong server's rules.
             getLogger().severe("This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
-                    + server + ". Modern servers are planned (docs/design/multi-server-version.md). Disabled.");
+                    + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
+                    + (ServerEngines.modern(protocol) ? "; -D" + ServerEngines.MODERN_FLAG + "=true starts the"
+                    + " experimental engine, which runs no check yet" : "") + ". Disabled.");
             refused = true;
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
         getLogger().info("Server engine: " + engine.describe());
-        sessions.serverProtocol(engine.protocol());
+        sessions.engine(engine);
         // Before the first listener and channel: injects into the server's connections (also those already online).
         PacketEvents.getAPI().init();
+        if (!engine.fullPlatform()) {
+            enableSessionsOnly();
+            return;
+        }
         warnUnknownVersions();
         Plugin via = getServer().getPluginManager().getPlugin("ViaVersion");
         boolean tickEnd = viaTickEnd(via);
@@ -239,6 +247,37 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+    }
+
+    /**
+     * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
+     * bridges and one ping per tick, so every connection gets its session and latency; no check, probe, bait, clone,
+     * anti-ESP, menu or command.
+     */
+    private void enableSessionsOnly() {
+        checks.load();
+        mainTick = new MainTick(this, 0);
+        inbound = PacketEvents.getAPI().getEventManager()
+                .registerListener(new ModernInboundBridge(sessions), PacketListenerPriority.LOWEST);
+        outbound = PacketEvents.getAPI().getEventManager()
+                .registerListener(new ModernOutboundBridge(sessions), PacketListenerPriority.MONITOR);
+        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
+        mainTick.start();
+        // What the engine is judged by until checks run on it: did the client answer every ping, and nothing else?
+        sessions.onRemove(s -> {
+            LatencyTracker latency = s.context().latency();
+            getLogger().info("Session closed: client protocol " + s.context().protocol() + ", "
+                    + latency.ackedSequence() + " of " + latency.sentSequence() + " pings answered, median "
+                    + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies");
+        });
+        getLogger().warning("Experimental: on this server Cryon only follows connections and pings; no check runs and"
+                + " nobody is flagged. Use a 1.8.8 server for the anticheat.");
+    }
+
+    /** {@code 1.21.11} from {@code 1.21.11-R0.1-SNAPSHOT}. */
+    static String release(String bukkitVersion) {
+        int dash = bukkitVersion.indexOf('-');
+        return dash < 0 ? bukkitVersion : bukkitVersion.substring(0, dash);
     }
 
     /**

@@ -286,14 +286,15 @@ jobs:
           distribution: temurin
           java-version: |
             8
+            21
             17
       - uses: gradle/actions/setup-gradle@v4
-      # Paper 1.8.8 build 445, its patched jar and PacketEvents 2.14.0 (sha256 checked by TestServer), and the
+      # Paper 1.8.8 build 445, Paper 1.21.11 build 133 (LiveModernServerTest), its patched jar and PacketEvents 2.14.0 (sha256 checked by TestServer), and the
       # physics oracles' renamed vanilla 1.8.8 and 1.7.10 servers (PrepareVanilla, PrepareVanilla17).
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-2
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-2-modern-1.21.11-133
           restore-keys: live-paper-1.8.8-445-pe-2.14.0
       - name: Live-test (21 bots, 60 s)
         env:
@@ -314,6 +315,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=packetevents -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test af moderne server (Paper 1.21.11, eksperimentel motor)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
       - name: Fysik-orakel (vanilla 1.8.8 mod PlayerPhysics)
         if: always()
         run: ./gradlew :live-test:oracleTest --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
@@ -322,7 +328,7 @@ jobs:
         run: ./gradlew :live-test:oracle17Test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
-        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md live-test/build/live/live-packetevents-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/oracle/physics-oracle-report.md live-test/build/oracle/vanilla-client-report.md live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md live-test/build/live/live-packetevents-report.md live-test/build/live/live-modern-report.md >> "$GITHUB_STEP_SUMMARY" || true
       # Its own step: a step's summary holds at most 1 MiB, and the report above is close to that on its own.
       - name: Live-rapport under lag
         if: always()
@@ -345,5 +351,6 @@ jobs:
             live-test/build/live/lag/plugins/Cryon/violations.log
             live-test/build/live/lag/plugins/Cryon/traces/
             live-test/build/live/server-pe-*/console.log
+            live-test/build/live/server-modern*/console.log
             live-test/build/live/server-pe-*/plugins/Cryon/violations.log
           if-no-files-found: ignore

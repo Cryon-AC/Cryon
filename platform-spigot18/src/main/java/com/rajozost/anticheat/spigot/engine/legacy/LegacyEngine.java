@@ -1,7 +1,12 @@
 package com.rajozost.anticheat.spigot.engine.legacy;
 
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import org.bukkit.entity.Player;
 
 /**
  * The 1.8.8 server (PaperSpigot 1.8.8 and its forks): Cryon's primary target. Classes in this package may use the
@@ -17,5 +22,40 @@ public final class LegacyEngine implements ServerEngine {
     @Override
     public String describe() {
         return "1.8.8 (protocol 47)";
+    }
+
+    @Override
+    public boolean fullPlatform() {
+        return true;
+    }
+
+    @Override
+    public PacketWrapper<?> transaction(short id) {
+        return new WrapperPlayServerWindowConfirmation(0, id, false);
+    }
+
+    @Override
+    public PacketWrapper<?> canary(short id) {
+        return new WrapperPlayServerWindowConfirmation(0, id, true);
+    }
+
+    @Override
+    public int heldItem(Object bukkitPlayer, int heldSlot) {
+        return ItemUseKinds.held(bukkitPlayer, heldSlot);
+    }
+
+    @Override
+    public int heldItemId(Object bukkitPlayer, int heldSlot) {
+        return ItemUseKinds.heldId(bukkitPlayer, heldSlot);
+    }
+
+    @Override
+    public int itemUse(Object bukkitPlayer, int heldSlot) {
+        return ItemUseKinds.of(bukkitPlayer, heldSlot);
+    }
+
+    @Override
+    public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
+        return DigTargets.write(sink, now, player, wireSlot, p);
     }
 }

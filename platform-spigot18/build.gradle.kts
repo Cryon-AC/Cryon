@@ -19,6 +19,21 @@ dependencies {
     "implementation"("com.github.retrooper:packetevents-spigot:2.14.0")
 }
 
+// The modern engine (docs/design/multi-server-version.md): Java 17, compiled against the oldest modern Bukkit API it
+// may use (ServerApiGuardTest also holds it to the newest). Only a modern server (Java 21+) ever loads these classes;
+// they reach the plugin jar next to the Java 8 ones.
+val modern: SourceSet = sourceSets.create("modern")
+configurations[modern.implementationConfigurationName].extendsFrom(configurations["implementation"])
+dependencies {
+    "modernImplementation"(sourceSets.main.get().output)
+    "modernCompileOnly"("org.spigotmc:spigot-api:1.17.1-R0.1-SNAPSHOT") { isTransitive = false }
+    // Tests run on Java 17+ (CI: JDK 17), so ServerEnginesTest loads the engine as a modern server does.
+    "testRuntimeOnly"(modern.output)
+}
+tasks.named<JavaCompile>(modern.compileJavaTaskName) {
+    options.release.set(17)
+}
+
 // The plugin jar is the shaded one; the plain jar would lack PacketEvents and must never be installed.
 tasks.named<Jar>("jar") {
     enabled = false
@@ -27,6 +42,7 @@ tasks.named<Jar>("jar") {
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
     archiveBaseName.set("Cryon")
     archiveClassifier.set("")
+    from(modern.output)
     val shaded = "com.rajozost.anticheat.libs"
     relocate("com.github.retrooper.packetevents", "$shaded.packetevents.api")
     relocate("io.github.retrooper.packetevents", "$shaded.packetevents.impl")
@@ -71,11 +87,15 @@ dependencies {
 
 tasks.named<Test>("test") {
     inputs.files(serverApiOldest, serverApiNewest).withPropertyName("serverApis").withNormalizer(ClasspathNormalizer::class)
+    // The modern engine's classes, which the guard reads as files with no exemption.
+    inputs.files(modern.output.classesDirs).withPropertyName("modernClasses").withNormalizer(ClasspathNormalizer::class)
     val oldest = serverApiOldest
     val newest = serverApiNewest
+    val modernClasses = modern.output.classesDirs
     doFirst {
         systemProperty("serverapi.oldest", oldest.singleFile.absolutePath)
         systemProperty("serverapi.newest", newest.singleFile.absolutePath)
+        systemProperty("serverapi.modern", modernClasses.files.joinToString(File.pathSeparator))
     }
     System.getProperty("serverapi.update")?.let { systemProperty("serverapi.update", it) }
 }

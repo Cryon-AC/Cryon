@@ -166,7 +166,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af
-  standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers).
+  standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers), `LiveModernServerTest`
+  (`-Dlive.scenario=modern -Dlive.modernJava=<Java 21>`: Paper 1.21.11 med `ModernClient`).
 - `ServerApiGuardTest` (`docs/design/multi-server-version.md`): hver Bukkit-type/-metode, plugin-klasserne bruger, mod
   Spigot API 1.17.1 og 26.4.1; 1.8-only brug (mangler, legacy-only, klasse↔interface) kun i klasserne i
   `server-api/legacy-only.tsv` (må kun skrumpe) eller i `spigot.engine.legacy`. Bevidst ændring: `-Dserverapi.update=true`.
@@ -200,7 +201,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Kopieret kode fra GPL-kompatible anticheats (fx Grim) er ok som base: kun den oprindelige copyright-linje i filen,
   al kredit og forklaring i `CREDITS.md` (linket fra README).
 - Moderne servere (Paper 1.20.5-26.x, plan og faser: `docs/design/multi-server-version.md`, #307): én `ServerEngine`
-  pr. server, valgt én gang ved opstart (`P/engine/ServerEngines`; 1.8.8: `P/engine/legacy/LegacyEngine`); serverens
+  pr. server, valgt én gang ved opstart (`P/engine/ServerEngines`; 1.8.8: `P/engine/legacy/LegacyEngine`; moderne:
+  source set `modern`, Java 17, `ModernEngine`, egne `ModernIn/OutboundBridge`, kun med `-Dcryon.modernServer=true` og
+  uden checks endnu); serverens
   protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
   checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:

@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.Collection;
 import java.util.List;
@@ -24,8 +25,8 @@ public final class SessionRegistry {
 
     /** ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (set once at enable). */
     private volatile boolean viaTickEnd;
-    /** The server engine's protocol (set once at enable, before the first session). */
-    private volatile int serverProtocol = 47;
+    /** The server engine (set once at enable, before the first session). */
+    private volatile ServerEngine engine;
 
     SessionRegistry(CheckService checks) {
         this.checks = checks;
@@ -35,13 +36,20 @@ public final class SessionRegistry {
         viaTickEnd = on;
     }
 
-    void serverProtocol(int protocol) {
-        serverProtocol = protocol;
+    void engine(ServerEngine engine) {
+        this.engine = engine;
+    }
+
+    ServerEngine engine() {
+        return engine;
     }
 
     Session create(User user) {
-        Session session = new Session(user, viaTickEnd, serverProtocol);
-        checks.attach(session);
+        Session session = new Session(user, viaTickEnd, engine);
+        if (engine.fullPlatform()) {
+            // Not where the engine follows connections only: no check judges anyone there yet.
+            checks.attach(session);
+        }
         for (Consumer<Session> l : createListeners) {
             l.accept(session);
         }
