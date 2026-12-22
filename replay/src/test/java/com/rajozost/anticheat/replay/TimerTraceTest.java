@@ -56,7 +56,7 @@ class TimerTraceTest {
     @Test
     void joinWithSecondsLongFirstRoundTripsDoesNotFail() throws IOException {
         try (InputStream in = new BufferedInputStream(TimerTraceTest.class.getResourceAsStream(
-                "/traces/legit-join-lag-10tps.actrace"))) {
+                "/archive/legit-join-lag-10tps.actrace"))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });

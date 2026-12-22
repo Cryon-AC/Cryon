@@ -203,6 +203,7 @@ privately, as described in [SECURITY.md](SECURITY.md).
 ## License and credits
 
 Cryon is free software under the [GNU General Public License v3.0](LICENSE). Code and ideas taken from other
-projects (mainly [GrimAC](https://github.com/GrimAnticheat/Grim), GPL-3.0) are listed in [CREDITS.md](CREDITS.md).
+projects (mainly [GrimAC](https://github.com/GrimAnticheat/Grim), GPL-3.0), and the licenses of every bundled or build
+library, are listed in [CREDITS.md](CREDITS.md).
 
 Minecraft is a trademark of Mojang/Microsoft. This project is not affiliated with Mojang or Microsoft.

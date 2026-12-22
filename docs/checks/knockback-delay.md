@@ -22,7 +22,8 @@ between them:
 | frame hitch | late | late | small, and the ticks stop too |
 
 A knockback is **held** when its onset is above 21 ms + `margin` while the flying packets kept coming (no gap above
-110 ms since v+1 was sent, and the onset longer than the longest gap by 21 ms beyond one tick).
+110 ms since v+1 was sent, and the onset longer than the longest gap by 21 ms beyond one tick). The gaps run up to
+the answer itself, not only to the newest flying (2026-12-21, below).
 
 ## Baseline
 
@@ -101,6 +102,25 @@ hitching client freezes at any time, a cheat that freezes to hide its hold does 
 **Measured:** `KnockbackDelayChecksTest`: holds behind stopped ticks on every knockback confirmed; frozen holds mixed
 with smooth ones still fail A/B on the smooth ones; hitches at random times (the lossy line, frozen clients when hit,
 the random-hold line) 0 failures.
+
+### The tick window ends at the answer (2026-12-21, review)
+
+A 1.8.9 client runs its packets at the start of a frame and its ticks after them (client reference P1), so the
+answer that ends a freeze reaches the server before any flying of that frame. The window of tick gaps used to end at
+the newest flying, so the freeze itself was not in it: a hold behind stopped ticks counted as a smooth hold. The
+simulation had the opposite order at equal arrival times, which hid it. Now the gap from the newest flying to the
+answer counts too, and `KnockbackDelayChecksTest` runs the frozen-hold case in both orders.
+
+- Before: with the client's order, holds behind stopped ticks were never frozen ("0 frozen of 78" at 150 ms), so E
+  never judged them and A-C took them as held.
+- After: both orders confirm KnockbackDelayE; every other test is unchanged (14 of 14). A smooth hold is unaffected,
+  since its client keeps ticking up to the answer.
+- Simulator: KnockbackDelayE 31 to 35 on one delay cheat trace; nothing else moved.
+
+The window's start mixes two clocks of the server: `sent` (the answer's read time minus its round trip, the moment
+v+1 was written) against flyings' read times. It therefore also holds up to a round trip of flyings the client sent
+before it saw the knockback. Those can only add gaps, so the mix errs towards "not smooth" (frozen), never towards
+held. The onset and the gaps are durations on the same clock, so they compare directly.
 
 ## Buffer
 

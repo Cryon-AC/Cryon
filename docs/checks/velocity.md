@@ -24,10 +24,12 @@ So the check knows the displacement it must see within the client's position pre
 omitted a position, M2), and a client that keeps only part of the knockback cannot hide behind input: holding S
 (back) only removes up to 0.13 blocks, and only along a key direction.
 
-- **VelocityA** (vertical): the first tick moved up less than the vertical velocity. A jump only raises it.
+- **VelocityA** (vertical): the first tick moved up less than the vertical velocity (a jump only raises it), or, for
+  a velocity down (from 2026-12-21), fell by anything but the velocity: in open air nothing adds to the first tick's
+  fall.
 - **VelocityB** (horizontal): no combination of the rows above explains the horizontal move.
 
-Velocities under 0.1 blocks/tick on an axis are not judged on that axis.
+Velocities under 0.1 blocks/tick on an axis (up or down) are not judged on that axis.
 
 ## Timing
 
@@ -65,7 +67,8 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
 
 - Blocks, per axis (`moveEntity` moves y, then x, then z, each clipped on its own):
   - VelocityA: the column above the player in the air; on the ground also every horizontal sweep (stepping up
-    changes y).
+    changes y). A velocity down adds the column below as deep as the fall, no boat or minecart may be near, and it is
+    judged only when every tick it may have come in started and ended in the air (a floor stops it at once).
   - VelocityB: x is judged when the box can sweep along x to every motion the client may have intended (knockback
     after attack slowdowns, plus input and sprint jump) without touching a block, on the side that motion points
     to; z likewise after the observed x move. A wall behind a player knocked away from it does not hide the
@@ -97,7 +100,8 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
 
 VelocityA/B/C judge only in open air. VelocityD uses PredictionA's 1.8.9 movement engine (`MovementPredictor`), which
 knows every block shape, water, lava, ladders, cobweb and the ground, so it judges where A/B/C must stay silent:
-knocked into a wall, along a wall, under a ceiling, in water, on stairs.
+knocked into a wall, along a wall, under a ceiling, in water, on stairs. 1.9+ clients from 2026-12-21 with their
+release's movement code (see "1.9+ clients" below).
 
 - **When** (also while flight is allowed or the client flies, since 2026-12-19): a tick PredictionA fails with the
   state fully known (three exact positions in a row, tolerance 1e-5), in
@@ -279,7 +283,9 @@ ticks right around it. A module hits it far more often than its own rhythm allow
   attack the client could not resolve).
 - **Hits**: attacks on players the client shows (`AttackResult` OK/degraded); a hit on a mob never slows on the
   client and does not count.
-- **Baseline**: the player's own hit rate in the 2 ticks before and the 2 after each knockback tick. The ticks after
+- **Baseline**: the player's own hit rate in the 2 ticks before and the 2 after each knockback tick, with a prior of
+  one hit in two ticks (from 2026-12-21: without it, no hit next to any knockback gave a rate of 0 and one hit in the
+  tick an infinite tail). The ticks after
   are too soon for a reaction; ticks further away were dropped because a hand's rhythm locked to the previous hit (the
   opponent hits every 10+ ticks) made them differ from the knockback tick in the simulator.
 - **Judged** at every knockback once 20 are recorded, over the last 40: the binomial tail P(hits in the knockback tick
@@ -524,7 +530,7 @@ A file-only review of `VelocityChecks`, checked against the code:
 | A candidate with both axes blocked makes B unknown | By design: that tick may be the real one (a wall stopped it). With the brackets the window is one tick; VelocityD judges at walls. |
 | An explosion blinds a whole round trip | False: only while the acknowledged transaction is the explosion's; VelocityD judges explosions. |
 | Passes pay back a low-rate module's failures | Real in the code, no measured effect: a window is only significant at rates where failures outweigh the decay (`lowRateJumpResetModulesAreConfirmed`, same before and after). E/G/I now give no pass while the window fails. |
-| Negative vertical knockback | False: VelocityA is one-sided (too little up); VelocityD judges falls. |
+| Negative vertical knockback | False: VelocityA is one-sided (too little up); VelocityD judges falls. Since 2026-12-21 VelocityA judges falls too (next section). |
 | Candidate eviction by the miss on both axes | Real, small: now by the lower single-axis miss, since a blocked axis leaves the other judged alone. |
 | Replaced velocities, 16 in flight, jump + step, item end, death | False or by design (documented above). |
 | False positives from jitter, loss, low FPS, 1.7, Fast Math | False: the window is between two answers, TCP keeps order, packets run before ticks, ViaRewind sends 1.8 positions, VelocityH's 1e-4 is above Fast Math's 3.7e-5. |
@@ -532,6 +538,45 @@ A file-only review of `VelocityChecks`, checked against the code:
 | VelocityE rescans its 50 outcomes | Real: counted as they enter and leave. |
 | `cuts()` when VelocityF is off | False: it also finds the clear axes and sneak floors VelocityB needs. |
 | Unused `sweep()`, ignored `returned.offer` | Removed; the ring is never full (the network thread empties it before every verdict). |
+
+## External review (2026-12-21)
+
+Five findings, each checked in the code before the fix:
+
+| Finding | Verdict and change |
+|---|---|
+| (a) An `S12` with a vertical under 0.1, any velocity down included, is judged by neither A nor B | Real for falls (B only judges x/z). VelocityA now judges 0.1 and more either way. Down, a fall that is not the velocity fails both ways: no jump, step or gravity adds to the first tick's fall in open air. Proof: the column below as deep as the fall (`column`), no boat or minecart (`alone`), and every tick of the window in the air before and after (a floor stops the fall at once, and the landing tick may be the one that applied it). A velocity down that a later one may have replaced is judged only if it matched exactly, since a later one up looks like a fall cut short. VelocityB keeps its old proof. |
+| (b) `VelocityHitChecks.baseline()` has no prior: rate 0 gives a tail of 10^-infinity and an infinite magnitude | Real: one hit in the knockback tick after none next to any knockback failed at once ("1 in 10^Infinity"). Prior of one hit in two ticks, as VelocityI's. Over a full window it moves the allowance by at most 0.6 percentage points (up at low hit rates, slightly down above 50 %). |
+| (c) VelocityE/I set a magnitude the drain never used | Real, dead code: removed. They fail with weight 1, as documented. |
+| (d) E/I verdicts carry acked 0 | Real, no effect today (they need no blocks): they now carry the tick's acked sequence like every other verdict. |
+| (e) `KnockbackDelayChecks.smooth()` mixes clocks | Commented: it compares a write time with read times, which only adds gaps. Checking it showed the window ended at the newest flying, while a 1.8.9 client's answer comes before the flyings of the frame that ends a freeze. Fixed (knockback-delay.md). |
+
+**Measured (a):** `VelocityDownwardTest` (12 cases, 1.8.9 client in open air over a floor):
+
+| Case | main | now |
+|---|---|---|
+| Fall taken (0.4 down), 6 times | 0 failures | 0 failures, no flag of any Velocity check |
+| Fall ignored (hovering or rising), faster fall (0.9 for 0.3), part of it (0.4 for 0.5), 4 each | 0 | 4 of 4 each |
+| Standing, a floor within the fall, landing in the tick that applied it, a boat below, the server's own 0.0784 | 0 | 0 |
+| Replaced in the same frame by a velocity up | 0 | 0 |
+
+**Measured (b):** `VelocityHitChecksTest`'s fight, 10 seeds per cell, failures / violations, `main` then now:
+
+| Module hits the knockback tick | 6 cps | 9 cps | 12 cps | 15 cps |
+|---|---|---|---|---|
+| 100 % | 1793/1783, same | 1736/1726, same | 1330/1320, now 1411/1401 | 27/25, now 38/35 |
+| 80 % | 1116/1106, now 1114/1104 | 721/710, same | 28/22, now 29/23 | 0 |
+| 60 % | 256/244, now 247/235 | 49/42, same | 0 | 0 |
+
+Hands (200 sessions): 0 failures on both, worst 10^-3.25 before and 10^-3.26 now.
+
+The landing case failed 4 of 4 in a first version that only checked the column (an air tick of the window, 0.36 down
+over a clear column, was closer than the landing one): hence the rule that every tick of the window is in the air.
+
+Corpus (242 traces) and simulator (305): no VelocityA change; the one fall judged on an archived cheat trace in the
+first version was a player standing on a block in a trace without blocks (the replay counts unrecorded cells as air),
+which the air rule now leaves out, as the plugin's world would. Red team, Grim benchmark and the packet fuzzer: see the
+PR.
 
 ## Own attacks in the knockback tick (2026-12-20, review)
 
@@ -608,8 +653,11 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
 - Skipped ticks (1.9-1.21.1): `TickGaps` per check. The knockback tick allows one move threshold more when the tick
   before is not proven adjacent, and an axis the idle drift explains (2 thresholds after drag and the sprint-jump
   boost) is not judged on its own. VelocityC, H and J follow only ticks `adjacentInOpenAir()` proves; unreported drift
-  is added to their slack. VelocityG drops hits merged with an unproven gap. VelocityD needs PredictionA, which does
-  not run for 1.9+.
+  is added to their slack. VelocityG drops hits merged with an unproven gap.
+- VelocityD (from #212): runs inside PredictionA, which predicts 1.9+ with the release's movement code
+  (`docs/CLIENT-1.9.md`, "PredictionA and VelocityD"), never with a velocity put
+  into a skipped idle tick (a knockback always moves the client past the threshold). `ModernMovementTest`: 0 legit
+  VelocityD failures over 13 releases; a refused or 40 % knockback is traced to its share on every release tested.
 
 Measured: `modernClientsAreJudgedOnTheirOwnRules` (1.12.2, 1.18.2, 1.21.5; 0/0, 80/40, 150/80, 300/200 ms; 10 seeds;
 legit clients let go of the keys a third of the time and hold the yaw half of it): 0 legit failures. 1.12.2 skipped

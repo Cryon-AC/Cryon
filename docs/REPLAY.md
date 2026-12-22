@@ -38,6 +38,13 @@ For hunting false positives: a group of legit players do random things (PvP, wat
 - Each player has a ring buffer of 3 segments (`max-kb-per-player`, default 512 KB in total). Each segment starts
   with a keyframe (own position, effects, visible players, game mode etc.), so a clip replays exactly like a trace
   started in the middle of a session. The buffers are reused; recording allocates nothing per packet.
+- A keyframe (and `/ac trace` on a player already online) writes each visible player and mob as a spawn at its
+  server position, followed by `traceEntityView` (2026-12-22): the box of every position the client may still show
+  it at (the live tracker's branches with their radius, their targets and every update not yet applied). The replay
+  turns the spawn's branch into the ball around that box, which shrinks with the interpolation from the next move on.
+  Without it the replay took the client to show the server position exactly, and a hit in the first ticks of a trace
+  could fail by the client's interpolation (MisplaceA on `legit-bow-taps-echo-foxtrot-01`, 0.0095 off at tick 4).
+  Older traces get a box of 1.5 blocks horizontally and 1 vertically around such a spawn (`PlayerContext`).
 - Files are written on one background thread (queue of 16); cleanup (`max-files` 200, `max-age-days` 14) in the same
   place.
 - Block scanning only runs for players with flags in the last 30 s.

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.punish.SetbackRotation;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -19,7 +20,21 @@ final class SetbackTeleport {
      * {@code landed}. False (and {@code landed} untouched) if a listener cancelled it.
      */
     static boolean send(Player player, Location to, Location landed) {
+        return send(player, to, landed, null);
+    }
+
+    /**
+     * As {@link #send(Player, Location, Location)}; with {@code rotation} not null, the teleport's {@code S08} goes out
+     * with relative yaw/pitch of 0 (the client keeps its look).
+     */
+    static boolean send(Player player, Location to, Location landed, SetbackRotation rotation) {
+        if (rotation != null) {
+            rotation.expect(to.getX(), to.getY(), to.getZ());
+        }
         if (!player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+            if (rotation != null) {
+                rotation.clear();
+            }
             return false;
         }
         player.getLocation(landed);

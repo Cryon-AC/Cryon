@@ -34,12 +34,18 @@ import java.util.function.Supplier;
  * ladders and edge sneaking do; those ticks are only judged when the platform's {@link MotionView} proves the space
  * was clear.
  *
+ * <p>VelocityA judges a vertical velocity of at least {@link #MIN_VERTICAL} either way. Up, a move short of it fails
+ * (a jump or a step only adds). Down (a hit on a falling player: the server halves its own fall motion and adds 0.4;
+ * a plugin's velocity), a move off it either way fails: no jump, step or gravity adds to the first tick's fall in
+ * open air. A fall is only judged when every tick it may have come in started and ended in the air, the column below
+ * it was clear down to its depth (a floor would have stopped it) and no boat or minecart was near.
+ *
  * <h2>Blocks</h2>
  * {@code Entity.moveEntity} moves y, then x, then z, each clipped on its own. So each axis is judged against its own
- * space: y against the column above the player, x against the space the box could sweep along x after the y move,
- * and z after the x move. The sweep only covers the side the client's intended motion can point to (knockback plus
- * every input it may have added), so a wall behind a player knocked away from it does not hide the knockback. When
- * one horizontal axis may have hit a block, the other is still judged alone.
+ * space: y against the column above the player (and below it for a velocity down), x against the space the box could
+ * sweep along x after the y move, and z after the x move. The sweep only covers the side the client's intended motion
+ * can point to (knockback plus every input it may have added), so a wall behind a player knocked away from it does not
+ * hide the knockback. When one horizontal axis may have hit a block, the other is still judged alone.
  *
  * <h2>Timing</h2>
  * A velocity written after transaction s is applied at the earliest once s is acknowledged and certainly once a later
@@ -96,7 +102,7 @@ import java.util.function.Supplier;
 public final class VelocityChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
         AttackListener, PlayerContext.ItemUseListener {
 
-    /** Velocities smaller than this (blocks per tick) are not judged on that axis. */
+    /** Velocities smaller than this (blocks per tick, up or down) are not judged on that axis. */
     static final double MIN_VERTICAL = 0.1D;
     static final double MIN_HORIZONTAL = 0.1D;
     /** Float arithmetic in the client's movement code. */
@@ -888,9 +894,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 // Certainly applied by now: only a knockback that may have come in this tick alone is placed.
                 if (resetTick[i] == tickNo && !resetUnclear[i]) {
                     if (resetOutcome[i] >= 0) {
-                        settleReset(player, resetOutcome[i]);
+                        settleReset(player, resetOutcome[i], acked);
                     }
-                    jumpTiming(player);
+                    jumpTiming(player, acked);
                 }
                 removeReset(i);
                 continue;
@@ -902,7 +908,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
     }
 
-    private void settleReset(PlayerContext player, byte outcome) {
+    private void settleReset(PlayerContext player, byte outcome, long acked) {
         if (outcomeCount == RESET_HISTORY) {
             // Full: the oldest outcome (at outcomeNext) leaves the window.
             countOutcome(outcomes[outcomeNext], -1);
@@ -926,9 +932,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             // failures back with the others.
             return;
         }
-        Judgement j = judgement(player, CheckType.VELOCITY_E, 0.0D, 0L);
+        // Weight 1 (magnitude 0): each failure is one more reset in a window that is already significant, and the
+        // detail carries the counts. The tick's acked sequence goes with it like every other verdict's.
+        Judgement j = judgement(player, CheckType.VELOCITY_E, 0.0D, acked);
         j.passed = !significant;
-        j.magnitude = (double) resets / outcomeCount;
         j.i0 = resets;
         j.i1 = outcomeCount;
         j.i2 = early;
@@ -947,7 +954,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * VelocityI: records the knockback tick and the tick before it (whether the client jumped from the ground in them)
      * and judges a jump in the knockback tick against the rate in the tick before.
      */
-    private void jumpTiming(PlayerContext player) {
+    private void jumpTiming(PlayerContext player, long acked) {
         byte now = jumpObsNow;
         byte before = jumpObsBefore;
         if (now < 0 && before < 0) {
@@ -982,9 +989,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             // cannot pay its failures back with the others.
             return;
         }
-        Judgement j = judgement(player, CheckType.VELOCITY_I, 0.0D, 0L);
+        // Weight 1 (magnitude 0), as VelocityE: the tail is in the detail (d1).
+        Judgement j = judgement(player, CheckType.VELOCITY_I, 0.0D, acked);
         j.passed = !failed;
-        j.magnitude = -log;
         j.i0 = iTickJumps;
         j.i1 = iTicks;
         j.i2 = iBeforeJumps;
@@ -1062,7 +1069,15 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             last = p;
             // Each tick in the window may be the first one with this velocity; keep the closest.
             if (p.vertical()) {
-                double miss = p.vy - slack - dy;
+                // Up: a move short of the velocity (a jump or a step may add to it). Down: any move off it, since
+                // in open air nothing adds to a fall in the first tick (gravity comes after the move). A fall from
+                // the ground or onto it was stopped by what the player stands on, and that tick may be the one that
+                // applied it: then no tick of the window tells. In the air a floor (or a boat) the fall reached is in
+                // the column below (see column).
+                if (p.vy < 0.0D && (prevOnGround || self.onGround())) {
+                    p.verticalUnknown = true;
+                }
+                double miss = p.vy > 0.0D ? p.vy - slack - dy : Math.abs(dy - p.vy) - slack;
                 if (Math.abs(dy - p.vy) <= slack) {
                     p.verticalExact = true;
                 }
@@ -1073,8 +1088,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 }
                 if (miss < p.verticalMiss) {
                     p.verticalMiss = miss;
-                    column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, startUnreported,
-                            p.verticalBox);
+                    column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,
+                            startUnreported, p.verticalBox);
                     p.verticalDy = dy;
                 }
             }
@@ -1161,14 +1176,17 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             Pending p = pollPending();
             // Proof that this velocity moved the client: every judged axis matched (one axis alone may be the next
             // velocity's, and a higher climb may be the next one's too).
-            boolean matched = (!p.vertical() || p.verticalExact)
+            boolean matched = (p.vy < MIN_VERTICAL || p.verticalExact)
                     && (!p.horizontal() || p.horizontalMiss <= 0.0D);
             if (p != last && !matched) {
                 // A later velocity may have replaced this one before any tick ran.
                 freePending.addLast(p);
                 continue;
             }
-            if (p.vertical()) {
+            // A velocity down is judged against the ticks it may have been the first of only when no later one may
+            // have replaced it: a later one up would look like a fall cut short. The proof above is the one from before
+            // 2026-12-21 (a velocity up or none, a horizontal match), so VelocityB judges as it did.
+            if (p.vertical() && !(p.vy < 0.0D && p.verticalUnknown) && (p == last || p.vy > 0.0D || p.verticalExact)) {
                 Judgement a = judgement(player, CheckType.VELOCITY_A, p.verticalMiss, acked);
                 a.box(p.verticalBox);
                 a.d0 = p.verticalDy;
@@ -1376,13 +1394,17 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     /**
      * The space the y move may have swept: in the air the column above the player (y moves before x and z), on the
      * ground also every horizontal sweep, since stepping up a block there changes y ({@code reach} &lt; 0: in the air).
-     * {@code start}: how far the tick's start may be from the last sent position (#252).
+     * A velocity down adds the column below, as deep as the fall plus the slack: a floor there may have stopped it
+     * (a client that says it was or landed on the ground is not judged at all, see judge). {@code start}: how far the
+     * tick's start may be from the last sent position (#252).
      */
-    private void column(Pending p, double jumpTop, double reach, double start, double[] out) {
+    private void column(Pending p, double jumpTop, double reach, double slack, double start, double[] out) {
         double up = Math.max(Math.max(p.vy, 0.0D), jumpTop) + 0.05D;
+        // Down: the space the fall goes through, so a floor (or the block stood on) that stopped it is in the box.
+        double bottom = prevY + (p.vy < 0.0D ? p.vy - slack : INSET);
         if (reach < 0.0D) {
             out[0] = prevX - HALF_WIDTH - start + INSET;
-            out[1] = prevY + INSET;
+            out[1] = bottom;
             out[2] = prevZ - HALF_WIDTH - start + INSET;
             out[3] = prevX + HALF_WIDTH + start - INSET;
             out[4] = prevY + PLAYER_HEIGHT + up;
@@ -1390,7 +1412,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             return;
         }
         out[0] = prevX - HALF_WIDTH + Math.min(0.0D, p.vx) - reach - start;
-        out[1] = prevY + INSET;
+        out[1] = bottom;
         out[2] = prevZ - HALF_WIDTH + Math.min(0.0D, p.vz) - reach - start;
         out[3] = prevX + HALF_WIDTH + Math.max(0.0D, p.vx) + reach + start;
         out[4] = prevY + PLAYER_HEIGHT + up;
@@ -1571,7 +1593,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             return;
         }
         if (j.type == CheckType.VELOCITY_E || j.type == CheckType.VELOCITY_I) {
-            // Decided on the network thread; needs no blocks.
+            // Decided on the network thread; needs no blocks. Weight 1 per failure (settleReset, jumpTiming).
             if (j.passed) {
                 b.pass(s);
             } else {
@@ -1606,8 +1628,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 return;
             }
             miss = m;
-        } else if (!clearBox(view, j)) {
-            // A block may explain it: neither pass nor fail.
+        } else if (!clearBox(view, j) || j.type == CheckType.VELOCITY_A && j.d1 < 0.0D
+                && !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])) {
+            // A block may explain it, or a boat or minecart under a fall: neither pass nor fail.
             return;
         }
         if (miss > s.margin) {
@@ -1948,6 +1971,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double vz;
         double verticalMiss = Double.MAX_VALUE;
         boolean verticalExact;
+        /** A velocity down that a tick of its window took on or onto the ground: VelocityA does not judge it. */
+        boolean verticalUnknown;
         final double[] verticalBox = new double[6];
         /** The details' numbers (NaN: none yet); formatted only for a violation. */
         double verticalDy = Double.NaN;
@@ -2039,6 +2064,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             this.vz = vz;
             verticalMiss = Double.MAX_VALUE;
             verticalExact = false;
+            verticalUnknown = false;
             verticalDy = Double.NaN;
             horizontalMiss = Double.MAX_VALUE;
             horizontalTaken = Double.NaN;
@@ -2050,8 +2076,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             taken = Double.NaN;
         }
 
+        /** VelocityA: up or, since 2026-12-21, down (judged in the air only, see {@code judge} and {@code column}). */
         boolean vertical() {
-            return vy >= MIN_VERTICAL;
+            return Math.abs(vy) >= MIN_VERTICAL;
         }
 
         boolean horizontal() {
@@ -2155,7 +2182,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
         String detail() {
             if (type == CheckType.VELOCITY_A) {
-                return Double.isNaN(d0) ? null : String.format("moved %.3f up of %.3f velocity (%.0f%%)", d0, d1,
+                if (Double.isNaN(d0)) {
+                    return null;
+                }
+                return d1 < 0.0D ? String.format("moved %.3f down of %.3f velocity down (%.0f%%)", -d0, -d1,
+                        100.0D * d0 / d1) : String.format("moved %.3f up of %.3f velocity (%.0f%%)", d0, d1,
                         100.0D * d0 / d1);
             }
             if (type == CheckType.VELOCITY_B) {
