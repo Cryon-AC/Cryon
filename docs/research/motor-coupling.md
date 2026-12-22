@@ -77,7 +77,7 @@ The aim assist keeps the crosshair near the player, so its traces hold only 5-19
 AimAssist trace sits inside the legit range. Movement time against difficulty (the Fitts slope) varies from 0.8 to
 4.8 ticks per bit between delta002's own traces. The time of peak speed within an acquisition (human:
 mid-movement) is 0.33-0.86 of the movement for legit and 0.33-0.83 for the aim assist. Not built; AimF (overshoot)
-and AimJ (reaction time) remain the aim-assist checks.
+and AimP (reflexes; AimJ until 2026-12-22) remain the aim-assist checks.
 
 ## What would unblock it
 

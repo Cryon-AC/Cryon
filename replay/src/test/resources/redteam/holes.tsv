@@ -96,14 +96,24 @@ clicker-drag	12.571396	CPS i snit i kamp	dragCps 56.598, dragMs 233, gapMs 816	4
 clicker-burst	12.500000	CPS i rykkene	cps 12.5, spread 0.1, onMs 2250, offMs 6000	3/5	12.5: AutoClickerE 13
 clicker-ticks	15.558320	CPS i snit	p0 0.056, p2 0.118, pTail 0.073	4/5	15.6: AutoClickerA 1
 clicker-ticks-capped	15.512855	CPS i snit	p0 0.494, p2 0.172, pTail 0.171, tailMean 2.034	1/5	15.5: AutoClickerH 3
+clicker-human-model	13.230987	CPS i snit	cps 24, cv 0.15, double 0.104, hesitation 0.177	0/5	13.2: AutoClickerA 1
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 AimM 3 HitboxA 45 HitboxC 361
 aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 51
 aim-smoothing-frames	0.116518	andel af vinklen pr. tick	share 0.117, spread 0.031, noiseDeg 2.102	0/5	0.125: AimM 10
+aim-assist-hand	0.234375	andel af vinklen pr. tick	share 0.234	0/5	0.25: AimP 3
+aim-fight-linear	4.687500	grader pr. tick	speedDeg 4.688	0/5	5.156: AimP 5
+aim-fight-eased	0.000000	andel af vinklen pr. tick	share 0	5/5	0.016: AimP 11
+aim-fight-momentum	0.093750	andel af vinklen pr. tick	share 0.094	5/5	0.109: AimP 5
+aim-fight-jitter	0.125000	andel af vinklen pr. tick	share 0.125	5/5	0.141: AimP 4
 aim-smoothing-linear	5.472634	grader pr. tick	speedDeg 5.473, noiseDeg 2.606, noiseCorr 0.802	5/5	5.59: AimM 4
 aim-smoothing-eased	0.282865	andel af vinklen pr. tick	share 0.283, noiseDeg 2.375, noiseCorr 0.913	5/5	0.285: AimM 16
 aim-smoothing-momentum	1.000000	andel af vinklen pr. tick	share 1, momentum 0.236, noiseDeg 2.761, noiseCorr 0.912	0/5	-
 aim-smoothing-jitter	0.876909	andel af vinklen pr. tick	share 0.877, noiseDeg 2.653, noiseCorr 0.754, noiseCounts 4	0/5	0.886: AimM 8
 aim-assist-yaw-only	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 17
+aim-yaw-only-linear	0.468750	grader pr. tick	speedDeg 0.469, noiseDeg 0.188, noiseCorr 0	5/5	0.586: AimH 7 AimO 4
+aim-yaw-only-eased	0.000000	andel af vinklen pr. tick	share 0, noiseDeg 0, noiseCorr 0	5/5	0.016: AimO 35
+aim-yaw-only-momentum	0.015625	andel af vinklen pr. tick	share 0.016, momentum 0, noiseDeg 0, noiseCorr 0	5/5	0.019: AimO 3
+aim-yaw-only-jitter	0.015625	andel af vinklen pr. tick	share 0.016, noiseDeg 0, noiseCorr 0, noiseCounts 0	5/5	0.031: AimD 17 AimN 3
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
