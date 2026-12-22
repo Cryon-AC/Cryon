@@ -68,6 +68,15 @@ class NoSlowLagTest {
         /** Explosions: about one tick in this many gets one (0: none), the next one two ticks later. */
         int explosionEvery;
         boolean noSlow;
+        /** The server replaces the stack in hand (a hit wears the sword) every this many ticks (0: never). */
+        int wearEvery;
+        /** Cheat: another slot, back and a new use before every move while it blocks. */
+        boolean respoof;
+        /** A pick block click (another slot) right after the use click, about one block in this many (0: never). */
+        int pickEvery;
+        int slot;
+        boolean itemInUse;
+        boolean stackReplaced;
 
         long nanos = 1_000_000_000L;
         int tick;
@@ -95,6 +104,7 @@ class NoSlowLagTest {
             ctx.addTickListener((c, n) -> checks.drain(OPEN));
             ctx.serverSelfFlags(0L, -1);
             ctx.serverJoinGame(0L, SELF);
+            ctx.serverHeldItemChange(0L, 0);
             p.x = 0.5D;
             p.z = 0.5D;
             p.onGround = true;
@@ -149,12 +159,20 @@ class NoSlowLagTest {
             sprintModifier = s;
         }
 
+        void use() {
+            ctx.traceItemUse(nanos, ConnectionEvents.USE_BLOCK);
+            ctx.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            itemInUse = true;
+        }
+
         void run(int ticks) {
             boolean using = false;
             int phase = 0;
             int strafe = 1;
             float yaw = 0.0F;
             int secondBoom = -1;
+            int syncedSlot = slot;
+            int lastPick = -100;
             speedDirty = true;
             for (int i = 0; i < ticks; i++, tick++, nanos += 50_000_000L) {
                 // ---- server tick
@@ -178,6 +196,12 @@ class NoSlowLagTest {
                 ctx.serverTransaction(nanos, 0, sent, false);
                 send(() -> ctx.clientTransaction(nanos, 0, sent, true));
 
+                if (wearEvery > 0 && i % wearEvery == wearEvery - 1) {
+                    int worn = ctx.heldSlot();
+                    ctx.serverSetSlot(nanos, 0, 36 + worn);
+                    send(() -> stackReplaced |= itemInUse && worn == slot);
+                }
+
                 // ---- client frame: what arrived, then the tick.
                 while (!down.isEmpty() && (int) down.peekFirst()[0] <= tick) {
                     ((Runnable) down.pollFirst()[1]).run();
@@ -189,15 +213,36 @@ class NoSlowLagTest {
                     if (r.nextInt(3) == 0) {
                         strafe = r.nextInt(3) - 1;
                     }
-                    if (using) {
-                        ctx.traceItemUse(nanos, ConnectionEvents.USE_BLOCK);
-                        ctx.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
-                    } else {
-                        ctx.clientDigging(nanos, ConnectionEvents.DIG_RELEASE_USE_ITEM);
-                    }
+                }
+                // updateController syncs the slot; then runTick: release, or the use click (also with the key held).
+                if (syncedSlot != slot) {
+                    syncedSlot = slot;
+                    ctx.clientHeldItemChange(nanos, slot);
+                }
+                boolean picked = false;
+                if (itemInUse && !using) {
+                    ctx.clientDigging(nanos, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+                    itemInUse = false;
+                } else if (itemInUse && respoof) {
+                    ctx.clientHeldItemChange(nanos, 1 - slot);
+                    ctx.clientHeldItemChange(nanos, slot);
+                    use();
+                } else if (!itemInUse && using) {
+                    use();
+                    picked = pickEvery > 0 && i - lastPick > 40 && r.nextInt(pickEvery) == 0;
+                }
+                // EntityPlayer.onUpdate, before the move: another stack in hand ends the use.
+                if (picked) {
+                    lastPick = i;
+                    slot = 1 - slot;
+                    itemInUse = false;
+                }
+                if (stackReplaced) {
+                    stackReplaced = false;
+                    itemInUse = false;
                 }
                 yaw += (float) (r.nextGaussian() * 8.0D);
-                boolean slowed = using && !noSlow;
+                boolean slowed = itemInUse && !noSlow;
                 // EntityPlayerSP.onLivingUpdate, before the move.
                 p.airSprinting = p.sprinting;
                 if (!sprint && !slowed) {
@@ -271,6 +316,44 @@ class NoSlowLagTest {
                 assertTrue(s.checks.violations() > 100, "delay " + delay + " Speed " + speed + ": "
                         + s.checks.violations());
             }
+        }
+    }
+
+    @Test
+    void aWornSwordAndPickBlockClicksPass() {
+        for (int delay = 0; delay <= 8; delay++) {
+            for (long seed = 1; seed <= 6; seed++) {
+                Sim s = new Sim(seed * 100 + delay, delay, (int) (seed % 3));
+                s.wearEvery = 1 + (int) (seed * 2);
+                s.pickEvery = 4;
+                s.run(2400);
+                assertEquals(0, s.failures.size(), "delay " + delay + " seed " + seed + " confirmed "
+                        + s.checks.violations() + ": " + s.failures);
+            }
+        }
+    }
+
+    /** A use goes on until the client processed the packet that ends it, so a fight leaves fewer ticks unjudged. */
+    @Test
+    void ticksBeforeAWornSwordArrivesAreJudged() {
+        for (int delay = 2; delay <= 6; delay++) {
+            Sim s = new Sim(delay, delay, 0);
+            s.wearEvery = 5;
+            s.noSlow = true;
+            s.run(2400);
+            assertTrue(s.checks.judged() > 500, "delay " + delay + " judged " + s.checks.judged());
+            assertTrue(s.failures.size() > 100, "delay " + delay + " flags " + s.failures.size());
+        }
+    }
+
+    @Test
+    void anotherSlotAndBackBeforeEveryMoveIsNoSwitch() {
+        for (int delay = 0; delay <= 4; delay++) {
+            Sim s = new Sim(delay, delay, 0);
+            s.noSlow = true;
+            s.respoof = true;
+            s.run(2400);
+            assertTrue(s.failures.size() > 800, "delay " + delay + " flags " + s.failures.size());
         }
     }
 }
