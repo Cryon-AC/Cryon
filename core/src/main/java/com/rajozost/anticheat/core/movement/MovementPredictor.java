@@ -860,7 +860,9 @@ public final class MovementPredictor {
                 noSlowOffset = used;
             }
         }
-        if (judged && strict && t.exact && t.stopJudged && freeBefore && t.itemUse == 0 && !t.sneaking && !mayFly
+        // 1.9+ ticks always try both item states; the caller asks only where the client surely uses none.
+        if (judged && strict && t.exact && t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !bestItem)
+                && !t.sneaking && !mayFly
                 && bestScore <= tolerance && !best.uncertain && !best.inWater && !best.inLava && !best.onLadder
                 && !mixedDigs) {
             // WTapC: EntityPlayerSP.onLivingUpdate stops the sprint only when moveForward < 0.8 (no forward key, or

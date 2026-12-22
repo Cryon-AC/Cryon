@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, SpeedA-C, FlyA/B, StepA/B),
+ * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, SpeedA-C, FlyA/B, StepA/B, WTapC),
  * PredictionA, Velocity and NoSlow on 1.9+ clients end to end: a client of each release ({@link ModernMovementSimulation}: its sprint, sneak, jump and sending rules, skipped idle
  * ticks, ping and jitter, knockback and hunger) through {@link PlayerContext} into each check's queue and drain.
  * A legit client of every release fails none of them; each cheat is flagged on every release.
@@ -363,6 +363,11 @@ class ModernMovementChecksTest {
     @Test
     void fastFallIsStepB() {
         expect(Cheat.FAST_FALL, CheckType.STEP_B);
+    }
+
+    @Test
+    void noStopResetIsWTapC() {
+        expect(Cheat.NO_STOP, CheckType.WTAP_C);
     }
 
     @Test

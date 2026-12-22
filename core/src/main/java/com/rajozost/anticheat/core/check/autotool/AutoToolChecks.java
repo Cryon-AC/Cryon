@@ -32,19 +32,32 @@ import java.util.function.Supplier;
  * (as on 1.8.9). A switch while the button holds sends {@code C09}, ABORT, START, as on 1.8.9. A client that skips idle ticks may send a switch and a later tick's START between two flying
  * packets: a switch is taken as the START's own only where the span is certainly one tick ({@link
  * PlayerContext#tickGapAt}); otherwise the start is not judged. O(1) per packet, no allocation unless it reports.
+ *
+ * <p>AutoToolB: the hotbar switched to another slot in the very tick of a hit on a player, hit after hit (AutoWeapon,
+ * attribute and axe swap macros: the server takes the enchantments of the item in hand at the hit and the damage of the
+ * one it ticked with; and a switch at every hit keeps a 1.9+ client's attack charge unknown, {@code AttackCharge}). A
+ * hand switches to its weapon once and then hits, and it switched away to use something: a hit after another slot's
+ * item was used since the last hit (a rod, food, a block) does not count. {@code margin} (14) or more of the last
+ * {@value #HIT_WINDOW} hits fail each further one. Every bundled and archived trace: 21 of 53,232 hits came in a
+ * switch's tick, at most 3 of 16; the rest of the margin is for a hand that plays with the wheel while it clicks (7
+ * notches and 10 clicks a second reach 13). A 1.9+ client's switch is the hit's own where the span is one tick ({@link
+ * PlayerContext#likelyGap}); otherwise the hit is not counted.
  */
 public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerContext.DigListener,
-        PlayerContext.TickListener {
+        PlayerContext.PlaceListener, PlayerContext.TickListener {
 
     /** Same-tick switched digs in a row that fail (before the margin); legit traces at most 1. */
     static final int STREAK = 2;
     /** A slot change at most this many ticks before a start makes it a "switched" dig. */
     static final int RECENT_TICKS = 20;
+    /** AutoToolB: hits on players looked at. */
+    public static final int HIT_WINDOW = 16;
     private static final long NEVER = Long.MIN_VALUE / 2;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck sub = new SubCheck(CheckType.AUTOTOOL_A);
+    private final SubCheck swaps = new SubCheck(CheckType.AUTOTOOL_B);
 
     private long tick;
     private int slot = -1;
@@ -70,6 +83,18 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     private int streak;
     private int longestStreak;
     private long judged;
+    // AutoToolB.
+    /** The item in hand was used or dug with since the switch to it. */
+    private boolean usedInSlot;
+    /** Another slot's item was used since the last hit: the reason for the switch. */
+    private boolean usedOtherSlot;
+    private boolean hitThisTick;
+    private boolean hitAfterSwitch;
+    private final boolean[] swapped = new boolean[HIT_WINDOW];
+    private int swapNext;
+    private int swapCount;
+    private int mostSwaps;
+    private long hits;
 
     public AutoToolChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -78,6 +103,17 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
 
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
+        if (cause == PlayerContext.FlagCause.ATTACK) {
+            if (!hitThisTick && player.entities().get(target) != null) {
+                hitThisTick = true;
+                hitAfterSwitch = switchedThisTick;
+            }
+            return;
+        }
+        if (cause == PlayerContext.FlagCause.USE_ITEM) {
+            usedInSlot = true;
+            return;
+        }
         if (cause != PlayerContext.FlagCause.HELD_ITEM || player.slotRepeated()) {
             return;
         }
@@ -86,8 +122,47 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
             return;
         }
         slot = s;
+        usedOtherSlot |= usedInSlot;
+        usedInSlot = false;
         switchedThisTick = true;
         switchTick = tick;
+    }
+
+    /** AutoToolB at the end of a tick with a hit on a player. */
+    private void judgeHit(PlayerContext player) {
+        CheckSettings s = config.get().get(CheckType.AUTOTOOL_B);
+        if (!s.enabled) {
+            return;
+        }
+        boolean swap = hitAfterSwitch && !usedOtherSlot;
+        usedOtherSlot = false;
+        if (swap && player.likelyGap() != 0) {
+            return;
+        }
+        hits++;
+        if (swapped[swapNext]) {
+            swapCount--;
+        }
+        swapped[swapNext] = swap;
+        swapNext = (swapNext + 1) % HIT_WINDOW;
+        if (!swap) {
+            swaps.pass(s);
+            return;
+        }
+        mostSwaps = Math.max(mostSwaps, ++swapCount);
+        if (swapCount >= s.margin) {
+            swaps.fail(player, s, sink, 0.0D, String.format("switched to slot %d in the tick of the hit, %d of the last"
+                    + " %d hits like that", slot, swapCount, HIT_WINDOW));
+        }
+    }
+
+    @Override
+    public void onBlockPlace(PlayerContext player, int face, long nanos) {
+        usedInSlot = true;
+    }
+
+    @Override
+    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
     }
 
     @Override
@@ -95,6 +170,7 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         if (action == ConnectionEvents.DIG_ABORT) {
             abortThisTick = true;
         } else if (action == ConnectionEvents.DIG_START) {
+            usedInSlot = true;
             pendingStart = true;
             pendingRestart = abortThisTick;
             pendingGap = player.tickGapAt(nanos) > 0;
@@ -182,6 +258,10 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
             heldExact = player.tickGap() == 0;
         }
         tick++;
+        if (hitThisTick) {
+            hitThisTick = false;
+            judgeHit(player);
+        }
         switchedThisTick = false;
         abortThisTick = false;
         pendingStart = false;
@@ -191,7 +271,7 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOTOOL_A;
+        return type == CheckType.AUTOTOOL_A || type == CheckType.AUTOTOOL_B;
     }
 
     public long judged() {
@@ -202,15 +282,40 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         return longestStreak;
     }
 
+    /** AutoToolB: hits on players looked at, and the most of {@value #HIT_WINDOW} that came in a switch's tick. */
+    public long hits() {
+        return hits;
+    }
+
+    public int mostSwaps() {
+        return mostSwaps;
+    }
+
     public long failures() {
-        return sub.failures();
+        return failures(CheckType.AUTOTOOL_A);
     }
 
     public int violations() {
-        return sub.violations();
+        return violations(CheckType.AUTOTOOL_A);
     }
 
     public double buffer() {
-        return sub.buffer();
+        return buffer(CheckType.AUTOTOOL_A);
+    }
+
+    public long failures(CheckType type) {
+        return check(type).failures();
+    }
+
+    public int violations(CheckType type) {
+        return check(type).violations();
+    }
+
+    public double buffer(CheckType type) {
+        return check(type).buffer();
+    }
+
+    private SubCheck check(CheckType type) {
+        return type == CheckType.AUTOTOOL_B ? swaps : sub;
     }
 }

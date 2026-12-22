@@ -142,6 +142,31 @@ public final class Cheats {
     }
 
     /**
+     * Hover: steps off a platform towards +x and never falls by itself. Only setbacks bring it down, so the fall damage
+     * it takes at the ground is what they counted.
+     */
+    public static Bot.Script hover(double edgeX) {
+        return new Bot.Script() {
+            private double y;
+
+            @Override
+            public void tick(Bot b) {
+                y = b.p.y;
+                b.forward = b.p.x < edgeX + 0.6D ? 1 : 0;
+                b.strafe = 0;
+            }
+
+            @Override
+            public void afterMove(Bot b) {
+                if (!b.p.onGround && b.p.y < y) {
+                    b.p.y = y;
+                    b.p.motionY = 0.0D;
+                }
+            }
+        };
+    }
+
+    /**
      * Click crasher: every 2 s a click in the player's own inventory (45 slots) on a slot beyond it. The 1.8.8 server
      * looks it up in {@code Container.getSlot} and throws on the main thread.
      */

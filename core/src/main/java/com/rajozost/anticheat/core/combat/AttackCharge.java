@@ -38,6 +38,15 @@ import com.rajozost.anticheat.core.ConnectionEvents;
  * tick is the span up to a flying packet that ends one: a client that skips idle ticks only makes each span longer,
  * so the windows below hold more ticks, never fewer.
  *
+ * <h2>What a span of one tick proves</h2>
+ * The clicks of a tick run in one order: hotbar keys, drops, attacks, uses, the held button ({@code handleKeybinds}).
+ * The crosshair target is the same for every click and a miss blocks the next ones, so in one tick nothing but a drop
+ * swings before an attack, no item is used before it, and no dig is aborted before it (but by a teleport from 26.3).
+ * Such a packet before an attack is a cheat's (a fake miss to make the charge unknown) and resets nothing, and a stack
+ * that changes in the attack's tick resets the ticker only at its end. If the span may hold more ticks, the same
+ * packets may be an earlier tick's. Only the flying packet that ends the span tells ({@code PlayerContext.tickGap}), so
+ * the verdict at the attack may be {@link #FULL_IF_ONE_TICK} or {@link #LOW_IF_ONE_TICK}, settled there.
+ *
  * Network thread, O(1) per packet, no allocation.
  */
 public final class AttackCharge {
@@ -48,6 +57,10 @@ public final class AttackCharge {
     public static final byte LOW = 1;
     /** Not known from the packets. */
     public static final byte UNKNOWN = 2;
+    /** {@link #FULL} if the attack's span was one tick, else {@link #UNKNOWN} ({@link #settle}). */
+    public static final byte FULL_IF_ONE_TICK = 3;
+    /** {@link #LOW} if the attack's span was one tick, else {@link #UNKNOWN} ({@link #settle}). */
+    public static final byte LOW_IF_ONE_TICK = 4;
 
     /** A hotbar slot whose item is not known. */
     static final int ITEM_UNKNOWN = Integer.MIN_VALUE;
@@ -57,8 +70,18 @@ public final class AttackCharge {
     static final int MAX_CHANGES = 16;
     private static final int HOTBAR = 9;
     private static final int HOTBAR_FIRST_SLOT = 36;
-    /** 1.8 item ids that stay in the hand when used: swords, bow, fishing rod. */
-    private static final int[] KEPT_ON_USE = {261, 267, 268, 272, 276, 283, 346};
+    /**
+     * 1.8 item ids that stay in the hand when used, as a bit set: tools, swords, bow, rod, shears, flint and steel, and
+     * the stick, bone and blaze rod no use changes.
+     */
+    private static final long[] KEPT_ON_USE = new long[8];
+
+    static {
+        for (int id : new int[]{256, 257, 258, 259, 261, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279,
+            280, 283, 284, 285, 286, 290, 291, 292, 293, 294, 346, 352, 359, 369}) {
+            KEPT_ON_USE[id >> 6] |= 1L << (id & 63);
+        }
+    }
 
     private float viaSpeed;
     /** Sequence written before the first own {@code S20} since the player entity was made; -1 for none. */
@@ -76,11 +99,20 @@ public final class AttackCharge {
     private long ackedEnd2 = -1L;
 
     private int attacksThisTick;
-    /** A reset other than an attack earlier in this tick: a miss's swing, or an abort. */
+    private byte last = UNKNOWN;
+    /** From 26.3 a teleport while digging aborts the dig before the clicks of its tick. */
+    private boolean teleportAborts;
+    /** A swing or abort in this tick (before an attack: only of an earlier tick of the span). */
     private boolean resetThisTick;
-    /** Latest tick with an attack, swing or abort (each may reset the ticker during the clicks). */
+    /** An abort before this tick's attacks that a teleport may have made (26.3+). */
+    private boolean teleportAbort;
+    /** Latest ended tick with an attack, swing or abort (each may reset the ticker during the clicks). */
     private long resetTick = Long.MIN_VALUE / 2;
-    /** Latest tick in which the client may have changed the hand's item itself. */
+    /** Another item in the hand in this tick by a hotbar key, which may be the previous tick's, or a window click. */
+    private boolean switchThisTick;
+    /** The hand's stack may change in this tick by a drop or a use: the ticker sees it at the end of the tick. */
+    private boolean changeThisTick;
+    /** Latest ended tick in which the client may have changed the hand's item itself. */
     private long changeTick = Long.MIN_VALUE / 2;
     /** A use that may consume the item when it completes, which no packet shows. */
     private boolean useOpen;
@@ -96,6 +128,11 @@ public final class AttackCharge {
 
     public AttackCharge() {
         java.util.Arrays.fill(hotbar, ITEM_UNKNOWN);
+    }
+
+    /** The client's release: whether a teleport aborts its dig ({@code Protocols.teleportAbortsDig}). */
+    public void teleportAborts(boolean aborts) {
+        teleportAborts = aborts;
     }
 
     /**
@@ -132,36 +169,57 @@ public final class AttackCharge {
     }
 
     /**
-     * An attack arrived; {@code acked} is the newest answer. Returns {@link #FULL}, {@link #LOW} or {@link #UNKNOWN} for
-     * the charge it was made with, then counts its reset.
+     * The verdict of an attack ({@link #onAttack}) once its span is known: {@code gap} is the most ticks beyond one it
+     * may hold.
+     */
+    public static byte settle(byte charge, int gap) {
+        switch (charge) {
+            case FULL_IF_ONE_TICK:
+                return gap == 0 ? FULL : UNKNOWN;
+            case LOW_IF_ONE_TICK:
+                return gap == 0 ? LOW : UNKNOWN;
+            default:
+                return charge;
+        }
+    }
+
+    /**
+     * An attack arrived; {@code acked} is the newest answer. Returns the charge it was made with ({@link #settle}), then
+     * counts its reset.
      */
     public byte onAttack(long acked) {
-        byte verdict = verdict(acked);
+        last = verdict(acked);
         hidden();
-        return verdict;
+        return last;
+    }
+
+    /** The verdict of the last {@link #onAttack} ({@link #settle}). */
+    public byte last() {
+        return last;
     }
 
     /** An attack that reaches no check (an entity only this client has): it resets the ticker all the same. */
     public void hidden() {
         attacksThisTick++;
-        resetTick = ticks + 1L;
         if (useOpen) {
             // No attack while an item is in use: it completed (the server's S19 status 9, processed at the start of a
             // frame) before this tick's clicks at the latest, and its new stack may reset the ticker at the end of
             // this tick.
             useOpen = false;
-            clientChange();
+            changeThisTick = true;
         }
     }
 
     private byte verdict(long acked) {
         if (attacksThisTick > 0) {
-            return LOW;
+            return LOW_IF_ONE_TICK;
         }
-        long tick = ticks + 1L;
-        if (resetThisTick || useOpen) {
+        if (useOpen || switchThisTick || teleportAbort) {
             return UNKNOWN;
         }
+        // What came before the attack in its span resets the ticker only in an earlier tick, or at the end of this one.
+        byte full = resetThisTick || changeThisTick ? FULL_IF_ONE_TICK : FULL;
+        long tick = ticks + 1L;
         if (viaSpeedSure(acked)) {
             if (changeTick >= tick - 1L) {
                 return UNKNOWN;
@@ -172,19 +230,15 @@ public final class AttackCharge {
                     return UNKNOWN;
                 }
             }
-            return FULL;
+            return full;
         }
         return tick - resetTick >= DEFAULT_SPEED_TICKS && tick - changeTick > DEFAULT_SPEED_TICKS && !changePending
-                && tick - stackTick > DEFAULT_SPEED_TICKS ? FULL : UNKNOWN;
+                && tick - stackTick > DEFAULT_SPEED_TICKS ? full : UNKNOWN;
     }
 
-    /** {@code C0A}. */
+    /** {@code C0A}: an attack's (a 1.9+ client sends it after it), a miss's, a dig's, a use's or a drop's. */
     public void onSwing() {
-        if (attacksThisTick == 0) {
-            // Not the swing of an attack (a 1.9+ client sends that one after it): a miss, a dig, a use or a drop.
-            resetThisTick = true;
-        }
-        resetTick = ticks + 1L;
+        resetThisTick = true;
     }
 
     /** {@code C07} with its raw status. */
@@ -194,15 +248,15 @@ public final class AttackCharge {
                 // Released after digging, it comes after the tick's clicks (continueAttack runs last); from 26.3 a
                 // teleport while digging aborts in the packet handler, before them.
                 resetThisTick = true;
-                resetTick = ticks + 1L;
+                teleportAbort |= teleportAborts;
                 break;
             case ConnectionEvents.DIG_DROP_STACK:
             case ConnectionEvents.DIG_DROP_ITEM:
                 if (held >= 0 && hotbar[held] != ConnectionEvents.ITEM_EMPTY) {
-                    clientChange();
+                    changeThisTick = true;
                     hotbar[held] = action == ConnectionEvents.DIG_DROP_STACK ? ConnectionEvents.ITEM_EMPTY : ITEM_UNKNOWN;
                 } else if (held < 0) {
-                    clientChange();
+                    changeThisTick = true;
                 }
                 break;
             case ConnectionEvents.DIG_RELEASE_USE_ITEM:
@@ -221,7 +275,7 @@ public final class AttackCharge {
         }
         if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
             // A placed block or bucket leaves less (or another item) in the hand.
-            clientChange();
+            changeThisTick = true;
             return;
         }
         switch (kind) {
@@ -235,10 +289,10 @@ public final class AttackCharge {
                 return;
             case ConnectionEvents.USE_NONE:
                 // Thrown at once (a snowball, a splash potion, a pearl).
-                clientChange();
+                changeThisTick = true;
                 return;
             default:
-                clientChange();
+                changeThisTick = true;
                 useOpen = true;
         }
     }
@@ -252,7 +306,7 @@ public final class AttackCharge {
         if (slot != held) {
             int after = hotbar[slot];
             if (before == ITEM_UNKNOWN || after != before) {
-                clientChange();
+                switchThisTick = true;
             }
             // Switching stops an item use before it completes.
             useOpen = false;
@@ -262,7 +316,7 @@ public final class AttackCharge {
 
     /** {@code C0E}: the client moves stacks itself, so no hotbar slot is known any more. */
     public void onWindowClick() {
-        clientChange();
+        switchThisTick = true;
         java.util.Arrays.fill(hotbar, ITEM_UNKNOWN);
     }
 
@@ -337,8 +391,17 @@ public final class AttackCharge {
         ticks = ended;
         ackedEnd2 = ackedEnd1;
         ackedEnd1 = acked;
+        if (attacksThisTick > 0 || resetThisTick) {
+            resetTick = ended;
+        }
+        if (switchThisTick || changeThisTick) {
+            changeTick = ended;
+        }
         attacksThisTick = 0;
         resetThisTick = false;
+        teleportAbort = false;
+        switchThisTick = false;
+        changeThisTick = false;
         // A change processed before the flying packet before the previous one cannot reach a later attack.
         int keep = 0;
         for (int i = 0; i < changeCount; i++) {
@@ -354,10 +417,6 @@ public final class AttackCharge {
             stackTick = ended;
             changePending = false;
         }
-    }
-
-    private void clientChange() {
-        changeTick = ticks + 1L;
     }
 
     private void serverChange(long seq) {
@@ -384,11 +443,6 @@ public final class AttackCharge {
             return false;
         }
         int id = item >>> 16;
-        for (int kept : KEPT_ON_USE) {
-            if (id == kept) {
-                return true;
-            }
-        }
-        return false;
+        return id < KEPT_ON_USE.length << 6 && (KEPT_ON_USE[id >> 6] >>> (id & 63) & 1L) != 0L;
     }
 }

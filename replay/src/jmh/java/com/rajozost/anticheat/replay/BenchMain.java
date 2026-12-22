@@ -46,6 +46,11 @@ import java.util.TreeMap;
  * {@code ModernMovementBench}'s tick to 31 or 39 us, by fork, and a base that got one of each failed a head that had not
  * touched it. Every other benchmark's error is 1-5 % on CI, so its limit stays 10 %.
  *
+ * <p>Two forks that both compile to the slower code have a small error and still miss the budget by 19 % (run 506: base
+ * and head with the same plugin code; 14.7 and 21.6 us per tick in the base's own two forks). So
+ * {@code ModernMovementBench} is judged by its work, the one-tick simulations {@code MovementPredictor} runs per packet
+ * (exact, the same on every machine), within {@link #TOLERANCE}, and its time only within {@link #FORKED_TOLERANCE}.
+ *
  * <p>Time ratios are only comparable on one machine: between two GitHub runners the same code's ratios differed by up
  * to 39 % ({@code TrackedPlayerBench lag=0}), and allocation by about 50 B per tick in {@code family=all} between
  * this container's and the runner's JDK 17. So CI measures the base commit first in the same job
@@ -57,11 +62,15 @@ public final class BenchMain {
 
     /** Maximum rise over the budget: 10 %. */
     static final double TOLERANCE = 0.10D;
+    /** Maximum rise of {@code ModernMovementBench}'s time: the same code differs by up to 48 % between two forks. */
+    static final double FORKED_TOLERANCE = 0.50D;
     /** Allocation noise allowed on top of {@link #TOLERANCE}, in bytes. */
     static final double ALLOC_SLACK = 2.0D;
     /** JVM flags of the allocation forks: every allocation the code makes counts, whatever C2 would remove. */
     static final String ALLOC_JVM_ARGS = "-XX:-DoEscapeAnalysis";
     static final String BUDGET_FILE = "src/jmh/resources/jmh-budget.properties";
+    /** The benchmark whose time depends on the fork: judged by its work. */
+    private static final String FORKED = "ModernMovementBench.";
     static final String CALIBRATION = "ReplayBench.replay family=none set=legit";
 
     /**
@@ -98,6 +107,7 @@ public final class BenchMain {
             }
         }
         withAlloc(measured, alloc);
+        Map<String, Double> work = work(measured);
         String java = javaMajor();
         Path file = Paths.get(System.getProperty("budget.file", BUDGET_FILE));
         boolean judgeTime = !"report".equals(System.getProperty("budget.time", "gate"));
@@ -114,8 +124,11 @@ public final class BenchMain {
                 stored.setProperty(key(java, e.getKey(), "error"), String.format(Locale.ROOT, "%.4f", v[2]));
                 stored.setProperty(key(java, e.getKey(), "alloc"), String.format(Locale.ROOT, "%.1f", v[1]));
             }
+            for (Map.Entry<String, Double> e : work.entrySet()) {
+                stored.setProperty(key(java, e.getKey(), "work"), String.format(Locale.ROOT, "%.4f", e.getValue()));
+            }
             storeSorted(stored, file);
-            write(report(measured, null), "jmh-budget.txt");
+            write(report(measured, null) + workReport(work, null), "jmh-budget.txt");
             System.out.println("Budget for Java " + java + " written to " + file.toAbsolutePath());
             return;
         }
@@ -138,12 +151,42 @@ public final class BenchMain {
             withAlloc(measured, alloc);
             over = over(measured, stored, java, judgeTime);
         }
-        String text = report(measured, stored);
+        for (Map.Entry<String, Double> e : work.entrySet()) {
+            String w = stored.getProperty(key(java, e.getKey(), "work"));
+            if (w != null && e.getValue() > Double.parseDouble(w) * (1.0D + TOLERANCE)) {
+                over.add(e.getKey() + " work");
+            }
+        }
+        String text = report(measured, stored) + workReport(work, stored);
         write(text, "jmh-budget.txt");
         if (!over.isEmpty()) {
-            System.err.println("JMH budget exceeded (more than " + Math.round(TOLERANCE * 100) + " %): " + over);
+            System.err.println("JMH budget exceeded (more than " + Math.round(TOLERANCE * 100) + " %, "
+                    + "ModernMovementBench time " + Math.round(FORKED_TOLERANCE * 100) + " %): " + over);
             System.exit(1);
         }
+    }
+
+    /** One-tick simulations per packet of each {@code ModernMovementBench} row in {@code measured}. */
+    private static Map<String, Double> work(Map<String, double[]> measured) {
+        Map<String, Double> work = new LinkedHashMap<>();
+        for (String id : measured.keySet()) {
+            if (id.startsWith(FORKED)) {
+                String client = id.replaceAll(".* client=(\\S+).*", "$1");
+                int protocol = Integer.parseInt(id.replaceAll(".* protocol=(\\d+).*", "$1"));
+                work.put(id, ModernMovementBench.work(protocol, client));
+            }
+        }
+        return work;
+    }
+
+    private static String workReport(Map<String, Double> work, Properties stored) {
+        StringBuilder out = new StringBuilder();
+        for (Map.Entry<String, Double> e : work.entrySet()) {
+            String w = stored == null ? null : stored.getProperty(key(javaMajor(), e.getKey(), "work"));
+            out.append(String.format(Locale.ROOT, "%-52s %12.4f simulations per packet, budget %s%n", e.getKey(),
+                    e.getValue(), w == null ? "-" : w));
+        }
+        return out.toString();
     }
 
     private static ChainedOptionsBuilder budgetOptions(String bench, String params, String[] args) throws Exception {
@@ -216,7 +259,8 @@ public final class BenchMain {
             String a = stored.getProperty(key(java, e.getKey(), "alloc"));
             double budgetError = Double.parseDouble(stored.getProperty(key(java, e.getKey(), "error"), "0"));
             if (judgeTime && t != null && !e.getKey().equals(CALIBRATION)
-                    && overTime(v[0], v[2], Double.parseDouble(t), budgetError)) {
+                    && overTime(v[0], v[2], Double.parseDouble(t), budgetError,
+                            e.getKey().startsWith(FORKED) ? FORKED_TOLERANCE : TOLERANCE)) {
                 over.add(e.getKey() + " time");
             }
             if (a != null && v[1] > Double.parseDouble(a) * (1.0D + TOLERANCE) + ALLOC_SLACK) {
@@ -226,9 +270,9 @@ public final class BenchMain {
         return over;
     }
 
-    /** More than {@link #TOLERANCE} over the budget; a run too noisy to tell that apart gets its error on top. */
-    static boolean overTime(double time, double error, double budget, double budgetError) {
-        return time - unresolved(time, error) > (budget + unresolved(budget, budgetError)) * (1.0D + TOLERANCE);
+    /** More than {@code tolerance} over the budget; a run too noisy to tell that apart gets its error on top. */
+    static boolean overTime(double time, double error, double budget, double budgetError, double tolerance) {
+        return time - unresolved(time, error) > (budget + unresolved(budget, budgetError)) * (1.0D + tolerance);
     }
 
     private static double unresolved(double time, double error) {

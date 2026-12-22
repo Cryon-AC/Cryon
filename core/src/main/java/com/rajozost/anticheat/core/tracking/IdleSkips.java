@@ -33,6 +33,8 @@ public final class IdleSkips {
     static final double FLOW = 0.02D;
     /** One pushing entity ({@code Entity.push}: at most 0.05 on each horizontal axis). */
     static final double PUSH = 0.0708D;
+    /** {@link #maxMoveAfterSkip} is at least this for any client: a cheap first look at a move. */
+    public static final double LEAST = CARRIED + FLOW;
     /** {@code LivingEntity.aiStep}: the input is scaled by 0.98. */
     private static final double INPUT = 0.98D;
     /** Sprinting adds 30 % to the attribute (counted again if the server's modifiers already hold it). */
