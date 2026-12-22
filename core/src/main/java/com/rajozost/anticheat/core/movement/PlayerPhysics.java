@@ -1360,7 +1360,25 @@ public final class PlayerPhysics {
         }
         collide(w, minX + Math.min(0, dx), minY + Math.min(0, dy), minZ + Math.min(0, dz),
                 maxX + Math.max(0, dx), maxY + Math.max(0, dy), maxZ + Math.max(0, dz));
+        dropGrazed(minX + Math.min(0, dx), minY + Math.min(0, dy), minZ + Math.min(0, dz),
+                maxX + Math.max(0, dx), maxY + Math.max(0, dy), maxZ + Math.max(0, dz));
         collideBoxes(minX, minY, minZ, maxX, maxY, maxZ, dx, dy, dz);
+    }
+
+    /**
+     * 1.14+: a shape the query box reaches into by 1.0E-7 or less is not collided with ({@code Shapes.joinIsNotEmpty}
+     * takes edges that close as one), so a move may end that far inside it. 1.16+ asks a full cube exactly.
+     */
+    private void dropGrazed(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        boolean exactCubes = protocol >= Protocols.V1_16;
+        for (int i = boxes.size() - 1; i >= 0; i--) {
+            double over = Math.min(Math.min(Math.min(maxX - boxes.minX(i), boxes.maxX(i) - minX),
+                    Math.min(maxY - boxes.minY(i), boxes.maxY(i) - minY)),
+                    Math.min(maxZ - boxes.minZ(i), boxes.maxZ(i) - minZ));
+            if (over <= 1.0E-7D && !(exactCubes && boxes.cube(i))) {
+                boxes.remove(i);
+            }
+        }
     }
 
     /**
@@ -1591,6 +1609,8 @@ public final class PlayerPhysics {
                 double aMaxY = sMaxY + lift;
                 double qMinY = aMinY + (fell ? 0.0D : (double) -1.0E-5F);
                 collide(w, sMinX + Math.min(0, ox), qMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
+                        aMaxY + step, sMaxZ + Math.max(0, oz));
+                dropGrazed(sMinX + Math.min(0, ox), qMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
                         aMaxY + step, sMaxZ + Math.max(0, oz));
                 collectStepHeights(aMinY, (float) ry);
                 double h0 = rx * rx + rz * rz;
@@ -1837,6 +1857,11 @@ public final class PlayerPhysics {
         int pose = body & POSE;
         return pose == STANDING ? HEIGHT : pose != CROUCHING ? (double) 0.6F
                 : Protocols.modernCollision(protocol) ? (double) 1.5F : (double) 1.65F;
+    }
+
+    /** Whether the pose of {@link #body} is not standing (crouching, swimming or crawling). */
+    static boolean slowPose(int body) {
+        return (body & POSE) != STANDING;
     }
 
     /** The lowest block bound over the feet inside the standing box (a hair taken off): a pose fits below it. */
@@ -2555,7 +2580,10 @@ public final class PlayerPhysics {
         return level >= 8 ? 0 : level;
     }
 
-    /** {@code BlockLiquid.isBlockSolid} for a horizontal side: a solid material that is neither water nor ice. */
+    /**
+     * {@code BlockLiquid.isBlockSolid} for a horizontal side: a solid material that is neither water nor ice. 1.12+: by
+     * {@code Block.getBlockFaceShape}, only opaque cubes ({@link BlockShapes#solidFace}).
+     */
     private boolean solidSide(BlockStates w, int x, int y, int z) {
         int s = w.state(x, y, z);
         if (s == BlockStates.UNKNOWN) {
@@ -2563,7 +2591,7 @@ public final class PlayerPhysics {
             return false;
         }
         int id = s >>> 4;
-        return !water(id) && id != 79 && solidMaterial(id);
+        return protocol >= Protocols.V1_12 ? BlockShapes.solidFace(id) : !water(id) && id != 79 && solidMaterial(id);
     }
 
     /** {@code Material.isSolid}: as {@code blocksMovement}, except that cobweb is solid. */
@@ -2646,11 +2674,14 @@ public final class PlayerPhysics {
         int x0 = floor(minX) - (legacy && minX < 0.0D ? 1 : 0);
         int y0 = floor(minY) - (legacy && minY < 0.0D ? 1 : 0);
         int z0 = floor(minZ) - (legacy && minZ < 0.0D ? 1 : 0);
-        if (Protocols.modernCollision(protocol)) {
-            // LevelReader.containsAnyLiquid: up to ceil(max), exclusive.
-            maxX = Math.nextDown(maxX);
+        if (Protocols.newerThan18(protocol)) {
+            // 1.9+ up to ceil(max), exclusive: a box against a wall does not reach the liquid beside it. The box rebuilt
+            // from the position may be an ulp off the client's there.
+            x0 = floor(minX + TOUCH);
+            z0 = floor(minZ + TOUCH);
+            maxX -= TOUCH;
             maxY = Math.nextDown(maxY);
-            maxZ = Math.nextDown(maxZ);
+            maxZ -= TOUCH;
         }
         for (int i = x0; i <= floor(maxX); i++) {
             for (int j = y0; j <= floor(maxY); j++) {

@@ -41,6 +41,20 @@ public final class BoxList {
         size++;
     }
 
+    /** Takes box {@code i} out (the last box takes its place). */
+    void remove(int i) {
+        size--;
+        if (i != size) {
+            System.arraycopy(v, size * 6, v, i * 6, 6);
+        }
+    }
+
+    /** True if box {@code i} is a whole block. */
+    boolean cube(int i) {
+        int k = i * 6;
+        return v[k + 3] - v[k] == 1.0D && v[k + 4] - v[k + 1] == 1.0D && v[k + 5] - v[k + 2] == 1.0D;
+    }
+
     public double minX(int i) {
         return v[i * 6];
     }

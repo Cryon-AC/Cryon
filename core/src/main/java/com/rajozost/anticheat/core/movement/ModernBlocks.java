@@ -166,9 +166,9 @@ public final class ModernBlocks implements PredictionWorld {
         return id >= 0 && id < 256 && (KEPT[id] || liquids && LIQUID[id]);
     }
 
-    /** The releases whose swimming, liquids and cobweb {@link PlayerPhysics} plays. */
+    /** The releases whose liquids and cobweb {@link PlayerPhysics} plays: all but 1.13, the first with swimming. */
     private static boolean liquids(int protocol) {
-        return Protocols.modernCollision(protocol);
+        return protocol < Protocols.V1_13 || Protocols.modernCollision(protocol);
     }
 
     @Override

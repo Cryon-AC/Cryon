@@ -850,12 +850,14 @@ public final class MovementPredictor {
         }
         // 1.9+ ticks always try both item states; the caller asks only where the client surely uses none.
         if (judged && strict && t.exact && t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !bestItem)
-                && !t.sneaking && !mayFly
+                && !t.sneaking && !mayFly && !swimRules
+                && !(t.protocol == Protocols.V1_21_4 && PlayerPhysics.slowPose(bestStartBody))
                 && bestScore <= tolerance && !best.uncertain && !best.inWater && !best.inLava && !best.onLadder
                 && !mixedDigs) {
             // WTapC: EntityPlayerSP.onLivingUpdate stops the sprint only when moveForward < 0.8 (no forward key, or
             // sneaking or an item scaling it), the last move hit a wall, or the food is 6 or less. With the forward key
             // proven, the tick before wall-free and the rest excluded by the caller, the stop had no 1.8.9 reason.
+            // A swim has its own stops, and 1.21.4 stops one whose pose crouches or crawls (LocalPlayer.isMovingSlowly).
             stopChecked = true;
             if (FORWARD[bestKeys] == 1) {
                 double other = notForward(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);

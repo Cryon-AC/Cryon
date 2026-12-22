@@ -1048,6 +1048,25 @@ public final class BlockShapes {
         return fullCube(id) && (id != FARMLAND || protocol < Protocols.V1_10);
     }
 
+    /**
+     * 1.12 and 1.12.2: a horizontal side of the block that lets a waterfall beside it pull down
+     * ({@code BlockLiquid.causesDownwardCurrent}: {@code BlockFaceShape.SOLID} and not one of
+     * {@code Block.isExceptBlockForAttachWithPiston}): cubes and soul sand, not ice, leaves, glass, glowstone, beacon,
+     * sea lantern or farmland. Read from the client for every id.
+     */
+    static boolean solidFace(int id) {
+        switch (id) {
+            case 88:
+                return true;
+            case 18: case 161: // leaves
+            case 20: case 95: // glass
+            case 60: case 79: case 89: case 138: case 169:
+                return false;
+            default:
+                return fullCube(id) && blocksMovement(id);
+        }
+    }
+
     /** The anvil's own bounds ({@code BlockAnvil.setBlockBoundsBasedOnState}). */
     private static int anvilVariant(int meta) {
         int f = meta & 3;
