@@ -65,7 +65,7 @@ knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA=38 KnockbackDelayB=59 K
 noslow-bow-switch-legit.actrace	legit	-
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=33 KnockbackDisplaceC=29
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=36 KnockbackDisplaceC=36
-hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 FakeLagD=50 KnockbackDisplaceB=50 KnockbackDisplaceC=16 LagScoreA=4
+hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 FakeLagD=40 KnockbackDisplaceB=50 KnockbackDisplaceC=16 LagScoreA=4
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=28 KnockbackDisplaceC=25
 knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA=17 KnockbackDelayB=15 KnockbackDelayC=19
 knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA=28 KnockbackDelayB=27 KnockbackDelayC=1
@@ -230,7 +230,7 @@ sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=9 BacktrackF=5
 sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=108 BacktrackB=3 BacktrackE=3 BacktrackF=3 LagScoreA=7
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
-sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=9 LagScoreA=5
+sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=6 LagScoreA=4
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
 sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofG=22

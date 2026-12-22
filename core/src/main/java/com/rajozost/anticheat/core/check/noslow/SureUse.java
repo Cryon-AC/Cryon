@@ -100,12 +100,12 @@ public final class SureUse {
             }
             return;
         }
-        untilSeq = -1;
         if (fromServer) {
             ending(player);
         } else {
             endingSeq = -1;
         }
+        untilSeq = -1;
         kind = ConnectionEvents.USE_NONE;
         sent = ConnectionEvents.USE_NONE;
         restartSeq = -1;
