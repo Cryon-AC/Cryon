@@ -929,7 +929,8 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
 - **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in. KillAuraA follows the same swing rule.
+  swing in. KillAuraA follows the same swing rule. **D**: only an attack in the tick the client closed a window; from
+  1.13, where input comes between the ticks, only when that tick holds a window click too (`docs/checks/packetorder.md`).
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and

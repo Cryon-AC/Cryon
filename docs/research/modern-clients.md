@@ -180,7 +180,7 @@ as 1.8.9 with mitigation and bans, so any inexact emulation is a false-positive 
 
 ## 7. Gaps, by priority
 
-Owners: "1.9+ thread" = the `ai:claude` thread of #261 (every family on 1.9+), "Claude 3" = its areas in `AGENTS.md`.
+Owners: "1.9+ thread" = the `team-1` thread of #261 (every family on 1.9+), "team-4" = its areas in `AGENTS.md`.
 
 **P1: false positives on clients judged today**
 
@@ -192,7 +192,7 @@ Owners: "1.9+ thread" = the `ai:claude` thread of #261 (every family on 1.9+), "
   server's ViaVersion says otherwise (G6). Owner: 1.9+ thread (Reach/Hitbox geometry).
 - **G2. Velocity for 1.21.9+: low-precision velocity.** The knockback the client applies is the server's value
   through a 15-bit vector (up to 3.05e-5 per axis off); VelocityA's launch bound allows 1e-6 above it. Needs: the
-  expected velocity rounded the way ViaVersion and the client do for 1.21.9+ (26.4+: explosions too). Owner: Claude 3
+  expected velocity rounded the way ViaVersion and the client do for 1.21.9+ (26.4+: explosions too). Owner: team-4
   (Velocity).
 
 **P2: correctness of facts and setups**
@@ -215,7 +215,7 @@ Owners: "1.9+ thread" = the `ai:claude` thread of #261 (every family on 1.9+), "
   gives PredictionA, Sprint, NoSlow and InventoryWalk the exact keys of 1.21.2+ clients, more than Grim has on a 1.8
   server. Done 2026-12-22 as data (`ViaInputTap` in front of `via-decoder`, `clientInput`, trace record 73,
   `PlayerContext.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA use
-  them (2026-12-22, `checks/jump.md`, `checks/inventory.md`, `checks/sprint.md`). Open: PredictionA (Claude 3), NoSlow
+  them (2026-12-22, `checks/jump.md`, `checks/inventory.md`, `checks/sprint.md`). Open: PredictionA (team-4), NoSlow
   and KeepSprint (need the 1.9+ movement engine).
 - **G8. Facts for the families still off**, per #261 part: AutoBlock/BlockHit/NoSlow (shield in the off hand up to
   1.21.3, sword consumable on 1.21.4, `blocks_attacks` from 1.21.5, `no-delay-shield-blocking`), inventory families

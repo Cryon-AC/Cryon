@@ -288,6 +288,25 @@ class MovementSimulationTest {
                 + flags.getOrDefault(CheckType.PHASE_C, 0) + flags.getOrDefault(CheckType.PHASE_D, 0);
     }
 
+    /** A screen that opens and closes again within two ticks (flick opens) lets go of the keys in its first tick too. */
+    @Test
+    void walkingWithFlickedOpenInventoryIsInventoryWalkC() {
+        for (long seed = 1; seed <= 6; seed++) {
+            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                sim.screenTicks = 1;
+                sim.screenGap = 3;
+            });
+            assertTrue(!legit.containsKey(CheckType.INVENTORY_WALK_C), "legit seed " + seed + " flagged " + legit);
+            for (int gap : new int[] {1, 3, 10}) {
+                Map<CheckType, Integer> cheat = run(seed, Cheat.INVMOVE, false, sim -> {
+                    sim.screenTicks = 1;
+                    sim.screenGap = gap;
+                });
+                assertTrue(cheat.getOrDefault(CheckType.INVENTORY_WALK_C, 0) > 20, "gap " + gap + ": " + cheat);
+            }
+        }
+    }
+
     /**
      * A lobby with a double-jump plugin (flight allowed on the ground, every double jump cancelled and launched): the
      * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 VelocityD, SprintA/B and
