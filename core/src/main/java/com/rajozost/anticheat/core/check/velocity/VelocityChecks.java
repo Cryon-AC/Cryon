@@ -482,7 +482,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
-                && !player.possiblyDead(acked)
+                && !player.possiblyDead(acked) && !player.loadingWorld()
                 && !(explosionSeq >= 0 && explosionSeq <= acked)
                 && !(lostTo >= 0 && lostFrom <= acked);
         if (explosionSeq >= 0 && explosionSeq < acked) {

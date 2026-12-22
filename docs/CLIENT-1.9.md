@@ -84,6 +84,13 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
   answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
   tick has no flying packet of its own. From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+- **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
+  once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
+  taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
+  1.21.9 30 s, `LevelLoadTracker`), while `CLIENT_TICK_END` goes on and ViaVersion writes a status-only packet per
+  tick with the new player's onGround (false). `PlayerContext.loadingWorld` lasts from the respawn to the first
+  position of its own, which a new player always sends. A camera on another entity (`isControlledCamera`) and a dead
+  player send no movement either. 1.8.9 sends no flying packet in any of these ticks, and 1.21.2-1.21.3 always tick.
 - **1.21+ use-item rotation**: 1.21's `USE_ITEM` carries the rotation and 1.20.5 has none, so with
   `fix-1_21-placement-rotation` (default on, `BlockItemPacketRewriter1_21`) ViaVersion writes a position-and-look packet
   before every one: its stored last position and onGround, the use's rotation. It marks the tick's movement, so it is
@@ -854,7 +861,7 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
 
 - Unchanged on 1.9+: A, B, C, E, H, I, N, O, P, R, T, U, V.
 - **E**, **L**: the ticks a 1.21.2+ client ends while it waits for the chunk under it are not counted (it does not tick
-  the player, `PlayerContext.playerTicked`).
+  the player, `PlayerContext.playerTicked`). E: nor any other tick only the tick end may have sent (`tickEndAlone`).
 - **D**: a rotation repeating one from a use-shaped packet (`tickMaybeUse`) is not judged.
 - **F**, **K**: judged on spans proven one tick (`TickSpans`); K counts no 1.13+ window click.
 - **G**: not judged (no sword blocking).
@@ -864,7 +871,7 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
 - **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in, and the idle filler does not end the tick between a dig and its swing. KillAuraA follows the same swing rule.
+  swing in. KillAuraA follows the same swing rule.
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
