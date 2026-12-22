@@ -870,12 +870,18 @@ public final class PlayerContext implements ConnectionEvents {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
             movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z);
+            boolean oneTick = true;
             if (skipsTicks()) {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
                 int skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
+                oneTick = skippedTicks.anchored();
                 coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
-                skippedTicks.record(nanos);
+                if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
+                    skippedTicks.record(nanos);
+                }
+                // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
+                // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
                 skippedBeforeTick = skipped;
             } else {
                 skippedBeforeTick = 0;
@@ -907,7 +913,7 @@ public final class PlayerContext implements ConnectionEvents {
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             attacks.onTick(nanos);
-            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick && tickGap == 0);
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
@@ -1528,7 +1534,7 @@ public final class PlayerContext implements ConnectionEvents {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
-        attacks.resolve(yaw, pitch);
+        attacks.resolve(yaw, pitch, false);
         useLook = yaw != self.yaw() || pitch != self.pitch();
         useLookYaw = yaw;
         useLookPitch = pitch;

@@ -1071,6 +1071,13 @@ public final class MovementPredictor {
             // One of two dug blocks broken and the other not: not tried, so a miss is no proof.
             judged = false;
         }
+        if (judged && offset > tolerance && !strict && !pinned && startSlack > 0.0D
+                && Protocols.newerThan18(w.protocol()) && edgeWithinSlack(w, startSlack)) {
+            // 1.9+: the start is only known within the slack (a position left out), and a block's side lies within it
+            // of the start box's: from another start the move is clipped there or not (1.14+ also moves the longer
+            // horizontal axis first), so a miss may be the start's.
+            judged = false;
+        }
         lastPistonUnknown = pistonUnknown;
         lastUncertain = best.uncertain;
         lastHeadSensitive = pistonVariants > 0 && pistons.headSensitive();
@@ -1569,7 +1576,7 @@ public final class MovementPredictor {
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 int s = w.state(x, y, z);
-                if (s < 0 || !BlockShapes.fullCube(s >>> 4)) {
+                if (s < 0 || !BlockShapes.fullCube(s >>> 4, w.protocol())) {
                     return true;
                 }
             }
@@ -1887,6 +1894,55 @@ public final class MovementPredictor {
         return false;
     }
 
+    private final BoxList edgeBoxes = new BoxList();
+
+    /**
+     * True if a block's box at body height has a side within {@code slack} of a side of {@link #start}'s box (or a
+     * block there is not known): moves from starts within the slack may be clipped by it differently.
+     */
+    private boolean edgeWithinSlack(BlockStates w, double slack) {
+        double minX = start.x - PlayerPhysics.HALF_WIDTH;
+        double maxX = start.x + PlayerPhysics.HALF_WIDTH;
+        double minY = start.y;
+        double maxY = start.y + PlayerPhysics.HEIGHT;
+        double minZ = start.z - PlayerPhysics.HALF_WIDTH;
+        double maxZ = start.z + PlayerPhysics.HALF_WIDTH;
+        int x0 = PlayerPhysics.floor(minX - slack);
+        int x1 = PlayerPhysics.floor(maxX + slack);
+        int y0 = PlayerPhysics.floor(minY - slack) - 1;
+        int y1 = PlayerPhysics.floor(maxY + slack);
+        int z0 = PlayerPhysics.floor(minZ - slack);
+        int z1 = PlayerPhysics.floor(maxZ + slack);
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64) {
+            return true;
+        }
+        BoxList boxes = edgeBoxes;
+        boxes.clear();
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    BlockShapes.collect(w, x, y, z, minX - slack, minY - slack, minZ - slack, maxX + slack,
+                            maxY + slack, maxZ + slack, boxes);
+                }
+            }
+        }
+        if (boxes.uncertain()) {
+            return true;
+        }
+        for (int i = 0; i < boxes.size(); i++) {
+            // Per axis: the gap between the boxes (negative: how deep they overlap).
+            double gx = Math.max(boxes.minX(i) - maxX, minX - boxes.maxX(i));
+            double gy = Math.max(boxes.minY(i) - maxY, minY - boxes.maxY(i));
+            double gz = Math.max(boxes.minZ(i) - maxZ, minZ - boxes.maxZ(i));
+            // At body height (not the floor stood on, not a ceiling), and a side within the slack: whether a move
+            // along the other axis meets it depends on where in the slack the start is.
+            if (gy < 0.0D && Math.max(gx, gz) <= slack && (Math.abs(gx) <= slack || Math.abs(gz) <= slack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** A liquid in or right around the box: the next tick may start in it. */
     private static boolean nearLiquid(BlockStates w, PlayerPhysics p) {
         int x0 = PlayerPhysics.floor(p.x - 1.0D);
@@ -1955,7 +2011,7 @@ public final class MovementPredictor {
                     return false;
                 }
                 int f = w.state(x, floorY, z);
-                if (f < 0 || !PLAIN_FLOOR[f >>> 4]) {
+                if (f < 0 || !PLAIN_FLOOR[f >>> 4] || !BlockShapes.fullCube(f >>> 4, w.protocol())) {
                     return false;
                 }
                 for (int y = floorY + 1; y <= y1; y++) {

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.util.BoxSet;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -20,7 +21,7 @@ import java.util.Set;
  * had settled on it ({@link BlockSync}), no block event touched it recently, and the player cannot fly and has not
  * been allowed to for {@link #FLIGHT_GRACE_NANOS}.
  */
-final class BukkitMotionView implements MotionView {
+final class BukkitMotionView implements MotionView, SwimPose.Cells {
 
     /**
      * No collision box in any state and no effect on movement. Left out on purpose: liquids, cobweb, ladders and vines
@@ -50,6 +51,11 @@ final class BukkitMotionView implements MotionView {
     private static final Set<Material> PUSHING = EnumSet.of(
             Material.WATER, Material.STATIONARY_WATER, Material.LAVA, Material.STATIONARY_LAVA,
             Material.PISTON_MOVING_PIECE, Material.PISTON_EXTENSION, Material.SOUL_SAND, Material.WEB);
+
+    private static final Set<Material> WATER = EnumSet.of(Material.WATER, Material.STATIONARY_WATER);
+
+    /** Collision boxes that start at the bottom of their cell: a player whose feet are in it stands on them. */
+    private static final Set<Material> COVERS = EnumSet.of(Material.CARPET, Material.SNOW);
 
     /** An entity this close to the box (0.2 reach plus up to a wide mob's half width) may push the player. */
     private static final double ENTITY_REACH = 0.2D + 1.0D;
@@ -326,6 +332,28 @@ final class BukkitMotionView implements MotionView {
             }
         }
         return true;
+    }
+
+    /** {@link SwimPose} on the blocks around the attack's position. */
+    @Override
+    public boolean upright(double x, double y, double z, long ackedSequence) {
+        poseAcked = ackedSequence;
+        return !SwimPose.possible(x, y, z, this);
+    }
+
+    /** The acknowledged sequence {@link #upright}'s blocks must be settled at. */
+    private long poseAcked;
+
+    @Override
+    public int at(int x, int y, int z) {
+        if (!loaded(x, z) || !settled(x, y, z, poseAcked)) {
+            return SwimPose.UNSURE;
+        }
+        Material block = type(x, y, z);
+        if (WATER.contains(block)) {
+            return SwimPose.WATER;
+        }
+        return PASSABLE.contains(block) || COVERS.contains(block) ? SwimPose.OPEN : SwimPose.SOLID;
     }
 
     /**

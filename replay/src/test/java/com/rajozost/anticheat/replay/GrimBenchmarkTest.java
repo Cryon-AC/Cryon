@@ -322,7 +322,7 @@ class GrimBenchmarkTest {
         if (n.contains("autoclicker") || n.contains("clicker")) {
             return "AutoClicker";
         }
-        if (n.contains("backtrack") || n.contains("fakelag") || n.contains("blink")) {
+        if (n.contains("backtrack") || n.contains("fakelag") || n.contains("blink") || n.contains("lagswitch")) {
             return "Lag";
         }
         if (n.contains("pingspoof") || n.contains("transaction")) {
@@ -423,8 +423,8 @@ class GrimBenchmarkTest {
 
     /** The benchmark family of a red-team attack, null when Grim's port does not cover its scope. */
     static String attackFamily(RedTeam.Attack a) {
-        if (a.floor || a.prediction) {
-            return null; // aim, velocity and movement: Grim's checks for them are not ported
+        if (a.floor || a.prediction || a.modern) {
+            return null; // aim, velocity and movement: Grim's checks for them are not ported; its port is of 1.8 only
         }
         for (String s : a.scope) {
             if (s.equals("Prediction") || s.equals("Velocity") || s.equals("Aim")) {
@@ -447,7 +447,8 @@ class GrimBenchmarkTest {
         if (id.startsWith("reach") || id.startsWith("misplace")) {
             return "Reach";
         }
-        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.contains("hold-")) {
+        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.startsWith("lagswitch")
+                || id.contains("hold-")) {
             return "Lag";
         }
         return null;
