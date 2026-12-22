@@ -316,6 +316,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol()),
                         PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
+        if (sessions.engine().blocks() != null) {
+            new BlockService(this, sessions).start(mainTick);
+        }
         mainTick.start();
         // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
         sessions.onRemove(s -> {

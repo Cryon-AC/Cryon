@@ -59,6 +59,7 @@ public final class ModernClient implements Connection.Listener {
     private static final int C_POSITION = 0x1D;
     private static final int C_POSITION_LOOK = 0x1E;
     private static final int C_LOOK = 0x1F;
+    private static final int C_ON_GROUND = 0x20;
     private static final int C_PLAYER_ACTION = 0x28;
     private static final int C_PLAYER_INPUT = 0x2A;
     private static final int C_PLAYER_LOADED = 0x2B;
@@ -85,6 +86,8 @@ public final class ModernClient implements Connection.Listener {
     private static final double CHEAT_BOX = 0.3D;
     /** Half a player's width. */
     private static final double SIDE = 0.3D;
+    /** {@code LocalPlayer.sendPosition}: a shorter move is not sent. */
+    private static final double MOVED = 2.0E-4D;
     /** How often {@link Cheat#SNAP} looks at its target, in ticks. */
     private static final int SNAP_TICKS = 6;
 
@@ -106,7 +109,43 @@ public final class ModernClient implements Connection.Listener {
         CLICKER
     }
 
+    /** What a client does in place of the walk, and the packets it reads for it. All on the client's thread. */
+    public interface Script {
+        /** A play packet, from its first byte; right before the client handles it. */
+        void packet(int id, Buf in);
+
+        /** The clicks of a tick, before its position goes out. */
+        void tick(int tick, Connection out) throws IOException;
+
+        float yaw(int tick);
+
+        /** The player's move of the tick, after the clicks: null if it stands still. */
+        default Move move(int tick) {
+            return null;
+        }
+
+        /** The server put the player there. */
+        default void placed(double x, double y, double z) {
+        }
+    }
+
+    /** Where a move ended. */
+    public static final class Move {
+        final double[] feet;
+        final boolean onGround;
+        /** {@code horizontalCollision}. */
+        final boolean wall;
+
+        public Move(double x, double y, double z, boolean onGround, boolean wall) {
+            feet = new double[] {x, y, z};
+            this.onGround = onGround;
+            this.wall = wall;
+        }
+    }
+
     public final String name;
+    /** Null: it walks. */
+    private final Script script;
     private final Connection connection;
     private final Thread ticks;
     private volatile String closed;
@@ -142,6 +181,9 @@ public final class ModernClient implements Connection.Listener {
     private float pitch;
     private float sentYaw;
     private float sentPitch;
+    /** The last position a player that moves by itself sent, and its flags. */
+    private double[] sent = new double[3];
+    private int sentFlags;
     /** Ticks since the last position was sent. */
     private int still;
     /** The tick {@link #work} started in, -1 when it is not at it. */
@@ -152,7 +194,13 @@ public final class ModernClient implements Connection.Listener {
 
     /** Joins; the walk starts at the server's first teleport. */
     public ModernClient(String host, int port, String name) throws IOException {
+        this(host, port, name, null);
+    }
+
+    /** Stands where it was teleported to and does what {@code script} does. */
+    public ModernClient(String host, int port, String name, Script script) throws IOException {
         this.name = name;
+        this.script = script;
         hand = new ModernHand(new Random(name.hashCode()));
         connection = Connection.loginModern(host, port, name, uuid(name));
         connection.startReading(name + "-read", this);
@@ -254,7 +302,12 @@ public final class ModernClient implements Connection.Listener {
                     configuring = false;
                     configurations++;
                 }
-            } else if (id == S_START_CONFIGURATION) {
+                return;
+            }
+            if (script != null) {
+                script.packet(id, Buf.wrap(in.array(), in.readerIndex(), in.readable()));
+            }
+            if (id == S_START_CONFIGURATION) {
                 configuring = true;
                 at = null;
                 players.clear();
@@ -298,6 +351,9 @@ public final class ModernClient implements Connection.Listener {
                 connection.send(C_POSITION_LOOK, feet(to).writeFloat(yaw).writeFloat(pitch).writeByte(0));
                 at = to;
                 position = to;
+                if (script != null) {
+                    script.placed(to[0], to[1], to[2]);
+                }
             } else if (id == S_ROTATION) {
                 float toYaw = in.readFloat();
                 boolean relativeYaw = in.readBoolean();
@@ -625,7 +681,19 @@ public final class ModernClient implements Connection.Listener {
         }
         scale = nextScale;
         sneak(t);
-        if (t % 200 < 150) {
+        if (script != null) {
+            script.tick(t, connection);
+            Move move = script.move(t);
+            position = c;
+            yaw = script.yaw(t);
+            still++;
+            if (move != null) {
+                moved(move);
+                connection.send(C_TICK_END, new Buf());
+                sentTicks++;
+                return;
+            }
+        } else if (t % 200 < 150) {
             // A fighter runs, 0.2 blocks a tick.
             boolean fighting = opponent != null;
             double a = fighting ? t / 5.0 : t / 20.0;
@@ -640,6 +708,30 @@ public final class ModernClient implements Connection.Listener {
         still = sendPosition(still);
         connection.send(C_TICK_END, new Buf());
         sentTicks++;
+    }
+
+    /** {@code LocalPlayer.sendPosition} with a player that moves by itself. */
+    private void moved(Move move) throws IOException {
+        position = move.feet;
+        double dx = position[0] - sent[0];
+        double dy = position[1] - sent[1];
+        double dz = position[2] - sent[2];
+        boolean moved = dx * dx + dy * dy + dz * dz > MOVED * MOVED || still >= 20;
+        boolean turned = yaw != sentYaw || pitch != sentPitch;
+        int flags = (move.onGround ? 1 : 0) | (move.wall ? 2 : 0);
+        if (moved) {
+            connection.send(turned ? C_POSITION_LOOK : C_POSITION, (turned ? feet(position).writeFloat(yaw).writeFloat(pitch)
+                    : feet(position)).writeByte(flags));
+            sent = position;
+            still = 0;
+        } else if (turned) {
+            connection.send(C_LOOK, new Buf().writeFloat(yaw).writeFloat(pitch).writeByte(flags));
+        } else if (flags != sentFlags) {
+            connection.send(C_ON_GROUND, new Buf().writeByte(flags));
+        }
+        sentFlags = flags;
+        sentYaw = yaw;
+        sentPitch = pitch;
     }
 
     /**

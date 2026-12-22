@@ -36,6 +36,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -65,12 +66,14 @@ final class ModernOutboundBridge implements PacketListener {
     private final int serverProtocol;
     /** False on 26.3+, whose moves carry steps of their own ({@code tracking/StepRows}): not read yet. */
     private final boolean entities;
+    private final boolean blocks;
 
     ModernOutboundBridge(SessionRegistry sessions, int serverProtocol) {
         this.sessions = sessions;
         this.serverProtocol = serverProtocol;
         this.windows = new ModernWindows(serverProtocol);
         this.entities = tracksEntities(serverProtocol);
+        this.blocks = sessions.engine().blocks() != null;
     }
 
     /** Whether the bridge follows other players on such a server, so that attacks can be judged. */
@@ -141,11 +144,34 @@ final class ModernOutboundBridge implements PacketListener {
             case TICKING_STEP:
                 sink.serverTickSteps(now, new WrapperPlayServerTickingStep(event).getTickSteps());
                 break;
-            case RESPAWN:
-                session.riders().clear();
-                sink.serverRespawn(now);
-                sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
+            case UPDATE_HEALTH: {
+                WrapperPlayServerUpdateHealth health = new WrapperPlayServerUpdateHealth(event);
+                sink.serverHealth(now, health.getHealth(), health.getFood());
+                if (health.getHealth() <= 0.0F) {
+                    sink.serverSelfDeath(now);
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
                 break;
+            }
+            case RESPAWN: {
+                session.riders().clear();
+                if (session.blocks() != null) {
+                    session.blocks().newWorld();
+                }
+                sink.serverRespawn(now);
+                WrapperPlayServerRespawn respawn = new WrapperPlayServerRespawn(event);
+                sink.serverGameMode(now, respawn.getGameMode().getId());
+                if ((respawn.getKeptData() & WrapperPlayServerRespawn.KEEP_ATTRIBUTES) == 0) {
+                    // The new player keeps the attributes' own values without their modifiers.
+                    double[] base = session.attributeBase;
+                    for (int i = 0; i < base.length; i++) {
+                        if (!Double.isNaN(base[i])) {
+                            sink.serverEntityAttribute(now, session.context().selfEntityId(), i, base[i]);
+                        }
+                    }
+                }
+                break;
+            }
             case CHANGE_GAME_STATE: {
                 WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);
                 if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
@@ -257,6 +283,9 @@ final class ModernOutboundBridge implements PacketListener {
                 }
                 break;
             default:
+                if (session.blocks() != null) {
+                    session.blocks().sent(event, type, now);
+                }
                 break;
         }
     }
@@ -271,6 +300,7 @@ final class ModernOutboundBridge implements PacketListener {
             case FACE_PLAYER:
             case TICKING_STATE:
             case TICKING_STEP:
+            case UPDATE_HEALTH:
             case RESPAWN:
             case CHANGE_GAME_STATE:
             case PLAYER_ABILITIES:
@@ -295,7 +325,7 @@ final class ModernOutboundBridge implements PacketListener {
             case UPDATE_ATTRIBUTES:
                 return entities;
             default:
-                return false;
+                return blocks && BlockFeed.reads(type);
         }
     }
 
@@ -399,8 +429,12 @@ final class ModernOutboundBridge implements PacketListener {
         for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
             Attribute a = p.getAttribute();
             int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE
-                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : -1;
+                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE
+                    : self && a == Attributes.STEP_HEIGHT ? ConnectionEvents.ATTRIBUTE_STEP_HEIGHT : -1;
             if (attribute != -1) {
+                if (self) {
+                    session.attributeBase[attribute] = p.getValue();
+                }
                 session.sink().serverEntityAttribute(now, attributes.getEntityId(), attribute, p.calcValue());
                 OutboundBridge.schedulePostTransaction(event, session);
             }

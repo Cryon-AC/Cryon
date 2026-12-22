@@ -2355,6 +2355,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (tickRate != null) {
             tickRate.newWorld(latency.sentSequence());
         }
+        if (modernSelf != null) {
+            modernSelf.onRespawn(latency.sentSequence());
+        }
         respawnPending = true;
         respawnSeq = latency.sentSequence();
         teleports.markRespawn();

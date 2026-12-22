@@ -194,6 +194,8 @@ public interface ConnectionEvents {
     int ATTRIBUTE_ENTITY_RANGE = 0;
     /** {@link #serverEntityAttribute}: {@code scale}, which multiplies a living entity's box and eye height. */
     int ATTRIBUTE_SCALE = 1;
+    /** {@link #serverEntityAttribute}: {@code step_height}, how high this client steps up without a jump. */
+    int ATTRIBUTE_STEP_HEIGHT = 2;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern

@@ -6,8 +6,12 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+
+import java.util.logging.Level;
 
 /**
  * Paper 1.20.5-26.x ({@code docs/design/multi-server-version.md}), compiled against the Spigot API 1.17.1 for Java
@@ -18,6 +22,7 @@ public final class ModernEngine implements ServerEngine {
 
     private final int protocol;
     private final String release;
+    private PacketBlocks blocks;
 
     public ModernEngine(int protocol, String release) {
         this.protocol = protocol;
@@ -42,6 +47,16 @@ public final class ModernEngine implements ServerEngine {
     @Override
     public void start() {
         ModernItems.load();
+        try {
+            blocks = new ServerPacketBlocks();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read this server's blocks: no check gets them.", e);
+        }
+    }
+
+    @Override
+    public PacketBlocks blocks() {
+        return blocks;
     }
 
     @Override

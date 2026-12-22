@@ -1,0 +1,391 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockAction;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChunkData;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUnloadChunk;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.BlockRay;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
+import com.rajozost.anticheat.core.version.BlockPick;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
+import com.rajozost.anticheat.spigot.engine.PacketBlocks;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import org.bukkit.World;
+
+/**
+ * Tells {@link ClientBlocks} what a modern server sends one client about its blocks, and what the client itself does to
+ * them. Packets are read raw: a chunk or an explosion near many players is one packet for each. Network thread only, but
+ * for what {@link BlockService} keeps here.
+ */
+final class BlockFeed implements BlockRay.Cells {
+
+    /** Longer than any crosshair reaches in vanilla: a hit too far is only a cell that may have changed. */
+    private static final double REACH = 6.0D;
+
+    private final PacketBlocks server;
+    private final BlockTable table;
+    private final ClientBlocks client;
+    private final PlayerContext player;
+    private final BlockRay ray = new BlockRay();
+    private final BlockPick pick = new BlockPick();
+    private final double[] eyes = new double[BlockPick.MAX_EYES];
+    private final Vec3 look = new Vec3();
+    /** The cells and sides the crosshairs of one click hit. */
+    private final int[] hits = new int[2 * BlockPick.MAX_EYES * 4];
+    /** Whose world {@link #state} reads, for the time of a call. */
+    private Object bukkitPlayer;
+    /** Main thread: the session's event loop, and the player's world at its line; null if packets were held back. */
+    BlockService.Line line;
+    World lineWorld;
+    /** All that was sent by then is known to {@link #client}: its ticks are judged in this server tick. */
+    boolean whole;
+    private long usedAt;
+    private boolean second;
+    private float aimedYaw;
+    private float aimedPitch;
+
+    private BlockFeed(PacketBlocks server, PlayerContext player) {
+        this.server = server;
+        this.table = server.table();
+        this.player = player;
+        this.client = new ClientBlocks(table, true);
+        player.addTickListener((p, nanos) -> client.ticked(p.latency().ackedSequence()));
+    }
+
+    /**
+     * The feed of a new session; null where no client's blocks are followed: on a 1.8.8 server, and for a client older
+     * than its server, which ViaBackwards shows other blocks.
+     */
+    static BlockFeed of(ServerEngine engine, PlayerContext player) {
+        PacketBlocks blocks = engine.blocks();
+        return blocks == null || player.protocol() < engine.protocol() ? null : new BlockFeed(blocks, player);
+    }
+
+    ClientBlocks client() {
+        return client;
+    }
+
+    /** The packets {@link #sent} reads. */
+    static boolean reads(PacketType.Play.Server type) {
+        switch (type) {
+            case BLOCK_CHANGE:
+            case MULTI_BLOCK_CHANGE:
+            case CHUNK_DATA:
+            case UNLOAD_CHUNK:
+            case ACKNOWLEDGE_BLOCK_CHANGES:
+            case BLOCK_ACTION:
+            case EXPLOSION:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    void newWorld() {
+        client.newWorld();
+    }
+
+    void sent(PacketSendEvent event, PacketType.Play.Server type, long now) {
+        if (event.getLastUsedWrapper() != null) {
+            wrapped(event, type, now);
+            return;
+        }
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        long sequence = player.latency().sentSequence();
+        switch (type) {
+            case BLOCK_CHANGE: {
+                long at = ByteBufHelper.readLong(buf);
+                client.sent((int) (at >> 38), (int) (at << 52 >> 52), (int) (at << 26 >> 38),
+                        server.state(ByteBufHelper.readVarInt(buf)), sequence);
+                break;
+            }
+            case MULTI_BLOCK_CHANGE: {
+                long section = ByteBufHelper.readLong(buf);
+                int x = (int) (section >> 42) << 4;
+                int y = (int) (section << 44 >> 44) << 4;
+                int z = (int) (section << 22 >> 42) << 4;
+                for (int n = ByteBufHelper.readVarInt(buf); n > 0; n--) {
+                    long change = readVarLong(buf);
+                    client.sent(x | (int) (change >> 8) & 15, y | (int) change & 15, z | (int) (change >> 4) & 15,
+                            server.state((int) (change >> 12)), sequence);
+                }
+                break;
+            }
+            case CHUNK_DATA: {
+                int x = ByteBufHelper.readInt(buf);
+                client.chunk(x, ByteBufHelper.readInt(buf), sequence);
+                break;
+            }
+            case UNLOAD_CHUNK: {
+                // ChunkPos.toLong: x in the low half.
+                int z = ByteBufHelper.readInt(buf);
+                client.unload(ByteBufHelper.readInt(buf), z, sequence);
+                break;
+            }
+            case ACKNOWLEDGE_BLOCK_CHANGES:
+                client.answered(ByteBufHelper.readVarInt(buf), sequence);
+                break;
+            default:
+                // Few enough to decode: a piston's event and an explosion.
+                ByteBufHelper.readerIndex(buf, start);
+                wrapped(event, type, now);
+                return;
+        }
+        ByteBufHelper.readerIndex(buf, start);
+    }
+
+    private static long readVarLong(Object buf) {
+        long value = 0L;
+        for (int shift = 0; shift < 64; shift += 7) {
+            byte b = ByteBufHelper.readByte(buf);
+            value |= (long) (b & 0x7F) << shift;
+            if (b >= 0) {
+                break;
+            }
+        }
+        return value;
+    }
+
+    /** As {@link #sent} once another plugin has read, and maybe changed, the packet. */
+    private void wrapped(PacketSendEvent event, PacketType.Play.Server type, long now) {
+        long sequence = player.latency().sentSequence();
+        switch (type) {
+            case BLOCK_CHANGE: {
+                WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
+                Vector3i at = change.getBlockPosition();
+                client.sent(at.getX(), at.getY(), at.getZ(), server.state(change.getBlockId()), sequence);
+                break;
+            }
+            case MULTI_BLOCK_CHANGE:
+                for (WrapperPlayServerMultiBlockChange.EncodedBlock b
+                        : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
+                    client.sent(b.getX(), b.getY(), b.getZ(), server.state(b.getBlockId()), sequence);
+                }
+                break;
+            case CHUNK_DATA: {
+                WrapperPlayServerChunkData chunk = new WrapperPlayServerChunkData(event);
+                client.chunk(chunk.getColumn().getX(), chunk.getColumn().getZ(), sequence);
+                break;
+            }
+            case UNLOAD_CHUNK: {
+                WrapperPlayServerUnloadChunk chunk = new WrapperPlayServerUnloadChunk(event);
+                client.unload(chunk.getChunkX(), chunk.getChunkZ(), sequence);
+                break;
+            }
+            case ACKNOWLEDGE_BLOCK_CHANGES:
+                client.answered(new WrapperPlayServerAcknowledgeBlockChanges(event).getSequence(), sequence);
+                break;
+            case BLOCK_ACTION: {
+                WrapperPlayServerBlockAction action = new WrapperPlayServerBlockAction(event);
+                if (server.piston(action.getBlockTypeId())) {
+                    Vector3i at = action.getBlockPosition();
+                    client.piston(at.getX(), at.getY(), at.getZ(), now);
+                }
+                break;
+            }
+            case EXPLOSION:
+                if (player.serverProtocol() < Protocols.V1_21_2) {
+                    // The client takes these blocks away itself; the server's changes follow.
+                    for (Vector3i at : new WrapperPlayServerExplosion(event).getRecords()) {
+                        client.sent(at.getX(), at.getY(), at.getZ(), 0, sequence);
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** A dig START ({@code finished} false) or STOP, before the server handles it. */
+    void dug(Object bukkitPlayer, Vector3i at, boolean finished, int number, long now) {
+        int x = at.getX();
+        int y = at.getY();
+        int z = at.getZ();
+        int prior = server.at(bukkitPlayer, x, y, z);
+        int saw = saw(bukkitPlayer, x, y, z, prior, now);
+        int left = saw == BlockStates.UNKNOWN ? BlockStates.UNKNOWN : server.remains(BlockStates.first(saw));
+        if (BlockStates.twoStates(saw) && server.remains(BlockStates.second(saw)) != left) {
+            left = BlockStates.UNKNOWN;
+        }
+        // Whether the first hit breaks it can be asked for the server's block only.
+        act(finished ? ClientBlocks.GONE : saw == prior ? ClientBlocks.START : ClientBlocks.MAYBE, x, y, z, prior, left,
+                number, now);
+    }
+
+    /** {@code USE_ITEM_ON}: what the click may do to the clicked block and to the one before it. */
+    void usedOn(Object bukkitPlayer, int slot, Vector3i clicked, int face, int number, long now) {
+        int x = clicked.getX();
+        int y = clicked.getY();
+        int z = clicked.getZ();
+        int at = server.at(bukkitPlayer, x, y, z);
+        int saw = saw(bukkitPlayer, x, y, z, at, now);
+        int turned = server.turnedBy(bukkitPlayer, slot);
+        int placed = server.placedBy(bukkitPlayer, slot);
+        boolean before = placed != PacketBlocks.NOTHING;
+        if (saw != at) {
+            if (saw == BlockStates.UNKNOWN || changes(BlockStates.first(saw), turned)
+                    || BlockStates.twoStates(saw) && changes(BlockStates.second(saw), turned)) {
+                act(ClientBlocks.OTHER, x, y, z, at, BlockStates.UNKNOWN, number, now);
+            }
+        } else {
+            if (is(at, BlockTable.USABLE)) {
+                act(ClientBlocks.AS_SERVER, x, y, z, at, BlockStates.UNKNOWN, number, now);
+            }
+            if (turned != PacketBlocks.NOTHING && is(at, BlockTable.OUTLINE_CUBE)) {
+                act(ClientBlocks.MAYBE, x, y, z, at, turned, number, now);
+            }
+            if (before && (at == 0 || is(at, BlockTable.REPLACEABLE))) {
+                placed(x, y, z, at, placed, number, now);
+                before = false;
+            } else if (before && !is(at, BlockTable.OUTLINE_CUBE)) {
+                // A slab onto its half, one more layer of snow, one more candle.
+                act(ClientBlocks.MAYBE, x, y, z, at, BlockStates.UNKNOWN, number, now);
+            }
+        }
+        if (!before) {
+            return;
+        }
+        x += face == 4 ? -1 : face == 5 ? 1 : 0;
+        y += face == 0 ? -1 : face == 1 ? 1 : 0;
+        z += face == 2 ? -1 : face == 3 ? 1 : 0;
+        at = server.at(bukkitPlayer, x, y, z);
+        saw = saw(bukkitPlayer, x, y, z, at, now);
+        if (saw == BlockStates.UNKNOWN || open(BlockStates.first(saw))
+                || BlockStates.twoStates(saw) && open(BlockStates.second(saw))) {
+            placed(x, y, z, at, placed, number, now);
+        }
+    }
+
+    /**
+     * What the client saw in the cell as it clicked: its click is about that, not about what the server holds by now
+     * ({@code at}). Its own changes before this one and those on their way to it count.
+     */
+    private int saw(Object bukkitPlayer, int x, int y, int z, int at, long now) {
+        return client.peek(x, y, z, at, server.unsent(bukkitPlayer, x, y, z), player.latency().ackedSequence(), now);
+    }
+
+    /** True if a click with a block or a bottle in hand may change this clicked block itself. */
+    private boolean changes(int state, int turned) {
+        return state != 0 && (turned != PacketBlocks.NOTHING || !is(state, BlockTable.OUTLINE_CUBE)
+                || is(state, BlockTable.USABLE) || is(state, BlockTable.REPLACEABLE));
+    }
+
+    /** True if a block may be set there. */
+    private boolean open(int state) {
+        return state == 0 || is(state, BlockTable.REPLACEABLE) || !is(state, BlockTable.OUTLINE_CUBE);
+    }
+
+    private void placed(int x, int y, int z, int prior, int placed, int number, long now) {
+        act(ClientBlocks.MAYBE, x, y, z, prior, placed == PacketBlocks.DOOR ? BlockStates.UNKNOWN : placed, number, now);
+        if (placed == PacketBlocks.DOOR) {
+            act(ClientBlocks.MAYBE, x, y + 1, z, BlockStates.UNKNOWN, BlockStates.UNKNOWN, number, now);
+        }
+    }
+
+    /** Before 1.21: the rotation of the packet that a client writes before its {@code USE_ITEM}. */
+    void aimed(float yaw, float pitch) {
+        aimedYaw = yaw;
+        aimedPitch = pitch;
+    }
+
+    /** {@code USE_ITEM}: a bucket or a lily pad goes where the crosshair is. */
+    void used(Object bukkitPlayer, int slot, float yaw, float pitch, int number, long now) {
+        int poured = server.pouredBy(bukkitPlayer, slot);
+        if (poured == PacketBlocks.NOTHING) {
+            return;
+        }
+        this.bukkitPlayer = bukkitPlayer;
+        pick.follow(player);
+        SelfState self = player.self();
+        boolean own = player.protocol() < Protocols.V1_21;
+        LookVector.modern(pick.lookFormula(), 0, own ? aimedYaw : yaw, own ? aimedPitch : pitch, look);
+        boolean fluid = poured != 0 && table.fluid(poured) != BlockTable.DRY;
+        int n = pick.eyes(player, eyes, 0);
+        usedAt = now;
+        int found = 0;
+        // Along the first of the states it may see in each cell, then along the second.
+        for (int i = 0; i < 2 * n; i++) {
+            second = i >= n;
+            if (ray.cast(table, this, !fluid, self.x(), self.y() + eyes[i % n], self.z(), look.x * REACH,
+                    look.y * REACH, look.z * REACH) && !found(found)) {
+                hits[found] = ray.x;
+                hits[found + 1] = ray.y;
+                hits[found + 2] = ray.z;
+                hits[found + 3] = ray.face;
+                found += 4;
+            }
+        }
+        second = false;
+        for (int i = 0; i < found; i += 4) {
+            int x = hits[i];
+            int y = hits[i + 1];
+            int z = hits[i + 2];
+            int face = hits[i + 3];
+            if (poured == 0) {
+                pours(x, y, z, table.outline(state(x, y, z)).length == 0 ? 0 : BlockStates.UNKNOWN, number, now);
+            } else if (!fluid) {
+                pours(x, y + 1, z, poured, number, now);
+            } else {
+                if (!is(state(x, y, z), BlockTable.OUTLINE_CUBE)) {
+                    pours(x, y, z, BlockStates.UNKNOWN, number, now); // waterlogged
+                }
+                x += face == 4 ? -1 : face == 5 ? 1 : 0;
+                y += face == 0 ? -1 : face == 1 ? 1 : 0;
+                z += face == 2 ? -1 : face == 3 ? 1 : 0;
+                int before = state(x, y, z);
+                if (!is(before, BlockTable.OUTLINE_CUBE)) {
+                    pours(x, y, z, before == 0 || is(before, BlockTable.REPLACEABLE) ? poured : BlockStates.UNKNOWN,
+                            number, now);
+                }
+            }
+        }
+        this.bukkitPlayer = null;
+    }
+
+    private boolean found(int n) {
+        for (int i = 0; i < n; i += 4) {
+            if (hits[i] == ray.x && hits[i + 1] == ray.y && hits[i + 2] == ray.z && hits[i + 3] == ray.face) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void pours(int x, int y, int z, int predicted, int number, long now) {
+        act(ClientBlocks.MAYBE, x, y, z, server.at(bukkitPlayer, x, y, z), predicted, number, now);
+    }
+
+    /** For the crosshair of {@link #used}: what the client may see in the cell, the server's block if nobody knows. */
+    @Override
+    public int state(int x, int y, int z) {
+        int at = server.at(bukkitPlayer, x, y, z);
+        int saw = saw(bukkitPlayer, x, y, z, at, usedAt);
+        return saw == BlockStates.UNKNOWN ? at : second && BlockStates.twoStates(saw) ? BlockStates.second(saw)
+                : BlockStates.first(saw);
+    }
+
+    private boolean is(int state, int trait) {
+        return BlockTable.holds(state) && table.is(state, trait);
+    }
+
+    private void act(int kind, int x, int y, int z, int prior, int predicted, int number, long now) {
+        LatencyTracker latency = player.latency();
+        client.stands(player.self().x(), player.self().y(), player.self().z());
+        client.act(kind, x, y, z, prior, predicted, number, now, latency.ackedSequence(), latency.sentSequence());
+    }
+}

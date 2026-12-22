@@ -146,6 +146,27 @@ None known. Possible in theory:
 - PhaseC/D: a block a plugin changes with NMS without any packet or event (as above), and the 1.8 shapes `BlockShapes`
   models (checked against vanilla by the physics oracle, `docs/PHYSICS-ORACLE.md`).
 
+## Modern servers (1.20.5+, experimental)
+
+From 2026-12-22 PhaseA-D also judge native clients on a modern server, only flags, with the server's own collision boxes
+of every block it has (`BlockTable`), as the client sees them (`ClientBlocks`, `ClientWorld`):
+
+- The box and the step height are the client's own: the `scale` and `step_height` attributes the server sent. The ticks
+  around a change are not judged, nor those in a bed or dead (a 0.2 box).
+- `BlockSync`'s 3 s after a change are gone: each cell is known again as soon as the client has answered.
+- From 1.19 the client puts its player back by itself: when the server refuses a dig the player had walked into, the
+  block that comes back collides with it, and it stands where it stood at the click again (`ClientLevel.syncBlockState`).
+  A move that fails from the last position is judged from those places too (`PredictionWorld.returns`).
+- Not judged: clients older than the server (ViaBackwards), blocks whose shape depends on more than their state, and
+  players that were online when the plugin was enabled.
+
+Measured: `ModernPhaseTest` lets a player with the 1.21.11 client's own collision code walk, jump, fall, crawl, dig and
+build among fences, slabs and cubes that a server changes as well, over a network with delays and stalls, with refused
+clicks, chunks sent again, teleports, scales from 0.5 to 1.5 and step heights of 0.6 and 1: 0 failures in 36,000 games of a
+minute. A single step through what stops the player is caught in 90 % of the games, a fall through the floor in 93 %.
+`LiveModernPhaseTest` does the same on a real Paper 1.21.11 (`docs/LIVE-TEST.md`): in five minutes 0 flags on the two legit
+walkers, 48 flags for 50 walks through walls and 60 for 59 falls through floors.
+
 ## Measured (2026-12-21)
 
 - Real traces (`PhaseTraceTest`, CI): every corpus and archive trace with blocks, PhaseA-D: 0 failures. With the
