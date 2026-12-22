@@ -8,6 +8,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java       
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -137,6 +138,30 @@ without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied 
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
 #172 (the anti-knockback bot's push and height still vary from run to run under 300 ms lag). Remove an entry
 with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
+
+## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)
+
+Legit 1.8.9 bots that play like people, each behaviour on four links: straight to the server, and through
+`net/LagProxy` at 60 ms (+-5 jitter each way, 0.5 % loss), 150 ms (+-15, 1 %) and 300 ms (+-40, 3 %). 20 bots,
+`live.humans.seconds` (120). Every bot draws its frame rate (40-144 fps) and sensitivity, and carries the fraction of a
+mouse count a turn leaves over to the next tick (`Bot.carrySubCounts`, a sensor does the same) instead of rounding each
+tick. Movement is the core's `PlayerPhysics`, the same code the physics oracle holds to vanilla 1.8.8 at 1E-9.
+
+| Behaviour | Script | Must |
+|---|---|---|
+| bridge | `Bridger`: sneak bridging backwards along +x two blocks above the ground; sneaks from about half a block before the edge, looks 81-84 deg down at the last block's east face, clicks once the pick lands on it; pauses and looks around now and then | 15+ blocks |
+| parkour | `Parkour`: a seeded lane (`Parkour.course`) of platforms one block up with gaps of 1-4 and one-block steps, there and back; jumps somewhere in the last half block before an edge, walks short gaps now and then, climbs back on after a miss | 8+ gap jumps landed |
+| swim | `Swimmer`: a 10 x 6 pool three deep; swims with jump held, sinks now and then, climbs out against the bank, walks and sprints on it | 200+ ticks in water |
+| pvp, pvp-blockhit | two `Fighter`s against each other: click rate drifting every second (5.5-12 and 7-14 CPS), motor noise that grows with the turn (`Aim.motorNoise`), jump approaches, block-hits with a sword | 15+ attacks each |
+
+Fails on any confirmed violation of any bot (all are legit), too little activity, a lost connection, a missing trace
+or a plugin error. Unconfirmed failures are listed in the report (`live-humans-report.md`) but do not fail it.
+
+Each bot's trace is copied to `live-test/build/live/humans/corpus/synthetic-legit_<behaviour>_<link>_s<seed>.actrace`
+with `manifest.tsv` (behaviour, client, link, RTT, jitter, loss, seed, fps, sensitivity, activity, failures, confirmed).
+CI uploads the folder in artifact `live-test-build<run>`; sets of it are kept in the private data repository under
+`synthetic/` (labelled synthetic: scripted clients, no real players). `live.humans.debug=true` prints every bot's
+position every 5 s.
 
 ## Platform CPU (`LivePerfTest`, B4)
 

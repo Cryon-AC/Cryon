@@ -309,6 +309,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=lag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Menneskelige bots (syntetisk legit-corpus, 20 bots, 120 s, direkte og 60-300 ms)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=humans -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
         if: always()
         env:
@@ -327,6 +332,9 @@ jobs:
       - name: Live-rapport under lag
         if: always()
         run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Live-rapport, menneskelige bots
+        if: always()
+        run: cat live-test/build/live/live-humans-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, 1.7-orakel
         if: always()
         run: cat live-test/build/oracle/physics-oracle-1.7-report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -346,4 +354,7 @@ jobs:
             live-test/build/live/lag/plugins/Cryon/traces/
             live-test/build/live/server-pe-*/console.log
             live-test/build/live/server-pe-*/plugins/Cryon/violations.log
+            live-test/build/live/humans/corpus/
+            live-test/build/live/humans/server/console.log
+            live-test/build/live/humans/server/plugins/Cryon/violations.log
           if-no-files-found: ignore

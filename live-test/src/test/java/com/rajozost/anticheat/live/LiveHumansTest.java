@@ -108,12 +108,12 @@ class LiveHumansTest {
             String t = l.tag.replace("ms", "");
             // Sneak bridging from a 4-block platform two blocks above the ground.
             int bridgeZ = row;
-            Bridger bridger = new Bridger(GROUND + 2, bridgeZ, 160);
+            Bridger bridger = new Bridger(GROUND + 2, bridgeZ, 300);
             Human b = new Human("SynBridge" + t, "bridge", l, seed++, -1.5, GROUND + 3, bridgeZ + 0.5, 90.0F, bridger)
                     .activity("blocks placed", 15, () -> bridger.placed);
             b.setup.add(String.format(Locale.ROOT, "fill -3 %d %d 0 %d %d stone", GROUND + 2, bridgeZ, GROUND + 2,
                     bridgeZ));
-            for (int k = 0; k < 4; k++) {
+            for (int k = 0; k < 6; k++) {
                 b.setup.add("give " + b.name + " dirt 64");
             }
             h.add(b);
