@@ -302,9 +302,11 @@ entity counts inside, and its new world may have the default border until the `I
 when the client counts the player inside and the cell is outside every border in the range, the world's block when it
 counts the player outside (1.7 clients have no border) or the cell is inside every one, else unknown. Not known
 (before the first `INITIALIZE` after a join the session saw, after 16 border packets in one ping, a tick more than 32
-ticks behind): the old rule, stone outside the server's border while it has not been resized for 3 s and the player
-was not outside it in the last 10 s. `ClientBorderTest`. The open-air tests of Velocity, Fly and Speed
-(`BukkitMotionView`) still count cells outside the server's border as not clear.
+ticks behind): the old rule, stone outside the server's border while it has not been resized or moved for 3 s and the
+player was not outside it in the last 10 s. `ClientBorderTest`. The open-air tests of Velocity, Fly and Speed
+(`BukkitMotionView`) still count cells outside the server's border as not clear. From 2026-12-22 the server's border
+(`BorderCells`) is kept per world with its centre: a `setCenter` without a resize left the old walls in place until the
+next resize, and a resize went unseen while a drain lane had players in two worlds. `BorderCellsTest`.
 
 **Pistons are followed through their `S24`** (2026-12-05). Before, every cell a piston move touched (base, head,
 moved blocks, their neighbours) was unknown for 3 seconds. Now `BlockPistonExtendEvent`/`BlockPistonRetractEvent`
