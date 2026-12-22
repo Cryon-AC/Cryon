@@ -77,8 +77,8 @@ final class InfoCommand {
 
 
     /** What judges a 1.9+ client (version branches, {@code Session.fullChecks()} false). */
-    private static final String VIA_CHECKS = "Reach/Hitbox, Timer, Velocity, KillAura A/B/I and AutoClicker"
-            + " (all but Reach/Hitbox flag only)";
+    private static final String VIA_CHECKS = "Reach/Hitbox, Timer, Velocity, KillAura A/B/I, AutoClicker"
+            + " and PredictionA (all but Reach/Hitbox flag only)";
 
     /** {@code verbose}, {@code v} or {@code all} after the player name. */
     static boolean verbose(String arg) {
@@ -332,10 +332,10 @@ final class InfoCommand {
         if (noSlow != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " NoSlowA %d item uses (%d ticks in use), %d judged (%d "
                             + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced, %d slot "
-                            + "switches; while using: %d attacks, %d new uses, %d sprint starts",
+                            + "switches, %d at an edge; while using: %d attacks, %d new uses, %d sprint starts",
                     noSlow.uses(), noSlow.usingTicks(), noSlow.judged(), noSlow.passes(), noSlow.failures(),
                     noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
-                    noSlow.switchedTicks(),
+                    noSlow.switchedTicks(), noSlow.edgeTicks(),
                     noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
         }
         SpeedChecks speed = session.check(SpeedChecks.class);
