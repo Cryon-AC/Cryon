@@ -81,7 +81,7 @@ final class ModernWire {
                     }
                     throw new UnsupportedOperationException(method.toString());
                 });
-        this.session = new Session(user, true, -1, 0.0F, engine);
+        this.session = new Session(user, Protocols.sendsTickEnd(serverProtocol), -1, 0.0F, engine);
         if (session.protocol() != clientProtocol) {
             // Newer than PacketEvents knows: ViaVersion on the server tells it (Session.clientProtocol).
             session.settleVersion(clientProtocol, Protocols.name(clientProtocol), "test", true);

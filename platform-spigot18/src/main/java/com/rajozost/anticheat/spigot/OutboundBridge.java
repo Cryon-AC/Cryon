@@ -108,8 +108,6 @@ final class OutboundBridge implements PacketListener {
         if (session == null) {
             return;
         }
-        // A held flying packet came first on the wire (Session.holdUse).
-        session.flushUse();
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
         PacketTypeCommon type = event.getPacketType();
