@@ -63,6 +63,33 @@ class InventoryVersionTest {
         assertTrue(checks.failures() >= 3, "failures " + checks.failures());
     }
 
+    /** A coast with {@code kept} of the speed and {@code push} added every tick. */
+    private void coast(double speed, double kept, double push, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            speed = speed * kept + push;
+            move(speed, 1, 1);
+        }
+    }
+
+    @Test
+    void swimmingAlongTheGroundInACurrentIsNotWalkingA() {
+        join(754); // 1.16.5: sprint stays without input while swimming on the ground
+        move(0.25D, 25, 1);
+        ctx.clientWindowClick(nanos, 0, 36, 0, 0);
+        coast(0.25D, 0.9D, 0.014D, 40);
+        assertEquals(0, checks.failures());
+        assertEquals(0, checks.maxWalkingTicks());
+    }
+
+    @Test
+    void aSteadyWalkFailsAForAClientThatSwims() {
+        join(754);
+        move(0.2159D, 25, 1);
+        ctx.clientWindowClick(nanos, 0, 36, 0, 0);
+        move(0.2159D, 40, 1);
+        assertTrue(checks.failures() >= 3, "failures " + checks.failures());
+    }
+
     @Test
     void closeAndReopenInOneSpanIsNotJudgedB() {
         join(340); // 1.12.2: the own inventory is proven by a click

@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
@@ -35,10 +36,12 @@ import java.util.function.Supplier;
  * tick).
  *
  * <p>1.9+ clients (ViaVersion): a screen releases the keys and the mouse as in 1.8.9 ({@code setScreen}:
- * {@code KeyMapping.releaseAll}; {@code MouseHandler.turnPlayer} only while the mouse is grabbed), and the 1.8 world
- * has no block or item that moves a player without input faster than friction allows. A client that skips idle ticks
- * ({@link PlayerContext#skipsTicks}) may send one position for several ticks: InventoryWalkA judges only ticks whose
- * span and the previous one's are proven one tick ({@link TickSpans}).
+ * {@code KeyMapping.releaseAll}; {@code MouseHandler.turnPlayer} only while the mouse is grabbed). A 1.13+ client that
+ * swims along the ground keeps its sprint without input, and sprinting in water keeps 0.9 of the speed while a current
+ * adds up to 0.014 ({@link Protocols#swims}): its walking tick must be faster than that coast too
+ * ({@link #SWIM_KEPT}, {@link #CURRENT}). A client that skips idle ticks ({@link PlayerContext#skipsTicks}) may send
+ * one position for several ticks: InventoryWalkA judges only ticks whose span and the previous one's are proven one
+ * tick ({@link TickSpans}).
  */
 public final class InventoryChecks implements PlayerContext.TickListener, PlayerContext.WindowListener {
 
@@ -46,6 +49,10 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
     static final double MIN_SPEED = 0.15D;
     /** Air friction keeps 0.91 of the speed; a little more is allowed for rounding of the sent positions. */
     static final double MAX_KEPT = 0.92D;
+    /** 1.13+ {@code travel}: horizontal friction of a player that sprints in water. */
+    static final double SWIM_KEPT = 0.9D;
+    /** 1.13+ {@code updateFluidHeightAndDoFluidPushing}: a current adds at most 0.014 a tick; rounded up. */
+    static final double CURRENT = 0.015D;
     static final int MOTION_GRACE_TICKS = 20;
     static final int REPEAT_TICKS = 10;
 
@@ -111,7 +118,8 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
         if (window >= 0 && !Double.isNaN(speed) && !Double.isNaN(previousSpeed)
                 && ticksSinceMotion >= MOTION_GRACE_TICKS
                 && !player.riding().possiblyRiding(player.selfEntityId(), player.latency().ackedSequence())
-                && speed >= MIN_SPEED && speed > previousSpeed * MAX_KEPT) {
+                && speed >= MIN_SPEED && speed > previousSpeed * MAX_KEPT
+                && (!Protocols.swims(player.protocol()) || speed > previousSpeed * SWIM_KEPT + CURRENT)) {
             walkingTicks++;
             maxWalkingTicks = Math.max(maxWalkingTicks, walkingTicks);
             judge(player, speed);

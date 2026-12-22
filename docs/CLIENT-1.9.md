@@ -314,10 +314,14 @@ version branches, only flags (`CheckService.viaFlagOnly`). Facts per release:
   the action: 1.12.2's `CPacketClientStatus.State` has `PERFORM_RESPAWN` and `REQUEST_STATS` only. So RefillA judges
   1.9-1.11.2 like 1.8.9 and not 1.12+ (`Protocols.announcesInventory`); InventoryWalk proves the own inventory of a
   1.12+ client open by its first click, as it does for a server window.
-- Screens release the keys and the mouse as in 1.8.9: `setScreen` calls `KeyMapping.releaseAll`, a container
-  screen's `keyPressed` takes every key, and `MouseHandler.turnPlayer` turns only while the mouse is grabbed. The 1.8
-  world has no block or item (elytra, trident, bubble column, blue ice) that moves a player without input faster than
-  friction allows, so InventoryWalkA's coast rule holds.
+- Screens release the keys and the mouse as in 1.8.9: `setScreen` calls `KeyMapping.releaseAll`, `KeyboardHandler`
+  presses a `KeyMapping` only without a screen (1.16.5-1.21.11), and `MouseHandler.turnPlayer` turns only while the
+  mouse is grabbed.
+- Coasting keeps at most 0.91 of the speed (air) in every version, except while swimming: a 1.13+ client that swims
+  along the ground keeps its sprint without forward input (`LocalPlayer.aiStep`, 1.21.11 `shouldStopSwimSprinting`),
+  sprinting in water has friction 0.9, and a current adds up to 0.014 a tick. InventoryWalkA's walking tick for 1.13+
+  must therefore also be faster than `0.9 * previous + 0.015`; walking (0.2159) and sprinting still are. Dolphin's
+  Grace (0.96) does not exist on a 1.8 server.
 - 1.13+ window clicks come from GLFW callbacks between ticks: a click belongs to the span between two flying packets,
   as a 1.8.9 click belongs to its tick. A 1.13+ client also closes and reopens a screen between ticks, so
   InventoryWalkB does not judge a tick with a client close (`C0D`; for every version).
