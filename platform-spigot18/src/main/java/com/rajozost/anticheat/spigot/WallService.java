@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
+import com.rajozost.anticheat.core.check.wall.RayShapes;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -105,6 +106,7 @@ final class WallService implements Listener {
     private ConcurrentHashMap<Class<?>, LongAdder[]> tickPerf;
     private final ParallelDrain.Job drainJob = this::drainItem;
     private final WorldStates worldStates = new WorldStates();
+    private volatile int viaLinks = RayShapes.LINKS_NONE;
     private final BooleanSupplier validateHits;
     private final Supplier<SetbackRules> setbackRules;
     /** The owner's mitigation per check: the Phase glitch guard follows PhaseC's. */
@@ -140,6 +142,16 @@ final class WallService implements Listener {
             lanes[i] = new Lane(new BukkitBlockView(recent), new BukkitMotionView(recent),
                     new BukkitPredictionWorld(recent, pistonCells, outsideBorder));
         }
+    }
+
+    /** What this server's ViaVersion joins for 1.13+ clients ({@link RayShapes#LINKS_ALL}), set before any drain. */
+    void viaLinks(int links) {
+        viaLinks = links;
+    }
+
+    /** {@link #viaLinks} for a client this server's ViaVersion translates; behind a proxy's, its settings are unknown. */
+    private int links(Session session) {
+        return session.viaHere() ? viaLinks : RayShapes.LINKS_NONE;
     }
 
     /** Lanes besides the main thread that drain in parallel (0: all on the main thread). */
@@ -179,7 +191,7 @@ final class WallService implements Listener {
             return;
         }
         long now = System.nanoTime();
-        view.use(attacker.getWorld(), session.blockSync(), now);
+        view.use(attacker.getWorld(), session.blockSync(), session.protocol(), links(session), now);
         int verdict;
         try {
             verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
@@ -313,7 +325,7 @@ final class WallService implements Listener {
             long bed = session.bedNanos();
             boolean frozen = online == null || (bed != Long.MIN_VALUE && now - bed < BED_GRACE_NANOS);
             if (!frozen) {
-                lane.view.use(online.getWorld(), session.blockSync(), now);
+                lane.view.use(online.getWorld(), session.blockSync(), session.protocol(), links(session), now);
                 // PhaseC/D read every collision shape through PredictionA's world (set up again for PredictionA below).
                 session.blockSync().legacyClient(session.context().legacyClient());
                 lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
@@ -369,7 +381,7 @@ final class WallService implements Listener {
         // One mark for both: it tells when every block packet written so far has been recorded.
         long mark = session.queueMark();
         long markDone = session.markDone();
-        lane.view.use(online.getWorld(), session.blockSync(), now);
+        lane.view.use(online.getWorld(), session.blockSync(), session.protocol(), links(session), now);
         long p0 = perf == null ? 0L : System.nanoTime();
         if (walls) {
             checks.drain(lane.view, now, session.serverNewWorldNanos(), mark, markDone);

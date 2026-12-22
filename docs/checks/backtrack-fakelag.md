@@ -1277,3 +1277,13 @@ The `LagNetworkSimulationTest.matrix` includes jitter up to 150 ms, loss, Wi-Fi 
 All asserted network profiles remained free of new confirmed flags in the run; raw failures on unchanged checks
 and the deliberately indistinguishable connection profiles are not zero by design. Actual client traces and the
 server network path remain important controls. No incoming Backtrack or Timer changes in this audit.
+
+## 1.9+ clients (2026-12-22)
+
+Every check here but BacktrackE (judged with the hits, `docs/checks/reach-hitbox.md`) judges 1.9+ clients as a
+version branch, only flags. A 1.9-1.21.1 client sends no flying packet in an idle tick and ViaVersion may fill them
+with its own idle packet: that packet is no tick for any of these checks or the silence probes, a FakeLagA stall
+needs a burst of at least two ticks, BacktrackA counts fight and calm time only over spans without a gap above
+110 ms, and BacktrackG keeps calm answers that came in a tick gap. Rules, facts and the simulated matrix (0 legit
+confirmations on 1.12.2-1.21.4, every cheat of the 1.8.9 matrix caught as often): `docs/CLIENT-1.9.md`, "Lag
+families".

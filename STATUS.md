@@ -29,7 +29,7 @@ KnockbackDelayD fixed in #239), 300 chaos connections may not throw or hang, and
 | HitboxD | #334 | Merged | Needs traces | A block-hit's `C02 INTERACT_AT` hit point (relative to the client's position of the target) outside the vanilla player box + 0.1 border: the client ray-traced a bigger box. Exact, lag-free. Simulator: 0 legit on 17,872 hit points; +0.01 confirmed in 18 of 18 fights. No trace has a right click on a player yet. Alerts only (no ban, no mitigation). |
 | ReachD | #100 | Open | Needs traces | A block-hit's hit point outside the vanilla box but on the box moved towards the attacker (Reach modules that move the box, Drip Lite): before, HitboxD and KillAuraJ. Grown or moved is told by the distance outside the box (a grown box: the same on every face). Simulator: box moved 0.14-1.0 with block-hits caught by ReachA/ReachD only; hitbox 0.03-0.3 never ReachD; 0 legit. Needs a Drip Lite trace. Alerts only (no ban, no mitigation). |
 | MisplaceA | #334 | Merged | Needs traces | The same hit point off every legitimate look ray from every legitimate view of the target (> 1e-5): the client showed the target moved. Simulator: 0 legit; misplace 0.01-0.1 confirmed in 18 of 18 fights (88-95 % of block-hits fail). Live test: `CheatMisplace`. Needs legit block-hit traces. Alerts only. |
-| MisplaceB | #334 | Merged | Needs traces | Hits beyond reach under the player's own aim reading, remembered over ~500 hits (decay 0.002): sparse small misplace that ReachA/HitboxB/HitboxC split and forget. 0 legit on 353 traces; simulator misplace 0.03 on attacks only 18/18 fights (ReachA/HitboxB/C 16/18); red team: Misplace closed to 0.005. Not Via 1.9+. Alerts only. |
+| MisplaceB | #334 | Merged | Needs traces | Hits beyond reach under the player's own aim reading, remembered over ~500 hits (decay 0.002): sparse small misplace that ReachA/HitboxB/HitboxC split and forget. 0 legit on 353 traces; simulator misplace 0.03 on attacks only 18/18 fights (ReachA/HitboxB/C 16/18); red team: Misplace closed to 0.005. Via 1.9+ from 2026-12-22 with the release's readings (#261). Alerts only. |
 | KillAuraA | #7, #9 | Merged | Needs traces | Vape sends vanilla order; simulator only. |
 | KillAuraB | #7, #9 | Merged | Tested | Vape two targets: 230/230 ticks. From 2026-12-20 (review) judged when both targets are known to the client (also degraded views, vehicles and mobs), not only when both were evaluated. |
 | KillAuraD | #7, #9 | Merged | Needs traces | Needs a trace of an aura that turns the camera. |
@@ -242,7 +242,7 @@ KnockbackDelayD fixed in #239), 300 chaos connections may not throw or hang, and
 **1.7 clients (ViaRewind, protocol 4/5):** from 2026-12-13 every check, with the 1.7.10 movement and packet rules
 (`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator (0 false flags in scope). Needs legit 1.7.10 traces.
 
-**1.9+ clients (ViaVersion):** get ReachA/B, HitboxA/B, Timer and Velocity (below). All other checks are skipped for them. Foxtrotplayer
+**1.9+ clients (ViaVersion):** get Reach, Hitbox, Misplace, Timer, Velocity and the checks below as version branches; the rest is skipped for them. Foxtrotplayer
 trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the version is also known with
 ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each release's own geometry (border, eye
 heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);
@@ -292,6 +292,17 @@ From 2026-12-22 the keys of
 (keys down behind a proven window; sneak/sprint keys from 1.21.9) and SprintA (sprint without the forward impulse out
 of water, or with food certainly 6 or less), only flags; simulated 1.21.11 clients 0 legit failures, each cheat
 caught (`docs/checks/jump.md`, `inventory.md`, `sprint.md`). Needs a real 1.21.x trace with keys.
+From 2026-12-22 (#261) also the lag families (Backtrack but E, FakeLag, Blink, TickBase,
+PingSpoof, KnockbackDelay, LagScore), only flags, with ViaVersion on the server or the proxy: ViaVersion's idle packet
+is no tick, stalls and slowed ticks of a client that skips idle ticks are told from idle spans, 1.19.4+ keep-alive
+answers deferred behind a frozen window are not PingSpoofA, KnockbackDelayD counts ticks proven by their moves; and
+KnockbackDisplace (A/B up to 1.10, which aim with the knockback's yaw; C up to 1.12.2, 1.8.9's mouse). The
+simulated matrix (1.12.2-1.21.4, with and without the idle packet): 0 legit confirmations, every cheat the 1.8.9
+matrix catches caught as often (TimerRange excepted on 1.9-1.21.1, a Timer limit). From 2026-12-22 (#261) also ReachC/D,
+HitboxC/D and MisplaceA/B on the release's pick box, hit point and interpretations (a 1.13+ hit point from an eye inside
+the box is the eye), and a client that skips idle ticks has 1.8's exact eye and look in a span proven one tick: 10
+simulated releases x 6 networks, 0 legit failures; misplace 0.05, a box grown 0.05 or moved 0.4 and right clicks to 3.6
+confirmed in every fight on every release.
 
 Not checks, but in `main`:
 

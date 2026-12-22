@@ -244,8 +244,20 @@ final class AttackQueue {
                 owner.possiblyMayFly());
     }
 
-    /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
-    void resolve(float curYaw, float curPitch) {
+    /**
+     * Resolves every pending attack with the rotation of the flying packet that ended their tick. {@code tickProven}: no
+     * tick can have run without a flying packet since the previous one ({@link AttackGeometry#setTickProven}).
+     */
+    void resolve(float curYaw, float curPitch, boolean tickProven) {
+        geometry.setTickProven(tickProven);
+        try {
+            resolve(curYaw, curPitch);
+        } finally {
+            geometry.setTickProven(false);
+        }
+    }
+
+    private void resolve(float curYaw, float curPitch) {
         boolean legacy = owner.legacyClient();
         pose();
         // The last target evaluated in this tick and its status: the attacker, the rotations and the target's branches
@@ -511,7 +523,9 @@ final class AttackQueue {
                 pose();
                 r.attackerPositionApproximate = !geometry.exact(self.positionExact());
                 r.targetCandidates = target.branchCount();
-                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, geometry.border(), target.height());
+                r.border = geometry.border();
+                r.height = target.height();
+                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, r.border, r.height);
                 if (r.outsideBox > 0.0D) {
                     r.movedBox = geometry.hitPointMovedBox(self.baseX(), self.baseY(), self.baseZ(),
                             self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target, x, y, z);

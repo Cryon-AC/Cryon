@@ -73,11 +73,19 @@ class VersionHoldTest {
         assertTrue(hold.admit(v(CheckType.SCAFFOLD_B)));
         assertTrue(hold.admit(v(CheckType.TOWER_A)));
         assertTrue(hold.admit(v(CheckType.FASTPLACE_B)));
-        // Interact, FastBreak, AutoTool and Nuker too; Wall (WallA) still judges as 1.8.
+        // Interact, FastBreak, AutoTool and Nuker too, and Wall.
         assertTrue(hold.admit(v(CheckType.INTERACT_B)));
         assertTrue(hold.admit(v(CheckType.FASTBREAK_A)));
         assertTrue(hold.admit(v(CheckType.AUTOTOOL_A)));
         assertTrue(hold.admit(v(CheckType.NUKER_A)));
-        assertFalse(hold.admit(v(CheckType.WALL_A)));
+        assertTrue(hold.admit(v(CheckType.WALL_A)));
+        // The lag families too, but BacktrackE: the 1.8 CombatChecks judge it there (LateViaCombat has its own).
+        assertTrue(hold.admit(v(CheckType.BACKTRACK_F)));
+        assertTrue(hold.admit(v(CheckType.BLINK_B)));
+        assertTrue(hold.admit(v(CheckType.PINGSPOOF_A)));
+        assertTrue(hold.admit(v(CheckType.KNOCKBACK_DELAY_D)));
+        assertTrue(hold.admit(v(CheckType.LAGSCORE_A)));
+        assertTrue(hold.admit(v(CheckType.KNOCKBACK_DISPLACE_C)));
+        assertFalse(hold.admit(v(CheckType.BACKTRACK_E)));
     }
 }

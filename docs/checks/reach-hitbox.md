@@ -318,7 +318,8 @@ teleport-answer tick (T6) stands for every yaw source.
 Each edge hit adds 1, any other hit removes `decay`: default threshold 2.01 / decay 0.01, so 3 edge hits within ~100
 hits confirm. With HitboxA/B at margin 0 (default) only the first kind occurs; the second covers servers that raise
 those margins. The block lets a client that changes its interpretation mid-session (Fast Math toggled) settle within
-two blocks. Via-translated clients are not judged (their aim interpolation is not 1.8.9's).
+two blocks. 1.9+ clients are judged from 2026-12-22 with their release's interpretations: the yaw source and the trig
+implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
 
 Measured (2026-12-08, `HitboxEdgeStatsTest` over the corpus and all 175 traces in the project folder):
 
@@ -506,13 +507,16 @@ ticks, 42 % → 45 % of hits beyond 3.0; sprinting 55 % → 56 %; 0 legitimate f
 - 1.7 clients (ViaRewind) get every check like 1.8.9 since 2026-12-13, with the 1.7.10 rules in `docs/CLIENT-1.7.md`
   (eye height, aim before the tick's packets). 1.7.10's look is the live yaw with the vanilla sine table, one of the
   1.8.9 interpretations, so HitboxC's fixed-interpretation rule holds for it too.
-- Clients joining through ViaVersion (1.9+) get ReachA/B and HitboxA/B only, with their release's geometry
+- Clients joining through ViaVersion (1.9+) get every check of this family (ReachA-D, HitboxA-D, MisplaceA/B and
+  BacktrackE; C, D and the hit points from 2026-12-22, "1.9+ hit points and edges" below), with their release's geometry
   (`AttackGeometry.setVersion`, facts and sources in `docs/CLIENT-1.9.md`, from 2026-12-20): no pick border from 1.9,
   the crouching eye 1.27 from 1.14 (standing too while it may fly), the swimming eye 0.4 for a 1.13+ client that may
   sprint, the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
   table index, an omitted position within 0.0002 from 1.18.2, and a sneaking target 1.5 high from 1.14 (once its flag
-  is certainly processed). 1.9-1.21.1 skip idle ticks: their eye is never
-  exact, the previous tick's whole rotation is a further look, and every attack is judged (from 2026-12-21; before,
+  is certainly processed). 1.9-1.21.1 skip idle ticks: in a span that may hold a skipped tick their eye is within
+  the move threshold and the previous tick's whole rotation is a further look; in a span proven one tick (by its timing
+  or its move, `PlayerContext.tickGap() == 0`) the eye and look are 1.8's (from 2026-12-22; before, the eye was never
+  exact for them). Every attack is judged (from 2026-12-21; before,
   `SteadyTickGate` dropped every attack after a tick without a flying packet, so leaving out one packet a second hid
   every hit). 1.21.2+ end every tick with a flying packet when ViaVersion 5.13+ on this server turns
   `CLIENT_TICK_END` into one, and are then judged with one tick per packet and an exact eye; with an older ViaVersion
@@ -552,6 +556,21 @@ ticks, 42 % → 45 % of hits beyond 3.0; sprinting 55 % → 56 %; 0 legitimate f
   then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
   Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed as 1.12.2) has all 529 attacks judged, ReachA 244 failed /
   243 flags, ReachB 239/238 (through the gate: 503 judged, ReachA 214/213). No legit 1.7 or 1.9+ trace yet.
+- **1.9+ hit points and edges (2026-12-22).** ReachC, HitboxD, ReachD and MisplaceA judge a 1.9+ client's right
+  clicks on its release's pick box (no border from 1.9, the target's crouching height from 1.14), HitboxC and MisplaceB
+  its attacks with the release's interpretations. From 1.13 a right click whose eye is inside the target's box sends
+  the eye as its hit point (`AABB.clip` tries only the faces the ray enters; up to 1.12.2 `calculateIntercept` gives the
+  exit face as on 1.8.9, `Protocols.hitPointAtEyeInside`): a point inside the box, not judged (as a made-up one). A
+  right click of a client that skips idle ticks is judged at arrival after the entities took the ticks it may have
+  skipped. With ViaVersion on the proxy `LateViaCombat` passes the right clicks on too. Measured
+  (`ViaHitPointChecksTest`, 1.9, 1.11.2, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1 skipping idle ticks, 1.21.4
+  and 1.21.11 with the tick end, 6 networks up to 300 ms and 200 ms jitter, idle stretches and frame stalls, random
+  walk and sprinting): legit 0 failures of ReachA-D, HitboxA-D, MisplaceA/B over about 12,000 attacks and 7,000 hit
+  points per release. Misplace 0.05 with block-hits: MisplaceA confirms every fight on every release (fails 20-77 % of
+  the hit points on skipping releases while sprinting, 100 % with the tick end, 99 % on 1.8.9). A box grown 0.05 with
+  block-hits: HitboxD confirms every fight; a box moved 0.4: caught every fight; right clicks to 3.6: ReachC confirms
+  every fight. A box grown 0.04 on attacks alone: every fight with the tick end and on 1.8.9, 3-6 of 6 on skipping
+  releases (a span that may hold a skipped tick is judged on every view it may have shown).
 - Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
   false flags. Block occlusion (hits through walls) is not modelled.
 - Camera: attacks are not judged when the client may have been looking through another entity (`S43`, spectating

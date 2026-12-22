@@ -1427,12 +1427,24 @@ public final class CheckService implements ViolationSink {
             // taken for one tick). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols,
             // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
             // AutoPot, FastEat, FastBow, Regen): tick counts and same-tick rules on spans proven one tick, the C16 only
-            // up to 1.11.2. HitboxC's aim interpretations are still 1.8-specific.
+            // up to 1.11.2. HitboxC, MisplaceB and the hit-point checks with the release's pick (CombatChecks, "1.9+
+            // clients").
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
-            CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
+            // The lag families judge every 1.9+ client as version branches (docs/CLIENT-1.9.md, "Lag"): answers come
+            // at the start of a frame as on 1.8.9; ticks the client skipped and ViaVersion's idle packets are not
+            // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
+            // taken for PingSpoof. In the same order as for a 1.8 client below. Only flags (punish).
+            session.register(new LagScoreChecks(cfg, sink, session.context()));
+            CombatChecks checks = session.keep(new CombatChecks(cfg, sink));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
+            // Right clicks: ReachC, and HitboxD, ReachD, MisplaceA on the hit point against the release's pick box.
+            session.context().addInteractListener(checks);
             TimerChecks modernTimer = session.register(new TimerChecks(cfg, sink));
+            session.register(new TickBaseChecks(cfg, sink));
+            session.register(new BacktrackWaitChecks(cfg, sink));
+            session.register(new BacktrackStepChecks(cfg, sink));
+            session.register(new FlushChecks(cfg, sink));
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
@@ -1442,7 +1454,18 @@ public final class CheckService implements ViolationSink {
             session.register(new PredictionChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            session.register(new LagChecks(cfg, sink));
+            // WallA to WallE with the release's eye, look and pick border (AttackResult), its outlines of the blocks that
+            // are not full cubes (RayShapes, by WallService's view) and its boxes of sneaking players. Only flags.
+            session.register(new WallChecks(cfg, sink, session.camera()));
+            session.register(new EntityWallChecks(cfg, sink, session.camera(), obstacles.view(session)));
+            session.register(new KnockbackDelayChecks(cfg, sink));
+            // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
+            // C where it turns as 1.8.9 (up to 1.12.2); holds counted in the ticks they may span.
+            session.register(new KnockbackDisplaceChecks(cfg, sink));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+            session.register(new PingSpoofChecks(cfg, sink));
+            session.register(new KnockbackOrderChecks(cfg, sink));
             // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
             // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
             session.register(new AutoBlockChecks(cfg, sink,
@@ -1631,17 +1654,18 @@ public final class CheckService implements ViolationSink {
     /**
      * ViaVersion on the proxy: this session was attached as 1.8 and waits for the proxy to name its version
      * ({@link ClientVersions}). If it is 1.9+, the full set stays registered but admits only the Client family
-     * ({@link VersionHold}); these instances then judge ReachA/B and HitboxA/B with the release's geometry, and
+     * ({@link VersionHold}); these instances then judge Reach, Hitbox, Misplace and BacktrackE with the release's pick, and
      * KillAura and AutoClicker with their 1.9+ branches, as for a client the server's own ViaVersion translates.
      * Network thread, before the first packet.
      */
     void attachLateVia(Session session) {
         AdaptiveStrictness adaptive = session.strictness();
         Supplier<CheckConfig> cfg = adaptive != null ? adaptive::config : this::config;
-        CombatChecks via = new CombatChecks(cfg, v -> judgeHeld(session, v), false);
+        CombatChecks via = new CombatChecks(cfg, v -> judgeHeld(session, v));
         LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
         session.context().addAttackListener(route);
         session.context().addTickListener(route);
+        session.context().addInteractListener(route);
         // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
         // only once the client is named 1.9+.
         LateViaCombat aura = LateViaCombat.lazy(session::versionMisjudged,
@@ -1880,7 +1904,8 @@ public final class CheckService implements ViolationSink {
 
     /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly(Session, CheckType)}); Reach and Hitbox are not new. */
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
-            "Timer", "Velocity", "Prediction",
+            "Timer", "Velocity", "Prediction", "Wall",
+            "Backtrack", "FakeLag", "Blink", "TickBase", "PingSpoof", "KnockbackDelay", "LagScore", "KnockbackDisplace",
             "GroundSpoof", "Jump", "Sprint", "FastLadder",
             "KillAura", "Aim", "AutoClicker", "AutoBlock",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
@@ -1896,7 +1921,8 @@ public final class CheckService implements ViolationSink {
         if (!Protocols.newerThan18(session.protocol())) {
             return false;
         }
-        return viaFlagOnly(check.family());
+        // BacktrackE is judged with the hits (CombatChecks), like Reach and Hitbox.
+        return check != CheckType.BACKTRACK_E && viaFlagOnly(check.family());
     }
 
     /** Whether {@code family} judges 1.9+ clients through version branches, only as flags. */

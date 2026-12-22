@@ -14,8 +14,9 @@ import java.util.List;
  * entity whose box (grown by the collision border) the look ray enters before anything else it would select, so a
  * player that takes every line of sight from the eye to the target is what a vanilla client clicks instead.
  *
- * <p>The cover of a player is the part every candidate position shares: its boxes grown by the border, shrunk by each
- * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the client may not have, may have removed, or
+ * <p>The cover of a player is the part every candidate position shares: its boxes grown by the release's pick border
+ * ({@link #setBorder}), as high as the client certainly shows them ({@link TrackedPlayer#certainHeight}: newer releases
+ * shrink a sneaking player), shrunk by each candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the client may not have, may have removed, or
  * may show elsewhere do not count: spawn not certainly processed, a destroy written, degraded tracking, possibly
  * ridden by the eye's owner, or reported by the platform as unreliable (dead, spectator, sleeping). The ray must enter
  * the cover at least {@link #GAP} before the target. Not thread-safe; one per check, on the network thread.
@@ -54,7 +55,10 @@ public final class PlayerCovers {
     private boolean visitInside;
     private final java.util.function.Consumer<TrackedPlayer> visitor = this::visit;
 
-    /** Sets the pick border of the viewer's release for the following calls (default 0.1F, 1.8). */
+    /**
+     * The border the client's release grows entity boxes by for the calls that follow ({@code AttackResult.pickBorder}):
+     * 0.1 (the default) up to 1.8, 0 from 1.9.
+     */
     public void setBorder(double border) {
         this.border = border;
     }
@@ -225,7 +229,7 @@ public final class PlayerCovers {
                 return;
             }
             p.branchBox(c, box);
-            box.maxY = box.minY + p.minHeight(); // a 1.14+ viewer may show the crouching box
+            box.maxY = box.minY + p.certainHeight();
             box.expand(border - r - AttackGeometry.NUMERIC_SLACK);
             core[0] = Math.max(core[0], box.minX);
             core[1] = Math.max(core[1], box.minY);

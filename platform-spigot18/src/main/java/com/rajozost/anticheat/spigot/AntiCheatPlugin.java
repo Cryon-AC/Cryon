@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.util.TimeStampMode;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.wall.RayShapes;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
@@ -166,6 +167,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
         walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, checks::setbackRules,
                 checks::punishments, mainTick.pool(), mainTick.failures(), pistonMoves);
+        walls.viaLinks(viaLinks(via));
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
@@ -259,6 +261,31 @@ public final class AntiCheatPlugin extends JavaPlugin {
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
             return false;
+        }
+    }
+
+    /**
+     * Which blocks ViaVersion joins to their neighbours for 1.13+ clients ({@code serverside-blockconnections}, on by
+     * default, and {@code reduce-blockstorage-memory}, off by default), read as ViaVersion reads them at its start:
+     * {@link RayShapes#LINKS_NONE} without ViaVersion or its API.
+     */
+    static int viaLinks(Plugin via) {
+        if (via == null) {
+            return RayShapes.LINKS_NONE;
+        }
+        try {
+            ClassLoader loader = via.getClass().getClassLoader();
+            Object config = Class.forName("com.viaversion.viaversion.api.Via", true, loader).getMethod("getConfig")
+                    .invoke(null);
+            Class<?> type = Class.forName("com.viaversion.viaversion.api.configuration.ViaVersionConfig", false, loader);
+            if (!(boolean) type.getMethod("isServersideBlockConnections").invoke(config)
+                    || !"packet".equalsIgnoreCase((String) type.getMethod("getBlockConnectionMethod").invoke(config))) {
+                return RayShapes.LINKS_NONE;
+            }
+            return (boolean) type.getMethod("isReduceBlockStorageMemory").invoke(config) ? RayShapes.LINKS_DOORS
+                    : RayShapes.LINKS_ALL;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return RayShapes.LINKS_NONE;
         }
     }
 

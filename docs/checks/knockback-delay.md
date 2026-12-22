@@ -248,3 +248,14 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 
 Legit fights with knockback at 16 ms and with Clumsy, and Vape with a lower Chance. KnockbackDelayD: legit fights on
 a weak PC (low FPS in fights), and a real timer-around-knockback cheat.
+
+## 1.9+ clients (2026-12-22)
+
+KnockbackDelay A-E judge 1.9+ clients as a version branch, only flags. A-C and E as for 1.8.9 (transactions are
+answered at the start of a frame there too); a hold while the client stands still sends no ticks and counts for E,
+on knockbacks and other answer pairs alike. ViaVersion's idle packet is no tick. D counts only windows whose ticks
+after the first one after the answer are proven one tick apart by their moves (`TickGaps.exactFall`: free flight's
+next motion y to 1E-9; `TickGaps.adjacent`), measured from that first tick, for references and knockbacks alike: a late
+arrival cannot tell a slowed tick from skipped idle ones. `KnockbackDelayChecksTest`: 1.12.2/1.20.1 with and without
+the idle packet 0 failures (idle spans, bad connections, hitches, 20-minute duels), holds confirmed by A or E, a timer
+slowed after the knockback by D in at least 2 of 3 seeds once the fight's jumps gave 100 reference windows.

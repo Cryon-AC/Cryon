@@ -704,6 +704,12 @@ public final class PlayerContext implements ConnectionEvents {
         if (deadActionThisTick < 0 && certainlyDead()) {
             deadActionThisTick = WORLD_INTERACT;
         }
+        if (skipsTicks()) {
+            // The click's pick came after the ticks the client may have run since its last flying packet: the entities
+            // take them first, as for an attack judged at arrival (AttackQueue.judgeUnaimed); not an anchor, the next
+            // flying packet counts this span again.
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+        }
         lastInteractExcess = attacks.interactExcessNow(entityId, at, x, y, z);
         lastInteractQueued = at && !legacyClient()
                 && attacks.enqueueHitPoint(nanos, entityId, x, y, z, lastInteractExcess);
@@ -864,7 +870,8 @@ public final class PlayerContext implements ConnectionEvents {
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             attacks.onTick(nanos);
-            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            // A span proven one tick (tickGap 0): its attacks were aimed from where the previous tick ended.
+            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), tickGap == 0);
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
@@ -1402,7 +1409,7 @@ public final class PlayerContext implements ConnectionEvents {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd);
-        entities.setPoses(Protocols.othersCrouch(protocol));
+        entities.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
     }
@@ -1440,7 +1447,7 @@ public final class PlayerContext implements ConnectionEvents {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
-        attacks.resolve(yaw, pitch);
+        attacks.resolve(yaw, pitch, false);
         useLook = yaw != self.yaw() || pitch != self.pitch();
         useLookYaw = yaw;
         useLookPitch = pitch;

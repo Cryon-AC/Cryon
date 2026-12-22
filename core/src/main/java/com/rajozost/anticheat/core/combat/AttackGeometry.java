@@ -92,6 +92,8 @@ public final class AttackGeometry {
     private int lookFormula = LookVector.FORMULA_LEGACY;
     private boolean headYaw = true;
     private boolean skipsTicks;
+    /** {@link #setTickProven}: the attacks evaluated next were made in the tick right after the last reported one. */
+    private boolean tickProven;
     private boolean swims;
     private boolean flyingShiftStands;
     // The attacker's pose facts for the next evaluation (setPose).
@@ -129,11 +131,27 @@ public final class AttackGeometry {
     }
 
     /**
-     * Whether the eye is exactly the reported position: never for a client that sends no packet for an idle tick
-     * ({@link Protocols#skipsTicks}), so the eye may have moved by less than the omission threshold since.
+     * For a client that sends no packet for an idle tick ({@link Protocols#skipsTicks}): whether the attacks evaluated
+     * next were made in the tick that ends with the flying packet being handled, the tick right after the one the
+     * previous flying packet ended ({@code PlayerContext.tickGap() == 0}: no tick can have run without a packet in
+     * between, by its timing or its move). Then the pick's eye is where the previous tick ended and its rotation the
+     * one of this tick, as on 1.8. The bound the entity model already follows: with no skipped tick it follows none.
+     * Reset to false after each resolve, so attacks judged at arrival or at a use packet keep the wider eye and look.
+     */
+    public void setTickProven(boolean proven) {
+        if (proven != tickProven) {
+            tickProven = proven;
+            cachedLooks = -1;
+        }
+    }
+
+    /**
+     * Whether the eye is exactly the reported position: for a client that sends no packet for an idle tick
+     * ({@link Protocols#skipsTicks}) only in a tick proven to follow the reported one ({@link #setTickProven}); else the
+     * eye may have moved by less than the omission threshold since.
      */
     public boolean exact(boolean positionExact) {
-        return positionExact && !skipsTicks;
+        return positionExact && (!skipsTicks || tickProven);
     }
 
     private double omission(boolean positionExact) {
@@ -552,6 +570,14 @@ public final class AttackGeometry {
         double expansion = border + reachSlack;
 
         int eyeCount = eyes(sneaking, sneakUncertain);
+        out.eyeX = eyeBaseX;
+        out.eyeY = eyeBaseY;
+        out.eyeZ = eyeBaseZ;
+        out.eyeSlack = positionSlack;
+        out.eyeLow = Math.min(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        out.pickBorder = border;
+        out.lookFormula = lookFormula;
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
 
         int candidates = target.branchCount();
@@ -713,7 +739,7 @@ public final class AttackGeometry {
                              float tickPitch, int modes) {
         if (!headYaw) {
             int n = addLooks(curYaw, curPitch, true, 1 << YAW_CURRENT, 0, modes);
-            if (skipsTicks && (prevYaw != curYaw || prevPitch != curPitch)) {
+            if (skipsTicks && !tickProven && (prevYaw != curYaw || prevPitch != curPitch)) {
                 n = addLooks(prevYaw, prevPitch, false, (1 << YAW_SOURCES) - 1, n, modes);
             }
             return n;
@@ -733,7 +759,7 @@ public final class AttackGeometry {
         if (tickPitch != curPitch && (tickYaw != prevYaw || tickPitch != prevPitch)) {
             n = addLooks(tickYaw, tickPitch, false, (1 << YAW_SOURCES) - 1, n, modes);
         }
-        if (skipsTicks && prevPitch != curPitch) {
+        if (skipsTicks && !tickProven && prevPitch != curPitch) {
             n = addLooks(prevYaw, prevPitch, false, (1 << YAW_SOURCES) - 1, n, modes);
         }
         return n;

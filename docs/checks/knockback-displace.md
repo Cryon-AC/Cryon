@@ -174,3 +174,16 @@ mitigate on, ban-vl 0. A HitFlick with GCD fix still passes C.
 
 Slinky Knockback Displace traces per direction and angle; Vape HitFlick with Randomize offset, Strafe invert and
 Angle 270.
+
+## 1.9+ clients (2026-12-22)
+
+The server knocks back with the yaw of the last flying packet before the attack, for every client. Up to 1.10 the
+client aims with that yaw too (the head yaw, MC-67665), so A-C judge 1.9-1.10 as 1.8.9. From 1.11 it aims with the yaw
+it sends after the attack (`Protocols.picksWithHeadYaw`): a hand that looks away for a tick and snaps back to hit sends
+exactly a displacing client's yaws, so A and B do not judge 1.11+, and C judges the added angle without the flicked
+ray, once the attack's tick is proven to be the one that sent the yaw after it (`tickGap` 0). C needs 1.8.9's mouse
+(a turn per frame in float), which 1.9-1.12.2 have; 1.13+ turn per cursor event in double or float and get their own
+model with AimK/AimL (#261). Holds count the most ticks they may span (an idle 1.9-1.21.1 tick sends nothing), and
+ViaVersion's idle packet is no tick. Only flags. `KnockbackDisplaceChecksTest`: 1.9, 1.11.2 and 1.12.2: an added angle
+fails C 30 of 30, a hand's hitflick and a smoothed camera 0; A fails a look-away-and-back on 1.8.9 and 1.9, not on
+1.11.2, 1.12.2 or 1.16.5; a 6-tick hold in 3 packets is not B.

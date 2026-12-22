@@ -448,3 +448,13 @@ decompiled 1.8.9 client.
 - *G's bookkeeping while disabled (16).* A few array writes per answer. They also feed `/ac info`.
 - *Proxy clock against backend clock (13).* `ProxyQueueProbe` passes the backend's own send time and `System.nanoTime()`
   when the answer comes, so there is one clock.
+
+## 1.9+ clients (2026-12-22)
+
+All of PingSpoof (A-H) judges 1.9+ clients as a version branch, only flags. Transactions (1.17+: pings) are answered at
+the start of a frame as on 1.8.9; keep-alives on the network thread up to 1.19.3. 1.19.4+ hold a keep-alive answer
+while the window has been frozen for 200 ms and send it in the first tick after, behind that frame's transaction
+answers, so PingSpoofA judges a 1.19.4+ client's overtaking keep-alive only when a flying packet came between the first
+overtaking answer and its own. PingSpoofG counts an overtake without the skipped-frame proof for a client that skips
+idle ticks only when it was ticking (a tick within 100 ms). ViaVersion's idle packet is no tick. `docs/CLIENT-1.9.md`,
+"Lag families".

@@ -45,3 +45,8 @@ Research tool: `./gradlew :replay:test --tests '*LagSignalStatsTest*' -Dlagsigna
 
 A line that is bad enough to trip two different lag checks within a minute (for example Clumsy drop that starts in a
 fight, after a clean start) adds up the same way. Alerts only; raise `margin` (e.g. 0.5) to require more.
+
+## 1.9+ clients (2026-12-22)
+
+LagScoreA adds up the lag checks' failures of a 1.9+ client as of a 1.8 one (those checks judge it as version
+branches, `docs/CLIENT-1.9.md`, "Lag families"), only flags.

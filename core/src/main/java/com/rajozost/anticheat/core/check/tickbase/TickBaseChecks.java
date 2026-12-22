@@ -144,6 +144,10 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
         CheckSettings s = config.get().get(CheckType.TICKBASE_A);
         if (episode) {
             if (burstOpen && nanos - lastBurstTick <= BURST_GAP_NANOS) {

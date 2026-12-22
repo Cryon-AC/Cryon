@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.HitPointResult;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -17,19 +18,26 @@ import java.util.function.Supplier;
  * {@link #lazy} delegate is made when the client turns out to be 1.9+, so a 1.8 client behind the proxy carries none.
  * No allocation per packet.
  */
-public final class LateViaCombat implements AttackListener, PlayerContext.TickListener {
+public final class LateViaCombat implements AttackListener, PlayerContext.TickListener, PlayerContext.InteractListener {
 
     private final BooleanSupplier active;
     private AttackListener attacks;
     private PlayerContext.TickListener ticks;
+    /** The delegate's right clicks and hit points (ReachC, HitboxD, ReachD, MisplaceA), if it judges them. */
+    private PlayerContext.InteractListener interacts;
     /** Makes the delegate(s) once the client is 1.9+ (network thread: single writer), then null. */
     private Runnable factory;
 
-    /** {@code delegate}: the Reach/Hitbox checks ({@link CombatChecks}), which also listen to ticks. */
+    /**
+     * {@code delegate}: the Reach/Hitbox checks ({@link CombatChecks}), which also listen to ticks and, if it is an
+     * {@link PlayerContext.InteractListener}, to right clicks.
+     */
     public <T extends AttackListener & PlayerContext.TickListener> LateViaCombat(BooleanSupplier active, T delegate) {
         this.active = active;
         this.attacks = delegate;
         this.ticks = delegate;
+        this.interacts = delegate instanceof PlayerContext.InteractListener
+                ? (PlayerContext.InteractListener) delegate : null;
     }
 
     private LateViaCombat(BooleanSupplier active) {
@@ -80,6 +88,20 @@ public final class LateViaCombat implements AttackListener, PlayerContext.TickLi
     public void onAttack(PlayerContext player, AttackResult attack) {
         if (ready() && attacks != null) {
             attacks.onAttack(player, attack);
+        }
+    }
+
+    @Override
+    public void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z) {
+        if (ready() && interacts != null) {
+            interacts.onInteract(player, nanos, entityId, at, x, y, z);
+        }
+    }
+
+    @Override
+    public void onHitPoint(PlayerContext player, HitPointResult result) {
+        if (ready() && interacts != null) {
+            interacts.onHitPoint(player, result);
         }
     }
 }

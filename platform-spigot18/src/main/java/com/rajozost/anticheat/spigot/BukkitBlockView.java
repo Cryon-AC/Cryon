@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.check.wall.RayShapes;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Material;
 import org.bukkit.World;
 
@@ -22,7 +23,8 @@ final class BukkitBlockView implements BlockView {
      * but whose box still stops the ray ({@code Block.collisionRayTrace} with full bounds), glass, stained glass,
      * leaves, ice and mob spawners. Left out on purpose: anything with a smaller or state-dependent box (slabs, stairs,
      * soil, soul sand, chests, pistons, snow layers, cactus, panes, fences), blocks a player cannot see (barrier), and
-     * blocks some clients render or trace differently (slime, beacon).
+     * blocks some clients render or trace differently (slime, beacon). Every one is a full outline on 1.9-1.21.11 too
+     * (no {@code getBoundingBox}/{@code getShape} of its own in the decompiled clients).
      */
     private static final Set<Material> FULL_CUBES = EnumSet.of(
             Material.STONE, Material.GRASS, Material.DIRT, Material.COBBLESTONE, Material.WOOD, Material.BEDROCK,
@@ -65,16 +67,24 @@ final class BukkitBlockView implements BlockView {
     private final WallService.RecentChanges recent;
     private World world;
     private BlockSync sync;
+    private int protocol;
+    private int links;
     private long now;
 
     BukkitBlockView(WallService.RecentChanges recent) {
         this.recent = recent;
     }
 
-    /** Points the view at one player's world and client state for the attacks drained now. */
-    void use(World world, BlockSync sync, long now) {
+    /**
+     * Points the view at one player's world and client state for the attacks drained now. {@code protocol}: the client's
+     * ({@code Session.protocol}), whose release's outlines {@link #rayShape} answers with; {@code links}: what the
+     * ViaVersion that translates it joins for 1.13+ ({@link RayShapes#LINKS_ALL}).
+     */
+    void use(World world, BlockSync sync, int protocol, int links, long now) {
         this.world = world;
         this.sync = sync;
+        this.protocol = protocol;
+        this.links = links;
         this.now = now;
     }
 
@@ -118,27 +128,42 @@ final class BukkitBlockView implements BlockView {
             if (oy < 0 || oy > 255 || world.getBlockTypeIdAt(x, oy, z) != id || !settled(x, oy, z, ackedSequence)) {
                 return RayShapes.NONE;
             }
-            shape = RayShapes.door(id << 4 | data, id << 4 | (world.getBlockAt(x, oy, z).getData() & 0xF));
+            shape = RayShapes.door(id << 4 | data, id << 4 | (world.getBlockAt(x, oy, z).getData() & 0xF), protocol,
+                    links);
         } else if (RayShapes.connects(id)) {
-            // Fences, panes and walls reach towards the neighbours they connect to (ids are enough).
+            // Fences, panes and walls reach towards the neighbours they connect to.
             shape = RayShapes.connected(id << 4, neighbour(x, y, z - 1, ackedSequence),
                     neighbour(x, y, z + 1, ackedSequence), neighbour(x - 1, y, z, ackedSequence),
-                    neighbour(x + 1, y, z, ackedSequence));
-        } else if (RayShapes.dataMatters(id)) {
-            shape = RayShapes.shape(id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF));
+                    neighbour(x + 1, y, z, ackedSequence), protocol, links);
+        } else if (RayShapes.stair(id) && Protocols.newerThan18(protocol)) {
+            int data = world.getBlockAt(x, y, z).getData() & 0xF;
+            shape = RayShapes.stairs(id << 4 | data, neighbour(x + RayShapes.stairAhead(data, false), y,
+                    z + RayShapes.stairAhead(data, true), ackedSequence), protocol);
+        } else if (RayShapes.gate(id) && Protocols.newerThan18(protocol)) {
+            int data = world.getBlockAt(x, y, z).getData() & 0xF;
+            int dx = 1 - (data & 1);
+            int dz = data & 1;
+            shape = RayShapes.gate(id << 4 | data, neighbour(x - dx, y, z - dz, ackedSequence),
+                    neighbour(x + dx, y, z + dz, ackedSequence), protocol);
+        } else if (RayShapes.dataMatters(id, protocol)) {
+            shape = RayShapes.shape(id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF), protocol);
         } else {
-            shape = RayShapes.shape(id << 4);
+            shape = RayShapes.shape(id << 4, protocol);
         }
         return shape != RayShapes.NONE && settled(x, y, z, ackedSequence) ? shape : RayShapes.NONE;
     }
 
-    /** A neighbour's id as a state ({@code id << 4}), or -1 if the client may hold another block there. */
+    /**
+     * A neighbour's state ({@code id << 4 | data}; the data only where {@link RayShapes#linkData} needs it), or -1 if
+     * the client may hold another block there.
+     */
     @SuppressWarnings("deprecation")
     private int neighbour(int x, int y, int z, long ackedSequence) {
         if (!world.isChunkLoaded(x >> 4, z >> 4) || !settled(x, y, z, ackedSequence)) {
             return -1;
         }
-        return world.getBlockTypeIdAt(x, y, z) << 4;
+        int id = world.getBlockTypeIdAt(x, y, z);
+        return RayShapes.linkData(id, protocol) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
     }
 
     private boolean settled(int x, int y, int z, long ackedSequence) {

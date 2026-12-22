@@ -95,3 +95,8 @@ proof as a TickBase pause. Hold 2 ticks: TickBaseB (confirmed at 20 and 40 ms, f
 confirmed. A 1-tick hold is Past 1's hole (at most 0.11 blocks beyond the target shown at release in the simulator).
 Measurements in `docs/checks/reach-hitbox.md`.
 
+## 1.9+ clients (2026-12-22)
+
+TickBaseA and B judge 1.9+ clients as a version branch, only flags; ViaVersion's idle packet is no tick. Simulated
+matrix (charge, past, future, past by 2 ticks in aimed fights, 1.12.2-1.21.4 with and without the idle packet):
+caught as on 1.8.9, 0 legit confirmations. `docs/CLIENT-1.9.md`, "Lag families".

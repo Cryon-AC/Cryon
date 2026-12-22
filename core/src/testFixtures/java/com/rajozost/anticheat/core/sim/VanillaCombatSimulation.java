@@ -143,6 +143,26 @@ public final class VanillaCombatSimulation {
          * tick's held flying packet (KillAuraA and BadPacketsK see the answers between them).
          */
         public boolean flyingHoldBank;
+        /** Blocks around the fight: the client attacks only a target its ray meets before them. Null: none. */
+        public Blocks blocks;
+        /** Cheat: attacks through the blocks and the bystander. */
+        public boolean throughWalls;
+        /**
+         * Another player standing at {x, z} (y 64), who sneaks now and then: the client attacks whoever its ray meets
+         * first. Null: none.
+         */
+        public double[] bystander;
+        /**
+         * 1.9-1.13.2: the bystander's box, shrunk by a sneak, does not grow back ({@code EntityPlayer.updateSize}
+         * grows it only where it is free of blocks).
+         */
+        public boolean bystanderStaysLow;
+    }
+
+    /** The blocks a client ray-traces. */
+    public interface Blocks {
+        /** Distance from the eye along the unit look to where the ray stops, infinite if no block is in the way. */
+        double stop(double eyeX, double eyeY, double eyeZ, double lookX, double lookY, double lookZ);
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -173,6 +193,7 @@ public final class VanillaCombatSimulation {
     }
 
     private static final int TARGET_ID = 42;
+    public static final int BYSTANDER_ID = 43;
     private static final long TICK = 50_000_000L;
 
     private final Config cfg;
@@ -206,6 +227,9 @@ public final class VanillaCombatSimulation {
     private int eServerX, eServerY, eServerZ;
     private boolean eSpawned;
     private long clientTick;
+    // The bystander: on the server, and the height the client shows (0 before the spawn arrived).
+    private boolean bSneaking;
+    private double bHeight;
 
     public VanillaCombatSimulation(Config cfg) {
         this.cfg = cfg;
@@ -307,6 +331,11 @@ public final class VanillaCombatSimulation {
             wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
         }
         spawnTarget(serverTime, false);
+        if (cfg.bystander != null) {
+            final int bx = floor32(cfg.bystander[0]), bz = floor32(cfg.bystander[1]);
+            toClient(serverTime, (s, n) -> s.serverSpawnPlayer(n, BYSTANDER_ID, bx, 64 * 32, bz),
+                    () -> bHeight = (double) 1.8F);
+        }
 
         short txId = 0;
         int serverTick = 0;
@@ -420,6 +449,15 @@ public final class VanillaCombatSimulation {
         }
         if (cfg.respawnEveryTicks > 0 && tick > 0 && tick % cfg.respawnEveryTicks == 0) {
             spawnTarget(now, true);
+            if (cfg.postTransaction) {
+                sendTransaction(now);
+            }
+        }
+
+        if (cfg.bystander != null && random.nextDouble() < 0.05) {
+            bSneaking = !bSneaking;
+            final int flags = bSneaking ? 2 : 0;
+            toClient(now, (s, n) -> s.serverEntityFlags(n, BYSTANDER_ID, flags), () -> bHeight = bystanderHeight(flags));
             if (cfg.postTransaction) {
                 sendTransaction(now);
             }
@@ -655,6 +693,9 @@ public final class VanillaCombatSimulation {
                     bZ + MobSizes.halfWidth(cfg.mobType))
                     : new Aabb().setPlayer(bX, eY, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
+            if (!cfg.throughWalls && blocked(ex, ey, ez, look, d)) {
+                d = Double.POSITIVE_INFINITY;
+            }
             boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;
             double reach = eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach;
             boolean allowed = true;
@@ -692,8 +733,10 @@ public final class VanillaCombatSimulation {
             if (!flyingHolding && cfg.rightClickChance > 0 && d <= cfg.interactReach
                     && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
-                // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.
-                double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
+                // Eye inside the box: calculateIntercept from inside gives the exit face up to 1.12.2; from 1.13 the
+                // clip finds no entry face and the pick keeps the eye (Protocols.hitPointAtEyeInside).
+                double t = d != 0.0D ? d : Protocols.hitPointAtEyeInside(cfg.protocol) ? 0.0D
+                        : exitDistance(ex, ey, ez, look, box);
                 float hx = (float) (ex + look.x * t - sX);
                 float hy = (float) (ey + look.y * t - eY);
                 float hz = (float) (ez + look.z * t - sZ);
@@ -820,6 +863,35 @@ public final class VanillaCombatSimulation {
             toServerAt(frameTime, e);
         }
         heldTickPackets.clear();
+    }
+
+    /** Whether the client's pick meets a block or the bystander no later than the target at distance {@code d}. */
+    private boolean blocked(double ex, double ey, double ez, Vec3 look, double d) {
+        if (d == Double.POSITIVE_INFINITY) {
+            return false;
+        }
+        if (cfg.blocks != null && cfg.blocks.stop(ex, ey, ez, look.x, look.y, look.z) <= d) {
+            return true;
+        }
+        if (cfg.bystander == null || bHeight == 0.0D) {
+            return false;
+        }
+        Aabb box = new Aabb().setPlayer(floor32(cfg.bystander[0]) / 32.0, 64.0, floor32(cfg.bystander[1]) / 32.0);
+        box.maxY = box.minY + bHeight;
+        box.expand(Protocols.pickBorder(cfg.protocol));
+        return Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box) <= d;
+    }
+
+    /** The box height each release gives a player with this flag byte. */
+    private double bystanderHeight(int flags) {
+        boolean sneaks = (flags & 2) != 0;
+        if (Protocols.othersCrouch(cfg.protocol)) {
+            return sneaks ? (double) 1.5F : (double) 1.8F;
+        }
+        if (Protocols.othersShrink(cfg.protocol)) {
+            return sneaks || cfg.bystanderStaysLow && bHeight < 1.7 ? (double) 1.65F : (double) 1.8F;
+        }
+        return (double) 1.8F;
     }
 
     private double eyeHeight() {
