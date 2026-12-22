@@ -665,6 +665,26 @@ public final class PlayerPhysics {
      */
     static final double MAX_MOVE = 40.0D;
 
+    /**
+     * A move longer than {@link #MAX_MOVE}, or not a number: not modelled. The player stays, and the motion is learned
+     * from the client.
+     */
+    private boolean tooFar(double dx, double dy, double dz) {
+        if (Math.abs(dx) <= MAX_MOVE && Math.abs(dy) <= MAX_MOVE && Math.abs(dz) <= MAX_MOVE) {
+            return false;
+        }
+        uncertain = true;
+        wantedX = 0.0D;
+        wantedY = 0.0D;
+        wantedZ = 0.0D;
+        collidedHorizontally = false;
+        clipH = 0.0D;
+        motionX = 0.0D;
+        motionY = 0.0D;
+        motionZ = 0.0D;
+        return true;
+    }
+
     private void move(BlockStates w, double dx, double dy, double dz) {
         freeH = Math.sqrt(dx * dx + dz * dz);
         if (legacy) {
@@ -680,17 +700,7 @@ public final class PlayerPhysics {
             motionY = 0.0D;
             motionZ = 0.0D;
         }
-        if (!(Math.abs(dx) <= MAX_MOVE && Math.abs(dy) <= MAX_MOVE && Math.abs(dz) <= MAX_MOVE)) {
-            // Too far, or not a number: not modelled. The player stays, and the motion is learned from the client.
-            uncertain = true;
-            wantedX = 0.0D;
-            wantedY = 0.0D;
-            wantedZ = 0.0D;
-            collidedHorizontally = false;
-            clipH = 0.0D;
-            motionX = 0.0D;
-            motionY = 0.0D;
-            motionZ = 0.0D;
+        if (tooFar(dx, dy, dz)) {
             return;
         }
         double ox = dx;
@@ -1369,6 +1379,9 @@ public final class PlayerPhysics {
             // Not modelled for 1.9+ (cobweb is unknown in ModernBlocks).
             inWeb = false;
             uncertain = true;
+        }
+        if (tooFar(dx, dy, dz)) {
+            return;
         }
         // The pose: a box that meets a block above 0.6 is crouching (1.5) or crawling (0.6), not the standing box here.
         collide(w, bMinX, bMinY + 0.6D, bMinZ, bMaxX, bMaxY, bMaxZ);

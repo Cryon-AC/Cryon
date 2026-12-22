@@ -60,6 +60,8 @@ import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -266,6 +268,69 @@ class CorpusTest {
         void attach(PlayerContext ctx);
 
         void summary(String line);
+
+        /**
+         * The client's protocol. A 1.9+ client (ViaVersion) is wired as {@code CheckService.attach} wires one: its
+         * combat without the edge interpretations and without mobs, and only the checks registered for it count
+         * ({@link #registeredForVia}); the others still run, and their violations go to {@link #unregistered}.
+         */
+        default int protocol() {
+            return Protocols.V1_8;
+        }
+
+        /** A violation of a check the plugin does not register for this client's version (not counted, not rated). */
+        default void unregistered(com.rajozost.anticheat.core.check.Violation v) {
+        }
+    }
+
+    /**
+     * The checks {@code CheckService.attach} registers for a 1.9+ client (ViaVersion): its version branches
+     * ({@code CheckService.VIA_FLAG_ONLY}) next to Reach, Hitbox, Misplace, Client and Crasher. Keep in step with that
+     * method; what a class does not judge for the version (CriticalsC, InventoryWalkD from 1.13) it leaves out itself.
+     */
+    static boolean registeredForVia(CheckType t) {
+        switch (t.family()) {
+            case "Reach":
+            case "Hitbox":
+            case "Misplace":
+            case "Timer":
+            case "Client":
+            case "Crasher":
+            case "Prediction":
+            case "GroundSpoof":
+            case "Jump":
+            case "Sprint":
+            case "FastLadder":
+            case "Phase":
+            case "Speed":
+            case "Fly":
+            case "Step":
+            case "Aim":
+            case "AutoClicker":
+            case "AutoBlock":
+            case "KeepSprint":
+            case "Criticals":
+            case "Scaffold":
+            case "Tower":
+            case "FastPlace":
+            case "FastBreak":
+            case "AutoTool":
+            case "Interact":
+            case "Nuker":
+            case "BadPackets":
+            case "PacketOrder":
+            case "InventoryWalk":
+            case "ChestStealer":
+            case "Refill":
+            case "AutoPot":
+            case "FastEat":
+            case "FastBow":
+            case "Regen":
+                return true;
+            default:
+                return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                        || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
+        }
     }
 
     /** One trace through every replayable check, as the corpus runs it; with a probe, nothing is asserted. */
@@ -288,7 +353,12 @@ class CorpusTest {
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
         LagScoreChecks[] lagScoreHolder = new LagScoreChecks[1];
+        boolean via = probe != null && Protocols.newerThan18(probe.protocol());
         ViolationSink rate = v -> {
+            if (via && !registeredForVia(v.check)) {
+                probe.unregistered(v);
+                return;
+            }
             if (probe != null) {
                 probe.onViolation(v);
             }
@@ -322,7 +392,7 @@ class CorpusTest {
             if (firstFlagAt[0] < 0 && v.confirmed) {
                 firstFlagAt[0] = holder[0].evaluatedAttacks();
             }
-        });
+        }, !via);
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(cfg, rate);
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
@@ -383,7 +453,8 @@ class CorpusTest {
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
         PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
-        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate);
+        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate,
+                via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
@@ -422,6 +493,10 @@ class CorpusTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctxHolder[0] = ctx;
+            if (via) {
+                // Other versions give mobs other boxes: their hits on mobs are not judged (CheckService.attach).
+                ctx.setTrackMobs(false);
+            }
             lagScoreHolder[0] = new LagScoreChecks(cfg, rate, ctx);
             ctx.addTickListener(lagScoreHolder[0]);
             if (probe != null) {
