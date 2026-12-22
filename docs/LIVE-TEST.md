@@ -11,6 +11,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=.
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=60  # its CPU
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -259,7 +260,7 @@ released.
 The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache folder) with Java 21
 (`docs/design/multi-server-version.md`, phase 2):
 
-- Without `-Dcryon.modernServer=true` the plugin must refuse the server.
+- Without `-Dcryon.modernServer=true` the plugin must refuse the server, and a client must still join it.
 - With it, two 1.21.11 clients (`ModernClient`: login, configuration phase, teleports, a circle at 20 ticks per second)
   play 15 s, are teleported (at join, by a spawn plugin, absolute and relative) and sent back to the configuration
   phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. Every ping and

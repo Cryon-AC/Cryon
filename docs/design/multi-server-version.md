@@ -161,8 +161,9 @@ inlines the calls.
 - Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
   ones, which read several packets straight from their 1.8 bytes.
 - Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
-  `CheckService.attachModern` (Reach, Hitbox, BacktrackE, TimerA-C, BadPacketsA/B/M; only flags) and `/cryon trace` and
-  `/cryon version`; without the flag the plugin refuses a modern server, as before.
+  `CheckService.attachModern` (`CheckService.MODERN_CHECKS`; only flags) and `/cryon trace` and `/cryon version`; without
+  the flag the plugin refuses a modern server, as before, and never loads PacketEvents there (its handler on the
+  server's channel would outlive the disabled plugin, and nobody could join).
 - `plugin.yml` has `api-version: '1.13'` (§2.1); 1.8.8 ignores it.
 
 ### 3.3 The contract
