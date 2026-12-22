@@ -300,6 +300,9 @@ class TowerChecksTest {
     void skippingClientFastTowerFails() {
         ctx.clientVersion(t, 107);
         for (int i = 0; i < 20; i++) {
+            flying(true); // named after its first packet: no span is proven one tick before a second of them
+        }
+        for (int i = 0; i < 20; i++) {
             double motion = (double) 0.42F;
             for (int k = 0; k < 3; k++) {
                 y += motion;
