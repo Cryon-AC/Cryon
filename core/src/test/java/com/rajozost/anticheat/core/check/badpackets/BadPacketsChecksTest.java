@@ -712,7 +712,7 @@ class BadPacketsChecksTest {
         assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
     }
 
-    /** A refused break puts the block back: 1.9+ clients keep the dug block after a FINISH, adventure mode in 1.8.9 too. */
+    /** A refused break puts the block back: 1.14+ clients keep the block after a FINISH and dig on without a START. */
     @Test
     void secondFinishIsJudgedOnlyWhereTheClientForgetsTheBlockX() {
         player.clientVersion(-950 * MS, 768);

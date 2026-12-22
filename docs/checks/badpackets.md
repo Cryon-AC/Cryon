@@ -562,8 +562,9 @@ FINISH is weaker: `onPlayerDamageBlock` asks `isHittingPosition` (the block and 
 `isHittingBlock`. When the crosshair leaves the block for the air, an entity or beyond the reach with the button held,
 `resetBlockRemoving` sends the ABORT but keeps the block; back on it, the client digs on from zero without a new START.
 START, ABORT, FINISH is therefore vanilla. After a FINISH `onPlayerDestroyBlock` sets the block's y to -1, so the next
-one needs a START: FINISH after FINISH fails, up to 1.8.9 and not where adventure mode is possible (there it returns
-before that; a player may be switched to it in the middle of a dig).
+one needs a START: FINISH after FINISH fails up to 1.13.2 (`Protocols.keepsBrokenBlock`: from 1.14 the client keeps the
+block, and digs on when it comes back), and not where adventure mode is possible (there it returns before that; a player
+may be switched to it in the middle of a dig).
 
 Any START counts (also creative, or a block broken at once), so the rule never needs to know whether the block broke.
 The state is learned from the first C07 START, ABORT or FINISH after a join or trace start. Exact.

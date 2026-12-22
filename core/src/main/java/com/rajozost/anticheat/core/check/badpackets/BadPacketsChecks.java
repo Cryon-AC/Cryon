@@ -159,8 +159,8 @@ import java.util.function.Supplier;
  * <p><b>BadPacketsX</b>, a dig stopped that was never started: {@code PlayerControllerMP} sends {@code C07 ABORT}
  * ({@code clickBlock} before a new START, {@code resetBlockRemoving}) only while {@code isHittingBlock}, which only a
  * START sets and every ABORT and FINISH clears, in every release. FINISH after an ABORT is vanilla: a held button goes
- * on with the block the crosshair left and came back to, without a new START. FINISH after a FINISH is not, up to 1.8.9
- * and outside adventure mode. Disablers and packet miners that send ABORT or FINISH on their own (CivBreak-style
+ * on with the block the crosshair left and came back to, without a new START. FINISH after a FINISH is not, up to
+ * 1.13.2 and outside adventure mode. Disablers and packet miners that send ABORT or FINISH on their own (CivBreak-style
  * rebreaks). Learned from the first C07 START, ABORT or FINISH after a join or trace start. Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
