@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 /** Known 1.8.9 values: sprint/walk speed, the jump arc, step, sneak at an edge, water, web. */
@@ -241,13 +243,26 @@ class PlayerPhysicsTest {
     @Test
     void aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay() {
         // A server may send any velocity (S27 is three floats), fly speed or attribute.
+        motionNoPlayerHas(Protocols.V1_8);
+        motionNoPlayerHas(Protocols.V1_21_11);
+    }
+
+    private static void motionNoPlayerHas(int protocol) {
         for (double motion : new double[] {PlayerPhysics.MAX_MOVE + 1.0D, 1.0E9D, Double.POSITIVE_INFINITY, Double.NaN}) {
             for (int axis = 0; axis < 3; axis++) {
                 World w = new World();
                 int[] reads = {0};
-                BlockStates counted = (x, y, z) -> {
-                    assertTrue(++reads[0] <= 200, () -> "motion " + motion + " reads the blocks on its way");
-                    return w.state(x, y, z);
+                BlockStates counted = new BlockStates() {
+                    @Override
+                    public int state(int x, int y, int z) {
+                        assertTrue(++reads[0] <= 200, () -> "motion " + motion + " reads the blocks on its way");
+                        return w.state(x, y, z);
+                    }
+
+                    @Override
+                    public int protocol() {
+                        return protocol;
+                    }
                 };
                 PlayerPhysics p = standing(0.5, 64, 0.5);
                 p.sneaking = true;

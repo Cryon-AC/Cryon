@@ -294,7 +294,7 @@ class CorpusTest {
                 return true;
             default:
                 return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
-                        || KillAuraChecks.judges(t) || AutoClickerChecks.judges(t);
+                        || KillAuraChecks.judges(t) || AutoClickerChecks.judges(t) || PredictionChecks.judges(t);
         }
     }
 

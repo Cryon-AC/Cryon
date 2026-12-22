@@ -388,6 +388,9 @@ final class PacketFuzzer {
         p.y = 64.0D;
         p.z = 0.5D;
         p.onGround = true;
+        if (modern) {
+            p.fallDistance = 0.0F;
+        }
         yaw = r.nextFloat() * 360.0F - 180.0F;
         pitch = 0.0F;
         headYaw = yaw;
@@ -1218,6 +1221,9 @@ final class PacketFuzzer {
         p.airSprinting = p.sprinting;
         p.sprinting = sprint;
         p.sneaking = keySneak;
+        if (modern) {
+            p.crouched = crouchedPose;
+        }
         p.moveSpeed = (float) (0.10000000149011612D * (sprint ? 1.3000000119209290D : 1.0D));
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
         crouchedPose = keySneak && !(p.flying && Protocols.flyingShiftStands(protocol));
@@ -2053,7 +2059,8 @@ final class PacketFuzzer {
             return Protocols.legacy(protocol);
         }
 
-        /** The client's release for {@link PlayerPhysics}' version branches (an override once the physics has them). */
+        /** The client's release for {@link PlayerPhysics}' version branches. */
+        @Override
         public int protocol() {
             return protocol;
         }
