@@ -187,6 +187,29 @@ class RespawnKeysTest {
         assertKeys(answered(ctx), true, HELD, true, false);
     }
 
+    /** The keys of the first new player are not the second one's, whether they came before or after its packet. */
+    @Test
+    void keysBetweenTwoRespawnsAreOpenUntilTheNextOnes() {
+        for (int protocol : new int[] {Protocols.V1_21_2, Protocols.V1_21_5, Protocols.V1_21_6}) {
+            for (int second = 0; second < 2; second++) {
+                PlayerContext ctx = modern(protocol, 0);
+                if (second == 0) {
+                    ctx.clientInput(5L, HELD);
+                }
+                ctx.serverRespawnKeeps(5L, 0);
+                ctx.serverRespawn(5L);
+                if (second == 1) {
+                    ctx.clientInput(5L, HELD);
+                }
+                answered(ctx);
+                assertEquals(false, ctx.inputReported(), protocol + " " + second);
+                ctx.clientInput(8L, InputKeys.FORWARD);
+                assertEquals(true, ctx.inputReported(), protocol + " " + second);
+                assertEquals(InputKeys.FORWARD, ctx.inputKeys(), protocol + " " + second);
+            }
+        }
+    }
+
     @Test
     void newEntityFrom116KeepsBoth() {
         for (int protocol : new int[] {Protocols.V1_16, 754, Protocols.V1_21_5}) {

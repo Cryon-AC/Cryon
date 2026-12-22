@@ -1947,8 +1947,9 @@ public final class PlayerContext implements ConnectionEvents {
         inputReported = true;
         inputUnsure = false;
         if ((flags & InputKeys.STATE) == 0 && respawnPending && respawnInput != INPUT_NEW) {
-            // A client sends its keys only when they change: the same ones again are a new player's first.
-            respawnInput = (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW : INPUT_EITHER;
+            // A client sends its keys only when they change: the same ones again are a new player's first. With two
+            // respawns on the way they may be the first one's.
+            respawnInput = respawnsPending == 1 && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW : INPUT_EITHER;
         }
         inputKeys = flags & InputKeys.ALL;
         if ((flags & InputKeys.STATE) == 0 && protocol >= Protocols.V1_21_6) {
@@ -2593,6 +2594,8 @@ public final class PlayerContext implements ConnectionEvents {
         if (!respawnPending) {
             respawnKeeps = RESPAWN_KEEPS_ALL;
             respawnInput = INPUT_NONE;
+        } else if (respawnInput == INPUT_NEW) {
+            respawnInput = INPUT_EITHER; // the keys of a player that this packet replaces
         }
         respawnKeeps &= nextRespawnKeeps;
         nextRespawnKeeps = RESPAWN_KEEPS_ALL;
