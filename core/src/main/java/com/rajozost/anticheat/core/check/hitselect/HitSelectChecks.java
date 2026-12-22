@@ -52,8 +52,9 @@ import java.util.function.Supplier;
  * 12.5 tick rhythm of a 1.9 sword is why on time ends at tick 11 for them. Their pick ray hits the bare box ({@link
  * Protocols#pickBorder}), so reach is certain only on that one. A client that skips idle ticks may have run more ticks
  * than it sent packets: an age is a range from the packets to the packets plus {@link PlayerContext#skippedSince}. A
- * sample counts only with an exact age or when it is early at its most; HitSelectB takes a reaction as fast only at its
- * most and as slow only at its least.
+ * sample counts only where all of its range is early, on time or late; HitSelectB takes a reaction as fast only at its
+ * most and as slow only at its least, and asks for {@value #FIRST_SILENT_MODERN} silent ticks: 10 without a click are the
+ * rhythm of every 1.9 sword, and a hit just before the next click is due would look like a reaction to it.
  */
 public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {
@@ -76,6 +77,11 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     static final double REACH = 3.0D;
     /** HitSelectB: silent ticks next to a player before the hit. */
     static final int FIRST_SILENT = 10;
+    /**
+     * 1.9+: hands keep the attack cooldown's rhythm (a sword 12.5 ticks, an axe up to 25) even where ViaVersion takes the
+     * cooldown away, so only a longer silence is one that waits.
+     */
+    static final int FIRST_SILENT_MODERN = 30;
     /** HitSelectB: most ticks from the processed hit to the first click that count as fast. */
     static final int FIRST_REACT = 1;
     static final int FIRST_WINDOW = 4;
@@ -265,7 +271,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         }
         if (kbPending && player.latency().ackedSequence() > kbSeq) {
             kbPending = false;
-            if (silentAtKb >= FIRST_SILENT && kbTick < 0) {
+            if (silentAtKb >= firstSilent(player) && kbTick < 0) {
                 kbTick = tick;
                 kbGaps = gapsBefore;
                 kbFloor = player.skipClockFloor();
@@ -322,6 +328,10 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         anyNear = true;
     }
 
+    private static int firstSilent(PlayerContext player) {
+        return Protocols.newerThan18(player.protocol()) ? FIRST_SILENT_MODERN : FIRST_SILENT;
+    }
+
     private void judgeFirst(PlayerContext player, long react) {
         boolean isFast = react <= FIRST_REACT;
         if (firstCount == FIRST_WINDOW && fast[firstNext]) {
@@ -340,7 +350,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         }
         if (isFast && fastInWindow >= FIRST_MIN) {
             first.fail(player, s, sink, 0.0D, String.format("stood next to a player %d+ ticks without clicking, was hit"
-                    + " and clicked %d tick%s later; %d of the last %d engagements like that", FIRST_SILENT, react,
+                    + " and clicked %d tick%s later; %d of the last %d engagements like that", firstSilent(player), react,
                     react == 1 ? "" : "s", fastInWindow, firstCount));
         } else if (!isFast) {
             first.pass(s);

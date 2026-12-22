@@ -132,7 +132,7 @@ class ModernHitSelectTest {
 
     /** Stands next to the target for 25 ticks, is hit, clicks {@code react} ticks after its client saw it. */
     private static void engagement(ModernClient c, int react, boolean standing) {
-        for (int i = 0; i < 25; i++) {
+        for (int i = 0; i < 35; i++) {
             c.begin();
             end(c, standing);
         }
@@ -150,6 +150,38 @@ class ModernHitSelectTest {
         }
     }
 
+    /**
+     * Hands on the cooldown's rhythm (a sword's 12.5 ticks, an axe's 25) next to a player who hits them just before their
+     * own click is due, again and again: 10 ticks without a click are no waiting for them.
+     */
+    @Test
+    void cooldownRhythmsAreNoWaiting() {
+        long[] judged = new long[1];
+        everywhere((protocol, tickEnd, network, where) -> {
+            for (double rhythm : new double[]{12.5D, 25.0D}) {
+                for (int before = 0; before < 4; before++) {
+                    HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, v -> { });
+                    ModernClient c = new ModernClient(protocol, tickEnd, network[0], network[1], 7, checks);
+                    int next = 20;
+                    for (int i = 0; i < 6000; i++) {
+                        c.begin();
+                        if (--next <= 0) {
+                            next = Math.max(1, (int) Math.round(rhythm + c.r.nextGaussian()));
+                            c.attack();
+                        } else if (next == before + 1 + (network[0] + 49) / 100) {
+                            c.hitPlayer();
+                        }
+                        end(c, false);
+                    }
+                    assertEquals(0, checks.failures(CheckType.HITSELECT_B), where + " rhythm " + rhythm + " hit " + before
+                            + " ticks before the click, " + checks.engagements() + " engagements");
+                    judged[0] += checks.engagements();
+                }
+            }
+        });
+        System.out.printf("1.9+ HitSelectB on the cooldown's rhythm: %d engagements%n", judged[0]);
+    }
+
     @Test
     void waitForFirstHitFailsAndReactionsPass() {
         long[] judged = new long[1];
@@ -159,7 +191,7 @@ class ModernHitSelectTest {
                 ModernClient c = new ModernClient(protocol, tickEnd, network[0], network[1], 5, module);
                 HitSelectChecks hand = new HitSelectChecks(CheckConfig::defaults, v -> { });
                 ModernClient h = new ModernClient(protocol, tickEnd, network[0], network[1], 6, hand);
-                for (int i = 0; i < 12; i++) {
+                for (int i = 0; i < 24; i++) {
                     engagement(c, i % 2, standing);
                     engagement(h, 3 + i % 4, standing);
                 }
