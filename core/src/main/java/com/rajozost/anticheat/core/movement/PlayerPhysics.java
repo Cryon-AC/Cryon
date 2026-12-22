@@ -746,8 +746,7 @@ public final class PlayerPhysics {
         if (under == 0) {
             int below = w.state(bx, by - 1, bz);
             int id = below >>> 4;
-            if (below != BlockStates.UNKNOWN && (id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139
-                    || id == 107 || (id >= 183 && id <= 187))) {
+            if (below != BlockStates.UNKNOWN && fenceLike(id)) {
                 under = below;
             }
         }
@@ -987,7 +986,12 @@ public final class PlayerPhysics {
             uncertain = true;
             return 0.6F;
         }
-        switch (s >>> 4) {
+        return slipperiness(s >>> 4);
+    }
+
+    /** {@code Block.slipperiness} of a 1.8 block id: ice and packed ice 0.98, slime 0.8, every other block 0.6. */
+    public static float slipperiness(int id) {
+        switch (id) {
             case 79: case 174:
                 return 0.98F;
             case 165:
@@ -1004,8 +1008,20 @@ public final class PlayerPhysics {
             uncertain = true;
             return false;
         }
-        int id = s >>> 4;
+        return ladder(s >>> 4);
+    }
+
+    /** {@code isOnLadder}'s blocks: a ladder or a vine. */
+    public static boolean ladder(int id) {
         return id == 65 || id == 106;
+    }
+
+    /**
+     * {@code Entity.moveEntity}'s block under the feet: below an air block, a fence, wall or fence gate one further
+     * down counts ({@code instanceof BlockFence}, {@code BlockWall}, {@code BlockFenceGate}).
+     */
+    public static boolean fenceLike(int id) {
+        return id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139 || id == 107 || (id >= 183 && id <= 187);
     }
 
     /**
@@ -1013,15 +1029,16 @@ public final class PlayerPhysics {
      * move, also when the move started off the ladder. A block not known is none (as at the start).
      */
     boolean endsOnLadder(BlockStates w) {
-        int id = w.state(floor(x), floor(y), floor(z)) >> 4;
-        return id == 65 || id == 106;
+        return ladder(w.state(floor(x), floor(y), floor(z)) >> 4);
     }
 
-    private static boolean water(int id) {
+    /** {@code Material.water}: still and flowing water. */
+    public static boolean water(int id) {
         return id == 8 || id == 9;
     }
 
-    private static boolean lava(int id) {
+    /** {@code Material.lava}: still and flowing lava. */
+    public static boolean lava(int id) {
         return id == 10 || id == 11;
     }
 
@@ -1228,10 +1245,11 @@ public final class PlayerPhysics {
             return false;
         }
         int id = s >>> 4;
-        if (water(id) || id == 79) {
-            return false;
-        }
-        // Material.isSolid: as blocksMovement, except that cobweb is solid.
+        return !water(id) && id != 79 && solidMaterial(id);
+    }
+
+    /** {@code Material.isSolid}: as {@code blocksMovement}, except that cobweb is solid. */
+    public static boolean solidMaterial(int id) {
         return id == 30 || blocksMovement(id);
     }
 

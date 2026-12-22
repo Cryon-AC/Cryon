@@ -101,14 +101,15 @@ public final class BlockShapes {
     }
 
     /**
-     * {@code Block.isNormalCube}: an opaque full cube that gives no redstone power. Unknown ids count as one, so a
-     * caller that skips on a normal cube also skips on them.
+     * {@code Block.isNormalCube}: an opaque full cube that gives no redstone power (not the redstone block). Pumpkins,
+     * jack o'lanterns and melons (gourd) and barriers are normal cubes, though fences and walls do not join them.
+     * Unknown ids count as one, so a caller that skips on a normal cube also skips on them.
      */
     public static boolean normalCube(int id) {
         if (id < 0 || id >= 256) {
             return true;
         }
-        return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152);
+        return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152) || id == 86 || id == 91 || id == 103 || id == 166;
     }
 
     /** True if this class knows the block's shape and properties (false for moving pistons and unknown ids). */
