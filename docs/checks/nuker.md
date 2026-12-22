@@ -68,3 +68,21 @@ unknown after many STARTs). No packet-mine cheat trace yet.
 Audit: 119 corpus and 58 archive traces replayed under each of defaults and ClaudeConfig; no NukerC failures.
 These traces provide 17 judged aborts/finishes per preset (all in pending traces); legit traces contain no judged
 NukerC comparisons. The native-coordinate boundary is covered by targeted `NukerChecksTest` cases.
+
+## NukerD: the exact look back after a dig (2026-12-22)
+
+**Rule.** ScaffoldI's rule for digs (`scaffold.md`): at the first tick of a new look, the look of up to 30 ticks before
+with the same yaw and pitch, bit for bit, is looked for. If the look turned at least 30° in yaw and 10° in pitch away
+from it in between and a `C07` START or FINISH came in between (up to the return's own tick), the client went back to
+exactly the look it left. A Breaker/Nuker with silent rotations turns the sent look to the block for the START and the
+FINISH (1.8.9 sends nothing in between) and hands the camera's own look back; InteractD then sees a look that hits the
+block, so only the return shows it. A hand that turns away and back moves the mouse by another count in at least one
+axis. Not judged across a server rotation, a camera on another entity or riding.
+
+**Buffer.** As ScaffoldI: +1 per return, -0.25 per dig no return covered, threshold 4.5. Alerts only, ban-vl 0, no
+mitigation.
+
+**Measured.** Unit tests (`NukerDTest`): a silent Breaker (START and FINISH each a one-tick turn and back) fails at
+every dig; 200 hand turns to a block and back (5-7 ticks each way, a miss of 3-40 mouse steps) 0 failures.
+`CorpusTest` and `SimulatorTest` on all corpus and archive traces: 0 failures. No Breaker trace yet.
+

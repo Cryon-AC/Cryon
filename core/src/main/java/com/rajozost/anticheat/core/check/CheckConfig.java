@@ -760,6 +760,7 @@ public final class CheckConfig {
             case SCAFFOLD_H:
                 return SCAFFOLD_H_SETTINGS;
             case SCAFFOLD_I:
+            case NUKER_D:
                 return SCAFFOLD_I_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;

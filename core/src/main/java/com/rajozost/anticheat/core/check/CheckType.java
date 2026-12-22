@@ -367,6 +367,8 @@ public enum CheckType {
     NUKER_B("Nuker", "B", "dug air or a liquid (no block there to dig)"),
     /** FINISH or ABORT at a block other than the one the client's last unfinished START named (packet mine). */
     NUKER_C("Nuker", "C", "finished or aborted a block it had not started"),
+    /** Turned away to dig a block and came back to the exact look it had before (silent rotations, Breaker). */
+    NUKER_D("Nuker", "D", "came back to the exact look it had before turning to the block it dug"),
     /** First click in a container window within a tick of the window appearing, again and again (ChestStealer). */
     CHESTSTEALER_A("ChestStealer", "A", "clicked in a chest faster than a human reacts to it opening"),
     /** Shift-clicked 4+ different slots in one tick, not a shift double-click (ChestStealer). */

@@ -1560,7 +1560,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("HitSelect", "Only clicks when the target can take damage: silent through the whole damage pause after each hit and hits exactly when it ends.");
         FAMILY_TEXT.put("BlockHit", "Blocks through hits while its own packets are held back, then hits in the same burst.");
         FAMILY_TEXT.put("WTap", "Sprint resets after hits that are too fast and even for a hand (WTap/SprintReset modules) and NoStop.");
-        FAMILY_TEXT.put("Nuker", "Digs many blocks at once, air or blocks it never started (Nuker, packet mine).");
+        FAMILY_TEXT.put("Nuker", "Digs many blocks at once, air or blocks it never started, or turns to a block only to dig it (Nuker, packet mine, Breaker).");
         FAMILY_TEXT.put("AutoTool", "Switches to the right tool in the tick it starts digging, every time (AutoTool).");
         FAMILY_TEXT.put("FastLadder", "Climbs ladders and vines faster than 1.8.9 can (FastLadder).");
         FAMILY_TEXT.put("AutoBlock", "Blocks/unblocks in an order a 1.8.9 client cannot send (AutoBlock in auras, NoSlow switch).");
@@ -1722,6 +1722,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FASTLADDER_A, "Climbed a ladder or vine faster than 0.1176 blocks per tick.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Dug two or more different blocks in one tick (vanilla: one).");
         CHECK_TEXT.put(CheckType.NUKER_B, "Started or finished digging air, water, lava or fire, which the crosshair can never stop on.");
+        CHECK_TEXT.put(CheckType.NUKER_D, "Turned away to dig a block and came back to the exact look it had before (silent rotations, Breaker).");
         CHECK_TEXT.put(CheckType.NUKER_C, "Finished or aborted a block other than the one it started (vanilla: always the started block).");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Clicked in a chest at most one tick after it opened, three times in a row.");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-clicked four or more different slots in one tick.");
