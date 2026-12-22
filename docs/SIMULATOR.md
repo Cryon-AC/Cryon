@@ -149,6 +149,9 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `tickbase-future` | TickBase Future, 4 ticks | TimerA 162/161 |
 | `tickbase-past-2`, `-future-2` (2026-12-15) | TickBase Past/Future, 2 ticks | TickBaseB 25, TimerA 51 |
 | `tickbase-past-1`, `-future-1` (2026-12-15) | TickBase Past/Future, 1 tick | **nothing** |
+| `tickbase-past-150ms` (2026-12-22) | TickBase Past, 3 ticks, on a 150 ms line | TickBaseB 55 (nothing before) |
+| `tickbase-part` (2026-12-22) | TickBase Past, 7 ticks skipped and 3 made up (`tickShiftLost` 4), on an 80 ms line | TickBaseA 52 (nothing before) |
+| `tickbase-spread` (2026-12-22) | TickBase Past, 3 ticks made up at 3x over several frames (`tickShiftCatchUp`), on a 150 ms line | TickBaseB 55 (nothing before) |
 | `timerrange` | TimerRange Modern: 2 normal, 3 at 0.45x, 5 at 1.5x every 30-60 ticks | TimerB 14/13 |
 | `autoclicker-lognormal` | Clicker "Human": log-normal intervals around 11-14 CPS | **nothing** |
 | `reach-3.1` | closet reach 3.1 | ReachA 10/9, HitboxB 25/24 |
@@ -165,7 +168,7 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
   the legit combat simulation); BacktrackF compares them by the target's *next* move, stratified by the current one,
   which no network can correlate with.
 - TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
-  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15), Future 2 TimerA's.
+  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15; at any ping from 2026-12-22), Future 2 TimerA's.
 - A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics
   (AutoClickerF's long-term profile is the place), not a fixed rule.
 

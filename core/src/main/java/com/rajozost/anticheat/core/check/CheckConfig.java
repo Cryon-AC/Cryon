@@ -466,9 +466,13 @@ public final class CheckConfig {
     public static final CheckSettings SCAFFOLD_I_SETTINGS = new CheckSettings(true, true, 4.5D, 0.25D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
-    /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
-    public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
-    public static final CheckSettings TICKBASE_B_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
+    /**
+     * TickBaseA, TickBaseB: a failure weighs 1.4-2 (a frame proven 100-250 ms after the last tick), so two or three
+     * confirm; the decay is per tick (0.6 a minute, vanilla fails once in ~1,000 h of constant fighting with hitches).
+     * margin = ms added to A's lead, and to every allowance of the proof (B).
+     */
+    public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.0005D, 0.0D);
+    public static final CheckSettings TICKBASE_B_SETTINGS = new CheckSettings(true, true, 3.0D, 0.0005D, 0.0D);
     public static final CheckSettings BACKTRACK_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** KillAuraH: a failure is already 11 of 16 fitting key changes; the third in a row confirms. */

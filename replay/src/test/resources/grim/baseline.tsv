@@ -34,6 +34,8 @@ attack	timer-slow-blink	Timer	1.165202	70.000000	open	cheat
 attack	timer-pulse	Timer	0.000000	144.997440	-	cheat
 attack	tickbase-past	Timer	50.003333	400.003333	open	cheat
 attack	tickbase-future	Timer	0.003333	0.003333	-	cheat
+attack	tickbase-part-20ms	Timer	50.003333	400.003333	open	cheat
+attack	tickbase-part-150ms	Timer	50.003333	400.003333	open	cheat
 attack	backtrack-20ms	Lag	8.000000	500.000000	open	cheat
 attack	smart-backtrack-20ms	Lag	31.000000	500.000000	open	cheat
 attack	smart-backtrack-tick-20ms	Lag	0.000000	500.000000	open	cheat

@@ -378,6 +378,9 @@ public final class CheckService implements ViolationSink {
             {CheckType.BADPACKETS_V, "decay", 0.05D},
             // Margin audit 2026-12-22 (docs/research/margin-audit-2026-12-22.md), human model included.
             {CheckType.AUTOCLICKER_C, "margin", 40.0D},
+            // TickBase 2026-12-22: a skipped tick is proven with the line's own allowance, a failure is remembered longer.
+            {CheckType.TICKBASE_A, "decay", 0.002D},
+            {CheckType.TICKBASE_B, "decay", 0.002D},
     };
 
     /**
@@ -1548,7 +1551,7 @@ public final class CheckService implements ViolationSink {
         session.register(new CombatProfile());
         // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
         TimerChecks timer = session.register(new TimerChecks(cfg, sink));
-        // TickBase: ticks paused while frames ran (answers), then a full burst and a hit; O(1) per packet.
+        // TickBase: a frame skipped a due tick (answers), then the skipped ticks were made up and a hit; O(1) per packet.
         session.register(new TickBaseChecks(cfg, sink));
         // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping); O(1) per packet.
         session.register(new BacktrackWaitChecks(cfg, sink));

@@ -1576,7 +1576,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("FastBow", "Draws the bow faster by sending extra movement packets (timer while drawing), or aims"
                 + " the bow invisibly at a target (silent aim).");
         FAMILY_TEXT.put("Regen", "Regenerates faster by sending extra movement packets (timer while hurt).");
-        FAMILY_TEXT.put("TickBase", "Stops its ticks while the game runs and catches up on all of them at once right"
+        FAMILY_TEXT.put("TickBase", "Stops its ticks while the game runs and catches up on them faster than normal right"
                 + " before a hit (TickBase).");
         FAMILY_TEXT.put("AutoRespawn", "Respawned before the death screen's buttons can be pressed.");
         FAMILY_TEXT.put("AntiFireball", "Hit fireballs away without having them under the crosshair.");
@@ -1746,10 +1746,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FASTBOW_A, "Drew the bow with more ticks than real time allows (TimerA while drawing).");
         CHECK_TEXT.put(CheckType.FASTBOW_B, "The aim jumped away when the bow was released and exactly back (silent bow aimbot), twice.");
         CHECK_TEXT.put(CheckType.REGEN_A, "Got a heart back with ticks beyond real time over the last 80 ticks.");
-        CHECK_TEXT.put(CheckType.TICKBASE_A, "No ticks while frames provably ran (answers to transactions), then"
-                + " all ticks at once and a hit.");
-        CHECK_TEXT.put(CheckType.TICKBASE_B, "Like TickBaseA with a shorter pause (2+ ticks), proven because every"
-                + " answer in the pause came promptly (no frame hitch).");
+        CHECK_TEXT.put(CheckType.TICKBASE_A, "Skipped ticks while frames provably ran (answers to transactions), then"
+                + " made them up and hit.");
+        CHECK_TEXT.put(CheckType.TICKBASE_B, "Like TickBaseA with a shorter proof (a pause of 2 ticks, or more at a"
+                + " high ping).");
         CHECK_TEXT.put(CheckType.TOWER_A, "Placed blocks under itself, one layer higher each time, in fewer ticks than a jump takes.");
         CHECK_TEXT.put(CheckType.CLIENT_D, "The brand does not match the client (fake, sent twice, missing).");
         CHECK_TEXT.put(CheckType.CLIENT_E, "Joined with a version other than 1.8 (Via): only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker and PredictionA judge it.");

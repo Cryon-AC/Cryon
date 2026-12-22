@@ -1012,6 +1012,21 @@ final class RedTeam {
                         c.strafeHalfWidth = 3.0D;
                     }));
         }
+        // TickBase Past at a distance, with some of the skipped ticks lost (LiquidBounce PauseAfterTick) and the rest made
+        // up over several frames (catchUp: the game speed, 6 = all in one frame).
+        for (int ping : new int[]{20, 150}) {
+            list.add(network("tickbase-part-" + ping + "ms", "TickBase Past, kun en del af pausen hentet ind",
+                    "ms forskudt", ping, new Param[]{new Param("ticks", 0, 8, true), new Param("lost", 0, 8, true),
+                            new Param("catchUp", 1.2, 6.0, false), new Param("cooldownMs", 300, 5000, true)},
+                    new double[]{0, 0, 6.0, 500}, new double[]{1, 1, 0.1, 50}, x -> x[0] * 50.0 + 1.0 / x[3], (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.TICKBASE_PAST;
+                        c.tickShift = (int) x[0];
+                        c.tickShiftLost = (int) x[1];
+                        c.tickShiftCatchUp = x[2] >= 6.0 ? 0.0 : x[2];
+                        c.tickShiftCooldownMs = (long) x[3];
+                        c.strafeHalfWidth = 3.0D;
+                    }));
+        }
         // Backtrack, FakeLag, Blink, PingSpoof on a 20 ms and an 80 ms line.
         for (int ping : new int[]{20, 80}) {
             list.add(network("backtrack-" + ping + "ms", "Backtrack, alle indgående pakker holdt i kamp", "ms", ping,
