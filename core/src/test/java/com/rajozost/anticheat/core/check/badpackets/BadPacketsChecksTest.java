@@ -679,15 +679,52 @@ class BadPacketsChecksTest {
         player.clientDigging(-640 * MS, ConnectionEvents.DIG_FINISH);
         player.clientFlying(-630 * MS, true, 1, 70, 5, true, 0, 0, true);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
-        // A second stop without a START (abort spam, a rebreak FINISH), once per tick.
+        // A second FINISH without a START (a rebreak), then ABORT spam, once per tick.
+        player.clientDigging(-625 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-624 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
         player.clientDigging(-620 * MS, ConnectionEvents.DIG_ABORT);
         player.clientDigging(-619 * MS, ConnectionEvents.DIG_ABORT);
         player.clientFlying(-610 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
-        player.clientDigging(-600 * MS, ConnectionEvents.DIG_FINISH);
-        player.clientFlying(-590 * MS, true, 1, 70, 5, true, 0, 0, true);
         assertEquals(2, checks.failures(CheckType.BADPACKETS_X));
         assertTrue(checks.violations(CheckType.BADPACKETS_X) > 0, "confirmed from the second failure");
+    }
+
+    /**
+     * onPlayerDamageBlock asks isHittingPosition, not isHittingBlock: with the button held, a crosshair that left the
+     * block (ABORT) and came back digs on without a new START.
+     */
+    @Test
+    void digResumedAfterAnAbortPassesX() {
+        long t = -900 * MS;
+        for (int dig = 0; dig < 5; dig++) {
+            player.clientDigging(t += MS, ConnectionEvents.DIG_START);
+            player.clientFlying(t += MS, true, 1, 70, 5, true, 0, 0, true);
+            player.clientDigging(t += MS, ConnectionEvents.DIG_ABORT);
+            player.clientFlying(t += MS, true, 1, 70, 5, true, 0, 0, true);
+            player.clientDigging(t += MS, ConnectionEvents.DIG_FINISH);
+            player.clientFlying(t += MS, true, 1, 70, 5, true, 0, 0, true);
+        }
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
+        // isHittingBlock stays false while it digs on: another ABORT needs a START.
+        player.clientDigging(t += MS, ConnectionEvents.DIG_ABORT);
+        player.clientFlying(t + MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
+    }
+
+    /** A refused break puts the block back: 1.9+ clients keep the dug block after a FINISH, adventure mode in 1.8.9 too. */
+    @Test
+    void secondFinishIsJudgedOnlyWhereTheClientForgetsTheBlockX() {
+        player.clientVersion(-950 * MS, 768);
+        player.clientDigging(-900 * MS, ConnectionEvents.DIG_START);
+        player.clientDigging(-890 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-880 * MS, true, 1, 70, 5, true, 0, 0, true);
+        player.clientDigging(-870 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-860 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
+        player.clientDigging(-850 * MS, ConnectionEvents.DIG_ABORT);
+        player.clientFlying(-840 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
     }
 
     @Test
