@@ -286,12 +286,18 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
 
     static {
+        KNOWN_WORLDS.put("BlinkA", new Known(1, KNOWN.get("BlinkA").why));
         KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
                 + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
     }
 
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+
+    static {
+        KNOWN_TELEPORTS.put("PredictionA", new Known(1, "1.12.2: six S08s to one place answered within a frame, then a "
+                + "jump; one failure, nothing confirmed (#391 follows teleports exactly)"));
+    }
 
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
