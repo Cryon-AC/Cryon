@@ -196,7 +196,7 @@ class ViaWallFightTest {
                     Protocols.name(protocol), attacks, walls, shapes, caughtBlocks, runs, players, caughtPlayers);
             assertTrue(caughtBlocks >= runs * 2 / 3 && caughtPlayers >= runs * 3 / 4, Protocols.name(protocol) + ": caught "
                     + caughtBlocks + " and " + caughtPlayers + " of " + runs);
-            assertTrue(walls > 20 && shapes > 40 && players > 100, Protocols.name(protocol) + ": too few failures: "
+            assertTrue(walls > 20 && shapes > 100 && players > 100, Protocols.name(protocol) + ": too few failures: "
                     + walls + ", " + shapes + ", " + players);
         }
     }

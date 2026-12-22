@@ -625,6 +625,20 @@ Rules: a client that skips idle ticks has the exact eye and look of 1.8 in a spa
 a skipped tick allows otherwise; a right click is judged at arrival after the entities took the ticks it may have
 skipped. Measured in `docs/checks/reach-hitbox.md` ("1.9+ hit points and edges").
 
+## Wall (from 2026-12-22)
+
+WallA to WallE judge every 1.9+ client with its release's outlines, joins, eye, pick border and boxes of sneaking
+players, only flags. Facts, the comparison with Mojang's code and the measurements: `docs/checks/wall.md`, "1.9+ clients".
+
+- Outlines changed in 1.9 (a lone pane is a post, gates beside walls are lower, stairs have corners in the state,
+  lily pad, cobblestone wall 14/16), 1.13 (voxel shapes: crosses instead of hulls, anvil, cactus, vines) and 1.14
+  (beds on legs). Flowers are offset by position from 1.9.
+- 1.9-1.12.2 clients join fences, panes, walls, stairs and doors themselves (`getActualState`); 1.13+ clients hold the
+  state they were sent, which ViaVersion joins on the server (`serverside-blockconnections`).
+- Another player's box is 1.65 high while it sneaks for 1.9-1.13.2 clients, 1.5 for 1.14+; ViaVersion passes the flag.
+- The swimming pose (eye 0.4) needs water at the position the previous tick started with, or no room to stand
+  (`Entity.updateSwimming`, `Player.updatePlayerPose`): `LowPose` asks the blocks.
+
 ## BadPackets and PacketOrder (from 2026-12-22)
 
 Facts (decompiled 1.9, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.19.2, 1.19.3, 1.21.3, 1.21.4 and 1.21.11 clients,
@@ -742,6 +756,8 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
   reference windows from the fight's jumps; the first tick after the answer is not judged.
 - PingSpoofA for 1.19.4+: a keep-alive that overtook without a flying packet between is not judged (a frozen window's
   deferral looks the same).
+- Wall for a client of the proxy's ViaVersion counts only what every joined state has in common (its settings are
+  unknown). WallB and WallE keep the swimming eye for every sprinting 1.13+ client.
 - KnockbackDisplaceC on 1.13+: no model of the per-event mouse yet (with AimK/AimL); A and B cannot judge 1.11+.
 - Reach, Hitbox and Misplace on 1.9-1.21.1 in spans that may hold a skipped tick (idle, or heavy jitter without the
   move proof): judged on every view such a tick allows, so a few hundredths of growth or misplace are caught less

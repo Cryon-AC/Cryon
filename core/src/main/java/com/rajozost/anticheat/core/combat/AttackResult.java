@@ -113,14 +113,17 @@ public final class AttackResult {
      * Where the client's eye was and how its release picks, as {@link AttackGeometry#evaluate} took them: the centre of
      * the feet positions, how far the eye may be from it (0, or the release's movement threshold), the lowest and
      * highest eye height above it, the border around entity boxes and the look formula
-     * ({@code LookVector.FORMULA_LEGACY} and on). For proofs about the same attack (WallA to WallE). Set with the
-     * rotations above.
+     * ({@code LookVector.FORMULA_LEGACY} and on). {@code eyeLowUpright} is the lowest one without the swimming pose, and
+     * {@code poseByWorld} is true for a release that has that pose (1.13+): whether the client could be in it depends on
+     * the blocks around it. For proofs about the same attack (WallA to WallE). Set with the rotations above.
      */
     public double eyeX;
     public double eyeY;
     public double eyeZ;
     public double eyeSlack;
     public double eyeLow;
+    public double eyeLowUpright;
+    public boolean poseByWorld;
     public double eyeHigh;
     public double pickBorder;
     public int lookFormula;

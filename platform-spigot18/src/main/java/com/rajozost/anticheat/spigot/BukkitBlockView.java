@@ -153,6 +153,16 @@ final class BukkitBlockView implements BlockView {
         return shape != RayShapes.NONE && settled(x, y, z, ackedSequence) ? shape : RayShapes.NONE;
     }
 
+    @Override
+    @SuppressWarnings("deprecation")
+    public int type(int x, int y, int z, long ackedSequence) {
+        if (y < 0 || y > 255) {
+            return 0;
+        }
+        return world.isChunkLoaded(x >> 4, z >> 4) && settled(x, y, z, ackedSequence) ? world.getBlockTypeIdAt(x, y, z)
+                : -1;
+    }
+
     /**
      * A neighbour's state ({@code id << 4 | data}; the data only where {@link RayShapes#linkData} needs it), or -1 if
      * the client may hold another block there.

@@ -130,6 +130,11 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final long nanos;
         final int targetId;
         final double[] eye;
+        /**
+         * The bottom of the eye box in the swimming pose, or NaN if {@link #eye} covers every pose: {@link #eye} has the
+         * upright ones, and an attack it proves is judged again with {@link #lowered} if {@link LowPose} allows it.
+         */
+        final double lowEye;
         final double[][] targets;
         /** Unit look directions the client may have aimed along, 3 numbers each ({@code x, y, z}). */
         final double[] looks;
@@ -140,11 +145,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final String name;
         final long pingNanos;
 
-        Query(long nanos, int targetId, double[] eye, double[][] targets, double[] looks, double reach,
+        Query(long nanos, int targetId, double[] eye, double lowEye, double[][] targets, double[] looks, double reach,
               long ackedSequence, boolean creative, UUID player, String name, long pingNanos) {
             this.nanos = nanos;
             this.targetId = targetId;
             this.eye = eye;
+            this.lowEye = lowEye;
             this.targets = targets;
             this.looks = looks;
             this.reach = reach;
@@ -153,6 +159,20 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             this.player = player;
             this.name = name;
             this.pingNanos = pingNanos;
+        }
+
+        /** The same attack with the swimming pose among the ones the client may have picked from. */
+        Query lowered() {
+            double[] all = eye.clone();
+            all[1] = Math.min(all[1], lowEye);
+            return new Query(nanos, targetId, all, Double.NaN, targets, looks, reach, ackedSequence, creative, player, name,
+                    pingNanos);
+        }
+
+        /** True if the client may have picked from a lower pose than {@link #eye} covers. */
+        boolean mayLie(BlockView blocks) {
+            return !Double.isNaN(lowEye) && LowPose.possible(blocks, (eye[0] + eye[3]) * 0.5D,
+                    lowEye + EYE_SLACK - AttackGeometry.SWIM_EYE_HEIGHT, (eye[2] + eye[5]) * 0.5D, ackedSequence);
         }
     }
 
@@ -285,13 +305,18 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             return null;
         }
         double[] eye = eyeBox(a, a.eyeSlack, new double[6]);
+        double lowEye = Double.NaN;
+        if (a.poseByWorld) {
+            eye[1] = a.eyeY + a.eyeLowUpright - a.eyeSlack - EYE_SLACK;
+            lowEye = a.eyeY + AttackGeometry.SWIM_EYE_HEIGHT - a.eyeSlack - EYE_SLACK;
+        }
         double[][] targets = targetBoxes(target, box, a.pickBorder);
         if (!withinReach(eye, targets)) {
             // Beyond every reach (ReachA's attack, refused by hit validation): the proofs walk the block layers between
             // eye and target, so a far position the client claims would cost unbounded main-thread work.
             return null;
         }
-        return new Query(a.arrivalNanos, a.targetId, eye, targets, looks(a), a.reachLimit,
+        return new Query(a.arrivalNanos, a.targetId, eye, lowEye, targets, looks(a), a.reachLimit,
                 a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
                 player.latency().medianRttNanos());
     }
@@ -533,7 +558,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         int verdict = GATE_WALL;
         try {
             for (int i = 0; i < n; i++) {
-                Query q = gateScratch[i];
+                Query q = Double.isNaN(gateScratch[i].lowEye) ? gateScratch[i] : gateScratch[i].lowered();
                 if (near(q.nanos, newWorldNanos)) {
                     return GATE_ALLOW;
                 }
@@ -544,9 +569,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 if (!sc.enabled) {
                     return GATE_ALLOW;
                 }
-                beamDirs.clear();
-                beamProofList.clear();
-                if (beamProofs(q, beamEye(q, beamEyeScratch), cached, beamDirs, beamProofList) != BEAM_PROVEN) {
+                if (beamProofs(q, beamEye(q, beamEyeScratch), cached) != BEAM_PROVEN) {
                     return GATE_ALLOW;
                 }
                 verdict = GATE_AIM;
@@ -562,6 +585,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         BlockView cached = cache.reset(blocks);
         if (s.enabled) {
             WallGeometry.Proof[] proofs = wallProofs(q, cached);
+            if (proofs != null && q.mayLie(cached)) {
+                q = q.lowered();
+                proofs = wallProofs(q, cached);
+            }
             if (proofs != null) {
                 if (proven.size() < MAX_QUEUED) {
                     proven.add(new Pending(CheckType.WALL_A, q, proofs));
@@ -592,15 +619,24 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             return;
         }
         WallGeometry.Proof[] proofs = wallProofs(q, shaped);
+        if (proofs != null && q.mayLie(shaped)) {
+            q = q.lowered();
+            eye = beamEye(q, eye);
+            proofs = wallProofs(q, shaped);
+        }
         if (proofs != null) {
             if (proven.size() < MAX_QUEUED) {
                 proven.add(new Pending(CheckType.WALL_D, q, proofs));
             }
             return;
         }
-        beamDirs.clear();
-        beamProofList.clear();
-        if (beamProofs(q, eye, shaped, beamDirs, beamProofList) == BEAM_PROVEN) {
+        int r = beamProofs(q, eye, shaped);
+        if (r == BEAM_PROVEN && q.mayLie(shaped)) {
+            q = q.lowered();
+            eye = beamEye(q, eye);
+            r = beamProofs(q, eye, shaped);
+        }
+        if (r == BEAM_PROVEN) {
             if (proven.size() < MAX_QUEUED) {
                 proven.add(new Pending(CheckType.WALL_D, q, eye.clone(), beamDirs.toArray(new double[0][]),
                         beamProofList.toArray(new WallGeometry.Proof[0])));
@@ -666,9 +702,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * Not judged if no ray reaches the target (ReachA/HitboxA's attack).
      */
     private int beamJudge(CheckSettings sc, Query q, BlockView cached, double[] eye) {
-        beamDirs.clear();
-        beamProofList.clear();
-        int r = beamProofs(q, eye, cached, beamDirs, beamProofList);
+        int r = beamProofs(q, eye, cached);
+        if (r == BEAM_PROVEN && q.mayLie(cached)) {
+            q = q.lowered();
+            eye = beamEye(q, eye);
+            r = beamProofs(q, eye, cached);
+        }
         if (r == BEAM_NOT_AIMED) {
             return r;
         }
@@ -708,12 +747,15 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /**
-     * WallC's proofs for {@code q} into {@code dirs} and {@code proofs}: {@link #BEAM_NOT_AIMED} if no look direction
+     * WallC's proofs for {@code q} into {@link #beamDirs} and {@link #beamProofList}: {@link #BEAM_NOT_AIMED} if no look direction
      * reaches a target candidate, {@link #BEAM_OPEN} if one that does is not proven (or creative's block trace may end
      * first), else {@link #BEAM_PROVEN}.
      */
-    private int beamProofs(Query q, double[] eye, BlockView cached, ArrayList<double[]> dirs,
-                           ArrayList<WallGeometry.Proof> proofs) {
+    private int beamProofs(Query q, double[] eye, BlockView cached) {
+        ArrayList<double[]> dirs = beamDirs;
+        ArrayList<WallGeometry.Proof> proofs = beamProofList;
+        dirs.clear();
+        proofs.clear();
         double[] dir = beamDir;
         beamBlocker.dir = dir;
         beamBlocker.blocks = cached;
@@ -791,6 +833,11 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             beamJudged++;
         } else {
             judged++;
+        }
+        if (q.mayLie(cached)) {
+            // Water or a block above that was only now known.
+            sub.pass(s);
+            return;
         }
         if (p.proofs == null) {
             for (int i = 0; i < p.beamProofs.length; i++) {

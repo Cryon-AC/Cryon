@@ -21,6 +21,14 @@ public interface BlockView {
         return RayShapes.NONE;
     }
 
+    /**
+     * The id of the block the client certainly had here at the attack (0: air), or -1 if it may have had another one or
+     * the block is not known. For what stood around the attacker ({@link LowPose}).
+     */
+    default int type(int x, int y, int z, long ackedSequence) {
+        return -1;
+    }
+
     /** True if proofs through this view may count {@link #rayShape}s as well as full cubes (WallD). */
     default boolean shapes() {
         return false;

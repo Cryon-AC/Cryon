@@ -53,6 +53,11 @@ final class ShapedWorld implements BlockView {
         return known ? shapeAt(x, y, z) : RayShapes.NONE;
     }
 
+    @Override
+    public int type(int x, int y, int z, long ackedSequence) {
+        return known ? state(x, y, z) >>> 4 : -1;
+    }
+
     int shapeAt(int x, int y, int z) {
         int state = state(x, y, z);
         if (state <= 0 || state == STONE) {

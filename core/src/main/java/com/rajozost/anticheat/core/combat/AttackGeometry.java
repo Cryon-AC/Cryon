@@ -576,6 +576,9 @@ public final class AttackGeometry {
         out.eyeSlack = positionSlack;
         out.eyeLow = Math.min(eyeHeights[0], eyeHeights[eyeCount - 1]);
         out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        // The swimming pose comes last, after one or two upright ones.
+        out.eyeLowUpright = Math.min(eyeHeights[0], eyeHeights[Math.max(0, swimPossible ? eyeCount - 2 : eyeCount - 1)]);
+        out.poseByWorld = swims;
         out.pickBorder = border;
         out.lookFormula = lookFormula;
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);

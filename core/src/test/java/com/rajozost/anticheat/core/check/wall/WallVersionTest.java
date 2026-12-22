@@ -79,11 +79,16 @@ class WallVersionTest {
         }
 
         void attack() {
+            attack(() -> { });
+        }
+
+        void attack(Runnable beforeConfirmation) {
             ctx.clientSwing(now += MS);
             ctx.clientAttack(now += MS, TARGET);
             tick();
             long at = now + WallChecks.SETTLE_NANOS;
             walls.drain(world, at, WallChecks.NEVER, 1, 1);
+            beforeConfirmation.run();
             walls.drain(world, at + 50 * MS, WallChecks.NEVER, 2, 2);
         }
 
@@ -150,5 +155,39 @@ class WallVersionTest {
             long failures = f.players.failures() + f.players.aimedFailures();
             assertEquals(protocol >= Protocols.V1_14 ? 0 : 1, failures, Protocols.name(protocol));
         }
+    }
+
+    @Test
+    void aSprinting1_13ClientSwimsOnlyInWater() {
+        // Upside-down slabs in front of the standing eye; the swimming eye (0.4) looks under them.
+        for (int protocol : new int[]{47, 340, 404, 498, 774}) {
+            for (boolean water : new boolean[]{false, true}) {
+                Fight f = new Fight(protocol, RayShapes.LINKS_ALL);
+                for (int z = -3; z <= 4; z++) {
+                    f.world.set(2, 65, z, 44 << 4 | 8);
+                }
+                if (water) {
+                    f.world.set(0, 64, -1, 9 << 4);
+                }
+                f.ctx.clientEntityAction(f.now += MS, START_SPRINTING);
+                f.settle();
+                f.attack();
+                assertEquals(protocol >= Protocols.V1_13 && water ? 0 : 1, f.walls.shapeFailures(),
+                        Protocols.name(protocol) + ", water " + water);
+            }
+        }
+    }
+
+    @Test
+    void waterSeenOnlyAtTheConfirmationPasses() {
+        Fight f = new Fight(774, RayShapes.LINKS_ALL);
+        for (int z = -3; z <= 4; z++) {
+            f.world.set(2, 65, z, 44 << 4 | 8);
+        }
+        f.ctx.clientEntityAction(f.now += MS, START_SPRINTING);
+        f.settle();
+        f.attack(() -> f.world.set(0, 64, -1, 9 << 4));
+        assertEquals(0, f.walls.shapeFailures());
+        assertEquals(1, f.walls.shapeJudged());
     }
 }
