@@ -472,8 +472,8 @@ public final class ModernMovementSimulation {
                 ground = false;
                 cheatTicks++;
             }
-            // Minecraft.handleKeybinds, before the tick: the item in use starts or is let go.
-            if (item != sentItem) {
+            // Minecraft.handleKeybinds, before the tick: the item in use starts or is let go (itemUse sends its own).
+            if (!itemUse && item != sentItem) {
                 if (item) {
                     sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
                 } else {
