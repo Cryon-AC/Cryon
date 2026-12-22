@@ -85,6 +85,16 @@ public final class SkippedTicks {
         return clock(nanos) + SLACK_NANOS;
     }
 
+    /**
+     * The client answered a teleport at {@code nanos}: before its first flying packet the only anchor there is, for
+     * ticks it runs without one from the start and for a stall of its first packets.
+     */
+    public void answered(long nanos) {
+        if (recorded == 0) {
+            record(nanos);
+        }
+    }
+
     /** A flying packet that ends a tick arrived at {@code nanos}. */
     public void record(long nanos) {
         if (recorded == 0) {

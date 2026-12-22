@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -55,6 +56,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWo
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.version.Protocols;
+import io.netty.buffer.ByteBuf;
+
 import java.util.List;
 
 /**
@@ -159,6 +162,10 @@ final class OutboundBridge implements PacketListener {
             sink.serverSpawnMob(now, spawn.getEntityId(), spawn.getEntityType().getLegacyId(ClientVersion.V_1_8),
                     fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
             schedulePostTransaction(event, session);
+        } else if (type == PacketType.Play.Server.SPAWN_ENTITY) {
+            if (spawnObject((ByteBuf) event.getByteBuf(), Protocols.newerThan18(session.protocol()), sink, now)) {
+                schedulePostTransaction(event, session);
+            }
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             sink.serverDestroyEntities(now, new WrapperPlayServerDestroyEntities(event).getEntityIds());
             schedulePostTransaction(event, session);
@@ -230,6 +237,12 @@ final class OutboundBridge implements PacketListener {
                 session.writeTransactionBeforeSend();
                 Vector3d v = velocity.getVelocity();
                 sink.serverEntityVelocity(System.nanoTime(), velocity.getEntityId(), velocityShort(v.getX()),
+                        velocityShort(v.getY()), velocityShort(v.getZ()));
+                schedulePostTransaction(event, session);
+            } else if (session.context().fireballs().get(velocity.getEntityId()) != null) {
+                // Another player hit it, or a plugin threw it: the client's copy flies on with this motion.
+                Vector3d v = velocity.getVelocity();
+                sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()),
                         velocityShort(v.getY()), velocityShort(v.getZ()));
                 schedulePostTransaction(event, session);
             }
@@ -552,6 +565,33 @@ final class OutboundBridge implements PacketListener {
             ByteBufHelper.readerIndex(buf, start);
         }
         return decode ? flags(new WrapperPlayServerEntityMetadata(event).getEntityMetadata()) : -1;
+    }
+
+    /**
+     * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), two angle bytes, int data, and the speed as
+     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball) and, with {@code crystals}, an
+     * end crystal (Reach/Hitbox judge a 1.9+ client's hits on it). Read without moving the reader index and without
+     * allocating: dropped items and arrows come here too.
+     */
+    static boolean spawnObject(ByteBuf buf, boolean crystals, ConnectionEvents sink, long now) {
+        int at = buf.readerIndex();
+        int entityId = 0;
+        byte part;
+        int shift = 0;
+        do {
+            part = buf.getByte(at++);
+            entityId |= (part & 0x7F) << shift;
+            shift += 7;
+        } while (part < 0 && shift < 35);
+        int type = buf.getByte(at++);
+        if (!Fireballs.isFireball(type) && !(crystals && type == ConnectionEvents.OBJECT_ENDER_CRYSTAL)) {
+            return false;
+        }
+        boolean speed = buf.getInt(at + 14) > 0;
+        sink.serverSpawnObject(now, entityId, type, buf.getInt(at), buf.getInt(at + 4), buf.getInt(at + 8),
+                speed ? buf.getShort(at + 18) : 0, speed ? buf.getShort(at + 20) : 0,
+                speed ? buf.getShort(at + 22) : 0);
+        return true;
     }
 
     /**

@@ -29,8 +29,9 @@ import java.util.function.Supplier;
  *   <li>ClientD: the brand does not fit the client: {@code vanilla} with Forge's channels registered, {@code fml,forge}
  *       without them, vanilla in another spelling, two brands, unprintable text, a malformed mod list, or no brand at
  *       all from a 1.8 client (vanilla, Forge, OptiFine always send one).</li>
- *   <li>ClientE: the client joined with a protocol only ReachA/B and HitboxA/B judge: 1.9+ through ViaVersion (1.8
- *       and, from 2026-12-13, 1.7 through ViaRewind get every check), so staff see every one;
+ *   <li>ClientE: the client joined as 1.9+ through ViaVersion, which most checks judge by its own release's rules but
+ *       only with alerts, or with an unknown version, which only ReachA/B and HitboxA/B judge (1.8 and, from
+ *       2026-12-13, 1.7 through ViaRewind get every check), so staff see every one;
  *       {@code client-version.kick} (on by default from 2026-12-16) keeps them out.</li>
  *   <li>ClientF: the Forge in the mod list belongs to another Minecraft version than the protocol the client joined
  *       with: a 1.8.9 Forge client that a built-in version switcher (ViaMCP) sends in as 1.7 or 1.9+ to escape the
@@ -102,7 +103,7 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private int protocol;
     private String versionName;
     /** How ClientE describes the version and what judges it. */
-    private String versionHow = VIA_HOW;
+    private String versionHow;
     private boolean versionReported;
 
     private String brand;
@@ -149,7 +150,9 @@ public final class ClientChecks implements PlayerContext.TickListener {
         this.versionName = versionName == null ? Protocols.name(protocol) : versionName;
     }
 
-    private static final String VIA_HOW = "through ViaVersion: only ReachA/B and HitboxA/B judge this client";
+    private static final String VIA_HOW = "through ViaVersion: judged by its own version's rules, alerts only"
+            + " except Reach and Hitbox";
+    private static final String UNKNOWN_HOW = "through ViaVersion: only ReachA/B and HitboxA/B judge this client";
 
     /**
      * The client's real version became known after the join: behind a proxy the server first sees the proxy's 1.8
@@ -160,7 +163,7 @@ public final class ClientChecks implements PlayerContext.TickListener {
     public void onVersion(PlayerContext player, int protocol, String versionName, String how) {
         this.protocol = protocol;
         this.versionName = versionName == null ? Protocols.name(protocol) : versionName;
-        this.versionHow = how == null ? VIA_HOW : how;
+        this.versionHow = how;
         this.expectBrand = protocol == PROTOCOL_1_8;
         this.versionReported = false;
     }
@@ -409,10 +412,11 @@ public final class ClientChecks implements PlayerContext.TickListener {
             versionReported = true;
             if (protocol == Protocols.UNKNOWN) {
                 // PacketEvents does not know it (a snapshot, or a release newer than it): not judged like 1.8.
-                report(player, versionCheck, "joined with an unknown version " + versionHow);
+                report(player, versionCheck, "joined with an unknown version "
+                        + (versionHow == null ? UNKNOWN_HOW : versionHow));
             } else if (protocol != PROTOCOL_1_8 && protocolFamily(protocol) != FAMILY_1_7) {
                 report(player, versionCheck, "joined as " + versionName + " (protocol " + protocol + ") "
-                        + versionHow);
+                        + (versionHow == null ? VIA_HOW : versionHow));
             }
         }
         if (settled) {

@@ -25,6 +25,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
@@ -43,6 +44,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -215,6 +217,7 @@ final class BenchSession {
                 new RegenChecks(CFG, out, timer),
                 new TowerChecks(CFG, out),
                 new HorseJumpChecks(CFG, out),
+                new AntiFireballChecks(CFG, out),
                 new AutoRespawnChecks(CFG, out),
                 new WTapChecks(CFG, out),
                 new BlockHitChecks(CFG, out),
@@ -223,6 +226,7 @@ final class BenchSession {
                 new ShiftChecks(CFG, out),
                 new JumpChecks(CFG, out),
                 new InventoryWalkChecks(CFG, out),
+                new ModernRefillChecks(CFG, out),
                 sprint,
         };
         for (Object[] group : new Object[][] {all, rest}) {
@@ -272,17 +276,18 @@ final class BenchSession {
                 if (sp) {
                     sprint.drain(view);
                 }
-                if (ph) {
+                if (ph && phase.hasQueued()) {
                     phase.drain(wallView, false);
                 }
-                if (pr) {
+                if (pr && prediction.hasQueued()) {
                     prediction.drain(world);
                 }
                 mark[0]++;
-                if (w) {
+                // WallService asks first: an empty drain would only add the two iterators it makes to these rows.
+                if (w && walls.hasQueued()) {
                     walls.drain(wallView, nanos, WallChecks.NEVER, mark[0], mark[0]);
                 }
-                if (in) {
+                if (in && interact.hasQueued()) {
                     interact.drain(wallView, nanos, WallChecks.NEVER, mark[0], mark[0]);
                 }
             });

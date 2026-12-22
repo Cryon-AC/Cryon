@@ -119,10 +119,16 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   (`SetbackRules.fallAt*`). Limits: a target run on along a knockback adds only its last tick, and a player launched up
   from the safe position and set back before it has fallen a block takes nothing.
   Real server (`LiveServerTest`, CheatHover, 14 blocks down by setbacks alone): 0 damage before, now at least 8 half
-  hearts, asserted.
+  hearts, asserted for every time it lands (FlyA may keep it on the platform instead).
 - TimerA, InventoryWalkA and NoSlowA judge the time, the window or the item, not the position: confirmed in a real fall,
   they do not lift the player to a safe position above it (the ledge it was knocked off); "would lift out of a fall" in
   `/ac info`. On the ground, or asked by a check that judges the position, the setback goes out as before.
+- A check that judges the position (FlyA) does not lift a player out of a real fall either (from 2026-12-22): FlyA is
+  confirmed in the second tick of a hover, PredictionA judges three ticks late, so a cheat that fell 11 blocks and
+  hovered right above the ground was put back on the platform unhurt (15-16 times in 20 s on the real server). Now it
+  goes on falling until PredictionA's target takes over, which goes on down (0 times, 11 half hearts; `LiveServerTest`,
+  CheatLateHover). Where PredictionA does not judge, the 10th ask in the fall (`SetbackRules.FALL_ASKS`) goes to the safe
+  position with the fall distance kept, so the damage comes there.
 - One reused `Location` per tick; a setback allocates one.
 - `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
   1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure
@@ -143,6 +149,10 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   put back where it cheated, still on the ground as far as 1.8.9 knows (`onGround` survives an `S08`), so it could
   jump from there. Seen live under 300 ms (`LiveLagTest`, the glide bot 1.1 blocks above a legit jump's peak). The
   target lets go with that setback's answer; a failure after it holds a new one.
+  PredictionA judges its ticks 3 late, so for up to 4 ticks after that answer the old target was still held and no longer
+  covered: another check's failure (FlyA on the last gliding tick) sent it, and the client, standing on the ground by
+  then, jumped from it (#340: y 6.420 against 5.249, 1 of 24 glide bots in a minute, 0 of 72 since). A target from a tick before the
+  last teleport the client processed now counts as stale too (`PredictionChecks.setbackStale`).
 - Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
   processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
   most once a minute. Processed = answered, or passed: the client answered the transaction after it without the

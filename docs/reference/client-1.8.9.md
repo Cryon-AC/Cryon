@@ -42,6 +42,7 @@ Sources were read from a public MCP 1.8.9 workspace; no Mojang code is copied in
 | P5 | `S18` teleports set `serverPos`; if the target is within `1/32` on x and z and `1/64` on y of the current position, the current position is kept as the target. | `NetHandlerPlayClient.handleEntityTeleport` |
 | P6 | `S0C` spawns place the player directly at `pos / 32` with no interpolation. | `NetHandlerPlayClient.handleSpawnPlayer` |
 | P7 | Other players' motion (`S12`) does not move them on the client: `EntityOtherPlayerMP.onLivingUpdate` never calls `moveEntity`. | `EntityOtherPlayerMP.onLivingUpdate` |
+| P8 | `S13` takes the entity out of the world: whoever rides it is dismounted (at the vehicle's x and z, on top of its box, the motion of the last tick kept) and it leaves its own vehicle, as by an `S1B` without one. A 1.8.8 server writes the rider nothing else when its vehicle dies or is removed: `World.updateEntities` only forgets the vehicle, while a dismount through `EntityPlayerMP.mountEntity` writes an `S1B` and an `S08`. | `WorldClient.removeEntityFromWorld`, `World.removeEntity`, `Entity.mountEntity` |
 
 ## Own motion (Velocity checks)
 

@@ -467,7 +467,9 @@ Flag and log only (`NO_BAN`, `NO_MITIGATE`).
   attacks judged, the same 9 failures, 0 on legit traces. Few legit attacks are judged (a fight with a third player
   close to the line of sight): needs traces of legit fights with 3+ players close together.
 - Cost: only for attacks with another player between the eye and the target that WallB did not prove; at most 27
-  directions, each a part split as WallB's; no allocation besides the proof's parts.
+  directions, each a part split as WallB's. WallB and WallE together: 3.3 µs and no allocation per attack past a player
+  who stands partly in front of the target (`CoverAllocationTest`; 3.6 µs and 4,160 bytes until 2026-12-22, when the
+  splits of each proof got one scratch per check).
 
 ## Live test
 

@@ -40,10 +40,12 @@ tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
 tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 7
 backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	32: BacktrackA 1
+smart-backtrack-tick-20ms	0.000000	ms i snit pr. slag	maxMs 0, minShare 1, chance 1	5/5	0.794: BacktrackA 17
 selective-backtrack-20ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 2 MisplaceB 2
 fakelag-20ms	253.000000	ms længste faktiske hold	maxMs 598, minShare 0.094, recoilMs 314	2/5	292: FakeLagD 1
 backtrack-80ms	4.000000	ms	holdMs 4	5/5	8: BacktrackG 1
-smart-backtrack-80ms	38.887063	ms i snit pr. slag	maxMs 63, minShare 0.25, chance 0.988	4/5	39.4: BacktrackG 1
+smart-backtrack-80ms	47.256801	ms i snit pr. slag	maxMs 63, minShare 1, chance 0.75	3/5	47.6: BacktrackF 3
+smart-backtrack-tick-80ms	42.116088	ms i snit pr. slag	maxMs 46, minShare 1, chance 0.916	1/5	42.2: BacktrackE 5
 selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1 MisplaceB 1
 fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, recoilMs 485	5/5	304: FakeLagD 3
 backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
@@ -62,6 +64,13 @@ spawnhold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	
 teleporthold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.051: BacktrackE 1 HitboxB 3 MisplaceB 2 ReachA 3 ReachB 2
 tickbank-20ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.013: HitboxB 2 MisplaceB 2
 tickbank-80ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.055: HitboxB 4 HitboxC 175 MisplaceB 3 TickBaseB 10
+reach-headturn-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2 HitboxC 45 MisplaceB 3
+hitbox-headturn-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 2 HitboxC 45 MisplaceB 3
+reach-teleports-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 HitboxC 23 MisplaceB 2
+reach-teleports-1.7-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+reach-jitter-40ms	0.000000	blokke over 3,0	reach 3, jitterMs 15	5/5	0.011: HitboxC 6 MisplaceB 1
+reach-stalls-40ms	0.000000	blokke over 3,0	reach 3, stallMs 0	5/5	0.012: HitboxC 53 MisplaceB 1
+reach-fasttarget-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
 blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
 blink-slinky	456.000000	ms	holdMs 456, everyMs 4264	5/5	457: BlinkD 1
 blink-random-20ms	410.000000	ms i snit	maxMs 485	5/5	418: BlinkF 2
@@ -99,6 +108,8 @@ serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
+slowframes-fights	52.421875	fps under 60	fps 7.578	3/5	52.9: FakeLagA 16
+slowframes-stutter	155.000000	ms længste billede	longestMs 155	5/5	160: FakeLagA 5
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 41 VelocityF 46
 velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 40 VelocityF 48
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71
@@ -176,6 +187,20 @@ wtap-delay-3	85.937500	% af slagene	chance 0.859	5/5	86.7: WTapE 6
 wtap-blockhit	100.000000	% af slagene	chance 1	5/5	-
 hitselect-10	71.093750	% af slagene	chance 0.711	5/5	71.9: HitSelectA 1
 hitselect-servertime-14	100.000000	% af slagene	chance 1	5/5	-
+aura-eating-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+aura-blocking-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+aura-digging-40ms	0.000000	slag/min	chance 0	5/5	0.6: FastBreakA 3 KillAuraA 3
+aura-blocking-click-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
+aura-eating-click-40ms	0.000000	slag/min	chance 0	5/5	1.4: KillAuraE 6
+aura-eating-swap-40ms	8.000000	slag/min	chance 0.09	5/5	9.2: KillAuraE 2
+aura-eating-resync-40ms	3.000000	slag/min	chance 0.098	5/5	3.2: KillAuraE 2
+aura-eating-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+aura-blocking-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+aura-digging-250ms	0.000000	slag/min	chance 0	5/5	0.6: FastBreakA 3 KillAuraA 3
+aura-blocking-click-250ms	0.000000	slag/min	chance 0	5/5	0.4: KillAuraE 2
+aura-eating-click-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+aura-eating-swap-250ms	9.000000	slag/min	chance 0.09	3/5	10.4: KillAuraE 1
+aura-eating-resync-250ms	2.800000	slag/min	chance 0.109	4/5	3.4: KillAuraE 1
 scaffold-silent	0.000000	placeringer/min	turnSpeed 0, steer 0	5/5	0.4: ScaffoldI 1
 scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 39
 scaffold-keepy	0.000000	placeringer/min	turnSpeed 0	5/5	0.4: ScaffoldI 1

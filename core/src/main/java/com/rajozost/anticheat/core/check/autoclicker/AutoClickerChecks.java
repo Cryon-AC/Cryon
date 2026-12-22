@@ -86,7 +86,7 @@ import java.util.function.Supplier;
  * its longest delay. {@code margin} such judgements in a row fail.
  *
  * <p>1.9-1.21.1 clients (ViaVersion) send no flying packet in an idle tick, so an interval may span ticks no packet
- * shows ({@link PlayerContext#skippedBeforeTick}, the translator's idle packets): it is then known only between the
+ * shows ({@link PlayerContext#skippedBeforeTick}): it is then known only between the
  * flying packets in it and the ticks the time allows ({@link #unknownInterval}), and each check takes it only where
  * that cannot make a hand look like a clicker (docs/CLIENT-1.9.md).
  */
@@ -202,17 +202,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** Flying packets since the last click's: each is a tick of its own, so the fewest ticks between two clicks. */
     private long flyingsSinceClick;
     /**
-     * Arrivals of the last flying packets (not the translator's idle packets) and their count: the time since one
+     * Arrivals of the last flying packets and their count: the time since one
      * bounds the ticks a client can have skipped since ({@link SkippedTicks}), for all spans after it together.
      */
     private final long[] arrivals = new long[ARRIVALS];
     private long flyings;
     /** The flying packet that ended the last click's span. */
     private long lastClickFlying = -1;
-    /** The translator's idle packets since the last flying packet, and the swings and attacks that came before them. */
-    private int idlePackets;
-    private int idleSwings;
-    private int idleAttacks;
     /** Spans of a 1.9+ client that may hold skipped ticks ({@link PlayerContext#skippedBeforeTick}). */
     private long unsureSpans;
     /**
@@ -335,25 +331,14 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tickNanos = nanos;
-        if (player.skipsTicks() && player.tickStatusOnly()) {
-            // The translator's idle packet (ViaVersion on a proxy, or without nms-player-ticking) on its own clock: no
-            // tick of the client's, but maybe one it skipped. Its clicks go with the next flying packet's span.
-            idlePackets = Math.min(idlePackets + 1, MAX_UNSURE_TICKS);
-            idleSwings += player.clicksThisTick();
-            idleAttacks += player.attacksThisTick();
-            return;
-        }
         if (clockOrigin == Long.MIN_VALUE) {
             clockOrigin = nanos;
         }
         // An attack is always a click (clickMouse), also when its swing was excluded as a dig or place swing.
-        int n = Math.max(player.clicksThisTick() + idleSwings, player.attacksThisTick() + idleAttacks);
+        int n = Math.max(player.clicksThisTick(), player.attacksThisTick());
         // A 1.9+ client's span since its last flying packet may hold ticks without one: its clicks may lie in any of
         // them. The rates take them spread evenly over all those ticks (never faster than they were).
-        int hidden = Math.min(Math.max(player.skippedBeforeTick(), idlePackets), MAX_UNSURE_TICKS);
-        idlePackets = 0;
-        idleSwings = 0;
-        idleAttacks = 0;
+        int hidden = Math.min(player.skippedBeforeTick(), MAX_UNSURE_TICKS);
         for (int k = 0; k < hidden; k++) {
             count(player, n / (hidden + 1) + (k < n % (hidden + 1) ? 1 : 0));
             ticks++;

@@ -5,8 +5,11 @@ import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -36,22 +39,39 @@ class AttackGeometrySimulationTest {
         return runSim(new VanillaCombatSimulation(cfg), true);
     }
 
+    private static void collect(Collected c, AttackResult attack) {
+        AttackResult copy = new AttackResult();
+        copy.copyFrom(attack);
+        c.results.add(copy);
+        if (attack.status == AttackResult.Status.OK) {
+            c.ok++;
+        }
+    }
+
     /**
      * {@code allResolved}: else the attacks of a last idle stretch may wait for a flying packet the run ends before
      * (at most one a tick of {@link VanillaCombatSimulation.Config#idleTicksMax}).
      */
     private static Collected runSim(VanillaCombatSimulation sim, boolean allResolved) {
+        return runSim(sim, allResolved, ctx -> ctx);
+    }
+
+    private static Collected runSim(VanillaCombatSimulation sim, boolean allResolved,
+                                    java.util.function.Function<PlayerContext, ConnectionEvents> before) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Collected c = new Collected();
-        ctx.addAttackListener((player, attack) -> {
-            AttackResult copy = new AttackResult();
-            copy.copyFrom(attack);
-            c.results.add(copy);
-            if (attack.status == AttackResult.Status.OK) {
-                c.ok++;
+        ctx.addAttackListener(new com.rajozost.anticheat.core.combat.AttackListener() {
+            @Override
+            public boolean acceptsMobs() {
+                return true;
+            }
+
+            @Override
+            public void onAttack(PlayerContext player, AttackResult attack) {
+                collect(c, attack);
             }
         });
-        sim.run(ctx);
+        sim.run(before.apply(ctx));
         if (allResolved) {
             assertEquals(sim.attacks().size(), c.results.size(), "every simulated attack must be resolved");
         } else {
@@ -181,12 +201,13 @@ class AttackGeometrySimulationTest {
      */
     @Test
     void everyReleaseSeesTheTargetWhereTheModelDoes() {
-        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774};
+        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774,
+                777, 778, 779};
         for (int protocol : protocols) {
             int judged = 0;
             java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
             for (double[] net : NETWORK_PROFILES) {
-                for (int variant = 0; variant < 4; variant++) {
+                for (int variant = 0; variant < 6; variant++) {
                     VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
                     cfg.protocol = protocol;
                     cfg.tickEnd = protocol >= 768;
@@ -198,6 +219,11 @@ class AttackGeometrySimulationTest {
                     cfg.teleportChance = 0.12;
                     cfg.rotationChance = 0.35;
                     cfg.viaTeleportRotation = (variant & 2) != 0;
+                    if (variant >= 4) {
+                        // Mobs (26.4+: a rotation-only packet's step weighs their update interval, 3) with each
+                        // release's own box: a zombie (1.7: 1.8 high), a cow (1.9+: 1.4 high), a villager (1.9+: 1.95).
+                        cfg.mobType = variant == 4 ? 54 : (protocol & 1) == 0 ? 92 : 120;
+                    }
                     for (AttackResult r : run(cfg).results) {
                         statuses.merge(r.status, 1, Integer::sum);
                         if (r.status != AttackResult.Status.OK) {
@@ -375,6 +401,70 @@ class AttackGeometrySimulationTest {
     }
 
     /**
+     * As {@link #everyReleaseSeesTheTargetWhereTheModelDoes}, after every client tick instead of at the hits: where the
+     * client shows the target is inside a branch, to the last bits.
+     */
+    @Test
+    void everyReleaseShowsTheTargetInsideABranch() {
+        for (int protocol : new int[]{5, 47, 340, 573, 754, 765, 770, 774, 777, 778}) {
+            int ticks = 0;
+            double widest = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (int variant = 0; variant < 3; variant++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.tickEnd = protocol >= 768;
+                    cfg.seed = 104729L * protocol + 31L * (long) net[0] + variant;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1200;
+                    cfg.targetSpeed = variant == 1 ? 0.012 : 0.22;
+                    cfg.teleportChance = 0.12;
+                    cfg.rotationChance = 0.35;
+                    cfg.viaTeleportRotation = variant == 1;
+                    cfg.mobType = variant == 2 ? 54 : cfg.mobType;
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                    List<double[]> shown = sim.recordShownTarget();
+                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                    String at = protocol + " net " + net[0] + "/" + net[1] + " variant " + variant + " tick ";
+                    int[] tick = {0, 0};
+                    double[] sum = {0};
+                    ctx.addTickListener((player, nanos) -> {
+                        double[] s = tick[0] < shown.size() ? shown.get(tick[0]++) : null;
+                        TrackedPlayer t = (cfg.mobType >= 0 ? player.mobs() : player.entities()).get(42);
+                        if (s == null || s[3] == 0 || t == null
+                                || !t.spawnedOnClient(player.latency().ackedSequence())) {
+                            return;
+                        }
+                        assertTrue(!t.degraded(), at + tick[0] + " degraded");
+                        double best = Double.POSITIVE_INFINITY;
+                        for (int b = 0; b < t.branchCount(); b++) {
+                            double dx = t.branchX(b) - s[0];
+                            double dy = t.branchY(b) - s[1];
+                            double dz = t.branchZ(b) - s[2];
+                            best = Math.min(best, Math.sqrt(dx * dx + dy * dy + dz * dz) - t.branchRadius(b));
+                        }
+                        assertTrue(best <= 2e-9, at + tick[0] + " outside by " + best);
+                        tick[1]++;
+                        sum[0] += t.maxRadius();
+                    });
+                    sim.run(ctx);
+                    ticks += tick[1];
+                    double radius = sum[0] / Math.max(1, tick[1]);
+                    widest = Math.max(widest, radius);
+                    // 26.3 queues what is uncertain, and 1.9-1.21.1 may have left out any tick's packet.
+                    double limit = (protocol == 777 || Protocols.skipsTicks(protocol, cfg.tickEnd) ? 0.05 : 0.01)
+                            * (net[1] <= 40 ? 1 : 6);
+                    assertTrue(radius < limit, at + "mean radius " + radius);
+                }
+            }
+            System.out.printf("protocol %d: %d ticks inside a branch, worst mean radius %.4f%n", protocol, ticks,
+                    widest);
+            assertTrue(ticks > 18_000, protocol + ": " + ticks);
+        }
+    }
+
+    /**
      * 1.12.2, 1.18.2 and 1.21.4 without the tick-end flying packet (ViaVersion before 5.13) skip idle ticks. With idle
      * stretches (no movement, no turning: no flying packet) and frame stalls (missed ticks run in one frame), every
      * attack is judged (the entity model follows the ticks the client may have skipped as optional ticks), and a
@@ -382,7 +472,7 @@ class AttackGeometrySimulationTest {
      */
     @Test
     void tickSkippingClientsAreAllJudgedAndFailNothing() {
-        for (int protocol : new int[]{340, 758, 769}) {
+        for (int protocol : new int[]{340, 758, 769, 777}) {
             int judged = 0;
             int attacks = 0;
             long skips = 0;
@@ -430,7 +520,7 @@ class AttackGeometrySimulationTest {
     void longIdleStretchesAndStallsFailNothing() {
         int judged = 0;
         int attacks = 0;
-        for (int protocol : new int[]{340, 769}) {
+        for (int protocol : new int[]{340, 769, 777}) {
             for (double[] net : NETWORK_PROFILES) {
                 for (long seed = 1; seed <= 2; seed++) {
                     VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
@@ -561,7 +651,7 @@ class AttackGeometrySimulationTest {
         int judged = 0;
         int attacks = 0;
         long skips = 0;
-        for (int protocol : new int[]{340, 758, 769}) {
+        for (int protocol : new int[]{340, 758, 769, 777}) {
             for (double accel : new double[]{0.13, 0.098}) {
                 for (double[] net : NETWORK_PROFILES) {
                     for (long seed = 1; seed <= 2; seed++) {
@@ -659,5 +749,82 @@ class AttackGeometrySimulationTest {
                 }
             }
         }
+    }
+
+    /**
+     * As above with ViaVersion on the proxy filling the idle ticks ({@code simulate-pt}): its packets come on its own
+     * clock, also while the client hangs and catches those ticks up later, so they are no ticks of the client's own.
+     */
+    @Test
+    void translatorsIdlePacketsFailNothing() {
+        for (int protocol : new int[]{107, 340, 404, 498, 754, 756, 763}) {
+            int judged = 0;
+            int attacks = 0;
+            int[] fillers = new int[1];
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 4; seed++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.seed = 13 * protocol + (long) net[0] + 1000 * seed;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1500;
+                    cfg.idleChance = 0.05;
+                    cfg.idleTicksMax = 12;
+                    cfg.stallChance = 0.01;
+                    cfg.stallMs = 300;
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                    long phase = 7_000_000L * seed;
+                    Collected c = runSim(sim, false, ctx -> idleFiller(ctx, phase, fillers));
+                    for (AttackResult r : c.results) {
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
+                        assertTrue(r.minPointDistance <= 3.0, protocol + " legit point " + r.minPointDistance);
+                        assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
+                    }
+                    judged += c.ok;
+                    attacks += c.results.size();
+                }
+            }
+            System.out.printf("protocol %d: %d of %d attacks judged, %d idle packets of the translator%n", protocol,
+                    judged, attacks, fillers[0]);
+            assertTrue(fillers[0] > 1000, protocol + ": idle packets " + fillers[0]);
+            assertTrue(judged > 0.9 * attacks, protocol + ": judged " + judged + " of " + attacks);
+        }
+    }
+
+    /**
+     * ViaVersion's idle task in front of {@code sink}: every 50 ms, a status-only packet with the client's last ground
+     * unless the connection's flying packets, each worth 50 ms and at most 20 behind, are ahead of the time.
+     */
+    private static ConnectionEvents idleFiller(ConnectionEvents sink, long phaseNanos, int[] written) {
+        long tick = 50_000_000L;
+        long[] next = {Long.MAX_VALUE};
+        long[] poll = new long[1];
+        boolean[] ground = new boolean[1];
+        return (ConnectionEvents) java.lang.reflect.Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    if (args != null && args.length > 0 && args[0] instanceof Long && next[0] != Long.MAX_VALUE) {
+                        for (; poll[0] <= (Long) args[0]; poll[0] += tick) {
+                            if (next[0] <= poll[0]) {
+                                sink.clientFlying(poll[0], false, 0, 0, 0, false, 0F, 0F, ground[0]);
+                                written[0]++;
+                                next[0] = Math.max(next[0] + tick, poll[0] - 20L * tick);
+                            }
+                        }
+                    }
+                    if (method.getName().equals("clientFlying")) {
+                        long now = (Long) args[0];
+                        if (next[0] == Long.MAX_VALUE) {
+                            next[0] = now;
+                            poll[0] = now + phaseNanos;
+                        }
+                        next[0] = Math.max(next[0] + tick, now - 20L * tick);
+                        ground[0] = (Boolean) args[args.length - 1];
+                    }
+                    return method.invoke(sink, args);
+                });
     }
 }

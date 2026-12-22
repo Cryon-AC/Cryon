@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * <p>A Backtrack that delays every incoming packet by a fixed amount while fighting adds that amount to every answer
  * to an own transaction, so it lifts the fastest answer of every second. A network does not: jitter, loss and Wi-Fi
  * stalls delay some answers, but between them the answers still come back at the floor, and the client's frame rate
- * cannot hold back the fastest of the ~20 answers a second either. A lift of {@value #BIG_STEP_MS} ms or more is told
+ * cannot hold back the fastest of the ~20 answers a second either, unless a frame is longer than a tick (below). A lift of {@value #BIG_STEP_MS} ms or more is told
  * from noise in {@value #BIG_FIGHTS} fights; below that, one fight is not enough, several are.
  *
  * <p>Per second of send time: the fastest answer to a transaction written within {@value #COMBAT_MS} ms after an own
@@ -28,7 +28,11 @@ import java.util.function.Supplier;
  * came for over {@value #SMOOTH_GAP_MS} ms, or that was written before such a gap ended and arrives after it began, is
  * left out (until 2026-12-20 such a gap dropped the whole second, so a short freeze once a second hid every fight).
  * A second with more answers left out than kept is not filed: a line that stalls that often (lost segments, Clumsy)
- * lifts even the kept answers while it recovers. The calm level is the median of the last {@value #CALM_SECONDS} calm
+ * lifts even the kept answers while it recovers. Under 20 fps frames and server ticks beat (15 fps: every answer waits
+ * one of four phases 17 ms apart, 10 fps: one of two 50 ms apart), so even the fastest answer of a second may wait up to
+ * a tick. Every frame then runs a tick right after its answers, and some run two: a fighting second that shows
+ * {@value #SLOW_FRAME_CATCH_UPS}+ catch-up ticks and no answer without a tick within {@value #SAME_FRAME_MS} ms counts
+ * for the big step only, unless most calm seconds were as slow (2026-12-22, #323). The calm level is the median of the last {@value #CALM_SECONDS} calm
  * seconds (at least
  * {@value #MIN_CALM_SECONDS}, none older than {@value #CALM_MAX_AGE_SECONDS} s) when a fight starts; a fight ends
  * {@value #FIGHT_GAP_MS} ms after its last attack. A fight with at least {@value #MIN_FIGHT_SECONDS} fighting seconds
@@ -61,6 +65,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     static final int FIGHT_GAP_MS = 3000;
     static final int MIN_ANSWERS = 5;
     static final int SMOOTH_GAP_MS = 150;
+    /** Ticks and answers of one frame are written at once. */
+    static final int SAME_FRAME_MS = 15;
+    static final int SLOW_FRAME_CATCH_UPS = 3;
     static final int CALM_SECONDS = 20;
     static final int MIN_CALM_SECONDS = 10;
     static final int CALM_MAX_AGE_SECONDS = 180;
@@ -95,10 +102,15 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     /** Answers of the second being collected that were left out and kept. */
     private int secondDropped;
     private int secondKept;
+    /** Slow frames in that second: the last answer no tick has followed yet, answers left alone, catch-up ticks. */
+    private long openAnswer = Long.MIN_VALUE;
+    private int aloneAnswers;
+    private int catchUps;
 
     // The last calm seconds' fastest answers.
     private final long[] calmSecond = new long[CALM_SECONDS];
     private final long[] calmFastest = new long[CALM_SECONDS];
+    private final boolean[] calmSlowFrames = new boolean[CALM_SECONDS];
     private int calmNext;
     private final long[] scratch = new long[FIGHT_SECONDS_CAP];
 
@@ -109,6 +121,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private long fightBand;
     /** {@link #calmLevel}'s spread (75th minus 25th percentile). */
     private long calmSpread;
+    /** Whether most of {@link #calmLevel}'s seconds had slow frames, now and when the fight started. */
+    private boolean calmSlow;
+    private boolean fightCalmSlow;
     private final long[] fightFastest = new long[FIGHT_SECONDS_CAP];
     private int fightSeconds;
     private final long[] fightHeld = new long[FIGHT_SECONDS_CAP];
@@ -163,6 +178,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             fightHeldSeconds = 0;
             fightCalm = calmLevel(nanos);
             fightBand = calmSpread;
+            fightCalmSlow = calmSlow;
         }
         lastAttack = Math.max(lastAttack, nanos);
         attacks[attackNext] = nanos;
@@ -196,14 +212,28 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             gapFrom = lastTick;
             gapTo = nanos;
         }
+        if (lastTick != Long.MIN_VALUE && nanos - lastTick <= SAME_FRAME_MS * MS) {
+            catchUps++;
+        }
+        closeAnswer(nanos);
+        openAnswer = Long.MIN_VALUE;
         lastTick = nanos;
         if (fight && nanos - lastAttack > FIGHT_CLOSE_NANOS) {
             endFight(player, nanos);
         }
     }
 
+    /** Counts the open answer as left alone when its frame has ended without a tick. */
+    private void closeAnswer(long nanos) {
+        if (openAnswer != Long.MIN_VALUE && nanos - openAnswer > SAME_FRAME_MS * MS) {
+            aloneAnswers++;
+        }
+    }
+
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        closeAnswer(nanos);
+        openAnswer = nanos;
         long sent = nanos - rttNanos;
         long s = Math.floorDiv(sent, SECOND);
         if (s != second) {
@@ -217,6 +247,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             calmAnswers = 0;
             secondDropped = 0;
             secondKept = 0;
+            aloneAnswers = 0;
+            catchUps = 0;
         }
         long floor = player.latency().floorNanos(nanos);
         if (floor < 0) {
@@ -253,12 +285,15 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         if (second == Long.MIN_VALUE || secondDropped > secondKept) {
             return;
         }
+        boolean slowFrames = aloneAnswers == 0 && catchUps >= SLOW_FRAME_CATCH_UPS;
         if (calmAnswers >= MIN_ANSWERS) {
             calmSecond[calmNext] = second;
+            calmSlowFrames[calmNext] = slowFrames;
             calmFastest[calmNext] = calmMin;
             calmNext = (calmNext + 1) % CALM_SECONDS;
         }
-        if (combatAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightSeconds < FIGHT_SECONDS_CAP) {
+        if (combatAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightSeconds < FIGHT_SECONDS_CAP
+                && (!slowFrames || fightCalmSlow)) {
             fightFastest[fightSeconds++] = combatMin;
         }
         if (heldAnswers >= MIN_ANSWERS && fight && fightCalm >= 0 && fightHeldSeconds < FIGHT_SECONDS_CAP) {
@@ -270,12 +305,17 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private long calmLevel(long nanos) {
         long now = Math.floorDiv(nanos, SECOND);
         int n = 0;
+        int slow = 0;
         for (int i = 0; i < CALM_SECONDS; i++) {
             long at = calmSecond[i];
             if (at != Long.MIN_VALUE && now - at <= CALM_MAX_AGE_SECONDS) {
                 scratch[n++] = calmFastest[i];
+                if (calmSlowFrames[i]) {
+                    slow++;
+                }
             }
         }
+        calmSlow = 2 * slow > n;
         if (n < MIN_CALM_SECONDS) {
             return -1L;
         }

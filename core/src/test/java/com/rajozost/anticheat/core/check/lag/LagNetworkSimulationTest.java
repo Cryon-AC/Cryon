@@ -328,6 +328,92 @@ class LagNetworkSimulationTest {
         }
     }
 
+    /** Slow frames while fighting: the frame rate drops, or six frames a second take 45-100 ms (300 s, seven fights). */
+    static List<Scenario> slowFights() {
+        List<Scenario> list = new ArrayList<>();
+        for (int fps : new int[]{25, 20, 16, 12, 10}) {
+            for (int down : new int[]{5, 25, 45}) {
+                for (int jitter : new int[]{5, 12, 20}) {
+                    list.add(new Scenario("fights at " + fps + " fps, " + down + " ms down, jitter " + jitter, c -> {
+                        c.fightFps = fps;
+                        c.down.baseMs = down;
+                        c.down.jitterMs = c.up.jitterMs = jitter;
+                    }));
+                }
+            }
+        }
+        for (int longest : new int[]{65, 100}) {
+            for (int jitter : new int[]{5, 8}) {
+                list.add(new Scenario("fights with frames up to " + longest + " ms, jitter " + jitter, c -> {
+                    c.durationMs = 300_000;
+                    c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000}, {140_000, 170_000},
+                            {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
+                    c.longFramesPerSecond = 6;
+                    c.longFrameMinMs = longest == 65 ? 45 : 50;
+                    c.longFrameMaxMs = longest;
+                    c.down.jitterMs = c.up.jitterMs = jitter;
+                }));
+            }
+        }
+        return list;
+    }
+
+    /**
+     * BacktrackA and slow frames (#131): an answer waits for the client's next frame, so a player whose game slows down
+     * in fights answers up to a frame later there than out of them. No legit player may fail, whatever part of a tick
+     * lies between the server's ticks and the client's.
+     */
+    @Test
+    void backtrackATellsSlowFramesFromHeldPackets() {
+        List<String> problems = new ArrayList<>();
+        for (Scenario s : slowFights()) {
+            for (int seed = 1; seed <= 2; seed++) {
+                Integer failures = run(s.config(seed)).get(CheckType.BACKTRACK_A);
+                if (failures != null) {
+                    problems.add(s.name + ", seed " + seed + ": " + failures + " failures");
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.size() + " legit runs failed BacktrackA: " + problems);
+    }
+
+    /**
+     * The other side of it: a Backtrack on a client that shows short frames is still caught when its holds are shorter
+     * than a tick and end in the frame of one (nothing but the frames tells such a hold from a slow frame), and one that
+     * outlasts the frame is caught at a low frame rate too.
+     */
+    @Test
+    void backtrackACatchesShortHoldsAndSlowClients() {
+        for (int seed = 1; seed <= SEEDS; seed++) {
+            for (int down : new int[]{5, 15, 25, 35, 45}) {
+                for (int hold : new int[]{40, 50, 80}) {
+                    Config c = smartBacktrack(seed, down, hold);
+                    assertNotNull(run(c).get(CheckType.BACKTRACK_A),
+                            "Smart Backtrack " + hold + " ms, " + down + " ms down, seed " + seed);
+                }
+                for (int fps : new int[]{20, 16}) {
+                    Config c = smartBacktrack(seed, down, 150);
+                    c.fightFps = fps;
+                    assertNotNull(run(c).get(CheckType.BACKTRACK_A),
+                            "Smart Backtrack 150 ms, fights at " + fps + " fps, " + down + " ms down, seed " + seed);
+                }
+            }
+        }
+    }
+
+    private static Config smartBacktrack(long seed, int down, int holdMs) {
+        Config c = new Config();
+        c.seed = seed;
+        c.movingTarget = true;
+        c.down.baseMs = down;
+        c.down.jitterMs = 5;
+        c.up.jitterMs = 5;
+        c.cheat = Cheat.SMART_BACKTRACK;
+        c.cheatMs = holdMs;
+        c.cheatMinMs = holdMs;
+        return c;
+    }
+
     @Test
     void matrix() {
         StringBuilder out = new StringBuilder();

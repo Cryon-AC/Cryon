@@ -44,6 +44,11 @@ public final class InventoryWalkChecks implements PlayerContext.TickListener {
         this.sink = sink;
     }
 
+    /** The keys ({@code InputKeys}) a client of this 1.21.2+ protocol cannot hold in a tick with any screen open. */
+    public static int screenReleases(int protocol) {
+        return MOVE_KEYS | (protocol >= Protocols.V1_21_9 ? TOGGLE_KEYS : 0);
+    }
+
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (!player.inputReported()) {
@@ -58,8 +63,7 @@ public final class InventoryWalkChecks implements PlayerContext.TickListener {
             return;
         }
         int keys = player.inputKeys();
-        int judgedKeys = MOVE_KEYS | (player.protocol() >= Protocols.V1_21_9 ? TOGGLE_KEYS : 0);
-        int held = keys & judgedKeys;
+        int held = keys & screenReleases(player.protocol());
         boolean jump = (keys & InputKeys.JUMP) != 0;
         if (jump && jumpHeld) {
             held |= InputKeys.JUMP;

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -457,6 +458,16 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        // The byte starts a use on the client without a C08 (after a tap shorter than the round trip), or ends one.
+        if (using) {
+            onItemUse(player, ConnectionEvents.USE_UNCLEAR);
+        } else {
+            onItemUseEnd(player, true);
+        }
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // A translator's packet for a tick the client skipped (it moved nothing): the next packet is the tick.
@@ -482,7 +493,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
-                && !player.possiblyDead(acked)
+                && !player.possiblyDead(acked) && !player.loadingWorld()
                 && !(explosionSeq >= 0 && explosionSeq <= acked)
                 && !(lostTo >= 0 && lostFrom <= acked);
         if (explosionSeq >= 0 && explosionSeq < acked) {

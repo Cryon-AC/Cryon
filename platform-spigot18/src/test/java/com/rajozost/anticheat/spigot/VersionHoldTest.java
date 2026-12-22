@@ -73,13 +73,12 @@ class VersionHoldTest {
         // the families whose version branches follow the release by themselves (PredictionA from #212).
         assertFalse(hold.admit(v(CheckType.REACH_A), now));
         assertTrue(hold.admit(v(CheckType.PREDICTION_A), now));
-        // The movement families too, but not NoSlowA (a 1.9+ client gets it nowhere) and KeepSprint, which needs the
-        // attack speed ViaVersion writes on the proxy.
+        // The movement families too, but not KeepSprint, which needs the attack speed ViaVersion writes on the proxy.
         assertTrue(hold.admit(v(CheckType.SPRINT_A), now));
         assertTrue(hold.admit(v(CheckType.SPEED_A), now));
         assertTrue(hold.admit(v(CheckType.PHASE_A), now));
         assertTrue(hold.admit(v(CheckType.CRITICALS_A), now));
-        assertFalse(hold.admit(v(CheckType.NOSLOW_A), now));
+        assertTrue(hold.admit(v(CheckType.NOSLOW_A), now));
         assertFalse(hold.admit(v(CheckType.KEEPSPRINT_A), now));
         // LateViaCombat has instances of its own for these.
         assertFalse(hold.admit(v(CheckType.KILLAURA_F), now));

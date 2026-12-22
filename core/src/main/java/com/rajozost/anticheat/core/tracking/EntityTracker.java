@@ -204,7 +204,7 @@ public final class EntityTracker {
         int count = 0;
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
-            if (p == null) {
+            if (p == null || p.mobType() == MobSizes.ENDER_CRYSTAL) {
                 continue;
             }
             double reach = halfWidth + p.halfWidth() + lag;

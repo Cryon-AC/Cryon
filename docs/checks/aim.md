@@ -326,6 +326,11 @@ The 4-6 traces not confirmed have under ~10 s of calm (the formula is never arme
 that differs from vanilla at that sensitivity fails and confirms; a client turning once per tick by a formula is never
 judged; a sensitivity change is found again.
 
+**Margin tried at 25 of 32 (2026-12-22), kept at 28.** Legit windows of the corpus hold at most 18, but the simulated
+hand reaches 21-28 at some sensitivities (106 %, 150-200 %): there a turn spread over a few frames often rounds to the
+float of the fix. Since then a window must also lie four standard deviations over the share of the player's own calm
+turns on that float (`byChance`); at most sensitivities that stays under 28.
+
 **Sensitivity search (2026-12-20).** A calm pitch change that no candidate makes at all (no whole count of any
 sensitivity) is skipped: it neither misses nor rules anything out. Before, tiny pitch nudges (0.0055 degrees every 4th
 calm tick) kept the sensitivity unknown, so AimK and AimL never judged. While a new search runs, AimK and AimL keep

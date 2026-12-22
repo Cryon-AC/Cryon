@@ -13,13 +13,13 @@ import java.util.Set;
  *
  * <p>Not here: Reach, Hitbox, Misplace, BacktrackE, KillAura A to J, M and N, Aim and AutoClicker, which such a session
  * gets as new instances once its version is known; KeepSprint, which needs the attack speed ViaVersion writes on the
- * proxy; NoSlowA, which a 1.9+ client gets nowhere.
+ * proxy.
  */
 public final class LateVersion {
 
     private static final Set<String> FAMILIES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "Client", "Crasher", "Timer", "Velocity",
-            "Prediction", "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step",
+            "Prediction", "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step", "NoSlow",
             "Wall", "Criticals", "AutoBlock", "BlockHit", "WTap", "HitSelect", "Shift",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",

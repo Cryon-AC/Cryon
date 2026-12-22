@@ -49,11 +49,13 @@ class BeamGeometryTest {
     }
 
     private WallGeometry.Proof prove(double[] eye, double[] target, double[] dir) {
-        return WallGeometry.prove(eye, target, (e, part) -> BeamGeometry.blockingPlane(e, part, dir, view, 0L), true);
+        return WallGeometry.prove(eye, target, (e, part) -> BeamGeometry.blockingPlane(e, part, dir, view, 0L), true,
+                new WallGeometry.Scratch());
     }
 
     private WallGeometry.Proof proveAll(double[] eye, double[] target) {
-        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true);
+        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true,
+                new WallGeometry.Scratch());
     }
 
     /** the owner's wall (2026-10-26): stone x -26..-24 at z = -1 and x = -25 at z = 0, y 60..62, on a floor. */
