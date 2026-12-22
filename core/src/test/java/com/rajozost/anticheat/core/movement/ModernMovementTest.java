@@ -37,6 +37,8 @@ class ModernMovementTest {
         long snowJudged;
         /** Judged ticks that ended touching a fence, wall, pane or iron bars. */
         long thinJudged;
+        /** Judged ticks that ended touching stairs, a chest, door or trapdoor, or on farmland. */
+        long shapedJudged;
         String firstFail;
     }
 
@@ -79,6 +81,9 @@ class ModernMovementTest {
                         }
                         if (touchesThin(w, c)) {
                             out.thinJudged++;
+                        }
+                        if (touchesShaped(w, c)) {
+                            out.shapedJudged++;
                         }
                         if (predictor.strict()) {
                             out.strict++;
@@ -176,7 +181,9 @@ class ModernMovementTest {
                         + " snow %d%n", Protocols.name(protocol), tickEnd ? " tick end" : "", sum.ticks, sum.judged,
                         sum.strict, sum.climbJudged, sum.soulJudged, sum.snowJudged);
                 assertTrue(sum.climbJudged > 200, Protocols.name(protocol) + " climbing judged " + sum.climbJudged);
-                assertTrue(sum.soulJudged > 100, Protocols.name(protocol) + " soul sand judged " + sum.soulJudged);
+                // The random walk crosses the soul sand less on 1.13+ since its stairs are walls there too (before
+                // they were not known, and the simulated client walked through them).
+                assertTrue(sum.soulJudged > 60, Protocols.name(protocol) + " soul sand judged " + sum.soulJudged);
                 assertTrue(sum.snowJudged > 30, Protocols.name(protocol) + " snow judged " + sum.snowJudged);
             }
         }
@@ -199,7 +206,59 @@ class ModernMovementTest {
         return false;
     }
 
+    /** The player's box, grown by 0.05, reaches a cell with stairs, a chest, door, trapdoor or farmland. */
+    static boolean touchesShaped(ModernBlocks w, PlayerPhysics c) {
+        double m = PlayerPhysics.HALF_WIDTH + 0.05;
+        for (int x = PlayerPhysics.floor(c.x - m); x <= PlayerPhysics.floor(c.x + m); x++) {
+            for (int z = PlayerPhysics.floor(c.z - m); z <= PlayerPhysics.floor(c.z + m); z++) {
+                for (int y = PlayerPhysics.floor(c.y) - 1; y <= PlayerPhysics.floor(c.y + 1.8); y++) {
+                    int id = w.state(x, y, z) >>> 4;
+                    if (id == 53 || id == 67 || id == 108 || id == 134 || id == 54 || id == 146 || id == 130
+                            || id == 64 || id == 71 || id == 193 || id == 96 || id == 167 || id == 60) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     static final int VIA = ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES;
+
+    @Test
+    void legitClientAmongStairsChestsDoorsAndTrapdoorsIsExplained() {
+        for (int protocol : RELEASES) {
+            for (int via : new int[] {VIA, 0}) {
+                Outcome sum = new Outcome();
+                for (long seed = 1; seed <= 8; seed++) {
+                    Outcome o = run(protocol, seed, 2500, Cheat.NONE, false, ModernClientSimulation.SHAPES, via);
+                    assertEquals(0, o.failed, Protocols.name(protocol) + (via == 0 ? " joins unknown" : "")
+                            + " seed " + seed + ": " + o.firstFail);
+                    assertEquals(0, o.knockbackFound, Protocols.name(protocol) + " knockback share, seed " + seed);
+                    sum.ticks += o.ticks;
+                    sum.judged += o.judged;
+                    sum.shapedJudged += o.shapedJudged;
+                }
+                System.out.printf("1.9+ shapes %-14s%s: ticks %d, judged %d, at stairs, chests, doors, trapdoors %d%n",
+                        Protocols.name(protocol), via == 0 ? " (ViaVersion unknown)" : "", sum.ticks, sum.judged,
+                        sum.shapedJudged);
+                assertTrue(sum.shapedJudged > 300, Protocols.name(protocol) + " judged at shapes " + sum.shapedJudged);
+            }
+        }
+    }
+
+    @Test
+    void walkingThroughChestsDoorsAndTrapdoorsIsSeen() {
+        for (int protocol : new int[] {Protocols.V1_9, 340, Protocols.V1_13, Protocols.V1_16_2, Protocols.V1_21_5}) {
+            long failed = 0;
+            for (long seed = 1; seed <= 4; seed++) {
+                failed += run(protocol, seed, 2500, Cheat.SHAPE_PHASE, false, ModernClientSimulation.SHAPES, VIA)
+                        .failed;
+            }
+            System.out.printf("1.9+ %-14s SHAPE_PHASE: PredictionA failed %d%n", Protocols.name(protocol), failed);
+            assertTrue(failed > 10, Protocols.name(protocol) + " SHAPE_PHASE failed " + failed);
+        }
+    }
 
     @Test
     void legitClientAmongFencesWallsAndPanesIsExplained() {
@@ -287,7 +346,8 @@ class ModernMovementTest {
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(30 << 4, 340));
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(9 << 4, Protocols.V1_14));
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(107 << 4, Protocols.V1_14));
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(53 << 4 | 2, Protocols.V1_13));
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(165 << 4, Protocols.V1_13));
+        assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, Protocols.V1_13));
         assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, 340));
         assertEquals(44 << 4 | 8, ModernBlocks.map(44 << 4 | 8, Protocols.V1_21_5));
         assertEquals(1 << 4, ModernBlocks.map(1 << 4, Protocols.V1_21_5));
