@@ -8,11 +8,16 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -23,7 +28,15 @@ import java.util.Map;
  *
  * <p>{@code livepos} (console) prints every player's server-side position and the highest y the server held for it
  * since {@code livepos reset}, sampled every tick from the first reset on: the server's truth for {@code LiveLagTest},
- * whatever the client thinks. The other live tests never start the sampling.
+ * whatever the client thinks, and per player the knockback it took: hits (an attack that knocked it back, or a push of
+ * {@code livekb}), the horizontal path it moved (teleports included) and how far each hit lifted it (the highest y in
+ * the {@link #RISE_TICKS} ticks after the hit, or until the next one, above the y at the hit). The other live tests
+ * never start the sampling.
+ *
+ * <p>{@code livekb start <gaps> <flip> <x> <y> <z> <player...>} (console) sends the same velocity to each named player
+ * ({@code Player.setVelocity}: the entity tracker writes the {@code S12}) from the next tick on, then after each gap of
+ * the comma-separated list in turn (ticks), the horizontal direction turned around after every {@code flip} pushes
+ * (0 never); {@code livekb stop} ends it. Two players are hit the same way, whatever a hitter would do.
  */
 public final class LiveHelper extends JavaPlugin implements Listener {
 
@@ -32,6 +45,73 @@ public final class LiveHelper extends JavaPlugin implements Listener {
     /** Highest server-side y per player since the last {@code livepos reset}. Main thread. */
     private final Map<String, Double> maxY = new HashMap<>();
     private boolean tracking;
+    /** Knockback per player since the last {@code livepos reset}. Main thread. */
+    private final Map<String, Took> took = new HashMap<>();
+    /** Ticks after a hit its rise is measured over (a knockback arc of 0.4 is down after about 11). */
+    static final int RISE_TICKS = 20;
+    private final List<String> kbPlayers = new ArrayList<>();
+    private Vector kbVelocity;
+    private int[] kbGaps;
+    private int kbFlip;
+    private int kbWait;
+    private int kbPushes;
+
+    /** The knockback one player took. */
+    static final class Took {
+        int hits;
+        double path;
+        boolean placed;
+        double lastX;
+        double lastZ;
+        double hitY;
+        double top;
+        int left;
+        int rises;
+        double riseSum;
+        double riseMax;
+
+        void hit(double y) {
+            close();
+            hits++;
+            hitY = y;
+            top = y;
+            left = RISE_TICKS;
+        }
+
+        void sample(double x, double y, double z) {
+            if (placed) {
+                path += Math.hypot(x - lastX, z - lastZ);
+            }
+            placed = true;
+            lastX = x;
+            lastZ = z;
+            if (left > 0) {
+                top = Math.max(top, y);
+                if (--left == 0) {
+                    close();
+                }
+            }
+        }
+
+        void close() {
+            if (hits > rises) {
+                double rise = top - hitY;
+                rises++;
+                riseSum += rise;
+                riseMax = Math.max(riseMax, rise);
+            }
+            left = 0;
+        }
+    }
+
+    private Took took(Player p) {
+        Took t = took.get(p.getName());
+        if (t == null) {
+            t = new Took();
+            took.put(p.getName(), t);
+        }
+        return t;
+    }
 
     @Override
     public void onEnable() {
@@ -50,11 +130,27 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         }
         tracking = true;
         getServer().getScheduler().runTaskTimer(this, () -> {
+            boolean push = kbGaps != null && --kbWait <= 0;
+            if (push) {
+                kbWait = kbGaps[kbPushes % kbGaps.length];
+                if (kbFlip > 0 && kbPushes > 0 && kbPushes % kbFlip == 0) {
+                    kbVelocity.setX(-kbVelocity.getX());
+                    kbVelocity.setZ(-kbVelocity.getZ());
+                }
+                kbPushes++;
+            }
             for (Player p : getServer().getOnlinePlayers()) {
-                double y = p.getLocation().getY();
+                Location l = p.getLocation();
+                double y = l.getY();
                 Double m = maxY.get(p.getName());
                 if (m == null || y > m) {
                     maxY.put(p.getName(), y);
+                }
+                Took t = took(p);
+                t.sample(l.getX(), y, l.getZ());
+                if (push && kbPlayers.contains(p.getName())) {
+                    p.setVelocity(kbVelocity);
+                    t.hit(y);
                 }
             }
         }, 1L, 1L);
@@ -69,11 +165,35 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             getLogger().info("LIVEPIPE end");
             return true;
         }
+        if (command.getName().equalsIgnoreCase("livekb")) {
+            if (args.length >= 7 && args[0].equalsIgnoreCase("start")) {
+                String[] gaps = args[1].split(",");
+                kbGaps = new int[gaps.length];
+                for (int i = 0; i < gaps.length; i++) {
+                    kbGaps[i] = Math.max(1, Integer.parseInt(gaps[i]));
+                }
+                kbFlip = Integer.parseInt(args[2]);
+                kbVelocity = new Vector(Double.parseDouble(args[3]), Double.parseDouble(args[4]),
+                        Double.parseDouble(args[5]));
+                kbPlayers.clear();
+                kbPlayers.addAll(Arrays.asList(args).subList(6, args.length));
+                kbWait = 0;
+                kbPushes = 0;
+                track();
+                getLogger().info("LIVEKB start " + kbPlayers);
+                return true;
+            }
+            kbGaps = null;
+            kbPlayers.clear();
+            getLogger().info("LIVEKB stop");
+            return true;
+        }
         if (!command.getName().equalsIgnoreCase("livepos")) {
             return false;
         }
         if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
             maxY.clear();
+            took.clear();
             track();
             getLogger().info("LIVEPOS reset");
             return true;
@@ -81,8 +201,11 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         for (Player p : getServer().getOnlinePlayers()) {
             Location l = p.getLocation();
             Double m = maxY.get(p.getName());
-            getLogger().info(String.format(Locale.ROOT, "LIVEPOS %s %.4f %.4f %.4f %.4f", p.getName(), l.getX(),
-                    l.getY(), l.getZ(), m == null ? l.getY() : m));
+            Took t = took(p);
+            t.close();
+            getLogger().info(String.format(Locale.ROOT, "LIVEPOS %s %.4f %.4f %.4f %.4f %d %.4f %.4f %.4f",
+                    p.getName(), l.getX(), l.getY(), l.getZ(), m == null ? l.getY() : m, t.hits, t.path,
+                    t.rises == 0 ? 0.0D : t.riseSum / t.rises, t.riseMax));
         }
         getLogger().info("LIVEPOS end");
         return true;
@@ -112,6 +235,21 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             return "?";
         } catch (ReflectiveOperationException e) {
             return "error " + e;
+        }
+    }
+
+    /**
+     * An attack that knocks the player back: a player's hit outside the damage cooldown (within it only the surplus of
+     * a harder hit is dealt, without knockback). Fired before the cooldown is set.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void knockback(EntityDamageByEntityEvent event) {
+        if (!tracking || !(event.getEntity() instanceof Player) || !(event.getDamager() instanceof Player)) {
+            return;
+        }
+        Player p = (Player) event.getEntity();
+        if (p.getNoDamageTicks() <= p.getMaximumNoDamageTicks() / 2) {
+            took(p).hit(p.getLocation().getY());
         }
     }
 
