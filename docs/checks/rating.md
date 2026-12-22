@@ -23,7 +23,7 @@ How sure the anticheat is that a player is cheating, 0-100 %. Staff only: shown 
 |---|---|---|---|
 | Proof | 95 % | 75 % | ReachA/B, HitboxA/B, KillAuraA/B, TimerA, PingSpoofA/B, BadPacketsA |
 | Validated | 80 % | 60 % | KillAuraD, TimerB, Backtrack, FakeLag, BlinkB/C/D, Velocity, AutoClickerA/B/C, KeepSprint, KnockbackDelay, FastBreakA |
-| Test `[test]` | 40 % | 35 % | All others, and all new checks until traces have measured them (KillAuraE, BadPacketsB-H, WTap, SpeedC, AutoFish, BlockHit, Prediction, Phase, Wall, ...) |
+| Test `[test]` | 40 % | 35 % | All others, and all new checks until traces have measured them (KillAuraE, BadPacketsB-H, WTap, AutoFish, BlockHit, Prediction, Phase, Wall, ...) |
 
 Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test tier are never called "high".
 
@@ -36,7 +36,7 @@ Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test
 
 - **Severity** per flag: `border` / `low` / `medium` / `high`, measured against the size at which the check itself
   gives a flag full weight (its `FULL_WEIGHT_AT`): under 10 % of it = `border (possible measurement error)`, 10-40 %
-  low, 40-100 % medium, above that high. Pattern and protocol checks (KillAuraA/B, Wall, BlinkC/D, ...) have no size:
+  low, 40-100 % medium, above that high. Pattern and protocol checks (KillAuraA/B, Wall, BlinkD, ...) have no size:
   medium before the buffer threshold, high after.
 - **Timer speed**: every TimerA flag is one extra tick, so flags per second / 20 = how much faster the clock runs
   (measured over 2-4 s). A deviation under 3 % = border, under 8 % low, under 25 % medium, otherwise high.
@@ -55,7 +55,7 @@ independent evidence `1 − ∏(1 − share)`; test families together give at mo
 validated families at 40 %+ each. All evidence halves every `rating.half-life-minutes` (default 5).
 
 **Connection**: lag-sensitive checks (TimerB, Blink A, FakeLagA/B, Backtrack, KnockbackDelay, Velocity, KeepSprint,
-BadPacketsB, CriticalsC/D) always count only 0.8, and 0.25 on a connection with 3+ earlier spikes, 0.5 at 1-2 spikes
+BadPacketsB, CriticalsD) always count only 0.8, and 0.25 on a connection with 3+ earlier spikes, 0.5 at 1-2 spikes
 or jitter > 40 ms, 0.75 if it only lags right at the flag. Other checks 0.85 on a very unstable connection. Backtrack is
 lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legit-charli/alfa 2026-11-17).
 
@@ -71,7 +71,7 @@ lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legi
 
 ## Known limitations
 
-- A blink that holds packets repeatedly itself counts as lag spikes, so BlinkA/FakeLagA/B are weighted down after a few
+- A blink that holds packets repeatedly itself counts as lag spikes, so FakeLagA is weighted down after a few
   repeats. BlinkB/C/D and FakeLagC carry the rating in those cases.
 - The rating only knows this session (and rejoins before it has decayed); `/ac lookup` shows the latest and highest
   saved rating for offline players.

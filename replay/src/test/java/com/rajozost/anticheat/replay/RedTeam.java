@@ -669,9 +669,9 @@ final class RedTeam {
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
     static final String[] MOVEMENT_PHASE_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Phase"};
-    /** Every movement family, for the motion cheats: a hole must pass FlyA, SpeedA/B, StepA/B, NoSlowA, SprintA/B too. */
+    /** Every movement family, for the motion cheats: a hole must pass FlyA, SpeedA, NoSlowA, SprintA/B too. */
     static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Fly", "Speed",
-            "Step", "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
+            "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
     /**
      * {@link com.rajozost.anticheat.core.sim.BridgeSimulation}: the client's physics, pick, clicks, placements and sends
      * are 1.8.9's; the building checks, the click order and PredictionA with the checks on its prediction.
@@ -1325,7 +1325,7 @@ final class RedTeam {
                     c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
                     c.blinkHoldsKeepAlives = true;
                 }));
-        // Lengths drawn per blink give BlinkC and BlinkD no equal ones, two shorter ones between the long ones hide those
+        // Lengths drawn per blink give BlinkD no equal ones, two shorter ones between the long ones hide those
         // among them (BlinkF), a line held both ways (Slinky Both, a lag switch) gives no answers on time, and one blink
         // per 20 s no second one soon after. Blinks to move, without a hit in them (BacktrackE judges those); the lag
         // switch fights on. Each at a low ping and at 150 ms, where a lost packet stalls a legit player longer (a delay
@@ -1607,7 +1607,7 @@ final class RedTeam {
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
         list.add(movement("velocity-vertical", "Velocity, kun lodret knockback skåret", new double[]{0, 1}));
         // Velocity in a duel (a hit every 14-25 ticks), as an attacker who read the checks would build it; PredictionA
-        // and VelocityD judge too (they run on the server).
+        // judges too (it runs on the server).
         list.add(velocity("velocity-chance", "Velocity: vandret skåret på en del af slagene (Chance)",
                 "% knockback fjernet i snit", new Param[]{new Param("kept", 0.0, 1.0, false),
                         new Param("chance", 0.0, 1.0, false)}, new double[]{1.0, 0.0}, new double[]{0.005, 0.01},
@@ -2427,7 +2427,7 @@ final class RedTeam {
 
     /**
      * A velocity attack on {@link MovementSimulation} in a duel (hit every 14-25 ticks, about 300 knockbacks in 5 min),
-     * with PredictionA and the checks on its prediction (VelocityD) judging too.
+     * with PredictionA judging too.
      */
     private static Attack velocity(String id, String cheat, String unit, Param[] params, double[] vanilla,
                                    double[] resolution, java.util.function.ToDoubleFunction<double[]> advantage,

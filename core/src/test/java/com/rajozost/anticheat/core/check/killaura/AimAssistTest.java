@@ -76,43 +76,6 @@ class AimAssistTest {
         }
     }
 
-    @Test
-    void crosshairThatAlwaysStopsFailsAimF() {
-        for (int i = 0; i < OvershootCheck.WINDOW; i++) {
-            acquire(false);
-        }
-        assertTrue(checks.failures(CheckType.AIM_F) >= 1, raised.toString());
-    }
-
-    @Test
-    void crosshairThatSometimesOvershootsPassesAimF() {
-        for (int i = 0; i < 3 * OvershootCheck.WINDOW; i++) {
-            acquire(i % 3 == 0);
-        }
-        assertEquals(0, checks.failures(CheckType.AIM_F), raised.toString());
-        assertTrue(checks.judged(CheckType.AIM_F) >= 3 * OvershootCheck.WINDOW);
-    }
-
-    @Test
-    void steadyTrackerPassesAimF() {
-        // 2026-12-19, alfa: a good tracker crosses the centre by a little in 1 of 7 slow approaches (2 degrees off on
-        // the entry side becomes 7.5 past it, two thirds of the half-width) and never leaves through the far edge.
-        for (int i = 0; i < 3 * OvershootCheck.WINDOW; i++) {
-            acquire(i % 7 == 0 ? 9.5F : 0.0F);
-        }
-        assertEquals(0, checks.failures(CheckType.AIM_F), raised.toString());
-    }
-
-    @Test
-    void crosshairThatOnlyGrazesTheCentreFailsAimF() {
-        // Past the centre by a quarter of the half-width (2.8 degrees) every time: that is resting in the middle, not
-        // crossing through.
-        for (int i = 0; i < OvershootCheck.WINDOW; i++) {
-            acquire(4.8F);
-        }
-        assertTrue(checks.failures(CheckType.AIM_F) >= 1, raised.toString());
-    }
-
     private static double step(double sensitivity) {
         double f = sensitivity * 0.6D + 0.2D;
         return 0.15D * f * f * f * 8.0D;
@@ -131,42 +94,6 @@ class AimAssistTest {
                 tick();
             }
         }
-    }
-
-    @Test
-    void sensitivityThatChangesOnlyInFightsFailsAimG() {
-        Random random = new Random(3);
-        mouse(random, step(0.5D), 120, false);
-        mouse(random, step(0.6D), 200, true);
-        mouse(random, step(0.5D), 30, false);
-        assertTrue(checks.failures(CheckType.AIM_G) >= 1, raised.toString());
-    }
-
-    @Test
-    void sameSensitivityInFightsPassesAimG() {
-        Random random = new Random(4);
-        mouse(random, step(0.5D), 120, false);
-        mouse(random, step(0.5D), 200, true);
-        mouse(random, step(0.5D), 30, false);
-        assertTrue(checks.judged(CheckType.AIM_G) >= 1);
-        assertEquals(0, checks.failures(CheckType.AIM_G), raised.toString());
-    }
-
-    @Test
-    void zoomGlidesInFightsAreNotJudgedAimG() {
-        // Live 2026-12-20 (two legit players): a few glides of a zoom or cinematic camera between the fight's mouse
-        // turns made the fight's step fall to the calm one / 9 and / 12, which failed AimG.
-        Random random = new Random(5);
-        mouse(random, step(0.5D), 120, false);
-        for (int round = 0; round < 25; round++) {
-            mouse(random, step(0.5D), 6, true);
-            for (int i = 0; i < 2; i++) {
-                pitch += (float) (0.004D + 0.03D * random.nextDouble()) * (random.nextBoolean() ? 1 : -1);
-                tick();
-            }
-        }
-        mouse(random, step(0.5D), 30, false);
-        assertEquals(0, checks.failures(CheckType.AIM_G), raised.toString());
     }
 
     /**

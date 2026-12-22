@@ -549,9 +549,6 @@ class LiveHumansTest {
         if (check.equals("CriticalsD") && link.equals("300ms")) {
             return "held-tick rates over 10-20 ticks in the air are chance under 300 ms with 3 % loss (#82)";
         }
-        if (check.equals("CriticalsC") && link.equals("300ms")) {
-            return "a median of 10 falls is moved by single 3 % loss stalls under 300 ms (#82)";
-        }
         return null;
     }
 

@@ -31,7 +31,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, SpeedA-C, FlyA/B, StepA/B, WTapC),
+ * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, SpeedA, FlyA/B, WTapC),
  * PredictionA, Velocity and NoSlow on 1.9+ clients end to end: a client of each release ({@link ModernMovementSimulation}: its sprint, sneak, jump and sending rules, skipped idle
  * ticks, ping and jitter, knockback and hunger) through {@link PlayerContext} into each check's queue and drain.
  * A legit client of every release fails none of them; each cheat is flagged on every release.
@@ -128,13 +128,13 @@ class ModernMovementChecksTest {
         }
         System.out.println(String.format("MODERN %-13s %3d%s seed %d ticks %d packets %d idle %d sprint %d crouched "
                         + "sprint %d wall stops %d minor keeps %d jumps %d kb %d hungry %d cheat %d judged %d strict %d "
-                        + "ground %d sprintC %d short jumps %d longest run %d speed %d/%d/%d fly %d step %d flags %s %s",
+                        + "ground %d sprintC %d short jumps %d longest run %d speed %d fly %d flags %s %s",
                 cheat, protocol, tickEnd ? "+end" : "", seed, sim.ticks,
                 sim.packets, sim.idle, sim.sprintTicks, sim.crouchedSprintTicks, sim.wallStops, sim.minorWallKeeps,
                 sim.jumps, sim.knockbacks, sim.hungryTicks, sim.cheatTicks, prediction.judged(), prediction.strict(),
                 prediction.groundJudged(), prediction.sprintCJudged(), prediction.shortJumps(),
-                prediction.longestJumpStreak(), speed.judged(), speed.directed(), speed.walked(), fly.judged(),
-                fly.stepJudged(), out.flags, out.details));
+                prediction.longestJumpStreak(), speed.judged(), fly.judged(),
+                out.flags, out.details));
         return out;
     }
 
@@ -174,13 +174,13 @@ class ModernMovementChecksTest {
     }
 
     @Test
-    void strafeIsSpeedB() {
-        expect(Cheat.STRAFE, CheckType.SPEED_B, sim -> sim.holdJump = true);
+    void strafeIsPredictionA() {
+        expect(Cheat.STRAFE, CheckType.PREDICTION_A, sim -> sim.holdJump = true);
     }
 
     @Test
-    void silentSprintIsSpeedC() {
-        expect(Cheat.SILENT_SPRINT, CheckType.SPEED_C);
+    void silentSprintIsPredictionA() {
+        expect(Cheat.SILENT_SPRINT, CheckType.PREDICTION_A);
     }
 
     @Test
@@ -194,13 +194,13 @@ class ModernMovementChecksTest {
     }
 
     @Test
-    void stepIsStepA() {
-        expect(Cheat.STEP, CheckType.STEP_A);
+    void stepIsPredictionA() {
+        expect(Cheat.STEP, CheckType.PREDICTION_A);
     }
 
     @Test
-    void fastFallIsStepB() {
-        expect(Cheat.FAST_FALL, CheckType.STEP_B);
+    void fastFallIsPredictionA() {
+        expect(Cheat.FAST_FALL, CheckType.PREDICTION_A);
     }
 
     @Test

@@ -13,7 +13,6 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
@@ -32,7 +31,6 @@ public final class ModernMovementRig {
     public final PlayerContext context;
     public final TimerChecks timer;
     public final VelocityChecks velocity;
-    public final VelocityHitChecks velocityHit;
     public final PhaseChecks phase;
     public final PredictionChecks prediction;
     public final SpeedChecks speed;
@@ -48,7 +46,6 @@ public final class ModernMovementRig {
         context.setTrackMobs(false);
         timer = new TimerChecks(cfg, sink);
         velocity = new VelocityChecks(cfg, sink);
-        velocityHit = new VelocityHitChecks(cfg, sink);
         phase = new PhaseChecks(cfg, sink);
         prediction = new PredictionChecks(cfg, sink);
         prediction.setVia(via);
@@ -58,7 +55,6 @@ public final class ModernMovementRig {
         knockbackDelay = new KnockbackDelayChecks(cfg, sink);
         context.addListeners(timer);
         context.addListeners(velocity);
-        context.addListeners(velocityHit);
         context.addListeners(knockbackDelay);
         context.addListeners(phase);
         context.addListeners(prediction);

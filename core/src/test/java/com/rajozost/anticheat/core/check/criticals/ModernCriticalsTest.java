@@ -174,7 +174,6 @@ class ModernCriticalsTest {
                     assertEquals(0, c.failures(CheckType.CRITICALS_D), name);
                     assertEquals(0, c.failures(CheckType.CRITICALS_A), name);
                     assertEquals(0, c.failures(CheckType.CRITICALS_B), name);
-                    assertEquals(0, c.failures(CheckType.CRITICALS_C), name);
                 }
             }
         }

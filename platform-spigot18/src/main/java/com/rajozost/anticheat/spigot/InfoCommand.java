@@ -27,8 +27,6 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
-import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
@@ -49,9 +47,7 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
-import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -61,7 +57,6 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -218,14 +213,14 @@ final class InfoCommand {
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
-                    || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
-                    || LagScoreChecks.judges(type) || ShiftChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
+                    || FlyChecks.judges(type) || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
+                    || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
-                    || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
+                    || FastBowChecks.judges(type)
+                    || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
                     || AntiFireballChecks.judges(type) || VehicleChecks.judges(type)
                     || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
@@ -302,8 +297,7 @@ final class InfoCommand {
                             + " AutoClickerC max %d in 0.5 s, %d failed / %d flags;"
                             + " AutoClickerD most 1-tick gaps %d of 100, %d failed / %d flags (buffer %.2f);"
                             + " AutoClickerE most tight in a row %d, %d failed / %d flags (buffer %.2f);"
-                            + " AutoClickerF %d of %d fast windows near-tight (+%d of %d earlier), %d failed / %d flags"
-                            + " (buffer %.2f); AutoClickerG most steady in a row %d, %d failed / %d flags;"
+                            + " AutoClickerG most steady in a row %d, %d failed / %d flags;"
                             + " AutoClickerH most equal-bound blocks in a row %d, %d failed / %d flags;"
                             + " AutoClickerI longest run of clicks in every tick %d, %d failed / %d flags;"
                             + " AutoClickerJ most shelf-and-cliff judgements in a row %d (shelf %d ticks), %d failed"
@@ -318,9 +312,6 @@ final class InfoCommand {
                     clicker.violations(CheckType.AUTOCLICKER_D), clicker.buffer(CheckType.AUTOCLICKER_D),
                     clicker.maxTightRun(), clicker.failures(CheckType.AUTOCLICKER_E),
                     clicker.violations(CheckType.AUTOCLICKER_E), clicker.buffer(CheckType.AUTOCLICKER_E),
-                    clicker.nearTightWindows(), clicker.fastWindows(), session.priorNearTightClickWindows(),
-                    session.priorFastClickWindows(), clicker.failures(CheckType.AUTOCLICKER_F),
-                    clicker.violations(CheckType.AUTOCLICKER_F), clicker.buffer(CheckType.AUTOCLICKER_F),
                     clicker.maxSteadyRun(), clicker.failures(CheckType.AUTOCLICKER_G),
                     clicker.violations(CheckType.AUTOCLICKER_G), clicker.maxBoundRun(),
                     clicker.failures(CheckType.AUTOCLICKER_H), clicker.violations(CheckType.AUTOCLICKER_H),
@@ -343,16 +334,14 @@ final class InfoCommand {
         CriticalsChecks criticals = session.check(CriticalsChecks.class);
         if (criticals != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " CriticalsA %d failed / %d flags (buffer %.2f), %d out of "
-                            + "combat; CriticalsB %d failed / %d flags (buffer %.2f), %d out of combat; CriticalsC %d combat "
-                            + "jumps, air %.2f / ground %.2f, %d failed / %d flags (buffer %.2f); CriticalsD %d failed / "
+                            + "combat; CriticalsB %d failed / %d flags (buffer %.2f), %d out of combat; "
+                            + "CriticalsD %d failed / "
                             + "%d flags (buffer %.2f)",
                     criticals.failures(CheckType.CRITICALS_A), criticals.violations(CheckType.CRITICALS_A),
                     criticals.buffer(CheckType.CRITICALS_A), criticals.unattached(CheckType.CRITICALS_A),
                     criticals.failures(CheckType.CRITICALS_B), criticals.violations(CheckType.CRITICALS_B),
                     criticals.buffer(CheckType.CRITICALS_B), criticals.unattached(CheckType.CRITICALS_B),
-                    criticals.airPhases(), criticals.airMedian(), criticals.groundMedian(),
-                    criticals.failures(CheckType.CRITICALS_C), criticals.violations(CheckType.CRITICALS_C),
-                    criticals.buffer(CheckType.CRITICALS_C), criticals.failures(CheckType.CRITICALS_D),
+                    criticals.failures(CheckType.CRITICALS_D),
                     criticals.violations(CheckType.CRITICALS_D), criticals.buffer(CheckType.CRITICALS_D)));
         }
         KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
@@ -383,15 +372,10 @@ final class InfoCommand {
         SpeedChecks speed = session.check(SpeedChecks.class);
         if (speed != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " SpeedA %d ticks judged (%d passed), %d failed / %d "
-                            + "flags (buffer %.2f), most +%.4f; SpeedB %d directions judged, %d failed / %d flags "
-                            + "(buffer %.2f), most +%.4f", speed.judged(), speed.passes(CheckType.SPEED_A),
+                            + "flags (buffer %.2f), most +%.4f",
+                    speed.judged(), speed.passes(CheckType.SPEED_A),
                     speed.failures(CheckType.SPEED_A), speed.violations(CheckType.SPEED_A),
-                    speed.buffer(CheckType.SPEED_A), speed.maxExcess(CheckType.SPEED_A), speed.directed(),
-                    speed.failures(CheckType.SPEED_B), speed.violations(CheckType.SPEED_B),
-                    speed.buffer(CheckType.SPEED_B), speed.maxExcess(CheckType.SPEED_B)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " SpeedC %d ticks without sprint judged, %d failed / %d "
-                    + "flags (buffer %.2f)", speed.walked(), speed.failures(CheckType.SPEED_C),
-                    speed.violations(CheckType.SPEED_C), speed.buffer(CheckType.SPEED_C)));
+                    speed.buffer(CheckType.SPEED_A), speed.maxExcess(CheckType.SPEED_A)));
         }
         VelocityChecks velocity = session.check(VelocityChecks.class);
         if (velocity != null) {
@@ -416,14 +400,6 @@ final class InfoCommand {
                     velocity.verticalJudged(), velocity.groundAfterJudged(), velocity.failures(CheckType.VELOCITY_J),
                     velocity.violations(CheckType.VELOCITY_J), velocity.buffer(CheckType.VELOCITY_J)));
         }
-        VelocityHitChecks velocityHit = session.check(VelocityHitChecks.class);
-        if (velocityHit != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityG %d knockbacks in fights, %d with a hit in the"
-                            + " knockback tick (%d hits in the %d ticks around them); lowest chance 10^%.1f; %d failed /"
-                            + " %d flags (buffer %.2f)", velocityHit.samples(), velocityHit.knockbackHits(),
-                    velocityHit.baseHits(), velocityHit.samples() * VelocityHitChecks.BASE_TICKS,
-                    velocityHit.lowestLog(), velocityHit.failures(), velocityHit.violations(), velocityHit.buffer()));
-        }
         KnockbackDelayChecks knockbackDelay = session.check(KnockbackDelayChecks.class);
         if (knockbackDelay != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayA %d knockbacks judged, %d held (longest "
@@ -431,11 +407,6 @@ final class InfoCommand {
                     knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
                     100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
                     knockbackDelay.buffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d held 15+ ms; %d failed / %d flags "
-                            + "(buffer %.2f)", knockbackDelay.slowed(),
-                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
-                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
-                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayC %d of the last 100 held, lowest chance "
                             + "10^%.1f; %d failed / %d flags (buffer %.2f)", knockbackDelay.longHeld(),
                     knockbackDelay.lowestLongLog(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_C),
@@ -449,19 +420,12 @@ final class InfoCommand {
                     knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_D),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_D),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_D)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayE %d of the last 100 held with ticks "
-                            + "stopped, lowest chance 10^%.1f; %d failed / %d flags (buffer %.2f)",
-                    knockbackDelay.frozenHeld(), knockbackDelay.lowestFrozenLog(),
-                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_E),
-                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_E),
-                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_E)));
         }
         KnockbackDisplaceChecks knockbackDisplace = session.check(KnockbackDisplaceChecks.class);
         if (knockbackDisplace != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDisplaceA %d hits judged, largest returned "
-                            + "flick %.1f deg (%.1f deg with the flicked ray missing); %d failed / %d flags (buffer %.2f)",
-                    knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
-                    knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.buffer()));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDisplace %d hits judged, largest returned "
+                            + "flick %.1f deg (%.1f deg with the flicked ray missing)",
+                    knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick()));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDisplaceB (turned yaw held before the hit) %d "
                             + "failed / %d flags (buffer %.2f)",
                     knockbackDisplace.failures(CheckType.KNOCKBACK_DISPLACE_B),
@@ -538,12 +502,6 @@ final class InfoCommand {
                     fly.passes(), fly.maxMiss(), fly.failures(CheckType.FLY_A), fly.violations(CheckType.FLY_A),
                     fly.buffer(CheckType.FLY_A), fly.failures(CheckType.FLY_B), fly.violations(CheckType.FLY_B),
                     fly.buffer(CheckType.FLY_B)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " StepA/B %d ground moves, range %+.4f..%+.4f; StepA %d "
-                            + "failed / %d flags (buffer %.2f). StepB %d failed / %d flags (buffer %.2f)",
-                    fly.stepJudged(), fly.minStep(), fly.maxStep(), fly.stepFailures(CheckType.STEP_A),
-                    fly.stepViolations(CheckType.STEP_A), fly.stepBuffer(CheckType.STEP_A),
-                    fly.stepFailures(CheckType.STEP_B), fly.stepViolations(CheckType.STEP_B),
-                    fly.stepBuffer(CheckType.STEP_B)));
         }
         PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null) {
@@ -606,20 +564,6 @@ final class InfoCommand {
                     prediction.criticalsHop().missedHops(), prediction.criticalsHop().criticals(),
                     prediction.criticalsHop().failures(), prediction.criticalsHop().violations(),
                     prediction.criticalsHop().buffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityD %d knockbacks judged by the engine, %d failed / %d"
-                            + " flags (buffer %.2f)", prediction.knockbackJudged(), prediction.knockbackFailures(),
-                    prediction.knockbackViolations(), prediction.knockbackBuffer()));
-        }
-        LagScoreChecks lagScore = session.check(LagScoreChecks.class);
-        if (lagScore != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " LagScoreA %d failed / %d flags, highest score of 2+ lag"
-                    + " checks %.2f (fails over 1)", lagScore.failures(), lagScore.violations(), lagScore.maxScore()));
-        }
-        ShiftChecks shift = session.check(ShiftChecks.class);
-        if (shift != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " ShiftA %d failed / %d flags, most measurements shifted"
-                    + " at once %d (fails at 2). Samples, learned level, highest CUSUM: %s", shift.check().failures(),
-                    shift.check().violations(), shift.maxGroups(), shift.summary()));
         }
         AdaptiveStrictness adaptive = session.strictness();
         if (adaptive != null) {
@@ -868,14 +812,8 @@ final class InfoCommand {
                     refill.opensJudged(), refill.failures(CheckType.REFILL_B),
                     refill.violations(CheckType.REFILL_B), refill.buffer(CheckType.REFILL_B)));
         }
-        FastEatChecks fastEat = session.check(FastEatChecks.class);
         FastBowChecks fastBow = session.check(FastBowChecks.class);
-        RegenChecks regen = session.check(RegenChecks.class);
-        if (fastEat != null && fastBow != null && regen != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FastEatA %d eats, %d failed / %d flags; FastBowA %d"
-                    + " shots, %d failed / %d flags; RegenA %d heals, %d failed / %d flags", fastEat.judged(),
-                    fastEat.failures(), fastEat.violations(), fastBow.judged(), fastBow.failures(),
-                    fastBow.violations(), regen.judged(), regen.failures(), regen.violations()));
+        if (fastBow != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FastBowB %d releases, %d failed / %d flags (buffer %.2f)",
                     fastBow.releasesJudged(), fastBow.failures(CheckType.FASTBOW_B),
                     fastBow.violations(CheckType.FASTBOW_B), fastBow.buffer(CheckType.FASTBOW_B)));

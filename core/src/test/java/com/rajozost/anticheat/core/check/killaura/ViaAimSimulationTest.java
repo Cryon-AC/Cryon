@@ -13,7 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The aim checks (KillAuraD, F, G, M, N, AimA-O) for 1.9+ clients (ViaVersion) against {@link KillAuraSimulation} with
+ * The aim checks (KillAuraD, F, G, M, N, Aim) for 1.9+ clients (ViaVersion) against {@link KillAuraSimulation} with
  * each version's mouse ({@link Protocols#mouseTurn}): 1.12.2 (LWJGL 2 counts per frame, float), 1.16.5 (a turn per
  * GLFW cursor event, double), 1.20.1 (per event, float), 1.21.1 (per frame, float) and 1.21.4 with the translator's
  * tick end. Every legitimate profile of {@link KillAuraChecksTest}, the low frame rates of {@link CorrectionTest} and
@@ -26,9 +26,8 @@ class ViaAimSimulationTest {
     private static final int SEEDS = 5;
 
     static final CheckType[] AIM = {CheckType.KILLAURA_D, CheckType.KILLAURA_F, CheckType.KILLAURA_G,
-            CheckType.KILLAURA_M, CheckType.KILLAURA_N, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C,
-            CheckType.AIM_D, CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I,
-            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P};
+            CheckType.KILLAURA_M, CheckType.KILLAURA_N, CheckType.AIM_D, CheckType.AIM_H, CheckType.AIM_I,
+            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_P};
 
     static Run run(Profile p, int protocol, long seed) {
         p.tickEnd = Protocols.sendsTickEnd(protocol);
@@ -72,7 +71,7 @@ class ViaAimSimulationTest {
      * seeds, give or take {@value #SLACK_RUNS} runs or a third (the runs diverge once a packet differs).
      */
     static final CheckType[] ZERO = {CheckType.KILLAURA_D, CheckType.KILLAURA_M, CheckType.KILLAURA_N,
-            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_N, CheckType.AIM_P};
+            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_P};
     private static final int SLACK_RUNS = 4;
 
     @Test

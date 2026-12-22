@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * rates, in long fights, with cinematic camera and a zoom that scales the mouse. Prints every Aim/KillAura failure.
  *
  * <p>The simulated hand closes the angle to its aim point exponentially and its turns are not drawn from real hands, so
- * AimF/AimH/AimI fail it now and then at every sensitivity (the red team's floor). Asserted: AimD, which failed this
+ * AimH/AimI fail it now and then at every sensitivity (the red team's floor). Asserted: AimD, which failed this
  * hand hundreds of times at 104-200 % (a tracking hand turns by the same few whole counts of 0.16-0.6 degree tick after
  * tick), stays at the floor of 100 % on the plain profiles.
  */
@@ -85,8 +85,6 @@ class AimSensitivityTest {
             if (line.length() > 0) {
                 failed.add(p + ":" + line);
             }
-            int[] n = hits.get(CheckType.AIM_N);
-            assertTrue(n == null || n[0] == 0, "AimN false failure on " + p);
             int[] d = hits.get(CheckType.AIM_D);
             if (p.cinematicInFightPerSecond == 0 && p.scaledZoomPerSecond == 0 && d != null && d[1] > 2) {
                 repeats.add(p + ": AimD " + d[1] + " confirmed");

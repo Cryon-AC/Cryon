@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.util.BinomialTail;
 import com.rajozost.anticheat.core.util.SpscRing;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickGaps;
@@ -441,7 +442,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * Only a hit on a player slows the attacker: {@code EntityOtherPlayerMP.attackEntityFrom} returns true, a mob's
      * returns false on the client, and an id the server never spawned for it cannot be attacked at all. Each such C02
      * allowed one more x0.6, so four on an unknown id hid 87 % of a knockback (review 2026-12-20). Boats and minecarts
-     * also slow the client but are not tracked: they count 0, as in VelocityHitChecks and KeepSprintChecks.
+     * also slow the client but are not tracked: they count 0, as in KeepSprintChecks.
      */
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
@@ -1017,7 +1018,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         if (now < 0 || iTicks < I_MIN_TICKS || iBefores < I_MIN_BEFORE) {
             return;
         }
-        double log = VelocityHitChecks.log10Tail(iTicks, iTickJumps, jumpAllowance(iBeforeJumps, iBefores));
+        double log = BinomialTail.log10(iTicks, iTickJumps, jumpAllowance(iBeforeJumps, iBefores));
         iLowestLog = Math.min(iLowestLog, log);
         boolean significant = log < -config.get().get(CheckType.VELOCITY_I).margin;
         boolean failed = now == 1 && significant;
@@ -1953,7 +1954,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         return jCuts;
     }
 
-    /** VelocityA, B, C, E and F (VelocityD is the movement engine's: PredictionChecks). */
+    /** The Velocity checks. */
     public static boolean judges(CheckType type) {
         return type == CheckType.VELOCITY_A || type == CheckType.VELOCITY_B || type == CheckType.VELOCITY_C
                 || type == CheckType.VELOCITY_E || type == CheckType.VELOCITY_F || type == CheckType.VELOCITY_H

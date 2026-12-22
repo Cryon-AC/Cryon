@@ -13,7 +13,7 @@ import java.util.Arrays;
  *
  * <p>A mouse turns the camera frame by frame, rounding the float angle after every frame ({@link MouseFloat}). A GCD
  * fix ("sensitivity fix") makes an aura's turn a whole number of mouse steps and applies it once per tick from the last
- * sent angle, so it passes KillAuraD and AimG. Its float is the angle plus the steps, rounded once or twice in its own
+ * sent angle, so it passes KillAuraD. Its float is the angle plus the steps, rounded once or twice in its own
  * way ({@link MouseFloat#formula}). For most turns that is the same float one frame of the mouse makes; for some (a
  * tenth of the larger pitch turns) it is not. Only those turns tell: on them a mouse lands on the fix's float at
  * most 42 % of the time in the corpus (several frames per tick spread its float over a few ulps), an aura with that fix

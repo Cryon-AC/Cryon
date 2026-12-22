@@ -17,9 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * SpeedA and SpeedB against a small simulated 1.8.9 client on flat open ground: random keys, turns, sprint, sneak,
+ * SpeedA against a small simulated 1.8.9 client on flat open ground: random keys, turns, sprint, sneak,
  * jumps, sprinting hits, Speed effects and knockback, through a jittery network, with the client's float movement
- * code. Legitimate clients must never fail; speed cheats must be confirmed by the check that sees them.
+ * code. Legitimate clients must never fail; speed cheats must be confirmed.
  */
 class SpeedChecksTest {
 
@@ -58,9 +58,8 @@ class SpeedChecksTest {
 
     static final class Result {
         long judged;
-        long directed;
-        final long[] failed = new long[3];
-        final int[] confirmed = new int[3];
+        long failed;
+        int confirmed;
         final List<String> details = new ArrayList<>();
     }
 
@@ -123,8 +122,7 @@ class SpeedChecksTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
         SpeedChecks checks = new SpeedChecks(CheckConfig::defaults, v -> {
-            int i = v.check == CheckType.SPEED_A ? 0 : v.check == CheckType.SPEED_B ? 1 : 2;
-            r.failed[i]++;
+            r.failed++;
             if (r.details.size() < 6) {
                 r.details.add(v.check.id() + " " + v.detail);
             }
@@ -387,10 +385,7 @@ class SpeedChecksTest {
         }
         checks.drain(OPEN);
         r.judged = checks.judged();
-        r.directed = checks.directed();
-        r.confirmed[0] = checks.violations(CheckType.SPEED_A);
-        r.confirmed[1] = checks.violations(CheckType.SPEED_B);
-        r.confirmed[2] = checks.violations(CheckType.SPEED_C);
+        r.confirmed = checks.violations(CheckType.SPEED_A);
         return r;
     }
 
@@ -402,8 +397,7 @@ class SpeedChecksTest {
                 for (Client c : new Client[]{Client.VANILLA, Client.FAST_MATH}) {
                     Result r = simulate(seed, 60, c, n[0], n[1]);
                     assertTrue(r.judged > 500, "too few ticks judged: " + r.judged);
-                    assertTrue(r.directed > 300, "too few directions judged: " + r.directed);
-                    assertEquals(0, r.failed[0] + r.failed[1] + r.failed[2], c + " net " + n[0] + "+" + n[1] + " seed " + seed
+                    assertEquals(0, r.failed, c + " net " + n[0] + "+" + n[1] + " seed " + seed
                             + ": " + r.details);
                 }
             }
@@ -425,7 +419,7 @@ class SpeedChecksTest {
     void explosionsWithinOneRoundTripNeverFail() {
         for (long seed = 1; seed <= 12; seed++) {
             Result r = simulate(seed, 60, Client.VANILLA, 150, 40, false, true);
-            assertEquals(0, r.failed[0] + r.failed[1] + r.failed[2], "seed " + seed + ": " + r.details);
+            assertEquals(0, r.failed, "seed " + seed + ": " + r.details);
             assertTrue(r.judged > 0);
         }
     }
@@ -436,7 +430,7 @@ class SpeedChecksTest {
             for (long seed = 1; seed <= 20; seed++) {
                 Result r = simulate(seed, 60, Client.VANILLA, n[0], n[1], true);
                 assertTrue(r.judged > 500, "too few ticks judged: " + r.judged);
-                assertEquals(0, r.failed[0] + r.failed[1] + r.failed[2], "net " + n[0] + "+" + n[1] + " seed " + seed
+                assertEquals(0, r.failed, "net " + n[0] + "+" + n[1] + " seed " + seed
                         + ": " + r.details);
             }
         }
@@ -446,7 +440,7 @@ class SpeedChecksTest {
     void speedUnderARoofIsConfirmed() {
         for (long seed = 1; seed <= 2; seed++) {
             Result r = simulate(seed, 30, Client.SPEED, 10, 0, true);
-            assertTrue(r.confirmed[0] > 0, "seed " + seed + " not confirmed by SpeedA");
+            assertTrue(r.confirmed > 0, "seed " + seed + " not confirmed by SpeedA");
         }
     }
 
@@ -455,57 +449,11 @@ class SpeedChecksTest {
         for (Client c : new Client[]{Client.SPEED, Client.BHOP, Client.ONGROUND}) {
             for (int[] n : new int[][]{{10, 0}, {100, 120}}) {
                 Result r = simulate(3, 30, c, n[0], n[1]);
-                System.out.printf("%s net %d+%d: %d judged, A %d/%d, B %d/%d%n", c, n[0], n[1], r.judged,
-                        r.failed[0], r.confirmed[0], r.failed[1], r.confirmed[1]);
-                assertTrue(r.confirmed[0] > 0, c + " not confirmed by SpeedA");
+                System.out.printf("%s net %d+%d: %d judged, A %d/%d%n", c, n[0], n[1], r.judged,
+                        r.failed, r.confirmed);
+                assertTrue(r.confirmed > 0, c + " not confirmed by SpeedA");
             }
         }
     }
 
-    @Test
-    void strafeIsConfirmedBySpeedB() {
-        for (int[] n : new int[][]{{10, 0}, {100, 120}}) {
-            Result r = simulate(5, 30, Client.STRAFE, n[0], n[1]);
-            System.out.printf("STRAFE net %d+%d: %d directed, A %d/%d, B %d/%d%n", n[0], n[1], r.directed,
-                    r.failed[0], r.confirmed[0], r.failed[1], r.confirmed[1]);
-            assertTrue(r.confirmed[1] > 0, "Strafe not confirmed by SpeedB");
-        }
-    }
-
-    @Test
-    void offDirectionIsZeroAlongEveryKeyDirection() {
-        for (float yaw = -720.0F; yaw < 720.0F; yaw += 7.3F) {
-            float rad = yaw * 0.017453292F;
-            float sin = VanillaMath.sin(rad);
-            float cos = VanillaMath.cos(rad);
-            for (int strafe = -1; strafe <= 1; strafe++) {
-                for (int forward = -1; forward <= 1; forward++) {
-                    if (strafe == 0 && forward == 0) {
-                        continue;
-                    }
-                    float s = strafe * 0.13F;
-                    float f = forward * 0.13F;
-                    double rx = (double) (s * cos - f * sin);
-                    double rz = (double) (f * cos + s * sin);
-                    double len = Math.sqrt(rx * rx + rz * rz);
-                    assertTrue(SpeedChecks.offDirection(rx, rz, len, rad) < 1.0E-7D, "yaw " + yaw);
-                }
-            }
-            // Half way between two key directions: 22.5 degrees off.
-            double half = Math.toRadians(yaw + 22.5D);
-            double off = SpeedChecks.offDirection(-Math.sin(half) * 0.1D, Math.cos(half) * 0.1D, 0.1D, rad);
-            assertTrue(Math.abs(off - 0.1D * Math.sin(Math.toRadians(22.5D))) < 1.0E-3D, "yaw " + yaw + ": " + off);
-        }
-    }
-
-    @Test
-    void noStopIsConfirmedBySpeedC() {
-        for (int[] n : new int[][]{{10, 0}, {100, 120}}) {
-            Result r = simulate(7, 60, Client.NOSTOP, n[0], n[1]);
-            System.out.printf("NOSTOP net %d+%d: A %d/%d, B %d/%d, C %d/%d%n", n[0], n[1], r.failed[0], r.confirmed[0],
-                    r.failed[1], r.confirmed[1], r.failed[2], r.confirmed[2]);
-            assertEquals(0, r.failed[0] + r.failed[1], r.details.toString());
-            assertTrue(r.confirmed[2] > 0, "NoStop not confirmed by SpeedC: " + r.details);
-        }
-    }
 }

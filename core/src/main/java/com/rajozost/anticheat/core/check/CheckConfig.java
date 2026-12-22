@@ -35,26 +35,11 @@ public final class CheckConfig {
      */
     public static final CheckSettings EXACT_TICK_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0005D, 0.0D);
     /**
-     * BlinkA: log only (no alert). A 1 s+ stall of the uplink with every tick and answer in the burst is also what TCP
-     * retransmission on a lossy connection gives; BlinkB (proven silence) and BlinkC (repeated length) catch the cheats.
-     */
-    /**
      * BacktrackE: decay per judged (held-back) hit, margin in blocks beyond reach on the positions within the ping
      * window. Log only (no alert) while new: every failed hit is already refused by hit validation, and a legit player
      * on a bad downlink who fights from the first second fails it during their holds (simulator; see backtrack-fakelag.md).
      */
     public static final CheckSettings BACKTRACK_E_SETTINGS = new CheckSettings(true, false, 2.5D, 0.05D, 0.0D);
-    /**
-     * LagScoreA: a failure adds 1 + how far the score is over 1 (at most 2), so the second confirms unless both are
-     * barely over; margin: how far the lag checks' levels together must exceed 1 (one check at its threshold).
-     */
-    public static final CheckSettings LAGSCORE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0D, 0.0D);
-    /**
-     * ShiftA: a failure is 2+ groups shifted within a minute (weight 2), so the second confirms; decay per judged
-     * shift of a single group; margin raises every group's CUSUM limit ({@code h}) above 5 standard deviations.
-     */
-    public static final CheckSettings SHIFT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-    public static final CheckSettings BLINK_A_SETTINGS = new CheckSettings(true, false, 2.5D, 0.002D, 0.0D);
 
     /**
      * AutoClickerA judges once per second, so decay is per second, and margin is the click-rate cap in clicks per
@@ -86,11 +71,6 @@ public final class CheckConfig {
      */
     public static final CheckSettings AUTOCLICKER_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
 
-    /**
-     * AutoClickerF judges the long-term profile every 50 fast windows (decay per judgement). Margin is the highest share
-     * of near-tight windows (at most 2 outliers of 100) that passes once 600 are known (true hands 0.02-0.03).
-     */
-    public static final CheckSettings AUTOCLICKER_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.12D);
 
     /**
      * AutoClickerG judges every 10 click intervals (decay per judgement). Margin is the highest variance (ticks²) of the
@@ -193,11 +173,6 @@ public final class CheckConfig {
     /** InventoryWalkC: a failure weighs 1-2 (2 at 0.05 blocks); decay per judged tick; margin = blocks. */
     public static final CheckSettings INVENTORY_WALK_C_SETTINGS = new CheckSettings(true, true, 3.0D, 0.05D, 0.0D);
 
-    /**
-     * CriticalsC judges every combat jump once 10 are measured: margin is the share by which the median fall must run
-     * slower than real time and than the ground, decay is per passed jump. See {@code docs/checks/criticals.md}.
-     */
-    public static final CheckSettings CRITICALS_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.04D);
 
     /**
      * KeepSprintA judges sprinting hits: decay is per passed hit, margin is the blocks of kept motion beyond the
@@ -222,8 +197,6 @@ public final class CheckConfig {
      */
     public static final CheckSettings KNOCKBACK_DELAY_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
-    /** KnockbackDelayB: as KnockbackDelayA, for holds of {@code 15 + margin} ms on 8 of 10 knockbacks. */
-    public static final CheckSettings KNOCKBACK_DELAY_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
     /**
      * KnockbackDelayC fails a held knockback while that many held ones among the last 100 are less likely than
@@ -238,17 +211,7 @@ public final class CheckConfig {
      */
     public static final CheckSettings KNOCKBACK_DELAY_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
-    /**
-     * KnockbackDelayE: as KnockbackDelayC, for holds with the client's ticks stopped (frozen holds) against the
-     * connection's own rate of them on its other answer pairs.
-     */
-    public static final CheckSettings KNOCKBACK_DELAY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
-    /**
-     * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
-     * fails. See {@code docs/checks/knockback-displace.md}.
-     */
-    public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(false, false, 2.5D, 0.05D, 38.0D);
 
     /**
      * FastBreakA judges every timed break: decay is per break that passed, margin the share faster than vanilla that
@@ -257,7 +220,7 @@ public final class CheckConfig {
      */
     public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.05D, 0.1D, 0.0D);
 
-    /** KnockbackDisplaceB: as KnockbackDisplaceA, for a turned yaw held 2-10 ticks before the hit. */
+    /** KnockbackDisplaceB: a turned yaw held 2-5 ticks before the hit. */
     public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(false, false, 2.5D, 0.05D, 38.0D);
 
     /**
@@ -290,12 +253,6 @@ public final class CheckConfig {
      */
     public static final CheckSettings VELOCITY_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
 
-    /**
-     * VelocityG fails a hit in the knockback tick while that many such hits among the last 40 knockbacks are less
-     * likely than 10^-margin under the player's own hit rate in the ticks before them; each knockback tick without a
-     * hit takes decay off. See {@code docs/checks/velocity.md}.
-     */
-    public static final CheckSettings VELOCITY_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
      * VelocityI fails a jump in the knockback tick while that many such jumps among the last 100 knockbacks are less
@@ -313,11 +270,10 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
     /**
-     * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
-     * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
+     * SpeedA judges every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
+     * input that still pass. See {@code docs/checks/speed.md}.
      */
     public static final CheckSettings SPEED_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
-    public static final CheckSettings SPEED_B_SETTINGS = new CheckSettings(true, true, 4.0D, 0.05D, 0.0D);
 
     /**
      * AutoFishA: a reel-in within a tick of the bite adds 1, a slower one removes {@code decay}; the third fast one in
@@ -374,7 +330,7 @@ public final class CheckConfig {
      * landing window.
      */
     public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
-    /** AimA-E: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
+    /** AimD: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
     public static final CheckSettings AIM_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
     /**
      * AimH: a run weighs 2 up to 100 % sensitivity and less with a coarser mouse step, every other judged turn takes
@@ -398,8 +354,6 @@ public final class CheckConfig {
      * A failure weighs 2, a passed window takes 0.02: a second failed window within 75 passed ones is confirmed.
      */
     public static final CheckSettings AIM_M_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.15D);
-    /** AimN: entropy drop from the player’s calm acceleration profile, in nats. */
-    public static final CheckSettings AIM_N_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.10D);
     /**
      * AimP judges windows of 400 fight ticks: margin is the score that fails (5; legit at most 3.9, standard deviation
      * 1.5). A failure weighs 2 at the limit and 3.5 (confirmed) from 1.75 times it, a passed window takes 0.05: a second
@@ -439,11 +393,6 @@ public final class CheckConfig {
     /** RefillB: as ChestStealerA, the third fast first click in a row is confirmed. */
     public static final CheckSettings REFILL_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
 
-    /**
-     * FastEatA, FastBowA, RegenA: a use or heal with TimerA-proven extra ticks weighs 2, a clean one removes
-     * {@code decay}; the second within a few is confirmed. margin = extra ticks tolerated.
-     */
-    public static final CheckSettings TIMER_EXPLOIT_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
     /** AntiFireballA/B: exact, a failure weighs 2; A's margin is box growth in blocks (Reach's geometry, no slack). */
     public static final CheckSettings ANTIFIREBALL_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
     /** HorseJumpA: exact client counter; a failure weighs 2, the second is confirmed. */
@@ -549,7 +498,6 @@ public final class CheckConfig {
             case REACH_B:
             case HITBOX_A:
             case HITBOX_B:
-            case HITBOX_C:
                 return REACH_SETTINGS;
             case REACH_C:
                 return REACH_C_SETTINGS;
@@ -561,30 +509,22 @@ public final class CheckConfig {
                 return MISPLACE_B_SETTINGS;
             case BACKTRACK_E:
                 return BACKTRACK_E_SETTINGS;
-            case LAGSCORE_A:
-                return LAGSCORE_A_SETTINGS;
-            case SHIFT_A:
-                return SHIFT_A_SETTINGS;
             case TIMER_A:
                 return TIMER_A_SETTINGS;
             case TIMER_B:
                 return TIMER_B_SETTINGS;
             case TIMER_C:
                 return TIMER_C_SETTINGS;
-            case BLINK_A:
-                return BLINK_A_SETTINGS;
             case BACKTRACK_A:
             case BACKTRACK_B:
             case BACKTRACK_C:
             case BACKTRACK_G:
             case FAKELAG_A:
             case BLINK_B:
-            case BLINK_C:
             case BLINK_D:
             case BLINK_E:
             case BLINK_F:
             case BLINK_G:
-            case FAKELAG_B:
             case FAKELAG_C:
             case FAKELAG_D:
             case BADPACKETS_B:
@@ -624,8 +564,6 @@ public final class CheckConfig {
                 return AUTOCLICKER_D_SETTINGS;
             case AUTOCLICKER_E:
                 return AUTOCLICKER_E_SETTINGS;
-            case AUTOCLICKER_F:
-                return AUTOCLICKER_F_SETTINGS;
             case AUTOCLICKER_G:
                 return AUTOCLICKER_G_SETTINGS;
             case AUTOCLICKER_H:
@@ -658,8 +596,6 @@ public final class CheckConfig {
                 return PINGSPOOF_G_SETTINGS;
             case PINGSPOOF_H:
                 return PINGSPOOF_H_SETTINGS;
-            case CRITICALS_C:
-                return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:
                 return KEEPSPRINT_A_SETTINGS;
             case KEEPSPRINT_B:
@@ -670,16 +606,10 @@ public final class CheckConfig {
                 return NOSLOW_B_SETTINGS;
             case KNOCKBACK_DELAY_A:
                 return KNOCKBACK_DELAY_A_SETTINGS;
-            case KNOCKBACK_DELAY_B:
-                return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DELAY_C:
                 return KNOCKBACK_DELAY_C_SETTINGS;
             case KNOCKBACK_DELAY_D:
                 return KNOCKBACK_DELAY_D_SETTINGS;
-            case KNOCKBACK_DELAY_E:
-                return KNOCKBACK_DELAY_E_SETTINGS;
-            case KNOCKBACK_DISPLACE_A:
-                return KNOCKBACK_DISPLACE_A_SETTINGS;
             case KNOCKBACK_DISPLACE_B:
                 return KNOCKBACK_DISPLACE_B_SETTINGS;
             case KNOCKBACK_DISPLACE_C:
@@ -688,8 +618,6 @@ public final class CheckConfig {
                 return VELOCITY_E_SETTINGS;
             case VELOCITY_F:
                 return VELOCITY_F_SETTINGS;
-            case VELOCITY_G:
-                return VELOCITY_G_SETTINGS;
             case VELOCITY_H:
                 return VELOCITY_H_SETTINGS;
             case VELOCITY_I:
@@ -699,10 +627,6 @@ public final class CheckConfig {
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:
-                return SPEED_A_SETTINGS;
-            case SPEED_B:
-                return SPEED_B_SETTINGS;
-            case SPEED_C:
                 return SPEED_A_SETTINGS;
             case AUTOFISH_A:
                 return AUTOFISH_A_SETTINGS;
@@ -726,13 +650,7 @@ public final class CheckConfig {
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:
                 return KILLAURA_F_SETTINGS;
-            case AIM_A:
-            case AIM_B:
-            case AIM_C:
             case AIM_D:
-            case AIM_E:
-            case AIM_F:
-            case AIM_G:
             case AIM_I:
                 return AIM_SETTINGS;
             case AIM_H:
@@ -743,8 +661,6 @@ public final class CheckConfig {
                 return AIM_L_SETTINGS;
             case AIM_M:
                 return AIM_M_SETTINGS;
-            case AIM_N:
-                return AIM_N_SETTINGS;
             case AIM_P:
                 return AIM_P_SETTINGS;
             case NUKER_A:
@@ -772,10 +688,6 @@ public final class CheckConfig {
                 return REFILL_A_SETTINGS;
             case REFILL_B:
                 return REFILL_B_SETTINGS;
-            case FASTEAT_A:
-            case FASTBOW_A:
-            case REGEN_A:
-                return TIMER_EXPLOIT_SETTINGS;
             case FASTBOW_B:
                 return FASTBOW_B_SETTINGS;
             case TOWER_A:

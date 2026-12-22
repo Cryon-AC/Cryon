@@ -1,4 +1,6 @@
-# Criticals: CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE
+# Criticals: CriticalsA, CriticalsB, CriticalsD, CriticalsE
+
+Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener); CriticalsE in
 `core/.../check/criticals/CriticalsHop`, fed by PredictionA's engine (`PredictionChecks.drain`, main thread).
@@ -39,39 +41,6 @@ attack in that window takes priority. If none follows, the report may still coun
 8 ticks. A check can fail only once per attack tick, even with multiple clicks or reports on both sides of the attack.
 Each failure adds 2, so the second critical confirms (threshold 2.5). An attack without evidence for that check removes
 `decay` (0.05). Evidence outside combat is only counted for `/ac info` ("out of combat").
-
-## CriticalsC: slower ticks on the way down while fighting
-
-Slinky slows the client's timer (the whole game, movement included) on the way down after a jump, so the player is
-longer in the falling state that gives critical hits. Only the fall is measured: from the top of the jump (the last
-tick before the first one going down) to the landing tick, divided by 50 ms per tick (1.0 = real time). The way up is
-normal and would dilute it.
-
-Time is the arrival time of the flying packets, capped by the client clock lower bound (write time of the latest
-answered transaction) plus one transaction step (50 ms):
-- arrival time is exact, but follows uplink holds and clumps (FakeLag, Clumsy);
-- the clock runs in real time (the client processes packets every frame whatever its timer) and ignores uplink holds,
-  but moves in 50 ms steps and jumps ahead when the server writes an extra transaction after a hit. Legit falls with
-  hits showed 1.2 on real lag traces with the clock alone.
-
-A slow timer stretches both; network effects rarely stretch both at once. Ground stretches in combat (at most the
-last 40 ticks before a jump) are measured the same way. Once 10 combat falls are measured, each further one is judged:
-it fails when `min(fall - 1, fall - ground) >= margin` (0.04), with the medians of the last 10 falls and ground
-stretches. Medians keep a lag spike or the vanilla slow-down after a freeze (it hits the ground too) from failing it.
-Weight 1-2, a passed fall removes `decay` (0.25).
-
-**Frame rate (2026-12-22).** A tick runs in the first frame after it is due, so a fall of 6 ticks at 22 fps takes 6 or 7
-frames of 46 ms, 8 % faster or 7 % slower than real time. The mean is right, but the median takes the more common one:
-4 % slower, which confirmed a legit 1.7.10 player (packet fuzzer; 1.8.9 the same at 22-36 fps). A tick on time is late by
-less than one frame however long the frames are; a slow timer comes later with every tick. So a fall whose ticks came at
-most one frame late counts as real time. The frame time is read from the client's last 24 tick intervals: `k` and `k + 1`
-frames, two narrow heaps a frame apart, the lower one at a multiple of that distance (the spread of the heaps adds three
-deviations for the line's jitter). Without two such heaps (high frame rates, 40 or 60 fps, plain jitter) or with longer ones than
-the frame limit's lowest setting gives (10 fps; packets held by a lag cheat) nothing changes.
-The margin is the same. Simulated, 60 s of jumping and hitting, 40 sessions a rate, 6 ms of jitter: legit sessions with
-a failure at 22 fps 37 before, 0 after; 28 fps 26 and 0; 34 fps 14 and 0; 0 at every rate from 12 to 240. Slowed falls:
-0.8x is confirmed at every rate, 0.9x from 23 fps, 0.95x from 60 fps in every session (below that a fall of 0.95x is
-within a frame of real time).
 
 ## CriticalsD: attacks let through while the movement is held
 

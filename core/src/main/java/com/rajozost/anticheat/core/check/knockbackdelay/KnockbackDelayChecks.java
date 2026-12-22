@@ -6,7 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
+import com.rajozost.anticheat.core.util.BinomialTail;
 import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
@@ -34,13 +34,6 @@ import java.util.function.Supplier;
  * {@value #RATIO} times the connection's rate. A bad connection holds packets at any time; the cheat holds them when
  * it is hit. A knockback that was not delayed removes {@code decay}.
  *
- * <h2>KnockbackDelayB: short delays</h2>
- * A hold of 25 ms (Slinky's lowest Max delay) hides in the jitter of one knockback, not in ten: a vanilla client's
- * onset is about 0 (median), a held one's the delay every time. A knockback is <b>slowed</b> when its onset is above
- * {@value #SMALL_ONSET_MS} ms plus {@code margin} with smooth ticks (the onset longer than the longest gap by that much
- * beyond one tick). It fails when at least {@value #MIN_SLOWED} of the last {@value #RECENT} knockbacks were slowed
- * and that share is at least {@value #SMALL_RATIO} times the connection's own rate of such onsets.
- *
  * <h2>KnockbackDelayC: rare long holds</h2>
  * A hold on a few knockbacks only (a second on one in 25) never makes {@value #MIN_DELAYED} of {@value #RECENT}. A
  * knockback is <b>held long</b> when its onset is above {@value #LONG_ONSET_MS} ms with smooth ticks: beyond the
@@ -60,20 +53,15 @@ import java.util.function.Supplier;
  * a server pause are not counted. It fails when the late ones among the last {@value #LONG_WINDOW} knockbacks have a
  * binomial tail below {@code 10^-margin} under the reference rate.
  *
- * <h2>KnockbackDelayE: holds behind a frozen client</h2>
+ * <h2>Holds behind a frozen client</h2>
  * A hold while the client also stopped ticking (a flying gap above {@value #SMOOTH_GAP_MS} ms, or the hold no longer
- * than the longest gap allows) is no evidence for A-C, but it used to count as a knockback that was not held and took
- * their decay off: a cheat that freezes its own ticks for each hold passed every knockback (review 2026-12-20). Such a
- * <b>frozen hold</b> (onset above A's limit without smooth ticks) now never passes A-C. It has its own rate on the
- * other answer pairs, where every frame hitch and lag spike lands (v and v+1 share a flush and a frame, so a legit
- * knockback pair is held less often than they are), and fails as C does: that many frozen holds among the last
- * {@value #LONG_WINDOW} knockbacks with a binomial tail below {@code 10^-margin} under that rate.
+ * than the longest gap allows) is no evidence for A, but no pass either: a cheat that freezes its own ticks for each
+ * hold would take the decay off with every knockback.
  *
  * <h2>1.9+ clients</h2>
  * A 1.9+ client (ViaVersion) answers transactions as 1.8.9 does, at the start of a frame before its ticks (1.17+ the
- * ping that ViaVersion turns into one), so A-C and E judge it unchanged. It sends no flying packet in a tick that left it
- * where it was ({@code PlayerContext.skipsTicks}), so a hold while it stands still has no smooth ticks and counts for E,
- * on its knockbacks and its other answer pairs alike. ViaVersion's idle packets (proxy, or {@code nms-player-ticking:
+ * ping that ViaVersion turns into one), so A and C judge it unchanged. It sends no flying packet in a tick that left it
+ * where it was ({@code PlayerContext.skipsTicks}), so a hold while it stands still has no smooth ticks. ViaVersion's idle packets (proxy, or {@code nms-player-ticking:
  * false}) are written on the translator's clock and are not its ticks. D counts ticks, and a late tick of such a
  * client may have followed skipped ones: its arrival time cannot tell, and a proof from it would keep the late windows
  * out of the reference, not the knockbacks. So a window counts (as a reference or a knockback alike) only when each of
@@ -94,9 +82,6 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     static final int RECENT = 10;
     static final int MIN_DELAYED = 3;
     static final double RATIO = 2.0D;
-    static final long SMALL_ONSET_MS = 8L;
-    static final int MIN_SLOWED = 4;
-    static final double SMALL_RATIO = 2.0D;
     /** KnockbackDelayC: knockbacks remembered, and the onset of a long hold. */
     static final int LONG_WINDOW = 100;
     static final long LONG_ONSET_MS = 100L;
@@ -152,11 +137,9 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     // The connection's baseline, decayed per pair.
     private double pairs;
     private double holds;
-    private double slows;
     private double longHolds;
 
     private final boolean[] recent = new boolean[RECENT];
-    private final boolean[] recentSlow = new boolean[RECENT];
     private int recentNext;
     private int recentCount;
 
@@ -164,21 +147,12 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     private long judged;
     private long delayed;
     private long maxOnsetNanos;
-    private final SubCheck b = new SubCheck(CheckType.KNOCKBACK_DELAY_B);
-    private long slowed;
     private final boolean[] longRing = new boolean[LONG_WINDOW];
     private int longNext;
     private int longCount;
     private int longHeld;
     private double lowestLongLog;
     private final SubCheck c = new SubCheck(CheckType.KNOCKBACK_DELAY_C);
-    private double frozenHolds;
-    private final boolean[] frozenRing = new boolean[LONG_WINDOW];
-    private int frozenNext;
-    private int frozenCount;
-    private int frozenHeld;
-    private double lowestFrozenLog;
-    private final SubCheck e = new SubCheck(CheckType.KNOCKBACK_DELAY_E);
 
     private long lateTick;
     /** Whether each of the latest ticks is proven to follow its predecessor by one tick (1.9+, see the class comment). */
@@ -367,7 +341,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             return;
         }
         double baseline = (lateRefs + LATE_PRIOR) / (refs + LATE_PRIOR_REFS);
-        double log = VelocityHitChecks.log10Tail(lateCount, lateHeld, baseline);
+        double log = BinomialTail.log10(lateCount, lateHeld, baseline);
         lowestLateLog = Math.min(lowestLateLog, log);
         if (log >= -s.margin) {
             d.pass(s);
@@ -397,31 +371,23 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         if (pair) {
             long onset = rttNanos - lastAckRtt;
             CheckSettings s = config.get().get(CheckType.KNOCKBACK_DELAY_A);
-            CheckSettings b = config.get().get(CheckType.KNOCKBACK_DELAY_B);
             long limit = ONSET_MS * MS + Math.round(s.margin * MS);
-            long smallLimit = SMALL_ONSET_MS * MS + Math.round(b.margin * MS);
             long sent = nanos - rttNanos;
             boolean overLimit = onset > limit;
             boolean smooth = (overLimit || onset > LONG_ONSET_MS * MS)
                     && smooth(sent, nanos, onset, ONSET_MS * MS);
             boolean held = overLimit && smooth;
-            boolean overSmall = onset > smallLimit;
-            boolean slow = overSmall && smooth(sent, nanos, onset, SMALL_ONSET_MS * MS);
             boolean longHold = onset > LONG_ONSET_MS * MS && smooth;
-            // Held while the client stopped ticking: no evidence for A-C, and no pass either (KnockbackDelayE).
+            // Held while the client stopped ticking: no evidence for A, and no pass either.
             boolean frozen = overLimit && !smooth;
             if (knockback) {
                 judge(player, s, held, frozen, onset);
-                judgeSmall(player, b, slow, frozen || overSmall && !slow, onset);
                 judgeLong(player, config.get().get(CheckType.KNOCKBACK_DELAY_C), longHold, onset);
-                judgeFrozen(player, config.get().get(CheckType.KNOCKBACK_DELAY_E), frozen, onset);
             } else {
                 double keep = 1.0D - 1.0D / BASELINE_PAIRS;
                 pairs = pairs * keep + 1.0D;
                 holds = holds * keep + (held ? 1.0D : 0.0D);
-                slows = slows * keep + (slow ? 1.0D : 0.0D);
                 longHolds = longHolds * keep + (longHold ? 1.0D : 0.0D);
-                frozenHolds = frozenHolds * keep + (frozen ? 1.0D : 0.0D);
             }
         }
         lastAckSeq = sequence;
@@ -460,35 +426,6 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
                 onset / 1e6, recentHeld, RECENT, 100.0D * baseline));
     }
 
-    private void judgeSmall(PlayerContext player, CheckSettings s, boolean slow, boolean frozen, long onset) {
-        // judge() already advanced recentNext and recentCount for this knockback.
-        recentSlow[(recentNext + RECENT - 1) % RECENT] = slow;
-        if (!s.enabled) {
-            return;
-        }
-        if (!slow) {
-            if (!frozen) {
-                b.pass(s);
-            }
-            return;
-        }
-        slowed++;
-        int recentSlowed = 0;
-        for (int k = 0; k < recentCount; k++) {
-            recentSlowed += recentSlow[k] ? 1 : 0;
-        }
-        double baseline = (slows + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
-        double share = recentSlowed / (double) RECENT;
-        if (recentSlowed < MIN_SLOWED || share < SMALL_RATIO * baseline) {
-            return;
-        }
-        double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
-        b.failWeighted(player, s, sink, weight, onset / 1e6, String.format(
-                "packets held %.0fms from the knockback on with smooth ticks; %d of the last %d knockbacks "
-                        + "held %dms+, the connection otherwise %.1f%%",
-                onset / 1e6, recentSlowed, RECENT, SMALL_ONSET_MS, 100.0D * baseline));
-    }
-
     private void judgeLong(PlayerContext player, CheckSettings s, boolean held, long onset) {
         if (longCount == LONG_WINDOW) {
             longHeld -= longRing[longNext] ? 1 : 0;
@@ -502,7 +439,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             return;
         }
         double baseline = (longHolds + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
-        double log = VelocityHitChecks.log10Tail(longCount, longHeld, baseline);
+        double log = BinomialTail.log10(longCount, longHeld, baseline);
         lowestLongLog = Math.min(lowestLongLog, log);
         if (log >= -s.margin) {
             c.pass(s);
@@ -515,32 +452,6 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
                 onset / 1e6, longHeld, longCount, 100.0D * baseline, log));
     }
 
-    private void judgeFrozen(PlayerContext player, CheckSettings s, boolean frozen, long onset) {
-        if (frozenCount == LONG_WINDOW) {
-            frozenHeld -= frozenRing[frozenNext] ? 1 : 0;
-        } else {
-            frozenCount++;
-        }
-        frozenRing[frozenNext] = frozen;
-        frozenHeld += frozen ? 1 : 0;
-        frozenNext = (frozenNext + 1) % LONG_WINDOW;
-        if (!s.enabled || !frozen) {
-            return;
-        }
-        double baseline = (frozenHolds + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
-        double log = VelocityHitChecks.log10Tail(frozenCount, frozenHeld, baseline);
-        lowestFrozenLog = Math.min(lowestFrozenLog, log);
-        if (log >= -s.margin) {
-            e.pass(s);
-            return;
-        }
-        double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
-        e.failWeighted(player, s, sink, weight, -log, String.format(
-                "packets held %.0fms from the knockback on while its ticks stopped; %d of the last %d knockbacks held "
-                        + "so, the connection otherwise %.2f%% (chance 10^%.1f)",
-                onset / 1e6, frozenHeld, frozenCount, 100.0D * baseline, log));
-    }
-
     /**
      * True if the client kept ticking while the second answer was held: no gap between flying packets since it was
      * sent above {@value #SMOOTH_GAP_MS} ms, and the hold longer than the longest gap by {@code by} beyond a tick.
@@ -549,7 +460,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
      * read time {@code now} minus its round trip, so exactly when the second transaction was written. The flying times
      * are read times. The window therefore starts when the server wrote the transaction, not when the client got it
      * (a one-way trip later), and also holds the flyings the client sent up to a round trip before it saw the
-     * knockback. Those can only add gaps, so the mix errs towards "not smooth" (a frozen hold, KnockbackDelayE) and
+     * knockback. Those can only add gaps, so the mix errs towards "not smooth" (a frozen hold) and
      * never makes a frame hitch look smooth. The onset (a difference of two round trips) and the gaps (differences of
      * read times) are both durations on the same clock, so they compare directly; the uplink's jitter is in both.
      *
@@ -574,9 +485,8 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_A || type == CheckType.KNOCKBACK_DELAY_B
-                || type == CheckType.KNOCKBACK_DELAY_C || type == CheckType.KNOCKBACK_DELAY_D
-                || type == CheckType.KNOCKBACK_DELAY_E;
+        return type == CheckType.KNOCKBACK_DELAY_A || type == CheckType.KNOCKBACK_DELAY_C
+                || type == CheckType.KNOCKBACK_DELAY_D;
     }
 
     public double buffer() {
@@ -609,8 +519,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     }
 
     private SubCheck sub(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_B ? b : type == CheckType.KNOCKBACK_DELAY_C ? c
-                : type == CheckType.KNOCKBACK_DELAY_D ? d : type == CheckType.KNOCKBACK_DELAY_E ? e : a;
+        return type == CheckType.KNOCKBACK_DELAY_C ? c : type == CheckType.KNOCKBACK_DELAY_D ? d : a;
     }
 
     /** KnockbackDelayC: held knockbacks among the last {@value #LONG_WINDOW}, and the lowest log10 chance so far. */
@@ -647,20 +556,6 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     public double lateRefs() {
         return refs;
-    }
-
-    /** KnockbackDelayE: frozen holds among the last {@value #LONG_WINDOW} knockbacks, and the lowest log10 chance. */
-    public int frozenHeld() {
-        return frozenHeld;
-    }
-
-    public double lowestFrozenLog() {
-        return lowestFrozenLog;
-    }
-
-    /** Knockbacks after which the packets were held {@value #SMALL_ONSET_MS} ms or more (KnockbackDelayB). */
-    public long slowed() {
-        return slowed;
     }
 
     /** Knockbacks after which the packets were held. */

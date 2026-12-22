@@ -156,13 +156,13 @@ class LiveServerTest {
         r.add(new Role("LegitTabbedOut10", true, 3.5, GROUND, 60.5, 0.0F, idle()).frameCap(10));
         // ---- cheats, each in its own arena (100 blocks apart: out of each other's tracking range) ----
         r.add(new Role("CheatReach", false, 300.5, GROUND, 0.5, -90.0F, Cheats.reach("ReachDummy"),
-                "ReachA", "ReachB", "HitboxA", "HitboxB", "HitboxC"));
+                "ReachA", "ReachB", "HitboxA", "HitboxB"));
         r.add(new Role("ReachDummy", true, 304.5, GROUND, 0.5, 90.0F, new Dummy()));
         r.add(new Role("CheatKeepSprint", false, 300.5, GROUND, 100.5, -90.0F, Cheats.keepSprint("SprintDummy"),
                 "KeepSprintA", "KeepSprintB"));
         r.add(new Role("SprintDummy", true, 304.5, GROUND, 100.5, 90.0F, target(304.5, 100.5)));
         r.add(new Role("CheatVelocity", false, 303.5, GROUND, 200.5, 90.0F, Cheats.velocity(),
-                "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF"));
+                "VelocityA", "VelocityB", "VelocityC", "VelocityF"));
         r.add(new Role("VeloHitter", true, 300.5, GROUND, 200.5, -90.0F, new Fighter("CheatVelocity")));
         r.add(new Role("CheatAura", false, 300.5, GROUND, 300.5, 0.0F, Cheats.multiAura("AuraDummyA", "AuraDummyB"),
                 "KillAuraB", "HitboxA", "KillAuraA"));
@@ -189,9 +189,19 @@ class LiveServerTest {
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
                 "NoSlowA", "NoSlowB", "PredictionA").give("iron_sword", 1));
         r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),
-                "BlinkA", "BlinkB", "BlinkC", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagB", "FakeLagC"));
+                "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagC"));
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
                 "FlyA", "FlyB", "PredictionA", "GroundSpoofA", "GroundSpoofB"));
+        // Strafe, Step and NoStop: SpeedB, SpeedC, StepA and StepB judged them until 2026-12-22, PredictionA does now.
+        r.add(new Role("CheatStrafe", false, 800.5, GROUND, 0.5, 0.0F, Cheats.strafe(800.5, 0.5), "PredictionA"));
+        Role step = new Role("CheatStep", false, 800.5, GROUND, 100.5, 0.0F, Cheats.step(800.5, 100.5, GROUND),
+                "PredictionA");
+        for (int x = 792; x <= 810; x += 6) {
+            step.setup.add("fill " + x + " " + GROUND + " 88 " + (x + 2) + " " + GROUND + " 112 stone");
+        }
+        r.add(step);
+        r.add(new Role("CheatNoStop", false, 800.5, GROUND, 200.5, 0.0F, Cheats.silentSprint(800.5, 200.5),
+                "PredictionA"));
         // Brought down 14 blocks by setbacks alone: they must count as its fall (11 half hearts, #334).
         Role hover = new Role("CheatHover", false, 400.5, GROUND, 400.5, -90.0F, Cheats.hover(402.0), "PredictionA",
                 "FlyA");

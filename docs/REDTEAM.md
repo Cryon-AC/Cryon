@@ -365,7 +365,7 @@ still arrive and are judged on the Netty thread, as on a real server. The run fa
 | Short stalls every second (lag spikes) | **≥ 0.9 s** (whole range) | - |
 | Low TPS the whole time | **≥ 15 TPS below 20** (5 TPS, whole range) | - |
 
-No lag check (Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase, LagScore) raises anything on a legit player
+No lag check (Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase) raises anything on a legit player
 under server lag, even at 5 s stalls every 10 s. The one false flag was AutoClickerH after a stall: the target freezes
 and jumps on the client, and the clicks around it lined up the bounds of a few 50-interval blocks. Since #333 a block
 during which the server paused (own transactions 150+ ms apart) is not judged. KnockbackDelayB, the case #328 fixed on a busy server, is outside this

@@ -1,4 +1,6 @@
-# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE
+# KnockbackDelay: KnockbackDelayA, KnockbackDelayC, KnockbackDelayD
+
+Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
@@ -32,13 +34,6 @@ connection's own rate of such holds (decayed over ~3,000 pairs, prior 1 in 200).
 least 3 of the last 10 knockbacks were held and that share is at least 2x the connection's rate. A bad connection
 holds packets at any time; the cheat holds them exactly when it is hit. A Backtrack hold already running when the
 `S12` arrives delays v too and is not counted (that is BacktrackA's).
-
-## KnockbackDelayB: short holds
-
-A hold of a few ms is inside one knockback's jitter, but not in ten: a vanilla onset has a median of about 0 ms, a
-held one the delay every time. A knockback is **slowed** when its onset is above 8 ms + `margin` with smooth ticks (the
-onset longer than the longest tick gap by 8 ms beyond one tick). It **fails** when at least 4 of the last 10
-knockbacks were slowed and that share is at least 2x the connection's own rate of such onsets. Same buffer rules and defaults as KnockbackDelayA.
 
 ## KnockbackDelayC: rare long holds (2026-12-20)
 
@@ -102,41 +97,6 @@ but leaves the rate higher than needed. `KnockbackDelayChecksTest.aFewHitchesInK
 this late, 10^-6.5") and now stays above 10^-4.5. Detection: the three timer settings still fail on 5 of 5 seeds, the 20
 legit duels stay above 10^-4. Red team `velocity-timer`: 7.8 → 9.7 ms stretched without a flag (speed 0.838 for one
 tick, caught from 10.1 ms); the setting is seed luck at the edge both before and after (0 of 5 new seeds clean).
-
-## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
-
-A hold that also stops the client's flying packets (onset above A's limit, tick gap as long) looked like a frame hitch
-and passed A-C, taking `decay` off their buffers: a cheat that freezes its ticks while it holds (or holds through a
-real hitch) kept A-C at zero. Such a **frozen hold** now never passes A, B or C (no evidence either way) and has its own
-check. The same frozen holds are counted on every other answer pair (decayed over ~3,000 pairs, prior 1 in 200): a
-hitching client freezes at any time, a cheat that freezes to hide its hold does it when it is hit.
-
-- **Judged** at each frozen hold as C: that many among the last 100 knockbacks has a binomial tail below `10^-margin`
-  (6) under the connection's own rate. Weight `1 + min(1, onset / 200 ms)`, threshold 2.5, decay 0.25. Alerts only,
-  ban-vl 0, no mitigation (lag-sensitive in `CheckProfile`). One pass over 100 entries per frozen hold, no allocation.
-
-**Measured:** `KnockbackDelayChecksTest`: holds behind stopped ticks on every knockback confirmed; frozen holds mixed
-with smooth ones still fail A/B on the smooth ones; hitches at random times (the lossy line, frozen clients when hit,
-the random-hold line) 0 failures.
-
-### The tick window ends at the answer (2026-12-21, review)
-
-A 1.8.9 client runs its packets at the start of a frame and its ticks after them (client reference P1), so the
-answer that ends a freeze reaches the server before any flying of that frame. The window of tick gaps used to end at
-the newest flying, so the freeze itself was not in it: a hold behind stopped ticks counted as a smooth hold. The
-simulation had the opposite order at equal arrival times, which hid it. Now the gap from the newest flying to the
-answer counts too, and `KnockbackDelayChecksTest` runs the frozen-hold case in both orders.
-
-- Before: with the client's order, holds behind stopped ticks were never frozen ("0 frozen of 78" at 150 ms), so E
-  never judged them and A-C took them as held.
-- After: both orders confirm KnockbackDelayE; every other test is unchanged (14 of 14). A smooth hold is unaffected,
-  since its client keeps ticking up to the answer.
-- Simulator: KnockbackDelayE 31 to 35 on one delay cheat trace; nothing else moved.
-
-The window's start mixes two clocks of the server: `sent` (the answer's read time minus its round trip, the moment
-v+1 was written) against flyings' read times. It therefore also holds up to a round trip of flyings the client sent
-before it saw the knockback. Those can only add gaps, so the mix errs towards "not smooth" (frozen), never towards
-held. The onset and the gaps are durations on the same clock, so they compare directly.
 
 ## 1.9+ clients (ViaVersion, 2026-12-22)
 

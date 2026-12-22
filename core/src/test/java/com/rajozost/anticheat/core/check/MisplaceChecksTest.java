@@ -23,7 +23,7 @@ class MisplaceChecksTest {
     };
 
     private static final CheckType[] JUDGED = {CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D,
-            CheckType.REACH_A, CheckType.HITBOX_A, CheckType.HITBOX_B, CheckType.HITBOX_C};
+            CheckType.REACH_A, CheckType.HITBOX_A, CheckType.HITBOX_B};
 
     private static final class Run {
         final long[] failures = new long[JUDGED.length];
@@ -198,13 +198,12 @@ class MisplaceChecksTest {
                     failedB += r.failures(CheckType.MISPLACE_B);
                     boolean b = r.wouldConfirm(CheckType.MISPLACE_B);
                     confirmedB += b ? 1 : 0;
-                    confirmedReach += r.wouldConfirm(CheckType.REACH_A) || r.wouldConfirm(CheckType.HITBOX_B)
-                            || r.wouldConfirm(CheckType.HITBOX_C) ? 1 : 0;
+                    confirmedReach += r.wouldConfirm(CheckType.REACH_A) || r.wouldConfirm(CheckType.HITBOX_B) ? 1 : 0;
                     lost += b && !r.caught() ? 1 : 0;
                 }
             }
             System.out.printf("misplace %.2f on attacks: MisplaceB %d of %d attacks, confirmed in %d of %d fights"
-                    + " (ReachA/HitboxB/HitboxC: %d)%n", shift, failedB, attacks, confirmedB, runs, confirmedReach);
+                    + " (ReachA/HitboxB: %d)%n", shift, failedB, attacks, confirmedB, runs, confirmedReach);
             assertTrue(confirmedB >= confirmedReach, "MisplaceB must not confirm fewer fights than ReachA");
             assertEquals(0, lost, "a fight MisplaceB confirms is reported confirmed");
         }

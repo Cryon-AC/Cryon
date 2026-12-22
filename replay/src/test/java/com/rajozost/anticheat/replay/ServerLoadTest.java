@@ -24,7 +24,6 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
@@ -39,7 +38,6 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -48,7 +46,6 @@ import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
-import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
@@ -56,13 +53,11 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
-import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
@@ -580,33 +575,27 @@ class ServerLoadTest {
         PlayerContext ctx = new PlayerContext(p.reader.uuid(), p.reader.playerName());
         p.ctx = ctx;
         ctx.addTickListener((pl, nanos) -> p.clientTicks++);
-        LagScoreChecks[] lagScore = new LagScoreChecks[1];
         ViolationSink sink = v -> {
             // Per player (its drains may run on any thread): order-sensitive fingerprint of every flag of this
             // player, folded over the players in order by fingerprint(); a pure performance change must keep it.
             p.flags++;
             p.fingerprint = p.fingerprint * 31L + v.check.ordinal() * 1_000_003L
                     + Double.doubleToLongBits(v.magnitude) + (v.confirmed ? 7L : 0L);
-            if (lagScore[0] != null && LagScoreChecks.counts(v.check)) {
-                lagScore[0].onViolation(v);
-            }
         };
         CameraWatch camera = new CameraWatch();
         CrasherChecks crasher = new CrasherChecks(CFG, sink);
         if (p.modern) {
             modernChecks(p, ctx, sink, camera, crasher);
         } else {
-            nativeChecks(p, ctx, sink, camera, crasher, lagScore);
+            nativeChecks(p, ctx, sink, camera, crasher);
         }
         blocks(p, ctx, crasher);
     }
 
     /** CheckService.attach for a native 1.8 client, in its order. */
     private static void nativeChecks(Player p, PlayerContext ctx, ViolationSink sink, CameraWatch camera,
-                                     CrasherChecks crasher, LagScoreChecks[] lagScore) {
+                                     CrasherChecks crasher) {
         ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, ClientChecks.PROTOCOL_1_8, "1.8.9"));
-        lagScore[0] = new LagScoreChecks(CFG, sink, ctx);
-        ctx.addListeners(lagScore[0]);
         ctx.addListeners(new CombatChecks(CFG, sink));
         ctx.addListeners(new HitValidator(CFG));
         ctx.addListeners(new CombatProfile());
@@ -659,9 +648,7 @@ class ServerLoadTest {
         ctx.addListeners(crasher);
         ctx.addListeners(new AutoPotChecks(CFG, sink));
         ctx.addListeners(new RefillChecks(CFG, sink));
-        ctx.addListeners(new FastEatChecks(CFG, sink, timer));
-        ctx.addListeners(new FastBowChecks(CFG, sink, timer));
-        ctx.addListeners(new RegenChecks(CFG, sink, timer));
+        ctx.addListeners(new FastBowChecks(CFG, sink));
         ctx.addListeners(new TowerChecks(CFG, sink));
         ctx.addListeners(new HorseJumpChecks(CFG, sink));
         ctx.addListeners(new AntiFireballChecks(CFG, sink));
@@ -669,9 +656,7 @@ class ServerLoadTest {
         ctx.addListeners(new WTapChecks(CFG, sink));
         ctx.addListeners(new BlockHitChecks(CFG, sink));
         ctx.addListeners(new HitSelectChecks(CFG, sink));
-        ctx.addListeners(new VelocityHitChecks(CFG, sink));
         ctx.addListeners(new AutoToolChecks(CFG, sink));
-        ctx.addListeners(new ShiftChecks(CFG, sink));
     }
 
     /** CheckService.attach for a 1.9+ client (ViaVersion), in its order. */
@@ -686,7 +671,6 @@ class ServerLoadTest {
         ctx.addListeners(timer);
         p.velocity = new VelocityChecks(CFG, sink);
         ctx.addListeners(p.velocity);
-        ctx.addListeners(new VelocityHitChecks(CFG, sink));
         ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         p.phase = new PhaseChecks(CFG, sink);
         ctx.addListeners(p.phase);
@@ -718,9 +702,7 @@ class ServerLoadTest {
         ctx.addListeners(new ChestStealerChecks(CFG, sink));
         ctx.addListeners(new AutoPotChecks(CFG, sink));
         ctx.addListeners(new RefillChecks(CFG, sink));
-        ctx.addListeners(new FastEatChecks(CFG, sink, timer));
-        ctx.addListeners(new FastBowChecks(CFG, sink, timer));
-        ctx.addListeners(new RegenChecks(CFG, sink, timer));
+        ctx.addListeners(new FastBowChecks(CFG, sink));
         // 1.21.2+ keys; the older releases' traces carry none, so these only cost their listener calls there.
         ctx.addListeners(new JumpChecks(CFG, sink));
         ctx.addListeners(new InventoryWalkChecks(CFG, sink));

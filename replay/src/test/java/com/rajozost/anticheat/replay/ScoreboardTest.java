@@ -12,7 +12,6 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -163,9 +162,8 @@ class ScoreboardTest {
         AutoFishChecks autoFish = new AutoFishChecks(cfg, sink);
         WTapChecks wtap = new WTapChecks(cfg, sink);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, sink);
-        VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, sink);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, sink);
-        FastBowChecks fastBow = new FastBowChecks(cfg, sink, timer);
+        FastBowChecks fastBow = new FastBowChecks(cfg, sink);
         try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
@@ -232,9 +230,6 @@ class ScoreboardTest {
             ctx.addTickListener(hitSelect);
             ctx.addMotionListener(hitSelect);
             ctx.addItemUseListener(hitSelect);
-            ctx.addAttackListener(velocityHit);
-            ctx.addTickListener(velocityHit);
-            ctx.addMotionListener(velocityHit);
             ctx.addItemUseListener(blockHit);
             ctx.addFlagListener(blockHit);
             ctx.addMotionListener(blockHit);
