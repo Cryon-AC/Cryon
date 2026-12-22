@@ -37,6 +37,13 @@ final class TraceBlockView implements BlockView {
         this.blocks = blocks;
     }
 
+    /** As {@link TraceWorld#release}, with the world behind it. */
+    void release() {
+        written.release();
+        scanned.release();
+        blocks.release();
+    }
+
     void written(long nanos, int x, int y, int z) {
         if (origin == Long.MIN_VALUE) {
             origin = nanos;

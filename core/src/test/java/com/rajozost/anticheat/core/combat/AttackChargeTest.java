@@ -4,7 +4,9 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import org.junit.jupiter.api.Test;
 
 import static com.rajozost.anticheat.core.combat.AttackCharge.FULL;
+import static com.rajozost.anticheat.core.combat.AttackCharge.FULL_IF_ONE_TICK;
 import static com.rajozost.anticheat.core.combat.AttackCharge.LOW;
+import static com.rajozost.anticheat.core.combat.AttackCharge.LOW_IF_ONE_TICK;
 import static com.rajozost.anticheat.core.combat.AttackCharge.UNKNOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -47,7 +49,7 @@ class AttackChargeTest {
             c.onTickEnd(1);
         }
         assertEquals(UNKNOWN, c.onAttack(1), "ticker 4 after the new player's tick 1: 4.5 / 5 is not above 0.9");
-        assertEquals(LOW, c.onAttack(1), "a second attack in the same tick");
+        assertEquals(LOW_IF_ONE_TICK, c.onAttack(1), "a second attack in the same tick");
         for (int i = 0; i < 5; i++) {
             c.onTickEnd(1);
         }
@@ -72,7 +74,7 @@ class AttackChargeTest {
         assertEquals(UNKNOWN, c.onAttack(1), "the new player may have been made just before the previous tick");
         c.onTickEnd(1);
         assertEquals(FULL, c.onAttack(1));
-        assertEquals(LOW, c.onAttack(1));
+        assertEquals(LOW_IF_ONE_TICK, c.onAttack(1));
         c.onTickEnd(1);
         assertEquals(FULL, c.onAttack(1), "ticker 1 at speed 20");
     }
@@ -153,7 +155,7 @@ class AttackChargeTest {
     void aMissOrAnAbortResets() {
         AttackCharge c = settled(1);
         c.onSwing();
-        assertEquals(UNKNOWN, c.onAttack(1), "a swing before the attack: a miss earlier in the tick");
+        assertEquals(FULL_IF_ONE_TICK, c.onAttack(1), "a swing before the attack: a miss of an earlier tick, if any");
         c.onTickEnd(1);
         assertEquals(FULL, c.onAttack(1));
         c.onTickEnd(1);
@@ -162,9 +164,15 @@ class AttackChargeTest {
         c.onTickEnd(1);
         assertEquals(FULL, c.onAttack(1), "speed 20: a reset in the previous tick is charged again");
         c.onTickEnd(1);
+        c.onDigging(ConnectionEvents.DIG_ABORT);
+        assertEquals(FULL_IF_ONE_TICK, c.onAttack(1), "no abort comes before an attack of its tick");
+        c.onTickEnd(1);
         // 26.3+: a teleport while digging aborts in the packet handler, before the tick's clicks.
+        c.teleportAborts(true);
         c.onDigging(ConnectionEvents.DIG_ABORT);
         assertEquals(UNKNOWN, c.onAttack(1), "an abort earlier in the tick");
+        c.onTickEnd(1);
+        assertEquals(FULL, c.onAttack(1));
 
         AttackCharge slow = new AttackCharge();
         slow.newPlayer(0);
@@ -226,7 +234,28 @@ class AttackChargeTest {
         c.onTickEnd(1);
         c.onPlace(1, ConnectionEvents.USE_UNKNOWN);
         c.onTickEnd(1);
+        assertEquals(FULL, c.onAttack(1), "an axe on a block face stays");
+        c.onTickEnd(1);
+        c.onHeldItemChange(3);
+        c.onTickEnd(1);
+        c.onTickEnd(1);
+        c.onPlace(1, ConnectionEvents.USE_UNKNOWN);
+        c.onTickEnd(1);
         assertEquals(UNKNOWN, c.onAttack(1), "an item that is not kept may be placed from the hand");
+        c.onTickEnd(1);
+        c.onTickEnd(1);
+        c.onPlace(1, ConnectionEvents.USE_UNKNOWN);
+        assertEquals(FULL_IF_ONE_TICK, c.onAttack(1), "placed in the attack's tick: the ticker sees it at its end");
+    }
+
+    @Test
+    void aSpanOfOneTickSettlesTheVerdict() {
+        assertEquals(FULL, AttackCharge.settle(FULL, 3));
+        assertEquals(UNKNOWN, AttackCharge.settle(UNKNOWN, 0));
+        assertEquals(FULL, AttackCharge.settle(FULL_IF_ONE_TICK, 0));
+        assertEquals(UNKNOWN, AttackCharge.settle(FULL_IF_ONE_TICK, 1));
+        assertEquals(LOW, AttackCharge.settle(LOW_IF_ONE_TICK, 0));
+        assertEquals(UNKNOWN, AttackCharge.settle(LOW_IF_ONE_TICK, 1));
     }
 
     @Test

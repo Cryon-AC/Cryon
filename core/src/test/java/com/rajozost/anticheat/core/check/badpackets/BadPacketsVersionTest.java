@@ -125,6 +125,29 @@ class BadPacketsVersionTest {
     // ---- E, F, G, K ------------------------------------------------------------------------------------------------
 
     @Test
+    void waitingForAChunkAfterATeleportIsNotJudgedE() {
+        version(769);
+        player.clientTickEnd(0);
+        fly(0, true, 1.0, true, 0F);
+        player.serverPlayerPosLook(10 * MS, 500.0, 64, 1, 90F, 10F, 0);
+        player.serverTransaction(11 * MS, 0, (short) -1, false);
+        player.clientFlying(20 * MS, true, 500.0, 64, 1, true, 90F, 10F, false);
+        player.clientTransaction(21 * MS, 0, (short) -1, true);
+        long ms = 20;
+        for (int i = 0; i < 60; i++) {
+            fly(ms += 50, false, 0, false, 0F);
+        }
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+        // The chunk came and the first player tick sent its position: from there one is due every 20 ticks again.
+        fly(ms += 50, true, 500.0, true, 90F);
+        for (int i = 0; i < 25; i++) {
+            fly(ms += 50, false, 0, false, 0F);
+        }
+        assertEquals(1, failures(CheckType.BADPACKETS_E));
+        assertEquals(0, failures(CheckType.BADPACKETS_L));
+    }
+
+    @Test
     void translatorIdleFillersDoNotCountE() {
         version(340);
         fly(0, true, 1.0, false, 0F);
@@ -374,5 +397,33 @@ class BadPacketsVersionTest {
     void dragEndWithAWrongNumberBeforeFourteenFailsS() {
         merchantWindow(404); // 1.13.2: no SELECT_TRADE, ViaVersion writes no click
         assertTrue(failures(CheckType.BADPACKETS_S) > 0);
+    }
+
+    // ---- T ---------------------------------------------------------------------------------------------------------
+
+    private void dig(long ms, int action, int face) {
+        player.clientRawFields(ms * MS, ConnectionEvents.RAW_DIG, action, 10, 64, -3, face);
+        player.clientDigging(ms * MS, action);
+    }
+
+    @Test
+    void idleFillerBetweenAbortAndStartPassesT() {
+        version(340);
+        fly(0, true, 1.0, true, 0F);
+        dig(20, ConnectionEvents.DIG_ABORT, 4);
+        fly(20, false, 0, false, 0F); // ViaVersion's idle filler
+        dig(20, ConnectionEvents.DIG_START, 4);
+        fly(50, true, 1.1, true, 1F);
+        assertEquals(0, failures(CheckType.BADPACKETS_T));
+        // No START behind the filler: the client's own tick ends without one, or another packet came first.
+        dig(70, ConnectionEvents.DIG_ABORT, 4);
+        fly(70, false, 0, false, 0F);
+        fly(100, true, 1.2, true, 2F);
+        assertEquals(1, failures(CheckType.BADPACKETS_T));
+        dig(120, ConnectionEvents.DIG_ABORT, 4);
+        fly(120, false, 0, false, 0F);
+        player.clientSwing(120 * MS);
+        dig(120, ConnectionEvents.DIG_START, 4);
+        assertEquals(2, failures(CheckType.BADPACKETS_T));
     }
 }

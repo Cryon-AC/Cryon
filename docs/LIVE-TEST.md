@@ -202,6 +202,8 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
 - Combat: attack, then swing; the sprint hit's slowdown only with the attack charged above 0.9 (ViaVersion gives the
   attack speed 20, so it always is); the pick without the 0.1 border, with the current yaw, 1.21.4 with the 1.13+ look
   formula.
+- Other players (`RemotePlayer`): near teleports and rotation-only packets by the release ("Other entities" in
+  `docs/CLIENT-1.9.md`); 1.8.9's rules gave legit 1.16.5 and 1.20.1 bots HitboxA failures no such client can cause.
 - Teleports confirmed before their answer, transactions answered as 1.12 transactions or 1.21.4 pongs, keep-alives
   on the network thread, chunk batches acknowledged, `PLAYER_LOADED` after the first position (1.21.4), and the own
   entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
