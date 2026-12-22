@@ -109,10 +109,19 @@ public interface ConnectionEvents {
     }
 
     /**
-     * {@code S15}/{@code S16}/{@code S17} entity relative move and/or look. Deltas are in 1/32 block (zero for a
-     * look-only packet, which still restarts the client's interpolation).
+     * {@code S15}/{@code S17} entity relative move (with or without look). Deltas are in 1/32 block. Traces before
+     * 2026-12-22 carry {@code S16} here too, as a move of 0 ({@link #serverEntityRotation} since).
      */
     void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround);
+
+    /**
+     * {@code S16} rotation-only packet (from 2026-12-22). It restarts the client's interpolation, towards the server
+     * position up to 1.14.4 and towards the shown position or the running target on later releases
+     * ({@code Protocols.rotationOnly}). By default it is the move of 0 older traces carry.
+     */
+    default void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        serverEntityRelativeMove(nanos, entityId, 0, 0, 0, onGround);
+    }
 
     /** {@code S18 EntityTeleport}. */
     void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround);

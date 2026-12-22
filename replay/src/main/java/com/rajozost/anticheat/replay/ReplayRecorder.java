@@ -585,6 +585,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityRotation(nanos, entityId, onGround);
+        end(nanos);
+    }
+
+    @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         if (!begin(nanos)) {
             return;

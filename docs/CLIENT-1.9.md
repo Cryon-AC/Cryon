@@ -10,8 +10,8 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 ## Sources
 
 - **Vanilla clients, decompiled** (Mojang's own jars, `piston-data.mojang.com`, Vineflower): 1.9.4, 1.10.2, 1.11,
-  1.11.2, 1.12, 1.12.1, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4, 1.21.1, 1.21.4, 1.21.8,
-  1.21.9, 1.21.10, 1.21.11, 26.1. Classes were found by their constants (the move threshold in `LocalPlayer`, the
+  1.11.2, 1.12, 1.12.1, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1,
+  1.20.2, 1.20.4, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.3, 26.4. Classes were found by their constants (the move threshold in `LocalPlayer`, the
   sine scale in `Mth`, NBT keys in `Entity`), so obfuscated names did not matter. 26.1 ships unobfuscated.
 - **Paper 1.21.4** (`fill.papermc.io`, Mojang names): `Player`, `Entity`, `LivingEntity`, `ProjectileUtil`, `Mth`.
 - **ViaVersion** source (GPL-3.0): what reaches a 1.8 server (below).
@@ -512,7 +512,42 @@ Measured:
   against the swing budget (FastBreakA at 93-99 % of the damage) and InteractB judged a dig after skipped ticks against
   the others' positions of the last flying packet (1 seed).
 
+## Other entities (from 2026-12-22)
+
+Where a client shows another player or mob (the basis of Reach, Hitbox, Misplace and BacktrackE) is the server's
+position updates run through that release's interpolation. `TrackedPlayer` models it per release
+(`UpdateRules`, one method per fact in `Protocols`; set from `PlayerContext.clientVersion`). Moves (`S15`/`S17`) are
+the same everywhere: the target is the server position (1/32 on a 1.8 server; 1.9+ keep 1/4096, but ViaVersion only
+multiplies 1.8's deltas, so the same positions), reached in 3 steps. The rest differs:
+
+| Fact | Releases | Behaviour | Where (decompiled) |
+|---|---|---|---|
+| Teleport height | 1.7 / 1.8+ | `y / 32 + 1/64` / `y / 32` | 1.7.10 `handleEntityTeleport`: `setPositionAndRotation2(x, y + 0.015625, z, ..., 3)`; ViaRewind passes player positions unchanged |
+| Near teleport (within 1/32, y 1/64, of the shown position) | 1.8-1.16.1 / 1.7, 1.16.2+ | stays where it is / moves to the target like any teleport | 1.8.9 `handleEntityTeleport` (current position, 3 steps); 1.9.4-1.14.4 0 steps; 1.15.2, 1.16.1 current position, 3 steps; gone in 1.16.2 (`ClientPacketListener.handleTeleportEntity` always `lerpTo(target, 3)`) |
+| Rotation-only `S16` | ≤1.14.4 | 3 new steps towards the server position | `handleEntityMovement` (any `S14`) |
+| | 1.15-1.20.1, 1.21.5-1.21.8 | the entity stops where it is shown | 1.15+ `lerpTo(getX(), getY(), getZ(), ..., 3)`; 1.21.5 `moveOrInterpolateTo(position(), ...)` |
+| | 1.20.2-1.21.4, 1.21.9+ | 3 new steps towards the running target; stays at rest | 1.20.2 `lerpTo(lerpTargetX(), ...)`; 1.21.9 `InterpolationHandler` keeps the target position |
+| Step rounding | ≤1.20.1 / 1.20.2+ | `p + (t - p) / n` / `p + (1 / n) * (t - p)` (differs in the last bit for n = 3) | 1.20.2 `Mth.lerp(1.0 / lerpSteps, x, target)` |
+| Restated target | 1.21.9+ | an update with the running target and rotation changes nothing (a move without delta, a teleport with the same rotation; the rotation is not known, so both are kept) | 1.21.9 `InterpolationHandler.interpolateTo`: no restart while interpolating to the same position and rotation |
+| Far teleport | 1.21.2+ | put there at once (no steps) beyond 64 blocks; the model judges on the hull until resynced | ViaVersion maps `S18` to `ENTITY_POSITION_SYNC` (`EntityPacketRewriter1_21_2`); `handleEntityPositionSync`: `distanceToSqr > 4096` snaps |
+| ViaVersion's rotation after a teleport | 1.9-1.14.4, ViaVersion 5.13.0+ | a rotation-only packet follows each teleport of a living entity (not seen by the server; both kept) | ViaVersion #5149 |
+
+`S16` is its own event since 2026-12-22 (`ConnectionEvents.serverEntityRotation`, trace record 75); older traces carry
+it as a move of 0, which replays as before (1.8.9's rule, the same for both). `AttackGeometrySimulationTest
+.everyReleaseSeesTheTargetWhereTheModelDoes` runs simulated clients of 20 releases with each release's own rules
+written down from the decompiled code (`VanillaCombatSimulation.clientMove/clientTeleport/clientRotation`), frequent
+teleports and rotation-only packets and six network profiles: 0 legitimate hits out of reach or off the box in about
+290,000. The same runs judged with the 1.8.9 rules for every release: about 100 legitimate hits per 14,000 off the box
+on 1.15-1.20.1 and 1.21.5-1.21.8 (the stopped entity), and single ones just beyond 3.0 on 1.21.2+.
+
+26.3 and 26.4 replace the interpolation with `SteppedInterpolationHandler` (queued steps with weights; 26.3 also
+adapts its speed). Not modelled yet: these clients are judged with the 1.21.9+ rules (Known gaps).
+
 ## Known gaps
+
+- Other entities on 26.3+ (`SteppedInterpolationHandler`): judged with the 1.21.9+ rules. 26.4 with ViaVersion's
+  `startImmediately` moves exactly like them apart from a rotation-only packet, which adds a step and speeds up the
+  rest of the path; 26.3 queues moves instead of restarting.
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.

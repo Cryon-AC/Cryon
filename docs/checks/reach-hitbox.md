@@ -475,6 +475,26 @@ hit; such a cheat is still caught, but may be named after another of the three. 
 nearest-point-beyond-reach hits and is named Reach until a block-hit shows the grown box. The first hits of a fight,
 before any evidence, can still alert in another family.
 
+## The target's view per client release (2026-12-22)
+
+The 1.8.9 model was checked against the decompiled 1.8.9 client and is exact (relative moves, teleports and their
+near rule, rotation-only restarts, `p + (t - p) / n`). Other releases apply the same packets differently, so
+`TrackedPlayer` now follows the viewer's own release (`UpdateRules`; facts, sources and measurements in
+`docs/CLIENT-1.9.md` "Other entities" and `docs/CLIENT-1.7.md`): 1.7's teleports 1/64 higher and without the near
+rule, no near rule from 1.16.2, a rotation-only packet that stops the entity (1.15-1.20.1, 1.21.5-1.21.8) or keeps it
+going (1.20.2-1.21.4, 1.21.9+), 1.20.2+ rounding, 1.21.2+ far teleports put there at once, 1.21.9+ updates that
+restate the target, and ViaVersion's rotation-only packet after a teleport on 1.9-1.14.4. The rotation-only packet
+(`S16`) is its own event and trace record (75) for this. Simulated, with each release's own client code: 0 legitimate
+hits out of reach or off the box on 20 releases (about 290,000 hits); judged with 1.8.9's rules, about 100 per 14,000
+were off the box on the releases whose entity stops.
+
+Also fixed: a 1.9-1.21.1 client that may have run ticks without a flying packet (`coverUnseenTicks`) made each such
+branch the ball around the box of the balls, whose radius grows by up to `sqrt(3)` every time. An entity at rest under
+an idling client grew without bound (over 10,000 blocks in `longIdleStretchesAndStallsFailNothing`), so its hits were
+judged on a ball that held any reach. Now the ball holds the same balls and targets with the radius they need, and
+covering them again keeps it. Simulated 1.12.2 reach cheat leaving out flying packets: reach 3.6 walking, every 5
+ticks, 42 % → 45 % of hits beyond 3.0; sprinting 55 % → 56 %; 0 legitimate failures.
+
 ## Limitations
 
 - The legit corpus is still small: one 25-minute trace at ~200 ms ping (447 hits, 0 failures), the rest low ping.

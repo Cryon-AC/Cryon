@@ -168,6 +168,12 @@ public final class TraceFormat {
      */
     public static final byte CLIENT_VIA_SETTINGS = 74;
 
+    /**
+     * {@code int entityId, boolean onGround}: an {@code S16} rotation-only packet (from 2026-12-22; before, it was a
+     * {@link #SERVER_ENTITY_RELATIVE_MOVE} of 0). See {@code ConnectionEvents.serverEntityRotation}.
+     */
+    public static final byte SERVER_ENTITY_ROTATION = 75;
+
     private TraceFormat() {
     }
 }
