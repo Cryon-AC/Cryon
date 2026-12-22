@@ -8,6 +8,8 @@ import com.rajozost.anticheat.core.sim.AutomationSimulation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Activity;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Module;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
+import com.rajozost.anticheat.core.sim.HumanClicks;
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 
@@ -643,6 +645,7 @@ final class SimScenarios {
                     p.resetDelayMax = 2;
                     p.resetHoldMax = 2;
                 }));
+        humans(s);
         s.add(sprint("sim-hitselect-10", "cheat", "HitSelectA", "HitSelect: every click in the 10 ticks after a landed"
                 + " hit dropped, 12 CPS", 208, p -> {
                     p.cps = 12;
@@ -979,6 +982,90 @@ final class SimScenarios {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             p.durationMs = 300_000;
             p.reportSelfFlags = true;
+            tweak.accept(p);
+            new KillAuraSimulation(p, seed).run(sink);
+        });
+    }
+
+    /**
+     * {@link KillAuraSimulation} with a hand and clicks fitted to a legit corpus trace ({@link HumanHand},
+     * {@link HumanClicks}, {@code docs/HUMAN-MODEL.md}): the aim and click families. The opponents stand still, so
+     * the bearings change slower than in a real fight.
+     */
+    static final String[] HUMAN_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace", "AutoClicker"};
+
+    /** Ping, jitter and fps the fitted players are spread over (index by player, cycled). */
+    private static final double[][] HUMAN_LINES = {{40, 10}, {80, 20}, {150, 40}};
+    private static final double[] HUMAN_FPS = {120, 60, 240, 144};
+
+    /**
+     * Every fitted legit hand with its own trace's clicks (another fitted player's where the trace has too few), and
+     * every fitted clicker over {@link NetworkSimulation}'s exact lag model.
+     */
+    private static void humans(List<Scenario> s) {
+        for (int i = 0; i < HumanHand.CORPUS.length; i++) {
+            HumanHand.Skill hand = HumanHand.CORPUS[i];
+            HumanClicks.Skill clicks = HumanClicks.CORPUS[i % HumanClicks.CORPUS.length];
+            for (HumanClicks.Skill c : HumanClicks.CORPUS) {
+                if (c.trace.equals(hand.trace)) {
+                    clicks = c;
+                }
+            }
+            double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
+            double fps = HUMAN_FPS[i % HUMAN_FPS.length];
+            HumanClicks.Skill fitted = clicks;
+            String name = "sim-legit-human-" + hand.trace.replaceFirst("^legit-", "");
+            s.add(human(name, humanKnown(name), "fitted hand of " + hand.trace
+                    + ", clicks of " + clicks.trace + ", " + (int) line[0] + " ms, jitter " + (int) line[1] + ", "
+                    + (int) fps + " fps", 300 + i, p -> {
+                        p.human(hand, fitted);
+                        p.pingMs = line[0];
+                        p.jitterMs = line[1];
+                        p.fps = fps;
+                        p.fightMinMs = 2_000;
+                        p.fightMaxMs = 12_000;
+                    }));
+        }
+        for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
+            HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
+            double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
+            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", ""), "legit", "-",
+                    "fitted clicks of " + clicks.trace + " for whole fights of 6-15 s, " + (int) line[0]
+                            + " ms, jitter " + (int) line[1], 330 + i, c -> {
+                        c.clicker = NetworkSimulation.Clicker.HUMAN;
+                        c.humanClicks = clicks;
+                        c.down.baseMs = line[0] / 2;
+                        c.up.baseMs = line[0] / 2;
+                        c.down.jitterMs = line[1] / 2;
+                        c.up.jitterMs = line[1] / 2;
+                        c.fights = new long[][]{{20_000, 32_000}, {45_000, 52_000}, {65_000, 80_000},
+                                {95_000, 101_000}, {108_000, 116_000}};
+                    }));
+        }
+    }
+
+    /**
+     * What the fitted players get here and not in their own traces ({@code docs/HUMAN-MODEL.md}, "In the simulator"):
+     * the opponents stand still, so a hand that matches a player's fights rarely misses (KillAuraI: no clicks off the
+     * target, unconfirmed) and corrects with less of the target's motion in AimM's fit (single windows at 0.18-0.21,
+     * unconfirmed).
+     */
+    private static String humanKnown(String name) {
+        switch (name) {
+            case "sim-legit-human-drop4-alfa":
+                return "KillAuraI";
+            case "sim-legit-human-lag75-delta002-02":
+            case "sim-legit-human-velocity-LEGITCPS034":
+                return "AimM";
+            default:
+                return "-";
+        }
+    }
+
+    private static Scenario human(String name, String known, String notes, long seed,
+                                  Consumer<KillAuraSimulation.Profile> tweak) {
+        return new Scenario(name, "legit", "-", known, notes, HUMAN_SCOPE, sink -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             tweak.accept(p);
             new KillAuraSimulation(p, seed).run(sink);
         });

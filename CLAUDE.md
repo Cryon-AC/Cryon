@@ -149,6 +149,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - `SimulatorTest` (`docs/SIMULATOR.md`): corpus + arkiv + syntetiske mønstre mod
   `replay/src/test/resources/simulator/baseline.tsv`; fejler ved nye FP eller tabte detektioner. Bevidst ændring
   eller ny trace: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
+- Human model (`docs/HUMAN-MODEL.md`): `HumanHand`/`HumanClicks` (testFixtures `sim/`) fittet pr. legit-trace,
+  `HumanModelTest` validerer mod corpus (også AimM's regression og AutoClickerG's excess), legit-scenarier i
+  `SimScenarios.humans` (`KillAuraSimulation.Profile.human`, `NetworkSimulation.Clicker.HUMAN`); refit `HumanFitTool`.
 - `RedTeamTest` (`./gradlew :replay:redTeam`, eget CI-job, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
   simulatoren efter den stærkeste, intet check flagger (hulkort); fejler, hvis et hul vokser mod
   `replay/src/test/resources/redteam/holes.tsv`. Bevidst ændring: `-Dredteam.update=true` og commit filen.
