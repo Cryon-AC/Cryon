@@ -569,6 +569,15 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   legit client and a failure there is the predictor's part (keys, sprint, attribute timing, the 0.03 omission), not
   the physics.
 
+## Line-by-line audit 3 (2026-12-22, #281)
+
+The oracle's server jar was proven to be the client's own movement bytecode, the client-only classes decompiled and
+compared, and every block state checked against vanilla (`docs/PHYSICS-ORACLE.md`). Fixed: a flying player is not
+pushed by water nor caught by cobwebs (a toggle this tick uses the flight it began with); flight held by a ladder hides
+its motion; pumpkins, melons and barriers push a player out like stone; 1.7.10's powered fence gates facing south or
+north; and the world border's wall is stone only to collision (fluids, ladders and joining shapes along it read the real
+blocks).
+
 ## Physics oracle (2026-12-20)
 
 `./gradlew :live-test:oracleTest` (`docs/PHYSICS-ORACLE.md`, CI: live-test job) runs Mojang's vanilla 1.8.8 movement
@@ -587,8 +596,10 @@ onGround after every tick.
 | Still and flowing water, lava, Depth Strider 1 and 3 | yes |
 | Speed, Slowness, Jump Boost (S20 speed, effect jump) | yes |
 | Creative flight over all of the above | yes (one fix: no slime slowdown while flying) |
-| Chests, anvils (shared bounds of the last ray-traced one) | not in the oracle; every variant tried |
-| `EntityPlayerSP.pushOutOfBlocks` | not in the oracle (client-only code); uncertain, not judged |
+| Chests, anvils (shared bounds of the last ray-traced one) | every variant tried; `BlockOracleTest` proves the variants are all there are |
+| `EntityPlayerSP.pushOutOfBlocks` | yes (ported into `VanillaPlayer`; pumpkins, melons, barriers fixed 2026-12-22) |
+| Flight through water, cobwebs, on ladders | yes (`flying-fluids`, fixed 2026-12-22) |
+| World border (still), its hysteresis, fluids and shapes along it | yes (`world-border*`, fixed 2026-12-22) |
 
 12 seeds x 600 ticks per scenario in CI (208,800 ticks), 2.32 million ticks locally: 0 mismatches, motion identical in
 every tick, position within 5.4E-13 (vanilla takes it from its box). Fix found by it: `Entity.moveEntity` gates the

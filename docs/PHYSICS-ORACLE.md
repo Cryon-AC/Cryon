@@ -169,10 +169,67 @@ block lower on a negative axis; a sticky retract that pulls nothing clears the h
 pulled-back box is not reordered (an inverted plate); and for both versions the sneak edge and liquid exit tests now
 ignore boxes the rebuilt player box reaches by no more than `TOUCH` (a client held against a wall over a block edge).
 
+## Line-by-line audit against the 1.8.9 client (2026-12-22, #281)
+
+- **The server jar is the client's movement code.** Mojang's 1.8.9 client jar (`3870888a…`) and the 1.8.8 server jar
+  share their obfuscated names; every one of the 18,133 methods both have is the same bytecode once constant-pool
+  indices and branch offsets are normalised (the only differences: the version strings `1.8.8`/`1.8.9` and the
+  exception-table offsets of five classes). What the oracle runs is therefore what a 1.8.9 client runs. The client-only
+  classes (`EntityPlayerSP`, `MovementInputFromOptions`, `AbstractClientPlayer`, `ChunkProviderClient`, `WorldClient`)
+  were decompiled and compared with `VanillaPlayer` line by line: input scaling, sneak, `pushOutOfBlocks` with
+  `isOpenBlockSpace` (`Block.isNormalCube`), the sprint rules and timer, flight keys, the client's always-loaded chunks.
+- **Checked and equal:** attribute modifier order (Speed/Slowness/sprint in `HashSet` bucket order, all amplifiers
+  -128..255 with and without sprint give the same float), Depth Strider as the highest level over the armour,
+  `getAIMoveSpeed` as the attribute's float, the one-tick lag of `jumpMovementFactor`, `World.getCubes`' border logic.
+- **Deviations found and fixed** (each proven by a failing oracle run and a unit test):
+  1. A flying player is not pushed by water (`EntityHuman.isPushedByWater` is `!abilities.isFlying`) and not caught
+     by cobwebs (`setInWeb` does nothing while flying); a flight toggled this tick is tested with the flight the tick
+     began with (`ClientFlight.toggle`). New scenario `flying-fluids`: 1,421 of 7,200 ticks differed, now 0.
+  2. A flyer on a ladder has its fall clamped (-0.15, sneak 0) like a held ceiling: its motion is hidden
+     (`ladderHeld`, settle 0).
+  3. Pumpkins, jack o'lanterns, melons and barriers are normal cubes (`isOpenBlockSpace` pushes the player out of
+     them as out of stone); only fences and walls leave them out.
+  4. 1.7.10: a powered closed fence gate (data 8, which 1.8 sends) facing south or north collides across x
+     (`getCollisionBoundingBoxFromPool` tests `l != 2 && l != 0` on the whole metadata).
+  5. The world border's wall is stone to `World.getCubes` only; every other read (liquid flow, ladders, the
+     neighbours a fence or pane joins, `isOpenBlockSpace`) sees the real block. `BlockStates.borderWall` carries it;
+     `BukkitPredictionWorld` no longer returns stone from `state`. The old model fails `world-border-fluids` 363 times.
+- `PhysicsOracleTest` and the 1.7 oracle now also compare `inWeb` and `inWater` (the flags the next tick starts from).
+
+### Blocks (`BlockOracleTest`, `BlockOracle17Test`)
+
+Every block state a 1.8 server sends (`States18`, 1,363 with a shape or not, checked against the 1.8.8 registry) is
+placed in Mojang's world and compared with `BlockShapes.collect`, exactly (no tolerance):
+
+- In 24 random neighbourhoods each, 12 query boxes (the whole neighbourhood, bounds on the 1/16 grid where touching is
+  not intersecting, random ones), half with the block's own bounds and half after other code set the shared bounds
+  (item bounds, another state elsewhere, its collision): 392,544 queries, 0 differences. Chests and anvils match one
+  of their variants every time; no other block collides with shared bounds. Boxes grown by 1E-9 are caught for all
+  895 states with a box.
+- Every joining block (fences, panes, bars, walls, stairs, chests) next to every state of every block on each side:
+  99,072 neighbourhoods; every stair next to stairs and air on all four sides: 668,168. 0 differences.
+- Per id: `known`, `isNormalCube`, `Material.blocksMovement`/`isSolid`/water/lava/air, slipperiness, ladders, the
+  landing block below air (`BlockFence`, `BlockWall`, `BlockFenceGate`). And every block class that overrides an entity
+  hook `moveEntity` calls for a player is listed and explained (only soul sand, cobweb, slime and the liquids move a
+  player; the rest are server-only, damage the client's player ignores, or the stairs' model block).
+- The same for 1.7.10 over the 1,154 states ViaRewind can send (`LegacyBlocks.map` of every 1.8 state): 332,352
+  queries, 60,060 joins, 668,168 stair neighbourhoods, 0 differences after fix 4.
+
+### World border
+
+`world-border` (walls on four sides, shapes along them), `world-border-outside` (starting outside: no wall until the
+player is inside the border shrunk by one, `isOutsideBorder` hysteresis) and `world-border-fluids` (water, flowing
+water, fences and ladders along the wall): vanilla's `WorldBorder` against `ClientBorder` (fed the `S44` and the
+positions, as the connection does) and `PlayerPhysics`, and end to end through PredictionA. 0 mismatches, 0 uncertain;
+a model without the wall and one with the wall's stone to every query are caught (`wrongBordersAreCaught`).
+
 ## Not covered
 
 - Chests and anvils: they collide with the shared bounds of the last one the client ray-traced
-  (`BlockStates.sharedBounds`), which depends on rendering; the model tries every variant.
+  (`BlockStates.sharedBounds`), which depends on rendering; the model tries every variant (the block oracle proves
+  the variants are all there are).
+- A moving world border (its size lerps on the client's clock): `ClientBorder` keeps it as a range, uncertain cells
+  are not judged; the oracle only has still borders.
 - In the vanilla client: latency for effects and velocity (attributes, flag echoes and server setbacks are covered
   above), knockback, items in use, attacks, blocks changing. The simulator and the replay tests cover those.
 - Riding, boats and minecarts (not judged by PredictionA).
