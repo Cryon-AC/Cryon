@@ -109,7 +109,8 @@ class LiveLagTest {
     /**
      * What one push of {@link #FIXED_VELOCITY} lifts a player: 0.36, then (v - 0.08) x 0.98 a tick. The highest point of
      * a run says little: it depends on how many pushes the jitter lets land in the air (the legit twin's own is 6.80 to
-     * 7.38 between runs), so the bot may be one push above its twin's there. That its setbacks lift it no more than the
+     * 7.38 between runs, 6.68 to 7.93 over 24 on newer clients), so it is held against the highest of all the legit twins
+     * on that schedule ({@link #highest}) and may be one push above it. That its setbacks lift it no more than the
      * knockback would is judged on the mean rise per push (0.22-0.31 against the twin's 0.41-0.46).
      */
     static final double ONE_PUSH_RISE = 0.961D;
@@ -605,7 +606,8 @@ class LiveLagTest {
                         // mitigation.setback-keep-rotation: a setback's S08 turns the view by relative 0.
                         mine.add("set back " + playSetbacks + " times, none kept the client's look");
                     }
-                    measured = measure(role, byName.get(role.twin), mine);
+                    Lagged twin = byName.get(role.twin);
+                    measured = measure(role, twin, highest(twin, roles), mine);
                 }
                 double apart = apart(role);
                 if (apart > APART) {
@@ -749,8 +751,25 @@ class LiveLagTest {
         }
     }
 
+    /**
+     * The highest y the server held {@code twin} at; for a twin on the fixed knockback schedule, the highest of all the
+     * legit bots that got the same pushes over a line like its own.
+     */
+    static double highest(Lagged twin, List<Lagged> roles) {
+        if (twin == null || twin.server == null) {
+            return Double.NaN;
+        }
+        double y = twin.server[3];
+        for (Lagged l : roles) {
+            if (twin.fixedKnockback && l.fixedKnockback && l.legit && l.profile == twin.profile && l.server != null) {
+                y = Math.max(y, l.server[3]);
+            }
+        }
+        return y;
+    }
+
     /** Net blocks ahead of the twin (or past the wall, or the share of the twin's push), and the problems it shows. */
-    static String measure(Lagged role, Lagged twin, List<String> problems) {
+    static String measure(Lagged role, Lagged twin, double twinsMaxY, List<String> problems) {
         double[] s = role.server;
         if (s == null) {
             problems.add("no server position");
@@ -798,9 +817,9 @@ class LiveLagTest {
                 }
                 // Its setbacks follow the knockback it refused: they must not hold it higher than a legit client
                 // hit the same way.
-                if (s[3] > twin.server[3] + (role.fixedKnockback ? ONE_PUSH_RISE : 0.05D)) {
+                if (s[3] > twinsMaxY + (role.fixedKnockback ? ONE_PUSH_RISE : 0.05D)) {
                     problems.add(String.format(Locale.ROOT, "the server held it at y %.3f, its twin at most %.3f",
-                            s[3], twin.server[3]));
+                            s[3], twinsMaxY));
                 }
                 double[] t = twin.server;
                 return String.format(Locale.ROOT, "pushed %.1f vs twin %.1f; path per hit %.2f vs %.2f (%.0f vs %.0f"
