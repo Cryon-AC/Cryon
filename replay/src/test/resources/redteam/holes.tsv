@@ -140,7 +140,7 @@ phase-hclip-wall	0.000000	blokke frem	clip 0	5/5	0.088: PhaseD 1
 phase-creep	0.000000	blokke ind pr. tick	creep 0	5/5	0: PhaseA 3723 PhaseB 1 PhaseC 719 PredictionA 1
 phase-vclip	0.000000	blokke op	vclip 2.9	5/5	3.003: PhaseD 5 VelocityC 2
 burst-after-stop	0.004688	blokke frem	burst 0.005	5/5	0.009: PredictionA 1
-speed-omit	2.109375	% hurtigere	speed 1.021	0/5	2.227: VelocityB 75 VelocityF 57
+speed-omit	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 2461 VelocityA 36 VelocityB 54 VelocityC 465 VelocityF 36 VelocityJ 15
 sneak-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1397 VelocityH 26
 water-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1027 VelocityD 1
 ladder-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 172
@@ -150,10 +150,10 @@ ice-speed	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8
 slime-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 37
 lava-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1784 VelocityD 2
 vine-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 490
-water-speed-omit	4.101563	% hurtigere	speed 1.041	0/5	4.297: PredictionA 2471 VelocityA 27 VelocityB 66 VelocityF 46
-ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2516 VelocityA 27
-web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
-soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2487 VelocityB 68 VelocityF 48
+water-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2608 VelocityA 30 VelocityB 68 VelocityC 463 VelocityF 49 VelocityJ 15
+ladder-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2449 VelocityA 23 VelocityB 61 VelocityC 463 VelocityF 40 VelocityJ 18
+web-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2370 VelocityA 23 VelocityB 65 VelocityC 447 VelocityF 44 VelocityJ 17
+soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2487 VelocityA 20 VelocityB 61 VelocityC 463 VelocityF 40 VelocityJ 18
 noslow-motion	0.000000	% hurtigere	speed 1	5/5	0.195: NoSlowB 1 PredictionA 1280
 air-motion	0.000000	% hurtigere	speed 1	5/5	0.098: FlyA 1 NoSlowA 17 PredictionA 6149 SpeedA 287 SpeedC 19 VelocityD 1 VelocityH 101
 nojumpdelay	6.000000	ticks sparet pr. hop	saved 6.25	5/5	7: JumpA 123
