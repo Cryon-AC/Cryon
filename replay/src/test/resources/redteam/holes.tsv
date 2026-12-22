@@ -104,6 +104,10 @@ aim-smoothing-eased	0.282865	andel af vinklen pr. tick	share 0.283, noiseDeg 2.3
 aim-smoothing-momentum	1.000000	andel af vinklen pr. tick	share 1, momentum 0.236, noiseDeg 2.761, noiseCorr 0.912	0/5	-
 aim-smoothing-jitter	0.876909	andel af vinklen pr. tick	share 0.877, noiseDeg 2.653, noiseCorr 0.754, noiseCounts 4	0/5	0.886: AimM 8
 aim-assist-yaw-only	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 17
+aim-yaw-only-linear	0.468750	grader pr. tick	speedDeg 0.469, noiseDeg 0.188, noiseCorr 0	5/5	0.586: AimH 7 AimO 4
+aim-yaw-only-eased	0.000000	andel af vinklen pr. tick	share 0, noiseDeg 0, noiseCorr 0	5/5	0.016: AimO 35
+aim-yaw-only-momentum	0.015625	andel af vinklen pr. tick	share 0.016, momentum 0, noiseDeg 0, noiseCorr 0	5/5	0.019: AimO 3
+aim-yaw-only-jitter	0.015625	andel af vinklen pr. tick	share 0.016, noiseDeg 0, noiseCorr 0, noiseCounts 0	5/5	0.031: AimD 17 AimN 3
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
