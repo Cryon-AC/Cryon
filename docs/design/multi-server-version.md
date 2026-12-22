@@ -314,6 +314,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | 3 | Modern world: allocation-free reader, block table; PredictionA, Wall, Phase, Interact, Scaffold on the server's blocks | The oracle passes on a modern server's blocks |
 | | Built (2026-12-22): the block table, the reader, `ClientBlocks`, PhaseA-D on them | 72,000 simulated games without a wrong block; live test on Paper 1.21.11: no wrong block, PhaseA-D 0 flags on legit walkers, both phasers caught |
 | | Built (2026-12-22): WallA, C and D on them | 10,000 simulated fights (788,000 hits) without a failure; live test on Paper 1.21.11: 0 flags on three legit fighters, the one that hits through blocks caught |
+| | Built (2026-12-22): Reach and Hitbox ask them for the player's pose, water and place (`PoseHits`) | 9,300 simulated fights (733,000 hits) without a failure |
 | 4 | Modern movement and blocks: every collision shape (Grim's `CollisionData` as the base, proven by the oracle), water/lava flow, swimming, crawling, elytra, riptide, powder snow, honey, bubble columns, scaffolding | PredictionA judges every block of 26.x |
 | 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |

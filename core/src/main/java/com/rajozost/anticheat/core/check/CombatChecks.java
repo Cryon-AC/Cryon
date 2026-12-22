@@ -2,10 +2,12 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -44,6 +46,9 @@ import java.util.function.Supplier;
  * ticks is judged with the exact eye and look of 1.8 in a span proven one tick ({@link AttackGeometry#setTickProven}),
  * and with every eye and look such a tick allows otherwise. HitboxC's interpretations are the release's: the yaw source
  * and the trig implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
+ *
+ * <h2>Modern servers</h2>
+ * A hit that the player's keys and last position do not explain waits for the blocks around it ({@link PoseHits}).
  */
 public final class CombatChecks implements AttackListener, PlayerContext.InteractListener, PlayerContext.TickListener {
 
@@ -162,6 +167,58 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         }
     }
 
+    /** Modern servers: whether {@link #drainBlocks} answers. */
+    private boolean asksBlocks;
+    /** Hits that wait for the blocks around their player; made with the first one (network thread). */
+    private volatile PoseHits poseHits;
+    // The client's last tick (network thread).
+    private long ackedAtLastTick;
+
+    /** The platform calls {@link #drainBlocks} with this player's blocks. Before the first attack. */
+    public void asksBlocks() {
+        asksBlocks = true;
+    }
+
+    /** Whether hits wait for {@link #drainBlocks}. Any thread. */
+    public boolean hasQueuedForBlocks() {
+        PoseHits hits = poseHits;
+        return hits != null && hits.waiting();
+    }
+
+    /** Main thread: what the client's blocks tell of where its eye was in the hits that depend on it ({@link PoseHits}). */
+    public void drainBlocks(BlockView blocks) {
+        PoseHits hits = poseHits;
+        if (hits != null) {
+            hits.answer(blocks);
+        }
+    }
+
+    /** Whether the hit waits for the blocks. */
+    private boolean asks(PlayerContext player, AttackResult a) {
+        if (!asksBlocks || !PoseHits.doubtful(player, a)) {
+            return false;
+        }
+        TrackedPlayer target = a.mob ? null : player.entities().get(a.targetId);
+        if (target == null) {
+            return false;
+        }
+        PoseHits hits = poseHits;
+        if (hits == null) {
+            poseHits = hits = new PoseHits(player);
+        }
+        return hits.add(player, a, target, ackedAtLastTick, tickNanos);
+    }
+
+    /** Judges the hits {@link #drainBlocks} has answered, in order. */
+    private void judgeMeasured(PlayerContext player) {
+        PoseHits hits = poseHits;
+        if (hits != null) {
+            for (AttackResult a = hits.take(); a != null; a = hits.take()) {
+                judgeAttack(player, a);
+            }
+        }
+    }
+
     /** Judges the hits {@link #drain} has answered, in order. */
     private void judgeAnswered(PlayerContext player) {
         SwimHits hits = swimHits;
@@ -175,7 +232,9 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
         judgeAnswered(player);
-        // A modern server's blocks are not looked up (yet): a hit there is judged with the swimming eye at once.
+        if (asks(player, a)) {
+            return;
+        }
         if (a.swimEye && !a.spectatorPossible && player.modernSelf() == null) {
             SwimHits hits = swimHits;
             if (hits == null) {
@@ -399,7 +458,9 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tickNanos = nanos;
+        ackedAtLastTick = player.latency().ackedSequence();
         judgeAnswered(player);
+        judgeMeasured(player);
         if (heldCount > 0 && nanos - heldNanos[heldFirst] >= HOLD_NANOS) {
             releaseHeld(Long.MIN_VALUE, nanos - HOLD_NANOS, attribution.attackOwner(reachShown()), false);
         }

@@ -178,11 +178,22 @@ public final class AttackGeometry {
 
     /** The scales the client may have now ({@code Attributes.SCALE}): its eye heights are multiplied by them. */
     public void setScale(SyncedValue scale) {
+        makeScales();
+        scaleCount = scale.values(scales);
+    }
+
+    /** {@link #setScale(SyncedValue)} with the {@code count} first values of {@link SyncedValue#values}. */
+    public void setScale(double[] values, int count) {
+        makeScales();
+        System.arraycopy(values, 0, scales, 0, count);
+        scaleCount = count;
+    }
+
+    private void makeScales() {
         if (scales == null) {
             scales = new double[SyncedValue.MAX_VALUES];
             eyeHeights = new double[3 * SyncedValue.MAX_VALUES];
         }
-        scaleCount = scale.values(scales);
     }
 
     /**

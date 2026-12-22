@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
@@ -228,6 +229,10 @@ final class BlockService implements Listener {
         WallChecks wall = session.check(WallChecks.class);
         if (wall != null && wall.hasQueued()) {
             wall.drainExact(lane.sight);
+        }
+        CombatChecks combat = session.check(CombatChecks.class);
+        if (combat != null && combat.hasQueuedForBlocks()) {
+            combat.drainBlocks(lane.sight);
         }
     }
 }

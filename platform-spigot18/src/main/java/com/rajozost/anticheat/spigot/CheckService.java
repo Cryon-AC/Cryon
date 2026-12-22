@@ -1742,6 +1742,9 @@ public final class CheckService implements ViolationSink {
             CombatChecks reach = session.keep(new CombatChecks(cfg, sink));
             session.context().addAttackListener(reach);
             session.context().addTickListener(reach); // releases held reports (CombatChecks.hold)
+            if (session.blocks() != null) {
+                reach.asksBlocks();
+            }
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
         }

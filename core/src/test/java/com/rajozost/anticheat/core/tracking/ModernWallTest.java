@@ -2,6 +2,8 @@ package com.rajozost.anticheat.core.tracking;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -17,10 +19,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Wall on a modern server: the player of {@link ModernPhaseTest}, who turns to another player among the changing blocks
- * and hits when the 1.21.11 client's crosshair is on it ({@code GameRenderer.pick}), or also through what is between.
+ * Wall, Reach and Hitbox on a modern server: the player of {@link ModernPhaseTest}, who turns to another player among
+ * the changing blocks and hits when the 1.21.11 client's crosshair is on it ({@code GameRenderer.pick}), or also when
+ * only a cheat's is.
  */
 class ModernWallTest {
+
+    /** What the player hits besides what a legitimate one does. */
+    enum Cheat {
+        NONE,
+        /** Through blocks. */
+        WALLS,
+        /** Up to 0.3 farther. */
+        REACH,
+        /** Up to 0.3 beside it. */
+        HITBOX
+    }
 
     private static final int TARGET = 2;
     /** {@code Pose} ids of the mover's. */
@@ -31,9 +45,13 @@ class ModernWallTest {
     void whatTheCrosshairReachesNeverFails() {
         long hits = 0;
         for (int seed = 0; seed < 300; seed++) {
-            Fight f = new Fight(seed, false);
+            Fight f = new Fight(seed, Cheat.NONE);
             f.run(1200);
             assertEquals(new ArrayList<>(), f.failed, "seed " + seed);
+            for (CheckType check : new CheckType[] {CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
+                    CheckType.HITBOX_B}) {
+                assertEquals(0L, f.combat.failedAttacks(check), check + ", seed " + seed);
+            }
             hits += f.hits;
         }
         assertTrue(hits > 10_000, "hits " + hits);
@@ -41,23 +59,38 @@ class ModernWallTest {
 
     @Test
     void hitsThroughBlocksFail() {
-        int through = 0;
+        fails(Cheat.WALLS, 0.5D);
+    }
+
+    @Test
+    void hitsFromTooFarFail() {
+        fails(Cheat.REACH, 0.8D);
+    }
+
+    @Test
+    void hitsBesideTheBoxFail() {
+        fails(Cheat.HITBOX, 0.6D);
+    }
+
+    private static void fails(Cheat cheat, double share) {
+        int cheated = 0;
         long failures = 0;
         for (int seed = 0; seed < 300; seed++) {
-            Fight f = new Fight(seed, true);
+            Fight f = new Fight(seed, cheat);
             f.run(400);
-            through += f.through;
-            failures += f.wall.failures() + f.wall.beamFailures() + f.wall.shapeFailures();
+            cheated += f.cheated;
+            failures += f.failures();
         }
-        assertTrue(through > 1000 && failures > 0.5 * through, failures + " of " + through);
+        assertTrue(cheated > 1000 && failures > share * cheated, failures + " of " + cheated);
     }
 
     static class Fight extends ModernPhaseTest.Walk {
         final List<String> failed = new ArrayList<>();
         final WallChecks wall = new WallChecks(CheckConfig::defaults, v -> failed.add(now + " " + v.check + " "
                 + v.detail));
+        final CombatChecks combat = new CombatChecks(CheckConfig::defaults, v -> { });
         final ClientSight sight = new ClientSight(lane, ClientSight.shapes(TABLE));
-        final boolean walls;
+        final Cheat cheat;
         final double[] target;
         /** Tick -> yaw, pitch, and whether it hit. */
         final Map<Long, float[]> looks = new HashMap<>();
@@ -70,13 +103,13 @@ class ModernWallTest {
         int toldPose;
         final BlockRay ray = new BlockRay();
         final Vec3 look = new Vec3();
-        /** Hits with nothing between, and those through a block. */
+        /** Legitimate hits, and the others. */
         int hits;
-        int through;
+        int cheated;
 
-        Fight(int seed, boolean walls) {
+        Fight(int seed, Cheat cheat) {
             super(seed, ModernPhaseTest.Cheat.NONE);
-            this.walls = walls;
+            this.cheat = cheat;
             double x = X + 1 + random.nextInt(W - 1);
             double y = Y + 1 + random.nextInt(3);
             double z = z(0) + 1 + random.nextInt(W - 1);
@@ -85,6 +118,9 @@ class ModernWallTest {
             ctx.clientTickEnd(0);
             ctx.addAttackListener(wall);
             ctx.addTickListener(wall);
+            combat.asksBlocks();
+            ctx.addAttackListener(combat);
+            ctx.addTickListener(combat);
             // One that sprints may also swim.
             ctx.clientEntityAction(0, seed % 3 == 0 ? ConnectionEvents.ACTION_START_SPRINTING
                     : ConnectionEvents.ACTION_STOP_SPRINTING);
@@ -96,20 +132,24 @@ class ModernWallTest {
             double ex = mover.x;
             double ey = mover.eyeY();
             double ez = mover.z;
-            double dx = target[0] + random.nextDouble() * 0.6D - ex;
-            double dy = target[1] + random.nextDouble() * 1.8D - ey;
-            double dz = target[2] + random.nextDouble() * 0.6D - ez;
+            double border = cheat == Cheat.HITBOX ? 0.3D : 0.0D;
+            double dx = target[0] - border + random.nextDouble() * (0.6D + 2.0D * border) - ex;
+            double dy = target[1] - border + random.nextDouble() * (1.8D + 2.0D * border) - ey;
+            double dz = target[2] - border + random.nextDouble() * (0.6D + 2.0D * border) - ez;
             float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
             LookVector.variant(Protocols.lookFormula(Protocols.V1_21_11), 0, yaw, pitch, look);
-            double t = reaches(ex, ey, ez);
+            double t = reaches(ex, ey, ez, 0.0D);
+            boolean legit = t <= 3.0D;
+            t = legit ? t : reaches(ex, ey, ez, border);
             boolean hit = false;
-            if (arrived && t <= 3.0D && random.nextInt(3) == 0) {
+            if (arrived && t <= (cheat == Cheat.REACH ? 3.3D : 3.0D) && random.nextInt(3) == 0) {
                 boolean behind = t > 0.0D && ray.cast(TABLE, this::sees, false, ex, ey, ez, look.x * t, look.y * t,
                         look.z * t);
-                hit = !behind || walls;
-                hits += behind ? 0 : 1;
-                through += behind && walls ? 1 : 0;
+                hit = !behind || cheat == Cheat.WALLS;
+                legit &= !behind;
+                hits += hit && legit ? 1 : 0;
+                cheated += hit && !legit ? 1 : 0;
             }
             looks.put(tick, new float[] {yaw, pitch, hit ? 1 : 0});
         }
@@ -118,15 +158,15 @@ class ModernWallTest {
             return outside(x, y, z) ? around(x, y, z) : hasChunk(x, z) ? shown[index(x, y, z)] : 0;
         }
 
-        /** How far the look goes to the target: 0 from inside it. */
-        private double reaches(double ex, double ey, double ez) {
+        /** How far the look goes to the target's box grown by {@code border}: 0 from inside it. */
+        private double reaches(double ex, double ey, double ez, double border) {
             double[] from = {ex, ey, ez};
             double[] d = {look.x, look.y, look.z};
             double enter = 0.0D;
             double leave = Double.MAX_VALUE;
             for (int a = 0; a < 3; a++) {
-                double one = (target[a] - from[a]) / d[a];
-                double other = (target[a + 3] - from[a]) / d[a];
+                double one = (target[a] - border - from[a]) / d[a];
+                double other = (target[a + 3] + border - from[a]) / d[a];
                 enter = Math.max(enter, Math.min(one, other));
                 leave = Math.min(leave, Math.max(one, other));
             }
@@ -176,6 +216,14 @@ class ModernWallTest {
         @Override
         void judged() {
             wall.drainExact(sight);
+            combat.drainBlocks(sight);
+        }
+
+        /** Of the cheat's check. */
+        long failures() {
+            return cheat == Cheat.WALLS ? wall.failures() + wall.beamFailures() + wall.shapeFailures()
+                    : cheat == Cheat.HITBOX ? combat.failedAttacks(CheckType.HITBOX_A)
+                    : combat.failedAttacks(CheckType.REACH_A) + combat.failedAttacks(CheckType.HITBOX_B);
         }
     }
 }
