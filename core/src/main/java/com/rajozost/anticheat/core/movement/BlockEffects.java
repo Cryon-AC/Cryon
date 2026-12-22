@@ -5,7 +5,7 @@ package com.rajozost.anticheat.core.movement;
  * {@link BlockTable}. For the code both share; one state at a time ({@link BlockStates#first}), never
  * {@link BlockStates#UNKNOWN}.
  */
-final class BlockEffects {
+public final class BlockEffects {
 
     /** {@link #stuck}: nothing, or what {@code makeStuckInBlock} multiplies the next move by. */
     static final int FREE = 0;
@@ -40,7 +40,7 @@ final class BlockEffects {
     }
 
     /** Any state, two or none known as well: a liquid that may be there (1.8's, not when it is one of two). */
-    static boolean mayBeLiquid(BlockStates w, int state) {
+    public static boolean mayBeLiquid(BlockStates w, int state) {
         int id = state >>> 4;
         return state == BlockStates.UNKNOWN || id >= 8 && id <= 11 || id >= 256 && w.table() != null
                 && (wet(w.table(), BlockStates.first(state)) || wet(w.table(), BlockStates.second(state)));
@@ -89,7 +89,7 @@ final class BlockEffects {
      * trapdoor over a ladder that faces its way (a table's only). A ladder not known below: not one, asked by
      * {@link #climbsUnsure}.
      */
-    static boolean climbs(BlockStates w, int state, int x, int y, int z) {
+    public static boolean climbs(BlockStates w, int state, int x, int y, int z) {
         if (!tabled(state)) {
             return PlayerPhysics.ladder(state >>> 4);
         }
@@ -106,7 +106,7 @@ final class BlockEffects {
     }
 
     /** Whether {@link #climbs} depends on a block below that is not known. */
-    static boolean climbsUnsure(BlockStates w, int state, int x, int y, int z) {
+    public static boolean climbsUnsure(BlockStates w, int state, int x, int y, int z) {
         if (!tabled(state) || !w.table().is(state, BlockTable.TRAPDOOR_OPEN)) {
             return false;
         }

@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.check.noslow.SureUse;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
@@ -888,7 +889,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int version = protocol;
         boolean modern = Protocols.newerThan18(version);
         PredictionWorld world = legacy ? legacyWorld.of(serverWorld)
-                : modern ? modernWorld.of(serverWorld, version, via) : serverWorld;
+                : modern && serverWorld.table() == null ? modernWorld.of(serverWorld, version, via) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
         boolean jumps = jumpSettings.enabled;
@@ -1979,7 +1980,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             double x = t.exact ? t.x : predictor.predictedX();
             double z = t.exact ? t.z : predictor.predictedZ();
             int under = world.state((int) Math.floor(x), (int) Math.floor(y - 0.2D), (int) Math.floor(z));
-            if ((under >>> 4) == SLIME_BLOCK && !t.sneaking) {
+            BlockTable table = world.table();
+            if ((table == null ? (under >>> 4) == SLIME_BLOCK : table.is(under, BlockTable.SLIME)) && !t.sneaking) {
                 owed = 0;
             }
             FallDebt debt = fallDebt;

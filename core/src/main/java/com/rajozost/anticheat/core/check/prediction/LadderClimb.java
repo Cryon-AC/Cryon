@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.prediction;
 
+import com.rajozost.anticheat.core.movement.BlockEffects;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
@@ -51,11 +52,13 @@ public final class LadderClimb {
         double result = Double.NaN;
         double dy = t.y - prevY;
         if (prevExact && prevRiseKnown && !mayFly && !t.noJudge && t.velocity == 0 && !prevGround && !t.onGround) {
-            int state = w.state(PlayerPhysics.floor(prevX), PlayerPhysics.floor(prevY), PlayerPhysics.floor(prevZ));
-            int id = state >>> 4 & 0xFFF;
-            if (state != BlockStates.UNKNOWN && (id == 65 || id == 106) && !liquidNear(w)) {
+            int bx = PlayerPhysics.floor(prevX);
+            int by = PlayerPhysics.floor(prevY);
+            int bz = PlayerPhysics.floor(prevZ);
+            int state = w.state(bx, by, bz);
+            if (state != BlockStates.UNKNOWN && climbs(w, state, bx, by, bz) && !liquidNear(w)) {
                 rise = dy;
-                vine = id == 106;
+                vine = w.table() == null && (state >>> 4 & 0xFFF) == 106;
                 limit = Math.max(CLIMB, (prevRise - 0.08D) * 0.9800000190734863D) + EPSILON;
                 if (t.ghosts > 0) {
                     // A client that skips idle ticks (1.9+) may have run some before this packet, each ending within
@@ -74,6 +77,12 @@ public final class LadderClimb {
         prevZ = t.z;
         prevGround = t.onGround;
         return result;
+    }
+
+    private static boolean climbs(BlockStates w, int state, int x, int y, int z) {
+        int id = state >>> 4 & 0xFFF;
+        return w.table() == null ? id == 65 || id == 106 : !BlockStates.twoStates(state)
+                && !BlockEffects.climbsUnsure(w, state, x, y, z) && BlockEffects.climbs(w, state, x, y, z);
     }
 
     /** The rise of the last judged tick. */
@@ -98,7 +107,8 @@ public final class LadderClimb {
                 for (int z = z0; z <= z1; z++) {
                     int state = w.state(x, y, z);
                     int id = state >>> 4 & 0xFFF;
-                    if (state == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
+                    if (w.table() != null ? BlockEffects.mayBeLiquid(w, state)
+                            : state == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
                         return true;
                     }
                 }
