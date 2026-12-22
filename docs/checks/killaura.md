@@ -468,7 +468,8 @@ and its swing counts as digging, so a miss that landed on the floor or on a wall
 Packet fuzzer, seed 5740 (1.8.9): a hand that clicks through every slip was confirmed, "50 clicks next to a player in
 12.7 s all hit, while the crosshair left it 4 times (69 ticks off, 13.6 clicks expected there, none came)", with about
 20 clicks on blocks in those ticks. A tick with a `START` next to a player is now one click that missed. No detection
-moves on the corpus and the simulator baseline. `TriggerTest.humanWhoseMissesHitAWallPasses` failed before.
+moves on the corpus and the simulator baseline. `TriggerTest.humanWhoseMissesHitAWallPasses` failed before. Over 12,000
+seeds KillAuraI failed on 11 before and on none now (#336); a triggerbot over a floor still fails (`TriggerTest`).
 
 **End crystals (1.9+ clients, 2026-12-22, `CrystalRhythmCheck`).** A crystal aura hits when the spawn arrives, or a fixed
 delay later. The first tick a crystal can be clicked in is exact: packets are processed and answered between ticks, so

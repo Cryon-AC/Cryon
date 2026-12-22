@@ -57,7 +57,8 @@ Everything follows `docs/reference/client-1.8.9.md`:
   What varies is what TCP allows: the interleaving of the two directions, keep-alive answers from the netty thread
   overtaking the main thread's packets, and 1 in 20,000 packets per direction a lost segment, after which everything
   behind it arrives together 200-800 ms late (the resend), which is also where bursts come from.
-- **Server:** a transaction every tick, a keep-alive every 40 ticks, a second player moving 1.5-3.5 blocks around
+- **Server:** a transaction every tick and one more after the entity moves of a tick that has any (0.2-12 ms later, as
+  the entity tracker writes it), a keep-alive every 40 ticks, a second player moving 1.5-3.5 blocks around
   (≤ 0.28 per tick, sometimes S18, destroy/respawn), rare S08 teleports and S12 knockback bracketed by transactions. 1
   in 6,000 ticks takes 100-1500 ms (a lag spike: nothing is written, the client's packets keep arriving), then Spigot's
   catch-up runs the missed ticks back to back 1-5 ms apart, never ahead of the schedule.
@@ -120,16 +121,11 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
-| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 8 | 31 | #132 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
-Measured 2026-12-22 on CI's 300 version seeds, every one right after a TCP stall.
-
-| Check | Cause | Cap (of 300) | Issue |
-|---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 9 | #132, #261 |
+None (2026-12-22, CI's 300 version seeds).
 
 ## Found and fixed
 
@@ -141,6 +137,8 @@ Measured 2026-12-22 on CI's 300 version seeds, every one right after a TCP stall
 | Up to 1.15: a sprint start of the new entity before the client had proven it was dropped with the old one's state (PredictionA, 4 of 1000 seeds) | A repeated start is the new entity's; one that both may have sent is not judged until the next (5 s at most) (`SelfState.newEntity`) | `RespawnKeysTest.startRepeatedAfterTheS07IsTheNewEntitys` |
 | A click in flight while the server closed the window (S2E, S07) left it open for InventoryWalkA (8 of 1000 seeds) | `windowCertainlyOpen` | `InventoryChecksTest.clickInFlightWhenTheServerClosesTheWindowOpensNothing` |
 | Replays never settled the columns of a trace: after its first column record every cell was unknown, and counted as open for VelocityB/C/J, KeepSprintA and NoSlowA | `CorpusTest` sets the acked sequence every tick; a column that is not certain is not open | `worlds`: 0 of 1000 seeds after |
+| BacktrackE after a TCP stall in a fight (31 of 1,300 vanilla seeds, 9-13 of 300 version seeds): a downlink stall shows the target late as a hold does, an uplink stall longer than two retransmission timeouts is judged by arrival | The held view is followed tick by tick (`TrackedPlayer.fresh`), and one hold weighs 0.2 unless it lasts or the client begins to hold more often in its fights than its line does while calm (`HoldRate`, #132) | `HeldViewTest`, `HoldRateTest`; 0 of 3,000 vanilla and 1,800 version seeds after |
+| BacktrackG at 12 CPS on a jittery line (seed 251): the fastest of 8 answers next to the fastest of 40 | `BacktrackStepChecks`: a second with few answers after its hits uses all its fighting answers (#336) | `BacktrackStepChecksTest.quickClicksOnAJitteryLineNeverFail` (fails before) |
 | 1.9-1.21.1 behind a proxy with ViaVersion: its idle filler ended the client's tick for every check, also between an attack or a dig and its swing (PacketOrderB, PredictionA, HitboxA/B, BadPacketsK/T, FlyA, ScaffoldB: 26 flags in 300 seeds) | Dropped in `PlayerContext.clientFlying` | `IdleFillerTest`, `AttackGeometrySimulationTest.translatorsIdlePacketsFailNothing`; `filled` 300 seeds after: one PredictionA failure of a rounding (`KNOWN_FILLED`) |
 | InteractD: a coarse mouse (steps of 0.20-0.44 degrees) came back to the exact look of a dig by chance (4 of 1,200 seeds, one failure each, 0 confirmed); ScaffoldI has the same rule for block clicks | `MouseStep.returnWeight` (#325): such a return counts only with another one within a minute | `MouseStepTest`, `InteractReturnTest`, `ScaffoldChecksTest`; 0 of 600 seeds after |
 | BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323) | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |

@@ -64,6 +64,7 @@ class HitValidatorTest {
         a.floorNanos = floorMs * 1_000_000L;
         a.windowNanos = 30_000_000L;
         a.heldNanos = 200_000_000L;
+        a.answersHeld = true;
         return a;
     }
 
@@ -74,6 +75,12 @@ class HitValidatorTest {
         assertEquals(HitValidator.BACKTRACK, HitValidator.verdict(cfg, held(3.2, 20)));
         // Also connects within the window: allowed.
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(2.95, 20)));
+        // Everything was answered before the hit: a lost segment that came in, unless the client holds often.
+        AttackResult caughtUp = held(Double.POSITIVE_INFINITY, 20);
+        caughtUp.answersHeld = false;
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, caughtUp));
+        caughtUp.heldOften = true;
+        assertEquals(HitValidator.BACKTRACK, HitValidator.verdict(cfg, caughtUp));
         // No fresh view (the client was not held back beyond its window): allowed.
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(Double.NaN, 20)));
         // Slow connections are judged too once their fresh view exists (PlayerContext builds it only with a known calm

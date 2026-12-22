@@ -68,8 +68,11 @@ public enum CheckType {
      * explains (floor round trip, its calm jitter, interpolation).
      */
     BACKTRACK_E("Backtrack", "E", "hit on a position the target left beyond the ping window"),
-    /** Answers to own transactions wait for the target's next move: held while it moves away (smart Backtrack). */
-    BACKTRACK_F("Backtrack", "F", "answers waited for the target's next move (smart Backtrack)"),
+    /**
+     * Answers to own transactions wait for the target's next move: held while it moves away (smart Backtrack); or the
+     * answer after a tick's entity moves is late against the one right before them, tick after tick.
+     */
+    BACKTRACK_F("Backtrack", "F", "answers waited for the target's moves (smart Backtrack)"),
     /** The fastest answer rises by the same amount in fight after fight (a constant Backtrack while fighting). */
     BACKTRACK_G("Backtrack", "G", "fastest answer slower in fight after fight"),
     /** Outbound packets held back and released in bursts again and again while attacking. */

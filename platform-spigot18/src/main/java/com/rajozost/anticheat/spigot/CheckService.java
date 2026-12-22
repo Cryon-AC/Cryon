@@ -1599,7 +1599,8 @@ public final class CheckService implements ViolationSink {
         TimerChecks timer = session.register(new TimerChecks(cfg, sink));
         // TickBase: a frame skipped a due tick (answers), then the skipped ticks were made up and a hit; O(1) per packet.
         session.register(new TickBaseChecks(cfg, sink));
-        // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping); O(1) per packet.
+        // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping), and the answer after a
+        // tick's entity moves against the one right before them; O(1) per packet.
         session.register(new BacktrackWaitChecks(cfg, sink));
         // BacktrackG: the fastest answer per second while fighting against the calm level, over several fights.
         session.register(new BacktrackStepChecks(cfg, sink));

@@ -1113,8 +1113,14 @@ public final class PlayerContext implements ConnectionEvents {
             fireballs.advance();
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
-            entities.tick(latency.ackedSequence(), viewerX, viewerZ);
-            mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
+            if (skipsTicks()) {
+                entities.tick(latency.ackedSequence(), viewerX, viewerZ);
+                mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
+            } else {
+                long fresh = attacks.freshSeqAtTick(nanos);
+                entities.tick(latency.ackedSequence(), viewerX, viewerZ, fresh);
+                mobs.tick(latency.ackedSequence(), viewerX, viewerZ, fresh);
+            }
             if (decoys.size() > 0) {
                 decoys.tick(latency.ackedSequence(), viewerX, viewerZ);
             }

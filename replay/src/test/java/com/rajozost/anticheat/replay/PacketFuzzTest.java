@@ -108,8 +108,6 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN = new TreeMap<>();
 
     static {
-        KNOWN.put("BacktrackE", new Known(8, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
-                + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
                 + "from TCP retransmission (STATUS.md)"));
     }
@@ -203,16 +201,10 @@ class PacketFuzzTest {
     /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
-    static {
-        KNOWN_VERSIONS.put("BacktrackE", new Known(9, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
-    }
-
     /** Those of {@link #filled}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
 
     static {
-        KNOWN_FILLED.put("BacktrackE", new Known(13, "#132, #261: a TCP stall in a fight, not the filler: the "
-                + "version run flags 11 of 300 on these seeds"));
         KNOWN_FILLED.put("PredictionA", new Known(1, "1.14.4: a jump lands 0.00002 beside the prediction (tolerance "
                 + "0.00001), one failure, nothing confirmed; not from the filler, PredictionA's own"));
     }

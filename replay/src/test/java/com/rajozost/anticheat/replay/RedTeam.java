@@ -1211,6 +1211,24 @@ final class RedTeam {
                         c.fights = new long[][]{{5_000, c.durationMs}};
                     })));
         }
+        // Red team 2026-12-22 (#336), with the transaction the plugin writes after every tick's moves: Backtrack that
+        // lets everything through right before its own hit, that lets the answers before the moves through, and that
+        // opens for a moment now and then.
+        for (Object[] kind : new Object[][]{
+                {"flush", NetworkSimulation.Cheat.FLUSH_ON_HIT, "alt slippes løs lige før slaget"},
+                {"split", NetworkSimulation.Cheat.SPLIT_BACKTRACK, "kun fra målets bevægelser og frem holdt"},
+                {"pulse", NetworkSimulation.Cheat.PULSE_BACKTRACK, "åbnet kort igen og igen"}}) {
+            NetworkSimulation.Cheat cheat = (NetworkSimulation.Cheat) kind[1];
+            for (int ping : new int[]{20, 80}) {
+                list.add(network(kind[0] + "-backtrack-" + ping + "ms", "Backtrack, " + kind[2], "ms", ping,
+                        new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                        x -> x[0], (c, x) -> {
+                            c.postTransaction = true;
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : cheat;
+                            c.cheatMs = (long) x[0];
+                        }));
+            }
+        }
         // Review 2026-12-20 (BacktrackF/G): Smart Backtrack over 80 ms against one or two opponents, Backtrack in short
         // fights. (A client that freezes 160 ms every second while fighting, to blind BacktrackG, is flagged by FakeLagA
         // and TickBaseA without any Backtrack: no attack.)
@@ -1246,6 +1264,19 @@ final class RedTeam {
                     c.reach = x[0];
                     c.ackHoldMs = (long) x[1];
                     c.smartReach = true;
+                }))));
+        // Red team 2026-12-22 (#336): only the answers right after the target's moves held, the ping left alone; every
+        // tick phase, as BacktrackF tells the two answers apart by the client's ticks.
+        list.add(measured(new Attack("ackhold-split-reach-40ms",
+                "Reach skjult af ack-hold, kun svarene efter målets bevægelser holdt, 40 ms",
+                "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("holdMs", 0, 300, true)}, new double[]{3.0, 0}, new double[]{0.01, 5}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combatReach(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.ackHoldMs = (long) x[1];
+                    c.ackHoldAfterMoves = true;
+                    c.smartReach = true;
+                    c.tickPhase = (c.seed / 101 * 2 - 1) / 10.0D;
                 }))));
         list.add(measured(new Attack("spawnhold-reach-40ms", "Reach mens svarene holdes efter et respawn, 40 ms",
                 "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),

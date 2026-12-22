@@ -203,6 +203,15 @@ public final class AttackResult {
     public double freshRayDistance = Double.NaN;
     /** Nearest point of the target in the fresh view (see {@link #freshRayDistance}), NaN likewise. */
     public double freshPointDistance = Double.NaN;
+    /** Which stretch of ticks held beyond the window came last, counted from 1 (0: none yet). */
+    public long heldSerial;
+    /** Whether those begin more often in fights than this client's line explains (BacktrackE's weight; {@code HoldRate}). */
+    public boolean heldOften;
+    /**
+     * Whether an answer was held beyond the window when the attack arrived; false with a fresh view to judge
+     * ({@link #freshRayDistance}): the client answered everything first, but still showed the old view.
+     */
+    public boolean answersHeld;
     /** The connection's floor round trip when the attack arrived, -1 without one. */
     public long floorNanos = -1;
     /**
@@ -267,6 +276,13 @@ public final class AttackResult {
         uprightFreshPointDistance = uprightPoint;
         freshRayDistance = ray;
         freshPointDistance = point;
+    }
+
+    /** Sets the fresh view's distances to those {@code within}, the attack evaluated on that view, has. */
+    public void setFresh(AttackResult within) {
+        setFresh(within.swimEye ? within.uprightRayDistance : within.minRayDistance,
+                within.swimEye ? within.uprightPointDistance : within.minPointDistance,
+                within.minRayDistance, within.minPointDistance);
     }
 
     /** The fresh view shows what the client's own does. */
@@ -348,6 +364,9 @@ public final class AttackResult {
         teleportAnswersAtArrival = a.teleportAnswersAtArrival;
         heldNanos = a.heldNanos;
         answersStalled = a.answersStalled;
+        heldSerial = a.heldSerial;
+        heldOften = a.heldOften;
+        answersHeld = a.answersHeld;
         freshRayDistance = a.freshRayDistance;
         freshPointDistance = a.freshPointDistance;
         floorNanos = a.floorNanos;
@@ -373,6 +392,7 @@ public final class AttackResult {
         spectatorPossible = false;
         heldNanos = -1;
         answersStalled = false;
+        answersHeld = false;
         freshRayDistance = Double.NaN;
         freshPointDistance = Double.NaN;
         floorNanos = -1;
