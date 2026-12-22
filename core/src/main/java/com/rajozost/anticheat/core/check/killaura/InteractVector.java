@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
@@ -75,6 +76,11 @@ final class InteractVector {
             }
         }
         return true;
+    }
+
+    /** As above on {@code target}: a modern server tells its pose and scale, so its box is known. */
+    static boolean madeUp(int protocol, TrackedPlayer target, float x, float y, float z, boolean near) {
+        return target.sized() ? AttackGeometry.hitPointMadeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
     }
 
     /** Heights of another 1.9+ player's box when it does not stand. */

@@ -672,6 +672,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         if (teleported) {
             flags |= RESET | player.teleportAnswerDoubt() << RESET_DOUBT;
+            if (player.answersHideTicks()) {
+                ghosts = 1;
+            }
         }
         if (player.maybeTeleportAnswer()) {
             flags |= MAYBE_ANSWER;

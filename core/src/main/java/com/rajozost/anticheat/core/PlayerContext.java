@@ -2178,6 +2178,15 @@ public final class PlayerContext implements ConnectionEvents {
         return tickEnd && (loadingWorld() || cameraAwayThisTick || possiblyDead(latency.ackedSequence()));
     }
 
+    /**
+     * With {@link #clientTickEnd}: ViaVersion counts a teleport's answer as the movement of the tick after it
+     * ({@code MovementTracker.markMovementReceived}), so that tick has no flying packet if it ended where the client last
+     * sent it was. A server that gets the tick end itself (1.21.2+) sees every tick.
+     */
+    public boolean answersHideTicks() {
+        return !skipsTicks() && Protocols.sendsTickEnd(protocol) && !Protocols.sendsTickEnd(serverProtocol);
+    }
+
     /** A tick may end without a flying packet ({@link Protocols#skipsTicks}): 1.9+ unless {@link #clientTickEnd}. */
     public boolean skipsTicks() {
         return Protocols.skipsTicks(protocol, tickEnd);

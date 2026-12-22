@@ -2006,6 +2006,16 @@ public final class TrackedPlayer implements PickTarget {
         return height;
     }
 
+    /** Whether a modern server told this player's pose or scale: {@link #halfWidth} and {@link #height} are of those. */
+    public boolean sized() {
+        return lowHeight != 0.0D;
+    }
+
+    /** Whether the client may still show an earlier pose or scale: the box is the larger of them. */
+    public boolean sizeChanging() {
+        return sizeSeq >= 0L;
+    }
+
     /** Number of candidate client-side states for the current tick. */
     public int branchCount() {
         return branchCount;
