@@ -1,4 +1,4 @@
-# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD
+# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE
 
 What one 1.8.9 client tick can hold. Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet.
 Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrderChecksTest`. Alerts and
@@ -11,6 +11,7 @@ Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrd
 | PacketOrderB | a `C07` START or FINISH in a tick without a `C0A` arm swing | packet Nuker/FastBreak/GhostHand that send digs without the click |
 | PacketOrderC | a `C09` slot change after other actions of its tick that is not directly followed by the attack, right click, dig, release or `C08` it synced for | NoSlow and AutoBlock "switch" modes (`C09` to another slot and straight back) |
 | PacketOrderD | a `C16` open inventory after a swing, attack, right click, `C08`, release, dig, drop or window click/close of its tick; a `C07` drop after a swing, attack, right click, `C08`, release, dig or window click/close; a window click or close after the tick's `C16` | AutoArmor, InventoryCleaner and AutoPot modules that open the inventory and click at once, or drop and open around their own clicks |
+| PacketOrderE | one tick holds a pickup (`C0E` mode 0 on a slot, or the double click's mode 6) and a shift-click (mode 1) | AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both kinds of click |
 
 ## Rules
 
@@ -102,6 +103,32 @@ inventory open or a drop judged on 32 traces, 0 failures. `PacketOrderInventoryT
 drop, attack, abort; click, close, release in `GuiInventory`; drop then item use), each broken rule fails, spectator
 not judged. 24-seed packet fuzzer: 0 flags. Wanted: AutoArmor/InventoryCleaner traces. Source: GrimAC's PacketOrderG,
 K and L (idea only, no code copied; the order there is a newer client's).
+
+## PacketOrderE: pickup and shift-click in one tick (2026-12-22, #268)
+
+Read from the decompiled 1.8.9 `GuiContainer` and the same class of 1.7.10:
+
+- `mouseClicked` and `mouseReleased` send mode 1 when shift is down and mode 0 when it is not; the double click sends
+  mode 6 without shift and only mode 1 with it. Shift is `Keyboard.isKeyDown(42) || isKeyDown(54)`, which reads the
+  state LWJGL stored at its last `Keyboard.poll()`, once per frame in `Display.update()`.
+- `GuiScreen.handleInput` handles every queued mouse event in one loop inside one `runTick`, with no poll in between.
+  So however many clicks one tick holds, they all see the same shift state, also at low fps, where the queue holds
+  clicks from before and after shift was pressed.
+
+A tick with two or more such clicks is judged at its flying packet (weight 2, threshold 2.5, decay 0.05; alerts only).
+A single click proves nothing and drains no buffer.
+
+- Not counted: mode 0 on slot -999 (a held stack dropped outside the window is sent with shift up or down; Grim counts
+  it), number keys (2), middle click (3), drops (4), drags (5).
+- Not judged: possible creative mode (`GuiContainerCreative` makes up its own clicks), a tick with an action sent after
+  the previous flying packet, 1.9+ clients.
+- Known risk: a client mod that clicks for the player (Inventory Tweaks sorting, Mouse Tweaks' wheel) in the same tick
+  as the player's own shift-click. That is a mod sending clicks no key made, and it takes two such ticks to alert.
+
+**Measured.** 192 traces in `replay/src/test/resources`: only 14 ticks hold two or more of these clicks (2 traces),
+0 failures. The rule stands on the client's code, not on the traces. `PacketOrderInventoryTest`: clicks of one shift
+state pass, a mix fails, creative is not judged. Wanted: AutoArmor/InventoryCleaner and fast chest-looting traces.
+Source: GrimAC's PacketOrderA (idea only, no code copied).
 
 ## Known false positives and risks
 

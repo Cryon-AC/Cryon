@@ -809,6 +809,7 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d ticks)", t.id(), packetOrder.failures(t),
                         packetOrder.violations(t), t == CheckType.PACKETORDER_A ? packetOrder.judgedTargetTicks()
                                 : t == CheckType.PACKETORDER_D ? packetOrder.judgedOrderTicks()
+                                : t == CheckType.PACKETORDER_E ? packetOrder.judgedClickTicks()
                                 : packetOrder.judgedDigTicks()));
             } else if (AutoBlockChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d)", t.id(), autoBlock.failures(t),
@@ -970,6 +971,7 @@ class CorpusTest {
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_A), "PacketOrderA failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_B), "PacketOrderB failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_D), "PacketOrderD failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_E), "PacketOrderE failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_A), "AutoBlockA failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_B), "AutoBlockB failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");

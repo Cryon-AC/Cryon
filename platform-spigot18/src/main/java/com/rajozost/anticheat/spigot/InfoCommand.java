@@ -746,8 +746,11 @@ final class InfoCommand {
                     order.violations(CheckType.PACKETORDER_B), order.judgedSlotTicks(),
                     order.failures(CheckType.PACKETORDER_C), order.violations(CheckType.PACKETORDER_C)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " PacketOrderD %d ticks with an inventory"
-                    + " open or a drop, %d failed / %d flags", order.judgedOrderTicks(),
-                    order.failures(CheckType.PACKETORDER_D), order.violations(CheckType.PACKETORDER_D)));
+                    + " open or a drop, %d failed / %d flags; PacketOrderE %d ticks with several window clicks,"
+                    + " %d failed / %d flags", order.judgedOrderTicks(),
+                    order.failures(CheckType.PACKETORDER_D), order.violations(CheckType.PACKETORDER_D),
+                    order.judgedClickTicks(), order.failures(CheckType.PACKETORDER_E),
+                    order.violations(CheckType.PACKETORDER_E)));
         }
         AutoBlockChecks autoBlock = session.check(AutoBlockChecks.class);
         if (autoBlock != null) {

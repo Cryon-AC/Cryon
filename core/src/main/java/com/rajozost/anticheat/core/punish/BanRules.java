@@ -235,6 +235,7 @@ public final class BanRules {
             case PACKETORDER_B:
             case PACKETORDER_C:
             case PACKETORDER_D:
+            case PACKETORDER_E:
             case AUTOBLOCK_A:
             case AUTOBLOCK_B:
                 return 0.0D;

@@ -13,7 +13,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Supplier;
 
 /**
- * PacketOrderA-D: what one 1.8.9 client tick can contain. See {@code docs/checks/packetorder.md}.
+ * PacketOrderA-E: what one 1.8.9 client tick can contain. See {@code docs/checks/packetorder.md}.
  *
  * <p>{@code Minecraft.runTick} picks what the crosshair is on once ({@code objectMouseOver}) and every click of the
  * tick uses that pick: {@code clickMouse} attacks the picked entity or digs the picked block, {@code rightClickMouse}
@@ -43,6 +43,13 @@ import java.util.function.Supplier;
  *       click or close after the tick's {@code C16} are impossible (1.8.9 and 1.7.10 {@code runTick}). AutoArmor,
  *       InventoryCleaner and AutoPot modules that open the inventory and click at once, or drop and open around their
  *       own clicks.</li>
+ *   <li><b>PacketOrderE</b>: a pickup ({@code C0E} mode 0 on a slot, or the double click's mode 6) and a shift-click
+ *       (mode 1) in one tick. {@code GuiContainer.mouseClicked}/{@code mouseReleased} send mode 1 with shift down and
+ *       mode 0 or 6 without, reading {@code Keyboard.isKeyDown}, which only changes when the frame polls the keyboard;
+ *       an open screen handles every queued mouse event in one {@code handleInput}, so all clicks of a tick see the
+ *       same shift state. A held stack dropped outside the window (slot -999) is mode 0 with either state and does not
+ *       count. AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both. Not judged in creative (its
+ *       inventory screen makes up its own clicks).</li>
  * </ul>
  * Exact: no margin. Not judged in a tick the camera may have been on another entity or spectator mode is possible.
  * O(1) per packet, no allocation unless it reports.
@@ -65,6 +72,11 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private final SubCheck swing = new SubCheck(CheckType.PACKETORDER_B);
     private final SubCheck slot = new SubCheck(CheckType.PACKETORDER_C);
     private final SubCheck order = new SubCheck(CheckType.PACKETORDER_D);
+    private final SubCheck shiftMix = new SubCheck(CheckType.PACKETORDER_E);
+    // E: clicks of the current tick made with shift up (mode 0 on a slot, mode 6) and with shift down (mode 1).
+    private int tickPickups;
+    private int tickQuickMoves;
+    private long judgedClickTicks;
 
     // D: what the current tick sent so far (D_* bits), the first click's name, and the first order failure.
     private static final int D_CLICK = 1;
@@ -229,6 +241,11 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
         windowAction("clicked in a window (C0E)");
+        if (mode == 1) {
+            tickQuickMoves++;
+        } else if (mode == 6 || mode == 0 && slot != -999) {
+            tickPickups++;
+        }
     }
 
     @Override
@@ -264,6 +281,29 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             clickName = name;
         }
         tickSent |= D_CLICK;
+    }
+
+    /** PacketOrderE: one tick's clicks share one shift state. A single click says nothing and drains no buffer. */
+    private void judgeShift(PlayerContext player) {
+        int pickups = tickPickups;
+        int quickMoves = tickQuickMoves;
+        tickPickups = 0;
+        tickQuickMoves = 0;
+        if (pickups + quickMoves < 2 || player.protocol() > Protocols.V1_8 || player.postActionThisTick() >= 0
+                || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            return;
+        }
+        CheckSettings e = config.get().get(CheckType.PACKETORDER_E);
+        if (!e.enabled) {
+            return;
+        }
+        judgedClickTicks++;
+        if (pickups > 0 && quickMoves > 0) {
+            shiftMix.fail(player, e, sink, 1.0D, String.format("sent %d pickup and %d shift-click window clicks in one"
+                    + " tick (all clicks of a tick see the same shift key)", pickups, quickMoves));
+        } else {
+            shiftMix.pass(e);
+        }
     }
 
     private void judgeOrder(PlayerContext player) {
@@ -340,6 +380,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         closeLoneSlot(player, "the tick's movement packet");
         judgeSlot(player);
         judgeOrder(player);
+        judgeShift(player);
         boolean hadTarget = entityKind != NONE || blockKind != NONE;
         String failedTarget = conflict;
         int dug = digs;
@@ -408,12 +449,17 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
 
     public static boolean judges(CheckType type) {
         return type == CheckType.PACKETORDER_A || type == CheckType.PACKETORDER_B || type == CheckType.PACKETORDER_C
-                || type == CheckType.PACKETORDER_D;
+                || type == CheckType.PACKETORDER_D || type == CheckType.PACKETORDER_E;
     }
 
     private SubCheck check(CheckType type) {
         return type == CheckType.PACKETORDER_A ? target : type == CheckType.PACKETORDER_B ? swing
-                : type == CheckType.PACKETORDER_C ? slot : order;
+                : type == CheckType.PACKETORDER_C ? slot : type == CheckType.PACKETORDER_D ? order : shiftMix;
+    }
+
+    /** Ticks with two or more pickups and shift-clicks judged by PacketOrderE. */
+    public long judgedClickTicks() {
+        return judgedClickTicks;
     }
 
     /** Ticks with an inventory open ({@code C16}) or a drop judged by PacketOrderD. */

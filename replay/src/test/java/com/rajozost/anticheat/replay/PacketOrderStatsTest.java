@@ -15,7 +15,7 @@ import java.io.PrintWriter;
 import java.util.Arrays;
 
 /**
- * Opt-in research tool for PacketOrderA-D: per trace under -Dpacketorder=<dir>, the judged ticks and failures, and
+ * Opt-in research tool for PacketOrderA-E: per trace under -Dpacketorder=<dir>, the judged ticks and failures, and
  * every failure's detail. Output in -Dpacketorder.out=<file>.
  */
 class PacketOrderStatsTest {
@@ -24,7 +24,7 @@ class PacketOrderStatsTest {
     @EnabledIfSystemProperty(named = "packetorder", matches = ".+")
     void stats() throws Exception {
         try (PrintWriter out = new PrintWriter(System.getProperty("packetorder.out", "packetorder.tsv"), "UTF-8")) {
-            out.println("file\tA_ticks\tA_fail\tB_ticks\tB_fail\tC_ticks\tC_fail\tD_ticks\tD_fail");
+            out.println("file\tA_ticks\tA_fail\tB_ticks\tB_fail\tC_ticks\tC_fail\tD_ticks\tD_fail\tE_ticks\tE_fail");
             walk(new File(System.getProperty("packetorder")), out);
         }
     }
@@ -55,10 +55,11 @@ class PacketOrderStatsTest {
                 } catch (java.io.EOFException e) {
                     // cut off
                 }
-                out.printf("%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d%n%s", f.getPath(), c.judgedTargetTicks(),
+                out.printf("%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d%n%s", f.getPath(), c.judgedTargetTicks(),
                         c.failures(CheckType.PACKETORDER_A), c.judgedDigTicks(), c.failures(CheckType.PACKETORDER_B),
                         c.judgedSlotTicks(), c.failures(CheckType.PACKETORDER_C), c.judgedOrderTicks(),
-                        c.failures(CheckType.PACKETORDER_D), details);
+                        c.failures(CheckType.PACKETORDER_D), c.judgedClickTicks(),
+                        c.failures(CheckType.PACKETORDER_E), details);
             }
         }
     }

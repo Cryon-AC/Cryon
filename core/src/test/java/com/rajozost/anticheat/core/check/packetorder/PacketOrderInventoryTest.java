@@ -13,7 +13,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** PacketOrderD: the inventory key, the drop key, window input and the clicks in runTick's order. */
+/** PacketOrderD: inventory key, drop key, window input and clicks in runTick's order. PacketOrderE: one shift state. */
 class PacketOrderInventoryTest {
 
     private static final long MS = 1_000_000L;
@@ -133,5 +133,55 @@ class PacketOrderInventoryTest {
         tick();
         assertEquals(0, failures());
         assertEquals(0, checks.judgedOrderTicks());
+    }
+
+    private void click(int slot, int mode) {
+        ctx.clientWindowClick(t, 0, slot, 0, mode);
+    }
+
+    @Test
+    void clicksOfOneShiftStatePassE() {
+        // Two shift-clicks and, still with shift down, a held stack dropped outside the window (mode 0, slot -999).
+        click(9, 1);
+        click(-999, 0);
+        click(10, 1);
+        tick();
+        // Pickup, put down, double click: shift up.
+        click(9, 0);
+        click(10, 0);
+        click(10, 6);
+        tick();
+        // Shift pressed between two ticks; single clicks are not judged.
+        click(9, 0);
+        tick();
+        click(9, 1);
+        tick();
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_E));
+        assertEquals(2, checks.judgedClickTicks());
+    }
+
+    @Test
+    void pickupAndShiftClickInOneTickFailE() {
+        for (int i = 0; i < 2; i++) {
+            click(9, 0);
+            click(36, 1);
+            tick();
+        }
+        assertEquals(2, checks.failures(CheckType.PACKETORDER_E));
+        assertEquals(1, checks.violations(CheckType.PACKETORDER_E));
+        assertEquals(CheckType.PACKETORDER_E, raised.get(1).check);
+        click(9, 1);
+        click(10, 6);
+        tick();
+        assertEquals(3, checks.failures(CheckType.PACKETORDER_E));
+    }
+
+    @Test
+    void creativeIsNotJudgedByE() {
+        ctx.serverGameMode(t, 1);
+        click(9, 0);
+        click(36, 1);
+        tick();
+        assertEquals(0, checks.judgedClickTicks());
     }
 }
