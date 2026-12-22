@@ -161,7 +161,7 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
     static {
-        KNOWN_VERSIONS.put("BacktrackE", new Known(14, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
+        KNOWN_VERSIONS.put("BacktrackE", new Known(9, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
     }
 
     /**

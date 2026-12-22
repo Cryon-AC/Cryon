@@ -121,13 +121,11 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
-Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back, a new aim point per block and
-blocks that come back, and hits on the opponent in the middle of a dig; the other dig sequences gave the same seeds other fights (BacktrackE 10 before, 14 after, every
-one right after a TCP stall).
+Measured 2026-12-22 on CI's 300 version seeds, every one right after a TCP stall.
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 14 | #132, #261 |
+| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 9 | #132, #261 |
 
 ## Found and fixed
 
