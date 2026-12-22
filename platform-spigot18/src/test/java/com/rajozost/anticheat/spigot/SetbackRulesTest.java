@@ -64,6 +64,7 @@ class SetbackRulesTest {
         assertEquals(SetbackRules.DEFAULT_MAX_UNANSWERED, r.maxUnanswered);
         assertEquals(SetbackRules.DEFAULT.windowNanos, r.windowNanos);
         assertTrue(r.resyncBlocks);
+        assertTrue(r.keepRotation);
     }
 
     @Test
@@ -72,10 +73,12 @@ class SetbackRulesTest {
         file.set("mitigation.setback-loop.max-unanswered", 500);
         file.set("mitigation.setback-loop.window-seconds", -3);
         file.set("mitigation.setback-resync-blocks", false);
+        file.set("mitigation.setback-keep-rotation", false);
         SetbackRules r = SetbackRules.read(file);
         assertEquals(32, r.maxUnanswered);
         assertEquals(0L, r.windowNanos);
         assertFalse(r.resyncBlocks);
+        assertFalse(r.keepRotation);
         file.set("mitigation.setback-loop.max-unanswered", 0);
         assertEquals(1, SetbackRules.read(file).maxUnanswered);
     }

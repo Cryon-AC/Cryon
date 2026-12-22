@@ -103,4 +103,21 @@ class AdaptiveStrictnessTest {
         a.update(r, 40 * S, HALF_LIFE);
         assertSame(base, a.config());
     }
+
+    @org.junit.jupiter.api.Test
+    void notANumberIsRefused() {
+        double nan = Double.NaN;
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, nan, 0.5D, 0.5D, 7D, 0.5D));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, nan, 0.5D, 7D, 0.5D));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, nan, 20, 1D, 0.5D, 0.5D, 7D, 0.5D));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 0.5D, nan, 7D, 0.5D));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 0.5D, 0.5D, 7D, nan));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 1D, 1D, 7D, 1D));
+    }
 }

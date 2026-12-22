@@ -662,6 +662,16 @@ class CorpusTest {
                 }
 
                 @Override
+                public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
+                    super.serverFishSignal(nanos, kind, hookId, b, c, d);
+                    // FishBaitService calls baitSent right after this record; it judges the invisible variants only
+                    // (silent = 0, move = 1).
+                    if (kind == ConnectionEvents.FISH_BAIT) {
+                        autoFish.baitSent(ctx, null, b == 0 || b == 1);
+                    }
+                }
+
+                @Override
                 public void clientAttack(long nanos, int entityId) {
                     super.clientAttack(nanos, entityId);
                     // Runs right after the context saw the attack: would the plugin have cancelled it?

@@ -65,11 +65,13 @@ public final class BenchMain {
      * The hot paths under budget: the packet path as the plugin wires it ({@code all}), PredictionA's tick, reach and
      * hitbox ({@code Combat}: ReachA/B, HitboxA, Misplace; {@code HitValidator}), the backtrack and lag history
      * ({@code BacktrackWait}, {@code BacktrackStep}, {@code Lag}), WallA/WallC, KillAura, and one viewer's entity
-     * history at the branch limit and settled ({@code TrackedPlayerBench}).
+     * history at the branch limit and settled ({@code TrackedPlayerBench}), and PredictionA's tick for 1.9+ clients,
+     * ordinary and with every miss searched from the most skipped ticks ({@code ModernMovementBench}).
      */
     static final String[][] BUDGET = {
             {"ReplayBench", "family=none,all,Prediction,Combat,HitValidator,BacktrackWait,BacktrackStep,Lag,Wall,KillAura"},
             {"TrackedPlayerBench", "coarse=false"},
+            {"ModernMovementBench", "protocol=340,767 client=legit,worst"},
     };
 
     private BenchMain() {

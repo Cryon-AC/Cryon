@@ -1,5 +1,10 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a bypass or vulnerability (private)
-    url: https://github.com/rajozost/anticheat-189/security/advisories/new
-    about: Undetected cheats and exploits are reported privately, never in a public issue.
+    url: https://github.com/Cryon-AC/Cryon/security/advisories/new
+    about: >-
+      A cheat, module or setting that is not detected, a way to make a check skip a player, or a crash/exploit through
+      packets. Report it privately (SECURITY.md), never in a public issue: a public bypass helps cheat developers first.
+  - name: Questions and help
+    url: https://discord.gg/6aqV7Pb8nK
+    about: Setup questions, config help and general discussion on the Cryon Discord.

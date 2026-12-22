@@ -21,7 +21,7 @@ final class VersionHold {
     static final int PENDING = 1;
     /**
      * A 1.9+ client whose checks were set up for 1.8: only the Client checks count (Reach/Hitbox: LateViaCombat), and
-     * Timer and Velocity, which follow the client's release by themselves ({@code PlayerContext.protocol}).
+     * Timer, Velocity and Prediction, which follow the client's release by themselves ({@code PlayerContext.protocol}).
      */
     static final int MISJUDGED = 2;
     static final int MAX_HELD = 64;
@@ -63,11 +63,13 @@ final class VersionHold {
 
     /**
      * Families judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels),
-     * and Timer and Velocity, whose version branches read the release from the context on every tick. Only what they
+     * and Timer, Velocity and Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), whose version
+     * branches read the release from the context on every tick. Only what they
      * report after the version is known counts (held reports were judged as 1.8 and are dropped by {@link #settle}).
      */
     static boolean versionFree(String family) {
-        return "Client".equals(family) || "Timer".equals(family) || "Velocity".equals(family);
+        return "Client".equals(family) || "Timer".equals(family) || "Velocity".equals(family)
+                || "Prediction".equals(family);
     }
 
     /**
