@@ -113,12 +113,14 @@ class PacketFuzzTest {
 
     /**
      * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, and for one that skips idle
-     * ticks whether ViaVersion on the proxy fills them.
+     * ticks whether ViaVersion on the proxy fills them; with {@link #teleports}, one the server teleports all the time
+     * and how it answers.
      */
     static final class Client {
         final int protocol;
         final boolean tickEnd;
         final boolean fills;
+        final PacketFuzzer.TeleportAnswer teleports;
         final String name;
 
         Client(int protocol, boolean tickEnd) {
@@ -126,11 +128,21 @@ class PacketFuzzTest {
         }
 
         Client(int protocol, boolean tickEnd, boolean fills) {
+            this(protocol, tickEnd, fills, null);
+        }
+
+        Client(int protocol, boolean tickEnd, boolean fills, PacketFuzzer.TeleportAnswer teleports) {
             this.protocol = protocol;
             this.tickEnd = tickEnd;
             this.fills = fills;
+            this.teleports = teleports;
             this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
-                    + (fills ? "+filled" : "");
+                    + (fills ? "+filled" : "")
+                    + (teleports == null ? "" : "+teleports-" + teleports.name().toLowerCase(Locale.ROOT));
+        }
+
+        Client teleported(PacketFuzzer.TeleportAnswer answer) {
+            return new Client(protocol, tickEnd, fills, answer);
         }
 
         boolean via() {
@@ -195,6 +207,13 @@ class PacketFuzzTest {
                 + "0.00001), one failure, nothing confirmed; not from the filler, PredictionA's own"));
     }
 
+    /** Those of {@link #teleports}. */
+    static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+
+    static {
+        KNOWN_TELEPORTS.put("BacktrackE", new Known(11, "#132, #261: a TCP stall in a fight, as without teleports"));
+    }
+
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
      * 1.12.2 through ViaVersion").
@@ -244,6 +263,9 @@ class PacketFuzzTest {
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
             PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills);
+            if (client.teleports != null) {
+                f.teleports(client.teleports);
+            }
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
@@ -563,6 +585,51 @@ class PacketFuzzTest {
     void filled() {
         vanillaRuns("Versions, idle ticks filled by the proxy", "filled", 6_000_001, PacketFuzzTest::filled,
                 KNOWN_FILLED);
+    }
+
+    /**
+     * Vanilla clients of every version that are teleported about 280 times in two minutes: warps, setbacks in place and
+     * in the air, in series of up to 30 ticks, several within one tick, with ping, stalls and server lag in between.
+     */
+    @Test
+    void teleports() {
+        vanillaRuns("Teleports", "teleports", 7_000_001, seed -> teleportedClient(seed)
+                .teleported(PacketFuzzer.TeleportAnswer.VANILLA), KNOWN_TELEPORTS);
+    }
+
+    /** 1.8.9 every third seed, one with filled idle ticks every sixth, the other versions in between. */
+    private static Client teleportedClient(long seed) {
+        return seed % 3 == 0 ? V1_8 : seed % 6 == 1 ? filled(seed / 6) : version(seed);
+    }
+
+    /** Every other way to answer a teleport is caught in every run, on every kind of client. */
+    @Test
+    void wrongTeleportAnswers() {
+        List<String> missed = new ArrayList<>();
+        Client[] clients = {V1_8, new Client(763, false), new Client(Protocols.V1_21_11, true)};
+        for (PacketFuzzer.TeleportAnswer answer : PacketFuzzer.TeleportAnswer.values()) {
+            if (answer == PacketFuzzer.TeleportAnswer.VANILLA) {
+                continue;
+            }
+            for (int i = 0; i < clients.length; i++) {
+                Run r = run(7_500_001L + i, PacketFuzzer.Mode.VANILLA, clients[i].teleported(answer), ticks(2400), null);
+                progress(r);
+                if (r.failure != null) {
+                    fail(r.id() + " threw " + stack(r.failure));
+                }
+                int most = 0;
+                for (Map.Entry<String, Integer> e : r.flags.entrySet()) {
+                    CheckType t = CheckType.byId(e.getKey());
+                    if (t != null && !notModelled(t) && !byDesign(t, r.client)) {
+                        most = Math.max(most, e.getValue());
+                    }
+                }
+                if (most < 5) {
+                    missed.add(r.id() + ": " + r.flags);
+                }
+            }
+        }
+        assertTrue(missed.isEmpty(), "teleport answers not caught:\n  " + String.join("\n  ", missed));
     }
 
     private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,

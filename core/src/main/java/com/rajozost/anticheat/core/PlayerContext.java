@@ -927,9 +927,12 @@ public final class PlayerContext implements ConnectionEvents {
             return false;
         }
         // The filler has the last tick's ground, up to ViaVersion 5.13.0 also a teleport answer's.
+        // The client itself sends the answer's ground too, in the tick after a teleport to where it reported to be last:
+        // the S08 took its motion, so it touches no ground, and one step is too short for a position.
         boolean fills = !idleFillerHidden();
         return (fills || !Protocols.sendsTickEnd(protocol))
-                && (onGround == self.tickGround() || fills && onGround == self.onGround());
+                && (onGround == self.tickGround()
+                || fills && onGround == self.onGround() && !self.stoodAtAnswer(Protocols.movementThresholdSquared(protocol)));
     }
 
     @Override
@@ -957,7 +960,9 @@ public final class PlayerContext implements ConnectionEvents {
                 self.turned(useLookYaw, useLookPitch);
             }
         }
-        boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround,
+                actionsThisTick > 0 && !skipsTicks()
+                        && (!Protocols.sendsTickEnd(protocol) || teleports.answers() == answersAtTickEnd));
         if (teleportAnswer && skipsTicks() && attacks.waiting()) {
             // Their ticks were idle (no packet ended them) and over before the client handled the S08: aimed from where
             // and as it last reported itself, not from where the S08 put it.
@@ -1036,9 +1041,8 @@ public final class PlayerContext implements ConnectionEvents {
             swungInTick = swungThisTick;
             swingDropInTick = swingDropThisTick;
             swingDropThisTick = translatorWindowOpen;
-        }
-        swungThisTick = false;
-        if (!teleportAnswer) {
+            // Not at an answer: it may come after the actions of an idle tick, and the span goes on.
+            swungThisTick = false;
             // A transaction or teleport answer after an action of this span: the client handles server packets only
             // at the start of a frame, before its ticks, so the action came after the previous tick's flying packet.
             postActionThisTick = orderKind >= 0
