@@ -42,6 +42,8 @@ public class Fighter implements Bot.Script {
     public double cpsMax = 14.0D;
     /** {@link Aim#motorNoise} of its hand. */
     public double motorNoise;
+    /** {@link Aim#tremor} of its hand; NaN keeps the default. */
+    public double tremor = Double.NaN;
     /** Chance per tick of a jump while it closes in on the ground (jump approach, crit attempts); 0 = none. */
     public double jumpChance;
 
@@ -54,6 +56,9 @@ public class Fighter implements Bot.Script {
         aim = new Aim(b.random);
         aim.maxTurn = 9.0F;
         aim.motorNoise = motorNoise;
+        if (!Double.isNaN(tremor)) {
+            aim.tremor = tremor;
+        }
         nextClickMs = gap(b);
     }
 
