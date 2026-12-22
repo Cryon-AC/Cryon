@@ -335,6 +335,31 @@ unknown), and a client that walks through chests, doors and trapdoors is caught 
 No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
 
+### Special mechanics of 1.9+ (from 2026-12-22, #382)
+
+Read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15, 1.15.2, 1.16.5, 1.17.1, 1.18, 1.18.1, 1.18.2, 1.19.4,
+1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.2, 1.21.4, 1.21.5, 1.21.8 and 1.21.11 clients (Mojang's mappings from 1.14.4), and the
+1.21.4 server's enchantment data. A 1.8 server has none of these items, effects or blocks, so they matter for clients
+on modern servers (#307). The rules are in `SpecialMotion`, `SpecialBlocks` and `SpecialState` (`core/movement`).
+
+| Mechanic | Rule | Changes |
+|---|---|---|
+| Elytra glide | `travel` (1.21.2+ `updateFallFlyingMovement`): `y += g(-1 + 0.75c)`, `c = cos²(pitch)`; a falling tick turns `0.1 c` of the fall forward; pitch below 0 trades `0.04 h sin(-pitch)` of the speed `h` for `3.2×` lift; `0.1` of the gap to `h` along the look; drag `0.99F/0.98F/0.99F` | 1.9-1.12: `y += -0.08 + 0.06c`, no guard on a vertical look. `c` from the float table up to 1.18.1, `Math.cos` from 1.18.2. Gravity from the attribute (1.20.5+). 1.21.5+: on a climbable block it walks instead and stops gliding |
+| Glide start | jump pressed in the air, chest elytra usable (damage below max - 1), not in water, not flying, not a passenger, not on a ladder; by 1.16.5 also not under Levitation | 1.9-1.14 only send `START_FALL_FLYING` and glide once the server's flag 7 arrives; from 1.15 the client sets the flag itself. Only the server clears it (landing, levitation, broken elytra) |
+| Firework | each attached rocket, in its own tick, while the player glides: `m += 0.1·look + 0.5(1.5·look - m)` | same 1.11.1-26.x |
+| Riptide (1.13+) | key released after 10+ ticks in water or rain: push of strength `3(1 + level)/4` along the trident's float look; on the ground first a move of `1.1999999` up; spin pose 20 ticks, a hit reverses the motion `×(-0.2)` | 1.21+: the enchantment's `trident_spin_attack_strength` (the same values); 1.21.x refuses a trident about to break |
+| Levitation (1.9+) | in the air instead of gravity: `y += (0.05(amp + 1) - y) · 0.2`, then `×0.98F` | same in every release |
+| Slow falling (1.13+) | gravity 0.01 while the tick starts without rising (air, glide, water, lava) | 1.20.5+: `min(gravity attribute, 0.01)` |
+| Bubble column (1.13+) | above the top: down `max(-0.9, y - 0.03)`, up `min(1.8, y + 0.1)`; inside: `max(-0.3, y - 0.03)`, `min(0.7, y + 0.06)` | "top" = air above, from 1.21.5 a block with no collision and no fluid |
+| Honey block (1.15+) | box inset 1/16, 15/16 high; speed factor 0.4, jump factor 0.5; falling faster than 0.08 beside it: down at 0.05, sideways scaled `-0.05/y` below -0.13 | 1.21.2+ converts to and from the motion before gravity and drag |
+| Powder snow (1.17+) | motion inside `×(0.9, 1.5, 0.9)`; solid only with leather boots, feet above it and sneak up; a box 0.9 high after a fall over 2.5; with leather boots it climbs like a ladder | 1.21.5: fall distance is a double |
+| Scaffolding (1.14+) | solid (top slab and corner legs) when the feet are above it and sneak is up; a hanging bottom piece has a 2/16 slab; climbable, and sneaking does not hold the player on it | 1.14 tests the sneaking pose, 1.15+ the sneak key |
+| Soul speed (1.16+) | the speed bonus `0.03(1 + 0.35·level)` comes from the server as an attribute; the client walks soul sand at block factor 1.0 with the enchantment | 1.21+: both are attributes from the server (`movement_speed` +0.0405/+0.0105, `movement_efficiency` +1) |
+
+Block effects (bubble columns, honey, powder snow, cobwebs) run at the end of the move up to 1.21.1, so that tick's
+gravity and drag still act on them; from 1.21.2 they run after the whole travel, once per block along the tick's path
+(`applyEffectsFromBlocks`).
+
 ## GroundSpoof, Jump, Sprint and FastLadder (from 2026-12-22)
 
 GroundSpoofA/B, JumpA, SprintA/B/C and FastLadderA judge what PredictionA proves, so they run on the release's own
