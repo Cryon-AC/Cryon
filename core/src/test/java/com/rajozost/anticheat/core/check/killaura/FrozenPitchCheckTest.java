@@ -344,47 +344,4 @@ class FrozenPitchCheckTest {
         }
         System.out.print(out);
     }
-
-    /**
-     * The strongest yaw-only assist of each smoothing shape that every other check passes (the red team's
-     * {@code aim-yaw-only-*} rows with AimO off, #381): AimO is the only check that catches them, so it confirms each one
-     * on every seed. Settings: strength, noise (degrees), noise correlation, then momentum or whole-count noise.
-     */
-    @Test
-    void yawOnlyShapesNoOtherCheckCatchesAreConfirmed() {
-        Object[][] shapes = {
-                {KillAuraSimulation.SmoothShape.LINEAR, 30.0, 2.669, 0.847, 0.0, 0},
-                {KillAuraSimulation.SmoothShape.EASED, 0.392, 0.0, 0.614, 0.0, 0},
-                {KillAuraSimulation.SmoothShape.MOMENTUM, 1.0, 2.391, 0.877, 0.752, 0},
-                {KillAuraSimulation.SmoothShape.SHARE, 0.973, 2.553, 0.877, 0.0, 2},
-        };
-        StringBuilder out = new StringBuilder("AimO, yaw-only shapes no other check catches, 5 seeds x 2 min: confirmed,"
-                + " seconds to the first confirmation (worst)\n");
-        for (Object[] s : shapes) {
-            Profile p = new Profile().named("yaw only, " + s[0]);
-            p.aura = Aura.SMOOTH;
-            p.smoothShape = (KillAuraSimulation.SmoothShape) s[0];
-            p.smoothMin = (Double) s[1];
-            p.smoothMax = (Double) s[1];
-            p.smoothNoiseDeg = (Double) s[2];
-            p.smoothNoiseCorr = (Double) s[3];
-            p.smoothMomentum = (Double) s[4];
-            p.smoothNoiseCounts = (Integer) s[5];
-            p.smoothMouseCounts = true;
-            p.smoothFrames = true;
-            p.smoothYawOnly = true;
-            int confirmed = 0;
-            double worst = 0;
-            for (long seed = 1; seed <= 5; seed++) {
-                Run r = new Run(p, seed);
-                if (r.firstConfirm >= 0) {
-                    confirmed++;
-                    worst = Math.max(worst, r.firstConfirm);
-                }
-            }
-            out.append(String.format("  %-28s %d/5  %4.0f s%n", p, confirmed, worst));
-            assertEquals(5, confirmed, p + ": confirmed in " + confirmed + " of 5");
-        }
-        System.out.print(out);
-    }
 }

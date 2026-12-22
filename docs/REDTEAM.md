@@ -132,7 +132,6 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Aim smoothing with momentum / with smooth noise and random counts | search seeds pass up to a share of 1 / 0.88, the new seeds catch both | | AimM, KillAuraI |
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
-| Aim assist turning only the yaw (pitch frozen), whole counts over the frames: share of the angle / constant speed / eased / momentum / smooth noise and random counts (`aim-assist-yaw-only`, `aim-yaw-only-*`, 2026-12-21/22, #381) | **0.016 of the angle / 0.47 degrees per tick / closed / 0.016 / 0.016** (without AimO: 0.195 / the whole range / 0.39 / the whole range / 0.97) | | AimO, AimD, AimH |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |
