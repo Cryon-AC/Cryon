@@ -358,7 +358,8 @@ the states kept (from #263; before, a tick after a tie was not tried after skipp
 flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
 after a run takes the run's sprint as the one before it (the air speed reads it up to 1.18.1). On a ladder or vine the
 lift after each skipped tick depends on a wall or the jump key, so the motion after such a tick is followed loosely. A tick the search explained directly is followed loosely when one idle tick could have run
-before it (held at an edge, or at rest), since its motion may be another. A velocity is never put into an idle run: a
+before it (held at an edge, or at rest), since its motion may be another. Idle ticks are tried with each sine table when
+the tick is as near as those differ, and one that touched an unknown block leaves the motion unknown. A velocity is never put into an idle run: a
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
