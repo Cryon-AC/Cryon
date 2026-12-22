@@ -50,6 +50,11 @@ public final class ClientBlocks {
     public static final int START = 3;
     /** The client may have seen another block there than the server when it clicked it: nobody knows what it did to it. */
     public static final int OTHER = 4;
+    /**
+     * As far as was known the client did nothing to the cell, but that was {@link #guessed}. If a change of it was on
+     * its way, the client may have set {@code predicted}, or anything if that is not known; else nothing.
+     */
+    public static final int LATE = 5;
 
     static final int MAX_CELLS = 1 << 14;
     static final int MAX_ACTIONS = 128;
@@ -63,7 +68,7 @@ public final class ClientBlocks {
     private static final int CHAIN = 64;
     /** Where a click may have placed scaffolding, or a bucket's water: the server's change there is the client's too. */
     private static final int CLICK_REACH = 8;
-    /** The {@code y} of a {@link #START} that broke nothing: near no cell. */
+    /** The {@code y} of a {@link #START} that broke nothing, or a {@link #LATE} that was not: near no cell. */
     private static final int NOWHERE = 1 << 20;
     /** A block shown to this client alone is looked at again after so many transactions. */
     private static final int SHOWN_AGAIN = 20;
@@ -76,7 +81,7 @@ public final class ClientBlocks {
     // A cell's record: the states sent for it, oldest first, each with its sequence, and the state before the oldest.
     private static final int COUNT = 0;
     private static final int BEFORE = 1;
-    /** The sequence from which {@link #BEFORE} holds: chunk data written later replaced it. */
+    /** What the client has answered when {@link #BEFORE} holds, or more: chunk data written later replaced it. */
     private static final int SINCE = 2;
     private static final int FIRST = 3;
     private static final int KEPT = 4;
@@ -143,6 +148,8 @@ public final class ClientBlocks {
     private final boolean[] actionSeen = new boolean[MAX_ACTIONS];
     /** {@link #fell}: what the blocks around it joined on the server need not be what they joined on the client. */
     private final boolean[] actionFell = new boolean[MAX_ACTIONS];
+    /** {@link #order} as the action arrived. */
+    private final long[] actionOrder = new long[MAX_ACTIONS];
     /** The sequence of the server's answer, {@link Long#MAX_VALUE} until it is written. */
     private final long[] actionAnswer = new long[MAX_ACTIONS];
     /** Where the player stood at the action. */
@@ -173,6 +180,10 @@ public final class ClientBlocks {
     private boolean unclear;
     /** {@link #unclear} because the state before a change was never read. */
     private boolean unseen;
+    /** The server's world was asked, or what it held at an earlier action. */
+    private boolean guess;
+    /** {@link #guess} of the last {@link #peek}. */
+    private boolean guessed;
 
     private final BlockTable table;
     private final boolean predicts;
@@ -294,7 +305,7 @@ public final class ClientBlocks {
         }
         if (n == KEPT) {
             r[BEFORE] = r[FIRST];
-            r[SINCE] = r[FIRST + 1];
+            r[SINCE] = r[FIRST + 1] + 1;
             System.arraycopy(r, FIRST + 2, r, FIRST, 2 * KEPT - 2);
             n--;
         }
@@ -372,6 +383,7 @@ public final class ClientBlocks {
         actionAnswered[a] = answered;
         actionSequence[a] = sequence;
         actionBehind[a] = NOT_YET;
+        actionOrder[a] = order;
         System.arraycopy(stands, 0, actionStood, 3 * a, 3);
         actionAnswer[a] = Long.MAX_VALUE;
         actionSeen[a] = false;
@@ -401,11 +413,19 @@ public final class ClientBlocks {
     }
 
     /**
-     * As {@link #state} on the network thread, for what the client saw when it clicked: {@code now} may already be a
-     * block that was sent but not told here yet, so nothing is remembered of it.
+     * As {@link #state} on the network thread, for what the client saw when it clicked. {@code now} may already be a
+     * block that was sent but not told here yet: nothing is remembered of it, and it counts only where a reader has not
+     * found another one before ({@link #guessed}).
      */
     public synchronized int peek(int x, int y, int z, int now, boolean unsent, long answered, long tick) {
-        return look(x, y, z, now, unsent, answered, tick, false);
+        int saw = look(x, y, z, now, unsent, answered, tick, false);
+        guessed = guess;
+        return saw;
+    }
+
+    /** True if the last {@link #peek} had only the server's block to go by: what depends on it is {@link #LATE}. */
+    public synchronized boolean guessed() {
+        return guessed;
     }
 
     private int look(int x, int y, int z, int now, boolean unsent, long answered, long tick, boolean remember) {
@@ -421,19 +441,22 @@ public final class ClientBlocks {
         other = NONE;
         unclear = false;
         unseen = false;
+        guess = false;
         long key = key(x, y, z);
         long[] r = cells.isEmpty() ? null : cells.get(key);
         if (r == null) {
             int m = memoryIndex(x, y, z);
-            if (!unsent) {
+            boolean read = memoryKey[m] == key && memorySequence[m] > columnSince;
+            if (unsent || !remember && read) {
+                addBefore(memoryState[m], read);
+            } else {
                 if (remember) {
                     memoryKey[m] = key;
                     memoryState[m] = now;
                     memorySequence[m] = answered;
                 }
+                guess = true;
                 add(now);
-            } else {
-                addBefore(memoryKey[m] == key ? memoryState[m] : BlockStates.UNKNOWN, memorySequence[m] > columnSince);
             }
         } else {
             sentStates(r, c != null && c[3] > r[ORDER], columnSince, answered, now, unsent);
@@ -470,6 +493,7 @@ public final class ClientBlocks {
     /** What the server's packets leave in the cell: the newest state the client has handled, or that and the next. */
     private void sentStates(long[] r, boolean replaced, long columnSince, long answered, int now, boolean unsent) {
         if (replaced) {
+            guess = true;
             add(unsent ? BlockStates.UNKNOWN : now);
             return;
         }
@@ -481,7 +505,7 @@ public final class ClientBlocks {
         if (newest >= 0) {
             add((int) r[FIRST + 2 * newest]);
         } else {
-            addBefore((int) r[BEFORE], r[SINCE] > columnSince);
+            addBefore((int) r[BEFORE], r[SINCE] > columnSince && r[SINCE] <= answered);
         }
         for (int i = newest + 1; i < n && r[FIRST + 2 * i + 1] == answered; i++) {
             add((int) r[FIRST + 2 * i]);
@@ -495,7 +519,7 @@ public final class ClientBlocks {
             int away = away(a, x, y, z);
             boolean chained = Math.abs(x - actionX[a]) + Math.abs(z - actionZ[a]) <= 1 && y <= actionY[a]
                     && actionY[a] - y <= CHAIN;
-            if (away > NEIGHBOURS && !chained && away > CLICK_REACH || actionNanos[a] > tick
+            if (away > NEIGHBOURS && !chained && away > CLICK_REACH || actionNanos[a] > tick || actionKind[a] == LATE
                     || actionAnswer[a] < answered && !heldOn(i, x, y, z, answered, tick)) {
                 continue;
             }
@@ -524,6 +548,7 @@ public final class ClientBlocks {
                 // The first change of a cell nobody had looked at: the server still held the old state as it arrived.
                 unseen = false;
                 unclear = false;
+                guess = true;
                 add(actionPrior[a]);
             }
             if (here && actionKind[a] == GONE && predicts && actionAnswer[a] > answered) {
@@ -698,6 +723,17 @@ public final class ClientBlocks {
         for (int i = actions - 1; i >= 0; i--) {
             int a = firstAction + i & MAX_ACTIONS - 1;
             boolean first = !actionSeen[a] && actionNanos[a] < handled;
+            if (actionKind[a] == LATE) {
+                if (!whole || !first) {
+                    continue;
+                }
+                if (!late(world, a)) {
+                    actionSeen[a] = true;
+                    actionY[a] = NOWHERE;
+                    continue;
+                }
+                actionKind[a] = actionPredicted[a] == BlockStates.UNKNOWN ? OTHER : MAYBE;
+            }
             boolean told = whole && actionBehind[a] == NOT_YET && (first || actionSeen[a]);
             if (told) {
                 actionBehind[a] = Math.max(lastSent, actionSequence[a]);
@@ -770,6 +806,22 @@ public final class ClientBlocks {
         }
     }
 
+    /** True if the server's block that a {@link #LATE} action was judged by was still on its way to the client. */
+    private boolean late(World world, int a) {
+        int x = actionX[a];
+        int y = actionY[a];
+        int z = actionZ[a];
+        long[] r = cells.get(key(x, y, z));
+        if (r != null && r[ORDER] > actionOrder[a]) {
+            for (int i = (int) r[COUNT] - 1; i >= 0 && r[FIRST + 2 * i + 1] >= actionSequence[a]; i--) {
+                if (r[FIRST + 2 * i] == actionPrior[a]) {
+                    return true;
+                }
+            }
+        }
+        return world.unsent(x, y, z) && world.state(x, y, z) == actionPrior[a];
+    }
+
     private boolean brokeNothing(World world, int a) {
         int x = actionX[a];
         int y = actionY[a];
@@ -819,7 +871,8 @@ public final class ClientBlocks {
         int a = firstAction + i & MAX_ACTIONS - 1;
         for (int k = 0; k < i; k++) {
             int b = firstAction + k & MAX_ACTIONS - 1;
-            if (!actionSeen[b] && actionNanos[b] < handled && away(b, actionX[a], actionY[a], actionZ[a]) <= NEIGHBOURS) {
+            if (!actionSeen[b] && actionKind[b] != LATE && actionNanos[b] < handled
+                    && away(b, actionX[a], actionY[a], actionZ[a]) <= NEIGHBOURS) {
                 return true;
             }
         }
