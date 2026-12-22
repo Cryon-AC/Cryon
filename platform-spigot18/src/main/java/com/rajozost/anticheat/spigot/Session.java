@@ -814,6 +814,20 @@ public final class Session {
         return check;
     }
 
+    /** Reach/Hitbox of a 1.9+ client ({@link #modernCombat()}). */
+    private volatile CombatChecks modernCombat;
+
+    /** Reach/Hitbox judging this client as 1.9+: attached for one, or waiting for the proxy to name it one. */
+    CombatChecks keepModernCombat(CombatChecks checks) {
+        modernCombat = checks;
+        return checks;
+    }
+
+    /** The checks {@code WallService} drains for hits it has to look up in the world, or null. */
+    CombatChecks modernCombat() {
+        return modernCombat;
+    }
+
     /** Keeps {@code check} without wiring it (fed by the platform itself, or wired through a gate). */
     <T> T keep(T check) {
         checks.put(check.getClass(), check);

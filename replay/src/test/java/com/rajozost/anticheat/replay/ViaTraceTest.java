@@ -357,6 +357,7 @@ class ViaTraceTest {
         double[] ray = new double[1024];
         double[] point = new double[1024];
         double[] expansion = new double[1024];
+        final AttackResult copy = new AttackResult();
         int size;
 
         @Override
@@ -369,9 +370,12 @@ class ViaTraceTest {
                 point = Arrays.copyOf(point, size * 2);
                 expansion = Arrays.copyOf(expansion, size * 2);
             }
-            ray[size] = attack.minRayDistance;
-            point[size] = attack.minPointDistance;
-            expansion[size] = attack.requiredExpansion;
+            // The swimming eye is only asked for when the others do not explain the hit, so without it.
+            copy.copyFrom(attack);
+            copy.standUp();
+            ray[size] = copy.minRayDistance;
+            point[size] = copy.minPointDistance;
+            expansion[size] = copy.requiredExpansion;
             size++;
         }
     }

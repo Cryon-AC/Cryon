@@ -16,6 +16,8 @@ public final class Protocols {
     public static final int V1_7_6 = 5;
     public static final int V1_8 = 47;
     public static final int V1_9 = 107;
+    /** 1.10-1.10.2 (one protocol number for releases whose farmland boxes differ, see {@code BlockShapes}). */
+    public static final int V1_10 = 210;
     public static final int V1_11 = 315;
     public static final int V1_12 = 335;
     public static final int V1_13 = 393;

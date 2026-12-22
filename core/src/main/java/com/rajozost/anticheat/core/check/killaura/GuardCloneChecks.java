@@ -110,7 +110,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     /** A hit not proven hidden, judged along its look at the flying packet that ends its tick. */
     private boolean aimPending;
     private AttackResult aimFacts = new AttackResult();
-    /** The hit's eye is exact if its tick follows the last reported one ({@link PlayerContext#tickGap}). */
+    /** The hit's eye is exact if its tick follows the last reported one ({@link PlayerContext#oneTick}). */
     private boolean aimEyeReported;
     private final double[] aimEye = new double[6];
     private double[][] aimTargets;
@@ -526,7 +526,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         if (sure) {
             AttackResult a = aimFacts;
             looks.fill(a.lookFormula, a.prevYaw, a.prevPitch, self.yaw(), self.pitch(), a.tickYaw, a.tickPitch);
-            WallChecks.eyeBox(a, aimEyeReported && player.tickGap() == 0 ? 0.0D : a.eyeSlack, aimEye);
+            WallChecks.eyeBox(a, aimEyeReported && player.oneTick() ? 0.0D : a.eyeSlack, aimEye);
             outcome = looks.coveredAlong(covers, aimEye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK);
         }
         CheckSettings s = config.get().get(CheckType.KILLAURA_L);

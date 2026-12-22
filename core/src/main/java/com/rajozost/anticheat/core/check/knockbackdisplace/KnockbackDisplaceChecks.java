@@ -58,7 +58,7 @@ import java.util.function.Supplier;
  * client also aims with it (the head yaw, MC-67665), so A-C judge as for 1.8.9. From 1.11 it aims with the yaw it sends
  * after the attack ({@code Protocols.picksWithHeadYaw}): a hand that looks away for a tick and snaps back to hit sends
  * the yaws of a displacing client, so A and B (the flicked ray missing) do not judge it, and C judges the added angle
- * without them when the attack's tick is proven to be the one that sent the yaw after it ({@code tickGap} 0). C
+ * without them when the attack's tick is proven to be the one that sent the yaw after it ({@link PlayerContext#oneTick}). C
  * needs whole mouse steps, which every release turns by. 1.13-1.20.4 round once per cursor event and, at one count per
  * event, always the same way: every event a mouse can have sent in the time of the turn may be off by half an ulp
  * ({@link #eventRounding}). Holds are counted in the most ticks they may span (a 1.9-1.21.1
@@ -336,7 +336,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         boolean headYaw = Protocols.picksWithHeadYaw(protocol);
         // C: from 1.11 the flicked yaw is not the aim when the attack's tick is the one that sent the yaw after it
         // (proven one tick).
-        boolean judgeC = headYaw || player.tickGap() == 0;
+        boolean judgeC = headYaw || player.oneTick();
         // The turned yaw may have been held for some ticks before the hit (Vape HitFlick): the yaw before the flick is
         // the first one further back that is not near the yaw of the hit.
         int hold = 1;

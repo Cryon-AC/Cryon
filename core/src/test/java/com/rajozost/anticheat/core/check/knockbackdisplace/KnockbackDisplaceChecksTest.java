@@ -76,7 +76,10 @@ class KnockbackDisplaceChecksTest {
 
         void tick(float yaw, float pitch) {
             t += 50 * MS;
-            ctx.clientFlying(t, true, 0.0D, 64.0D, 0.0D, true, yaw, pitch, true);
+            // From 1.9 a client sends its rotation only when it turned.
+            boolean look = !Protocols.newerThan18(ctx.protocol()) || !ctx.self().hasLook() || yaw != ctx.self().yaw()
+                    || pitch != ctx.self().pitch();
+            ctx.clientFlying(t, true, 0.0D, 64.0D, 0.0D, look, yaw, pitch, true);
         }
 
         /** A 1.9-1.21.1 client standing still: {@code ticks} idle ticks without a flying packet. */

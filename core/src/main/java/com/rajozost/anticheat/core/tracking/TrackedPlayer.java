@@ -549,87 +549,55 @@ public final class TrackedPlayer {
      * The client may have run more ticks since the last simulated one than are about to be simulated (more ticks
      * without a flying packet than {@link EntityTracker#skippedTicks} follows one by one). Each of them only moved the
      * entity towards a target: a branch's own, or that of an update processed by {@code ackedHi} at the latest. So the
-     * client shows it inside the box of every branch (with its radius) and every such target, and every branch whose
-     * skip clock allows them becomes the ball around that box: it then stands for anywhere in the box. The ticks simulated next
-     * (optional ones over the range of acknowledged sequences, then the real one) apply every update count and shrink
-     * the radius as the interpolation does; a client that took more steps towards a target is nearer to it, and the
-     * target is in the ball. O(branches + queue), no allocation.
+     * client of a branch whose skip clock allows them shows it somewhere between the branch (with its radius) and those
+     * targets, and the branch becomes the smallest ball around them: it then stands for anywhere in it. The ticks
+     * simulated next (optional ones over the range of acknowledged sequences, then the real one) apply every update
+     * count and shrink the radius as the interpolation does; a client that took more steps towards a target is nearer to
+     * it, and the target is in the ball. A branch at rest without a new update keeps the ball it has: no number of ticks
+     * moves the entity, and nothing would shrink a larger ball until the next update. Covering the same balls again keeps
+     * them (a ball around the box of a ball grows by up to sqrt(3) each time). O(branches + queue), no allocation;
+     * {@code scratch} is overwritten.
      */
-    void coverUnseenTicks(long ackedHi, double beyond) {
+    void coverUnseenTicks(long ackedHi, double beyond, Generation scratch) {
         if (hullActive) {
             // The hull already holds every position the client can show.
             return;
         }
-        boolean any = false;
-        for (int b = 0; b < branchCount && !any; b++) {
-            any = state[b * STRIDE + CLOCK] <= beyond;
-        }
-        if (!any) {
-            // No branch's skip clock allows more ticks than are followed one by one.
-            return;
-        }
-        double minX = Double.POSITIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double minZ = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        double maxZ = Double.NEGATIVE_INFINITY;
-        for (int b = 0; b < branchCount; b++) {
-            int o = b * STRIDE;
-            double r = state[o + R];
-            minX = Math.min(minX, Math.min(state[o + X] - r, state[o + TX]));
-            minY = Math.min(minY, Math.min(state[o + Y] - r, state[o + TY]));
-            minZ = Math.min(minZ, Math.min(state[o + Z] - r, state[o + TZ]));
-            maxX = Math.max(maxX, Math.max(state[o + X] + r, state[o + TX]));
-            maxY = Math.max(maxY, Math.max(state[o + Y] + r, state[o + TY]));
-            maxZ = Math.max(maxZ, Math.max(state[o + Z] + r, state[o + TZ]));
-        }
+        // One ball around the targets of all those updates.
+        double[] updates = scratch.state;
+        boolean queued = false;
         for (long u = queueHead; u < queueTail && seqBefore[(int) u & queueMask] <= ackedHi; u++) {
             int slot = (int) u & queueMask;
             double x = targetX[slot] / 32.0D;
             double y = clientTargetY(slot);
             double z = targetZ[slot] / 32.0D;
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            minZ = Math.min(minZ, z);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-            maxZ = Math.max(maxZ, z);
-        }
-        double cx = (minX + maxX) * 0.5D;
-        double cy = (minY + maxY) * 0.5D;
-        double cz = (minZ + maxZ) * 0.5D;
-        // The ball around every branch ball and target, centred on their box (not the ball around the box, whose
-        // radius grows by up to sqrt(3) each time a ball is covered again: an entity at rest under a client that idles
-        // would soon stand for anywhere). Covering the same balls again keeps the radius. Rounding room only where the
-        // centre moved (enclose).
-        double radius = 0.0D;
-        for (int b = 0; b < branchCount; b++) {
-            int o = b * STRIDE;
-            radius = Math.max(radius, reachFrom(cx, cy, cz, state[o + X], state[o + Y], state[o + Z], state[o + R]));
-            radius = Math.max(radius, reachFrom(cx, cy, cz, state[o + TX], state[o + TY], state[o + TZ], 0.0D));
-        }
-        for (long u = queueHead; u < queueTail && seqBefore[(int) u & queueMask] <= ackedHi; u++) {
-            int slot = (int) u & queueMask;
-            radius = Math.max(radius, reachFrom(cx, cy, cz, targetX[slot] / 32.0D, clientTargetY(slot),
-                    targetZ[slot] / 32.0D, 0.0D));
-        }
-        for (int b = 0; b < branchCount; b++) {
-            int o = b * STRIDE;
-            if (state[o + CLOCK] <= beyond) {
-                state[o + X] = cx;
-                state[o + Y] = cy;
-                state[o + Z] = cz;
-                state[o + R] = radius;
-                maxRadius = Math.max(maxRadius, radius);
+            if (queued) {
+                hold(updates, 0, x, y, z, 0.0D);
+            } else {
+                queued = true;
+                updates[X] = x;
+                updates[Y] = y;
+                updates[Z] = z;
+                updates[R] = 0.0D;
             }
+        }
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            if (state[o + CLOCK] > beyond) {
+                // Its skip clock allows no more ticks than are followed one by one.
+                continue;
+            }
+            hold(state, o, state[o + TX], state[o + TY], state[o + TZ], 0.0D);
+            if (queued) {
+                hold(state, o, updates[X], updates[Y], updates[Z], updates[R]);
+            }
+            maxRadius = Math.max(maxRadius, state[o + R]);
         }
     }
 
-    /** How far from ({@code cx}, {@code cy}, {@code cz}) the ball at ({@code x}, {@code y}, {@code z}) reaches. */
-    private static double reachFrom(double cx, double cy, double cz, double x, double y, double z, double r) {
-        double d = squared(x - cx, y - cy, z - cz);
-        return d == 0.0D ? r : Math.sqrt(d) + r + ENCLOSE_SLACK;
+    /** Grows the ball at {@code o} to hold the ball of radius {@code r} around ({@code x}, {@code y}, {@code z}) too. */
+    private static void hold(double[] s, int o, double x, double y, double z, double r) {
+        enclose(s, o, x, y, z, r, Math.sqrt(squared(s[o + X] - x, s[o + Y] - y, s[o + Z] - z)));
     }
 
     /**

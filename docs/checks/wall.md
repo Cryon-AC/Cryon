@@ -501,7 +501,7 @@ release (decompiled clients; `RayShapes.*(..., protocol)`, `AttackResult`, `Prot
 - **No shape on 1.9+:** flowers (drawn and traced with an offset per position).
 - **Swimming.** A 1.13+ client's eye may be 0.4 high while it sprints in water or lies under a low ceiling. The
   proofs start from the upright eyes; an attack they prove is judged again with the low eye if there is water within a
-  block of the player, something in the way of a standing one, or a block the client may not have had (`LowPose`). Asked
+  block of the player, something in the way of a standing one, or a block the client may not have had (`SwimPose`). Asked
   only for attacks that would fail, and again at the confirmation. WallB and WallE run on the network thread without
   the world and keep the low eye for every sprinting 1.13+ client.
 - **1.21.11+ with an item in hand.** The look only has to reach the target's box grown by 0.1 (ViaVersion's attack

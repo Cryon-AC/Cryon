@@ -134,10 +134,15 @@ Fails when:
   (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
   not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
-  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is held less than 70 % of its
-  twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on where the fighters
-  stand and, for the fixed pair, is a small difference of large ones), takes fewer than 10 knockbacks, or is held more
-  than 0.05 higher than its twin;
+  held it more than 0.05 higher than its twin; Phase ends past the wall; the fighter pair's anti-knockback bot is held
+  less than 70 % of its twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on
+  where the fighters stand), takes fewer than 10 knockbacks, or is held more than 0.05 higher than its twin;
+- the fixed pair's anti-knockback bot gets a setback for less than half of the pushes, moves less than 90 % of its
+  twin's way per push with each of them, is lifted more per push than its twin on average, or is held more than one
+  push's arc (0.961) above its twin's highest point. How many pushes get a setback (62-84 % over 11 runs) and how many
+  land in the air (the twin's own highest point: 6.80-7.38) are the line's luck, so neither the way per push (69-95 % of
+  the twin's in the same runs) nor the two highest points compare one to one; the way per setback (106-119 %) and the
+  mean rise (0.22-0.31 against 0.41-0.46) do;
 - between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
   a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
   timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
@@ -147,7 +152,7 @@ Flags of other checks on legit bots are listed in the report but do not fail it:
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
 #172 (only the fighter pair: each twin is hit by its own fighter, at its own times, so neither its way per knockback nor
-its arcs are the anti-knockback bot's; the fixed pair, with the same pushes at the same ticks, fails the run on either).
+its arcs are the anti-knockback bot's; the fixed pair, with the same pushes at the same ticks, is judged on its setbacks).
 Remove an entry with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
 
 ## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)

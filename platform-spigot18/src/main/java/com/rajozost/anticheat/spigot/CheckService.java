@@ -1446,7 +1446,7 @@ public final class CheckService implements ViolationSink {
             // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
             // taken for PingSpoof. In the same order as for a 1.8 client below. Only flags (punish).
             session.register(new LagScoreChecks(cfg, sink, session.context()));
-            CombatChecks checks = session.keep(new CombatChecks(cfg, sink));
+            CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink)));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
             // Right clicks: ReachC, and HitboxD, ReachD, MisplaceA on the hit point against the release's pick box.
             session.context().addInteractListener(checks);
@@ -1704,7 +1704,7 @@ public final class CheckService implements ViolationSink {
     void attachLateVia(Session session) {
         AdaptiveStrictness adaptive = session.strictness();
         Supplier<CheckConfig> cfg = adaptive != null ? adaptive::config : this::config;
-        CombatChecks via = new CombatChecks(cfg, v -> judgeHeld(session, v));
+        CombatChecks via = session.keepModernCombat(new CombatChecks(cfg, v -> judgeHeld(session, v)));
         LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
         session.context().addAttackListener(route);
         session.context().addTickListener(route);

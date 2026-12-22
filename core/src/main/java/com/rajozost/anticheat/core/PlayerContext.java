@@ -208,6 +208,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int tickGap;
     /** {@link #tickGaps}. */
     private long tickGaps;
+    /** {@link #oneTick}. */
+    private boolean oneTick;
     /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
     private int sinceIdleFiller = SkippedTicks.WINDOW;
     /** Swing packets ({@code C0A}) so far. */
@@ -855,6 +857,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
+            boolean anchored = true;
             if (skipsTicks()) {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
@@ -862,8 +865,13 @@ public final class PlayerContext implements ConnectionEvents {
                 if (skipped > 0 && hasPos && movedTooFarForSkip(x, y, z)) {
                     skipped = 0;
                 }
+                anchored = skippedTicks.anchored();
                 coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
-                skippedTicks.record(nanos);
+                if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
+                    skippedTicks.record(nanos);
+                }
+                // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
+                // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
                 skippedBeforeTick = skipped;
             } else {
                 skippedBeforeTick = 0;
@@ -889,15 +897,15 @@ public final class PlayerContext implements ConnectionEvents {
                 tickGap = skippedBeforeTick;
             }
             tickGaps += tickGap;
+            oneTick = anchored && tickGap == 0;
             clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
                     hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(),
-                    tickGap == 0);
+                    oneTick);
             attacks.onTick(nanos);
-            // A span proven one tick (tickGap 0): its attacks were aimed from where the previous tick ended.
-            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), tickGap == 0);
+            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick);
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
@@ -2748,6 +2756,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int tickGap() {
         return tickGap;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the span since the previous tick-ending flying packet was certainly
+     * one tick: {@link #tickGap} is 0 and measured against a full second of packets ({@link SkippedTicks#anchored}).
+     */
+    public boolean oneTick() {
+        return oneTick;
     }
 
     /** Sum of {@link #tickGap} over every flying packet so far ({@code TickMark}). */

@@ -35,7 +35,12 @@ import com.rajozost.anticheat.geometry.Vec3;
  * {@link #setVersion} switches these facts to the client's release (docs/CLIENT-1.9.md): no border from 1.9, the
  * crouching eye 1.27 from 1.14 and the swimming eye 0.4 from 1.13 ({@link #setPose}), the current rotation only from
  * 1.11, the 1.13+ look formula, the 2.0E-4 omission from 1.18.2, and for 1.9-1.21.1, which skip idle ticks, an eye
- * that is never exact and the previous tick's whole rotation as a further look.
+ * that may have moved by less than the omission and the previous tick's whole rotation as a further look, unless the
+ * attack's span was certainly one tick ({@link #setSpan}).
+ *
+ * <p>The swimming eye explains almost any hit up to 1.22 blocks above or below the box, and every sprinting client may
+ * swim as far as its packets tell. So {@link #evaluate} takes it apart from the other eyes: a hit only it explains keeps
+ * what the others measured ({@link AttackResult#swimEye}), for the check that asks the world whether there was water.
  */
 public final class AttackGeometry {
 
@@ -128,14 +133,15 @@ public final class AttackGeometry {
     private int lookFormula = LookVector.FORMULA_LEGACY;
     private boolean headYaw = true;
     private boolean skipsTicks;
-    /** {@link #setTickProven}: the attacks evaluated next were made in the tick right after the last reported one. */
-    private boolean tickProven;
     private boolean swims;
     private boolean flyingShiftStands;
     private boolean itemPick;
     // The attacker's pose facts for the next evaluation (setPose).
     private boolean swimPossible;
     private boolean standPossible;
+    /** The attack's span was certainly one tick ({@link #setSpan}); only told for a client that skips idle ticks. */
+    private boolean oneTick;
+    private boolean lookOneTick;
 
     /**
      * Uses the facts of the client's release ({@link Protocols}); 47 (1.8) and the 1.7 ones restore the defaults.
@@ -163,6 +169,21 @@ public final class AttackGeometry {
         standPossible = flyingShiftStands && mayFly;
     }
 
+    /** Whether the swimming eye is among the ones measured ({@link #setPose}). */
+    public boolean maySwim() {
+        return swimPossible;
+    }
+
+    /**
+     * {@code oneTick}: the span between the last two flying packets was certainly one client tick, so its attacks were
+     * made in the tick the last one ended: with that packet's rotation, from exactly where the one before left the client.
+     * False (the default) for a client that skips idle ticks ({@link Protocols#skipsTicks}) while that is not known: an
+     * attack may then belong to a tick without a flying packet, which was aimed with the previous rotation.
+     */
+    public void setSpan(boolean oneTick) {
+        this.oneTick = oneTick;
+    }
+
     /** The release's pick border: 0.1 up to 1.8, 0 from 1.9. */
     public double border() {
         return border;
@@ -179,27 +200,12 @@ public final class AttackGeometry {
     }
 
     /**
-     * For a client that sends no packet for an idle tick ({@link Protocols#skipsTicks}): whether the attacks evaluated
-     * next were made in the tick that ends with the flying packet being handled, the tick right after the one the
-     * previous flying packet ended ({@code PlayerContext.tickGap() == 0}: no tick can have run without a packet in
-     * between, by its timing or its move). Then the pick's eye is where the previous tick ended and its rotation the
-     * one of this tick, as on 1.8. The bound the entity model already follows: with no skipped tick it follows none.
-     * Reset to false after each resolve, so attacks judged at arrival or at a use packet keep the wider eye and look.
-     */
-    public void setTickProven(boolean proven) {
-        if (proven != tickProven) {
-            tickProven = proven;
-            cachedLooks = -1;
-        }
-    }
-
-    /**
      * Whether the eye is exactly the reported position: for a client that sends no packet for an idle tick
-     * ({@link Protocols#skipsTicks}) only in a tick proven to follow the reported one ({@link #setTickProven}); else the
-     * eye may have moved by less than the omission threshold since.
+     * ({@link Protocols#skipsTicks}) only on a span of one tick ({@link #setSpan}), as the eye may otherwise have moved by
+     * less than the omission threshold since.
      */
     public boolean exact(boolean positionExact) {
-        return positionExact && (!skipsTicks || tickProven);
+        return positionExact && (!skipsTicks || oneTick);
     }
 
     private double omission(boolean positionExact) {
@@ -720,18 +726,34 @@ public final class AttackGeometry {
         // An omitted position puts the eye anywhere within the radius of the reported one: a ball, so the rays are
         // tested against the box grown by that ball (Intersections.rayEntryDistanceRounded), not by a cube.
         double positionSlack = omission(positionExact);
-        double expansion = border + reachSlack;
 
         int eyeCount = eyeFacts(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, out);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
 
-        int candidates = target.branchCount();
-        out.targetCandidates = candidates;
-        double bestExpansion = Double.POSITIVE_INFINITY;
-        double bestReachExpansion = Double.POSITIVE_INFINITY;
+        out.targetCandidates = target.branchCount();
+        bestExpansion = Double.POSITIVE_INFINITY;
+        bestReachExpansion = Double.POSITIVE_INFINITY;
+        // The swimming eye comes last in eyes(): only a hit the others do not explain asks for it.
+        int upright = swimPossible ? eyeCount - 1 : eyeCount;
+        evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, 0, upright, lookCount, positionSlack, target, reachLimit, out);
+        if (upright < eyeCount && out.minRayDistance > reachLimit) {
+            out.keepUpright();
+            evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, upright, eyeCount, lookCount, positionSlack, target, reachLimit,
+                    out);
+            out.markSwimEye();
+        }
+    }
 
+    // Accumulators of one evaluate(): infinite until some look asked for an expansion.
+    private double bestExpansion;
+    private double bestReachExpansion;
+
+    /** Adds the eyes {@code fromEye} (inclusive) to {@code toEye} of {@link #eyeHeights} to {@code out}. */
+    private void evaluateEyes(double eyeBaseX, double eyeBaseY, double eyeBaseZ, int fromEye, int toEye, int lookCount,
+                              double positionSlack, TrackedPlayer target, double reachLimit, AttackResult out) {
+        double expansion = border + reachSlack;
         double margin = attackMargin();
-        for (int c = 0; c < candidates; c++) {
+        for (int c = 0; c < out.targetCandidates; c++) {
             // A merged candidate stands for every position within its radius: grow the box by it.
             double branchRadius = target.branchRadius(c);
             target.branchBox(c, tight).expand(branchRadius);
@@ -739,7 +761,7 @@ public final class AttackGeometry {
             grown.copyFrom(tight).expand(border);
             boolean exactBox = branchRadius == 0.0D && positionSlack == 0.0D;
 
-            for (int e = 0; e < eyeCount; e++) {
+            for (int e = fromEye; e < toEye; e++) {
                 double ex = eyeBaseX;
                 double ey = eyeBaseY + eyeHeights[e];
                 double ez = eyeBaseZ;
@@ -971,16 +993,17 @@ public final class AttackGeometry {
      * (previous yaw, current pitch, vanilla table). Returns how many.
      *
      * <p>From 1.11 the client picks with its current rotation (entry 0); 1.9-1.21.1 add the previous rotation whole,
-     * which is the one an attack in a tick without a flying packet (no move, no turn) was aimed with. A 1.21.11+ client
-     * holding an item picks first with its attack range ({@link Protocols#picksWithItemRange}): along
-     * {@code getHeadLookAngle()}, the yaw of the previous tick's {@code aiStep} ({@code yHeadRot}) and the current pitch,
-     * the same candidates as the head yaw up to 1.10, added as item looks ({@link #lookItem}).
+     * which is the one an attack in a tick without a flying packet (no move, no turn) was aimed with, unless the span
+     * was certainly one tick ({@link #setSpan}). A 1.21.11+ client holding an item picks first with its attack range
+     * ({@link Protocols#picksWithItemRange}): along {@code getHeadLookAngle()}, the yaw of the previous tick's
+     * {@code aiStep} ({@code yHeadRot}) and the current pitch, the same candidates as the head yaw up to 1.10, added as
+     * item looks ({@link #lookItem}).
      */
     private int looks(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch) {
         // One attack asks for the same rotations up to four times (evaluate, the fresh view, the hit point, HitSelectA's
         // pick probe): the vectors of the last call are kept. Keyed by the bits, so -0.0 and 0.0 stay apart.
         int modes = trigModes;
-        if (cachedLooks >= 0 && modes == lookModes
+        if (cachedLooks >= 0 && modes == lookModes && oneTick == lookOneTick
                 && Float.floatToRawIntBits(prevYaw) == lookKey[0] && Float.floatToRawIntBits(prevPitch) == lookKey[1]
                 && Float.floatToRawIntBits(curYaw) == lookKey[2] && Float.floatToRawIntBits(curPitch) == lookKey[3]
                 && Float.floatToRawIntBits(tickYaw) == lookKey[4] && Float.floatToRawIntBits(tickPitch) == lookKey[5]) {
@@ -993,6 +1016,7 @@ public final class AttackGeometry {
         lookKey[4] = Float.floatToRawIntBits(tickYaw);
         lookKey[5] = Float.floatToRawIntBits(tickPitch);
         lookModes = modes;
+        lookOneTick = oneTick;
         cachedLooks = computeLooks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch, modes);
         return cachedLooks;
     }
@@ -1001,7 +1025,7 @@ public final class AttackGeometry {
                              float tickPitch, int modes) {
         if (!headYaw) {
             int n = addLooks(curYaw, curPitch, true, 1 << YAW_CURRENT, 0, modes, false);
-            if (skipsTicks && !tickProven && (prevYaw != curYaw || prevPitch != curPitch)) {
+            if (skipsTicks && !oneTick && (prevYaw != curYaw || prevPitch != curPitch)) {
                 n = addLooks(prevYaw, prevPitch, false, (1 << YAW_SOURCES) - 1, n, modes, false);
             }
             if (itemPick) {
@@ -1033,7 +1057,7 @@ public final class AttackGeometry {
         if (tickPitch != curPitch && (tickYaw != prevYaw || tickPitch != prevPitch)) {
             n = addLooks(tickYaw, tickPitch, false, (1 << YAW_SOURCES) - 1, n, modes, item);
         }
-        if (skipsTicks && !tickProven && prevPitch != curPitch) {
+        if (skipsTicks && !oneTick && prevPitch != curPitch) {
             n = addLooks(prevYaw, prevPitch, false, (1 << YAW_SOURCES) - 1, n, modes, item);
         }
         return n;

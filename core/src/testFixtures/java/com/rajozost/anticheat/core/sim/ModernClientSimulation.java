@@ -20,12 +20,16 @@ import java.util.Random;
 public final class ModernClientSimulation {
 
     /** {@code MINI_JUMP}: a hop of 0.2 instead of a jump, hitting as it falls (MiniJump criticals). */
-    public enum Cheat { NONE, KB_IGNORE, KB_SCALE, SPEED_TINY, AIR_ACCEL, FAST_CLIMB, SOUL_SAND_SPEED, THIN_PHASE, MINI_JUMP }
+    public enum Cheat {
+        NONE, KB_IGNORE, KB_SCALE, SPEED_TINY, AIR_ACCEL, FAST_CLIMB, SOUL_SAND_SPEED, THIN_PHASE, MINI_JUMP, SHAPE_PHASE
+    }
 
     /** {@link Arena} feature: ladders, vines, snow layers, soul sand. */
     public static final int SURFACES = 1;
     /** {@link Arena} feature: fences, walls, panes and iron bars, joined and alone. */
     public static final int JOINS = 2;
+    /** {@link Arena} feature: a stair field, chests, doors, trapdoors (one open over a ladder) and farmland. */
+    public static final int SHAPES = 4;
 
     /** Receives each packet; {@code t} is reused for the next one. */
     public interface Sink {
@@ -60,6 +64,9 @@ public final class ModernClientSimulation {
         /** x, z of the fences, walls and panes a {@link #JOINS} run walks into now and then. */
         public static final int[][] THIN = {{3, 2}, {5, 2}, {7, 6}, {3, 5}, {5, 20}, {3, 20}, {8, 18}, {20, 4},
             {18, 7}, {17, 12}, {20, 12}, {6, 12}};
+        /** x, z of the stairs, chests, doors, trapdoors and farmland a {@link #SHAPES} run walks into now and then. */
+        public static final int[][] SHAPED = {{3, 15}, {5, 15}, {6, 14}, {4, 16}, {15, 21}, {17, 21}, {18, 21},
+            {20, 21}, {22, 20}, {14, 21}, {9, 21}, {11, 21}, {13, 21}, {10, 18}, {12, 19}, {14, 18}, {4, 21}, {6, 22}};
 
         public Arena(long seed) {
             this(seed, 0);
@@ -72,6 +79,7 @@ public final class ModernClientSimulation {
         public Arena(long seed, int features) {
             boolean surfaces = (features & SURFACES) != 0;
             boolean joins = (features & JOINS) != 0;
+            boolean shapes = (features & SHAPES) != 0;
             Random r = new Random(seed);
             for (int x = 0; x < SIZE; x++) {
                 for (int z = 0; z < SIZE; z++) {
@@ -183,6 +191,65 @@ public final class ModernClientSimulation {
                 clear(6, 12);
                 set(6, 1, 12, 139 << 4);
             }
+            if (shapes) {
+                shapes(new Random(seed * 7L + 3L));
+            }
+        }
+
+        /**
+         * A field of stairs of every facing and half (outer and inner corners among them), a row of chests (alone; two
+         * facing across their join; two trapped ones facing along it, which a 1.13+ client does not join as 1.12 does;
+         * two joined north to south; an ender chest), doors (closed; open; halves of two different doors), a field of
+         * trapdoors, an open trapdoor over a ladder, and farmland; cleared above.
+         */
+        private void shapes(Random r) {
+            int[] stairs = {53, 67, 108, 134};
+            for (int x = 2; x <= 7; x++) {
+                for (int z = 14; z <= 16; z++) {
+                    clear(x, z);
+                    if (r.nextInt(4) != 0) {
+                        set(x, 1, z, stairs[r.nextInt(stairs.length)] << 4 | r.nextInt(8));
+                    }
+                }
+            }
+            for (int x = 14; x <= 22; x++) {
+                clear(x, 21);
+            }
+            clear(22, 20);
+            set(14, 1, 21, 130 << 4 | 2);
+            set(15, 1, 21, 54 << 4 | 2);
+            set(17, 1, 21, 54 << 4 | 3);
+            set(18, 1, 21, 54 << 4 | 3);
+            set(20, 1, 21, 146 << 4 | 4);
+            set(21, 1, 21, 146 << 4 | 4);
+            set(22, 1, 20, 54 << 4 | 5);
+            set(22, 1, 21, 54 << 4 | 5);
+            for (int x = 9; x <= 13; x++) {
+                clear(x, 21);
+            }
+            set(9, 1, 21, 64 << 4 | 1);
+            set(9, 2, 21, 64 << 4 | 8);
+            set(11, 1, 21, 193 << 4 | 4);
+            set(11, 2, 21, 193 << 4 | 9);
+            set(13, 1, 21, 64 << 4 | 6);
+            set(13, 2, 21, 71 << 4 | 8);
+            for (int x = 9; x <= 13; x++) {
+                for (int z = 18; z <= 19; z++) {
+                    clear(x, z);
+                    if (r.nextInt(5) < 3) {
+                        set(x, 1, z, (r.nextBoolean() ? 96 : 167) << 4 | r.nextInt(16));
+                    }
+                }
+            }
+            clear(14, 18);
+            set(14, 1, 18, 65 << 4 | 4);
+            set(14, 2, 18, 96 << 4 | 4 | 3);
+            for (int x = 2; x <= 7; x++) {
+                for (int z = 21; z <= 22; z++) {
+                    clear(x, z);
+                    set(x, 0, z, 60 << 4 | r.nextInt(8));
+                }
+            }
         }
 
         private void clear(int x, int z) {
@@ -238,12 +305,13 @@ public final class ModernClientSimulation {
                              Sink sink) {
         boolean surfaces = (features & SURFACES) != 0;
         boolean joins = (features & JOINS) != 0;
+        boolean shapes = (features & SHAPES) != 0;
         Random r = new Random(seed * 1_000_003L + protocol);
         Arena arena = new Arena(seed, features);
         ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
-        // THIN_PHASE: the client moves as if fences, walls and panes were air.
-        ModernBlocks clientWorld = cheat == Cheat.THIN_PHASE ? new ModernBlocks().of(new Thinless(arena), protocol, via)
-                : w;
+        // THIN_PHASE: the client moves as if fences, walls and panes were air; SHAPE_PHASE: chests, doors, trapdoors.
+        ModernBlocks clientWorld = cheat == Cheat.THIN_PHASE || cheat == Cheat.SHAPE_PHASE
+                ? new ModernBlocks().of(new Thinless(arena, cheat == Cheat.SHAPE_PHASE), protocol, via) : w;
         Random climbs = new Random(seed * 31L + protocol);
         int climbLeft = 0;
         double targetX = 0;
@@ -318,6 +386,12 @@ public final class ModernClientSimulation {
                 // Walks into a fence, wall or pane and on (no climb: climbLeft counts the walk).
                 climbLeft = 30 + climbs.nextInt(50);
                 int[] at = Arena.THIN[climbs.nextInt(Arena.THIN.length)];
+                targetX = at[0] + 0.2 + climbs.nextDouble() * 0.6;
+                targetZ = at[1] + 0.2 + climbs.nextDouble() * 0.6;
+            } else if (shapes && climbLeft == 0 && climbs.nextInt(90) == 0) {
+                // Walks into a stair, chest, door, trapdoor or onto farmland and on.
+                climbLeft = 30 + climbs.nextInt(50);
+                int[] at = Arena.SHAPED[climbs.nextInt(Arena.SHAPED.length)];
                 targetX = at[0] + 0.2 + climbs.nextDouble() * 0.6;
                 targetZ = at[1] + 0.2 + climbs.nextDouble() * 0.6;
             } else if (surfaces && climbLeft == 0 && climbs.nextInt(120) == 0) {
@@ -495,21 +569,28 @@ public final class ModernClientSimulation {
         return out;
     }
 
-    /** The arena with every fence, wall, pane and iron bar taken out ({@link Cheat#THIN_PHASE}). */
+    /**
+     * The arena with every fence, wall, pane and iron bar taken out ({@link Cheat#THIN_PHASE}), or every chest, door
+     * and trapdoor ({@link Cheat#SHAPE_PHASE}).
+     */
     private static final class Thinless implements PredictionWorld {
         private final Arena arena;
+        private final boolean shapes;
 
-        Thinless(Arena arena) {
+        Thinless(Arena arena, boolean shapes) {
             this.arena = arena;
+            this.shapes = shapes;
         }
 
         @Override
         public int state(int x, int y, int z) {
             int s = arena.state(x, y, z);
             int id = s >>> 4;
-            boolean thin = id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139 || id == 101 || id == 102
+            boolean out = shapes ? id == 54 || id == 146 || id == 130 || id == 64 || id == 71 || (id >= 193 && id <= 197)
+                    || id == 96 || id == 167
+                    : id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139 || id == 101 || id == 102
                     || id == 160;
-            return thin ? 0 : s;
+            return out ? 0 : s;
         }
 
         @Override
