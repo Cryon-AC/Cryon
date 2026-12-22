@@ -289,6 +289,7 @@ class CorpusBench {
         ctx.addFlagListener(killAura);
         ctx.addItemUseListener(killAura);
         ctx.addPlaceListener(killAura);
+        ctx.addDigListener(killAura);
         ctx.addTickListener(inventory);
         ctx.addWindowListener(inventory);
         ctx.addTickListener(criticals);
@@ -346,9 +347,7 @@ class CorpusBench {
         ctx.addTickListener(autoFish);
         ctx.addItemUseListener(autoFish);
         ctx.addFlagListener(autoFish);
-        ctx.addFlagListener(wtap);
-        ctx.addTickListener(wtap);
-        ctx.addMotionListener(wtap);
+        ctx.addListeners(wtap);
         ctx.addFlagListener(hitSelect);
         ctx.addTickListener(hitSelect);
         ctx.addMotionListener(hitSelect);

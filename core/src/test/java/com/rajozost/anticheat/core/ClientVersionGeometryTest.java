@@ -280,6 +280,25 @@ class ClientVersionGeometryTest {
     }
 
     /**
+     * A client that skips idle ticks sends nothing after an attack in one. A teleport it handles in the next tick is
+     * answered first: the attack was still aimed from where, and as, the client last reported itself.
+     */
+    @Test
+    void attackInAnIdleTickIsJudgedFromBeforeATeleport() {
+        start(340, false, 90, 0);
+        ctx.clientAttack(now++, TARGET);
+        ctx.clientSwing(now++);
+        ctx.serverPlayerPosLook(now++, 50.0D, 64.0D, 50.0D, 90.0F, 0.0F, 0);
+        ctx.clientFlying(now++, true, 50.0D, 64.0D, 50.0D, true, 90.0F, 0.0F, false);
+        assertEquals(1, ctx.teleportAnswers());
+        ctx.clientFlying(now++, true, 50.0D, 64.0D, 50.0D, true, 90.0F, 0.0F, true);
+        assertEquals(1, results.size());
+        assertEquals(AttackResult.Status.OK, results.get(0).status);
+        assertEquals(0.0D, results.get(0).reachExpansion, 1.0e-9D);
+        assertTrue(results.get(0).swung);
+    }
+
+    /**
      * A use with the rotation last sent may have been the tick's only flying packet (an idle tick): the target, walking
      * 1 block towards the attacker, may have taken its next interpolation step there or only with the next tick.
      */

@@ -105,6 +105,10 @@ That player's trace has 197 intervals and reaches the tired 9 CPS only at its en
 measured and is not kept as a scenario; it is evidence for AutoClickerG's documented risk (a steady hand at 5-10 CPS
 for 17+ s, `docs/checks/autoclicker.md`). A long legit trace of a fast, steady clicker settles it.
 
+**Margins against the model.** `-Dsimulator.humanSeeds=5` with `MarginAuditTest` moves every margin towards strict until a
+fitted hand or a legit trace fails; `HumanSessionsTest` (`-Dhumanclicks=true`) plays hours of every clicker through the
+AutoClicker checks. Results and the defaults they moved: `docs/research/margin-audit-2026-12-22.md`.
+
 ## Limits
 
 - `KillAuraSimulation`'s opponents stand still, so the target's direction changes only by the own strafe: slower than

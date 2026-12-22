@@ -21,8 +21,9 @@ client's flying packets kept arriving with no gap over 110 ms, and where the hol
 began by more than one tick plus 50 ms. The uplink was undisturbed, so the delay was on the way *in*: the client held
 the server's packets (transactions travel in the same stream as entity moves, so they are held with them). The tick-gap
 rule removes client frame hitches: a client that stalls for H ms delays both its answers and its next flying packet by
-H ms, so its "hold" never exceeds its tick gap. This rule was added after a Vape Hitboxes trace showed ~60 ms hitches
-with 105-110 ms tick gaps.
+H ms, so its "hold" exceeds its tick gap only by the line's jitter. This rule was added after a Vape Hitboxes trace
+showed ~60 ms hitches with 105-110 ms tick gaps. From 2026-12-22 a combat hold must also outlast what the client's own
+frames explain, see "BacktrackA and slow frames".
 
 **Outbound hold (FakeLagA).** A gap of 150 ms to 2 s between two flying packets that ends in a burst whose
 transaction answers (arriving up to 20 ms after the gap ends) are more than 150 ms (+ `margin`) above the floor. Gaps
@@ -96,6 +97,56 @@ typically 20-60 s into fighting instead of 5-10 s. All other corpus traces: 0 fa
 Synthetic (`LagChecksTest`): inbound and outbound holds while fighting are caught; holds before any calm time, a bad
 connection that spikes in and out of combat alike, frame hitches, holds without attacks, slow connections and constant
 latency are never judged. `LagTraceTest` replays the delta002 trace (over 100 combat holds, 0 failures).
+
+## BacktrackA and slow frames (2026-12-22, #131)
+
+**Finding.** A legit player whose game drops to 10-25 fps in fights, or stutters there, failed BacktrackA (packet
+fuzzer: 8 of 1,300 vanilla connections; more than half of the simulated runs below). A 1.8.9 client answers at the start
+of a frame and then runs the ticks that are due (`Minecraft.runGameLoop`), so an answer waits for its frame: up to 50 ms
+at 20 fps, up to 100 ms at 10 fps, while one or two flying packets still come per frame. The wait is never longer than
+the tick gap, but the rule only asked for "longer than the gap", and jitter adds to the one and takes from the other.
+Calm time runs at the normal frame rate, so the calm rate did not help.
+
+**Rule.** A combat hold counts when one of these shows that no frame explains it. `line` is the player's own calm
+answers' jitter (`CalmJitter`, as in BacktrackE), 25-50 ms, and 50 ms while it is not known.
+
+1. *A frame ran without answering.* Answers come before the ticks of their frame, so a flying packet that arrives after
+   the answer was due (sent + floor) is from a frame that did not answer: a hold when it comes later than due by more
+   than `line`. This needs no guess about the frame rate and holds for every client.
+2. *The client's frames are short.* A Smart Backtrack of 35-50 ms can end so close to a tick that rule 1 never sees it.
+   A client with frames shorter than a tick also answers in frames without a tick, well before the next flying packet
+   (`AnswerFrames`: at least 2 of the last 8 answered ticks, by more than half of `line`). For such a client a hold also
+   counts when it is longer than the tick gap by `line` - 25 ms, unless a tick gap over 50 ms + `line` in the last second
+   shows a stutter.
+
+A hold that a frame explains still counts for the calm rate and breaks a row of steady holds, as before, so the rule can
+only fail less than the old one. O(1) per packet, a few long operations; no allocation.
+
+| Legit simulation (4 seeds each, 15-55 ms round trip, jitter 5-20) | Runs that failed, before | Now |
+|---|---|---|
+| Fights at 25 / 20 / 16 / 12 / 10 fps, 60 fps between them (120 s) | 16 / 32 / 35 / 34 / 26 of 36 | 0 |
+| Fights with 1 / 3 / 6 / 10 frames of 45-100 ms a second (300 s, seven fights) | 10 / 46 / 65 / 71 of 96 | 0 |
+| The whole session at a steady 25 / 20 / 15 / 12 / 10 fps, jitter 5-30 (300 s) | 29 / 36 / 60 / 60 / 40 of 96 | 0 |
+| Fights at 10-25 fps on a line with a jitter of 30-40 ms | 51 of 120 | 0 |
+| Packet fuzzer, vanilla seeds 1-1,300 | 8 | 0 |
+
+| Smart Backtrack, always the same hold (4 seeds, 4 lines) | Runs caught, before | Now |
+|---|---|---|
+| 32 / 35 ms, jitter 5 | 14 / 16 of 16 | 13 / 16 |
+| 32 / 35 ms, jitter 12 | 16 / 16 of 16 | 10 / 13 |
+| 40, 50, 60, 80, 150 ms, jitter 5 and 12 | all 160 | all 160 |
+| 100 and 150 ms by a client that fights at 20 / 16 / 12 fps | all 192 | all 192 |
+
+Corpus and archive: every cheat trace keeps its failures except Drip LagRange 302 (3 → 2): 4 of its 48 holds lasted only
+as long as the tick gap beside them (54-112 ms at gaps of 54-102 ms), which a 10-20 fps client shows too. What the rule
+gives up is the band where a hold and a slow frame look the same, below about one tick. In the worst case measured (40
+runs per length) 20 / 30 / 40 / 50 ms are caught in 17 / 28 / 33 / 38 runs, 36 / 40 / 40 / 40 before, and 55 ms and more
+in all. BacktrackE, F and G judge those holds as before, and the red team finds no larger hole than on the old rule.
+
+Tests: `AnswerFramesTest`, `LagNetworkSimulationTest.backtrackATellsSlowFramesFromHeldPackets` and
+`.backtrackACatchesShortHoldsAndSlowClients` (the first fails with the old rule, the second without `AnswerFrames`),
+simulator `sim-legit-net-fights-12fps`, `-stutter` and `sim-bypass-smart-backtrack-16fps`, red team
+`slowframes-fights` and `slowframes-stutter`.
 
 ## BacktrackB
 
@@ -1248,6 +1299,22 @@ seconds' fastest answers (`highFloorBand`); on a clean slow line that spread is 
 | Backtrack 30 ms on a 300 ms line | 1 of 3 seeds (too few judged fights) |
 | Legit 100 / 150 / 300 ms lines: clean, jitter 40, jitter 150, 3 % loss, Wi-Fi bursts, 15 fps | 0 |
 | Corpus (legit-highping-200ms-25min, legit-player-lag150-330ms, legit-lag75-delta002-02 now judge 2 fights each) | 0 stepped |
+
+**Under 20 fps only in fights (2026-12-22, #323).** The packet fuzzer (seed 87) failed G on a client at 173 fps that
+dropped to 12 and 15 fps in its fights. A client answers at the start of a frame, and a frame longer than a tick beats
+with the server's ticks: at 15 fps (67 ms) an answer waits one of four phases 17 ms apart, at 12 fps one of five, at
+10 fps one of two 50 ms apart, so even the fastest answer of a second may wait up to a tick. Such a second is told by
+its ticks: every frame runs one right after its answers, and some run two. A fighting second with 3+ catch-up ticks and
+no answer left without a tick for 15 ms counts for the 60 ms rule only, unless most of the calm seconds were as slow.
+
+| Simulator (300 s, 7 fights; 10 / 12 / 15 fps in fights, 173 outside) | before | now |
+|---|---|---|
+| Legit, steady frames and frames ±8 %, 4 phases, 20 and 80 ms lines | up to 7 of 7 fights stepped (10-36 ms) | 0 |
+| Backtrack 80 ms | fails every seed | fails every seed (big step) |
+| 15 fps all the time: legit / Backtrack 30 ms | 0 / fails every seed | 0 / fails every seed |
+
+Known false positive: a client at exactly 20 fps in its fights and faster outside them (every frame runs one tick, as a
+cheat that flushes its queue on the tick does).
 
 **Stalled lines and jitter at any floor (2026-12-20).** The per-answer gap drop (review fix above) and judging floors
 over 80 ms (#27) each passed alone; together they failed two legit cases, so `main` went red and #30 put the 80 ms

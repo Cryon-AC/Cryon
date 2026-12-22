@@ -88,8 +88,8 @@ final class RedTeam {
         boolean floor;
         int floorSlack = FLOOR_SLACK;
         /**
-         * A legit player under a bad condition (server lag), not a cheat: the "advantage" is how bad the condition
-         * may get before a check raises a false flag, and a hole that shrinks is the regression.
+         * A legit player under a bad condition (server or client lag), not a cheat: the "advantage" is how bad the
+         * condition may get before a check raises a false flag, and a hole that shrinks is the regression.
          */
         boolean falsePositive;
         /**
@@ -786,6 +786,60 @@ final class RedTeam {
                         })));
             }
         }
+        // The target's own updates (red team 2026-12-22, after the per-release entity view): it turns its head every
+        // other server tick (rotation-only packets restart 1.8.9's interpolation), or teleports on a quarter of its
+        // updates (the near rule), while the attacker reaches or grows the box.
+        list.add(new Attack("reach-headturn-40ms", "Reach, målet drejer hovedet hver anden tick (S16), 40 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.rotationChance = 1.0;
+                })));
+        list.add(new Attack("hitbox-headturn-40ms", "Hitbox, målet drejer hovedet hver anden tick (S16), 40 ms",
+                "blokke pr. side", new Param[]{new Param("expand", 0.0, 0.6, false)}, new double[]{0.0},
+                new double[]{0.005}, x -> x[0], SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.hitboxExpand = x[0];
+                    c.rotationChance = 1.0;
+                })));
+        list.add(new Attack("reach-teleports-40ms", "Reach, målet teleporterer ved hver 4. opdatering (S18), 40 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.teleportChance = 0.25;
+                })));
+        // 1.7.10 through ViaRewind: teleports lifted by 1/64, no near rule.
+        list.add(new Attack("reach-teleports-1.7-40ms",
+                "Reach på 1.7.10, målet teleporterer ved hver 4. opdatering, 40 ms", "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.teleportChance = 0.25;
+                    c.protocol = Protocols.V1_7_6;
+                })));
+        // The attacker's own line and frames: more jitter or frame stalls make more views of the target possible, and
+        // two fast players spread those views the most.
+        list.add(new Attack("reach-jitter-40ms", "Reach bag selvskabt jitter, 40 ms", "blokke over 3,0",
+                new Param[]{new Param("reach", 3.0, 4.5, false), new Param("jitterMs", 15, 200, true)},
+                new double[]{3.0, 15}, new double[]{0.01, 5}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS,
+                combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.jitterMs = x[1];
+                })));
+        list.add(new Attack("reach-stalls-40ms", "Reach bag egne frame-stop (0,5 % af frames), 40 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("stallMs", 0, 600, true)}, new double[]{3.0, 0}, new double[]{0.01, 10}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.stallChance = 0.005;
+                    c.stallMs = (long) x[1];
+                })));
+        list.add(new Attack("reach-fasttarget-150ms",
+                "Reach mod et hurtigt mål (0,45 blokke/tick), angriberen strafer med fart, 150 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(150, 25, (c, x) -> {
+                    c.reach = x[0];
+                    c.targetSpeed = 0.45;
+                    c.moveAccel = 0.1;
+                })));
         modernReach(list);
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
@@ -864,6 +918,19 @@ final class RedTeam {
                         c.cheatMs = (long) x[0];
                         c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
                         c.cheatChance = x[2];
+                    }));
+            // Released in the client's tick (a tick event), as most clients do: the held answers come where a slow
+            // frame's would.
+            list.add(network("smart-backtrack-tick-" + ping + "ms", "Smart Backtrack, pakkerne slippes i klientens tick",
+                    "ms i snit pr. slag", ping, new Param[]{new Param("maxMs", 0, 500, true),
+                            new Param("minShare", 0.0, 1.0, false), new Param("chance", 0.05, 1.0, false)},
+                    new double[]{0, 1.0, 1.0}, new double[]{5, 0.05, 0.05},
+                    x -> x[2] * x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.SMART_BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                        c.cheatChance = x[2];
+                        c.cheatOnTick = true;
                     }));
             list.add(network("selective-backtrack-" + ping + "ms", "Selektiv Backtrack (kun målets bevægelser væk)",
                     "ms", ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
@@ -1228,6 +1295,17 @@ final class RedTeam {
         list.add(serverLag("serverlag-spikes", "Serverlag: korte stop hvert sekund (lag-spikes)", "ms stop",
                 new Param("stallMs", 0, 900, true), new double[]{0}, new double[]{5}, x -> x[0],
                 (c, x) -> c.serverStalls = stalls((long) x[0], 1_000, c.durationMs)));
+        // The player's own game slows down in fights (#131): an answer waits for its frame. Any flag is a false one.
+        list.add(serverLag("slowframes-fights", "Klientlag: billedraten falder kun i kampe", "fps under 60",
+                new Param("fps", 5.0, 60.0, false), new double[]{60.0}, new double[]{0.5}, x -> 60.0 - x[0],
+                (c, x) -> c.fightFps = x[0]));
+        list.add(serverLag("slowframes-stutter", "Klientlag: seks lange billeder i sekundet i kampe",
+                "ms længste billede", new Param("longestMs", 0, 300, true), new double[]{0}, new double[]{5},
+                x -> x[0], (c, x) -> {
+                    c.longFramesPerSecond = x[0] == 0 ? 0 : 6;
+                    c.longFrameMinMs = (long) x[0] / 2;
+                    c.longFrameMaxMs = (long) x[0];
+                }));
         // Velocity: the movement simulation's knockback, scaled.
         list.add(movement("velocity-horizontal", "Velocity, kun vandret knockback skåret", new double[]{1, 0}));
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
@@ -1564,6 +1642,24 @@ final class RedTeam {
         // regularly this late, so the timing alone does not tell them apart (docs/checks/hitselect.md).
         list.add(hitSelect("hitselect-servertime-14",
                 "HitSelect på serverens skadetid: ingen klik i 14 ticks (10 + 200 ms)", 14));
+        for (double ping : new double[]{40.0D, 250.0D}) {
+            String ms = (int) ping + "ms";
+            String at = ", " + (int) ping + " ms";
+            list.add(busy("aura-eating-" + ms, "Aura mens der spises" + at, KillAuraSimulation.Busy.EAT, ping));
+            list.add(busy("aura-blocking-" + ms, "Aura mens sværdet blokerer uden at blive sluppet" + at,
+                    KillAuraSimulation.Busy.BLOCK, ping));
+            list.add(busy("aura-digging-" + ms, "Aura mens en blok graves (nuker/bed breaker)" + at,
+                    KillAuraSimulation.Busy.DIG, ping));
+            // The use made to look over on the client while the server goes on with it.
+            list.add(busy("aura-blocking-click-" + ms, "Aura mens sværdet blokerer, skjult af et inventory-klik" + at,
+                    KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.CLICK, ping));
+            list.add(busy("aura-eating-click-" + ms, "Aura mens der spises, skjult af et inventory-klik" + at,
+                    KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.CLICK, ping));
+            list.add(busy("aura-eating-swap-" + ms, "Aura mens der spises, skjult af et slot-skift frem og tilbage" + at,
+                    KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.SWAP, ping));
+            list.add(busy("aura-eating-resync-" + ms, "Aura mens der spises, skjult af serverens inventory-opdatering"
+                    + at, KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.RESYNC, ping));
+        }
         // Scaffold modules on the bridging simulator: the human sprints forward with the camera ahead, the module
         // turns to the block behind at most turnSpeed degrees per tick and back to the camera (SNAP at 360), aiming at
         // a random point of the face. Measured: the blocks it placed per minute (a module too slow to turn places none).
@@ -1664,7 +1760,7 @@ final class RedTeam {
         return measured(a);
     }
 
-    /** A legit player on a 20 ms line while the server lags as {@code tweak} sets. */
+    /** A legit player on a 20 ms line while the server or the player's own game lags as {@code tweak} sets. */
     private static Attack serverLag(String id, String what, String unit, Param p, double[] vanilla, double[] resolution,
                                     ToDoubleFunction<double[]> advantage,
                                     BiConsumer<NetworkSimulation.Config, double[]> tweak) {
@@ -1740,6 +1836,41 @@ final class RedTeam {
             return null;
         });
     }
+
+    /**
+     * An aura that goes on attacking while the player eats, blocks or breaks a block (every 5 s of a fight, 9 CPS): a
+     * share of the clicks a vanilla client swallows meanwhile. Measured: the attacks per minute it got out of them.
+     */
+    private static Attack busy(String id, String cheat, KillAuraSimulation.Busy busy, double pingMs) {
+        return busy(id, cheat, busy, KillAuraSimulation.Hide.NONE, pingMs);
+    }
+
+    private static Attack busy(String id, String cheat, KillAuraSimulation.Busy busy, KillAuraSimulation.Hide hide,
+                               double pingMs) {
+        Attack a = new Attack(id, cheat, "slag/min", new Param[]{new Param("chance", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.005}, x -> x[0] * 100.0, BUSY_SCOPE, SEEDS, (x, seed, sink) -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            p.durationMs = 300_000;
+            p.cps = 9;
+            p.pingMs = pingMs;
+            p.reportSelfFlags = true;
+            p.busy = busy;
+            p.busyHide = hide;
+            p.busyAttackChance = x[0];
+            KillAuraSimulation sim = new KillAuraSimulation(p, seed);
+            sim.run(sink);
+            double perMinute = sim.stats().busyAttacks / 5.0D;
+            return new double[]{perMinute, perMinute, 0.0D};
+        });
+        a.effectUnit = "slag/min";
+        return measured(a);
+    }
+
+    /**
+     * The packet rules of attacks, uses and digs. Not BadPackets: the simulated hand turns on through its longest frame
+     * hitches, past the 320 degrees BadPacketsV knows no hand to reach.
+     */
+    private static final String[] BUSY_SCOPE = {"KillAura", "PacketOrder", "FastBreak", "AutoBlock"};
 
     /** How much the drawn lengths of {@link #blink} differ: few of them come within BlinkD's 8 ms of each other. */
     private static final int BLINK_SPREAD_MS = 150;

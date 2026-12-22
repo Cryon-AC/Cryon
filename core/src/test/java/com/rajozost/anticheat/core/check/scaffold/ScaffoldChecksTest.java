@@ -531,7 +531,8 @@ class ScaffoldChecksTest {
             // Two-tick turns (D needs one-tick ones), the camera's own look handed back bit for bit.
             excursion(12.3F, 21.7F, 2, 2, 12.3F, 21.7F);
         }
-        assertEquals(6, checks.failures(CheckType.SCAFFOLD_I));
+        // No small mouse step seen: the first return is held, the second counts for both.
+        assertEquals(5, checks.failures(CheckType.SCAFFOLD_I));
         assertTrue(checks.violations(CheckType.SCAFFOLD_I) > 0);
         assertEquals(0, checks.failures(CheckType.SCAFFOLD_D));
         assertEquals(6, checks.returnsJudged());
@@ -546,8 +547,24 @@ class ScaffoldChecksTest {
         for (int i = 0; i < 5; i++) {
             silentClick();
         }
-        assertEquals(5, checks.failures(CheckType.SCAFFOLD_I));
+        assertEquals(4, checks.failures(CheckType.SCAFFOLD_I));
         assertTrue(checks.violations(CheckType.SCAFFOLD_I) > 0);
+    }
+
+    @Test
+    void oneChanceReturnOfACoarseMouseIsNoFailureOfScaffoldI() {
+        // A 0.4-degree mouse comes back to the exact look once: held, and forgotten after a minute.
+        for (int k = 0; k < 5; k++) {
+            flying(12.0F, 21.6F + 0.4F * k);
+        }
+        excursion(12.0F, 23.2F, 3, 2, 12.0F, 23.2F);
+        assertEquals(1, checks.returnsJudged());
+        for (int k = 0; k < 1300; k++) {
+            flying(12.0F + 0.4F * (k % 2), 23.2F);
+        }
+        excursion(12.0F, 23.2F, 3, 2, 12.0F, 23.2F);
+        assertEquals(2, checks.returnsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_I));
     }
 
     @Test

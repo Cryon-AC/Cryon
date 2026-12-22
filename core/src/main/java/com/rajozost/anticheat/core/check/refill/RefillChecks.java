@@ -22,9 +22,10 @@ import java.util.function.Supplier;
  *       inventory a 1.8.9 client clicks in was announced. Refill/InventoryFill modules that move potions or soup to
  *       the hotbar without opening the screen fail it. Exact; one failure (weight 2) per closed span, the
  *       second is confirmed; a span also ends at every close and {@value #SPAN_TICKS} client ticks after its failure,
- *       so an InvManager that never opens (with or without {@code C0D}) is confirmed at its second burst. A close by the server ({@code S2E}, another {@code S2D}) counts once the client answered
- *       a transaction written after it. Not judged before the first C16 or close of the session (a trace or a plugin
- *       reload may start with the inventory open), or in creative.</li>
+ *       so an InvManager that never opens (with or without {@code C0D}) is confirmed at its second burst. A close by
+ *       the server ({@code S2E}, another {@code S2D}) counts once the client answered a transaction written after it.
+ *       Not judged before the first C16 or close of the session (a trace or a plugin reload may start with the
+ *       inventory open), or in creative.</li>
  *   <li><b>RefillB</b>: the first click after {@code C16} came at most {@value #FAST_TICKS} client tick and
  *       {@value #FAST_MS} ms later (as ChestStealerA): the screen opens in the C16's tick, the mouse starts at its
  *       centre, and a human needs 150 ms or more to see it and reach a slot. A click pressed just before the screen
@@ -32,9 +33,9 @@ import java.util.function.Supplier;
  *       inventory in a row is confirmed.</li>
  * </ul>
  * 1.9+ clients (ViaVersion): 1.9-1.11.2 send the C16 as 1.8.9 does ({@link Protocols#announcesInventory}), so RefillA
- * judges them alike; 1.12+ open the own inventory without a packet and are not judged by RefillA. RefillB counts the
- * client ticks with a flying packet each: a client that skips idle ticks ({@link PlayerContext#skipsTicks}, 1.9-1.21.1)
- * is not judged by it.
+ * judges them alike; 1.12+ open the own inventory without a packet ({@link ModernRefillChecks}). RefillB counts every
+ * tick such a client may have run without a flying packet ({@link PlayerContext#tickGap}): a first click that may be
+ * fast or slow is not judged.
  *
  * <p>The alert names the module from the item the click carries ({@link PlayerContext#clickedItem()}) and the slot:
  * armour or an armour slot (5-8) is AutoArmor, a potion or soup is Refill, anything else InvManager.
@@ -64,6 +65,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     private int ticksSinceFailure = -1;
     /** Client ticks since the C16, or -1 once the first click was judged. */
     private int ticksSinceOpen = -1;
+    /** 1.9+: the most ticks without a flying packet since the C16. */
+    private int hiddenTicks;
     private long openNanos;
     /** Transaction written before the last server close, -1 for a client close. */
     private long serverCloseSeq = -1L;
@@ -81,6 +84,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
         announced = true;
         ticksSinceFailure = -1;
         ticksSinceOpen = 0;
+        hiddenTicks = 0;
         openNanos = nanos;
     }
 
@@ -129,13 +133,17 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
             int ticks = ticksSinceOpen;
             ticksSinceOpen = -1;
             CheckSettings s = config.get().get(CheckType.REFILL_B);
-            if (!s.enabled || player.skipsTicks()) {
-                // Ticks without a flying packet are not counted: the tick bound proves nothing.
+            if (!s.enabled) {
+                return;
+            }
+            long elapsed = nanos - openNanos;
+            boolean fast = ticks <= FAST_TICKS && elapsed <= FAST_MS * MS;
+            if (fast && ticks + hiddenTicks + player.ticksEndedBeforeClick(nanos) > FAST_TICKS) {
+                // Ticks may have run without a flying packet: neither fast nor slow for sure.
                 return;
             }
             opensJudged++;
-            long elapsed = nanos - openNanos;
-            if (ticks <= FAST_TICKS && elapsed <= FAST_MS * MS) {
+            if (fast) {
                 reaction.fail(player, s, sink, 0.0D, String.format("%s %d tick%s (%.0f ms) after opening the"
                         + " inventory", describe(player.clickedItem(), slot, mode), ticks, ticks == 1 ? "" : "s",
                         elapsed / 1e6));
@@ -147,8 +155,11 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (ticksSinceOpen >= 0 && ++ticksSinceOpen > 200) {
-            ticksSinceOpen = -1;
+        if (ticksSinceOpen >= 0) {
+            hiddenTicks += player.tickGap();
+            if (++ticksSinceOpen > 200) {
+                ticksSinceOpen = -1;
+            }
         }
         if (ticksSinceFailure >= 0 && ++ticksSinceFailure >= SPAN_TICKS) {
             ticksSinceFailure = -1;

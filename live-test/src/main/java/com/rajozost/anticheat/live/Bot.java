@@ -209,6 +209,9 @@ public class Bot {
     protected boolean tickBeforeSpawn = true;
     /** 1.9+: no player tick (and no movement packet) while the chunk under the player is not loaded. */
     protected boolean skipUnloaded;
+    /** 1.21.4+: only until the first loaded one after a join or respawn, at most this many ticks; 0 always. */
+    protected int worldLoadTicks;
+    private int loadingTicks;
     /** Eye height while sneaking ({@code Protocols.sneakEyeHeight}: 1.54 up to 1.13.2, 1.27 from 1.14). */
     public float sneakEye = 1.62F - 0.08F;
     /** The pick: a player's box grows by this ({@code Protocols.pickBorder}). */
@@ -574,7 +577,13 @@ public class Bot {
             // sendClickBlockToController(false): the attack key is up again, so a miss locks only this tick's clicks.
             leftClickCounter = 0;
         }
-        if (skipUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
+        boolean unloaded = skipUnloaded && !world.loaded(floor(p.x), floor(p.z));
+        if (worldLoadTicks > 0) {
+            // 1.21.4+ LocalPlayer.hasClientLoaded: once true it stays so until the next join or respawn.
+            loadingTicks = unloaded ? loadingTicks + 1 : worldLoadTicks;
+            unloaded = loadingTicks < worldLoadTicks;
+        }
+        if (unloaded) {
             // 1.9+: LocalPlayer.tick only runs (and sends) where the chunk under the player is loaded.
         } else if (health > 0.0F) {
             playerUpdate();
@@ -1415,6 +1424,7 @@ public class Bot {
      * It ticks there until the S08 arrives.
      */
     private void newPlayer() {
+        loadingTicks = 0;
         p.x = 8.5D;
         p.y = 65.0D;
         p.z = 8.5D;

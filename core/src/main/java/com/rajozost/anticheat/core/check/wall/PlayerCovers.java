@@ -2,7 +2,9 @@ package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 
@@ -19,6 +21,13 @@ import java.util.List;
  * may show elsewhere do not count: spawn not certainly processed, a destroy written, degraded tracking, possibly
  * ridden by the eye's owner, or reported by the platform as unreliable (dead, spectator, sleeping). The ray must enter
  * the cover at least {@link #GAP} before the target. Not thread-safe; one per check, on the network thread.
+ *
+ * <p>For a 1.9+ client the end crystals it surely shows are covers too: pickable like a player, 2 x 2 blocks, and never
+ * moved, so the cover is the whole box whatever ticks the client skipped. Its box takes the click until the client
+ * processed the destroy or attacked it: no release takes a crystal away by itself when it is hit
+ * ({@code EndCrystal.hurtClient}), but widely used mods ("crystal optimizer") do. An eye that is surely inside one picks
+ * it before any block (the hit point is then the eye itself), so the block behind is covered; one that only may be
+ * inside makes it no cover for a block.
  */
 public final class PlayerCovers {
 
@@ -38,6 +47,7 @@ public final class PlayerCovers {
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
     private final WallGeometry.Blocker blocker = this::cover;
     private final WallGeometry.Blocker beamBlocker = this::beamCover;
+    private final WallGeometry.Scratch scratch = new WallGeometry.Scratch();
     /** The look direction {@link #beamCover} works along (set by {@link #hiddenAlong}). */
     private double[] beamDir;
     private final double[] rect = new double[4];
@@ -53,10 +63,33 @@ public final class PlayerCovers {
     private long visitAcked;
     private boolean visitInside;
     private final java.util.function.Consumer<TrackedPlayer> visitor = this::visit;
+    private final java.util.function.Consumer<TrackedPlayer> crystalVisitor = this::visitCrystal;
+    private boolean crystalsOnly;
+    /** Index in {@link #covers} of a crystal the eye is surely inside, or -1. */
+    private int around;
 
     /** Sets the pick border of the viewer's release for the following calls (default 0.1F, 1.8). */
     public void setBorder(double border) {
         this.border = border;
+    }
+
+    /**
+     * Leaves players out of the following calls (default false): their positions are not sure when the viewer may have
+     * skipped ticks, a crystal's is.
+     */
+    public void setCrystalsOnly(boolean crystalsOnly) {
+        this.crystalsOnly = crystalsOnly;
+    }
+
+    /** True if the entity id the last call returned is an end crystal. */
+    public boolean crystal(int entityId) {
+        for (int i = 0; i < coverPlayers.size(); i++) {
+            TrackedPlayer p = coverPlayers.get(i);
+            if (p.entityId() == entityId) {
+                return p.mobType() == MobSizes.ENDER_CRYSTAL;
+            }
+        }
+        return false;
     }
 
     /**
@@ -82,13 +115,16 @@ public final class PlayerCovers {
         if (covers.isEmpty() || (askEntityNearEye && occluders.otherEntityNearEye())) {
             return SKIP;
         }
+        if (around >= 0) {
+            return coverPlayers.get(around).entityId();
+        }
         int coverIndex = -1;
         for (double[] t : targets) {
-            WallGeometry.Proof proof = WallGeometry.prove(eye, t, blocker, false);
-            if (proof == null) {
+            long code = WallGeometry.firstCode(eye, t, blocker, false, scratch);
+            if (code == WallGeometry.NONE) {
                 return PASS;
             }
-            coverIndex = (int) proof.codes[0];
+            coverIndex = (int) code;
         }
         return coverPlayers.get(coverIndex).entityId();
     }
@@ -110,11 +146,11 @@ public final class PlayerCovers {
                     if (!reaches(eye, t, beamDir, reach)) {
                         continue;
                     }
-                    WallGeometry.Proof proof = WallGeometry.prove(eye, t, beamBlocker, false);
-                    if (proof == null) {
+                    long code = WallGeometry.firstCode(eye, t, beamBlocker, false, scratch);
+                    if (code == WallGeometry.NONE) {
                         return PASS;
                     }
-                    coverIndex = (int) proof.codes[0];
+                    coverIndex = (int) code;
                 }
             }
         } finally {
@@ -190,7 +226,13 @@ public final class PlayerCovers {
         visitOccluders = occluders;
         visitAcked = player.latency().ackedSequence();
         visitInside = false;
-        player.entities().forEach(visitor);
+        around = -1;
+        if (!crystalsOnly) {
+            player.entities().forEach(visitor);
+        }
+        if (Protocols.newerThan18(player.protocol()) && player.mobs().size() > 0) {
+            player.mobs().forEach(crystalVisitor);
+        }
         visitPlayer = null;
         visitEye = null;
         visitOccluders = null;
@@ -202,14 +244,7 @@ public final class PlayerCovers {
             return;
         }
         double[] eye = visitEye;
-        int used = covers.size();
-        double[] core;
-        if (used < corePool.size()) {
-            core = corePool.get(used);
-        } else {
-            core = new double[6];
-            corePool.add(core);
-        }
+        double[] core = nextCore();
         core[0] = Double.NEGATIVE_INFINITY;
         core[1] = Double.NEGATIVE_INFINITY;
         core[2] = Double.NEGATIVE_INFINITY;
@@ -240,10 +275,66 @@ public final class PlayerCovers {
                 || visitOccluders.unreliable(id)) {
             return;
         }
+        if (inSpan(core)) {
+            covers.add(core);
+            coverPlayers.add(p);
+        }
+    }
+
+    /** The next free cover box of {@link #corePool}. */
+    private double[] nextCore() {
+        int used = covers.size();
+        if (used < corePool.size()) {
+            return corePool.get(used);
+        }
+        double[] core = new double[6];
+        corePool.add(core);
+        return core;
+    }
+
+    /** True if some of the box lies between the eye and the target's candidates. */
+    private boolean inSpan(double[] core) {
         for (int axis = 0; axis < 3; axis++) {
             if (core[axis] >= core[axis + 3] || core[axis + 3] <= span[axis] || core[axis] >= span[axis + 3]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** An end crystal the client surely shows; other mobs are no covers. */
+    private void visitCrystal(TrackedPlayer p) {
+        if (visitInside || p.mobType() != MobSizes.ENDER_CRYSTAL) {
+            return;
+        }
+        double[] eye = visitEye;
+        boolean block = visitExclude < 0;
+        p.branchBox(0, box).expand(p.branchRadius(0) + border + AttackGeometry.NUMERIC_SLACK);
+        boolean mayBeInside = overlaps(eye, box);
+        if (mayBeInside && !block) {
+            // Shown or not: the pick then starts over with the next entity.
+            visitInside = true;
+            return;
+        }
+        if (p.entityId() == visitExclude || p.attacked() || !p.surelyOnClient(visitAcked) || p.degraded()) {
+            return;
+        }
+        double[] core = nextCore();
+        p.branchBox(0, box).expand(border - p.branchRadius(0) - AttackGeometry.NUMERIC_SLACK);
+        core[0] = box.minX;
+        core[1] = box.minY;
+        core[2] = box.minZ;
+        core[3] = box.maxX;
+        core[4] = box.maxY;
+        core[5] = box.maxZ;
+        if (mayBeInside) {
+            if (eye[0] < core[0] || eye[1] < core[1] || eye[2] < core[2] || eye[3] > core[3] || eye[4] > core[4]
+                    || eye[5] > core[5]) {
                 return;
             }
+            around = covers.size();
+        } else if (!inSpan(core)) {
+            return;
         }
         covers.add(core);
         coverPlayers.add(p);

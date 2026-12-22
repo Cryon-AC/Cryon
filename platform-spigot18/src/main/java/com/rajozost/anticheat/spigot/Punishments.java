@@ -123,6 +123,8 @@ public final class Punishments {
             case FASTBOW_B:
             case REGEN_A:
             case TOWER_A:
+            case ANTIFIREBALL_A:
+            case ANTIFIREBALL_B:
             case HORSEJUMP_A:
             case AUTORESPAWN_A:
             case TICKBASE_A:

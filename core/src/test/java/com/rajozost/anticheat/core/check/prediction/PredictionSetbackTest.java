@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.punish.SetbackFlight;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -227,8 +228,33 @@ class PredictionSetbackTest {
             c.motionY = 0.0D;
             c.motionZ = 0.0D;
             float yaw = c.yaw;
-            up(() -> ctx.clientFlying(nanos, true, x, y, z, true, yaw, 0.0F, false));
+            up(() -> {
+                ctx.clientFlying(nanos, true, x, y, z, true, yaw, 0.0F, false);
+                noteAnswers();
+            });
         });
+    }
+
+    /**
+     * #340: another setback check (FlyA) asks for a setback a tick after each gliding tick, also those the client sent
+     * while a setback was on its way (PredictionA does not judge them): to the ground, as {@code WallService.guard}
+     * does while PredictionA, which judges a few ticks late, holds no target yet; else to PredictionA's target.
+     */
+    boolean groundSetbacks;
+    int groundSetbackCount;
+    private boolean glideSeen;
+    private boolean glideAsked;
+    private final SetbackFlight flight = new SetbackFlight();
+    private long processedSeen;
+
+    /** As {@code Session.noteTeleportAnswers}. */
+    private void noteAnswers() {
+        long processed = ctx.teleportAnswers() + ctx.unansweredTeleports();
+        if (processed != processedSeen) {
+            processedSeen = processed;
+            checks.teleportProcessed();
+            flight.processed(processed);
+        }
     }
 
     /** Server tick: the setback asked for, then the knockback of the scenario, then the transaction. */
@@ -236,9 +262,19 @@ class PredictionSetbackTest {
         if (pingerFirst) {
             transaction();
         }
-        if (setbackAsked) {
+        boolean fly = groundSetbacks && glideAsked;
+        if (fly && !checks.holdsSetback() && !flight.inFlight()) {
+            groundSetbackCount++;
+            teleport(ctx.self().x(), 0.0D, ctx.self().z());
+            long processed = ctx.teleportAnswers() + ctx.unansweredTeleports();
+            flight.written(flight.sent(), processed + ctx.pendingTeleports(), processed);
+        }
+        glideAsked = glideSeen;
+        glideSeen = false;
+        if (setbackAsked || fly) {
             setbackAsked = false;
-            if (setbacks && checks.takeSetbackTarget(target)) {
+            boolean stale = flight.inFlight() || checks.setbackStale();
+            if (setbacks && !stale && checks.takeSetbackTarget(target)) {
                 setbackCount++;
                 maxTargetY = Math.max(maxTargetY, target[1]);
                 if (resyncUnknownTicks > 0) {
@@ -307,8 +343,15 @@ class PredictionSetbackTest {
                         : ConnectionEvents.ACTION_STOP_SPRINTING);
             }
             boolean wasGround = client.onGround;
+            double before = client.y;
             client.tick(world, walk ? 0 : 1, 0, jump, false);
-            if (cheat == Cheat.FLY && !client.onGround && client.motionY < 0.0D) {
+            if (cheat == Cheat.FLY && groundSetbacks) {
+                // As the live bot's glide: it lands when a setback puts it on the ground, and jumps again.
+                if (!client.onGround && client.motionY < 0.0D && client.y < before) {
+                    client.y = before;
+                    client.motionY = 0.0D;
+                }
+            } else if (cheat == Cheat.FLY && !client.onGround && client.motionY < 0.0D) {
                 client.motionY = 0.0D; // glide: no fall
             }
             if (cheat == Cheat.HIGH_JUMP && wasGround && !client.onGround && client.motionY > 0.0D) {
@@ -335,7 +378,12 @@ class PredictionSetbackTest {
             double fz = client.z;
             float fyaw = client.yaw;
             boolean fg = client.onGround;
-            up(() -> ctx.clientFlying(nanos, true, fx, fy, fz, true, fyaw, 0.0F, fg));
+            boolean gliding = cheat == Cheat.FLY && !fg && fy == before;
+            up(() -> {
+                ctx.clientFlying(nanos, true, fx, fy, fz, true, fyaw, 0.0F, fg);
+                noteAnswers();
+                glideSeen |= gliding;
+            });
             nanos += 50_000_000L;
             tick++;
         }
@@ -410,6 +458,32 @@ class PredictionSetbackTest {
                 assertTrue(cheat.client.y < 1.3D, c + " delay " + d + " y " + cheat.client.y);
             }
         }
+    }
+
+    /** #340: a target from before a setback to the ground is not sent once the client stands there: it jumped from it. */
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void aSetbackToTheGroundIsNotFollowedByAnOlderTarget(boolean pingerFirst) {
+        int ground = 0;
+        for (int d = 0; d <= 8; d++) {
+            for (int seed = 0; seed < 10; seed++) {
+                PredictionSetbackTest legit = new PredictionSetbackTest();
+                legit.delay = d;
+                legit.pingerFirst = pingerFirst;
+                legit.run(600, 900 + seed, 0, false);
+                PredictionSetbackTest cheat = new PredictionSetbackTest();
+                cheat.delay = d;
+                cheat.pingerFirst = pingerFirst;
+                cheat.cheat = Cheat.FLY;
+                cheat.groundSetbacks = true;
+                cheat.run(600, 900 + seed, 0, false);
+                ground += cheat.groundSetbackCount;
+                assertTrue(cheat.maxY <= legit.maxY + 0.05D, "delay " + d + " seed " + seed + ": cheat " + cheat.maxY
+                        + " legit " + legit.maxY + ", " + cheat.groundSetbackCount + " to the ground, "
+                        + cheat.setbackCount + " to a target");
+            }
+        }
+        assertTrue(ground > 500, "setbacks to the ground " + ground);
     }
 
     @ParameterizedTest(name = "transaction first: {0}")

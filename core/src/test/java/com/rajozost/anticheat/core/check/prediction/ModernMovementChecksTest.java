@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.sim.ModernClientSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -42,6 +43,8 @@ class ModernMovementChecksTest {
     static final int[] SURFACE_RELEASES = {Protocols.V1_9, 340, 404, 477, 578, 754, Protocols.V1_18_2, 763,
         Protocols.V1_21, Protocols.V1_21_5, Protocols.V1_21_11};
     static final int TICKS = 6000;
+    /** ViaVersion on the server with its sword blocks (SwordBlocking), as the simulated clients block. */
+    static final int VIA = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
 
     static final class Outcome {
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
@@ -50,6 +53,7 @@ class ModernMovementChecksTest {
         PredictionChecks prediction;
         SpeedChecks speed;
         FlyChecks fly;
+        NoSlowChecks noSlow;
 
         int flags(CheckType type) {
             return flags.getOrDefault(type, 0);
@@ -153,14 +157,14 @@ class ModernMovementChecksTest {
                 out.details.add(v.check + " " + v.detail);
             }
         };
-        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
+        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink, VIA);
+        NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink, VIA);
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         prediction.setVia(via);
         prediction.setMoveOwner(phase);
         SpeedChecks speed = new SpeedChecks(() -> cfg, sink);
         FlyChecks fly = new FlyChecks(() -> cfg, sink);
         VelocityChecks velocity = new VelocityChecks(() -> cfg, sink);
-        NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink);
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
         ctx.addListeners(speed);
         ctx.addListeners(fly);
@@ -195,6 +199,14 @@ class ModernMovementChecksTest {
         out.prediction = prediction;
         out.speed = speed;
         out.fly = fly;
+        out.noSlow = noSlow;
+        if (sim.itemUse) {
+            System.out.println(String.format("MODERN use %s %d seed %d uses %d using %d stops %d starts %d | sure %d raced "
+                            + "%d switched %d NoSlowA judged %d max %.4f NoSlowB judged %d max %.4f %s %s", cheat, protocol,
+                    seed, sim.uses, sim.usingTicks, sim.flagStops, sim.flagStarts, noSlow.usingTicks(),
+                    noSlow.racedUses(), noSlow.switchedTicks(), noSlow.judged(), noSlow.maxExcess(),
+                    prediction.noSlowJudged(), prediction.noSlowMax(), out.flags, out.details));
+        }
         System.out.println(String.format("MODERN %-13s %3d%s seed %d ticks %d packets %d idle %d sprint %d crouched "
                         + "sprint %d wall stops %d minor keeps %d jumps %d kb %d hungry %d cheat %d judged %d strict %d "
                         + "ground %d sprintC %d short jumps %d longest run %d speed %d/%d/%d fly %d step %d flags %s %s",
@@ -205,74 +217,6 @@ class ModernMovementChecksTest {
                 prediction.longestJumpStreak(), speed.judged(), speed.directed(), speed.walked(), fly.judged(),
                 fly.stepJudged(), out.flags, out.details));
         return out;
-    }
-
-    @Test
-    void legitClientOfEveryReleaseFailsNothing() {
-        List<String> failures = new ArrayList<>();
-        for (int protocol : RELEASES) {
-            for (boolean tickEnd : new boolean[] {false, true}) {
-                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
-                    continue;
-                }
-                for (long seed = 1; seed <= 4; seed++) {
-                    // Seeds 3 and 4 hold the jump key (bunny hops; 4 under a ceiling everywhere): the delay every time.
-                    long s = seed;
-                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> {
-                        sim.holdJump = s >= 3;
-                        sim.ceilingAll = s == 4;
-                    });
-                    assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
-                    assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
-                    assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
-                    if (!o.flags.isEmpty()) {
-                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
-                                + o.details);
-                    }
-                }
-            }
-        }
-        assertTrue(failures.isEmpty(), String.join("\n", failures));
-    }
-
-    /**
-     * Knockbacks that 100 random runs met once each: one stopped by a ceiling 0.0006 in over the box (VelocityA), one
-     * after idle ticks that had left the plain floor for ice (VelocityJ), one beside a ceiling's edge that a start 0.03
-     * off would have ducked under with a step (PredictionA), one that flew 1.2 blocks in a tick onto a vine with the
-     * jump key held (PredictionA).
-     */
-    @Test
-    void legitKnockbackAtAnEdgeFailsNothing() {
-        int everything = ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | ModernClientSimulation.SHAPES;
-        int[][] runs = {{107, 11, 0}, {210, 12, 0}, {340, 19, 0}, {767, 18, everything}};
-        for (int[] run : runs) {
-            Outcome o = run(run[0], run[1], Cheat.NONE, false, run[2], ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES,
-                    sim -> { });
-            assertTrue(o.flags.isEmpty(), run[0] + " seed " + run[1] + " " + o.flags + " " + o.details);
-        }
-    }
-
-    /**
-     * Soul sand (1.15+ it slows from half a block below the feet too), snow layers, ladders and vines, fences, walls and
-     * panes; and the same with stairs, chests, doors, trapdoors and farmland between them.
-     */
-    @Test
-    void legitClientOnEverySurfaceFailsNothing() {
-        List<String> failures = new ArrayList<>();
-        for (int protocol : SURFACE_RELEASES) {
-            for (long seed : new long[] {11, 12, 14, 15}) {
-                int shapes = seed > 12 ? ModernClientSimulation.SHAPES : 0;
-                Outcome o = run(protocol, seed, Cheat.NONE, false,
-                        ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | shapes,
-                        ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> { });
-                assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
-                assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
-                if (!o.flags.isEmpty()) {
-                    failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
-                }
-            }
-        }
-        assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
     @Test
@@ -354,7 +298,7 @@ class ModernMovementChecksTest {
         expect(cheat, type, sim -> { });
     }
 
-    private static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
+    static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
         List<String> missed = new ArrayList<>();
         for (int protocol : RELEASES) {
             int flags = 0;

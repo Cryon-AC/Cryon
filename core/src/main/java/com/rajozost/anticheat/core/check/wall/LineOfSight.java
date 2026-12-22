@@ -2,7 +2,8 @@ package com.rajozost.anticheat.core.check.wall;
 
 /**
  * Rotation-free proofs that full blocks hide a target box from an eye box ({@link WallGeometry}), for checks outside
- * this package (InteractA). Main thread only, like the {@link BlockView} it reads.
+ * this package (InteractA). One per check, main thread only, like the {@link BlockView} it reads: a target that is not
+ * hidden allocates nothing.
  */
 public final class LineOfSight {
 
@@ -21,17 +22,26 @@ public final class LineOfSight {
         }
     }
 
-    private LineOfSight() {
-    }
+    private final WallGeometry.Scratch scratch = new WallGeometry.Scratch();
+    private final WallGeometry.Blocker blocker = this::blockingPlane;
+    /** The blocks and the acked sequence of the current {@link #hiddenByBlocks} call. */
+    private BlockView blocks;
+    private long acked;
 
     /**
      * Splits {@code target} into parts until each has a layer of solid blocks between it and every point of
      * {@code eye} ({@code minX, minY, minZ, maxX, maxY, maxZ}), or returns null.
      */
-    public static Proof hiddenByBlocks(double[] eye, double[] target, BlockView blocks, long ackedSequence) {
-        WallGeometry.Proof p = WallGeometry.prove(eye, target,
-                (e, part) -> WallGeometry.blockingPlane(e, part, blocks, ackedSequence), true);
+    public Proof hiddenByBlocks(double[] eye, double[] target, BlockView blocks, long ackedSequence) {
+        this.blocks = blocks;
+        this.acked = ackedSequence;
+        WallGeometry.Proof p = WallGeometry.prove(eye, target, blocker, true, scratch);
+        this.blocks = null;
         return p == null ? null : new Proof(p);
+    }
+
+    private long blockingPlane(double[] eye, double[] part) {
+        return WallGeometry.blockingPlane(eye, part, blocks, acked);
     }
 
     /** True if every wall of {@code proof} is still solid. */

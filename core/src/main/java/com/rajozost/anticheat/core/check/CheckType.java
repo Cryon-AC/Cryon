@@ -443,8 +443,14 @@ public enum CheckType {
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)"),
     /** Exact: C07 ABORT or FINISH with no START since the last one (disablers, packet miners). */
     BADPACKETS_X("BadPackets", "X", "stopped digging a block it never started"),
+    /** Answers transactions from running frames while sending no flying packet (movement packets cancelled). */
+    BADPACKETS_Y("BadPackets", "Y", "kept answering the server without sending its movement packets"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
+    /** Hit on a large fireball no look of the tick met within reach (AntiFireball). */
+    ANTIFIREBALL_A("AntiFireball", "A", "hit a fireball out of reach or not under the crosshair"),
+    /** Exact: hit on a small fireball or wither skull, which the mouse-over never picks (AntiFireball). */
+    ANTIFIREBALL_B("AntiFireball", "B", "hit a small fireball or wither skull no crosshair can pick"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */
     AUTORESPAWN_A("AutoRespawn", "A", "respawned before the death screen's buttons work"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */

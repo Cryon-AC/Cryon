@@ -67,7 +67,7 @@ class WallGeometryTest {
             assertEquals(WallGeometry.NONE, WallGeometry.blockingPlane(eye, player(far, 64, far), counting, 0L));
             assertEquals(WallGeometry.NONE, WallGeometry.blockingPlane(player(far, 64, far), eye, counting, 0L));
             assertNull(WallGeometry.prove(eye, player(far, 64, 0.5),
-                    (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true));
+                    (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true, new WallGeometry.Scratch()));
             // Without the bound: one block lookup per layer and part, millions at 2.9e7 (the world border).
             assertTrue(calls[0] < MAX_CALLS, far + ": " + calls[0] + " block lookups");
         }
@@ -101,7 +101,7 @@ class WallGeometryTest {
         };
         double r = 1.4e17;
         assertNull(WallGeometry.prove(eye(0.5, 64, 0.5), new double[]{-r, -r, -r, r, r, r},
-                (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true));
+                (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true, new WallGeometry.Scratch()));
     }
 
     /** Block lookups allowed per far position above (with the bound it needs a few thousand). */
@@ -198,7 +198,8 @@ class WallGeometryTest {
     }
 
     private WallGeometry.Proof prove(double[] eye, double[] target) {
-        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true);
+        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true,
+                new WallGeometry.Scratch());
     }
 
     @Test

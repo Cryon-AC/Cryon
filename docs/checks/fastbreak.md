@@ -38,6 +38,7 @@ Each client tick between START and FINISH gets the **most** damage it could have
   answered. The 1.7 estimate floors negative speed at zero so uncertain Haste cannot subtract progress.
 - the START tick only after a swing in that tick (`clickMouse` swings before `clickBlock`; holding the button sends
   START from `onPlayerDamageBlock`, which deals no damage that tick, and swings after it);
+- a tick with an attack deals nothing (2026-12-22, #323; 1.8.x, camera on the player): its one mouse-over was the entity, not the block;
 - after every FINISH, the next 5 ticks deal nothing (`blockHitDelay = 5`), assuming the button was held on a block in
   each of them (the delay only runs down then).
 

@@ -49,8 +49,8 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit | AutoPotA, PacketOrderC, KillAuraE | ⏳ #243 |
 | Ignite, AutoTrap, AutoWeb, BlockTrap | LBn MT | unit | Interact, FastPlace | ⏳ #225 |
 | TpAura, InfiniteAura | LBn WU | none | PredictionA, ReachA | ⏳ #224, #231 |
-| AntiFireball (ProjectilePuncher) | LBn FDP | none | (fireballs are not tracked) | ⏳ no owner |
-| CrystalAura, AnchorAura, AutoTotem, Offhand, Surround, Burrow, SelfTrap, AutoCity, AutoAnvil, MaceKill, NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have | — |
+| AntiFireball (ProjectilePuncher) | LBn FDP | `sim-antifireball`, `-no-rotate`, `-small` | AntiFireballA/B | 🔒 |
+| CrystalAura, AnchorAura, AutoTotem, Offhand, Surround, Burrow, SelfTrap, AutoCity, AutoAnvil, MaceKill, NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have; the client rules they break are judged for 1.9+ clients (`modern-clients.md`, section 5) | — |
 
 ## Movement
 
