@@ -207,9 +207,10 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   ejeren publicerer. Uden tag (hånd-kørsel): dry run som artifact.
 - Discord #dev-log (offentlig, engelsk): `.github/workflows/devlog.yml` (dagligt + ved tags), stil og regler i
   `docs/DEVLOG-STYLE.md`. PR-titler på engelsk, eller en `Devlog: <engelsk sætning>`-linje i PR-teksten.
-- Discord test-builds (`.github/workflows/testbuild.yml`, `.github/scripts/testbuild.py`): hvert grønt build af `main`
-  postes med begge jars vedhæftet; webhook kun fra secret `DISCORD_TESTBUILD_WEBHOOK`. Rolle-ping: Tester
-  (`DISCORD_TESTER_ROLE_ID`) højst første opslag pr. dag (manuelt `ping=always` til betaer), Dev Log
+- Discord test-builds (`.github/workflows/testbuild.yml`, `.github/scripts/testbuild*`): højst ét om dagen, lige efter
+  det daglige dev-log: nyeste grønne build af `main` med begge jars vedhæftet (springes over, hvis det allerede er
+  postet); hånd-kørsel poster altid. Webhook kun fra secret `DISCORD_TESTBUILD_WEBHOOK`. Rolle-ping: Tester
+  (`DISCORD_TESTER_ROLE_ID`) ved det daglige opslag (manuelt `ping=always` til betaer), Dev Log
   (`DISCORD_DEVLOG_ROLE_ID`) ved hvert dev-log-opslag.
 
 ## Regler
