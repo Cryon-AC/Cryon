@@ -331,7 +331,7 @@ public final class Session {
     private final BlockFeed blocks;
 
     /** Modern servers: the client's own attributes without their modifiers, by {@code ConnectionEvents.ATTRIBUTE_}. */
-    final double[] attributeBase = {Double.NaN, Double.NaN, Double.NaN};
+    final double[] attributeBase = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
 
     BlockFeed blocks() {
         return blocks;

@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
 import org.junit.jupiter.api.Test;
 
+import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -165,6 +167,47 @@ class ClientBlocksTest {
         assertEquals(STONE, blocks.state(17, 64, 1, STONE, false, 9, NOW));
         blocks.chunk(0, 0, 9);
         assertEquals(STONE, state(STONE, false, 10));
+    }
+
+    /**
+     * A client decides how many own digs and clicks are kept: it need only leave the transactions unanswered. What a
+     * read costs then may grow with their number, but not with its square.
+     */
+    @Test
+    void aReadGoesThroughTheKeptActionsAFewTimesAtMost() {
+        long most = 0;
+        for (int layout = 0; layout < 24; layout++) {
+            boolean silent = layout % 2 == 0;
+            int perTick = layout % 3 == 0 ? 1 : layout % 3 == 1 ? 25 : 60;
+            int kind = layout / 6 == 0 ? ClientBlocks.MAYBE : layout / 6 == 1 ? ClientBlocks.AS_SERVER
+                    : layout / 6 == 2 ? ClientBlocks.START : ClientBlocks.GONE;
+            ClientBlocks c = new ClientBlocks(TABLE, true);
+            ClientBlocks.World fences = world(BlocksPlay.FENCE);
+            c.newWorld();
+            for (int i = 0; i < 9; i++) {
+                c.chunk(i / 3 - 1, i % 3 - 1, 0);
+            }
+            Random random = new Random(layout);
+            int number = 0;
+            for (long tick = 1; tick < 200; tick++) {
+                long answered = silent ? 1 : tick;
+                for (int i = 0; i < perTick; i++) {
+                    c.act(kind, random.nextInt(5), 64 + random.nextInt(5), random.nextInt(5), BlocksPlay.FENCE,
+                            kind == ClientBlocks.AS_SERVER ? UNKNOWN : 0, ++number, 100 * tick + i, answered, tick);
+                }
+                c.ticked(answered);
+                c.settle(fences, answered, 100 * tick + 90, true);
+                c.answered(number, tick);
+                for (int i = 0; i < 20; i++) {
+                    long before = c.steps;
+                    c.state(random.nextInt(5), 64 + random.nextInt(5), random.nextInt(5), BlocksPlay.FENCE, false,
+                            answered, 100 * tick + 95);
+                    most = Math.max(most, c.steps - before);
+                }
+            }
+        }
+        assertTrue(most <= 4 * ClientBlocks.MAX_ACTIONS + 20, "steps: " + most);
+        assertTrue(most > ClientBlocks.MAX_ACTIONS, "the actions were kept: " + most);
     }
 
     /**
