@@ -145,8 +145,7 @@ class TimerSkippedTicksTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "skip");
         ctx.clientVersion(0, PROTOCOL);
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
-        ctx.addTickListener(timer);
-        ctx.addTeleportAnswerListener(timer);
+        ctx.addListeners(timer);
         for (double[] e : events) {
             long nanos = Math.round(e[0] * MS);
             if (e[2] == 0) {

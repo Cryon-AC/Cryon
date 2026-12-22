@@ -151,6 +151,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * answered a transaction written after the server processed the stop.
      */
     private long sprintStopSeq = -1;
+    /** The shift key of the tick before (1.14+: this tick's crouching pose). */
+    private boolean lastSneak;
     // WTapC (network thread).
     private final SprintEchoes echoes = new SprintEchoes();
     /** Client ticks since the last {@code START_SPRINTING}; {@link Integer#MAX_VALUE} before the first. */
@@ -556,10 +558,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     /**
-     * WTapC, network thread: this tick's {@code STOP_SPRINTING} has none of the 1.8.9 reasons the packets show (see
-     * {@link #STOP_FREE}); the move decides the rest (forward key, sneaking, item, wall).
+     * WTapC, network thread: this tick's {@code STOP_SPRINTING} has none of the client's reasons the packets show (see
+     * {@link #STOP_FREE}); the move decides the rest (forward key, sneaking, item, wall). A 1.9+ client stops for the
+     * same ones ({@code LocalPlayer.aiStep}), 1.21.4 also for the crouching pose (the shift key of the tick before) or
+     * an item in use, 1.21.9+ also for blindness; and not after a tick it may have run without a packet, whose move may
+     * have hit a wall.
      */
-    private boolean stopUnexplained(PlayerContext player, long acked) {
+    private boolean stopUnexplained(PlayerContext player, long acked, boolean idleBefore) {
+        if (Protocols.newerThan18(protocol) && (idleBefore || itemPossible || lastSneak
+                || Protocols.blindnessStopsSprint(protocol) && (blindConfirmed || blindPending || blindSeq >= 0))) {
+            return false;
+        }
         if (player.legacyClient() || acked <= player.newEntitySeq() || player.movementAttacksThisTick() > 0
                 || sinceStart >= SPRINT_TICKS) {
             return false;
@@ -725,7 +734,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= BLIND_START;
         }
         settleFood(acked);
-        if (lastSprint && !sprint && stopUnexplained(player, acked)) {
+        if (lastSprint && !sprint && stopUnexplained(player, acked, ghosts != 0)) {
             flags |= STOP_FREE;
         }
         echoes.tickEnd(sprint, acked);
@@ -736,6 +745,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             sinceStart++;
         }
         lastSprint = sprint;
+        lastSneak = self.sneaking();
         if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD) && !flight.mayAllow()) {
             // EntityPlayerSP.onLivingUpdate: food > 6 || capabilities.allowFlying (the client's, from S39).
             flags |= HUNGRY;
@@ -844,14 +854,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C, FastLadderA and CriticalsE, each with the
-            // release's rule (the ticks a skipping client may have run without a packet, the sprint rules of its aiStep). The
-            // rest read 1.8.9 rules the version branches do not have yet (item and window proofs, the fight's move
-            // fix, the W-tap stop).
+            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA and CriticalsE, each
+            // with the release's rule (the ticks a skipping client may have run without a packet, the sprint rules of
+            // its aiStep). The rest read 1.8.9 rules the version branches do not have yet (item and window proofs, the
+            // fight's move fix).
             fix = OFF;
             noSlowB = OFF;
             invWalk = OFF;
-            wtapC = OFF;
         }
         stopOn = wtapC.enabled;
         if (sbHeld && !sbTaken) {
@@ -1154,7 +1163,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * {@code sprintingTicksLeft} after 600 ticks. A stop with none of them (the packets rule out the hit, food, echo
      * and age; the prediction proves the forward key and a wall-free move before) is a module that turns the sprint
      * off while the player keeps running (Slinky Sprint Reset "NoStop", LiquidBounce SuperKnockback "SprintTap"), so
-     * the server gives the next hit sprint knockback again. Exact: each one fails.
+     * the server gives the next hit sprint knockback again. Exact: each one fails. 1.9+ clients by their release's
+     * reasons ({@link #stopUnexplained}).
      */
     private void stopTick(CheckSettings s) {
         if (!predictor.stopChecked()) {

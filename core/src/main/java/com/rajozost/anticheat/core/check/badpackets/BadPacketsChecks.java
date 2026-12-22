@@ -423,7 +423,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        abortUnfollowed(player);
+        if (player.tickIdlePacket()) {
+            // The translator's idle filler, on its own clock: it can come between the ABORT and its START.
+            abortPacket++;
+        } else {
+            abortUnfollowed(player);
+        }
         boolean oneTick = spans.next(player);
         boolean idle = spans.idle();
         // A use ViaVersion cancelled leaves its use rotation as a flying packet (UseRotations): excused at most once
@@ -435,7 +440,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (maybeUse) {
             ticksSinceMaybeUse = 0;
         }
-        judgePackets(player, oneTick, idle, maybeUse);
+        // A 1.21.2+ client that waits for the chunk under it ends its ticks without ticking the player: no position is due.
+        judgePackets(player, oneTick, idle || !player.playerTicked(), maybeUse);
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
@@ -1072,7 +1078,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
      * T: {@code PlayerControllerMP.clickBlock} aborts the old block with the new block's face and sends the new START
      * with that face right after it, from the same method; {@code resetBlockRemoving} aborts with DOWN. So an ABORT
      * with any other face is followed by a START with that face as the very next main-thread packet (only a keep-alive
-     * answer, sent from the network thread, can come between; it is not counted). Returns a failure or null.
+     * answer, sent from the network thread, can come between; it is not counted), but for the translator's idle filler
+     * to a 1.9+ client ({@link #onClientTick}). Returns a failure or null.
      */
     private String abortOrder(PlayerContext player, int action, int face) {
         String bad = null;

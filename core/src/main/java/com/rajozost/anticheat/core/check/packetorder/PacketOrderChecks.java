@@ -32,7 +32,8 @@ import java.util.function.Supplier;
  *   <li><b>PacketOrderC</b>: a {@code C09} slot change that {@code syncCurrentPlayItem} cannot send. It sends only from
  *       {@code updateController} at the start of {@code runTick} (before any other action of the tick) and directly
  *       before the action that called it ({@code C02} attack/right click, {@code C07} release/dig, {@code C08}); the
- *       one exception is {@code onPlayerDamageBlock} while the attack button is held on a block. NoSlow and AutoBlock
+ *       one exception is {@code onPlayerDamageBlock} while the attack button is held on a block, and it syncs before it
+ *       digs, last of all in the tick: never after that tick's FINISH (AutoTool switching back). NoSlow and AutoBlock
  *       "switch" modes that send {@code C09} to another slot and straight back keep the server's item use and
  *       bypass the slowdown.</li>
  *   <li><b>PacketOrderD</b>: the inventory key, the drop key and the clicks in the wrong order. {@code runTick} lets
@@ -56,7 +57,9 @@ import java.util.function.Supplier;
  * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
  * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
  * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
- * ({@link PlayerContext#swingMayBeDroppedInTick}). O(1) per packet, no allocation unless it reports.
+ * ({@link PlayerContext#swingMayBeDroppedInTick}), and waits for the swing past the translator's idle filler: these
+ * clients swing right after each START/FINISH, and the filler can come between. O(1) per packet, no allocation unless
+ * it reports.
  */
 public final class PacketOrderChecks implements PlayerContext.DigListener, PlayerContext.PlaceListener,
         PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener,
@@ -100,6 +103,9 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private boolean attackedThisTick;
     private int slotChecks;
     private String slotFailure;
+    private boolean finishedThisTick;
+    /** A slot change after the tick's FINISH: no exception applies. */
+    private String afterFinish;
     private long judgedSlotTicks;
     /** Client ticks since the latest dig START, ABORT or FINISH. */
     private int ticksSinceDig = Integer.MAX_VALUE;
@@ -119,6 +125,11 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     // B: START/FINISH digs of the tick.
     private int digs;
     private int lastDig;
+    // B: START/FINISH digs whose swing had not come when the translator's idle filler closed their span.
+    private int openDigs;
+    private int openDig;
+    private boolean openSwingDropped;
+    private boolean openUnswung;
 
     private long judgedTargetTicks;
     private long judgedDigTicks;
@@ -133,6 +144,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int id) {
         if (cause == PlayerContext.FlagCause.ATTACK) {
+            openDigPassed(player);
             syncAction(player, "an attack");
             clickPhase("an attack");
             attackedThisTick = true;
@@ -141,6 +153,10 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             syncAction(player, "an item use");
         } else if (cause == PlayerContext.FlagCause.HELD_ITEM) {
             closeLoneSlot(player, "another slot change");
+            if (finishedThisTick && afterFinish == null) {
+                afterFinish = String.format("switched to slot %d after finishing a block in the same tick (vanilla syncs"
+                        + " the slot before it digs)", player.heldSlot());
+            }
             if (player.actionsThisTick() > 1 || attackedThisTick) {
                 // Not updateController's: must be the sync of the action right after it.
                 loneSlotPacket = player.clientPackets();
@@ -195,6 +211,8 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         }
         pendingDig = -1;
         if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH) {
+            openDigPassed(player);
+            finishedThisTick |= action == ConnectionEvents.DIG_FINISH;
             digs++;
             lastDig = action;
             pendingDig = action;
@@ -397,10 +415,18 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         conflict = null;
         pendingDig = -1;
         digs = 0;
-        if (!hadTarget || player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+        if (!hadTarget && openDigs == 0) {
+            return;
+        }
+        if (player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+            openDigs = 0;
             return;
         }
         CheckConfig cfg = config.get();
+        judgeSwing(player, cfg.get(CheckType.PACKETORDER_B), dug, dig);
+        if (!hadTarget) {
+            return;
+        }
         CheckSettings a = cfg.get(CheckType.PACKETORDER_A);
         if (a.enabled && oneTick) {
             judgedTargetTicks++;
@@ -410,24 +436,64 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
                 target.pass(a);
             }
         }
-        CheckSettings b = cfg.get(CheckType.PACKETORDER_B);
-        if (b.enabled && dug > 0 && !player.swingMayBeDroppedInTick()) {
-            judgedDigTicks++;
-            if (!player.swungInTick()) {
-                swing.fail(player, b, sink, 1.0D, String.format("sent %d dig %s without an arm swing in its tick"
-                        + " (vanilla swings with every START/FINISH)", dug,
-                        dig == ConnectionEvents.DIG_START ? "START" : "FINISH"));
+    }
+
+    /** B: the tick's digs, and those that still waited for their swing when the filler came. */
+    private void judgeSwing(PlayerContext player, CheckSettings b, int dug, int dig) {
+        boolean swung = player.swungInTick();
+        boolean dropped = player.swingMayBeDroppedInTick();
+        if (openDigs > 0) {
+            if (openUnswung) {
+                // Another click came first, so these digs had no swing.
+                judgeSwing(player, b, openDigs, openDig, false, openSwingDropped || dropped);
             } else {
-                swing.pass(b);
+                if (dug == 0) {
+                    dig = openDig;
+                }
+                dug += openDigs;
+                dropped |= openSwingDropped;
             }
+            openDigs = 0;
+        }
+        if (dug > 0 && !swung && player.tickIdlePacket()) {
+            openDigs = dug;
+            openDig = dig;
+            openSwingDropped = dropped;
+            openUnswung = false;
+        } else if (dug > 0) {
+            judgeSwing(player, b, dug, dig, swung, dropped);
+        }
+    }
+
+    private void judgeSwing(PlayerContext player, CheckSettings b, int dug, int dig, boolean swung, boolean dropped) {
+        if (!b.enabled || dropped) {
+            return;
+        }
+        judgedDigTicks++;
+        if (!swung) {
+            swing.fail(player, b, sink, 1.0D, String.format("sent %d dig %s without an arm swing in its tick"
+                    + " (vanilla swings with every START/FINISH)", dug,
+                    dig == ConnectionEvents.DIG_START ? "START" : "FINISH"));
+        } else {
+            swing.pass(b);
+        }
+    }
+
+    /** B: an attack or a new dig while an earlier dig still waits for its swing: that one had none. */
+    private void openDigPassed(PlayerContext player) {
+        if (openDigs > 0 && !player.swungThisTick()) {
+            openUnswung = true;
         }
     }
 
     private void judgeSlot(PlayerContext player, boolean oneTick) {
         int checks = slotChecks;
         String failure = slotFailure;
+        String switched = afterFinish;
         slotChecks = 0;
         slotFailure = null;
+        afterFinish = null;
+        finishedThisTick = false;
         attackedThisTick = false;
         // onPlayerDamageBlock syncs without a packet while the button is held on a block; adventure mode may refuse
         // the dig after the sync (clickBlock), spectator mode has no hotbar.
@@ -435,7 +501,12 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
         }
-        if (checks == 0 || !oneTick || holdOnBlock || player.gameMode().possibly(GameModeTracker.ADVENTURE)
+        if (switched != null && !player.cameraAwayThisTick() && !player.rotationForcedThisTick()) {
+            failure = switched;
+        } else if (holdOnBlock) {
+            return;
+        }
+        if (checks == 0 && switched == null || !oneTick || player.gameMode().possibly(GameModeTracker.ADVENTURE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }

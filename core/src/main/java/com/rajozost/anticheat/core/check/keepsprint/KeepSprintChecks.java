@@ -590,14 +590,14 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         double moved = Math.sqrt(dx * dx + dz * dz);
         if (outcome != Outcome.UNCLEAR) {
             enqueue(new Judgement(CheckType.KEEPSPRINT_A, echo, outcome == Outcome.PASS, Math.max(0.0D, vanilla),
-                    kept, moved, expected, prevOnGround, hits, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
-                    player.latency().medianRttNanos()));
+                    kept, moved, expected, prevOnGround, hits, box, ppOnGround, ppX, ppY, ppZ, protocol, prevX, prevY,
+                    prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos()));
         }
         if (lowOutcome != Outcome.UNCLEAR) {
             // An echo can only leave the hit unslowed, so it does not hide a stronger slowdown.
             enqueue(new Judgement(CheckType.KEEPSPRINT_B, false, lowOutcome == Outcome.PASS, Math.max(0.0D, vanilla),
-                    low, moved, expected, prevOnGround, hits, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
-                    player.latency().medianRttNanos()));
+                    low, moved, expected, prevOnGround, hits, box, ppOnGround, ppX, ppY, ppZ, protocol, prevX, prevY,
+                    prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos()));
         }
     }
 
@@ -783,7 +783,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
                 }
                 continue;
             }
-            if (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked)) {
+            if (j.groundFriction && !plainFloor(view, j)
+                    || j.protocol >= Protocols.V1_15 && view.soulSandUnder(j.startX, j.startY, j.startZ, j.acked)) {
                 if (j.type == CheckType.KEEPSPRINT_A) {
                     floorHits++;
                 }
@@ -816,6 +817,12 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             double weight = 1.0D + Math.min(1.0D, j.magnitude / FULL_WEIGHT_AT);
             t.check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, j.magnitude, j.detail());
         }
+    }
+
+    /** The floor whose friction the move before the hit took is plain; a 1.9+ client may read it from another block. */
+    private static boolean plainFloor(MotionView view, Judgement j) {
+        return Protocols.newerThan18(j.protocol) ? view.plainFloorUnder(j.floorX, j.floorY, j.floorZ, j.acked)
+                : view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked);
     }
 
     private Tally tally(CheckType type) {
@@ -963,14 +970,20 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         final double floorX;
         final double floorY;
         final double floorZ;
+        final int protocol;
+        /** Where the hit's tick started: the end of the move whose motion it carries. */
+        final double startX;
+        final double startY;
+        final double startZ;
         final long acked;
         final UUID player;
         final String name;
         final long pingNanos;
 
         Judgement(CheckType type, boolean echo, boolean passed, double magnitude, double kept, double moved,
-                  double expected, boolean ground, int hits, double[] box, boolean groundFriction, double floorX, double floorY, double floorZ, long acked, UUID player,
-                  String name, long pingNanos) {
+                  double expected, boolean ground, int hits, double[] box, boolean groundFriction, double floorX,
+                  double floorY, double floorZ, int protocol, double startX, double startY, double startZ, long acked,
+                  UUID player, String name, long pingNanos) {
             this.type = type;
             this.echo = echo;
             this.passed = passed;
@@ -985,6 +998,10 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             this.floorX = floorX;
             this.floorY = floorY;
             this.floorZ = floorZ;
+            this.protocol = protocol;
+            this.startX = startX;
+            this.startY = startY;
+            this.startZ = startZ;
             this.acked = acked;
             this.player = player;
             this.name = name;

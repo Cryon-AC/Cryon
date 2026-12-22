@@ -17,5 +17,6 @@ passes, 60 extra packets per heart are caught). Needs legit and Regen traces rec
 
 ## 1.9+ clients (2026-12-22)
 
-Judged for every 1.9+ client: it reads TimerA's extra ticks, which judges them as a version branch.
+Judged for every 1.9+ client: it reads TimerA's extra ticks, which judges them as a version branch, with the idle
+packets and use rotations that only tick the player on the server (`docs/checks/timer.md`).
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
