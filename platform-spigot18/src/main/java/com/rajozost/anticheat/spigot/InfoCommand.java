@@ -79,7 +79,19 @@ final class InfoCommand {
     }
 
 
-    void show(CommandSender sender, Session session) {
+    /** What judges a 1.9+ client (version branches, {@code Session.fullChecks()} false). */
+    private static final String VIA_CHECKS = "Reach/Hitbox and the checks with version branches (flag only)";
+
+    /** {@code verbose}, {@code v} or {@code all} after the player name. */
+    static boolean verbose(String arg) {
+        return arg.equalsIgnoreCase("verbose") || arg.equalsIgnoreCase("v") || arg.equalsIgnoreCase("all");
+    }
+
+    /**
+     * Main thread. The short view: client, ping, rating, link, counters and VL; {@code verbose} adds every check
+     * family's counters below it.
+     */
+    void show(CommandSender sender, Session session, boolean verbose) {
         // Read-only snapshot from the main thread; values are primitives written by the network thread.
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
@@ -87,34 +99,14 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.WHITE + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer, Velocity and PredictionA"
-                        + " (flag only)"
+                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox and the checks that follow"
+                        + " the version by themselves (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
-                : version + ", via-translated, judged by its release's version branches (flag only, Reach/Hitbox as 1.8)"
+                : version + ", via-translated, " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
                 + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC and"
                 + " SprintA judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
-        JumpChecks keyedJump = session.check(JumpChecks.class);
-        if (keyedJump != null && ctx.inputReported()) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Jump (keys) %d jumps proven, %d early with "
-                            + "the key held; JumpA %d failed / %d flags (buffer %.2f)", keyedJump.jumps(),
-                    keyedJump.earlyJumps(), keyedJump.failures(), keyedJump.violations(), keyedJump.buffer()));
-        }
-        InventoryWalkChecks keyedWalk = session.check(InventoryWalkChecks.class);
-        if (keyedWalk != null && ctx.inputReported()) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InventoryWalk (keys) %d ticks with a proven "
-                            + "window, %d with keys down; InventoryWalkC %d failed / %d flags (buffer %.2f)",
-                    keyedWalk.judged(), keyedWalk.keyTicks(), keyedWalk.failures(), keyedWalk.violations(),
-                    keyedWalk.buffer()));
-        }
-        SprintChecks keyedSprint = session.check(SprintChecks.class);
-        if (keyedSprint != null && ctx.inputReported()) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Sprint (keys) %d sprinting ticks judged, %d "
-                            + "without forward out of water, %d hungry; SprintA %d failed / %d flags (buffer %.2f)",
-                    keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
-                    keyedSprint.violations(), keyedSprint.buffer()));
-        }
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             // The client's own word (brand, Forge mods, channels): evidence, not proof.
@@ -175,6 +167,31 @@ final class InfoCommand {
         ban.append(steps.length == 0 ? "; ban " + checks.banMinutes() + " min" : "; escalation "
                 + java.util.Arrays.toString(steps) + " min");
         sender.sendMessage(ChatColor.WHITE + ban.toString());
+        if (!verbose) {
+            sender.sendMessage(ChatColor.GRAY + " /ac info " + ctx.name() + " verbose" + ChatColor.WHITE
+                    + " shows every check's counters.");
+            return;
+        }
+        JumpChecks keyedJump = session.check(JumpChecks.class);
+        if (keyedJump != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Jump (keys) %d jumps proven, %d early with "
+                            + "the key held; JumpA %d failed / %d flags (buffer %.2f)", keyedJump.jumps(),
+                    keyedJump.earlyJumps(), keyedJump.failures(), keyedJump.violations(), keyedJump.buffer()));
+        }
+        InventoryWalkChecks keyedWalk = session.check(InventoryWalkChecks.class);
+        if (keyedWalk != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InventoryWalk (keys) %d ticks with a proven "
+                            + "window, %d with keys down; InventoryWalkC %d failed / %d flags (buffer %.2f)",
+                    keyedWalk.judged(), keyedWalk.keyTicks(), keyedWalk.failures(), keyedWalk.violations(),
+                    keyedWalk.buffer()));
+        }
+        SprintChecks keyedSprint = session.check(SprintChecks.class);
+        if (keyedSprint != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Sprint (keys) %d sprinting ticks judged, %d "
+                            + "without forward out of water, %d hungry; SprintA %d failed / %d flags (buffer %.2f)",
+                    keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
+                    keyedSprint.violations(), keyedSprint.buffer()));
+        }
         CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {
             sender.sendMessage(ChatColor.WHITE + " combat checks: not running");

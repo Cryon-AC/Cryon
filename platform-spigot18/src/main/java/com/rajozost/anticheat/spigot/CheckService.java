@@ -1878,7 +1878,7 @@ public final class CheckService implements ViolationSink {
         }
     }
 
-    /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly}); Reach and Hitbox are not new. */
+    /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly(Session, CheckType)}); Reach and Hitbox are not new. */
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction",
             "GroundSpoof", "Jump", "Sprint", "FastLadder",
@@ -1896,7 +1896,12 @@ public final class CheckService implements ViolationSink {
         if (!Protocols.newerThan18(session.protocol())) {
             return false;
         }
-        return VIA_FLAG_ONLY.contains(check.family());
+        return viaFlagOnly(check.family());
+    }
+
+    /** Whether {@code family} judges 1.9+ clients through version branches, only as flags. */
+    public static boolean viaFlagOnly(String family) {
+        return VIA_FLAG_ONLY.contains(family);
     }
 
     /** The inventory families with 1.9+ version branches (InventoryWalkC only from 1.21.2, by the keys sent). */
