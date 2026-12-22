@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.spigot;
+package com.rajozost.anticheat.spigot.engine.legacy;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import org.bukkit.GameMode;
@@ -38,6 +38,21 @@ final class ItemUseKinds {
             PlayerInventory inventory = ((Player) bukkitPlayer).getInventory();
             ItemStack item = inventory.getItem(heldSlot >= 0 ? heldSlot : inventory.getHeldItemSlot());
             return item == null ? 0 : (item.getTypeId() & 0x7FFF) << 16 | (item.getDurability() & 0xFFFF);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** The held item's id from the server's inventory, 0 for an empty hand, -1 if not known. */
+    @SuppressWarnings("deprecation") // 1.8 item ids
+    static int heldId(Object bukkitPlayer, int heldSlot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return -1;
+        }
+        try {
+            Player player = (Player) bukkitPlayer;
+            ItemStack item = player.getInventory().getItem(heldSlot >= 0 ? heldSlot : player.getInventory().getHeldItemSlot());
+            return item == null ? 0 : item.getTypeId();
         } catch (RuntimeException e) {
             return -1;
         }

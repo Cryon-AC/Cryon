@@ -157,6 +157,11 @@ public final class KillAuraSimulation {
          * ViaVersion 5.13+ on the server): a tick without a move or turn sends one without position or rotation.
          */
         public boolean tickEnd;
+        /**
+         * The server's protocol: 47 (1.8.8), or a modern server (1.20.5+), whose teleports carry an id the client
+         * confirms and whose entities spawn in blocks.
+         */
+        public int server = 47;
         public double pingMs = 40;
         public double jitterMs = 10;
         public double fps = 120;
@@ -753,6 +758,9 @@ public final class KillAuraSimulation {
     // ---- server ---------------------------------------------------------------------------------------------------
 
     private void server() {
+        if (p.server != 47) {
+            write(0.0D, (s, n) -> s.serverVersion(n, p.server));
+        }
         if (p.protocol != 47) {
             int protocol = p.protocol;
             write(0.0D, (s, n) -> s.clientVersion(n, protocol));
@@ -827,7 +835,11 @@ public final class KillAuraSimulation {
             sentFixed[1] = fy;
             sentFixed[2] = fz;
         }
-        write(t, (s, n) -> s.serverSpawnPlayer(n, id, fx, fy, fz));
+        if (p.server != 47) {
+            write(t, (s, n) -> s.serverEntitySpawn(n, id, -1, fx / 32.0D, fy / 32.0D, fz / 32.0D));
+        } else {
+            write(t, (s, n) -> s.serverSpawnPlayer(n, id, fx, fy, fz));
+        }
         down(t, S_SPAWN, (short) 0, id, fx / 32.0D, fy / 32.0D, fz / 32.0D, 0, 0, 0);
     }
 
@@ -873,9 +885,16 @@ public final class KillAuraSimulation {
         down(t, S_MOVE, (short) 0, FRONT_ID, fx / 32.0D, fy / 32.0D, fz / 32.0D, 0, 0, 0);
     }
 
+    private int teleportId;
+
     private void posLook(double t, double px, double py, double pz, float pyaw, float ppitch, int flags) {
-        write(t, (s, n) -> s.serverPlayerPosLook(n, px, py, pz, pyaw, ppitch, flags));
-        down(t, S_POSLOOK, (short) 0, 0, px, py, pz, pyaw, ppitch, flags);
+        int id = p.server != 47 ? ++teleportId : 0;
+        if (id != 0) {
+            write(t, (s, n) -> s.serverTeleport(n, id, px, py, pz, 0.0D, 0.0D, 0.0D, pyaw, ppitch, flags));
+        } else {
+            write(t, (s, n) -> s.serverPlayerPosLook(n, px, py, pz, pyaw, ppitch, flags));
+        }
+        down(t, S_POSLOOK, (short) 0, id, px, py, pz, pyaw, ppitch, flags);
     }
 
     private void write(double t, WireEvent e) {
@@ -972,7 +991,12 @@ public final class KillAuraSimulation {
                 double az = z;
                 float ayaw = yaw;
                 float apitch = pitch;
-                up(t, (s, n) -> s.clientFlying(n, true, ax, ay, az, true, ayaw, apitch, false));
+                up(t, (s, n) -> {
+                    if (d.entityId != 0) {
+                        s.clientTeleportConfirm(n, d.entityId);
+                    }
+                    s.clientFlying(n, true, ax, ay, az, true, ayaw, apitch, false);
+                });
                 break;
             }
             case S_RESPAWN:

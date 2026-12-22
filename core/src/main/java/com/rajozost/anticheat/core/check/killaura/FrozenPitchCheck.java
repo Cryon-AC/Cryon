@@ -169,7 +169,7 @@ final class FrozenPitchCheck {
             return;
         }
         double error = Math.IEEEremainder(bearing - yaw, 360.0D);
-        if (Math.abs(error) > Math.toDegrees(Math.atan(KillAuraChecks.crosshairHalfWidth(player, HALF_WIDTH) / distance))) {
+        if (Math.abs(error) > Math.toDegrees(Math.atan(KillAuraChecks.crosshairHalfWidth(player, t, HALF_WIDTH) / distance))) {
             off++;
             return;
         }
