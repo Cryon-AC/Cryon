@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * KillAuraG: silent aim. The rotation of one tick jumps {@value #MIN_JUMP} degrees or more onto the attacked player
@@ -24,6 +25,12 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  * riding, spectating or with the camera on another entity. Not seen: a jump made mostly in pitch (the gain is measured
  * in yaw). Measured on all traces (2026-12-20): the closest legit return after such a jump is 11.6 degrees (delta002
  * hit-flick); default margin 5 (2 until the 2026-12-20 review). O(1) per tick plus one target lookup per judged jump; no allocation unless it reports.
+ *
+ * <p>A 1.11+ client picks with the yaw of the tick itself ({@link Protocols#picksWithHeadYaw}) and handles all clicks
+ * of a frame in its first tick, so at a frame rate under 20 a one-frame flick onto the player is attacked in the jump
+ * tick, held without any turn for the frame's other ticks, and turned back by the next frame. A jump attacked in its
+ * own tick and held exactly (or across skipped ticks) before the return is not judged for such a client; 1.8.9 picks
+ * with the yaw of the tick before, so its click in the jump tick misses.
  */
 final class SilentAimCheck {
 
@@ -68,6 +75,8 @@ final class SilentAimCheck {
     private double turnYaw;
     private double turnPitch;
     private int jumpTarget;
+    /** 1.11+, attacked in the jump tick, and every held tick so far kept the jumped rotation exactly. */
+    private boolean frameHold;
     private double jumpSize;
     private double jumpBefore;
     private double jumpBest;
@@ -97,6 +106,7 @@ final class SilentAimCheck {
         } else if (have >= 2) {
             int target = target1 >= 0 ? target1 : gap == 0 ? attackTarget : -1;
             if (target >= 0 && jump(player, cfg, target)) {
+                frameHold = target1 >= 0 && !Protocols.picksWithHeadYaw(player.protocol());
                 back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, gap, sink);
             }
         }
@@ -184,8 +194,9 @@ final class SilentAimCheck {
         double away = distance(yaw, pitch, jumpYaw1, jumpPitch1);
         double moving = path && away >= MIN_JUMP ? pathDistance(yaw, pitch, held + 1) : Double.POSITIVE_INFINITY;
         double back = Math.min(still, moving);
-        if (back <= s.margin && heldMost > MAX_HOLD + 1) {
-            // A tick-skipping client may have held the jumped rotation longer than the rule allows: not judged.
+        if (back <= s.margin && (heldMost > MAX_HOLD + 1 || frameHold && heldMost >= 2L)) {
+            // A tick-skipping client may have held the jumped rotation longer than the rule allows, or one frame of a
+            // low frame rate held it: not judged.
             held = 0;
             return;
         }
@@ -199,6 +210,7 @@ final class SilentAimCheck {
             return;
         }
         if (heldMost <= MAX_HOLD && away <= HOLD) {
+            frameHold &= yaw == jumpYaw1 && pitch == jumpPitch1;
             return;
         }
         held = 0;

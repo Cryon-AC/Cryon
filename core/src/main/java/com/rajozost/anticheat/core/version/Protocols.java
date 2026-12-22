@@ -211,6 +211,16 @@ public final class Protocols {
     }
 
     /**
+     * 1.13-1.20.4 turn the camera on every cursor event, so a tick's turn is the sum of one rounded turn per event: with
+     * a mouse that reports one count at a time, every count of a tick adds the same float increment (within one binade
+     * of the angle), and turns of the same count total are the same float whatever the frames.
+     */
+    public static boolean turnsPerCursorEvent(int protocol) {
+        int m = mouseTurn(protocol);
+        return m == MOUSE_EVENT_DOUBLE || m == MOUSE_EVENT_FLOAT;
+    }
+
+    /**
      * Up to 1.12.2 the sensitivity is a float the options slider sets to {@code (float) k / 142.0F} (whole pixels of
      * a 150-wide slider, {@code GuiOptionSlider}) and turns use 1.8.9's float arithmetic ({@link #MOUSE_FRAME_FLOAT_F1}).
      * 1.13+ keep it as a double the slider sets from the scaled double cursor position, so it takes any value.
