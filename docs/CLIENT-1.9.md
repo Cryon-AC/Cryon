@@ -828,6 +828,15 @@ Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
 - ViaVersion drops 1.14's `inside` flag (no check reads it). 1.19+ number their block actions, which
   ViaVersion acknowledges itself (on a Bukkit server two ticks later): the client holds the server's block updates for
   the blocks it predicted until then, within `BlockSync`'s 3 s window for its own placements.
+- When that answer ends a prediction and the server's state differs from the client's (`ClientLevel.syncBlockState`), the
+  block takes the server's state, and a player whose box then meets it (`Entity.isColliding`) is moved
+  (`absMoveTo`) to where it stood when it changed the block first: a dig down in a protected area, a gate it opened and
+  walked into. Its motion, on-ground and pose go on, no packet tells of it, and the next move starts there.
+  `tracking.PutBacks` keeps the last 16 blocks a client changed with that place, for 12 answered transactions.
+  PredictionA tries the place as one more start of the tick; SpeedA, FlyA/B, NoSlow, KeepSprint, Velocity, Jump, Sprint
+  and Tower take such a tick as after a teleport (`PlayerContext.placements`), only if the move fits it at least as
+  well as going on; Phase starts from the new position. `BlockSync.predicts` holds the client's own door or block
+  until the answer (5 transactions after the server's packet).
 - A 1.9+ jump rises 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522 (the 0.003 cutoff keeps the apex tick's 0.003 rise
   that 1.8.9 zeroes), then falls 1.1767, 1.0247 and lands: the arc TowerA already counts. Jump Boost adds 0.1 a level
   in every release (1.20.5+ as the `JUMP_STRENGTH` attribute).

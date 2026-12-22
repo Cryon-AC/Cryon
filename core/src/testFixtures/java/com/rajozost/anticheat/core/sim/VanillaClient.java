@@ -39,6 +39,12 @@ public interface VanillaClient {
     /** An absolute teleport ({@code handleMovePlayer}): the position, the look and no motion. */
     void teleport(double x, double y, double z, float yaw, float pitch);
 
+    /**
+     * 1.19+: the server refused the dig that emptied {@code x, y, z}; its answer brings the block back ({@code
+     * ClientLevel.syncBlockState}), and a player inside it goes to {@code px, py, pz}, where it stood as it dug.
+     */
+    void blockBack(int x, int y, int z, int state, double px, double py, double pz);
+
     /** Starts or stops drawing a bow. */
     void useItem(boolean use);
 

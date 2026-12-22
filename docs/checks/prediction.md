@@ -127,7 +127,7 @@ server (attributes, effects, respawn). Every case has a simulated legit client w
 | Attribute and Jump Boost kept over `S07` | new entity: default attribute, no effects, the copied sprint flag without its modifier | no flags after a world change, a BungeeCord switch or death with Speed/Jump Boost |
 | Slowness VII+ gave a negative speed | clamped to 0 | freeze plugins (Slowness 7-255) |
 | Jump Boost amplifier `max(0, a + 1)` | signed (128-255 negative) | "no jump" plugins (Jump Boost 128/250) with sprint jumps |
-| Depth Strider from the boots, the server's armor at once | the highest on any armor piece; every level tried for 40 ticks after a change | enchanted helmets; armor swaps in water |
+| Depth Strider from the boots, the server's armor at once | the highest on any armor piece; the levels it had in the last 40 ticks tried after a change | enchanted helmets; armor swaps in water |
 | At most 2 hit slowdowns per tick | 8 | a Knockback sword clicked 3+ times in one tick |
 | 0-8 slowdowns tried for every tick with 8 attacks | 0-1 unless a Knockback item was on the hotbar at an attack in the last 200 ticks (`attackTargetEntityWithCurrentItem`: only knockback `i > 0` slows, the first stops the sprint) | an attack flood multiplying the search by 9 (performance, no detection change) |
 | Ladder meta 6-15 read as north | `EnumFacing.getFront(meta % 6)` | invalid metas from world editors |
@@ -162,6 +162,11 @@ the packet arrives until the server's answer has been processed, whatever checks
   only; a tick neither explains is not judged then. `MovementPredictor`'s `DugBlockTest`: a web broken in the walk and
   restored after 8 ticks, or kept broken, is judged with 0 failures; a NoWeb client walking through a web it never dug
   fails.
+- 1.19+: the client keeps its own change until the answer to its action (ViaVersion sends it two ticks later, on a proxy
+  at once), and is moved back to where it dug if the block that comes back meets it (`CLIENT-1.9.md`,
+  `tracking.PutBacks`). The tick starts from there or from where it was. Measured with the real 1.19.4 and 1.21.11
+  clients digging down where the server refuses it: SpeedA flagged 15 of 15 runs of 600 ticks before
+  (3-4 times a run), nothing flags them now (`VanillaRecordingsTest.refusedDigsFlagNothing`).
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
   trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
   plants), and for a bed the four blocks around it.

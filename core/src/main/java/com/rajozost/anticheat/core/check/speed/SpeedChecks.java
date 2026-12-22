@@ -253,12 +253,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         if (motions.tick(acked)) {
             motionHold = 2;
         }
-        if (player.pendingTeleports() != 0 || player.teleportAnswers() != prevTeleportAnswers) {
+        if (player.pendingTeleports() != 0 || player.placements() != prevTeleportAnswers) {
             teleportHold = TELEPORT_HOLD;
         }
         // Without the own entity id the player's velocity packets are not known (older traces).
         boolean usable = hasPrev && self.hasPosition() && self.hasLook() && player.selfEntityId() != -1
-                && player.pendingTeleports() == 0 && player.teleportAnswers() == prevTeleportAnswers
+                && player.pendingTeleports() == 0 && player.placements() == prevTeleportAnswers
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
@@ -288,7 +288,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         prevZ = self.z();
         prevExact = self.positionExact();
         prevOnGround = self.onGround();
-        prevTeleportAnswers = player.teleportAnswers();
+        prevTeleportAnswers = player.placements();
         prevWalking = self.sprintKnown() && !self.sprinting();
         prevGhosts = ghosts;
     }

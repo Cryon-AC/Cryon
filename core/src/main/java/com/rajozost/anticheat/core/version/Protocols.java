@@ -241,6 +241,14 @@ public final class Protocols {
         return protocol >= V1_16_2;
     }
 
+    /**
+     * 1.19+: the client puts a player inside a block back where it stood when it changed that block itself, once the
+     * server's answer brings the block back ({@code ClientLevel.syncBlockState}).
+     */
+    public static boolean putsBack(int protocol) {
+        return protocol >= V1_19;
+    }
+
     /** 1.19+: no sneak edge while the move goes up ({@code maybeBackOffFromEdge}: {@code y <= 0}). */
     public static boolean sneakEdgeOnlyDown(int protocol) {
         return protocol >= V1_19;

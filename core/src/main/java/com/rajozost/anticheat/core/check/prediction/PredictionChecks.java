@@ -22,6 +22,7 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.UUID;
@@ -105,6 +106,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int MAYBE_ANSWER = 1 << 21;
     /** {@link MovementPredictor.Tick#resetDoubt}, two bits. */
     private static final int RESET_DOUBT = 22;
+    /** {@link MovementPredictor.Tick#back}, and {@link MovementPredictor.Tick#backLikely}. */
+    private static final int PUT_BACK = 1 << 24;
+    private static final int PUT_BACK_LIKELY = 1 << 25;
     /** With EFFECT_ALT: the attribute and Jump Boost are each unsure, the 4 combinations are tried (Tick#effectMix). */
     private static final int EFFECT_MIX = 1 << 18;
     /** {@link MovementPredictor.Tick#pending}. */
@@ -170,6 +174,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final ViolationSink sink;
 
     // ---- network thread ---------------------------------------------------------------------------------------------
+    private long lastPutBacks;
     private long lastTeleportAnswers;
     private int lastNewEntities;
     private long lastLostTeleports;
@@ -682,6 +687,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (player.maybeTeleportAnswer()) {
             flags |= MAYBE_ANSWER;
         }
+        long putBacks = player.placements() - lastTeleportAnswers;
+        PutBacks back = teleported ? null : player.putBack();
+        if (back != null) {
+            flags |= putBacks != lastPutBacks ? PUT_BACK | PUT_BACK_LIKELY : PUT_BACK;
+        }
+        lastPutBacks = putBacks;
         if (player.pendingTeleports() > 0) {
             flags |= TELEPORT_PENDING;
         }
@@ -816,6 +827,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             long unseen = player.serverMotions() - velocitiesPushed;
             long later = player.pendingTeleportMotions();
             qLater[i] = later == Long.MAX_VALUE ? later : later - unseen;
+            if (back != null) {
+                qRX[i] = back.x();
+                qRY[i] = back.y();
+                qRZ[i] = back.z();
+            }
             if (teleported) {
                 // The client answered a teleport before this tick: it moved from there.
                 qRX[i] = player.teleportAnswerX();
@@ -1543,6 +1559,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.resetX = qRX[i];
         t.resetY = qRY[i];
         t.resetZ = qRZ[i];
+        t.back = (flags & PUT_BACK) != 0;
+        t.backLikely = (flags & PUT_BACK_LIKELY) != 0;
+        t.backX = qRX[i];
+        t.backY = qRY[i];
+        t.backZ = qRZ[i];
         t.resetSentX = qRSX[i];
         t.resetSentY = qRSY[i];
         t.resetSentZ = qRSZ[i];
@@ -1587,7 +1608,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.flyToggle = qFlyToggle[i];
         mayFly = ClientFlight.mayFly(t.fly);
         // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):
-        // every level is tried for a while after a change.
+        // the levels it had lately are tried for a while after a change.
         // A change the client made itself (an equip) it had before the server read it; one the server made reaches it
         // with the packets written before the next transaction: so not known until the client answered past the one
         // written after the change was seen (+1: the tick's transaction may still be on its way to the network
@@ -1599,11 +1620,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
             lastStrider = strider;
         }
-        striderWorn |= 1 << Math.max(0, Math.min(3, strider));
+        int level = Math.max(0, Math.min(3, strider));
+        striderWorn |= 1 << level;
+        striderAt[level] = read;
         // 1.21+ has it as an attribute, which ViaVersion sends only with some packets that carry the boots: after boots
         // with it, the client may have it or not whatever it wears now.
         boolean attribute = t.protocol >= Protocols.V1_21;
-        t.striders = attribute ? striderWorn : 0xF;
+        t.striders = attribute ? striderWorn : 0;
+        for (int l = 0; l <= 3 && !attribute; l++) {
+            if (read - striderAt[l] <= STRIDER_SETTLE) {
+                t.striders |= 1 << l;
+            }
+        }
         t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq
                 || attribute && striderWorn != 1 ? -1 : strider;
         // The answer to this check's own setback is judged: the client stands at the target with the motion the S12
@@ -1866,6 +1894,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int lastStrider = -1;
     /** The Depth Strider levels worn in this session, one bit each; none always. */
     private int striderWorn = 1;
+    /** The last tick the server had the player in each Depth Strider level. */
+    private final long[] striderAt = {Long.MIN_VALUE / 2, Long.MIN_VALUE / 2, Long.MIN_VALUE / 2, Long.MIN_VALUE / 2};
     private long striderChanged = Long.MIN_VALUE / 2;
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
     private long striderSeq;

@@ -265,8 +265,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
             jumpPrevious = 0;
             jumpSeq = -1;
         }
-        boolean teleported = player.teleportAnswers() != lastTeleportAnswers;
-        lastTeleportAnswers = player.teleportAnswers();
+        boolean teleported = player.placements() != lastTeleportAnswers;
+        lastTeleportAnswers = player.placements();
         if (teleported || !self.hasPosition()) {
             ticksSinceReset = 0;
         } else {

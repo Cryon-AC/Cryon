@@ -1,0 +1,208 @@
+package com.rajozost.anticheat.core.tracking;
+
+import com.rajozost.anticheat.core.self.SelfState;
+
+/**
+ * Where a 1.19+ client may be put back. It changes a block it digs or a door it opens at once and keeps the server's
+ * state and its own position at that moment ({@code BlockStatePredictionHandler.retainKnownServerState}). When the
+ * server's answer ends the prediction and the block is another ({@code ClientLevel.syncBlockState}), the block comes
+ * back, and a player inside it is moved to that position ({@code absMoveTo}): its motion and on-ground go on, and no
+ * packet but the next move tells it. Digging down where the server refuses it does that with every block.
+ *
+ * <p>Written and read on the connection's network thread; arrays only, bounded by {@link #SIZE}.
+ */
+public final class PutBacks {
+
+    private static final int SIZE = 16;
+    /**
+     * The transactions the client has answered since the action when none of its answers can be left: the server handles
+     * it in its next tick, ViaVersion answers two ticks after that, a proxy somewhere in between.
+     */
+    private static final int WINDOW = 12;
+    /** Half the player's width, and its standing height (the largest pose), with room for rounding. */
+    private static final double HALF = 0.301D;
+    private static final double HEIGHT = 1.801D;
+    /**
+     * How far (squared) the tick after it may lead from there, beyond the motion so far: a jump (Jump Boost too) and a
+     * sprinting step; with a knockback, whatever that is.
+     */
+    private static final double STEP = 0.5D;
+    private static final double HIT = 25.0D;
+    /** A tick that fits both within this (squared) was one of a client put back. */
+    private static final double LIKELY = 0.01D;
+    /** A tick that goes on this evenly (squared) was not: nothing about it is out of the ordinary. */
+    private static final double EVEN = 1.0E-4D;
+
+    private final int[] cellX = new int[SIZE];
+    private final int[] cellY = new int[SIZE];
+    private final int[] cellZ = new int[SIZE];
+    /** The cells above and below that change with it (the other half of a door). */
+    private final int[] reach = new int[SIZE];
+    /** How high they reach above their cell's floor: fences, walls and gates half a block further. */
+    private final double[] height = new double[SIZE];
+    private final double[] atX = new double[SIZE];
+    private final double[] atY = new double[SIZE];
+    private final double[] atZ = new double[SIZE];
+    private final long[] sent = new long[SIZE];
+    private int size;
+
+    private double lastX;
+    private double lastY;
+    private double lastZ;
+    private double movedX;
+    private double movedY;
+    private double movedZ;
+    private boolean moved;
+
+    private boolean possible;
+    private boolean closer;
+    private double x;
+    private double y;
+    private double z;
+    private long count;
+
+    /**
+     * The client changed the block at {@code cx, cy, cz}, up to {@code height} high (and {@code reach} cells above and
+     * below it), itself.
+     */
+    public void changed(int cx, int cy, int cz, int reach, double height, SelfState self, long sentSequence) {
+        if (!self.hasPosition()) {
+            return;
+        }
+        for (int i = 0; i < size; i++) {
+            if (cellX[i] == cx && cellY[i] == cy && cellZ[i] == cz && atX[i] == self.x() && atY[i] == self.y()
+                    && atZ[i] == self.z()) {
+                sent[i] = sentSequence;
+                this.reach[i] = Math.max(this.reach[i], reach);
+                this.height[i] = Math.max(this.height[i], height);
+                return;
+            }
+        }
+        if (size == SIZE) {
+            remove(0);
+        }
+        cellX[size] = cx;
+        cellY[size] = cy;
+        cellZ[size] = cz;
+        this.reach[size] = reach;
+        this.height[size] = height;
+        atX[size] = self.x();
+        atY[size] = self.y();
+        atZ[size] = self.z();
+        sent[size++] = sentSequence;
+    }
+
+    private void remove(int i) {
+        size--;
+        for (int k = i; k < size; k++) {
+            cellX[k] = cellX[k + 1];
+            cellY[k] = cellY[k + 1];
+            cellZ[k] = cellZ[k + 1];
+            reach[k] = reach[k + 1];
+            height[k] = height[k + 1];
+            atX[k] = atX[k + 1];
+            atY[k] = atY[k + 1];
+            atZ[k] = atZ[k + 1];
+            sent[k] = sent[k + 1];
+        }
+    }
+
+    /**
+     * A flying packet of a tick, before {@code self} takes it. {@code answered} if a teleport was answered since the last
+     * one: the client moved from there; {@code hit} if the client may just have taken a knockback.
+     */
+    public void beforeTick(SelfState self, boolean hasPos, double px, double py, double pz, long acked,
+            boolean answered, boolean hit) {
+        possible = false;
+        for (int i = size - 1; i >= 0; i--) {
+            if (acked > sent[i] + WINDOW) {
+                remove(i);
+            }
+        }
+        if (!hasPos || !self.hasPosition()) {
+            moved = false;
+            return;
+        }
+        double fromX = self.x();
+        double fromY = self.y();
+        double fromZ = self.z();
+        // What it moved in the tick before, if that one was reported.
+        boolean motion = moved && !answered && fromX == lastX && fromY == lastY && fromZ == lastZ;
+        double mx = motion ? movedX : 0.0D;
+        double my = motion ? movedY : 0.0D;
+        double mz = motion ? movedZ : 0.0D;
+        lastX = px;
+        lastY = py;
+        lastZ = pz;
+        movedX = px - fromX;
+        movedY = py - fromY;
+        movedZ = pz - fromZ;
+        moved = !answered;
+        if (size == 0 || answered) {
+            return;
+        }
+        int best = -1;
+        double bestFit = hit ? HIT : STEP;
+        for (int i = 0; i < size; i++) {
+            if (!inside(i, fromX, fromY, fromZ) || atX[i] == fromX && atY[i] == fromY && atZ[i] == fromZ) {
+                continue;
+            }
+            double fit = fit(px - atX[i], mx) + fit(py - atY[i], my) + fit(pz - atZ[i], mz);
+            if (fit <= bestFit) {
+                bestFit = fit;
+                best = i;
+            }
+        }
+        if (best < 0) {
+            return;
+        }
+        possible = true;
+        x = atX[best];
+        y = atY[best];
+        z = atZ[best];
+        double on = fit(movedX, mx) + fit(movedY, my) + fit(movedZ, mz);
+        closer = bestFit < on && bestFit <= 1.0D;
+        if (on > EVEN && bestFit <= on + LIKELY) {
+            count++;
+        }
+    }
+
+    private boolean inside(int i, double px, double py, double pz) {
+        return px + HALF > cellX[i] && px - HALF < cellX[i] + 1.0D && pz + HALF > cellZ[i]
+                && pz - HALF < cellZ[i] + 1.0D && py + HEIGHT > cellY[i] - reach[i]
+                && py + 0.001D < cellY[i] + reach[i] + height[i];
+    }
+
+    /** How far (squared) a move along one axis is from standing still or going on as before, whichever is closer. */
+    private static double fit(double move, double motion) {
+        double on = move - motion;
+        return Math.min(move * move, on * on);
+    }
+
+    /** During the tick's listeners: the client may have moved from {@link #x}, {@link #y}, {@link #z} in this tick. */
+    public boolean possible() {
+        return possible;
+    }
+
+    /** With {@link #possible}: its move fits that better than going on, and ends within a block of there. */
+    public boolean closer() {
+        return closer;
+    }
+
+    public double x() {
+        return x;
+    }
+
+    public double y() {
+        return y;
+    }
+
+    public double z() {
+        return z;
+    }
+
+    /** The ticks so far that fit a client put back at least as well as one that went on. */
+    public long count() {
+        return count;
+    }
+}

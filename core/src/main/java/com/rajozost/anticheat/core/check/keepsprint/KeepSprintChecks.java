@@ -295,7 +295,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             motionHold = 2;
         }
         boolean usable = hasPrev && self.hasPosition() && self.hasLook()
-                && player.pendingTeleports() == 0 && player.teleportAnswers() == prevTeleportAnswers
+                && player.pendingTeleports() == 0 && player.placements() == prevTeleportAnswers
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
@@ -338,7 +338,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         prevSprinting = self.sprinting();
         ppAcked = prevAcked;
         prevAcked = acked;
-        prevTeleportAnswers = player.teleportAnswers();
+        prevTeleportAnswers = player.placements();
     }
 
     /**

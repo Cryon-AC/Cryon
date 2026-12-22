@@ -44,6 +44,7 @@ import java.util.function.IntPredicate;
  * <li>{@code b} cobwebs, {@code j} slime
  * <li>{@code d} Depth Strider boots, {@code u} draws a bow
  * <li>{@code t} teleports: somewhere else, back to where it was a few ticks ago, and off a vehicle it rode
+ * <li>{@code r} 1.19+: digs under and around it that the server refuses, answered at once (a proxy) or two ticks later
  * <li>{@code K} no knockback
  * </ul>
  */
@@ -58,6 +59,7 @@ public final class VanillaClientRun implements VanillaClient.Output {
     private static final int VELOCITY = 1;
     private static final int TELEPORT = 2;
     private static final int MOUNT = 3;
+    private static final int BLOCK_BACK = 5;
     private static final int DISMOUNT = 4;
 
     /** Flags by check id. */
@@ -99,12 +101,17 @@ public final class VanillaClientRun implements VanillaClient.Output {
     private boolean shiftSent;
     private boolean usingItem;
     private int tick;
+    /** Cells the client dug and the server refused: {@code x, y, z}, where the client stood, when it arrived. */
+    private final List<double[]> digs = new ArrayList<>();
+    /** ViaVersion runs on the proxy: it answers a dig at once. */
+    private final boolean proxy;
 
     public VanillaClientRun(VanillaClient client, String features, int seed, int ticks) {
         this.client = client;
         this.ticks = ticks;
         this.features = features;
         random = new Random(seed * 1000003L + 7);
+        proxy = (seed & 2) != 0;
         arena = new Arena(client);
         arena.build(features, new Random(seed));
         protocol = client.protocol();
@@ -145,7 +152,10 @@ public final class VanillaClientRun implements VanillaClient.Output {
         player.addItemUseListener(prediction);
         player.addFlagListener(prediction);
         player.addHealthListener(prediction);
-        BlockView walls = (x, y, z, sequence) -> BlockShapes.fullCube(arena.state(x, y, z) >>> 4);
+        BlockView walls = (x, y, z, sequence) -> {
+            int state = arena.state(x, y, z);
+            return state < PredictionWorld.OR_AIR && BlockShapes.fullCube(state >>> 4);
+        };
         SprintChecks sprinting = sprint;
         player.addTickListener((p, nanos) -> {
             long before = prediction.judged();
@@ -178,7 +188,7 @@ public final class VanillaClientRun implements VanillaClient.Output {
 
     private boolean inLiquid() {
         for (int y = floor(client.y()); y <= floor(client.y() + 1.8D); y++) {
-            int id = arena.state(floor(client.x()), y, floor(client.z())) >>> 4;
+            int id = arena.placed(floor(client.x()), y, floor(client.z())) >>> 4;
             if (id >= 8 && id <= 11) {
                 return true;
             }
@@ -204,6 +214,12 @@ public final class VanillaClientRun implements VanillaClient.Output {
             }
             if (features.contains("t")) {
                 teleports(now);
+            }
+            for (double[] dig : digs) {
+                if (dig[7] >= 0 && dig[6] <= now && --dig[7] < 0) {
+                    // ViaVersion's answer.
+                    toClient(now, BLOCK_BACK, (long) dig[0], (long) dig[1], (long) dig[2]);
+                }
             }
             short id = transaction;
             transaction = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
@@ -238,6 +254,11 @@ public final class VanillaClientRun implements VanillaClient.Output {
     }
 
     private void teleport(long now, double[] to) {
+        if (features.contains("r")
+                && BlockShapes.fullCube(arena.placed(floor(to[0]), floor(to[1]), floor(to[2])) >>> 4)) {
+            // Not into a block: put back there again and again, it would only show how a client leaves one.
+            to = SPOTS[0];
+        }
         player.serverPlayerPosLook(now, to[0], to[1], to[2], 0.0F, 0.0F, 0);
         toClient(now, TELEPORT, Double.doubleToRawLongBits(to[0]), Double.doubleToRawLongBits(to[1]),
                 Double.doubleToRawLongBits(to[2]));
@@ -281,6 +302,7 @@ public final class VanillaClientRun implements VanillaClient.Output {
         double seekZ = 0;
         for (tick = 0; tick < ticks; tick++) {
             now += TICK;
+            arena.now = tick;
             List<long[]> arrived = new ArrayList<>();
             while (!toClient.isEmpty() && toClient.peek()[0] <= now) {
                 arrived.add(toClient.poll());
@@ -329,6 +351,9 @@ public final class VanillaClientRun implements VanillaClient.Output {
             if (features.contains("u") && random.nextInt(25) == 0) {
                 useItem();
             }
+            if (features.contains("r") && Protocols.putsBack(protocol) && tick > 5 && random.nextInt(4) == 0) {
+                dig(random.nextInt(2) == 0);
+            }
             sentFlying = false;
             client.tick(keys, yaw, pitch, this);
         }
@@ -351,6 +376,18 @@ public final class VanillaClientRun implements VanillaClient.Output {
             client.teleport(x, y, z, yaw, pitch);
             lastArrival = at;
             player.clientFlying(at, true, x, y, z, true, yaw, pitch, false);
+        } else if (p[1] == BLOCK_BACK) {
+            int x = (int) p[2];
+            int y = (int) p[3];
+            int z = (int) p[4];
+            for (int i = 0; i < digs.size(); i++) {
+                double[] dig = digs.get(i);
+                if (dig[0] == x && dig[1] == y && dig[2] == z) {
+                    digs.remove(i);
+                    client.blockBack(x, y, z, arena.placed(x, y, z), dig[3], dig[4], dig[5]);
+                    break;
+                }
+            }
         } else {
             riding = p[1] == MOUNT;
         }
@@ -390,6 +427,33 @@ public final class VanillaClientRun implements VanillaClient.Output {
     private static float wrap(float f) {
         f %= 360;
         return f >= 180 ? f - 360 : f < -180 ? f + 360 : f;
+    }
+
+    /** Breaks a stone or ice block at once: the one under its feet, or one ahead. */
+    private void dig(boolean under) {
+        double turn = Math.toRadians(yaw);
+        int x = floor(client.x() - (under ? 0.0D : 0.8D * Math.sin(turn)));
+        int y = floor(client.y() + 0.001D) - (under ? 1 : random.nextInt(3) - 1);
+        int z = floor(client.z() + (under ? 0.0D : 0.8D * Math.cos(turn)));
+        int state = arena.placed(x, y, z);
+        if (y < 1 || x < 1 || z < 1 || x > 24 || z > 24 || !BlockShapes.fullCube(state >>> 4)) {
+            return;
+        }
+        for (double[] dig : digs) {
+            if (dig[0] == x && dig[1] == y && dig[2] == z) {
+                return;
+            }
+        }
+        client.block(x, y, z, 0);
+        // Where the player stood when it changed the block; the server handles the dig in its next tick.
+        digs.add(new double[] {x, y, z, client.x(), client.y(), client.z(), at, proxy ? -1 : 1});
+        if (proxy) {
+            toClient(at, BLOCK_BACK, x, y, z);
+        }
+        arena.soft(x, y, z, tick + 80);
+        lastArrival = at;
+        player.clientDigging(at, ConnectionEvents.DIG_START);
+        player.digTarget(at, x, y, z, state >>> 4, 0, 0);
     }
 
     private void useItem() {
@@ -448,6 +512,8 @@ public final class VanillaClientRun implements VanillaClient.Output {
         private final int[] states = new int[SIZE * SIZE * HEIGHT];
         private final VanillaClient client;
         private int strider;
+        private int[] softUntil;
+        private int now;
 
         Arena(VanillaClient client) {
             this.client = client;
@@ -594,17 +660,32 @@ public final class VanillaClientRun implements VanillaClient.Output {
                 fill(f[0], 4, f[1], f[0], 7, f[1], flowing | 8);
                 set(f[0], 8, f[1], flowing | 1);
                 for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                    if (state(f[0] + side[0], 4, f[1] + side[1]) == 0) {
+                    if (placed(f[0] + side[0], 4, f[1] + side[1]) == 0) {
                         set(f[0] + side[0], 4, f[1] + side[1], flowing | (water ? 1 : 2));
                     }
                 }
             }
         }
 
-        @Override
-        public int state(int x, int y, int z) {
+        /** The client may not have the block at this place until {@code tick} (as BlockSync knows it: 3 s). */
+        void soft(int x, int y, int z, int tick) {
+            if (softUntil == null) {
+                softUntil = new int[states.length];
+            }
+            softUntil[(y * SIZE + z) * SIZE + x] = tick;
+        }
+
+        /** The server's block. */
+        int placed(int x, int y, int z) {
             return x < 0 || z < 0 || x >= SIZE || z >= SIZE || y < 0 ? STONE
                     : y >= HEIGHT ? 0 : states[(y * SIZE + z) * SIZE + x];
+        }
+
+        @Override
+        public int state(int x, int y, int z) {
+            int state = placed(x, y, z);
+            return softUntil == null || state == 0 || x < 0 || z < 0 || x >= SIZE || z >= SIZE || y < 0
+                    || now > softUntil[(y * SIZE + z) * SIZE + x] ? state : state | OR_AIR;
         }
 
         @Override
@@ -626,7 +707,7 @@ public final class VanillaClientRun implements VanillaClient.Output {
             for (int x = floor(minX); x <= floor(maxX); x++) {
                 for (int y = floor(minY); y <= floor(maxY); y++) {
                     for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                        if (!id.test(state(x, y, z) >>> 4)) {
+                        if (!id.test(placed(x, y, z) >>> 4)) {
                             return false;
                         }
                     }
@@ -653,7 +734,7 @@ public final class VanillaClientRun implements VanillaClient.Output {
 
         @Override
         public boolean plainFloor(double x, double y, double z, long ackedSequence) {
-            return !slippery(state(floor(x), floor(y) - 1, floor(z)) >>> 4);
+            return !slippery(placed(floor(x), floor(y) - 1, floor(z)) >>> 4);
         }
 
         @Override

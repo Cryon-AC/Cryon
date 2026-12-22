@@ -124,6 +124,15 @@ public final class VanillaRecording implements VanillaClient {
     }
 
     @Override
+    public void blockBack(int x, int y, int z, int state, double px, double py, double pz) {
+        try {
+            position();
+        } catch (IOException e) {
+            throw new IllegalStateException("recording " + protocol + " " + features + " " + seed, e);
+        }
+    }
+
+    @Override
     public void useItem(boolean use) {
     }
 
@@ -266,6 +275,12 @@ public final class VanillaRecording implements VanillaClient {
             by = Double.doubleToRawLongBits(y);
             bz = Double.doubleToRawLongBits(z);
             client.teleport(x, y, z, yaw, pitch);
+        }
+
+        @Override
+        public void blockBack(int x, int y, int z, int state, double px, double py, double pz) {
+            client.blockBack(x, y, z, state, px, py, pz);
+            position(client.x(), client.y(), client.z());
         }
 
         @Override

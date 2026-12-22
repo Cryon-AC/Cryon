@@ -123,7 +123,7 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
         newEntity(player);
         long ackedSeq = player.latency().ackedSequence();
         settleFood(ackedSeq);
-        long answers = player.teleportAnswers();
+        long answers = player.placements();
         int lives = player.respawns();
         boolean moved = answers != teleports || lives != respawns;
         teleports = answers;

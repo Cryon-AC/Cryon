@@ -46,6 +46,27 @@ class VanillaRecordingsTest {
         assertTrue(liquidJudged >= liquid * 0.6D, "judged " + liquidJudged + " of " + liquid + " in liquid");
     }
 
+    /**
+     * 1.19+ in a protected area: it digs under and around itself, the server refuses it, and the client is put back where
+     * it dug each time a block comes back around it. Each of these runs failed a check once.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"1.19.4", "1.21.1", "1.21.11"})
+    void refusedDigsFlagNothing(String release) throws IOException {
+        int runs = 0;
+        long judged = 0;
+        try (DataInputStream in = open("refused-" + release)) {
+            for (VanillaRecording r = VanillaRecording.next(in); r != null; r = VanillaRecording.next(in)) {
+                VanillaClientRun run = new VanillaClientRun(r, r.features, r.seed, r.ticks).run();
+                String name = release + " " + r.features + ":" + r.seed;
+                assertTrue(run.flags.isEmpty(), () -> name + " " + run.flags + " " + run.details.get(0));
+                runs++;
+                judged += run.judged();
+            }
+        }
+        assertTrue(runs == 6 && judged >= 2000, "runs " + runs + " judged " + judged);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"1.12.2", "1.16.5", "1.21.11"})
     void changedClientsAreCaught(String release) throws IOException {

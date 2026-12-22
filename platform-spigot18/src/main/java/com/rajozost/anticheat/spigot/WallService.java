@@ -24,6 +24,7 @@ import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.wall.RayShapes;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -350,6 +351,7 @@ final class WallService implements Listener {
                 lane.view.use(online.getWorld(), session.blockSync(), session.protocol(), links(session), now);
                 // PhaseC/D read every collision shape through PredictionA's world (set up again for PredictionA below).
                 session.blockSync().legacyClient(session.context().legacyClient());
+                session.blockSync().predicts(Protocols.putsBack(session.protocol()), session.versionMisjudged());
                 lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             }
             long p0 = perf == null ? 0L : System.nanoTime();
@@ -377,6 +379,7 @@ final class WallService implements Listener {
         PredictionChecks prediction = session.check(PredictionChecks.class);
         if (prediction != null && online != null && prediction.hasQueued()) {
             session.blockSync().legacyClient(session.context().legacyClient());
+            session.blockSync().predicts(Protocols.putsBack(session.protocol()), session.versionMisjudged());
             lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             long p0 = perf == null ? 0L : System.nanoTime();
             prediction.drain(lane.predictionWorld, now);

@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.util.Cells;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -229,6 +230,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             resetSent = false;
             prevExact = true;
         }
+        PutBacks back = teleported || resetSent ? null : player.putBack();
+        // Out of a block that came back, to within a block of where it stood before: not far enough to pass one.
+        boolean putBack = back != null && back.closer();
         boolean exact = self.positionExact();
         if (!exact) {
             prevExact = false;
@@ -237,7 +241,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         double x = self.x();
         double y = self.y();
         double z = self.z();
-        if (resetSent) {
+        if (resetSent || putBack) {
             // No reference (first position, or after riding, death or spectator): this one becomes it.
             push(x, y, z, acked, nanos, START);
             resetSent = false;

@@ -253,6 +253,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private boolean prevOnGround;
     private boolean prevSneaking;
     private long prevTeleportAnswers;
+    private long prevPlacements;
     private int attacksThisTick;
     // VelocityC: the tick before the previous one and the previous displacement.
     private boolean prevUsable;
@@ -501,7 +502,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         int attacks = attacksThisTick;
         attacksThisTick = 0;
         boolean usable = hasPrev && self.hasPosition() && self.hasLook()
-                && player.pendingTeleports() == 0 && player.teleportAnswers() == prevTeleportAnswers
+                && player.pendingTeleports() == 0 && player.placements() == prevPlacements
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
@@ -572,6 +573,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         prevOnGround = self.onGround();
         prevSneaking = self.sneaking();
         prevTeleportAnswers = player.teleportAnswers();
+        prevPlacements = player.placements();
         prevAdjacentOpen = gaps.adjacentInOpenAir();
     }
 

@@ -145,6 +145,15 @@ public final class MovementPredictor {
          * the answer is still to come ({@link #ANSWER_SURE}, {@link #ANSWER_OR_TICK}, {@link #ANSWER_OR_NEXT_TICK}).
          */
         public int resetDoubt;
+        /**
+         * The client may have been put back at {@code backX..Z} before this tick, motion and all else kept ({@code
+         * ClientLevel.syncBlockState}); {@link #backLikely}: this fits its move at least as well as going on.
+         */
+        public boolean back;
+        public boolean backLikely;
+        public double backX;
+        public double backY;
+        public double backZ;
         /** This tick's packet may have been the answer to the last teleport instead, and the one before it a tick's. */
         public boolean maybeAnswer;
         /**
@@ -665,6 +674,34 @@ public final class MovementPredictor {
     }
 
     /**
+     * The client may stand at {@link Tick#backX} now, or where it was: each state it may be in is a start at both.
+     */
+    private void putBack(Tick t) {
+        boolean exact = settle >= SETTLED || altStartCount > 0 && !altLearning;
+        int n = altStartCount;
+        if (2 * n + 1 > altStarts.length) {
+            // Too many states (the Depth Strider level not known): the place its move fits.
+            if (t.backLikely) {
+                state.place(t.backX, t.backY, t.backZ);
+                for (int i = 0; i < n; i++) {
+                    altStarts[i].place(t.backX, t.backY, t.backZ);
+                }
+            }
+            return;
+        }
+        for (int i = 0; i <= n; i++) {
+            PlayerPhysics p = altStart(altStartCount++);
+            p.copyFrom(i == 0 ? state : altStarts[i - 1]);
+            p.place(t.backX, t.backY, t.backZ);
+        }
+        if (exact) {
+            settle = 0;
+        } else {
+            altLearning = true;
+        }
+    }
+
+    /**
      * After a tick whose packet may have been the last teleport's answer ({@link Tick#maybeAnswer}): the client then
      * stands there without motion, and the tick was the packet taken for that answer before. If no tick ends there as
      * the client reported it, it was the answer.
@@ -796,9 +833,13 @@ public final class MovementPredictor {
             if (!t.exact) {
                 return;
             }
-            begin(t);
+            begin(w, t);
             pistons.lose(world);
             return;
+        }
+
+        if (t.back && !t.reset) {
+            putBack(t);
         }
 
         int keysBefore = lastKeys;
@@ -812,6 +853,14 @@ public final class MovementPredictor {
         boolean pistonsLost = pistonVariants < 0;
         int variantCount = Math.max(1, pistonVariants);
 
+        if (t.depthStrider < 0 && altStartCount > 0 && Math.min(t.attacks, MAX_SLOWDOWNS) > 1) {
+            // Each start with each level and each number of slowdowns: more time than a client that sends attacks by the
+            // dozen may take. It is followed from one of them, within the slack.
+            altStartCount = 0;
+            altLearning = false;
+            settle = 0;
+            motionSlack = Math.max(motionSlack, STRIDER_SLACK);
+        }
         // After a tick that ended alike with inputs that leave different states, each of them is a start (all exact).
         boolean pinned = altStartCount > 0 && !altLearning;
         altLearning = false;
@@ -1806,7 +1855,7 @@ public final class MovementPredictor {
     }
 
     /** A new start: the position is the client's, the motion is learned from the next tick. */
-    private void begin(Tick t) {
+    private void begin(BlockStates w, Tick t) {
         state.x = t.x;
         state.y = t.y;
         state.z = t.z;
@@ -1828,6 +1877,10 @@ public final class MovementPredictor {
         motionSlack = MAX_SLACK;
         settle = 0;
         known = true;
+        if (Protocols.newerThan18(t.protocol)) {
+            // The pose it may have, the cobweb or lava it touched, a swim that may have begun.
+            state.skipped(w, t.x, t.y, t.z, t.sneaking, t.sprinting);
+        }
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
         lastSneaking = t.sneaking;
