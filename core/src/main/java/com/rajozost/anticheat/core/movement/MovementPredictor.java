@@ -468,7 +468,7 @@ public final class MovementPredictor {
                 lastReportedGround = t.onGround;
                 lastSprinting = t.sprinting;
                 lastSneaking = t.sneaking;
-                state.skipped(t.sneaking);
+                state.skipped(t.protocol, t.sneaking, t.sprinting);
             }
             return;
         }
@@ -646,11 +646,9 @@ public final class MovementPredictor {
             }
             start.inWeb = web;
         }
-        if (!landed && (start.body & PlayerPhysics.SWIMS) != 0) {
-            // The server's own flags (sent back to the player after a sprint or a sneak, without the swimming bit)
-            // stop a swim: the tick begins without it, which only shows where the eyes are over the water.
+        if (!landed && PlayerPhysics.otherSwim(start.body) != start.body) {
             int body = start.body;
-            start.body &= ~PlayerPhysics.SWIMS;
+            start.body = PlayerPhysics.otherSwim(body);
             landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
             start.body = body;
         }

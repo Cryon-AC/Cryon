@@ -6,6 +6,8 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -29,7 +31,11 @@ import java.util.function.Supplier;
  *   <li>a jump sent in a tick where the key was not released (it was not down the tick before, or is still down);</li>
  *   <li>a power other than the one the key's held ticks charged (a tap that jumps at full power).</li>
  * </ul>
- * The counter is known only after a press seen in the same ride (a ride is a run of ticks with {@code C0C}). Each
+ * 1.9+ clients charge it alike ({@code LocalPlayer.aiStep}). 1.21.2+ send no {@code C0C} of their own: the jump key is
+ * the {@code PLAYER_INPUT} one of each look packet of a ride ({@link PlayerContext#inputKeys}); where the translator does
+ * not report the keys, only the powers are judged.
+ *
+ * <p>The counter is known only after a press seen in the same ride (a ride is a run of ticks with {@code C0C}). Each
  * failure adds 2 (threshold 2.5): the second is confirmed. O(1) per packet, no allocation unless it reports.
  */
 public final class HorseJumpChecks implements PlayerContext.VehicleListener, PlayerContext.TickListener {
@@ -84,13 +90,29 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (Protocols.steersByKeys(player.protocol())) {
+            // The tick's keys precede its look packet, which a ride sends every tick (LocalPlayer.tick).
+            int self = player.selfEntityId();
+            long acked = player.latency().ackedSequence();
+            if (player.inputReported() && player.pendingTeleports() == 0 && player.riding().known(self, acked)
+                    && !player.riding().possiblyOnFoot(self, acked)) {
+                ride(player, (player.inputKeys() & InputKeys.JUMP) != 0);
+            } else {
+                forget();
+            }
+            return;
+        }
         if (!steered) {
             // Not riding in the last tick: the key history and the counter are unknown again.
-            wasJumpKnown = false;
-            known = false;
-            pendingBoost = -1;
+            forget();
         }
         steered = false;
+    }
+
+    private void forget() {
+        wasJumpKnown = false;
+        known = false;
+        pendingBoost = -1;
     }
 
     @Override
@@ -113,7 +135,16 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
     @Override
     public void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
                                boolean unmount) {
+        if (Protocols.steersByKeys(player.protocol())) {
+            // The translator's own, not one a tick.
+            return;
+        }
         steered = true;
+        ride(player, jump);
+    }
+
+    /** A riding tick with the jump key {@code jump}. */
+    private void ride(PlayerContext player, boolean jump) {
         if (pendingBoost >= 0) {
             judgeRelease(player, jump);
         }

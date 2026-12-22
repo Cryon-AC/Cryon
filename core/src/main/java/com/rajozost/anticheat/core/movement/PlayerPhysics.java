@@ -162,6 +162,8 @@ public final class PlayerPhysics {
     static final int TOUCHED_LAVA = 16;
     /** {@link #body}: the pose depended on a block not known. */
     static final int BODY_UNSURE = 32;
+    /** {@link #body}: a swim may have begun in a tick that was not played ({@link #skipped}). */
+    static final int SWIM_UNSEEN = 64;
     /** 1.14+: no liquid within a block of the box where the tick starts (known by the caller; the scans are skipped). */
     public boolean dry;
     /** 1.14+: what the start of the tick decides whatever the keys ({@link #begin}); null not computed yet. */
@@ -1860,13 +1862,25 @@ public final class PlayerPhysics {
     }
 
     /**
-     * A tick of a 1.9+ client that is not played (a teleport on its way, a ride): the shift key and the pose it ends
-     * with. One that swam or crawled may still.
+     * A tick of a 1.9+ client that is not played (a teleport on its way, a ride): the shift key, the pose it ends with
+     * and the swim it may have begun. One that crawled may still.
      */
-    void skipped(boolean sneaks) {
+    void skipped(int release, boolean sneaks, boolean sprints) {
         sneaking = sneaks;
-        body = (body & (SWIMS | BODY_UNSURE)) != 0 || (body & POSE) == SWIMMING ? body | BODY_UNSURE
-                : sneaks ? CROUCHING : STANDING;
+        boolean swims = (body & SWIMS) != 0;
+        int unsure = body & BODY_UNSURE | ((body & POSE) == SWIMMING && !swims ? BODY_UNSURE : 0);
+        body = (sneaks ? CROUCHING : STANDING) | unsure
+                | (Protocols.modernCollision(release) && (sprints || swims) ? SWIM_UNSEEN : 0);
+    }
+
+    /** The other swim {@link #body} may begin a tick with, itself if there is none. */
+    static int otherSwim(int body) {
+        if ((body & SWIMS) != 0) {
+            // The server's own flags (sent back to the player after a sprint or a sneak, without the swimming bit) stop
+            // a swim, which only shows where the eyes are over the water.
+            return body & ~SWIMS;
+        }
+        return (body & SWIM_UNSEEN) != 0 ? body & ~(POSE | SWIM_UNSEEN) | SWIMMING | SWIMS | EYES_WET : body;
     }
 
     /** Whether the pose of {@link #body} is not standing (crouching, swimming or crawling). */
@@ -1944,6 +1958,9 @@ public final class PlayerPhysics {
         boolean swims = airSprinting && !flewBefore && ((b & SWIMS) != 0 ? s.inWater
                 : under && (protocol < Protocols.V1_17_1 || waterAtFeet(w)));
         b = b & ~(SWIMS | EYES_WET) | (swims ? SWIMS : 0) | (eyes ? EYES_WET : 0);
+        if (!airSprinting || !s.inWater) {
+            b &= ~SWIM_UNSEEN;
+        }
         double room = headroom(w);
         int pose = b & POSE;
         if (!fits(room, height())) {

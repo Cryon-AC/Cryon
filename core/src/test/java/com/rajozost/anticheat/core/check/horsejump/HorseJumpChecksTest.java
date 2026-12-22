@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.horsejump;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.self.InputKeys;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -27,6 +28,8 @@ class HorseJumpChecksTest {
     private int counter;
     private float power;
     private long now;
+    /** 1.21.2+: the keys go out in their own packet when they change; steer packets are not the client's. */
+    private boolean keyed;
 
     HorseJumpChecksTest() {
         player.addVehicleListener(checks);
@@ -52,9 +55,35 @@ class HorseJumpChecksTest {
             counter++;
             power = HorseJumpChecks.power(counter);
         }
+        if (keyed) {
+            if (jump != wasJump) {
+                player.clientInput(now, InputKeys.FORWARD | (jump ? InputKeys.JUMP : 0));
+                player.clientSteerVehicle(now, 0, 0.98F, jump, false);
+            }
+            player.clientFlying(now, false, 0, 0, 0, true, 0, 0, false);
+        } else {
+            player.clientFlying(now, false, 0, 0, 0, true, 0, 0, false);
+            player.clientSteerVehicle(now, 0, 0.98F, jump, false);
+        }
         wasJump = jump;
-        player.clientFlying(now, false, 0, 0, 0, true, 0, 0, false);
-        player.clientSteerVehicle(now, 0, 0.98F, jump, false);
+    }
+
+    /** A 1.21.2+ client on a horse (entity 9), its keys reported or not. */
+    private void modern(boolean reported) {
+        keyed = true;
+        player.clientVersion(now, 769);
+        if (reported) {
+            player.clientInput(now, InputKeys.STATE);
+        }
+        player.serverJoinGame(now, 1);
+        attach(9);
+    }
+
+    private void attach(int vehicle) {
+        player.serverAttachEntity(now, 1, vehicle);
+        transaction = (short) (transaction <= -20000 ? -1 : transaction - 1);
+        player.serverTransaction(now, 0, transaction, false);
+        player.clientTransaction(now, 0, transaction, true);
     }
 
     private void ride(boolean jump) {
@@ -66,6 +95,8 @@ class HorseJumpChecksTest {
             ride(true);
         }
     }
+
+    private short transaction;
 
     private void walk() {
         now += TICK;
@@ -116,6 +147,49 @@ class HorseJumpChecksTest {
         ride(false, 100); // charged 20
         assertEquals(2, checks.failures());
         assertTrue(violations.get(1).confirmed);
+    }
+
+    @Test
+    void modernChargeIsReadFromTheInputPackets() {
+        modern(true);
+        Random random = new Random(121);
+        ride(false);
+        for (int i = 0; i < 20_000; i++) {
+            if (random.nextInt(400) == 0) {
+                attach(-1);
+                walk();
+                attach(9);
+            }
+            boolean jump = wasJump ? random.nextInt(25) != 0 : random.nextInt(6) == 0;
+            ride(jump);
+        }
+        assertTrue(checks.judged() > 500, "judged " + checks.judged());
+        assertTrue(violations.isEmpty(), () -> violations.get(0).detail);
+        ride(false);
+        for (int i = 0; i < 12; i++) {
+            ride(false);
+        }
+        ride(true);
+        ride(false, 100);
+        assertEquals(1, checks.failures());
+        ride(false);
+        ride(false, -1);
+        player.clientRidingJump(now, 100);
+        ride(false);
+        assertEquals(2, checks.failures());
+        assertTrue(violations.get(1).confirmed);
+    }
+
+    @Test
+    void modernWithoutKeysOnlyJudgesThePower() {
+        modern(false);
+        ride(false);
+        ride(true);
+        ride(false, 100);
+        assertEquals(0, checks.failures());
+        ride(true);
+        ride(false, 55);
+        assertEquals(1, checks.failures());
     }
 
     @Test

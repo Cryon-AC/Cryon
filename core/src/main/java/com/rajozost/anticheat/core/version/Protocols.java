@@ -359,6 +359,14 @@ public final class Protocols {
         return protocol >= V1_15 ? (int) Math.floor(y - 0.5000001D) : (int) Math.floor(y) - 1;
     }
 
+    /**
+     * 1.21.2+: a riding client sends its keys only when they change ({@code PLAYER_INPUT}); its steer packets are the
+     * translator's.
+     */
+    public static boolean steersByKeys(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
     /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */
     public static boolean sendsTickEnd(int protocol) {
         return protocol >= V1_21_2;
