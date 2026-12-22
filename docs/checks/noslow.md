@@ -19,9 +19,20 @@ of the acceleration.
 | Components under 0.005 zeroed | exact |
 | Input with an item in use, any direction | 0.0277 x speed on the ground, 0.0055 in the air |
 
-Speed is the higher of the Speed effect (1 + 0.2 per level) and a factor learned from plain ground moves without an
-item in use (plugins, traces started mid-session; at most 1.6, forgotten after 60 s). A jump adds no horizontal boost
-because the sprint is already off.
+Speed is the client's own movement speed attribute, followed from the `S20`s by transaction (`SpeedFollower`, shared
+with SpeedA/C). It can hold the sprint modifier while the client blocks: an `S20` the server wrote before it saw the
+sprint stop puts the modifier back, and a client that uses an item never calls `setSprinting`, so its input stays x1.3
+until it sprints again. Until the client has processed its first `S20` (a trace started mid-session, or from before
+S20 was recorded) the Speed effect (1 + 0.2 per level) and a factor learned from plain ground moves without an item in
+use (at most 1.6, forgotten after 60 s) stand in. A jump adds no horizontal boost because the sprint is already off.
+
+**Sneaking at an edge.** `Entity.moveEntity` shortens the move of a sneaking player on the ground in steps of 0.05 so
+it stays on the block, and leaves the motion as it was. The next move then carries more than the displacement shows.
+The kept motion lies between the displacement and what the move before carried plus the sneaking input (0.3 x 0.98 per
+key), per axis. A tick that fails the plain sum and touches such a move is tried again with that range: explained, it
+is neither passed nor failed (`edgeTicks`); otherwise it fails by what is left. Without an edge nothing changes. A
+client that only claims to sneak gains little: the range ends at a sneaking walk's own motion (0.09 a tick), and
+PredictionA and SprintC judge the claimed sneak itself.
 
 A tick in use **fails** when the input it needed is more than `margin` (default 0, only the float tolerance of 0.002;
 legit traces peak 0.0003 below it) beyond that; it **passes** when it is within.
@@ -59,7 +70,8 @@ Trace records (from this build): `traceItemUse` (42) right before each `C08` ite
 
 ## What is not judged
 
-Walls, ice, slime, liquids, ladders and webs around the moves; velocity and explosions (that tick and the next);
+Walls, ice, slime, liquids, ladders and webs around the moves; velocity and explosions (that tick and the next, each
+of several within one round trip);
 teleports; riding; creative and spectator; an open window (InventoryWalkA's case);
 unknown own entity id (velocity unknown); the death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2).
 
@@ -102,6 +114,12 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
   start before its flying packet); after it 550 passed, 0 failed. The cheat traces above are unchanged (NoSlow 953,
   NoItemRelease 713 flags).
 
+- 2026-12-22 (#41): 1.8.9 clients on the exact physics, all three failing before the fix. Sword blocks while sneaking on
+  and off at the edges of a platform and on a one block path (`VanillaMovementTest`), Speed renewed every second while
+  sprinting and blocking, and explosions two ticks apart (`NoSlowLagTest`, 0-500 ms, 54 runs of 2 min each): 0 failed
+  ticks. Fuzzer: 0 of 1,300 vanilla seeds (2 before). NoSlow in the same harness, Speed 0-II and explosions, 0-450 ms:
+  confirmed more than 100 times a minute.
+
 ## Known false positives (to verify with traces)
 
 - Replays without blocks (CorpusTest, TraceReport) only judge "a component that stopped at 0" as a wall. A move cut short
@@ -110,7 +128,8 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
   the wall and skips the tick.
 
 - A plugin that changes the item in hand without a packet the client sees as a new stack.
-- Movement speed changed by a plugin above x1.6 without a learned plain-ground move.
+- Traces without `S20` records: movement speed changed by a plugin above x1.6 without a learned plain-ground move.
+- Sneaking at the edge of ice: the kept motion decays slower there than the plain floor's friction says.
 - A server where the client's hunger lags more than one point behind the server's.
 
 ## NoSlowB: the same rule through the prediction

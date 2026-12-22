@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.punish.SetbackRotation;
 import java.lang.reflect.Proxy;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -68,5 +69,19 @@ class SetbackTeleportTest {
         assertTrue(SetbackTeleport.send(player(stands, false, false), new Location(null, 3.5, 4.0, 3.25), landed));
         assertEquals(3.5, landed.getX());
         assertEquals(3.25, landed.getZ());
+    }
+
+    /** The S08 of a setback that went out keeps the client's look; a cancelled one leaves nothing to match. */
+    @Test
+    void onlyASetbackThatWentOutKeepsTheLook() {
+        Location[] stands = {new Location(null, 10.5, 4.0, 10.5)};
+        Location landed = new Location(null, -1, -1, -1);
+        SetbackRotation rotation = new SetbackRotation();
+        assertFalse(SetbackTeleport.send(player(stands, false, true), new Location(null, 3.5, 4.0, 3.5), landed,
+                rotation));
+        assertFalse(rotation.take(3.5, 4.0, 3.5));
+        assertTrue(SetbackTeleport.send(player(stands, false, false), new Location(null, 3.5, 4.0, 3.5), landed,
+                rotation));
+        assertTrue(rotation.take(3.5, 4.0, 3.5));
     }
 }
