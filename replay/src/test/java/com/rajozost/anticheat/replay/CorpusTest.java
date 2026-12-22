@@ -637,6 +637,10 @@ class CorpusTest {
             ctx.addItemUseListener(fastPlace);
             ctx.addPlaceListener(scaffold);
             ctx.addTickListener(scaffold);
+            if (via) {
+                // The main thread's drain (WallService): the fuzzer's client never swims or crawls.
+                ctx.addTickListener((p, nanos) -> scaffold.drain(ModernClientReplay.DRY));
+            }
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);
             ctx.addPacketFieldListener(interact);

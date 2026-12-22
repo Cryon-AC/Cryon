@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.SkipClock;
 
 import java.util.function.Supplier;
 
@@ -28,8 +29,9 @@ import java.util.function.Supplier;
  * tick's click to the landing tick's click, and the next jump starts the tick after landing: one level per jump, at
  * least {@value #MIN_GAP} ticks between two placements and {@value #PERIOD} more for every further level (8 ticks per
  * block). Jump Boost I peaks below 2 blocks with a longer arc, so the same bound holds; Jump Boost II+ is not judged.
- * Climbing and swimming only rise slower. A run fails when its last 2, 3 or 4 placements took fewer ticks than that
- * ({@code margin} ticks are taken off the requirement).
+ * Climbing and swimming only rise slower. A run fails when its last 2, 3 or 4 placements, or all since its first, took
+ * fewer ticks than that ({@code margin} ticks are taken off the requirement): the first gap is {@value #MIN_GAP} ticks
+ * instead of {@value #PERIOD}, so a tower a tick per level too fast only shows over a longer run.
  *
  * <p>PredictionA does not judge ticks while a block the client placed itself is not yet confirmed by the server, which
  * is every tick of a fast tower; TowerA closes that hole with tick counting alone (no timing, lag does not matter).
@@ -40,9 +42,9 @@ import java.util.function.Supplier;
  *
  * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}) jump the same arc: the motion cutoff of 0.003 keeps the apex tick's
  * 0.003 rise the 1.8.9 client zeroes, which the arc above already counts, so the bound is theirs too. A client that
- * skips idle ticks ({@link PlayerContext#tickGap}, the apex tick of a jump without turning is one) is counted with
- * every tick its spans may hold, and a placement is judged when its span ends, with the most ticks it may have taken.
- * O(1) per packet, no allocation unless it reports.
+ * skips idle ticks ({@link PlayerContext#tickGap}, the apex tick of a jump without turning is one) is counted from each
+ * of the run's placements with the most ticks it can have skipped since, each once ({@link SkipClock}). O(1) per
+ * packet, no allocation unless it reports.
  */
 public final class TowerChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
@@ -56,6 +58,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     /** Ticks after a boost in which a new one (not the same throw) does not restart the run. */
     static final int BOOST_WINDOW = 40;
     private static final int FACE_TOP = 1;
+    /** The last placements of a run kept; the one it started with follows them in the arrays once it is older. */
+    private static final int LAST = 4;
     private static final double HALF_WIDTH = 0.3D;
     private static final double EPS = 1e-6D;
     /** Largest one-tick rise of a jump with Jump Boost I ({@code 0.42F + 0.1F}), plus rounding. */
@@ -72,12 +76,13 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private long tick;
     private int pendingFace = -1;
 
-    // The run: column, level of the last clicked block, and the ticks of its last four placements (newest last).
+    // The run: column, level of the last clicked block, and the ticks of its last four placements (newest last), then
+    // of its first one.
     private int runLength;
     private int runX;
     private int runZ;
     private int runY;
-    private final long[] runTicks = new long[4];
+    private final long[] runTicks = new long[LAST + 1];
     /**
      * The run's columns (the player's box overlaps at most four) and the level of the highest block the run placed in
      * each: a run goes on when the next block stacks on one of them at the run's top level.
@@ -87,7 +92,13 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private final int[] colTop = new int[4];
     private int columns;
     /** Feet (last sent) at each of those placements, minus the top of the new block: how far above it the player was. */
-    private final double[] runSlack = new double[4];
+    private final double[] runSlack = new double[LAST + 1];
+    /** A client that skips ticks: the most it can have skipped since each of those placements, and their clocks. */
+    private final int[] runSkipped = new int[LAST + 1];
+    private final SkipClock[] runSkips = {new SkipClock(), new SkipClock(), new SkipClock(), new SkipClock(),
+            new SkipClock()};
+    /** Placements of the run before the last {@link #LAST}. */
+    private int runBefore;
 
     private long motionSeq = -1;
     private int ticksSinceMotion = MOTION_GRACE_TICKS;
@@ -98,10 +109,11 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private boolean hasPrevY;
     private double lastRise;
     private long lastBoostTick = Long.MIN_VALUE / 2;
+    private int boostSkipped;
+    private final SkipClock boostSkips = new SkipClock();
     private double prevY;
     private long placementsJudged;
-    /** A client that skips ticks placed the run's newest block in this span: judged when the span ends. */
-    private boolean judgeAtTickEnd;
+    private long placeNanos;
 
     public TowerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -111,6 +123,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         pendingFace = face;
+        placeNanos = nanos;
     }
 
     @Override
@@ -133,10 +146,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         int column = column(x, z);
         if (runLength > 0 && column >= 0 && colTop[column] == y && y == runY + 1) {
             // Stacked on a block of the run at its top level: one level higher.
-            if (runLength == runTicks.length) {
-                System.arraycopy(runTicks, 1, runTicks, 0, runTicks.length - 1);
-                System.arraycopy(runSlack, 1, runSlack, 0, runSlack.length - 1);
-                runLength--;
+            if (runLength == LAST) {
+                shift();
             }
         } else if (runLength > 0 && y <= runY && Math.abs(x - runX) <= 1 && Math.abs(z - runZ) <= 1) {
             // A block no higher than the run's top, next to it under the same player (the same block again, or a
@@ -145,6 +156,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
             return;
         } else {
             runLength = 0;
+            runBefore = 0;
             columns = 0;
         }
         remember(x, y + 1, z);
@@ -152,16 +164,31 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         runZ = z;
         runY = y;
         runSlack[runLength] = self.y() - (y + 2);
+        runSkipped[runLength] = 0;
+        runSkips[runLength].clear();
         runTicks[runLength++] = tick;
-        judgeAtTickEnd = false;
         if (runLength >= 2 && !exempt(player)) {
-            if (player.skipsTicks()) {
-                // The span may hold more ticks than one; the newest block may have been placed in the last of them.
-                judgeAtTickEnd = true;
-            } else {
-                judge(player, 0);
-            }
+            judge(player);
         }
+    }
+
+    /** Makes room for the next placement; the run's first one stays. */
+    private void shift() {
+        SkipClock oldest = runSkips[0];
+        if (runBefore++ == 0) {
+            runTicks[LAST] = runTicks[0];
+            runSlack[LAST] = runSlack[0];
+            runSkipped[LAST] = runSkipped[0];
+            runSkips[LAST].copy(oldest);
+        }
+        for (int i = 1; i < LAST; i++) {
+            runTicks[i - 1] = runTicks[i];
+            runSlack[i - 1] = runSlack[i];
+            runSkipped[i - 1] = runSkipped[i];
+            runSkips[i - 1] = runSkips[i];
+        }
+        runSkips[LAST - 1] = oldest;
+        runLength--;
     }
 
     /** Index of column {@code (x, z)} among the run's columns, or -1. */
@@ -206,8 +233,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
                 || player.riding().possiblyRiding(player.selfEntityId(), acked);
     }
 
-    /** {@code late}: ticks the newest placement may lie after its counted tick. */
-    private void judge(PlayerContext player, int late) {
+    private void judge(PlayerContext player) {
         CheckSettings s = config.get().get(CheckType.TOWER_A);
         if (!s.enabled) {
             return;
@@ -216,10 +242,18 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         int worst = 0;
         int worstLevels = 0;
         long worstTicks = 0;
+        boolean skipping = player.skipsTicks();
         double[] rise = Math.max(jumpLevel, jumpLevelBefore) >= 1 ? RISE_BOOST : RISE;
-        for (int n = 2; n <= runLength; n++) {
-            long took = runTicks[runLength - 1] + late - runTicks[runLength - n];
-            double slack = runSlack[runLength - n];
+        for (int k = 2; k <= runLength + (runBefore > 0 ? 1 : 0); k++) {
+            boolean first = k > runLength;
+            int from = first ? LAST : runLength - k;
+            int n = first ? runLength + runBefore : k;
+            long took = runTicks[runLength - 1] - runTicks[from];
+            if (skipping) {
+                // And the ticks skipped since, those of this span before the click too.
+                took += runSkipped[from] + runSkips[from].mostAt(player, placeNanos);
+            }
+            double slack = runSlack[from];
             int levels = n - 1;
             int need;
             if (slack <= rise[rise.length - 1] - 1 + EPS) {
@@ -280,15 +314,19 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        int gap = player.tickGap();
-        if (judgeAtTickEnd) {
-            judgeAtTickEnd = false;
-            if (runLength >= 2) {
-                judge(player, gap);
+        if (player.skipsTicks()) {
+            // Every tick the span may hold: a placement's ticks are never undercounted.
+            for (int i = 0; i < runLength; i++) {
+                runSkipped[i] += skipped(player, nanos, runSkips[i]);
+            }
+            if (runLength > 0 && runBefore > 0) {
+                runSkipped[LAST] += skipped(player, nanos, runSkips[LAST]);
+            }
+            if (tick - lastBoostTick <= BOOST_WINDOW) {
+                boostSkipped += skipped(player, nanos, boostSkips);
             }
         }
-        // Every tick the span may hold: a placement's ticks are never undercounted.
-        tick += 1 + gap;
+        tick++;
         pendingFace = -1;
         if (ticksSinceMotion < MOTION_GRACE_TICKS && player.latency().ackedSequence() > motionSeq) {
             ticksSinceMotion++;
@@ -311,14 +349,24 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
             // ticks after it rise as a throw does (each at most (rise - 0.08) * 0.98); a new boost within
             // BOOST_WINDOW ticks of the last is a clip, not a bounce, and keeps the run.
             boolean thrown = lastRise > MAX_RISE && rise <= (lastRise - 0.08D) * 0.98D + EPS;
-            if (thrown || tick - lastBoostTick > BOOST_WINDOW) {
+            if (thrown || tick - lastBoostTick + boostSkipped > BOOST_WINDOW) {
                 runLength = 0;
             }
             lastBoostTick = tick;
+            boostSkipped = 0;
+            boostSkips.clear();
         }
         lastRise = rise;
         prevY = y;
         hasPrevY = true;
+    }
+
+    /** The most ticks the span just closed can have skipped, all counted on {@code clock}. */
+    private static int skipped(PlayerContext player, long nanos, SkipClock clock) {
+        int most = clock.most(player, nanos);
+        clock.take(most);
+        clock.settle(player);
+        return most;
     }
 
     @Override

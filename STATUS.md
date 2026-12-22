@@ -209,7 +209,7 @@ no flag outside the capped known false positives (BacktrackE #132; BacktrackA fi
 | FastBowA | #128 | Merged | Needs traces | Bow released after a draw with extra ticks proven by TimerA. 0 failures on 37 shots. Alerts, ban-vl 0. |
 | FastBowB | #187 | Merged | Needs traces | Bow released after one tick with the aim jumped ≥20° and back within 2° the next tick (silent bow aimbot). The second failure is confirmed. 0 failures on 49 legit releases. Alerts, ban-vl 0. |
 | RegenA | #128 | Merged | Needs traces | Heal ≤1.0 (S06, new trace record 50) with extra ticks proven by TimerA in the last 80 ticks. Simulated only (older traces have no S06). Alerts, ban-vl 0. |
-| TowerA | #131 | Merged | Needs traces | Blocks below oneself, one layer higher each time, in fewer ticks than a jump (4 ticks for 1 layer, +8 per layer). Exact tick counting. From 2026-12-22 (#225) a chain follows the columns it built (two-wide tower) and a clip up between blocks keeps it. Closes the hole where PredictionA waits for the server's answer on its own blocks. Simulated legit tower 0 failures; stair bridging (mc test 2026-11-29) 0 failures. Alerts, ban-vl 0. |
+| TowerA | #131 | Merged | Needs traces | Blocks below oneself, one layer higher each time, in fewer ticks than a jump (4 ticks for 1 layer, +8 per layer). Exact tick counting. From 2026-12-22 (#225) a chain follows the columns it built (two-wide tower) and a clip up between blocks keeps it; a run is also measured from its first placement (#329). Closes the hole where PredictionA waits for the server's answer on its own blocks. Simulated legit tower 0 failures; stair bridging (mc test 2026-11-29) 0 failures. Alerts, ban-vl 0. |
 | AutoPotA | #135 | Merged | Needs traces | Slot change (C09) or drop (C07) after a use/attack (C08/C02) in the same tick (AutoPot/AutoSoup/AutoPearl). 1.8.9 reads the hotbar and Q before the mouse. Exact; the second failure is confirmed. 0 failures on all traces (18,368 ticks). Alerts, ban-vl 0. |
 | AutoPotB | #135 | Merged | Needs traces | Rotation jumped ≥20° for an item use and back within 2° the next tick (silent rotation). The second failure is confirmed. 0 failures on 1,111 uses in traces. Alerts, ban-vl 0. |
 | AutoPotC | #319 | Merged | Needs traces | Share of heals (soup, instant-health potion) within 2 ticks after the client saw the damage (transaction-bounded), over sessions (profile). Judged from 40 heals, margin 60 %. No heal traces with record 64 yet. Alerts, ban-vl 0. |
@@ -293,6 +293,8 @@ From 2026-12-22 (#303) also InteractA-D, FastBreakA, AutoToolA and NukerA-C, onl
 (`BlockPick`, pick border 0 from 1.9, a 1.14+ viewer's crouching covers), its tool and hardness rules
 (`BreakSpeed.modernStrength`: buttons, infested blocks, pistons, hoe from 1.16, shears on vines from 1.16.2) and dig
 order (START before the swing, a swing per digging tick bounding the ticks a span may hold).
+From 2026-12-22 (#329) a skipped tick counts once for these block checks (`tracking.SkipClock`): 54 attack tests with
+flying packets sent, left out, filled, held back or missing are caught, 900 fuzzer seeds 0 flags.
 From 2026-12-22 (#302) also BadPacketsA-V and PacketOrderA-C, each rule with the release's packet facts (transactions and
 pings, 1.13+ window clicks outside the tick, 1.17+ click state ids, ViaVersion's 1.20.5-1.21.4 click answer, teleport
 rotation per release, the riding 1.21.2+ teleport confirmation, use rotations, dropped swings in server windows;
