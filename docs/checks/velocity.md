@@ -229,7 +229,7 @@ same way (that case VelocityB already caught in the simulator: forward held leav
 
 **Why a window and not per knockback.** Real traces hold a few ground knockbacks whose move needs an input length no
 key gives although the whole knockback was taken (share 1.000, `echoplayer-...-clean` twice 16 ticks apart,
-PeterPleb's backtrack trace once during a block hit). Unexplained so far (no blocks in those traces). Judged per
+india's backtrack trace once during a block hit). Unexplained so far (no blocks in those traces). Judged per
 knockback they would have failed; in the window they never reach 5 of 20.
 
 **Measured** (simulator, `VelocityChecksTest`, the player facing the attacker so the knockback lies along a key):
