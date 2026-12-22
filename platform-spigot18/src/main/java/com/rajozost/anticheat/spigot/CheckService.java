@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateViaCombat;
+import com.rajozost.anticheat.core.check.LateViaKillAura;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -1503,7 +1504,8 @@ public final class CheckService implements ViolationSink {
             session.register(new HitSelectChecks(cfg, sink));
             session.register(new ShiftChecks(cfg, sink));
             session.context().addAttackListener(checks);
-            session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like NoSlowA.
+            session.register(new KillAuraChecks(cfg, sink, session.camera(), via));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             session.register(new AutoBlockChecks(cfg, sink, via));
             // The release's break speeds (BreakSpeed: its tool and hardness rules) and dig order; spans that may hold
@@ -1711,10 +1713,8 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(route);
         // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
         // only once the client is named 1.9+.
-        LateViaCombat aura = LateViaCombat.lazy(session::versionMisjudged,
-                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera()));
-        session.context().addAttackListener(aura);
-        session.context().addTickListener(aura);
+        session.context().addListeners(new LateViaKillAura(session::versionMisjudged,
+                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera())));
         session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
                 () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
         // Refill of a 1.12+ client, whose own inventory opens without a packet; idle for every other.
