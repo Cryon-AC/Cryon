@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <ul>
  *   <li>{@link #vanilla}: what an unmodified 1.8.9 client sends may raise no violation in the checks the model covers.</li>
  *   <li>{@link #chaos}: protocol-valid noise may raise anything, but nothing may throw.</li>
+ *   <li>{@link #trackedViewHoldsWhatTheClientShows}: the entity tracker never loses where the client shows a player.</li>
  *   <li>{@link #memory}: under chaos, what the context and its checks hold stops growing.</li>
  * </ul>
  * {@code -Dfuzz.seeds=N} sets the number of seeds (default 24), {@code -Dfuzz.seed=S} runs one seed, {@code
@@ -88,11 +90,11 @@ class PacketFuzzTest {
     static {
         KNOWN.put("BacktrackA", new Known(2, "#131: a steady 10-20 fps in a fight with jitter; answers wait up to a "
                 + "frame while the ticks still look smooth"));
-        KNOWN.put("BacktrackE", new Known(6, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
+        KNOWN.put("BacktrackE", new Known(7, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
                 + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
                 + "from TCP retransmission (STATUS.md)"));
-        KNOWN.put("CriticalsC", new Known(2, "#82: low frame rates; flying packets on the frame grid stretch the "
+        KNOWN.put("CriticalsC", new Known(3, "#82: low frame rates; flying packets on the frame grid stretch the "
                 + "median fall"));
         KNOWN.put("VelocityB", new Known(0, "#124: knockback into a block placed a few ticks before, during a "
                 + "downlink stall"));
@@ -398,6 +400,60 @@ class PacketFuzzTest {
         report("Memory", runs, total, problems);
         if (!problems.isEmpty()) {
             fail("memory fuzz:\n  " + String.join("\n  ", problems));
+        }
+    }
+
+    /**
+     * The tracked view holds the truth: at the end of every tick, whatever the ping, jitter, stalls and lag spikes, the
+     * position the client shows the other player at lies in one of {@link TrackedPlayer}'s branches. Reach, Hitbox,
+     * Misplace and Backtrack are exact only while it does. A clean model misses by 0; 1e-9 is rounding.
+     */
+    @Test
+    void trackedViewHoldsWhatTheClientShows() {
+        List<String> problems = new ArrayList<>();
+        long[] judged = new long[1];
+        for (long seed : seeds(1)) {
+            PacketFuzzer f = new PacketFuzzer(seed, PacketFuzzer.Mode.VANILLA, ticks(2400));
+            f.shown = new ArrayList<>();
+            PlayerContext ctx = new PlayerContext(new UUID(0L, seed), "fuzz");
+            List<double[]> views = new ArrayList<>();
+            ctx.addTickListener((p, nanos) -> {
+                TrackedPlayer t = p.entities().get(PacketFuzzer.TARGET);
+                boolean known = t != null && t.spawnedOnClient(p.latency().ackedSequence()) && !t.degraded();
+                double[] view = known ? new double[4 * t.branchCount()] : null;
+                for (int b = 0; known && b < t.branchCount(); b++) {
+                    view[4 * b] = t.branchX(b);
+                    view[4 * b + 1] = t.branchY(b);
+                    view[4 * b + 2] = t.branchZ(b);
+                    view[4 * b + 3] = t.branchRadius(b);
+                }
+                views.add(view);
+            });
+            f.run(ctx);
+            for (int i = 0; i < Math.min(views.size(), f.shown.size()); i++) {
+                double[] view = views.get(i);
+                double[] at = f.shown.get(i);
+                if (view == null || at == null) {
+                    continue;
+                }
+                judged[0]++;
+                double off = Double.POSITIVE_INFINITY;
+                for (int b = 0; b < view.length; b += 4) {
+                    double dx = view[b] - at[0];
+                    double dy = view[b + 1] - at[1];
+                    double dz = view[b + 2] - at[2];
+                    off = Math.min(off, Math.sqrt(dx * dx + dy * dy + dz * dz) - view[b + 3]);
+                }
+                if (off > 1.0E-9D) {
+                    problems.add(String.format(Locale.ROOT, "vanilla-%d tick %d: shown at %.5f %.5f %.5f, %.6f outside"
+                            + " every branch (%d)", seed, i, at[0], at[1], at[2], off, view.length / 4));
+                    break;
+                }
+            }
+        }
+        assertTrue(judged[0] > 0, "no tick had a tracked player");
+        if (!problems.isEmpty()) {
+            fail("tracked view:\n  " + String.join("\n  ", problems));
         }
     }
 

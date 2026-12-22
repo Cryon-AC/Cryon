@@ -155,6 +155,12 @@ wtap-delay-3	85.937500	% af slagene	chance 0.859	5/5	86.7: WTapE 6
 wtap-blockhit	100.000000	% af slagene	chance 1	5/5	-
 hitselect-10	71.093750	% af slagene	chance 0.711	5/5	71.9: HitSelectA 1
 hitselect-servertime-14	100.000000	% af slagene	chance 1	5/5	-
+aura-eating-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+aura-blocking-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+aura-digging-40ms	0.000000	slag/min	chance 0	5/5	0.6: FastBreakA 3 KillAuraA 3
+aura-eating-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+aura-blocking-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+aura-digging-250ms	0.000000	slag/min	chance 0	5/5	0.6: FastBreakA 3 KillAuraA 3
 scaffold-silent	0.000000	placeringer/min	turnSpeed 0, steer 0	5/5	0.4: ScaffoldI 1
 scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 39
 scaffold-keepy	0.000000	placeringer/min	turnSpeed 0	5/5	0.4: ScaffoldI 1

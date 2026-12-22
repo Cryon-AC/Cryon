@@ -1534,6 +1534,15 @@ final class RedTeam {
         // regularly this late, so the timing alone does not tell them apart (docs/checks/hitselect.md).
         list.add(hitSelect("hitselect-servertime-14",
                 "HitSelect på serverens skadetid: ingen klik i 14 ticks (10 + 200 ms)", 14));
+        for (double ping : new double[]{40.0D, 250.0D}) {
+            String ms = (int) ping + "ms";
+            String at = ", " + (int) ping + " ms";
+            list.add(busy("aura-eating-" + ms, "Aura mens der spises" + at, KillAuraSimulation.Busy.EAT, ping));
+            list.add(busy("aura-blocking-" + ms, "Aura mens sværdet blokerer uden at blive sluppet" + at,
+                    KillAuraSimulation.Busy.BLOCK, ping));
+            list.add(busy("aura-digging-" + ms, "Aura mens en blok graves (nuker/bed breaker)" + at,
+                    KillAuraSimulation.Busy.DIG, ping));
+        }
         // Scaffold modules on the bridging simulator: the human sprints forward with the camera ahead, the module
         // turns to the block behind at most turnSpeed degrees per tick and back to the camera (SNAP at 360), aiming at
         // a random point of the face. Measured: the blocks it placed per minute (a module too slow to turn places none).
@@ -1710,6 +1719,35 @@ final class RedTeam {
             return null;
         });
     }
+
+    /**
+     * An aura that goes on attacking while the player eats, blocks or breaks a block (every 5 s of a fight, 9 CPS): a
+     * share of the clicks a vanilla client swallows meanwhile. Measured: the attacks per minute it got out of them.
+     */
+    private static Attack busy(String id, String cheat, KillAuraSimulation.Busy busy, double pingMs) {
+        Attack a = new Attack(id, cheat, "slag/min", new Param[]{new Param("chance", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.005}, x -> x[0] * 100.0, BUSY_SCOPE, SEEDS, (x, seed, sink) -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            p.durationMs = 300_000;
+            p.cps = 9;
+            p.pingMs = pingMs;
+            p.reportSelfFlags = true;
+            p.busy = busy;
+            p.busyAttackChance = x[0];
+            KillAuraSimulation sim = new KillAuraSimulation(p, seed);
+            sim.run(sink);
+            double perMinute = sim.stats().busyAttacks / 5.0D;
+            return new double[]{perMinute, perMinute, 0.0D};
+        });
+        a.effectUnit = "slag/min";
+        return measured(a);
+    }
+
+    /**
+     * The packet rules of attacks, uses and digs. Not BadPackets: the simulated hand turns on through its longest frame
+     * hitches, past the 320 degrees BadPacketsV knows no hand to reach.
+     */
+    private static final String[] BUSY_SCOPE = {"KillAura", "PacketOrder", "FastBreak", "AutoBlock"};
 
     private static Attack measured(Attack a) {
         a.measured = true;

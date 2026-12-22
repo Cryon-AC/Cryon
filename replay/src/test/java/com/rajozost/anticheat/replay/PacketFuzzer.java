@@ -131,6 +131,11 @@ final class PacketFuzzer {
     private long serverNext;
     /** How far the server's tick schedule is behind (a lag spike being caught up), in ns; 0 on time. */
     private long serverBehind;
+    /**
+     * Where the client shows the other player at the end of each tick (x, y, z; null while it has none), if set before
+     * {@link #run}.
+     */
+    java.util.List<double[]> shown;
     /** Seed statistics for the report: frame-rate changes and server lag spikes. */
     int frameRateChanges;
     int serverLagSpikes;
@@ -544,7 +549,7 @@ final class PacketFuzzer {
                     cServerY = c;
                     cServerZ = d;
                     double nx = b / 32.0D;
-                    double ny = c / 32.0D + 0.015625D;
+                    double ny = c / 32.0D;
                     double nz = d / 32.0D;
                     // P5: within 1/32 (x, z) and 1/64 (y) the current position stays the target.
                     if (Math.abs(tX - nx) < 0.03125D && Math.abs(tY - ny) < 0.015625D && Math.abs(tZ - nz) < 0.03125D) {
@@ -673,6 +678,9 @@ final class PacketFuzzer {
             tY += (tgtY - tY) / tInc;
             tZ += (tgtZ - tZ) / tInc;
             tInc--;
+        }
+        if (shown != null) {
+            shown.add(cTarget ? new double[]{tX, tY, tZ} : null);
         }
         headYaw = yaw;
     }
