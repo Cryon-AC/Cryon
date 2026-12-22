@@ -84,9 +84,11 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.WHITE + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer and Velocity (flag only)"
+                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer, Velocity and PredictionA"
+                        + " (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
-                : version + ", via-translated, only Reach/Hitbox, Timer and Velocity (flag only)"
+                : version + ", via-translated, only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker and"
+                        + " PredictionA (flag only)"
                 + (ctx.skipsTicks() ? ", skips idle ticks" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
@@ -317,10 +319,10 @@ final class InfoCommand {
         if (noSlow != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " NoSlowA %d item uses (%d ticks in use), %d judged (%d "
                             + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced, %d slot "
-                            + "switches; while using: %d attacks, %d new uses, %d sprint starts",
+                            + "switches, %d at an edge; while using: %d attacks, %d new uses, %d sprint starts",
                     noSlow.uses(), noSlow.usingTicks(), noSlow.judged(), noSlow.passes(), noSlow.failures(),
                     noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
-                    noSlow.switchedTicks(),
+                    noSlow.switchedTicks(), noSlow.edgeTicks(),
                     noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
         }
         SpeedChecks speed = session.check(SpeedChecks.class);

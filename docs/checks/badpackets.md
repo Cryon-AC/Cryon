@@ -96,8 +96,9 @@ is confirmed.
 Not judged: riding (a `C06` every tick), a tick in which a server teleport, join or respawn may have applied (a new
 player entity reports from 0/0 and from position 0; the session starts in `PlayerJoinEvent`, so it can miss a spawn
 plugin's `S08` written earlier in that event, whose answer it then sees as a tick), an attack on itself while the
-camera may be on another entity or spectator mode is possible, and a pitch already out of range (a server teleport can set one; the next mouse move
-clamps it). A server `S09` changes the client's slot but not `currentPlayerItem`, so its echo is a change. The first
+camera may be on another entity or spectator mode is possible, and a pitch out of range equal to the last teleport answer's (a server teleport can set one; the next frame with
+focus clamps it). Before 2026-12-22 every pitch after an out-of-range one was left unjudged, so a pitch that was out of
+range from the join on was never judged; `Entity.setAngles` runs in every frame with focus, mouse moved or not. A server `S09` changes the client's slot but not `currentPlayerItem`, so its echo is a change. The first
 `C09` after a join is not judged (traces write a join mid-session).
 
 Targets: Freecam and packet modes that send only `C03` (E), Derp/headless and some aura rotations (C, D), silent

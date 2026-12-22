@@ -38,7 +38,10 @@ block. The same eye and rotation candidates as Scaffold are used.
   candidate position shares; players not certainly spawned on the client, being destroyed, ridden, dead, spectating
   or sleeping do not count. Skipped while the eye may be inside a player's box. From packets only (replayable).
 - **InteractC**: nearest point of the block's cell to either eye height minus reach. The cell holds every 1.8 block
-  box, so this is never stricter than the real hit point.
+  box, so this is never stricter than the real hit point. From 2026-12-22 (#225), when the look is the client's own and
+  a candidate look ray (InteractD's rotations, both eye heights, all trig variants) enters the cell, the nearest such
+  entry is the distance instead: the pick stops at the reach, so a block whose near corner is in reach but whose look
+  hits it further away (BlockReach on a far face) fails. `InteractReachRayTest`.
 - **InteractD**: as ScaffoldB with the whole cell as target (every 1.8 ray box lies in its cell). Skipped in a tick
   where the server set the rotation (S08, respawn). From 2026-12-22 (#225) also silent rotations: a Breaker/Nuker that
   turns the sent look to the block only for the START and the FINISH (1.8.9 sends nothing between them) passes the ray

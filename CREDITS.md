@@ -21,9 +21,22 @@ No other source file contains code copied from another project. The four `grim/`
 the plugin jar and exist only so `GrimBenchmarkTest` ([docs/GRIM-BENCHMARK.md](docs/GRIM-BENCHMARK.md)) can measure Cryon
 against Grim on the same inputs.
 
-Licenses verified on 2026-12-11 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus
-(GPL-3.0), Hawk (GPL-3.0), PacketEvents (GPL-3.0), Adventure and examination (MIT, checked 2026-12-21), ViaVersion (GPL-3.0, checked 2026-12-20), BungeeCord (BSD-3-Clause), Velocity API (`api/`, MIT). GrimAC's
-two source files carry no copyright header of their own, so ours names the GrimAC contributors.
+Copyright lines: a file keeps the one-line notice of the source it was copied from. `GrimReach.java` and
+`GrimEntity.java` carry `Copyright (C) 2021 DefineOutside`, the notice of Grim's `Reach.java` and
+`ReachInterpolationData.java`. The other sources (`LegacyFastMath`, `OptifineFastMath`, `Timer`, `TimerLimit`,
+`NegativeTimer`, `GrimPlayer`, `LatencyUtils`, `TransactionOrder`, `BadPacketsO`, `CheckManagerListener`) carry no
+copyright header of their own, so ours names the GrimAC contributors. The sine tables in the two `FastMath` files are
+computed at class load from OptiFine's formula; no OptiFine code or data is in this repository.
+
+Licenses verified on 2026-12-22 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus,
+Hawk, Nemesis, Medusa, LiquidBounce (all GPL-3.0), KarhuAC (MIT), PacketEvents (GPL-3.0), bStats Metrics (MIT),
+Adventure and examination (MIT), ViaVersion (GPL-3.0), BungeeCord and SpecialSource (BSD-3-Clause), Velocity API
+(`api/`, MIT), Shadow (Apache-2.0), FML 1.7.10 (LGPL-2.1, MCP data excluded, see Dependencies). All are compatible
+with GPL-3.0 for the use made of them.
+
+Audit (2026-12-22): every source file was compared line by line with the sources of GrimAC, Updated-NoCheatPlus, Hawk,
+Nemesis and Medusa. Apart from the files above, the only shared lines are PacketEvents/Bukkit API boilerplate (event
+handler signatures, wrapper constructors).
 
 ## Ideas (no code copied)
 
@@ -67,6 +80,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | ScaffoldG | `scaffolding/DuplicateRotPlace.java` | Idea only, no code copied: the same rotation change for every placed block. Ours compares yaw and pitch to float precision in a click chain. |
 | CrasherE | `chat/` checks | Idea only, no code copied: limit chat and tab-complete. Own token buckets for chat/commands and tab-complete. |
 | Platform | — | Using PacketEvents alongside ProtocolLib, as Grim does. |
+| PredictionA and VelocityD for 1.9+ clients (`PlayerPhysics` version branches, `ModernBlocks`, `Protocols`, the idle-tick search in `MovementPredictor`) | `predictionengine/predictions/input/` (`InputTransformer`, `DoubleInputTransformer`, `ModernInputTransformer`), `movementtick/MovementTicker.move`, `utils/nmsutil/Collisions` (`collide`, the step, `maybeBackOffFromEdge`, `isAboveGround`, `canFallAtLeast`), `BlockProperties` (friction, air speed), `JumpPower`, `MainSupportingBlockPosFinder` (at `509db82`) | Facts and checklist, no file copied: which release changed the input vector (float, double, square movement), the sneak pose and edge rules, the ground and air speeds, the jump, the 1.14+ axis order and step, the 1.21 candidate step heights, the clip epsilon, the 1.14+ tiny-move rule (and its 1.21.2 exception), the friction block. Written into our own engine as version branches; world states the branches do not model are uncertain (Grim models more of them), and skipped idle ticks are tried as runs of one held input from the last state (Grim widens by the move threshold instead). |
 | Reach/Hitbox for 1.9+ clients (`AttackGeometry.setVersion`, `Protocols`) | `GrimPlayer.getPossibleEyeHeights`, `getMovementThreshold`, `checks/impl/combat/Reach.java` | Idea and checklist only, no code copied: per-version eye heights (1.27 crouching from 1.14, 0.4 swimming), no 0.1 border from 1.9, the 0.03/0.0002 move threshold. Each fact was checked against the decompiled vanilla clients (`docs/CLIENT-1.9.md`). Grim tries all three eye heights for every 1.9+ hit and the head yaw for every 1.8+ client; ours uses the pose the client can be in, the current rotation only from 1.11, and the 1.13+ look formula and 1.21.11+ sine index, which Grim does not model. Skipped ticks (`SkippedTicks`, `IdleSkips`, the skip clock in `TrackedPlayer`): own model. Grim widens every 1.9+ entity to its whole interpolation (`ReachInterpolationData`: high bound = all steps when ticks can be skipped) and grows the box by the move threshold; ours lets each view take only the skipped ticks the packet timing allows and none where the movement proves the client sent every tick (comparison: `GrimViaComparisonTest`). |
 | Use-item position packets of 1.17-1.20.6 (`version/UseRotations`) | `CheckManagerListener.isMojangStupid` (the 1.17 duplicate position-and-look packet) | Idea only, no code copied: that 1.17+ sends a position-and-look packet within the move threshold, with onGround unchanged, that is not a tick. The fact was read in the decompiled 1.17.1 and 1.20.4 clients (`MultiPlayerGameMode.useItem`, `docs/CLIENT-1.9.md`). Grim drops every such packet by position alone; ours waits for the use-item packet that follows (or the rotation last sent) and holds two for ViaVersion's cancelled sword use. |
 | 1.7 clients (`LegacyBlocks`, `PlayerPhysics.legacy`, `SelfState.eyeHeightUncertain`, KillAuraJ) | `ClientVersion.V_1_7_10` branches (`Collisions` step, `CollisionData` cake/carpet, `MultiActionsB/E`, `PacketOrderC`) | The list of places where a 1.7 client behaves differently. Each was checked against the decompiled 1.7.10 client and written from that (the 0.5 step with its `ySize` sneak gate and full-height step down, the 1.7 cake and carpet boxes, no `INTERACT_AT`); ViaRewind's own mappings for the blocks it replaces. See `docs/CLIENT-1.7.md`. |
@@ -148,10 +162,16 @@ for reading only (Vineflower); no Minecraft code is in this project.
 |---|---|---|
 | [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access. Shaded into the plugin jar unchanged, relocated to `com.rajozost.anticheat.libs.packetevents` (as Grim does), so servers need no separate plugin and another plugin's PacketEvents never meets ours. |
 | [Adventure](https://github.com/KyoriPowered/adventure) 4.26.1, [examination](https://github.com/KyoriPowered/examination) 1.3.0 | MIT | PacketEvents' text and NBT types. Shaded unchanged, relocated to `com.rajozost.anticheat.libs.kyori`; their license texts ship in the jar under `META-INF/licenses/`. |
+| [bStats Metrics](https://github.com/Bastian/bstats-metrics) (inside `packetevents-spigot`) | MIT | Bundled by PacketEvents in its own jar and shaded with it (relocated to `com.rajozost.anticheat.libs.packetevents.impl.bstats`). Cryon never starts it, so no metrics are sent; the license text ships in the jar under `META-INF/licenses/bstats-MIT.txt`. |
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
 | BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
 | JUnit 5 | EPL-2.0 | Tests only. |
+| [JMH](https://github.com/openjdk/jmh) 1.37 | GPL-2.0 with Classpath Exception | Benchmarks only (`replay/src/jmh/`). |
+| SnakeYAML 1.33, Guava 17.0, Commons Lang 2.6 | Apache-2.0 | Tests only (the Bukkit config classes need them on the test classpath). |
+| [Shadow](https://github.com/GradleUp/shadow) 8.3.9 | Apache-2.0 | Build only: shades and relocates PacketEvents. |
+| Paper 1.8.8 (PaperSpigot), PacketEvents plugin jar | GPL-3.0 (Paper's patches; the server contains Mojang code) | Live test only (`docs/LIVE-TEST.md`): downloaded at test time, never committed or shipped. |
 | [SpecialSource](https://github.com/md-5/SpecialSource) 1.11.4 | BSD-3-Clause | Physics oracle only (`docs/PHYSICS-ORACLE.md`): renames the downloaded vanilla 1.8.8 server for the test JVM. |
 | Spigot BuildData mappings (1.8.8) | Spigot | Physics oracle only: the names SpecialSource applies; cloned at test time, not committed. |
-| Minecraft 1.8.8 server (Mojang) | Mojang EULA | Physics oracle only: downloaded at test time (SHA-256 checked), run in the test JVM as the reference for `PlayerPhysics`; never committed or shipped. |
+| Minecraft 1.8.8 and 1.7.10 servers (Mojang) | Mojang EULA | Physics oracles only: downloaded at test time (SHA-256 checked), run in the test JVM as the reference for `PlayerPhysics`; never committed or shipped. |
+| FML 1.7.10 `conf/` (`joined.srg`) with MCP `methods.csv`/`fields.csv` | FML: LGPL-2.1; MCP data: not redistributable | 1.7 physics oracle only (`PrepareVanilla17`): the names applied to the 1.7.10 server, downloaded from FML's repository at test time (SHA-256 checked); never committed or shipped, so nothing of MCP is redistributed. |
 | Gradle wrapper | Apache-2.0 | Build only. |

@@ -5,8 +5,9 @@ Every check models the exact 1.8.9 client, so contributions follow a few strict 
 
 ## Ways to help
 
-- **False positive:** open a [false positive issue](../../issues/new?template=false_positive.yml). A trace
-  (`/ac trace <player>`, see [docs/TRACING.md](docs/TRACING.md)) is by far the most useful thing you can attach.
+- **False flag:** open a [false flag issue](https://github.com/Cryon-AC/Cryon/issues/new?template=false_positive.yml).
+  A trace is by far the most useful thing you can attach: preferably a pseudonymized `/cryon report <reason>`
+  ([docs/REPORT.md](docs/REPORT.md)), otherwise `/ac trace <player>` ([docs/TRACING.md](docs/TRACING.md)).
 - **Bypass / undetected cheat:** do **not** open a public issue. Follow [SECURITY.md](SECURITY.md).
 - **Bug or crash:** open a [bug report](../../issues/new?template=bug_report.yml) with the build (`/ac version`) and
   the stack trace.

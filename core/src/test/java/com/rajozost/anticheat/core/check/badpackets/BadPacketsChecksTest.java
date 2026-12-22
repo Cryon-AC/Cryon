@@ -294,6 +294,27 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void pitchBeyondNinetyFromTheStartFailsC() {
+        tick(false, true, 0, 120.0F);
+        tick(false, true, 5, 150.0F); // a Derp that was on from the join: every look counts
+        tick(false, true, 10, -170.0F);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
+    void teleportPitchBeyondNinetyPasses() {
+        teleport(-1, 5, 90.0F, 100.0F, 0);
+        teleportAnswer(-1, 5, 90.0F, 100.0F);
+        player.serverTransaction(-30 * MS, 0, (short) -2, false);
+        answer(-2); // the teleport is certainly applied: the ticks after it are judged
+        player.clientFlying(-10 * MS, true, 5, 70, 5, true, 90.0F, 100.0F, true); // reported before a frame clamps it
+        player.clientFlying(40 * MS, true, 5, 70, 5, true, 91.0F, 90.0F, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_C));
+        player.clientFlying(90 * MS, true, 5, 70, 5, true, 92.0F, 100.5F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
     void repeatedOrInvalidSlotFails() {
         player.clientHeldItemChange(0, 3);
         player.clientHeldItemChange(0, 4);

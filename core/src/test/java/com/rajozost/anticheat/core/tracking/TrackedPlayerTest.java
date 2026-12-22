@@ -44,6 +44,37 @@ class TrackedPlayerTest {
     }
 
     @Test
+    void viewBoundsHoldBranchesAndQueuedTargets() {
+        TrackedPlayer p = new TrackedPlayer(1, 0, 64 * 32, 0, 0);
+        p.onRelativeMove(96, 0, 0, 0); // 3 blocks
+        p.tick(1);                     // applied: at 1, heading for 3
+        p.onRelativeMove(32, 0, 0, 1); // queued, not acknowledged: 4
+        double[] b = new double[6];
+        p.viewBounds(b);
+        assertArrayEquals(new double[]{1.0, 64.0, 0.0, 4.0, 64.0, 0.0}, b, 1e-12);
+    }
+
+    @Test
+    void viewWithinIsABallAroundTheBoxThatShrinksWithInterpolation() {
+        TrackedPlayer p = new TrackedPlayer(1, 0, 64 * 32, 0, 0);
+        p.viewWithin(-1.0, 64.0, 0.0, 0.0, 64.0, 0.0);
+        assertEquals(1, p.branchCount());
+        assertEquals(-0.5, p.branchX(0), 1e-12);
+        assertEquals(0.5, p.branchRadius(0), 1e-6);
+        // A later box replaces it (it starts from the spawn's state).
+        p.viewWithin(-0.2, 64.0, 0.0, 0.0, 64.0, 0.0);
+        assertEquals(-0.1, p.branchX(0), 1e-12);
+        assertEquals(0.1, p.branchRadius(0), 1e-6);
+        // At rest the ball stays; from the next update on it shrinks like the interpolation.
+        p.tick(1);
+        assertEquals(0.1, p.branchRadius(0), 1e-6);
+        p.onRelativeMove(32, 0, 0, 1);
+        p.tick(2);
+        assertEquals(0.1 * 2.0 / 3.0, p.branchRadius(0), 1e-6);
+        assertFalse(p.degraded());
+    }
+
+    @Test
     void lookOnlyPacketRestartsInterpolationTowardsServerPosition() {
         TrackedPlayer p = new TrackedPlayer(1, 0, 0, 0, 0);
         p.onRelativeMove(96, 0, 0, 0); // 3 blocks

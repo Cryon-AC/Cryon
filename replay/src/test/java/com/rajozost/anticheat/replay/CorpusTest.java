@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -642,6 +643,16 @@ class CorpusTest {
                 public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
                     super.traceChunk(nanos, kind, chunkX, chunkZ);
                     blocks.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+                }
+
+                @Override
+                public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
+                    super.serverFishSignal(nanos, kind, hookId, b, c, d);
+                    // FishBaitService calls baitSent right after this record; it judges the invisible variants only
+                    // (silent = 0, move = 1).
+                    if (kind == ConnectionEvents.FISH_BAIT) {
+                        autoFish.baitSent(ctx, null, b == 0 || b == 1);
+                    }
                 }
 
                 @Override
