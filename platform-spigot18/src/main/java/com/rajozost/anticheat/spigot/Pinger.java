@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.Arrays;
 import java.util.concurrent.Executor;
@@ -19,6 +20,7 @@ final class Pinger implements Runnable {
 
     private final SessionRegistry sessions;
     private final CheckService checks;
+    private final ServerEngine engine;
     // Main thread scratch: this tick's writes, grouped by event loop.
     private Executor[] loops = new Executor[8];
     private User[][] users = new User[8][];
@@ -29,6 +31,7 @@ final class Pinger implements Runnable {
     Pinger(SessionRegistry sessions, CheckService checks) {
         this.sessions = sessions;
         this.checks = checks;
+        this.engine = sessions.engine();
     }
 
     @Override
@@ -77,12 +80,12 @@ final class Pinger implements Runnable {
         loopCount = 0;
     }
 
-    private static void send(User user, PacketWrapper<?> packet) {
+    private void send(User user, PacketWrapper<?> packet) {
         if (packet == null) {
             return;
         }
         try {
-            user.sendPacket(packet);
+            engine.send(user, packet);
         } catch (RuntimeException closed) {
             // A connection that closed meanwhile: the others still get theirs.
         }

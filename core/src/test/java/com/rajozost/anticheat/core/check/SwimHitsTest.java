@@ -117,6 +117,19 @@ class SwimHitsTest {
         assertEquals(SwimHits.SIZE, checks.failedAttacks(CheckType.HITBOX_A));
     }
 
+    /** A modern server's blocks are not looked up: its hits are judged with the swimming eye and never wait. */
+    @Test
+    void onAModernServerNothingWaits() {
+        ctx.serverVersion(0, 774);
+        start();
+        for (int i = 0; i < 20; i++) {
+            attack();
+            assertFalse(checks.hasQueued());
+        }
+        assertEquals(20, checks.evaluatedAttacks());
+        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_A));
+    }
+
     /** A hit the standing eye explains does not wait. */
     @Test
     void otherHitsAreJudgedAtOnce() {

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.combat;
 
+import com.rajozost.anticheat.core.latency.SyncedValue;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.PickTarget;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -92,7 +93,10 @@ public final class AttackGeometry {
     private final int[] lookMask = new int[MAX_LOOKS];
     /** Per entry of {@link #lookX}: a 1.21.11+ item look ({@link #itemDistance}), not a plain ray. */
     private final boolean[] lookItem = new boolean[MAX_LOOKS];
-    private final double[] eyeHeights = new double[3];
+    private double[] eyeHeights = new double[3];
+    /** The scales a modern server's client may have ({@link #setScale}), or null: the vanilla 1. */
+    private double[] scales;
+    private int scaleCount;
     /** The rotations (float bits) and trig modes the look vectors were last computed for; -1 count: none. */
     private final int[] lookKey = new int[6];
     private int lookModes;
@@ -147,11 +151,30 @@ public final class AttackGeometry {
     }
 
     /**
-     * Pose facts for the evaluations that follow: {@code sprintPossible} if the client may sprint (a 1.13+ client then
-     * may swim, eye 0.4), {@code mayFly} if it may fly (a 1.14+ client then may stand while shift is down).
+     * After {@link #setVersion}: the server is not 1.8, so ViaVersion gives the items no attack range and the client
+     * picks without them. An item that has one of its own (a plugin's; the spears' stab is no attack) is not modelled.
      */
-    public void setPose(boolean sprintPossible, boolean mayFly) {
-        swimPossible = swims && sprintPossible;
+    public void nativeItems() {
+        itemPick = false;
+        cachedLooks = -1;
+    }
+
+    /** The scales the client may have now ({@code Attributes.SCALE}): its eye heights are multiplied by them. */
+    public void setScale(SyncedValue scale) {
+        if (scales == null) {
+            scales = new double[SyncedValue.MAX_VALUES];
+            eyeHeights = new double[3 * SyncedValue.MAX_VALUES];
+        }
+        scaleCount = scale.values(scales);
+    }
+
+    /**
+     * Pose facts for the evaluations that follow: {@code lowPossible} if the client may have the low pose's eye 0.4
+     * (sprinting, a 1.13+ client may swim), {@code mayFly} if it may fly (a 1.14+ client then may stand while shift is
+     * down).
+     */
+    public void setPose(boolean lowPossible, boolean mayFly) {
+        swimPossible = swims && lowPossible;
         standPossible = flyingShiftStands && mayFly;
     }
 
@@ -215,7 +238,17 @@ public final class AttackGeometry {
         if (swimPossible) {
             eyeHeights[n++] = SWIM_EYE_HEIGHT;
         }
-        return n;
+        return scaleCount == 0 || scaleCount == 1 && scales[0] == 1.0D ? n : scaled(n);
+    }
+
+    /** Every one of the {@code n} eye heights at every scale the client may have ({@code EntityDimensions.scale}). */
+    private int scaled(int n) {
+        for (int s = scaleCount - 1; s >= 0; s--) {
+            for (int e = 0; e < n; e++) {
+                eyeHeights[s * n + e] = (double) ((float) eyeHeights[e] * (float) scales[s]);
+            }
+        }
+        return n * scaleCount;
     }
 
     /**

@@ -271,7 +271,7 @@ class HumanModelTest {
     // ---- recording -------------------------------------------------------------------------------------------------
 
     static Recorded record(String trace) throws IOException {
-        String resource = trace.startsWith("velocity-LEGITCPS") ? archive(trace) : "/corpus/" + trace + ".actrace";
+        String resource = resource(trace);
         Recorded rec = new Recorded(trace);
         CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
         CorpusTest.run("", trace, () -> CorpusTest.class.getResourceAsStream(resource), "legit", "-", () -> cfg,
@@ -297,6 +297,11 @@ class HumanModelTest {
                     }
                 });
         return rec;
+    }
+
+    /** The classpath name of a fitted trace, in the corpus or the archive. */
+    static String resource(String trace) {
+        return trace.startsWith("velocity-LEGITCPS") ? archive(trace) : "/corpus/" + trace + ".actrace";
     }
 
     private static String archive(String prefix) {

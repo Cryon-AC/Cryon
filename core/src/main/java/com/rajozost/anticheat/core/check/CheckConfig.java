@@ -396,12 +396,12 @@ public final class CheckConfig {
     /** AimN: entropy drop from the player’s calm acceleration profile, in nats. */
     public static final CheckSettings AIM_N_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.10D);
     /**
-     * AimO: margin is the tracking ticks with a frozen pitch in one fight run that fail (12, again at 24, 36, ...;
-     * legit at most 6), raised to 80 per degree of mouse step at high sensitivity (50 at 200 %). A failure weighs 2, a
-     * judged run (3+ tracking ticks) that passed takes 0.02: a second failure within 75 passed runs, or twice the limit
-     * in one run, is confirmed.
+     * AimP judges windows of 400 fight ticks: margin is the score that fails (5; legit at most 3.9, standard deviation
+     * 1.5). A failure weighs 2 at the limit and 3.5 (confirmed) from 1.75 times it, a passed window takes 0.05: a second
+     * failure within 10 passed windows is confirmed. A frozen pitch that tracks for 12 ticks (80 per degree of mouse step
+     * at high sensitivity) weighs 2 in the same buffer.
      */
-    public static final CheckSettings AIM_O_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 12.0D);
+    public static final CheckSettings AIM_P_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 5.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** NukerA: exact, a failure weighs 2 so the second Nuker tick within a few judged ticks is confirmed. */
@@ -726,7 +726,6 @@ public final class CheckConfig {
             case AIM_G:
             case AIM_H:
             case AIM_I:
-            case AIM_J:
                 return AIM_SETTINGS;
             case AIM_K:
                 return AIM_K_SETTINGS;
@@ -736,8 +735,8 @@ public final class CheckConfig {
                 return AIM_M_SETTINGS;
             case AIM_N:
                 return AIM_N_SETTINGS;
-            case AIM_O:
-                return AIM_O_SETTINGS;
+            case AIM_P:
+                return AIM_P_SETTINGS;
             case NUKER_A:
                 return NUKER_A_SETTINGS;
             case PACKETORDER_A:

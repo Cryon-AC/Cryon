@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Cheap ways for an aim assist to keep AimF and AimJ from judging, found in review. Harnesses as in
+ * Cheap ways for an aim assist to keep AimF and AimP from judging, found in review. Harnesses as in
  * {@link AimAssistTest} and {@link AimReactionTest}.
  */
 class AimEvasionTest {
@@ -113,7 +113,7 @@ class AimEvasionTest {
         assertEquals(0, s.checks.failures(CheckType.AIM_F), s.raised.toString());
     }
 
-    // ---------------------------------------------------------------- AimJ
+    // ---------------------------------------------------------------- AimP
 
     /** AimReactionTest's setup: target strafes around the player 3 blocks away. */
     private static final class JSim {
@@ -175,37 +175,37 @@ class AimEvasionTest {
                     ctx.clientAttack(t++, A);
                 }
                 float sent = flickEvery > 0 && i % flickEvery == flickEvery / 2 ? yaw + flick : yaw;
-                ctx.clientFlying(t++, true, 0.5D, 64, 0.5D, true, sent, 0.0F, true);
+                ctx.clientFlying(t++, true, 0.5D, 64, 0.5D, true, sent, (i & 1) * 0.15F, true);
             }
         }
     }
 
     @Test
-    void aimJ_control_assistReactingAtOnceFails() {
+    void aimP_control_assistReactingAtOnceFails() {
         JSim s = new JSim();
         s.fight(new Random(1), 4000, 0, 0);
-        assertTrue(s.checks.violations(CheckType.AIM_J) >= 1, s.raised.toString());
+        assertTrue(s.checks.violations(CheckType.AIM_P) >= 1, s.raised.toString());
     }
 
     @Test
-    void aimJ_attackOnUnknownIdDoesNotBreakRuns() {
+    void aimP_attackOnUnknownIdDoesNotBreakRuns() {
         JSim s = new JSim();
         s.fight(new Random(1), 4000, 6, 0);
-        assertTrue(s.checks.violations(CheckType.AIM_J) >= 1, s.raised.toString());
+        assertTrue(s.checks.violations(CheckType.AIM_P) >= 1, s.raised.toString());
     }
 
     @Test
-    void aimJ_silentFlicksDoNotHideTheAssist() {
-        // One tick of 45-170 degrees off and straight back every 5-20 seconds would swamp the turn variance; the spike
-        // is straightened before it counts.
+    void aimP_silentFlicksDoNotHideTheAssist() {
+        // One tick of 45-170 degrees off and straight back every 5-20 seconds would swamp the turn variance; the rows
+        // around it are left out.
         StringBuilder out = new StringBuilder();
         for (float flick : new float[]{45.0F, 90.0F, 170.0F}) {
             for (int every : new int[]{100, 200, 400}) {
                 JSim s = new JSim();
                 s.fight(new Random(1), 4000, 0, every, flick);
-                out.append(String.format("flick %.0f every %d ticks: AimJ judged %d, failed %d%n", flick, every,
-                        s.checks.judged(CheckType.AIM_J), s.checks.failures(CheckType.AIM_J)));
-                assertTrue(s.checks.violations(CheckType.AIM_J) >= 1, out.toString());
+                out.append(String.format("flick %.0f every %d ticks: AimP judged %d, failed %d%n", flick, every,
+                        s.checks.judged(CheckType.AIM_P), s.checks.failures(CheckType.AIM_P)));
+                assertTrue(s.checks.violations(CheckType.AIM_P) >= 1, out.toString());
             }
         }
     }

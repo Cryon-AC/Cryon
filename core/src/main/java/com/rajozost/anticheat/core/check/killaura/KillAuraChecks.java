@@ -14,7 +14,6 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.function.Supplier;
 
@@ -123,10 +122,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final OvershootCheck overshoot = new OvershootCheck();
     private final SilentAimCheck silent = new SilentAimCheck();
     private final AimSpreadCheck spread = new AimSpreadCheck();
-    private final ReactionCheck reaction = new ReactionCheck();
     private final AimStatisticsCheck statistics = new AimStatisticsCheck();
     private final CorrectionCheck correction = new CorrectionCheck();
-    private final FrozenPitchCheck frozenPitch = new FrozenPitchCheck();
+    private final ReflexCheck reflex = new ReflexCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
     private final CameraWatch camera;
 
@@ -526,11 +524,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     /**
      * Half the width the crosshair hits on a player, seen from the eye: {@code legacy} (the 0.6 box plus the 0.1 the
-     * 1.8 pick adds on each side) up to 1.8, the box's own {@link Aabb#PLAYER_HALF_WIDTH} from 1.9 (no pick border,
-     * {@link Protocols#pickBorder}).
+     * 1.8 pick adds on each side) up to 1.8, the target's own from 1.9 (no pick border, {@link Protocols#pickBorder}).
      */
-    static double crosshairHalfWidth(PlayerContext player, double legacy) {
-        return Protocols.newerThan18(player.protocol()) ? Aabb.PLAYER_HALF_WIDTH : legacy;
+    static double crosshairHalfWidth(PlayerContext player, TrackedPlayer target, double legacy) {
+        return Protocols.newerThan18(player.protocol()) ? target.halfWidth() : legacy;
     }
 
     /**
@@ -552,11 +549,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, gap, sink);
         silent.onTick(player, cfg, firstPlayer, unknown, forced, gap, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
-        reaction.onTick(player, cfg.get(CheckType.AIM_J), firstPlayer, unknown || spectator, forced, gap, sink);
         statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, gap, rotation.step(),
                 sink);
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, gap, sink);
-        frozenPitch.onTick(player, cfg.get(CheckType.AIM_O), firstPlayer, unknown || spectator, forced, gap,
+        reflex.onTick(player, cfg.get(CheckType.AIM_P), firstPlayer, unknown || spectator, forced, gap,
                 rotation.step(), sink);
         switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, gap, rotation.step(),
                 sink);
@@ -760,14 +756,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return switchAim.check();
             case AIM_I:
                 return spread.check();
-            case AIM_J:
-                return reaction.check();
             case AIM_M:
                 return correction.check();
             case AIM_N:
                 return statistics.check();
-            case AIM_O:
-                return frozenPitch.check();
+            case AIM_P:
+                return reflex.check();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -842,14 +836,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return switchAim.judged();
             case AIM_I:
                 return spread.judged();
-            case AIM_J:
-                return reaction.judged();
             case AIM_M:
                 return correction.judged();
             case AIM_N:
                 return statistics.judged();
-            case AIM_O:
-                return frozenPitch.judged();
+            case AIM_P:
+                return reflex.judged();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -871,29 +863,34 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
-    /** AimJ: the largest lead of lags 0-1 over 3-5 in any judged window (research), or -Infinity. */
-    public double reactionLead() {
-        return reaction.maxLead();
-    }
-
     /** AimM: the largest share minus momentum of any judged window (research), or -Infinity. */
     public double correctionScore() {
         return correction.maxScore();
     }
 
-    /** AimO: the most ticks the yaw tracked the target in one run with a frozen pitch (research). */
+    /** AimP: the largest score of any judged window or run of windows (research), or -Infinity. */
+    public double reflexScore() {
+        return reflex.maxScore();
+    }
+
+    /** AimP: the runs with a frozen pitch that tracked the target for 3 ticks or more (research). */
+    public long judgedFrozenPitchRuns() {
+        return reflex.frozenPitch().judged();
+    }
+
+    /** AimP: the most ticks the yaw tracked the target in one run with a frozen pitch (research). */
     public int longestFrozenPitchRun() {
-        return frozenPitch.longestRun();
+        return reflex.frozenPitch().longestRun();
     }
 
-    /** AimO: the step learnt from every pitch change while the calm one was unknown, or 0 (research). */
+    /** AimP: the step learnt from every pitch change while the calm one was unknown, or 0 (research). */
     public double frozenPitchFallbackStep() {
-        return frozenPitch.fallbackStep();
+        return reflex.frozenPitch().fallbackStep();
     }
 
-    /** AimO: the yaw turned on the tracking ticks of that run, in degrees (research). */
+    /** AimP: the yaw turned on the tracking ticks of that run, in degrees (research). */
     public double longestFrozenPitchRunYaw() {
-        return frozenPitch.longestRunYaw();
+        return reflex.frozenPitch().longestRunYaw();
     }
 
     /** AimL: the longest run of fight turns on the float of one frame (research). */

@@ -1,0 +1,96 @@
+package com.rajozost.anticheat.core.latency;
+
+/**
+ * A number the server tells the client in packets (an attribute): every value the client may be using, given the
+ * transactions it has answered. Network thread. Bounded, no allocation after construction.
+ */
+public final class SyncedValue {
+
+    /** Changes that may be on their way at once; more are folded into the applied values. */
+    static final int CAPACITY = 8;
+
+    private final double[] pending = new double[CAPACITY];
+    private final long[] seqs = new long[CAPACITY];
+    private int count;
+    /** What the client certainly processed last; after an overflow, the lowest and highest it may be. */
+    private double appliedLow;
+    private double appliedHigh;
+
+    public SyncedValue(double initial) {
+        appliedLow = initial;
+        appliedHigh = initial;
+    }
+
+    /** A packet with {@code value} was written after transaction {@code seqBefore}. */
+    public void set(double value, long seqBefore) {
+        if (count == CAPACITY) {
+            appliedLow = Math.min(appliedLow, pending[0]);
+            appliedHigh = Math.max(appliedHigh, pending[0]);
+            drop();
+        }
+        pending[count] = value;
+        seqs[count++] = seqBefore;
+    }
+
+    /** Applies every change the client has certainly processed. */
+    public void onAcked(long ackedSeq) {
+        while (count > 0 && seqs[0] < ackedSeq) {
+            appliedLow = pending[0];
+            appliedHigh = pending[0];
+            drop();
+        }
+    }
+
+    private void drop() {
+        count--;
+        for (int i = 0; i < count; i++) {
+            pending[i] = pending[i + 1];
+            seqs[i] = seqs[i + 1];
+        }
+    }
+
+    /** The highest value the client may be using. */
+    public double high() {
+        return high(-1L);
+    }
+
+    /**
+     * As {@link #high()} for a client that has processed at least every change written before transaction
+     * {@code processedSeq} (negative: only what it answered, as {@code GameModeTracker.possiblyAtPick}).
+     */
+    public double high(long processedSeq) {
+        double high = appliedHigh;
+        for (int i = 0; i < count; i++) {
+            high = seqs[i] < processedSeq ? pending[i] : Math.max(high, pending[i]);
+        }
+        return high;
+    }
+
+    /** Every value the client may be using, in {@code out} ({@link #MAX_VALUES} long); returns how many. */
+    public int values(double[] out) {
+        int n = 0;
+        out[n++] = appliedLow;
+        if (appliedHigh != appliedLow) {
+            out[n++] = appliedHigh;
+        }
+        for (int i = 0; i < count; i++) {
+            if (pending[i] != out[n - 1]) {
+                out[n++] = pending[i];
+            }
+        }
+        return n;
+    }
+
+    /** The most values {@link #values} gives. */
+    public static final int MAX_VALUES = CAPACITY + 2;
+
+    /** What the client certainly uses, as long as nothing newer is on its way. */
+    public double applied() {
+        return appliedHigh;
+    }
+
+    /** What the server sent last. */
+    public double latest() {
+        return count == 0 ? appliedHigh : pending[count - 1];
+    }
+}

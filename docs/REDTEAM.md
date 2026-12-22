@@ -131,8 +131,11 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Aim smoothing at a constant speed (linear), over the frames | **5.5 degrees per tick** (AimM confirms it in 18 of 20 10-minute sessions) | 5.47°/tick, smooth noise | AimM |
 | Aim smoothing along an eased (Bezier) path, over the frames | **0.28 of the angle per tick** (a 4-tick path; 4 of 20 10-minute sessions caught) | | AimM |
 | Aim smoothing with momentum / with smooth noise and random counts | search seeds pass up to a share of 1 / 0.88, the new seeds catch both | | AimM, KillAuraI |
+| Aim assist on top of a fitted human hand, in recorded fights (`aim-assist-hand`, 2026-12-22) | **0.23 of the angle per tick** (0.5 on 3 of 14 hands before AimP) | | AimP |
+| The same shapes in recorded fights, opponents moving (`aim-fight-*`, 2026-12-22): linear / eased / momentum / jitter | **4.7 degrees** / **closed** (share 0.016 caught) / **0.09** / **0.13 of the angle per tick** (any share for the last two on standing opponents) | the noise above | AimP |
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
+| Aim assist turning only the yaw (pitch frozen), whole counts over the frames: share of the angle / constant speed / eased / momentum / smooth noise and random counts (`aim-assist-yaw-only`, `aim-yaw-only-*`, 2026-12-21/22, #381) | **0.016 of the angle / 0.47 degrees per tick / closed / 0.016 / 0.016** (without the frozen pitch: 0.195 / the whole range / 0.39 / the whole range / 0.97) | | AimP's frozen pitch (AimO until 2026-12-22), AimD, AimH |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |

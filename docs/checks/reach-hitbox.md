@@ -526,6 +526,37 @@ judged on a ball that held any reach. Now the ball holds the same balls and targ
 covering them again keeps it. Simulated 1.12.2 reach cheat leaving out flying packets: reach 3.6 walking, every 5
 ticks, 42 % → 45 % of hits beyond 3.0; sprinting 55 % → 56 %; 0 legitimate failures.
 
+## Modern servers (from 2026-12-22)
+
+On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) 1.20.5+
+clients are judged by the same model, fed by the server's own packets instead of ViaVersion's translation of 1.8 ones:
+
+- **Positions** are as exact as the client's: relative moves in 1/4096 blocks on the base `VecDeltaCodec` keeps (an axis
+  that did not move keeps its exact value), position syncs in doubles, and 1.21.2+ teleport packets, which move the
+  shown target but not that base. The tracker keeps blocks in doubles for both servers (1/32 is exact in them).
+- **Reach** is the client's own `entity_interaction_range` (3.0; the server adds creative's 2.0 and whatever a plugin or
+  item changes), as it had it when it attacked; while a change is on its way the larger value counts.
+- **Box and eye**: other players' pose comes from the server (standing 1.8, crouching 1.5, gliding, swimming, crawling
+  and a riptide spin 0.6, sleeping and dying 0.2), their `scale` counts from their next tick; the own eye follows the
+  own scale and pose, and an elytra start at once.
+- **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
+- **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
+
+| Measured | Result |
+|---|---|
+| Simulated legit clients of every release 1.20.5-26.2, six networks (`ModernServerCombatTest`) | ~133,000 hits judged, 0 failures; the model's box around where the client shows its target is 0.0003 on average for clients that end every tick with a packet |
+| The same with a client of another release than its server (1.20.5-26.4 on 1.20.5-26.2, 35 pairs) | ~60,000 hits judged, 0 failures |
+| Two legit 1.21.11 clients on Paper 1.21.11 (`LiveModernServerTest`), running, sneaking, one with reach 4.5, one of scale 1.6 | 196 of 196 hits judged, 0 flags |
+| A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
+| A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
+
+Not judged yet: hits on mobs, clients before 1.20.5 (ViaBackwards: they know neither reach nor scale, and 1.8 is told
+1/32 positions), any client on a 26.3+ server (its moves carry steps of their own) and sessions that began after their player joined (`/reload`: the reach and
+scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
+with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
+only on spears, whose stab is another packet; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
+A hit only the swimming eye explains is judged with it: the server's blocks are not looked up yet (`SwimHits`).
+
 ## Red team of the 1.9+ branches (2026-12-22, #236)
 
 The version branches judged a hit on whatever a 1.9+ client could have had, also where its packets say more. Searched
