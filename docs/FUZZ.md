@@ -119,18 +119,19 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
-Measured 2026-12-22 on CI's 300 version seeds.
+Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back.
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 9 | #132, #261 |
-| PredictionA | 1.12.2 and 1.14.4: walking along a just-placed block, a sub-millimetre offset on the axis along the wall (0 confirmed). | 2 | #212 |
-| TimerB | 1.9 skipping idle ticks: ticks 396 ms behind the client's clock, no stall around it. | 1 | #261 |
+| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 10 | #132, #261 |
+| InteractD | With a coarse mouse (steps of 0.4 degrees and more) the look can come back to the exact angles of an earlier dig by chance (one failure each, 0 confirmed). | 2 | #325 |
 
 ## Found and fixed
 
 | Finding | Where | Proof |
 |---|---|---|
+| BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
+| 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |
 | PredictionA hung on a 1.14+ client's move of millions of blocks (a server velocity or a far claimed position): every block on the way was read | `PlayerPhysics.moveModern`: not simulated above `MAX_MOVE`, as in `move` (#257) | `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay` (1.8 and 1.21.11) |
 | WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |
