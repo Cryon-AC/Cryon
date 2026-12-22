@@ -97,7 +97,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | AutoFish | LB LBn FDP MT WU | `sim-autofish` | AutoFishA (AutoFishB live) | ✅ |
 | AutoRespawn | LB LBn FDP MT WU | `sim-autorespawn` | AutoRespawnA | ✅ |
 | NoRotate (NoRotateSet) | LB LBn FDP MT | `sim-norotate` | BadPacketsJ | ✅ |
-| Derp, HeadRoll, Spinbot | LB FDP WU | `sim-derp` (toggled) | BadPacketsC | 🔒 #223 (on from the join) |
+| Derp, HeadRoll, Spinbot | LB FDP WU | `sim-derp` (toggled) | BadPacketsC | 🔒 #223 |
 | AutoTool | all | unit | AutoToolA | ⏳ #225 |
 | FastBreak, SpeedMine, PacketMine, InstantRebreak, NoSlowBreak | all | unit | FastBreakA, NukerC | ⏳ #82, #225 |
 | FastPlace | all | unit | FastPlaceA-C | ⏳ #82, #225 |
