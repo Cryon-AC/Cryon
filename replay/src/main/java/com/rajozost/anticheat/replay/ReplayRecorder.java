@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayDeque;
 
 /**
  * Auto-replay: records one connection's events into a bounded rolling buffer, and on {@link #trigger} keeps recording
@@ -26,7 +27,7 @@ import java.io.UncheckedIOException;
  * <h2>Bounds</h2>
  * A segment that grows past {@code maxSegmentBytes} is started over early (one more segment boundary, so the window
  * shrinks instead of the memory growing). While capturing, segments are not rotated; the capture ends after
- * {@code afterNanos} or when it holds {@code SEGMENTS * maxSegmentBytes}. The byte buffers are reused: after warm-up
+ * {@code afterNanos} or when it holds {@code SEGMENTS * maxSegmentBytes}. The buffers' chunks ({@link ChunkBytes}) are reused: after warm-up
  * recording allocates nothing (the {@code S20} movement speed record, sent rarely, copies its arrays).
  */
 public final class ReplayRecorder implements ConnectionEvents {
@@ -61,21 +62,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     private static final int MAX_LABEL = 64;
 
     private static final class Segment {
-        final Bytes bytes = new Bytes();
-        final TraceWriter writer = TraceWriter.body(bytes);
+        final ChunkBytes bytes;
+        final TraceWriter writer;
         int keyframeEnd;
         long startNanos;
         boolean used;
-    }
 
-    /** Growable byte buffer, reset without freeing. */
-    private static final class Bytes extends ByteArrayOutputStream {
-        Bytes() {
-            super(4096);
-        }
-
-        void copyTo(int from, byte[] dst, int at) {
-            System.arraycopy(buf, from, dst, at, count - from);
+        Segment(ArrayDeque<byte[]> pool) {
+            bytes = new ChunkBytes(pool);
+            writer = TraceWriter.body(bytes);
         }
     }
 
@@ -155,8 +150,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         this.afterNanos = Math.max(0L, afterNanos);
         this.cooldownNanos = Math.max(0L, cooldownNanos);
         this.maxSegmentBytes = Math.max(4096, maxSegmentBytes);
+        ArrayDeque<byte[]> pool = new ArrayDeque<>();
         for (int i = 0; i < SEGMENTS; i++) {
-            ring[i] = new Segment();
+            ring[i] = new Segment(pool);
         }
     }
 

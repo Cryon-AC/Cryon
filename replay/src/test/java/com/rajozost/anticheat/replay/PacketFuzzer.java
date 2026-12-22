@@ -199,8 +199,7 @@ final class PacketFuzzer {
     private long serverNext;
     /** How far the server's tick schedule is behind (a lag spike being caught up), in ns; 0 on time. */
     private long serverBehind;
-    /** The server tick wrote entity packets; when its second transaction goes out, right after them. */
-    private boolean movesSent;
+    /** When the transaction for {@link #postTransaction} goes out, once the tick's entity packets are written. */
     private long afterMoves = Long.MAX_VALUE;
     /** This server's usual time from the start of a tick to the end of its entity packets: 0.2-12 ms. */
     private long trackerDelay;
@@ -672,7 +671,7 @@ final class PacketFuzzer {
         sy = 64 * 32;
         sz = (int) Math.floor(p.z * 32.0D);
         sink.serverSpawnPlayer(t, TARGET, sx, sy, sz);
-        movesSent = true;
+        postTransaction = true;
         targetSpawned = true;
         down(t, D_SPAWN, 0, sx, sy, sz, 0);
     }
@@ -694,10 +693,11 @@ final class PacketFuzzer {
             long t = serverNext;
             flushUp(t);
             serverTick(t);
-            if (movesSent) {
+            if (postTransaction) {
                 // OutboundBridge.schedulePostTransaction: one more once the tick's entity packets are written.
-                movesSent = false;
-                afterMoves = t + (serverBehind > 0 ? MS / 2L : (long) (trackerDelay * (0.5D + r.nextDouble())));
+                postTransaction = false;
+                afterMoves = t + (serverBehind > 0 ? MS / 2L
+                        : Math.min(serverLength / 2L, (long) (trackerDelay * (0.5D + r.nextDouble()))));
             }
             if (mode == Mode.VANILLA && serverBehind == 0 && r.nextInt(6000) == 0) {
                 // This tick takes 100-1500 ms instead of 50: the schedule falls behind by the difference.
@@ -737,7 +737,7 @@ final class PacketFuzzer {
         if (targetSpawned && r.nextInt(3000) == 0) {
             // Out of tracking range and back (EntityTracker): destroyed, spawned again later.
             sink.serverDestroyEntities(t + 2, new int[]{TARGET});
-            movesSent = true;
+            postTransaction = true;
             targetSpawned = false;
             down(t + 2, D_DESTROY, 0, 0, 0, 0, 0);
         } else if (!targetSpawned && r.nextInt(60) == 0 && chunksAt == 0) {
@@ -793,13 +793,6 @@ final class PacketFuzzer {
         }
         if (tickCommands && n.nextInt(150) == 0) {
             tickCommand(t + 5);
-        }
-        if (postTransaction) {
-            // OutboundBridge.schedulePostTransaction: one behind the packets of this tick.
-            postTransaction = false;
-            sink.serverTransaction(t + 6, 0, tx, false);
-            down(t + 6, D_TX, tx, 0, 0, 0, 0);
-            tx = (short) (tx == -30_000 ? -1 : tx - 1);
         }
     }
 
@@ -1329,14 +1322,14 @@ final class PacketFuzzer {
             sx += mx;
             sz += mz;
             sink.serverEntityTeleport(t, TARGET, sx, sy, sz, true);
-            movesSent = true;
+            postTransaction = true;
             down(t, D_TELEPORT_ENTITY, 0, sx, sy, sz, 0);
             return;
         }
         sx += mx;
         sz += mz;
         sink.serverEntityRelativeMove(t, TARGET, mx, 0, mz, true);
-        movesSent = true;
+        postTransaction = true;
         down(t, D_MOVE, 0, mx, 0, mz, 0);
     }
 
