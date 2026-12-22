@@ -16,6 +16,7 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -113,6 +114,9 @@ class PredictionSetbackTest {
             (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
     /** Highest setback target: where the server put the client. */
     double maxTargetY = Double.NEGATIVE_INFINITY;
+    /** The client's way along x, setbacks included (LiveLagTest's path: a hop to a target counts as its line). */
+    double pathX;
+    private double lastPathX = Double.NaN;
 
     PredictionSetbackTest() {
         ctx.addTickListener(checks);
@@ -134,9 +138,67 @@ class PredictionSetbackTest {
         client.onGround = true;
     }
 
-    private void send(Packet p) {
-        inFlight.addLast(new Object[]{tick + delay, p});
+    /**
+     * #172: extra ticks a packet sent in a tick may wait on top of {@link #delay}, each way (0 to the value, by a hash
+     * of the tick and {@link #lineSeed}, so a cheat and its legit twin get the same lag tick for tick), and the share
+     * of ticks in percent held 4-8 ticks more, as a TCP retransmission. Both keep the order: a held packet holds
+     * everything behind it.
+     */
+    int jitterDown;
+    int jitterUp;
+    int stallPercent;
+    long lineSeed;
+    private int lastDown;
+    private int lastUp;
+    private final ArrayDeque<Object[]> uplink = new ArrayDeque<>();
+
+    private int lag(int t, int salt, int jitter) {
+        long h = t * 0x9E3779B97F4A7C15L ^ (salt + 7919L * lineSeed) * 0xC2B2AE3D27D4EB4FL;
+        h ^= h >>> 31;
+        h *= 0xBF58476D1CE4E5B9L;
+        h ^= h >>> 29;
+        h ^= h >>> 32;
+        int extra = jitter > 0 ? (int) Math.floorMod(h, (long) (jitter + 1)) : 0;
+        if (stallPercent > 0 && Math.floorMod(h >>> 8, 100L) < stallPercent) {
+            extra += 4 + (int) Math.floorMod(h >>> 20, 5L);
+        }
+        return extra;
     }
+
+    private void send(Packet p) {
+        int at = Math.max(lastDown, tick + delay + lag(tick, 0x51ED, jitterDown));
+        lastDown = at;
+        inFlight.addLast(new Object[]{at, p});
+    }
+
+    /** Client to server: at once, or after {@link #jitterUp} and stalls, in order. */
+    private void up(Runnable r) {
+        int at = Math.max(lastUp, tick + lag(tick, 0x9E37, jitterUp));
+        lastUp = at;
+        if (at <= tick && uplink.isEmpty()) {
+            r.run();
+        } else {
+            uplink.addLast(new Object[]{at, r});
+        }
+    }
+
+    private void flushUp() {
+        while (!uplink.isEmpty() && (int) uplink.peekFirst()[0] <= tick) {
+            ((Runnable) uplink.removeFirst()[1]).run();
+        }
+    }
+
+    /**
+     * #172: knockback on a fixed schedule instead of every {@code knockbackEvery} ticks: the gaps in ticks (10 lands
+     * each arc first, 8 and 9 hit it on the way down, as a fighter's combo does), the direction turned after every
+     * {@link #knockbackTurn} (0: never). As LiveLagTest's {@code LagVeloFixed6}.
+     */
+    static final int[] KNOCKBACK_GAPS = {10, 10, 8, 8, 12, 10, 9, 14};
+    boolean knockbackSchedule;
+    int knockbackTurn;
+    private int knockbackWait;
+    int knockbacks;
+    private double knockbackSign = 1.0D;
 
     /** The server's knockback: S12, as {@code EntityTrackerEntry} sends it. */
     private void velocity(double x, double y, double z) {
@@ -164,7 +226,8 @@ class PredictionSetbackTest {
             c.motionX = 0.0D;
             c.motionY = 0.0D;
             c.motionZ = 0.0D;
-            ctx.clientFlying(nanos, true, x, y, z, true, c.yaw, 0.0F, false);
+            float yaw = c.yaw;
+            up(() -> ctx.clientFlying(nanos, true, x, y, z, true, yaw, 0.0F, false));
         });
     }
 
@@ -192,7 +255,16 @@ class PredictionSetbackTest {
                 }
             }
         }
-        if (knockbackEvery > 0 && i % knockbackEvery == knockbackEvery / 2) {
+        if (knockbackSchedule) {
+            if (--knockbackWait <= 0) {
+                knockbackWait = KNOCKBACK_GAPS[knockbacks % KNOCKBACK_GAPS.length];
+                if (knockbackTurn > 0 && knockbacks > 0 && knockbacks % knockbackTurn == 0) {
+                    knockbackSign = -knockbackSign;
+                }
+                knockbacks++;
+                velocity(0.4D * knockbackSign, 0.36D, 0.0D);
+            }
+        } else if (knockbackEvery > 0 && i % knockbackEvery == knockbackEvery / 2) {
             velocity(0.4D, 0.36D, 0.0D);
         }
         if (!pingerFirst) {
@@ -203,7 +275,7 @@ class PredictionSetbackTest {
     private void transaction() {
         ctx.serverTransaction(nanos, 0, id, false);
         short sent = id--;
-        send(c -> ctx.clientTransaction(nanos, 0, sent, true));
+        send(c -> up(() -> ctx.clientTransaction(nanos, 0, sent, true)));
     }
 
     /** The client holds forward with sprint (walks when {@code walk}), jumps now and then, turns a little. */
@@ -213,6 +285,7 @@ class PredictionSetbackTest {
         Cheat chosen = cheat;
         for (int i = 0; i < ticks; i++) {
             cheat = i >= cheatFrom ? chosen : Cheat.NONE;
+            flushUp();
             serverTick(i, knockbackEvery);
             while (!inFlight.isEmpty() && (int) inFlight.peekFirst()[0] <= tick) {
                 ((Packet) inFlight.removeFirst()[1]).apply(client);
@@ -253,7 +326,16 @@ class PredictionSetbackTest {
                 client.y += 0.6D; // steps up a block that is not there
             }
             maxY = Math.max(maxY, client.y);
-            ctx.clientFlying(nanos, true, client.x, client.y, client.z, true, client.yaw, 0.0F, client.onGround);
+            if (lastPathX == lastPathX) {
+                pathX += Math.abs(client.x - lastPathX);
+            }
+            lastPathX = client.x;
+            double fx = client.x;
+            double fy = client.y;
+            double fz = client.z;
+            float fyaw = client.yaw;
+            boolean fg = client.onGround;
+            up(() -> ctx.clientFlying(nanos, true, fx, fy, fz, true, fyaw, 0.0F, fg));
             nanos += 50_000_000L;
             tick++;
         }
@@ -526,6 +608,67 @@ class PredictionSetbackTest {
                     + legit.maxY);
             assertEquals(cheat.checks.setbackTargets(), cheat.checks.projectedTargets(), "delay " + d);
         }
+    }
+
+    /**
+     * #172: knockback on a fighter's schedule (gaps of 8-14 ticks, as LiveLagTest's fixed pair) over a lagging line:
+     * up to 2 ticks of jitter each way and 2 % of ticks held 4-8 ticks more (a retransmission), the same lag tick for
+     * tick for the anti-knockback client and its legit twin. Each setback chain replays from the last state of a legit
+     * client hit the same way that the server knew exactly (not from the answer to the last setback): the
+     * anti-knockback client is pushed as far as its twin (97-101 %; it was 88-103 %, as each S08 that came a tick late
+     * or early, and each guessed arrival of a knockback, shifted every arc after it), and no target is above the
+     * twin's highest point (it was up to 1.3 blocks above). Turned every 6 pushes (the live pair), the way per push is
+     * measured: a target is placed once a round trip, so it cuts the corner where a push turns (82-97 %, lowest with
+     * the most lag; it was 78-96 % and above the twin too); LiveLagTest's floor is 80 %.
+     */
+    @ParameterizedTest(name = "transaction first: {0}, turned every {1}")
+    @CsvSource({"false, 0", "true, 0", "false, 6", "true, 6"})
+    void refusedKnockbackOverAJitteryLineIsPushedAsFarAsLegit(boolean pingerFirst, int turn) {
+        int[][] lines = {{1, 1, 0}, {2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {2, 2, 2}};
+        StringBuilder report = new StringBuilder();
+        for (int[] line : lines) {
+            for (int d = 4; d <= 8; d += 2) {
+                for (long seed = 0; seed < 2; seed++) {
+                    PredictionSetbackTest[] pair = new PredictionSetbackTest[2];
+                    for (int c = 0; c < 2; c++) {
+                        PredictionSetbackTest t = new PredictionSetbackTest();
+                        t.delay = d;
+                        t.jitterUp = line[0];
+                        t.jitterDown = line[1];
+                        t.stallPercent = line[2];
+                        t.lineSeed = seed;
+                        t.pingerFirst = pingerFirst;
+                        t.jumps = false;
+                        t.knockbackSchedule = true;
+                        t.knockbackTurn = turn;
+                        if (c == 1) {
+                            t.cheat = Cheat.ANTI_KB;
+                        }
+                        t.run(1200, 900 + d, 0, true);
+                        pair[c] = t;
+                    }
+                    PredictionSetbackTest legit = pair[0];
+                    PredictionSetbackTest cheat = pair[1];
+                    String what = String.format(java.util.Locale.ROOT, "jitter up %d down %d, stalls %d %%, delay %d,"
+                            + " seed %d", line[0], line[1], line[2], d, seed);
+                    double legitPush = turn == 0 ? legit.client.x - 0.5D : legit.pathX / legit.knockbacks;
+                    double cheatPush = turn == 0 ? cheat.client.x - 0.5D : cheat.pathX / cheat.knockbacks;
+                    report.append(String.format(java.util.Locale.ROOT, "%s: %s %.2f vs %.2f (%.1f %%), highest"
+                            + " target %.3f vs legit %.3f%n", what, turn == 0 ? "pushed" : "way per push", cheatPush,
+                            legitPush, 100.0D * cheatPush / legitPush, cheat.maxTargetY, legit.maxY));
+                    assertEquals(0, legit.failures, what + ": " + legit.firstFailure);
+                    assertEquals(legit.knockbacks, cheat.knockbacks, what);
+                    assertTrue(turn == 0 ? legitPush > 200.0D : legitPush > 1.5D, what + ": legit pushed " + legitPush);
+                    assertTrue(cheat.setbackCount > 50, what + ": setbacks " + cheat.setbackCount);
+                    double floor = turn == 0 ? 0.97D : 0.80D;
+                    assertTrue(cheatPush >= floor * legitPush && cheatPush <= 1.02D * legitPush,
+                            what + ": pushed " + cheatPush + ", legit " + legitPush);
+                    assertTrue(cheat.maxTargetY <= legit.maxY + 1E-6, what + ": target y " + cheat.maxTargetY
+                            + ", legit at most " + legit.maxY);
+                }
+            }
+        }
+        System.out.print(report);
     }
 
     /**

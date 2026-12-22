@@ -762,7 +762,50 @@ alloc.prediction 3.90 (limit 20.21).
 Limits: the run has no keys, so a client set back every round trip keeps a little less of the push than a legit one
 that walks on (0.2-16 % above). Which frame a velocity arrives in is a guess from write times when it lies between two
 transactions; a wrong guess moves the target a tick early or late along the push. The round trip is estimated from the
-transaction ping, so a jittery one does the same for ticks not yet arrived.
+transaction ping, so a jittery one does the same for ticks not yet arrived (from 2026-12-22 only for that target, see
+below).
+
+### Chains over a jittery line (2026-12-22, #172)
+
+Each target started over from the answer to the one before: its position, the motion the `S08` zeroed, and the `S12`
+after it. So every guess of a target (the round trip for the ticks not yet arrived, the frame a velocity came in) and
+how late or early its `S08` really reached the client moved every arc after it. Over a line without jitter the targets
+were exact; with uplink jitter the round trip came out a tick long and pushes landed a tick late. An anti-knockback
+client pushed on a fixed schedule, turned every 6 pushes (the live lag test's `LagVeloFixed6`), kept 80-87 % of its
+legit twin's way per push live (about 75 %); offline, on one heading, 88-103 % of the push, and hits that landed on a
+target from a late `S08` held it up to 1.3 blocks above the legit client.
+
+Now a chain goes on as the legit client hit the same way, which was never set back (`replayFrom`, `project`,
+`takeSetbackTarget`; main thread, inside the drain):
+
+| Part | How |
+|---|---|
+| Start | Within 3 ticks of the answer to a target that followed a knockback: that target's run at the newest tick that had arrived when it was made (every velocity before it in the tick the client got it), now with the ticks it guessed then known. Ends (back to the answer, as before) on another teleport, a target not sent (`setbackNotSent`: the setback loop limit or a failed send), or a velocity no longer kept (last 8). |
+| Velocities | The `S12`s sent after our own setbacks (last 4) are skipped: that client never got them. The ones the answered `S08` voided (its `S12` carried them) are kept with their arrival, so the run takes them when the client got them, not with that `S12`. |
+| How far | As before, plus two guesses that move only this target (the next chain replays from the exact state): the lower of the states at the client's `S08` tick and the one after (unless that tick takes a velocity), and a push not yet arrived lands a tick later while falling. |
+
+Measured (`PredictionSetbackTest.refusedKnockbackOverAJitteryLineIsPushedAsFarAsLegit`, the live test's schedule:
+pushes 10, 10, 8, 8, 12, 10, 9, 14 ticks apart, one heading, 1,200 ticks, delay 4/6/8 ticks, 2 seeds, both packet
+orders; per tick up to 1 tick of jitter each way, 2 up, 2 down, 2 % of ticks stalled 4-8 ticks, or all of it):
+
+| Line | Now | Before |
+|---|---|---|
+| One heading: push, share of the legit client's | 97.4-100.6 % (asserted 97-102 %) | 88.2-102.7 % |
+| Turned every 6 pushes: way per push (the live pair's measure) | 82.2-97.0 % (asserted 80 %; 83-95 % at 300 ms; lowest at 400 ms with every kind of lag: a target is placed once a round trip and cuts the corner where a push turns) | 78.2-95.9 % |
+| Highest target | below the legit client's highest point in every run | up to 1.32 above it |
+
+Legit clients: 0 failures in every run above; `legitIsNeverSetBack` and every other `PredictionSetbackTest` case
+unchanged. The old code fails all four variants of the new test (one heading: pushed 253.2, legit 285.8; turned: a
+target at y 2.13, the legit client at most 2.11).
+Corpus (242) and simulator (baseline unchanged) pass.
+
+Cost: two more `PlayerPhysics` per player (allocated once) and a copy of one per target. A continued chain replays
+about a round trip more of ghost ticks (0.7 µs each; at most 40 ticks back, so at most 80 per target), only for a
+client set back along a knockback. The anti-knockback client on the fixed schedule at 300 ms (`PredictionSetbackTest`'s
+harness, CPU time of the drains, 3 × 1,200 ticks): 16-17 µs per drain against 11-12 before; a legit client unchanged
+(9-16 µs, noise), 0 bytes. `SetbackLoadTest` (100 players, 10 cheating, same machine, before and after in turn): all
+legit 1.27-1.37 ms per tick (before 1.39-1.82), with the cheaters 1.27-1.40 (before 1.45-1.83), 395 setbacks (389); 0
+bytes allocated by legit players.
 
 ## Closet bypass modes (2026-12-11)
 

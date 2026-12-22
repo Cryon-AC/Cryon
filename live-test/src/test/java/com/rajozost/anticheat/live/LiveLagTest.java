@@ -77,15 +77,20 @@ class LiveLagTest {
     }
 
     static final List<Known> KNOWN = Arrays.asList(
-            new Known("LagVelocity6", "pushed [0-9.]+, its legit twin [0-9.]+"
-                    + "|the server held it at y [0-9.]+, its twin at most [0-9.]+",
-                    "#172: the setback targets follow the refused knockback (simulator: 84-100 % of the legit push),"
-                            + " but live runs still vary: pushed 18-69 against a twin's 25-65, up to 0.08 above its"
-                            + " highest point (Velocity checks confirm, hits cancelled)"),
-            new Known("LagVeloFixed6", "pushed [0-9.]+, its legit twin [0-9.]+",
-                    "#172: the same pushes at the same ticks for both, turned every 6, so the net way is a small"
-                            + " difference of large ones; per push the setbacks keep about 75 % of the twin's path live"
-                            + " (offline, with jitter: 80-87 %; follow-up under #172)"));
+            new Known("LagVelocity6", "the server held it at y [0-9.]+, its twin at most [0-9.]+",
+                    "#172: each is hit by its own fighter, so the twin's arcs are not the anti-knockback bot's (up"
+                            + " to 0.08 above its highest point seen); LagVeloFixed6 holds the height with the same"
+                            + " pushes"));
+
+    /**
+     * Anti-knockback against its twin: the horizontal way the server held it per knockback taken, at least this share
+     * of the twin's. The net way is no measure: the fighters stand where they happen to (the twin alone 25-106 blocks
+     * between runs), and the fixed pair turns every 6 pushes (a small difference of large ones). A setback target is
+     * placed once a round trip, so its path cuts the corners where a push turns: 82-97 % offline over lines with jitter
+     * and stalls at 200-400 ms, 83-95 % at 300 ms (PredictionSetbackTest), about 75 % live before the setback chains
+     * went on from the exact state (#172).
+     */
+    static final double PUSH_PER_HIT = 0.80D;
 
     private static final int GROUND = 4;
 
@@ -624,8 +629,12 @@ class LiveLagTest {
                 }
                 double mine = Math.hypot(s[0] - role.x, s[2] - role.z);
                 double theirs = Math.hypot(twin.server[0] - twin.x, twin.server[2] - twin.z);
-                if (theirs > 3.0D && mine < 0.5D * theirs) {
-                    problems.add(String.format(Locale.ROOT, "pushed %.1f, its legit twin %.1f", mine, theirs));
+                if (!(s[4] >= 10.0D && twin.server[4] >= 10.0D)) {
+                    problems.add(String.format(Locale.ROOT, "too few knockbacks to judge: %.0f, its twin %.0f", s[4],
+                            twin.server[4]));
+                } else if (s[5] / s[4] < PUSH_PER_HIT * (twin.server[5] / twin.server[4])) {
+                    problems.add(String.format(Locale.ROOT, "pushed %.2f per hit, its legit twin %.2f", s[5] / s[4],
+                            twin.server[5] / twin.server[4]));
                 }
                 // Its setbacks follow the knockback it refused: they must not hold it higher than a legit client
                 // hit the same way.

@@ -134,8 +134,10 @@ Fails when:
   (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
   not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
-  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is pushed less than half as far
-  as its twin (when the twin moved more than 3 blocks) or held more than 0.05 higher than it;
+  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is held less than 80 % of its
+  twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on where the fighters
+  stand and, for the fixed pair, is a small difference of large ones), takes fewer than 10 knockbacks, or is held more
+  than 0.05 higher than its twin;
 - between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
   a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
   timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
@@ -144,7 +146,8 @@ Fails when:
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
-#172 (the anti-knockback bot's push and height still vary from run to run under 300 ms lag). Remove an entry
+#172 (only the fighter pair's height: each twin is hit by its own fighter, at its own times, so their arcs differ; the
+fixed pair holds the height with the same pushes, and both pairs' push per knockback fails the run). Remove an entry
 with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
 
 ## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)
