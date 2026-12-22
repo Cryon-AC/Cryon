@@ -76,7 +76,20 @@ final class InfoCommand {
     }
 
 
-    void show(CommandSender sender, Session session) {
+    /** What judges a 1.9+ client (version branches, {@code Session.fullChecks()} false). */
+    private static final String VIA_CHECKS = "Reach/Hitbox, Timer, Velocity, KillAura A/B/I and AutoClicker"
+            + " (all but Reach/Hitbox flag only)";
+
+    /** {@code verbose}, {@code v} or {@code all} after the player name. */
+    static boolean verbose(String arg) {
+        return arg.equalsIgnoreCase("verbose") || arg.equalsIgnoreCase("v") || arg.equalsIgnoreCase("all");
+    }
+
+    /**
+     * Main thread. The short view: client, ping, rating, link, counters and VL; {@code verbose} adds every check
+     * family's counters below it.
+     */
+    void show(CommandSender sender, Session session, boolean verbose) {
         // Read-only snapshot from the main thread; values are primitives written by the network thread.
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
@@ -84,9 +97,9 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.WHITE + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer and Velocity (flag only)"
+                ? version + " via ViaVersion on the proxy, only Client, " + VIA_CHECKS
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
-                : version + ", via-translated, only Reach/Hitbox, Timer and Velocity (flag only)"
+                : version + ", via-translated, only " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
@@ -149,6 +162,11 @@ final class InfoCommand {
         ban.append(steps.length == 0 ? "; ban " + checks.banMinutes() + " min" : "; escalation "
                 + java.util.Arrays.toString(steps) + " min");
         sender.sendMessage(ChatColor.WHITE + ban.toString());
+        if (!verbose) {
+            sender.sendMessage(ChatColor.GRAY + " /ac info " + ctx.name() + " verbose" + ChatColor.WHITE
+                    + " shows every check's counters.");
+            return;
+        }
         CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {
             sender.sendMessage(ChatColor.WHITE + " combat checks: not running");

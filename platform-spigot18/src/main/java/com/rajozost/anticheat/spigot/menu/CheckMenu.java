@@ -1851,7 +1851,28 @@ public final class CheckMenu implements Listener {
 
     private static String familyText(String family) {
         String text = FAMILY_TEXT.get(family);
-        return text == null ? family : text;
+        String via = viaText(family);
+        return (text == null ? family : text) + (via == null ? "" : " " + via);
+    }
+
+    /**
+     * How a 1.9+ client (ViaVersion) is judged by this family: its version branch (CheckService.attach, the
+     * non-fullChecks branch, and CheckService.viaFlagOnly); null when only 1.8.9 and 1.7 clients are.
+     */
+    static String viaText(String family) {
+        switch (family) {
+            case "Reach":
+            case "Hitbox":
+                return "1.9+ clients: judged with their version's reach and hitboxes.";
+            case "Timer":
+            case "Velocity":
+            case "AutoClicker":
+                return "1.9+ clients: judged with their version's rules (flag only, no setback or ban).";
+            case "KillAura":
+                return "1.9+ clients: A, B and I with their version's rules (flag only, no hit cancel or ban).";
+            default:
+                return null;
+        }
     }
 
     private static String description(CheckType type) {

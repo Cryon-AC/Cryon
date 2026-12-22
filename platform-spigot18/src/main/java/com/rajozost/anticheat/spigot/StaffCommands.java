@@ -20,7 +20,7 @@ final class StaffCommands {
         ALERTS("alerts", "Toggle your own chat alerts (in game).", true),
         RELOAD("reload", "Reload configuration."),
         VERSION("version", "Show the installed build."),
-        INFO("info <player>", "Show the player's live check statistics."),
+        INFO("info <player> [verbose]", "Show the player's client, ping, rating and VL; verbose adds every check's counters."),
         DEBUG("debug <player>", "Toggle live combat diagnostics (in game).", true),
         TRACE("trace <player>", "Start/stop a trace, or arm the next join."),
         LOOKUP("lookup <player> [entries]", "Show stored flag history."),
@@ -106,6 +106,9 @@ final class StaffCommands {
         Entry entry = entry(args[0]);
         if (entry == null || entry.playerOnly && !player) {
             return Collections.emptyList();
+        }
+        if (args.length == 3 && entry == Entry.INFO) {
+            return matching(args[2], Collections.singletonList("verbose"));
         }
         if (args.length != 2) {
             return null;
