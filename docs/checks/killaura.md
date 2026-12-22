@@ -428,12 +428,6 @@ hand's flick looks like; AimI, KillAuraF, AimE catch it), Vape AimAssist angle 2
 confirmed; the assist pulls the live yaw back on before the click). Red team `aim-smoothing-mouse`: hole unchanged
 (0.826, caught at 0.841 by KillAuraI). Legit: 0 failures before and after.
 
-**Clicks on a block (2026-12-22, #336).** The attack key pressed on a block sends a START dig, not a swing into the air,
-so it was no click here: a hand that clicked at the floor each time the target slipped away had 50 hits, exits, and "no
-click off target". A START while no player is under the crosshair is now a click that hit nothing. Packet fuzzer, KillAuraI:
-9 of 6,000 version seeds and 2 of 6,000 vanilla seeds failed before, 0 now. A triggerbot over a floor still fails
-(`TriggerTest`).
-
 **Misses on target (2026-12-06, review B7).** A triggerbot can inject misses (swings without an attack) so that no
 window of 50 is miss-free. Its misses still come only while the crosshair is on a player; a human's come when the
 target slips out. Second rule: the last 100 clicks next to a player (within 40 s) had **not one click while the
@@ -464,6 +458,14 @@ Measured on all corpus, archive and project traces at margin 3 and 2: every firs
 detection moves and the simulator baseline is unchanged. `TriggerTest`'s synthetic triggerbots expect 17-24 clicks off
 target; `handWhoseClicksAllHitAndMissAFewShortSlipsPasses` replays the bot (3 slips, 6 ticks off, 2.5 expected) and
 failed before.
+
+**Clicks on blocks (2026-12-22, issue #393).** A click with the crosshair on a block sends a swing and a `C07 START`,
+and its swing counts as digging, so a miss that landed on the floor or on a wall behind the opponent was no miss here.
+Packet fuzzer, seed 5740 (1.8.9): a hand that clicks through every slip was confirmed, "50 clicks next to a player in
+12.7 s all hit, while the crosshair left it 4 times (69 ticks off, 13.6 clicks expected there, none came)", with about
+20 clicks on blocks in those ticks. A tick with a `START` next to a player is now one click that missed. No detection
+moves on the corpus and the simulator baseline. `TriggerTest.humanWhoseMissesHitAWallPasses` failed before. Over 12,000
+seeds KillAuraI failed on 11 before and on none now (#336); a triggerbot over a floor still fails (`TriggerTest`).
 
 **End crystals (1.9+ clients, 2026-12-22, `CrystalRhythmCheck`).** A crystal aura hits when the spawn arrives, or a fixed
 delay later. The first tick a crystal can be clicked in is exact: packets are processed and answered between ticks, so

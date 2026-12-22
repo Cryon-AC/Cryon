@@ -99,6 +99,37 @@ class TriggerTest {
     }
 
     @Test
+    void humanWhoseMissesHitAWallPasses() {
+        // Clicks every other tick. The crosshair slips off for 12 ticks: two clicks on a block there, then one into the
+        // air, after which 1.8.9 takes no click for 10 ticks (leftClickCounter).
+        float last = 0.0F;
+        for (int i = 0; i < 1300; i++) {
+            int p = i % 26;
+            if (p == 15 || p == 17) {
+                wallClick();
+            }
+            tick(p < 14 ? ON : OFF, p >= 3 && p <= 13 && p % 2 == 1 || p == 19, last == ON);
+            last = p < 14 ? ON : OFF;
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertTrue(checks.judged(CheckType.KILLAURA_I) > 100, "judged");
+    }
+
+    /** A click on a block, let go in the same tick: swing, START, ABORT (1.9+ swings after the START). */
+    private void wallClick() {
+        boolean modern = Protocols.swingsAfterAttack(protocol());
+        if (!modern) {
+            ctx.clientSwing(t++);
+        }
+        ctx.clientDigging(t++, 0);
+        ctx.digTarget(t++, 2, 65, 2, 1, 0, 0);
+        if (modern) {
+            ctx.clientSwing(t++);
+        }
+        ctx.clientDigging(t++, 1);
+    }
+
+    @Test
     void mouseDelayFixFlickBackPasses() {
         // 2026-12-19, alfa at 15 CPS (Lunar): the crosshair slips off for one tick and is back in the next, whose click
         // hits with the live yaw (mouse delay fix). The end of the slipped tick is off, but the next tick's mouse-over

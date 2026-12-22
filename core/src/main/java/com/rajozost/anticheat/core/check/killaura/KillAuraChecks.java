@@ -206,6 +206,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     // KillAuraA's open dig: a START in an earlier tick, not stopped since, and the attacks made meanwhile.
     private boolean digOpen;
     private boolean digThisTick;
+    /** KillAuraI: the attack key met a block since the last tick it was given (C07 START). */
+    private boolean digStarted;
     private int digAttacks;
     private int digTarget;
 
@@ -446,7 +448,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     public void onDig(PlayerContext player, int action, long nanos) {
         if (action == ConnectionEvents.DIG_START) {
             digOpen = true;
-            trigger.onBlockClick();
+            digStarted = true;
         } else if (action == ConnectionEvents.DIG_ABORT || action == ConnectionEvents.DIG_FINISH) {
             digOpen = false;
             if (digAttacks > 0) {
@@ -543,7 +545,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
         // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
         snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
-        trigger.onTick(player, cfg, triggerUnknown, forced, sink);
+        trigger.onTick(player, cfg, triggerUnknown, forced, digStarted, sink);
+        digStarted = false;
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, gap, sink);
