@@ -384,6 +384,9 @@ public final class CheckService implements ViolationSink {
             // TickBase 2026-12-22: a skipped tick is proven with the line's own allowance, a failure is remembered longer.
             {CheckType.TICKBASE_A, "decay", 0.002D},
             {CheckType.TICKBASE_B, "decay", 0.002D},
+            // AimH 2026-12-22: every judged turn takes from the buffer (long fights of legit hands added up).
+            {CheckType.AIM_H, "threshold", 3.5D},
+            {CheckType.AIM_H, "decay", 0.02D},
     };
 
     /**

@@ -87,6 +87,11 @@ final class AimHeuristics {
     static final double PROP_MAX_SHARE = 0.95D;
     /** Residual allowed per turn on top of one mouse step. */
     static final double PROP_SLACK = 0.01D;
+    /**
+     * Up to this mouse step (about 102 % sensitivity) a run weighs 2, above it 2 x (this / step)^2: each turn may be one
+     * step off, so with coarse steps a hand's turns fit a share by chance.
+     */
+    static final double PROP_FULL_STEP = 0.155D;
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
 
@@ -299,8 +304,8 @@ final class AimHeuristics {
      * least-squares k within one mouse step; else the run starts over with this turn alone (if it can start one). Up to
      * {@value #PROP_MAX_IDLE} ticks in a row without a yaw turn are skipped (a slow smoothing that turns every second
      * tick, or rounds a share below half a mouse step to 0); a turn away from the target, a longer pause or an angle
-     * below {@value #PROP_MIN_ERROR} degrees ends the run. A run that breaks is no evidence of a hand: only a turn that
-     * no share explains passes.
+     * below {@value #PROP_MIN_ERROR} degrees ends the run. Every judged turn that does not complete a run passes, so runs
+     * count by how often they come.
      */
     private void proportional(PlayerContext player, CheckSettings s, double turn, double error, double step,
                               ViolationSink sink) {
@@ -309,12 +314,13 @@ final class AimHeuristics {
             return;
         }
         judgedProportional++;
-        if (result == ShareRun.PASS) {
+        if (result != ShareRun.FULL) {
             if (s.enabled) {
                 proportional.pass(s);
             }
-        } else if (result == ShareRun.FULL && s.enabled) {
-            proportional.fail(player, s, sink, 1.0D, String.format(
+        } else if (s.enabled) {
+            double fine = Math.min(1.0D, PROP_FULL_STEP / step);
+            proportional.failWeighted(player, s, sink, 2.0D * fine * fine, 1.0D, String.format(
                     "%d yaw turns in a row were %.3f of the angle left to #%d (last: %.2f of %.2f deg, step %.4f)",
                     PROP_RUN, propRun.share(), target, turn, error, step));
             propRun.clear();
