@@ -65,4 +65,5 @@ No allocation unless the check reports.
 ## Known false positives
 
 None from hands that react. A hand that foresees every pop to 40 ms looks the same; whether anyone plays like that is what
-the traces have to show. Not tested on real players yet.
+the traces have to show. Not tested on real players yet: until then the rule stays out of anything that punishes, also when
+it moves into another family.
