@@ -753,6 +753,25 @@ public final class Protocols {
         return ROTATION_TO_TARGET;
     }
 
+    /** {@link #fireballFlight}: moves, then adds its constant acceleration to the motion. */
+    public static final int FIREBALL_ACCELERATED = 0;
+    /** Moves, then speeds up along the motion. */
+    public static final int FIREBALL_MOVED_THEN_FASTER = 1;
+    /** Speeds up along the motion, then moves, no further than the first block or entity in its way. */
+    public static final int FIREBALL_FASTER_THEN_MOVED = 2;
+
+    /**
+     * How the client flies a fireball ({@code EntityFireball.onUpdate}, {@code AbstractHurtingProjectile.tick}). Up to
+     * 1.20.6 the spawn packet's speed gives the direction of a constant acceleration of 0.1 and the motion starts at
+     * zero. From 1.21 that speed is the motion, and each tick adds 0.1 along it ({@code accelerationPower}); 1.21.2+
+     * does so before it moves instead of after, and clips the move ({@code getHitResultOnMoveVector}). The factor is
+     * 0.95F in all.
+     */
+    public static int fireballFlight(int protocol) {
+        return protocol >= V1_21_2 ? FIREBALL_FASTER_THEN_MOVED
+                : protocol >= V1_21 ? FIREBALL_MOVED_THEN_FASTER : FIREBALL_ACCELERATED;
+    }
+
     /**
      * 1.20.2+: an interpolation step is {@code Mth.lerp(1.0 / n, p, t)} ({@code lerpPositionAndRotationStep}, from
      * 1.21.5 {@code InterpolationHandler.interpolate}); up to 1.20.1 {@code p + (t - p) / n}. Only the first of the three
