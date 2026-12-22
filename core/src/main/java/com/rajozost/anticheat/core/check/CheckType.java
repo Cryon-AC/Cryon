@@ -78,8 +78,11 @@ public enum CheckType {
     FAKELAG_B("FakeLag", "B", "own packets held back in short bursts for seconds"),
     /** A keep-alive answered ahead of an own transaction written before it, while held ticks kept coming. */
     FAKELAG_C("FakeLag", "C", "keep-alive answered ahead of own packets held back"),
-    /** Own packets held until an own attack and flushed with it, stall after stall (FakeLag flush on attack). */
-    FAKELAG_D("FakeLag", "D", "own packets held until an own attack, then sent with it"),
+    /**
+     * Own packets held, or the whole client stopped, until an own attack or until the target is in reach, stall after
+     * stall (FakeLag flush on attack, LagRange).
+     */
+    FAKELAG_D("FakeLag", "D", "own packets held until the target is in reach or hit"),
     /** Own packets held back for a second or more while the client kept ticking and receiving (Blink). */
     BLINK_A("Blink", "A", "own packets held back while the game kept running"),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),

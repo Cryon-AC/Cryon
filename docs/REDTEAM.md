@@ -82,6 +82,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
 | Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
+| LagRange, the whole client asleep while the target walks into reach, 20 / 80 / 150 ms line (2026-12-22) | **117 / 72 / 97 ms hold** (159 / 1,000 / 1,000 before) | | FakeLagD |
+| LagRange, own packets held while the target walks into reach, 20 / 80 / 150 ms line (2026-12-22) | **64 / 62 / 63 ms hold** (364 / 305 / 358 before) | | FakeLagD |
 | Autoclicker in combos (on 2-10 s, off 0.5-6 s) | **12.5 CPS** (3 of 5 new seeds; 16.0 before issue #37, 17.4 before 2026-12-20) | 80 ms ± 10 %, on 2.25 s, off 6 s | AutoClickerE |
 | Autoclicker drawing whole tick gaps like a hand (in the client) | **15.6 CPS** | 6 % double, 12 % 2-tick, 7 % 3+ | AutoClickerA |
 | Same, CPS limiter under AutoClickerA, longer tail | **15.5 CPS** (1 of 5 new seeds) | 49 % double, 17 % 2-tick, 17 % 3+ | AutoClickerH |
@@ -263,6 +265,12 @@ What it means:
   chosen game speed over several frames (`tickShiftCatchUp`). TickBaseA and TickBaseB wanted 80 % of the pause back at
   once, which those miss, and a proof that got no further than ~100 ms minus the ping. The rule now proves the skipped
   tick itself (`docs/checks/tickbase.md`), so what stays open is one tick, which vanilla's own tick timing covers.
+- **LagRange** (2026-12-22, issue #241): `lagrange-hold-*` and `lagrange-sleep-*` hold the own packets, or stop the whole
+  client, while the target walks up, and let go in the tick that shows it in reach (`Cheat.LAG_RANGE`,
+  `lagRangeFreezes`), with a player's own clicks, five minutes with seven fights. FakeLagD saw only the holds an attack
+  ends; now it also counts how often the target comes into reach during a stall, against the fight itself, and proves
+  attacks behind the first tick of a frame (`docs/checks/backtrack-fakelag.md`). What stays open is about two ticks
+  (`FlushChecksTest`, `ReachStallsTest`, `sim-bypass-lagrange-*`).
 - **Movement as motion** (ai:claude-2, 2026-12-20, `motionCheat`): `MovementSimulation.motionBranch`/`motionScale`,
   `fallSlow`, `jumpExtra`, `wallClimb`, `waterLift`, `sneakSprint` and `itemSprint` change the motion right before the
   move (`PlayerPhysics.corrX/Y/Z`), as a cheat that sets the motion does, so the collisions and the friction after it

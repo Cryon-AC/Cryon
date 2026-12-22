@@ -1621,8 +1621,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Own packets held back during combat.");
         CHECK_TEXT.put(CheckType.FAKELAG_B, "Own packets held back in short bursts for several seconds.");
         CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sent past own packets that were held back.");
-        CHECK_TEXT.put(CheckType.FAKELAG_D, "Own packets held until the player attacks, then sent with the attack,"
-                + " stall after stall (FakeLag with flush on attack), at any ping.");
+        CHECK_TEXT.put(CheckType.FAKELAG_D, "Own packets held, or the whole client stopped, until the player attacks or"
+                + " the target is in reach, stall after stall (FakeLag with flush on attack, LagRange), at any ping.");
         CHECK_TEXT.put(CheckType.BLINK_A, "Own packets held back while the game kept running.");
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks held back while the connection provably worked.");
         CHECK_TEXT.put(CheckType.BLINK_C, "Ticks held back for exactly the same time again and again.");

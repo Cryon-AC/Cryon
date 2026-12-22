@@ -964,8 +964,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d of %d fights stepped)", t.id(), backtrackStep.failures(),
                         backtrackStep.violations(), backtrackStep.steppedFights(), backtrackStep.judgedFights()));
             } else if (FlushChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d of %d stalls ended by an attack)", t.id(), flush.failures(),
-                        flush.violations(), flush.hits(), flush.judged()));
+                summary.append(String.format(" %s %d/%d (%d of %d stalls ended by an attack, %d by reach, %d late)", t.id(),
+                        flush.failures(), flush.violations(), flush.hits(), flush.judged(), flush.reachStalls(),
+                        flush.lateAttacks()));
             } else if (InventoryChecks.judges(t)) {
                 boolean turn = t == CheckType.INVENTORY_WALK_B;
                 summary.append(String.format(" %s %d/%d (%d turn ticks)", t.id(),

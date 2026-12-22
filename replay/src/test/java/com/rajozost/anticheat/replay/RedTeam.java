@@ -1011,6 +1011,26 @@ final class RedTeam {
                         c.recoilMs = (long) x[2];
                     })));
         }
+        // LagRange 2026-12-22: while the target walks up, the own packets are held or the whole client sleeps, and the
+        // tick that shows it in reach lets everything go. With a player's own clicks, five minutes with seven fights.
+        for (int ping : new int[]{20, 80, 150}) {
+            for (boolean sleeps : new boolean[]{false, true}) {
+                list.add(measured(network("lagrange-" + (sleeps ? "sleep-" : "hold-") + ping + "ms", "LagRange, "
+                                + (sleeps ? "klienten sover" : "egne pakker holdt") + " mens målet kommer i rækkevidde",
+                        "ms længste faktiske hold", ping, new Param[]{new Param("maxMs", 0, 1000, true),
+                                new Param("minShare", 0.0, 1.0, false), new Param("pauseMs", 0, 2000, true)},
+                        new double[]{0, 1.0, 500}, new double[]{5, 0.05, 25},
+                        x -> x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                            SimScenarios.longFights(c);
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.LAG_RANGE;
+                            c.cheatMs = (long) x[0];
+                            c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                            c.recoilMs = (long) x[2];
+                            c.lagRangeFreezes = sleeps;
+                            c.strafeHalfWidth = 4.0D;
+                        })));
+            }
+        }
         // Review 2026-12-20 (Reach/Backtrack bypasses): Backtrack that starves the calm baselines, on mobs, above the
         // 80 ms floor; ack-only holds that hide reach; holds after a respawn or a teleport.
         for (int ping : new int[]{20, 80, 100}) {

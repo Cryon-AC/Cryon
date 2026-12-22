@@ -86,6 +86,13 @@ public final class NetworkSimulation {
          * holding for {@code recoilMs}. Keep-alive and transaction answers are held too.
          */
         RANDOM_FAKELAG,
+        /**
+         * LagRange: while the target comes closer and will be in reach within a hold drawn from [{@code cheatMinMs},
+         * {@code cheatMs}], every own packet is held; all of them go out in the tick the target is in reach, before its
+         * attack, or when the oldest is as old as the hold. No holding for {@code recoilMs} after. With
+         * {@code lagRangeFreezes} the game thread sleeps for the hold instead, and vanilla catches up.
+         */
+        LAG_RANGE,
         /** Holds incoming keep-alives and transactions for {@code cheatMs}, everything else passes (PingSpoof). */
         PINGSPOOF,
         /** Holds only incoming keep-alives for {@code cheatMs} (PingSpoof "PingOnly"). */
@@ -262,6 +269,10 @@ public final class NetworkSimulation {
         public double cheatChance = 1.0D;
         /** RANDOM_FAKELAG: no holding this long after an own attack. */
         public long recoilMs = 250;
+        /** LAG_RANGE: the game thread sleeps for the hold (no frames) instead of queueing its packets. */
+        public boolean lagRangeFreezes;
+        /** LAG_RANGE: attack in the first tick with the target in reach (an aura, a triggerbot), not with the next click. */
+        public boolean lagRangeHits;
         /** TIMER_PULSE. */
         public double pulseSlow = 0.5D;
         public int pulseSlowTicks = 20;
@@ -455,6 +466,7 @@ public final class NetworkSimulation {
             case FAKELAG:
             case BLINK:
             case RANDOM_FAKELAG:
+            case LAG_RANGE:
             case CONSTANT_DELAY:
                 if (kind == FLYING) {
                     holds.add(ms);
@@ -601,6 +613,10 @@ public final class NetworkSimulation {
                 return;
             }
         }
+        if (cfg.cheat == Cheat.LAG_RANGE && rangeHoldUntil >= 0 && !cfg.lagRangeFreezes) {
+            outGate.add(new long[]{t, kind, id});
+            return;
+        }
         if (kind == TX_ANSWER && cfg.cheat == Cheat.TRANSACTION_DROP && t >= 10_000 && t - lastDrop >= cfg.cheatMs) {
             lastDrop = t;
             return;
@@ -651,6 +667,44 @@ public final class NetworkSimulation {
             held((int) p[1], out - p[0]);
             upQueue.add(new long[]{upArrival(out), p[1], p[2]});
         }
+    }
+
+    /** LAG_RANGE that sleeps: no frames before this. */
+    private long frozenUntil = -1;
+    /** LAG_RANGE: end of the running hold, -1 without one. */
+    private long rangeHoldUntil = -1;
+    private double lastShownX;
+
+    /** LAG_RANGE, at the start of a tick: a hold begins, or ends with the target in reach or its time over. */
+    private void lagRange(long t, boolean inReach) {
+        boolean closer = Math.abs(shownX) < Math.abs(lastShownX);
+        lastShownX = shownX;
+        if (rangeHoldUntil >= 0) {
+            if (inReach || t >= rangeHoldUntil || !fighting(t)) {
+                rangeHoldUntil = -1;
+                recoilUntil = t + cfg.recoilMs;
+                flushOut(t);
+            }
+        } else if (!inReach && closer && fighting(t) && t >= recoilUntil) {
+            long hold = randomHold();
+            double ticks = hold / 50.0D;
+            // The centre line distance at which the box is in reach, and where the target is after the hold.
+            double edge = 0.3D + Math.sqrt(Math.max(0.0D, cfg.attackReach * cfg.attackReach
+                    - (cfg.targetDistance - 0.3D) * (cfg.targetDistance - 0.3D)));
+            if (Math.abs(shownX) - cfg.strafeSpeed * ticks <= edge) {
+                rangeHoldUntil = t + hold;
+                if (cfg.lagRangeFreezes) {
+                    frozenUntil = t + hold;
+                    rangeHoldUntil = -1;
+                    recoilUntil = t + hold + cfg.recoilMs;
+                    holds.add(hold);
+                }
+            }
+        }
+        if (cfg.lagRangeHits && inReach && !wasInReach) {
+            forceAttack = true;
+        }
+        wasInReach = inReach;
     }
 
     private double lastDrop = -1.0E9D;
@@ -920,8 +974,8 @@ public final class NetworkSimulation {
             }
             // A frame.
             if (t >= frameAt) {
-                if (inside(cfg.freezes, t)) {
-                    frameAt = release(cfg.freezes, t);
+                if (inside(cfg.freezes, t) || t < frozenUntil) {
+                    frameAt = Math.max(frozenUntil, release(cfg.freezes, t));
                     continue;
                 }
                 double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs
@@ -960,11 +1014,16 @@ public final class NetworkSimulation {
                 }
                 for (long k = 0; k < due; k++) {
                     tickBase += tickMs;
+                    firstOfFrame = k == 0;
                     tick(t);
                 }
+                firstOfFrame = true;
             }
         }
     }
+
+    /** The tick is its frame's first: LWJGL reads the mouse once per frame, so later ticks have no clicks. */
+    private boolean firstOfFrame = true;
 
     /** One client tick written at {@code t}: its attack (if any) and its flying packet. */
     private void tick(long t) {
@@ -995,6 +1054,9 @@ public final class NetworkSimulation {
             }
         }
         inReachNow = inReach;
+        if (cfg.cheat == Cheat.LAG_RANGE) {
+            lagRange(t, inReach);
+        }
         int attacks = 0;
         int misses = 0;
         if (cfg.clicker == Clicker.LOGNORMAL) {
@@ -1008,7 +1070,7 @@ public final class NetworkSimulation {
                 misses = n;
             }
         } else if (inReach && fighting(t) && !inside(cfg.slowFrames, t)
-                && random.nextDouble() < cfg.attackChance) {
+                && random.nextDouble() < cfg.attackChance && firstOfFrame) {
             attacks = 1;
         }
         if (forceAttack && inReach && fighting(t)) {
