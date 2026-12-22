@@ -28,6 +28,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 | `mitigation.setback` | `true` | Turn setback on/off for all checks. |
 | `mitigation.setback-loop.max-unanswered` / `.window-seconds` | `3` / `5` | Setback loop limit (see Setback). |
 | `mitigation.setback-resync-blocks` | `true` | Resend the blocks around a setback target. |
+| `mitigation.setback-keep-rotation` | `true` | Setbacks keep the client's look (relative yaw/pitch 0). |
 | `punishment.auto-ban` | `false` | Auto-ban on/off. |
 | `punishment.mode` | `simple` | `simple` or `advanced` (see below). |
 | `punishment.simple.count-flags` | `false` | `true`: every flag (every alert) counts towards `ban-vl`, not only confirmed ones. |
@@ -100,8 +101,16 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   the position was set only after a first failure and a second without one, and a cheat failing from its first tick
   had none: the checks below never set it back ("no safe position" in `/ac info`). `SetbackRules.failedWithin`,
   `SetbackRulesTest.neverFailedIsNotFailedLately`.
-- Setback: teleport to the safe position with the player's current yaw/pitch (S08 with absolute coordinates resets the
-  client's motion). Only in the same world; without a safe position nothing happens.
+- Setback: teleport to the safe position (S08 with absolute coordinates resets the client's motion). Only in the same
+  world; without a safe position nothing happens.
+- The client keeps its own look (`mitigation.setback-keep-rotation`, from 2026-12-22, #276): every setback (safe
+  position, PredictionA, Blink) goes through `player.teleport`, whose `S08` carries the server's last known yaw/pitch
+  as absolute values, the look of half a round trip ago; the view snapped back by whatever the player turned since
+  (a camera jerk on every setback in a fight). `SetbackRotation` marks the setback's exact target on the main thread
+  and `OutboundBridge` sends that one `S08` with relative yaw/pitch 0 (the client adds 0 and wraps yaw to +-360: the
+  same direction); the server takes the rotation from the answer, and `TeleportQueue` does not judge a relative
+  rotation. Every other teleport keeps its rotation. 1.7 clients keep the absolute one (ViaRewind's handling of the
+  relative flags not verified). `LiveLagTest` fails a cheat bot whose setbacks never kept its look.
 - One reused `Location` per tick; a setback allocates one.
 - `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
   1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure
