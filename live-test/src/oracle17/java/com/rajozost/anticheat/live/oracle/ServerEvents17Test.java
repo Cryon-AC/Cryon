@@ -84,7 +84,10 @@ class ServerEvents17Test {
         "water relative | 114",
         "water knockback | 118",
         "ladders knockback+hits+jitter | 79",
-        "mixed effects | 101"
+        "mixed effects | 101",
+        "speed-jump-boost setback | 22",
+        "speed-jump-boost relative | 22",
+        "speed-jump-boost setback+knockback+explosion+jitter+relative | 22"
     };
 
     @TestFactory

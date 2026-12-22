@@ -221,6 +221,10 @@ packet as the decompiled `NetHandlerPlayClient` does, in order, before its next 
 (each alone, and mixed): 0 PredictionA failures and 0 flags. KillAuraH is left out: the scenarios draw a new camera
 direction and new keys on the same tick at random, which by chance looks like a movement fix.
 
+`ITEMS` adds what the client does with its hand and what the server does to it (use, drop, switch, `S2F`, `S30`, `S09`,
+`S06`; 15 sets of events in all), `noSlowIsFlagged` plays the same client without the slowdown, and
+`ignoredSetbacksFail` one that answers a setback and goes on from its old place ("Round 3c").
+
 The six deviations found and fixed (a relative `S08`, velocities around a teleport, two Jump Boosts in one round trip,
 on-ground and cobweb through a teleport, the box it rebuilds) are in `docs/checks/prediction.md`, "Round 2".
 
