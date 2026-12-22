@@ -2386,7 +2386,7 @@ public final class PlayerPhysics {
         boolean swims = airSprinting && !flewBefore && ((b & SWIMS) != 0 ? s.inWater
                 : under && (protocol < Protocols.V1_17_1 || waterAtFeet(w)));
         b = b & ~(SWIMS | EYES_WET) | (swims ? SWIMS : 0) | (eyes ? EYES_WET : 0);
-        if (!airSprinting || !s.inWater) {
+        if (swims || !airSprinting || !s.inWater) {
             b &= ~SWIM_UNSEEN;
         }
         double room = headroom(w);
