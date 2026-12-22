@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
@@ -31,7 +32,8 @@ final class InteractVector {
      * box-moving Reach module, judged with the geometry by HitboxD and ReachD.
      */
     static boolean madeUp(float x, float y, float z) {
-        return AttackGeometry.hitPointMadeUp(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT);
+        return AttackGeometry.hitPointMadeUp(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
+                Aabb.PLAYER_HEIGHT);
     }
 
     /**
@@ -44,7 +46,8 @@ final class InteractVector {
             return false;
         }
         return !near || !(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
-                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT) > 0.0D;
+                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
+                Aabb.PLAYER_HEIGHT) > 0.0D;
     }
 
     /**
@@ -58,11 +61,11 @@ final class InteractVector {
             return madeUp(x, y, z, near);
         }
         double border = Protocols.pickBorder(protocol);
-        if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HEIGHT)) {
+        if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
             return false;
         }
         if (!(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
-                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HEIGHT) > 0.0D) {
+                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT) > 0.0D) {
             return true;
         }
         if (near) {
@@ -75,6 +78,22 @@ final class InteractVector {
             }
         }
         return true;
+    }
+
+    /**
+     * As {@link #madeUp(int, float, float, float, boolean)} for the box the client shows {@code target} with: a 1.20.5+
+     * server scales players ({@code scale} attribute). While the client may still show the box before the last one, a
+     * point inside the larger of the two proves nothing.
+     */
+    static boolean madeUp(int protocol, float x, float y, float z, boolean near, TrackedPlayer target) {
+        double half = target.halfWidth();
+        if (half == Aabb.PLAYER_HALF_WIDTH && !target.resizing()) {
+            return madeUp(protocol, x, y, z, near);
+        }
+        double border = Protocols.pickBorder(protocol);
+        double height = target.height();
+        return AttackGeometry.hitPointMadeUp(x, y, z, border, half, height) && (!near && !target.resizing()
+                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, half, height) > 0.0D);
     }
 
     /** Heights of another 1.9+ player's box when it does not stand. */

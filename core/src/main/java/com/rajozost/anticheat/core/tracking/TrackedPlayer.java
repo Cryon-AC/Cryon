@@ -338,6 +338,11 @@ public final class TrackedPlayer implements PickTarget {
         sizeSeq = Math.max(seqBefore, 0L);
     }
 
+    /** A modern server's pose or scale is on its way: the client may still show the box before it. */
+    public boolean resizing() {
+        return sizeSeq >= 0L;
+    }
+
     /** The client shows the last pose and scale: exactly their box. */
     private void settleSize() {
         sizeSeq = -1L;

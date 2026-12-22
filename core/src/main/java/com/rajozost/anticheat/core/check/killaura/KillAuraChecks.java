@@ -396,7 +396,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         boolean pairs = !player.legacyClient() && player.protocol() < Protocols.V26_1;
         int flags = at || !pairs ? 0 : J_NO_AT;
         if (at && playerTarget && InteractVector.madeUp(player.protocol(), x, y, z, !player.self().hasPosition()
-                || AttackGeometry.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target))) {
+                || AttackGeometry.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target), target)) {
             flags |= J_POINT;
         }
         if (releaseThisTick) {
