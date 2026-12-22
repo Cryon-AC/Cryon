@@ -1324,7 +1324,7 @@ public final class PlayerContext implements ConnectionEvents {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd);
-        entities.setPoses(Protocols.othersCrouch(protocol));
+        entities.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
     }
 
     @Override

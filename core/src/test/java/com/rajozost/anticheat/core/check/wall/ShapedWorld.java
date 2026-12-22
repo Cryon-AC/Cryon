@@ -17,6 +17,9 @@ final class ShapedWorld implements BlockView {
     private final Map<Long, Integer> states = new HashMap<>();
     /** Answers nothing (no wall at all) while false, as a view of blocks the client may not have had. */
     boolean known = true;
+    /** The release whose outlines the shapes follow, and what ViaVersion joins for it. */
+    int protocol = 47;
+    int links = RayShapes.LINKS_ALL;
 
     void set(int x, int y, int z, int state) {
         if (state == 0) {
@@ -57,13 +60,22 @@ final class ShapedWorld implements BlockView {
         }
         if (RayShapes.door(state >>> 4)) {
             int other = state(x, (state & 8) != 0 ? y - 1 : y + 1, z);
-            return RayShapes.door(state, other);
+            return RayShapes.door(state, other, protocol, links);
         }
         if (RayShapes.connects(state >>> 4)) {
             return RayShapes.connected(state, state(x, y, z - 1), state(x, y, z + 1), state(x - 1, y, z),
-                    state(x + 1, y, z));
+                    state(x + 1, y, z), protocol, links);
         }
-        return RayShapes.shape(state);
+        if (RayShapes.stair(state >>> 4)) {
+            return RayShapes.stairs(state, state(x + RayShapes.stairAhead(state, false), y,
+                    z + RayShapes.stairAhead(state, true)), protocol);
+        }
+        if (RayShapes.gate(state >>> 4)) {
+            int dx = 1 - (state & 1);
+            int dz = state & 1;
+            return RayShapes.gate(state, state(x - dx, y, z - dz), state(x + dx, y, z + dz), protocol);
+        }
+        return RayShapes.shape(state, protocol);
     }
 
     /** Every box that stops the ray, in world coordinates: stone cubes and the shapes' boxes. */

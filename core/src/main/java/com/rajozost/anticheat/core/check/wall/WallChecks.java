@@ -284,8 +284,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         if (target == null) {
             return null;
         }
-        double[] eye = eyeBox(player.self());
-        double[][] targets = targetBoxes(target, box);
+        double[] eye = eyeBox(a, a.eyeSlack, new double[6]);
+        double[][] targets = targetBoxes(target, box, a.pickBorder);
         if (!withinReach(eye, targets)) {
             // Beyond every reach (ReachA's attack, refused by hit validation): the proofs walk the block layers between
             // eye and target, so a far position the client claims would cost unbounded main-thread work.
@@ -324,7 +324,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             for (int p = 0; p < 3; p++) {
                 float pitch = p == 0 ? a.curPitch : p == 1 ? a.prevPitch : a.tickPitch;
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                    LookVector.variant(trig, yaw, pitch, look);
+                    LookVector.variant(a.lookFormula, trig, yaw, pitch, look);
                     double dx = look.x;
                     double dy = look.y;
                     double dz = look.z;
@@ -371,8 +371,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         return eyeBox(self, self.positionExact());
     }
 
-    /** As {@link #eyeBox(SelfState)}, with the last reported position taken as exact if {@code exact}. */
-    static double[] eyeBox(SelfState self, boolean exact) {
+    private static double[] eyeBox(SelfState self, boolean exact) {
         double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
         boolean sneakUncertain = self.eyeHeightUncertain();
         double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
@@ -381,28 +380,28 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 self.x() + slack, self.y() + highEye + slack, self.z() + slack};
     }
 
-    /** As {@link #eyeBox(SelfState, boolean)}, written into {@code out} (no allocation). */
-    static double[] eyeBox(SelfState self, boolean exact, double[] out) {
-        double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
-        boolean sneakUncertain = self.eyeHeightUncertain();
-        double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-        double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
-        out[0] = self.x() - slack;
-        out[1] = self.y() + lowEye - slack;
-        out[2] = self.z() - slack;
-        out[3] = self.x() + slack;
-        out[4] = self.y() + highEye + slack;
-        out[5] = self.z() + slack;
+    /**
+     * Every point the attacker's eye could have been at for {@code a}'s mouse-over, as the attack geometry took them
+     * (the release's eye heights and movement threshold), written into {@code out} (min x, y, z, max x, y, z).
+     * {@code omission} is {@link AttackResult#eyeSlack}, or 0 to take the reported position as exact.
+     */
+    static double[] eyeBox(AttackResult a, double omission, double[] out) {
+        double slack = omission + EYE_SLACK;
+        out[0] = a.eyeX - slack;
+        out[1] = a.eyeY + a.eyeLow - slack;
+        out[2] = a.eyeZ - slack;
+        out[3] = a.eyeX + slack;
+        out[4] = a.eyeY + a.eyeHigh + slack;
+        out[5] = a.eyeZ + slack;
         return out;
     }
 
-    /** Each candidate box at which the client may have shown {@code target}, grown by the collision border. */
-    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch) {
+    /** Each candidate box at which the client may have shown {@code target}, grown by its release's pick border. */
+    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border) {
         int n = target.branchCount();
         double[][] targets = new double[n][];
         for (int c = 0; c < n; c++) {
-            target.branchBox(c, scratch).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER
-                    + AttackGeometry.NUMERIC_SLACK);
+            target.branchBox(c, scratch).expand(target.branchRadius(c) + border + AttackGeometry.NUMERIC_SLACK);
             targets[c] = new double[]{scratch.minX, scratch.minY, scratch.minZ, scratch.maxX, scratch.maxY,
                     scratch.maxZ};
         }
@@ -410,10 +409,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /**
-     * As {@link #targetBoxes(TrackedPlayer, Aabb)}, into arrays reused per candidate count: {@code bySize} has
+     * As {@link #targetBoxes(TrackedPlayer, Aabb, double)}, into arrays reused per candidate count: {@code bySize} has
      * {@link TrackedPlayer#MAX_BRANCHES} + 1 slots and is filled on first use of each count.
      */
-    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double[][][] bySize) {
+    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border, double[][][] bySize) {
         int n = target.branchCount();
         double[][] targets = bySize[n];
         if (targets == null) {
@@ -421,8 +420,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             bySize[n] = targets;
         }
         for (int c = 0; c < n; c++) {
-            target.branchBox(c, scratch).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER
-                    + AttackGeometry.NUMERIC_SLACK);
+            target.branchBox(c, scratch).expand(target.branchRadius(c) + border + AttackGeometry.NUMERIC_SLACK);
             double[] t = targets[c];
             t[0] = scratch.minX;
             t[1] = scratch.minY;

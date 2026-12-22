@@ -14,8 +14,9 @@ import java.util.List;
  * entity whose box (grown by the collision border) the look ray enters before anything else it would select, so a
  * player that takes every line of sight from the eye to the target is what a vanilla client clicks instead.
  *
- * <p>The cover of a player is the part every candidate position shares: its boxes grown by the border, shrunk by each
- * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the client may not have, may have removed, or
+ * <p>The cover of a player is the part every candidate position shares: its boxes grown by the release's pick border
+ * ({@link #setBorder}), as high as the client certainly shows them ({@link TrackedPlayer#certainHeight}: newer releases
+ * shrink a sneaking player), shrunk by each candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the client may not have, may have removed, or
  * may show elsewhere do not count: spawn not certainly processed, a destroy written, degraded tracking, possibly
  * ridden by the eye's owner, or reported by the platform as unreliable (dead, spectator, sleeping). The ray must enter
  * the cover at least {@link #GAP} before the target. Not thread-safe; one per check, on the network thread.
@@ -31,6 +32,7 @@ public final class PlayerCovers {
     /** Outcome of {@link #hiddenAlong}: no look ray reaches a target candidate (HitboxA's attack, not WallE's). */
     public static final int NOT_AIMED = -4;
 
+    private double border = Aabb.COLLISION_BORDER;
     private final Aabb box = new Aabb();
     private final List<double[]> covers = new ArrayList<>();
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
@@ -51,6 +53,14 @@ public final class PlayerCovers {
     private long visitAcked;
     private boolean visitInside;
     private final java.util.function.Consumer<TrackedPlayer> visitor = this::visit;
+
+    /**
+     * The border the client's release grows entity boxes by for the calls that follow ({@code AttackResult.pickBorder}):
+     * 0.1 (the default) up to 1.8, 0 from 1.9.
+     */
+    public void setBorder(double border) {
+        this.border = border;
+    }
 
     /**
      * The entity id of a player that takes every line of sight from {@code eye} to every box of {@code targets} first,
@@ -212,12 +222,14 @@ public final class PlayerCovers {
         for (int c = 0; c < p.branchCount(); c++) {
             double r = p.branchRadius(c);
             // Any box the client may show, whether or not it has the entity: the eye must be outside all.
-            p.branchBox(c, box).expand(r + Aabb.COLLISION_BORDER + AttackGeometry.NUMERIC_SLACK);
+            p.branchBox(c, box).expand(r + border + AttackGeometry.NUMERIC_SLACK);
             if (overlaps(eye, box)) {
                 visitInside = true;
                 return;
             }
-            p.branchBox(c, box).expand(Aabb.COLLISION_BORDER - r - AttackGeometry.NUMERIC_SLACK);
+            p.branchBox(c, box);
+            box.maxY = box.minY + p.certainHeight();
+            box.expand(border - r - AttackGeometry.NUMERIC_SLACK);
             core[0] = Math.max(core[0], box.minX);
             core[1] = Math.max(core[1], box.minY);
             core[2] = Math.max(core[2], box.minZ);

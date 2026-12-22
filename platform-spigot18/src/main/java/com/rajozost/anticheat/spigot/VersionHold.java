@@ -65,14 +65,14 @@ final class VersionHold {
      * Checks judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels),
      * and Timer, Velocity and Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), and the lag
      * families (Backtrack but E, which CombatChecks judges with the hits: LateViaCombat; FakeLag, Blink, TickBase,
-     * PingSpoof, KnockbackDelay and LagScore, which only adds theirs up) and KnockbackDisplace, whose version branches
-     * read the release from the context on every tick. Only what they report after the version is known counts (held reports were judged as
-     * 1.8 and are dropped by {@link #settle}).
+     * PingSpoof, KnockbackDelay and LagScore, which only adds theirs up), KnockbackDisplace and Wall, whose version
+     * branches read the release from the context on every tick (Wall: from the attack and the session). Only what they
+     * report after the version is known counts (held reports were judged as 1.8 and are dropped by {@link #settle}).
      */
     static boolean versionFree(CheckType check) {
         String family = check.family();
         return "Client".equals(family) || "Timer".equals(family) || "Velocity".equals(family)
-                || "Prediction".equals(family) || lagFamily(check);
+                || "Prediction".equals(family) || "Wall".equals(family) || lagFamily(check);
     }
 
     /**

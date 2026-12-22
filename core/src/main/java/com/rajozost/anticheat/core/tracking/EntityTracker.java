@@ -10,6 +10,7 @@ public final class EntityTracker {
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
     /** The viewer gives sneaking players the crouching pose (1.14+, {@code Protocols.othersCrouch}). */
     private boolean poses;
+    private boolean shrinks;
     private final int[] removalScratch = new int[64];
     /** Where each entity's next generation of branches is built in turn. */
     private final TrackedPlayer.Generation generation;
@@ -37,16 +38,22 @@ public final class EntityTracker {
     public void onSpawn(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
         TrackedPlayer p = new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore);
         p.setPoses(poses);
+        p.setShrinks(shrinks);
         players.put(entityId, p);
     }
 
-    /** Whether the viewer's client gives sneaking players the crouching pose; applies to every tracked player. */
-    public void setPoses(boolean on) {
-        poses = on;
+    /**
+     * How the viewer's client shows sneaking players: with the crouching pose (1.14+, {@code poses}) or a lower box
+     * (1.9-1.13.2, {@code shrinks}); applies to every tracked player.
+     */
+    public void setSneakBoxes(boolean poses, boolean shrinks) {
+        this.poses = poses;
+        this.shrinks = shrinks;
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
             if (p != null) {
-                p.setPoses(on);
+                p.setPoses(poses);
+                p.setShrinks(shrinks);
             }
         }
     }

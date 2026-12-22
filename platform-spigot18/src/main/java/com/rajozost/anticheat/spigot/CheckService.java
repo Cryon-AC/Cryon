@@ -1443,6 +1443,10 @@ public final class CheckService implements ViolationSink {
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.register(new LagChecks(cfg, sink));
+            // WallA to WallE with the release's eye, look and pick border (AttackResult), its outlines of the blocks that
+            // are not full cubes (RayShapes, by WallService's view) and its boxes of sneaking players. Only flags.
+            session.register(new WallChecks(cfg, sink, session.camera()));
+            session.register(new EntityWallChecks(cfg, sink, session.camera(), obstacles.view(session)));
             session.register(new KnockbackDelayChecks(cfg, sink));
             // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
             // C where it turns as 1.8.9 (up to 1.12.2); holds counted in the ticks they may span.
@@ -1854,9 +1858,9 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, Aim, AutoClicker, Prediction, the lag families and KnockbackDisplace on a 1.9+ client
-     * (ViaVersion, on this server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log
-     * only), so no setback, hit cancel or ban comes from them.
+     * Timer, Velocity, KillAura, Aim, AutoClicker, Prediction, Wall, the lag families and KnockbackDisplace on a 1.9+
+     * client (ViaVersion, on this server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a
+     * new check is flag/log only), so no setback, hit cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
@@ -1865,7 +1869,7 @@ public final class CheckService implements ViolationSink {
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
                 || family.equals("Aim") || family.equals("AutoClicker") || family.equals("Prediction")
-                || VersionHold.lagFamily(check);
+                || family.equals("Wall") || VersionHold.lagFamily(check);
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

@@ -570,6 +570,14 @@ public final class AttackGeometry {
         double expansion = border + reachSlack;
 
         int eyeCount = eyes(sneaking, sneakUncertain);
+        out.eyeX = eyeBaseX;
+        out.eyeY = eyeBaseY;
+        out.eyeZ = eyeBaseZ;
+        out.eyeSlack = positionSlack;
+        out.eyeLow = Math.min(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        out.pickBorder = border;
+        out.lookFormula = lookFormula;
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
 
         int candidates = target.branchCount();

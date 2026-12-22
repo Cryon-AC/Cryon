@@ -115,6 +115,14 @@ public final class Protocols {
     }
 
     /**
+     * 1.9-1.13.2: every player whose sneak flag is set has a 1.65-high box ({@code EntityPlayer.updateSize}, run at the
+     * end of each of its updates), others too; 1.8.9 keeps it 1.8 high.
+     */
+    public static boolean othersShrink(int protocol) {
+        return newerThan18(protocol) && protocol < V1_14;
+    }
+
+    /**
      * Up to 1.10 the pick aims with the head yaw, one tick behind ({@code EntityLivingBase.getLook(1.0F)}, MC-67665),
      * and the current pitch; from 1.11 the client's own player picks with its current rotation.
      */

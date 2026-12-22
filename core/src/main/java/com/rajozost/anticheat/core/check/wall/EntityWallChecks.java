@@ -53,7 +53,7 @@ import java.util.function.Supplier;
  */
 public final class EntityWallChecks implements AttackListener, PlayerContext.TickListener {
 
-    /** Outcomes of {@link #evaluate}; a cover's entity id (0 or more) means the attack fails. */
+    /** Outcomes of {@link PlayerCovers#hiddenBehind}; a cover's entity id (0 or more) means the attack fails. */
     private static final int PASS = PlayerCovers.PASS;
     private static final int SKIP = PlayerCovers.SKIP;
     private static final int EYE_INSIDE = PlayerCovers.EYE_INSIDE;
@@ -156,19 +156,22 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             return;
         }
         SelfState self = player.self();
-        double[][] targets = WallChecks.targetBoxes(target, box, targetsBySize);
-        int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(self, self.positionExact(), eye),
-                targets, occluders, true);
+        double[][] targets = WallChecks.targetBoxes(target, box, a.pickBorder, targetsBySize);
+        covers.setBorder(a.pickBorder);
+        int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, a.eyeSlack, eye), targets, occluders,
+                true);
         if (outcome == PASS) {
             aimed(player, a, targets);
         }
         if (!s.enabled) {
             return;
         }
-        if (outcome < 0 && outcome != PASS && !self.positionExact()) {
-            // The client left its position out (moved less than 0.03). If the next position it sends is exactly the
-            // last one, it stood still, and the exact eye decides.
-            int exact = evaluate(player, a.targetId, target, WallChecks.eyeBox(self, true, eye));
+        if (outcome < 0 && outcome != PASS && a.eyeSlack > 0.0D) {
+            // The client left its position out (moved less than 0.03, the threshold of its release), or may have run
+            // ticks it sent nothing for. If the next position it sends is exactly the last one, it stood still, and
+            // the exact eye decides.
+            int exact = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, 0.0D, eye), targets, occluders,
+                    true);
             if (exact >= 0 && pending.size() < MAX_PENDING) {
                 pending.add(new Pending(a.targetId, exact, outcome, self.x(), self.y(), self.z(), self.tick()));
                 return;
@@ -232,7 +235,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         if (!s.enabled) {
             return;
         }
-        looks.fill(a.prevYaw, a.prevPitch, a.curYaw, a.curPitch, a.tickYaw, a.tickPitch);
+        looks.fill(a.lookFormula, a.prevYaw, a.prevPitch, a.curYaw, a.curPitch, a.tickYaw, a.tickPitch);
         int outcome = looks.coveredAlong(covers, eye, targets, a.reachLimit + AttackGeometry.NUMERIC_SLACK);
         if (outcome == PlayerCovers.NOT_AIMED) {
             return;
@@ -246,16 +249,6 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         aimedCheck.fail(player, s, sink, 1.0D, String.format(
                 "attack #%d aimed through player #%d: every look ray that reaches it enters that player's box first",
                 a.targetId, outcome));
-    }
-
-    /**
-     * The cover's entity id if every line of sight from {@code eye} to every candidate of the target enters another
-     * player first, else {@link PlayerCovers#PASS}, {@link PlayerCovers#SKIP} (no player in between, or an entity near
-     * the eye) or {@link PlayerCovers#EYE_INSIDE}.
-     */
-    private int evaluate(PlayerContext player, int targetId, TrackedPlayer target, double[] eye) {
-        return covers.hiddenBehind(player, targetId, eye, WallChecks.targetBoxes(target, box, targetsBySize), occluders,
-                true);
     }
 
     // ---- counters ---------------------------------------------------------------------------------------------------
