@@ -1059,6 +1059,16 @@ final class SimScenarios {
      * every fitted clicker over {@link NetworkSimulation}'s exact lag model.
      */
     private static void humans(List<Scenario> s) {
+        // More seeds of every fitted hand (-Dsimulator.humanSeeds=n, default 1): for margin studies, not in CI.
+        int seeds = Math.max(1, Integer.getInteger("simulator.humanSeeds", 1));
+        for (int k = 0; k < seeds; k++) {
+            humans(s, k);
+        }
+    }
+
+    private static void humans(List<Scenario> s, int round) {
+        String suffix = round == 0 ? "" : "-s" + round;
+        long offset = 1000L * round;
         for (int i = 0; i < HumanHand.CORPUS.length; i++) {
             HumanHand.Skill hand = HumanHand.CORPUS[i];
             HumanClicks.Skill clicks = HumanClicks.CORPUS[i % HumanClicks.CORPUS.length];
@@ -1071,9 +1081,9 @@ final class SimScenarios {
             double fps = HUMAN_FPS[i % HUMAN_FPS.length];
             HumanClicks.Skill fitted = clicks;
             String name = "sim-legit-human-" + hand.trace.replaceFirst("^legit-", "");
-            s.add(human(name, humanKnown(name), "fitted hand of " + hand.trace
+            s.add(human(name + suffix, humanKnown(name), "fitted hand of " + hand.trace
                     + ", clicks of " + clicks.trace + ", " + (int) line[0] + " ms, jitter " + (int) line[1] + ", "
-                    + (int) fps + " fps", 300 + i, p -> {
+                    + (int) fps + " fps", 300 + i + offset, p -> {
                         p.human(hand, fitted);
                         p.pingMs = line[0];
                         p.jitterMs = line[1];
@@ -1085,9 +1095,9 @@ final class SimScenarios {
         for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
             HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
             double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
-            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", ""), "legit", "-",
+            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", "") + suffix, "legit", "-",
                     "fitted clicks of " + clicks.trace + " for whole fights of 6-15 s, " + (int) line[0]
-                            + " ms, jitter " + (int) line[1], 330 + i, c -> {
+                            + " ms, jitter " + (int) line[1], 330 + i + offset, c -> {
                         c.clicker = NetworkSimulation.Clicker.HUMAN;
                         c.humanClicks = clicks;
                         c.down.baseMs = line[0] / 2;
