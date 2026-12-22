@@ -84,7 +84,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, LagScore, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
-| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
+| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -196,6 +196,12 @@ fishing with baits.
 | `perfect-horse-jump` | PerfectHorseJump: full jump power whatever the key | HorseJumpA 61 |
 | `norotate` | NoRotate: teleports answered with the own rotation | BadPacketsJ 16 |
 | `derp` | Derp, headless and spinning, toggled on 20 s of every 60 s | BadPacketsC 5 |
+| `disabler-sprint` | Disabler, sprint mode: `C0B START_SPRINTING` every tick (1 min) | WTapB 1198 |
+| `disabler-sprint-toggle`, `-sneak` | Disabler: STOP and START sprinting / START and STOP sneaking every tick | BadPacketsF 1199 each |
+| `disabler-abilities` | Disabler: `C13` flying every tick without flight (the join's `S39` says survival) | BadPacketsO 1199 |
+| `disabler-vehicle` | Disabler, vehicle/input mode: `C0C` every tick without riding | BadPacketsR 1199 |
+| `disabler-place` | Disabler, place mode: an item use at the own block every tick | BadPacketsT 1199 |
+| `disabler-dig` | Disabler, digging mode: `C07 ABORT` every tick with no dig started | BadPacketsW 1198 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 Modules that need the movement engine (AntiHunger, KeepSprint) or the world (place and dig modules) are profiled in

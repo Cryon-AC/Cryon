@@ -484,3 +484,26 @@ and exactly to a whole turn.
 one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces (Vape, Drip, alfa) wrap
 yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
 modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
+
+## BadPacketsW: a dig stopped that was never started (2026-12-22)
+
+**Gap it closes.** Disabler "digging" modes and packet miners (CivBreak-style rebreaks) send `C07 ABORT_DESTROY_BLOCK`
+or `STOP_DESTROY_BLOCK` (FINISH) on their own, every tick or at will. No other check judged a stop with no dig behind it:
+FastBreakA times only a FINISH after its START, NukerC compares the stop's block with the started one and learns it
+from the first stop.
+
+**The proof.** `PlayerControllerMP` sends ABORT from `clickBlock` (for the block it was hitting, right before a new
+START) and from `resetBlockRemoving`, and FINISH from `onPlayerDamageBlock`, each only while `isHittingBlock`. Only a
+survival START sets it, and ABORT and FINISH clear it. So two stops with no START between them never come from a 1.8.9
+client; 1.7.10 does the same. Any START counts (also creative, or a block broken at once), so the rule never needs to
+know whether the block broke. The state is learned from the first C07 START, ABORT or FINISH after a join or trace
+start. Exact.
+
+**Buffer.** Like U: each failure adds 2, alerts only, ban-vl 0.
+
+**Known false positives.** None.
+
+**Measured (2026-12-22).** Corpus and archive (122 traces, 47 of them with digs: 1,063 STARTs, 571 ABORTs, 418
+FINISHes): 0 failures. The packet fuzzer's vanilla client (24 seeds) and every simulator pattern: 0. Caught:
+`sim-disabler-dig` (an ABORT every tick), 1,198 of 1,199 stops (the first one only learns). Unit tests in
+`BadPacketsChecksTest`.

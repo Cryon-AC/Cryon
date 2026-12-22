@@ -147,6 +147,12 @@ import java.util.function.Supplier;
  * removes it from the world before the next tick's mouse-over, and entity ids are never reused, so once a transaction
  * written after the {@code S13} is answered (and no new spawn came) no click can reach it. KillAura with a kept target
  * id, backtrack modes that keep removed entities. Exact.
+ * <p><b>BadPacketsW</b>, a dig stopped that was never started: {@code PlayerControllerMP} sends {@code C07 ABORT}
+ * ({@code clickBlock} before a new START, {@code resetBlockRemoving}) and {@code FINISH} ({@code onPlayerDamageBlock})
+ * only while {@code isHittingBlock}, which only a START sets and both of them clear, so two stops without a START
+ * between them never come from a 1.8.9 (or 1.7.10) client. Disablers and packet miners that send ABORT or FINISH on
+ * their own (CivBreak-style rebreaks). Learned from the first C07 START, ABORT or FINISH after a join or trace start.
+ * Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -178,6 +184,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int T = 19;
     private static final int U = 20;
     private static final int V = 21;
+    private static final int W = 22;
     /** BadPacketsV: a turn this big in one tick that lands within {@link #WRAP_RESIDUE} of a whole turn. */
     static final double WRAP_MIN_TURN = 320.0D;
     /** BadPacketsV: the turn minus the nearest whole multiple of 360 degrees, and the quiet tick before it. */
@@ -202,7 +209,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
         CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U,
-        CheckType.BADPACKETS_V};
+        CheckType.BADPACKETS_V, CheckType.BADPACKETS_W};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -374,6 +381,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
+        }
+        int strayDig = player.strayDigThisTick();
+        if (strayDig >= 0) {
+            judge(player, W, strayDig == ConnectionEvents.DIG_ABORT
+                    ? "aborted digging (C07 ABORT) with no dig started since its last ABORT or FINISH"
+                    : "finished digging (C07 FINISH) with no dig started since its last ABORT or FINISH");
         }
         int abilities = player.illegalAbilitiesThisTick();
         if (abilities >= 0) {

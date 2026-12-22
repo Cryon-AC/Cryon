@@ -925,6 +925,7 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_S), "BadPacketsS failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_T), "BadPacketsT failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_U), "BadPacketsU failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_W), "BadPacketsW failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_V), "BadPacketsV failed a trace");
         if (!label.equals("cheat")) {
             assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");

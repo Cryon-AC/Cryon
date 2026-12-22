@@ -279,6 +279,15 @@ public final class PlayerContext implements ConnectionEvents {
     private int deadActionThisTick = -1;
     /** Flags of a {@code C13} sent this span while the client certainly could not fly, or -1. */
     private int illegalAbilitiesThisTick = -1;
+    /**
+     * A {@code C07 START} since the last ABORT or FINISH (any game mode, also one that broke the block at once), and
+     * whether that is known: from the first C07 START, ABORT or FINISH of the session (a trace or registration that
+     * began mid-game, or a new controller after a join, may follow a START it did not see).
+     */
+    private boolean startSinceStop;
+    private boolean digStopKnown;
+    /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span with no START since the last one, or -1. */
+    private int strayDigThisTick = -1;
     /** Teleport answers matched by the previous tick-ending flying packet ({@link #teleportedAfterPick}). */
     private long answersAtTickEnd;
 
@@ -856,6 +865,7 @@ public final class PlayerContext implements ConnectionEvents {
             postActionThisTick = -1;
             deadActionThisTick = -1;
             illegalAbilitiesThisTick = -1;
+            strayDigThisTick = -1;
             window.endTick();
         }
     }
@@ -1024,6 +1034,18 @@ public final class PlayerContext implements ConnectionEvents {
         // No vanilla C07 comes between clickMouse's C0A and C02.
         swingArmed = false;
         startPending = false;
+        if (action == DIG_START) {
+            startSinceStop = true;
+            digStopKnown = true;
+        } else if (action == DIG_ABORT || action == DIG_FINISH) {
+            // BadPacketsW: PlayerControllerMP sends ABORT (clickBlock, resetBlockRemoving) and FINISH
+            // (onPlayerDamageBlock) only while isHittingBlock, which only a START sets and both of them clear.
+            if (digStopKnown && !startSinceStop && strayDigThisTick < 0) {
+                strayDigThisTick = action;
+            }
+            startSinceStop = false;
+            digStopKnown = true;
+        }
         if (action == DIG_START) {
             // clickBlock sends ABORT for the block it was hitting right before the START and keeps isHittingBlock.
             diggingBeforeStart = digging || abortPacket == clientPackets - 1;
@@ -1693,6 +1715,7 @@ public final class PlayerContext implements ConnectionEvents {
         cameraEntityId = -1;
         // The new controller is not hitting a block (isHittingBlock false); a respawn keeps the controller.
         digging = false;
+        digStopKnown = false;
         startPending = false;
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
@@ -2419,6 +2442,14 @@ public final class PlayerContext implements ConnectionEvents {
                 ListenerFailures.failed(listener, failure);
             }
         }
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: a {@code C07} ABORT ({@code 1}) or FINISH ({@code 2}) sent this span
+     * with no START since the previous ABORT or FINISH, or -1 (BadPacketsW).
+     */
+    public int strayDigThisTick() {
+        return strayDigThisTick;
     }
 
     /**

@@ -326,6 +326,13 @@ sim-legit-chest	legit	-
 sim-legit-chest-150ms	legit	-
 sim-cheststealer	cheat	ChestStealerA=35
 sim-cheststealer-instant	cheat	ChestStealerA=43 ChestStealerB=38 ChestStealerC=6
+sim-disabler-sprint	cheat	WTapB=1198
+sim-disabler-sprint-toggle	cheat	BadPacketsF=1199
+sim-disabler-sneak	cheat	BadPacketsF=1199
+sim-disabler-abilities	cheat	BadPacketsO=1199
+sim-disabler-vehicle	cheat	BadPacketsR=1199
+sim-disabler-place	cheat	BadPacketsT=1199
+sim-disabler-dig	cheat	BadPacketsW=1198
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10

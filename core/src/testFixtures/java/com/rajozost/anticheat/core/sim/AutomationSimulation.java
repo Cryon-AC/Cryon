@@ -102,7 +102,21 @@ public final class AutomationSimulation {
         /** ChestStealer (LiquidBounce defaults): the first click in the first tick the window is seen, then one shift-click every 150-200 ms, closes after the last. */
         CHESTSTEALER,
         /** ChestStealer with delay 0 (instant mode): every item in the first tick the window is seen, then closes. */
-        CHESTSTEALER_INSTANT
+        CHESTSTEALER_INSTANT,
+        /** Disabler, sprint mode: {@code C0B START_SPRINTING} every tick, sprinting or not. */
+        DISABLER_SPRINT,
+        /** Disabler, sprint toggle: {@code C0B STOP_SPRINTING} and {@code START_SPRINTING} every tick. */
+        DISABLER_SPRINT_TOGGLE,
+        /** Disabler, sneak mode: {@code C0B START_SNEAKING} and {@code STOP_SNEAKING} every tick. */
+        DISABLER_SNEAK,
+        /** Disabler, abilities mode: {@code C13} with the flying flag every tick, without being allowed to fly. */
+        DISABLER_ABILITIES,
+        /** Disabler, vehicle/input mode: {@code C0C} every tick without riding anything. */
+        DISABLER_VEHICLE,
+        /** Disabler, place mode: a {@code C08} item use at the player's own block every tick instead of -1, -1, -1. */
+        DISABLER_PLACE,
+        /** Disabler, digging mode: {@code C07 ABORT_DESTROY_BLOCK} at the player's feet every tick, no block started. */
+        DISABLER_DIG
     }
 
     public static final class Config {
@@ -159,6 +173,11 @@ public final class AutomationSimulation {
     private static final int UP_TELEPORT_ANSWER = 13;
     private static final int UP_CHEST_OPEN = 14;
     private static final int UP_CHEST_CLICK = 15;
+    private static final int UP_ACTION = 16;
+    private static final int UP_ABILITIES = 17;
+    private static final int UP_STEER_IDLE = 18;
+    private static final int UP_PLACE_RAW = 19;
+    private static final int UP_DIG_RAW = 20;
 
     // Packets to the client.
     private static final int DOWN_TX = 0;
@@ -295,6 +314,8 @@ public final class AutomationSimulation {
         long n0 = cfg.offsetNanos;
         sink.serverJoinGame(n0, SELF);
         sink.serverGameMode(n0, ConnectionEvents.GAME_MODE_SURVIVAL);
+        // ServerConfigurationManager.initializeConnectionToPlayer: S39 with the survival abilities (no flight).
+        sink.serverAbilities(n0, 0, 0.05F, 0.1F);
         sink.serverHealth(n0, health, food);
         // The join's spawn teleport: the client ticks once it has answered it.
         sink.serverPlayerPosLook(n0, 0.5D, 64.0D, 0.5D, 0.0F, 0.0F, 0);
@@ -568,6 +589,27 @@ public final class AutomationSimulation {
                     send(down, t, DOWN_OPEN_WINDOW, serverWindow);
                 }
                 break;
+            case UP_ACTION:
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_ENTITY_ACTION, (int) p.a, SELF, 0, 0, 0);
+                sink.clientEntityAction(nanos, (int) p.a);
+                break;
+            case UP_ABILITIES:
+                sink.clientAbilities(nanos, (int) p.a);
+                break;
+            case UP_STEER_IDLE:
+                sink.clientSteerVehicle(nanos, 0.0F, 0.0F, false, false);
+                break;
+            case UP_PLACE_RAW:
+                // Item use (face 255) at the own block position, cursor 0: the client sends -1, -1, -1 there.
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_PLACE, ConnectionEvents.PLACE_FACE_USE_ITEM, 0, 64, 0, 0);
+                sink.traceUsedItem(nanos, -1, 0);
+                sink.traceItemUse(nanos, ConnectionEvents.USE_NONE);
+                sink.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                break;
+            case UP_DIG_RAW:
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_DIG, ConnectionEvents.DIG_ABORT, 0, 63, 0, 1);
+                sink.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+                break;
             case UP_CHEST_CLICK:
                 sink.clientClickAction(nanos, (int) p.a);
                 sink.clientClickedItem(nanos, p.c);
@@ -778,6 +820,7 @@ public final class AutomationSimulation {
             case TELEPORTS:
                 lookAround();
                 sendPitch = pitch;
+                disabler(t);
                 if (cfg.module == Module.DERP && t % 60_000 >= 20_000 && t % 60_000 < 40_000) {
                     derpYaw += 30.0F;
                     sendYaw = derpYaw;
@@ -1046,6 +1089,37 @@ public final class AutomationSimulation {
                 count++;
                 nextActionTick = tick + ticks(6_000, 12_000);
             }
+        }
+    }
+
+    /** The Disabler modes: their packets at the start of every tick (the module's pre-motion event). */
+    private void disabler(long t) {
+        switch (cfg.module) {
+            case DISABLER_SPRINT:
+                out(t, UP_ACTION, ConnectionEvents.ACTION_START_SPRINTING, 0, 0);
+                break;
+            case DISABLER_SPRINT_TOGGLE:
+                out(t, UP_ACTION, ConnectionEvents.ACTION_STOP_SPRINTING, 0, 0);
+                out(t, UP_ACTION, ConnectionEvents.ACTION_START_SPRINTING, 0, 0);
+                break;
+            case DISABLER_SNEAK:
+                out(t, UP_ACTION, ConnectionEvents.ACTION_START_SNEAKING, 0, 0);
+                out(t, UP_ACTION, ConnectionEvents.ACTION_STOP_SNEAKING, 0, 0);
+                break;
+            case DISABLER_ABILITIES:
+                out(t, UP_ABILITIES, 2, 0, 0);
+                break;
+            case DISABLER_VEHICLE:
+                out(t, UP_STEER_IDLE, 0, 0, 0);
+                break;
+            case DISABLER_PLACE:
+                out(t, UP_PLACE_RAW, 0, 0, 0);
+                break;
+            case DISABLER_DIG:
+                out(t, UP_DIG_RAW, 0, 0, 0);
+                break;
+            default:
+                break;
         }
     }
 
