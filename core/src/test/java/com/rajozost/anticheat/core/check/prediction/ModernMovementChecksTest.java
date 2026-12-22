@@ -184,70 +184,6 @@ class ModernMovementChecksTest {
     }
 
     @Test
-    void legitClientOfEveryReleaseFailsNothing() {
-        List<String> failures = new ArrayList<>();
-        for (int protocol : RELEASES) {
-            for (boolean tickEnd : new boolean[] {false, true}) {
-                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
-                    continue;
-                }
-                for (long seed = 1; seed <= 4; seed++) {
-                    // Seeds 3 and 4 hold the jump key (bunny hops; 4 under a ceiling everywhere): the delay every time.
-                    long s = seed;
-                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> {
-                        sim.holdJump = s >= 3;
-                        sim.ceilingAll = s == 4;
-                    });
-                    assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
-                    assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
-                    assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
-                    if (o.flags.keySet().stream().anyMatch(MOVEMENT::contains)) {
-                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
-                                + o.details);
-                    }
-                }
-            }
-        }
-        assertTrue(failures.isEmpty(), String.join("\n", failures));
-    }
-
-    /** Bows, food and sword blocks by the keys and by the server's flag byte (ViaVersion's hand state). */
-    @Test
-    void legitItemUseOfEveryReleaseFailsNothing() {
-        List<String> failures = new ArrayList<>();
-        for (int protocol : RELEASES) {
-            for (boolean tickEnd : new boolean[] {false, true}) {
-                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
-                    continue;
-                }
-                for (long seed = 1; seed <= 4; seed++) {
-                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> sim.itemUse = true);
-                    assertTrue(o.noSlow.judged() > TICKS / 50, protocol + " NoSlowA judged " + o.noSlow.judged());
-                    assertTrue(o.prediction.noSlowJudged() > TICKS / 50,
-                            protocol + " NoSlowB judged " + o.prediction.noSlowJudged());
-                    if (o.flags.keySet().stream().anyMatch(MOVEMENT::contains)
-                            || o.noSlow.failures() + o.prediction.noSlowFailures() > 0) {
-                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " NoSlow fails "
-                                + o.noSlow.failures() + "/" + o.prediction.noSlowFailures() + " " + o.flags + " "
-                                + o.details);
-                    }
-                }
-            }
-        }
-        assertTrue(failures.isEmpty(), String.join("\n", failures));
-    }
-
-    @Test
-    void noSlowIsNoSlowA() {
-        expect(Cheat.NO_SLOW, CheckType.NOSLOW_A, sim -> sim.itemUse = true);
-    }
-
-    @Test
-    void noSlowIsNoSlowB() {
-        expect(Cheat.NO_SLOW, CheckType.NOSLOW_B, sim -> sim.itemUse = true);
-    }
-
-    @Test
     void noFallIsGroundSpoofA() {
         expect(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
     }
@@ -321,7 +257,7 @@ class ModernMovementChecksTest {
         expect(cheat, type, sim -> { });
     }
 
-    private static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
+    static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
         List<String> missed = new ArrayList<>();
         for (int protocol : RELEASES) {
             int flags = 0;

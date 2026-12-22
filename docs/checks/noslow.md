@@ -126,7 +126,7 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
   ticks. Fuzzer: 0 of 1,300 vanilla seeds (2 before). NoSlow in the same harness, Speed 0-II and explosions, 0-450 ms:
   confirmed more than 100 times a minute.
 
-- 2026-12-22, 1.9+ (`ModernMovementChecksTest`): clients of 13 releases that draw, eat and block with taps, holds and slot
+- 2026-12-22, 1.9+ (`ModernItemUseTest`): clients of 13 releases that draw, eat and block with taps, holds and slot
   changes, 50-200 ms ping with jitter, knockback, sneaking at edges, skipped idle ticks, and the flag byte starting and
   stopping their uses. 816 legit runs of 6,000 ticks (48 seeds each): 0 failures. The first 408 found one, a motion kept
   through a sneak edge on 1.21.4 (fixed: the first tick of the shift key). NoSlow flagged by NoSlowA and by NoSlowB on
