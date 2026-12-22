@@ -1447,7 +1447,8 @@ public final class CheckService implements ViolationSink {
             // AutoPot, FastEat, FastBow, Regen): tick counts and same-tick rules on spans proven one tick, the C16 only
             // up to 1.11.2. So do KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the
             // release's position send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8). So do WTap
-            // (the release's double tap and sneak rules, charged hits), HitSelect, BlockHit and Shift.
+            // (the release's double tap and sneak rules, charged hits), HitSelect, BlockHit and Shift. So does
+            // AntiFireball (Fireballs: the release's flight and packet rules).
             // HitboxC's aim interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
@@ -1526,6 +1527,8 @@ public final class CheckService implements ViolationSink {
             session.register(new FastEatChecks(cfg, sink, modernTimer));
             session.register(new FastBowChecks(cfg, sink, modernTimer));
             session.register(new RegenChecks(cfg, sink, modernTimer));
+            // The release's fireball flight and pick (Fireballs.setVersion).
+            session.register(new AntiFireballChecks(cfg, sink));
             if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
                 // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
                 // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
@@ -1948,7 +1951,8 @@ public final class CheckService implements ViolationSink {
             "WTap", "BlockHit", "HitSelect", "Shift",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
-            "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen"));
+            "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen",
+            "AntiFireball"));
 
     /**
      * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and

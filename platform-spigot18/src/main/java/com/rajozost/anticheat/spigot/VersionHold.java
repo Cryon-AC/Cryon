@@ -65,7 +65,7 @@ final class VersionHold {
     /**
      * Families judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels),
      * and Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), Scaffold, Tower,
-     * FastPlace, Interact, FastBreak, AutoTool, Nuker, BadPackets, PacketOrder and the inventory families
+     * FastPlace, Interact, FastBreak, AutoTool, Nuker, BadPackets, PacketOrder, AntiFireball and the inventory families
      * ({@link CheckService#inventoryFamily}), whose version branches read the release from the context on every tick,
      * click, dig or packet. Only what they
      * report after the version is known counts (held reports were judged as 1.8 and are dropped by {@link #settle}).
@@ -75,7 +75,7 @@ final class VersionHold {
                 || "Prediction".equals(family) || "Scaffold".equals(family) || "Tower".equals(family)
                 || "FastPlace".equals(family) || "Interact".equals(family) || "FastBreak".equals(family)
                 || "AutoTool".equals(family) || "Nuker".equals(family) || "BadPackets".equals(family)
-                || "PacketOrder".equals(family) || CheckService.inventoryFamily(family);
+                || "PacketOrder".equals(family) || "AntiFireball".equals(family) || CheckService.inventoryFamily(family);
     }
 
     /**

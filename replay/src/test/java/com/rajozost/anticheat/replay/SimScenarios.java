@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -889,6 +890,34 @@ final class SimScenarios {
                 c -> c.durationMs = 300_000));
         s.add(automation("sim-antifireball-small", "cheat", "AntiFireballB", "AntiFireball against a blaze: hits small"
                 + " fireballs", 358, Activity.SMALL_FIREBALLS, Module.ANTIFIREBALL, c -> c.durationMs = 300_000));
+        // 1.9+ clients: each way a release flies a fireball, idle ticks without a packet, a proxy that eats the tick end.
+        s.add(fireballs19("sim19-legit-fireballs-1.12.2", "legit", "-", "1.12.2, 150 ms, jitter 50, 144 fps, turning half"
+                + " the time", 401, 340, Module.NONE, c -> {
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                    c.mouseShare = 0.5D;
+                }));
+        s.add(fireballs19("sim19-legit-fireballs-1.21.1", "legit", "-", "1.21.1, standing still between the fireballs", 402,
+                Protocols.V1_21, Module.NONE, c -> { }));
+        s.add(fireballs19("sim19-legit-fireballs-1.21.4", "legit", "-", "1.21.4, 150 ms, jitter 50", 403,
+                Protocols.V1_21_4, Module.NONE, c -> {
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                }));
+        s.add(fireballs19("sim19-legit-fireballs-1.21.11-proxy", "legit", "-", "1.21.11 behind ViaVersion on a proxy (no"
+                + " tick end), turning", 404, Protocols.V1_21_11, Module.NONE, c -> {
+                    c.tickEnd = false;
+                    c.mouseShare = 0.85D;
+                }));
+        s.add(fireballs19("sim19-antifireball-1.12.2", "cheat", "AntiFireballA", "sim-antifireball on 1.12.2, turning", 405,
+                340, Module.ANTIFIREBALL, c -> c.mouseShare = 0.85D));
+        s.add(fireballs19("sim19-antifireball-no-rotate-1.21.1", "cheat", "AntiFireballA", "sim-antifireball-no-rotate on"
+                + " 1.21.1, turning", 406, Protocols.V1_21, Module.ANTIFIREBALL_NO_ROTATE, c -> c.mouseShare = 0.85D));
+        s.add(fireballs19("sim19-antifireball-1.21.11", "cheat", "AntiFireballA", "sim-antifireball on 1.21.11", 407,
+                Protocols.V1_21_11, Module.ANTIFIREBALL, c -> { }));
+        s.add(fireballs19("sim19-antifireball-small-1.21.4", "cheat", "AntiFireballB", "sim-antifireball-small on 1.21.4", 408,
+                Protocols.V1_21_4, Module.ANTIFIREBALL, c -> c.activity = Activity.SMALL_FIREBALLS));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
@@ -1229,6 +1258,16 @@ final class SimScenarios {
             c.module = module;
             tweak.accept(c);
             new AutomationSimulation(c, sink).run();
+        });
+    }
+
+    /** Five minutes of fireballs for a 1.9+ client of this protocol. */
+    private static Scenario fireballs19(String name, String label, String expected, String notes, long seed, int protocol,
+                                        Module module, Consumer<AutomationSimulation.Config> tweak) {
+        return automation(name, label, expected, notes, seed, Activity.FIREBALLS, module, c -> {
+            c.protocol = protocol;
+            c.durationMs = 300_000;
+            tweak.accept(c);
         });
     }
 

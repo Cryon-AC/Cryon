@@ -331,6 +331,7 @@ class CorpusTest {
             case "FastEat":
             case "FastBow":
             case "Regen":
+            case "AntiFireball":
                 return true;
             default:
                 return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)

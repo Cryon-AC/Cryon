@@ -453,8 +453,8 @@ final class AttackQueue {
      * A hit on a fireball: one that cannot be picked at all (small fireball, wither skull) is recorded as such, a large
      * one judged like a hit on a player with the fireball's branches and pick border 1.0. Not judged while the eye or
      * the client's view is uncertain (no position or look yet, a teleport in flight, riding, another camera, idle
-     * ticks without packets, answers held beyond the window), nor for a 1.7 client (its fireball positions are not
-     * modelled).
+     * ticks that no window of flying packets bounds yet, answers held beyond the window), nor for a 1.7 client (its
+     * fireball positions are not modelled).
      */
     private void judgeFireball(int i, Fireballs.Fireball fireball, float curYaw, float curPitch, double reachLimit,
                                long freshSeq) {
@@ -465,17 +465,20 @@ final class AttackQueue {
             owner.fireballHit(fireball.type(), Double.NaN, Double.NaN, reachLimit);
             return;
         }
+        // A second hit in a span of several ticks: the client's own copy may have flown off since the first.
+        boolean movedByHit = fireball.ownHit() && owner.skipsTicks();
         fireball.onOwnHit();
-        if (!fireball.possiblyShown() || owner.legacyClient() || !self.hasPosition() || !self.hasLook()
+        if (movedByHit || !fireball.possiblyShown() || owner.legacyClient() || !self.hasPosition() || !self.hasLook()
                 || owner.teleportedAfterPick(pendingAnswers[i]) || owner.pendingTeleports() > 0
-                || owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() || owner.skipsTicks()
+                || owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() || !owner.skippedTicksBounded()
                 || pendingStalled[i] || freshSeq > latency.ackedSequence()) {
             return;
         }
         AttackResult f = fireballResult;
-        geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), self.sneaking(),
-                self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
-                self.tickPitch(), fireball, Fireballs.PICK_BORDER, reachLimit, f);
+        geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                sneakAtArrival ? pendingSneaking[i] : self.sneaking(), !sneakAtArrival && self.eyeHeightUncertain(),
+                self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), fireball,
+                Fireballs.PICK_BORDER, reachLimit, f);
         owner.fireballHit(fireball.type(), f.reachExpansion, f.minRayDistance, reachLimit);
     }
 
