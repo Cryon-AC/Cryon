@@ -615,10 +615,12 @@ final class AttackQueue {
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         pose();
-        double distance = at
+        // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
+        // is sent only while the box is within it, so that is judged.
+        double distance = at && !geometry.itemPick()
                 ? geometry.minHitPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                 self.sneaking(), self.eyeHeightUncertain(), target, x, y, z)
-                : geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                : geometry.interactPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                 self.sneaking(), self.eyeHeightUncertain(), target);
         return distance - limit;
     }

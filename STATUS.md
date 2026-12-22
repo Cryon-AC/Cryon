@@ -292,6 +292,9 @@ From 2026-12-22 the keys of
 (keys down behind a proven window; sneak/sprint keys from 1.21.9) and SprintA (sprint without the forward impulse out
 of water, or with food certainly 6 or less), only flags; simulated 1.21.11 clients 0 legit failures, each cheat
 caught (`docs/checks/jump.md`, `inventory.md`, `sprint.md`). Needs a real 1.21.x trace with keys.
+From 2026-12-22 (#265, G1 of #270) Reach/Hitbox and KillAuraI follow the item pick ViaVersion 5.7+ gives 1.21.11+
+clients on a 1.8 server (head yaw, box + 0.1F, hit point within 3.1F; before, such legit hits beyond 3.0 failed
+ReachA): simulated 1.21.11/26.4.1 0 of 52,733 legit hits fail (806 beyond 3.0), reach 3.4 over it 90 % of hits caught.
 
 Not checks, but in `main`:
 
