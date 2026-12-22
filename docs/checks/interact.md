@@ -32,7 +32,11 @@ block. The same eye and rotation candidates as Scaffold are used.
   state, chunk loaded, the client certainly had it, not changed/sent/dug in the last 3 s). Judged on the main thread
   100 ms after arrival and confirmed on a later tick only if the same wall still stands; dropped within 3 s of a
   teleport, respawn or world change. Rotation-free and reach-free: a wall on the line to a point within reach is
-  within reach too.
+  within reach too. From 2026-12-22 (#225) a dig also fails when every candidate look ray (InteractD's rotations,
+  both eye heights, all trig variants) that enters the block within reach enters a full block first (walls shrunk by
+  the eye's slack): the pick stops at the first block it enters, so a Nuker/GhostHand that looks through a low wall
+  at a block whose top shows over it is caught although some line of sight is open. Judged and confirmed as above;
+  not when the server set the look. `InteractChecksTest` (low wall: through it fails, over it passes).
 - **InteractB**: WallB's cover model (`PlayerCovers`, shared with WallB): the part of each other player's box every
   candidate position shares; players not certainly spawned on the client, being destroyed, ridden, dead, spectating
   or sleeping do not count. Skipped while the eye may be inside a player's box. From packets only (replayable).
