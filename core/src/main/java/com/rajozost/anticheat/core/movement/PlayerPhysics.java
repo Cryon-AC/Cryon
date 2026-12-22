@@ -2251,10 +2251,12 @@ public final class PlayerPhysics {
     /**
      * Whether the headroom of a rise of {@code rise} depends on where within {@code margin} of this position the player
      * stands: a ceiling's edge lies inside the margin. A side where a block closes the body in does not count (what is
-     * over that block is a wall going on, no ceiling). Does not change this object's state but its scratch list.
+     * over that block is a wall going on, no ceiling). Looks at most {@link #SWEEP_MAX} up. Does not change this
+     * object's state but its scratch list.
      */
-    public boolean ceilingEdge(BlockStates w, double rise, double margin) {
+    public boolean ceilingEdge(BlockStates w, double wanted, double margin) {
         boolean before = uncertain;
+        double rise = Math.min(wanted, SWEEP_MAX);
         box();
         double minX = empty(w, bMinX - margin, bMinY, bMinZ, bMinX, bMaxY, bMaxZ) ? bMinX - margin : bMinX;
         double maxX = empty(w, bMaxX, bMinY, bMinZ, bMaxX + margin, bMaxY, bMaxZ) ? bMaxX + margin : bMaxX;
@@ -2281,7 +2283,8 @@ public final class PlayerPhysics {
     /**
      * WTapC: true if no block's collision box (and no block not known) lies within {@code margin} sideways of the box
      * swept from this position to {@code (toX, toY, toZ)}. The floor and ceiling the box only touches do not count
-     * (a hair is taken off the top and bottom). Does not change this object's state but its scratch list.
+     * (a hair is taken off the top and bottom). False for a way too long to look at ({@link #SWEEP_MAX}). Does not
+     * change this object's state but its scratch list.
      */
     public boolean sweepFree(BlockStates w, double toX, double toY, double toZ, double margin) {
         double minX = Math.min(x, toX) - HALF_WIDTH - margin;
@@ -2290,6 +2293,9 @@ public final class PlayerPhysics {
         double maxZ = Math.max(z, toZ) + HALF_WIDTH + margin;
         double minY = Math.min(y, toY) + SWEEP_HAIR;
         double maxY = Math.max(y, toY) + HEIGHT - SWEEP_HAIR;
+        if (!(maxX - minX <= SWEEP_MAX && maxY - minY <= SWEEP_MAX && maxZ - minZ <= SWEEP_MAX)) {
+            return false;
+        }
         boxes.clear();
         int x0 = floor(minX);
         int x1 = floor(maxX + 1.0D);
@@ -2320,6 +2326,11 @@ public final class PlayerPhysics {
 
     /** {@link #sweepFree}: taken off the swept box's top and bottom so a floor or ceiling it rests on does not count. */
     private static final double SWEEP_HAIR = 1.0E-7D;
+    /**
+     * {@link #sweepFree}, {@link #ceilingEdge}: the longest way looked at (a knockback moves at most 3.9 blocks). The
+     * client chooses where the way ends: one thousands of blocks away would read millions of blocks on the main thread.
+     */
+    private static final double SWEEP_MAX = 16.0D;
 
     private int lastBlock(double max) {
         int last = floor(max);
