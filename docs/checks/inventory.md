@@ -62,7 +62,7 @@ blocks). Cost: only in judged ticks with a window open, one more search without 
 opened now and then for 10-50 ticks, with knockback, slabs, stairs, ice, soul sand, webs, water): legit 0 of 15,022
 screen ticks; InvMove 8,240 of 15,022 (the rest are ticks the cheat's keys were up anyway). Real traces: only a few
 ticks with a window open while the move was strict (`legit-hitflick-delta002` 2, `blink-eat-alfa-03` 2,
-`backtrack-peterpleb` 7), 0 failures; `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
+`backtrack-india` 7), 0 failures; `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
 a legit trace with much chest/inventory use while moving.
 
 ## InventoryWalkD (2026-12-22, #268)
