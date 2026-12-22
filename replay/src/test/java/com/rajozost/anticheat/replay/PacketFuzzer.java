@@ -100,7 +100,6 @@ final class PacketFuzzer {
     private static final int I_INVENTORY = 5;
     private static final int I_FLY = 6;
 
-    static final boolean DEBUG = Boolean.getBoolean("fuzz.debug");
     final long seed;
     final Mode mode;
     final int ticks;
@@ -203,6 +202,8 @@ final class PacketFuzzer {
     /** 1.9+: onGround and the wall contact at the last tick's end ({@code lastOnGround}, 1.21.2+ also collision). */
     private boolean sentOnGround;
     private boolean sentCollided;
+    /** 1.9+: the pose at the end of the last tick (crouching), which slows this tick's input from 1.14. */
+    private boolean crouchedPose;
     /** 1.21.2+ with {@link #tickEnd}: a teleport answer was sent since the last tick end. */
     private boolean teleportAnswered;
     /** The squared move the client reports ({@link Protocols#movementThresholdSquared}). */
@@ -1218,14 +1219,8 @@ final class PacketFuzzer {
         p.sprinting = sprint;
         p.sneaking = keySneak;
         p.moveSpeed = (float) (0.10000000149011612D * (sprint ? 1.3000000119209290D : 1.0D));
-        double dbgX = p.x, dbgZ = p.z, dbgMx = p.motionX, dbgMz = p.motionZ;
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
-        if (DEBUG) {
-            System.out.printf("GEN t=%d intent=%d keys=%d/%d jump=%b sneak=%b sprint=%b air=%b using=%b ground=%b"
-                    + " from %.4f %.4f m %.4f %.4f -> %.4f %.4f %.4f yaw %.2f%n", at, intent, keyForward, keyStrafe,
-                    keyJump, keySneak, sprint, p.airSprinting, slowed, p.onGround, dbgX, dbgZ, dbgMx, dbgMz, p.x, p.y,
-                    p.z, yaw);
-        }
+        crouchedPose = keySneak && !(p.flying && Protocols.flyingShiftStands(protocol));
         if (p.flying && p.onGround) {
             // Landing stops the flight (onLivingUpdate after the move).
             p.flying = false;
@@ -1834,9 +1829,6 @@ final class PacketFuzzer {
     }
 
     private void sendAt(long sentAt, Pk k) {
-        if (DEBUG && k.type != Pk.FLY && k.type != Pk.TX && k.type != Pk.KEEPALIVE) {
-            System.out.printf("GEN   send t=%d type=%d a=%d b=%d%n", sentAt, k.type, k.a, k.b);
-        }
         upSentLast = Math.max(upSentLast, sentAt);
         long arrive = Math.max(sentAt + upBase + (upJitter > 0 ? (long) (r.nextDouble() * upJitter) : 0L), upLast + 1);
         if (mode == Mode.VANILLA && arrive > stallUntil && r.nextInt(20_000) == 0) {
@@ -1899,6 +1891,10 @@ final class PacketFuzzer {
         written = t;
         switch (k.type) {
             case Pk.FLY:
+                if (bridgeStops(k)) {
+                    count(K_CHAOS);
+                    break;
+                }
                 sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
                 count(k.b1 ? (k.b2 ? K_POS_LOOK : K_POS) : (k.b2 ? K_LOOK : K_FLYING));
                 break;
@@ -1981,12 +1977,28 @@ final class PacketFuzzer {
                 sink.traceBlock(t, k.b, k.c, k.d, k.e);
                 break;
             case Pk.USE_ROTATION:
+                if (bridgeStops(k)) {
+                    count(K_CHAOS);
+                    break;
+                }
                 sink.clientUseRotation(t, k.x, k.y, k.z, k.f1, k.f2, k.b3);
                 count(K_CHAOS);
                 break;
             default:
                 throw new IllegalStateException("packet " + k.type);
         }
+    }
+
+    /**
+     * A flying packet the plugin's InboundBridge stops before the context and its trace see it (CrasherD's numbers:
+     * a position outside the world, beyond {@code CrasherChecks.MAX_XZ} and {@code MAX_Y}, or a rotation that is not a
+     * number): no trace of the plugin carries one, so the fuzzer's does not either. USE_ROTATION carries both too.
+     */
+    private static boolean bridgeStops(Pk k) {
+        boolean pos = k.type == Pk.USE_ROTATION || k.b1;
+        boolean look = k.type == Pk.USE_ROTATION || k.b2;
+        return pos && !(Math.abs(k.x) <= 3.0E7D && Math.abs(k.z) <= 3.0E7D && Math.abs(k.y) <= 1.0E6D)
+                || look && !(Float.isFinite(k.f1) && Float.isFinite(k.f2));
     }
 
     /** A server packet on its way to the client. */

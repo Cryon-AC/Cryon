@@ -159,6 +159,14 @@ class PacketFuzzTest {
     /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
+    static {
+        KNOWN_VERSIONS.put("BacktrackE", new Known(9, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
+        KNOWN_VERSIONS.put("PredictionA", new Known(2, "#212: 1.12.2 and 1.14.4 walking along a just-placed block, a "
+                + "sub-millimetre offset along the wall"));
+        KNOWN_VERSIONS.put("TimerB", new Known(1, "#261: a 1.9 client skipping idle ticks, ticks 396 ms behind the "
+                + "client's clock"));
+    }
+
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
      * 1.12.2 through ViaVersion").
