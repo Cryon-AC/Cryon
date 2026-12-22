@@ -15,7 +15,8 @@ import com.rajozost.anticheat.core.self.SelfState;
  * held before it a use rotation. A use ViaVersion cancels (off hand, sword blocking) leaves its packet before the next
  * one's, so up to {@link #CAPACITY} are held. A held packet followed by anything else is a use rotation if it repeats
  * the rotation last sent (a client sends a position-and-look packet for a tick only when it turned), otherwise the
- * client's flying packet, as before.
+ * client's flying packet, as before. With a teleport under way the held packets may hold its answer: those not proven
+ * to be a use's go on as flying packets.
  *
  * <p>Network thread only (the connection's single writer); fixed fields, no allocation.
  */

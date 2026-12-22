@@ -93,7 +93,7 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   two, for ViaVersion's 1.21+ ones too) until the next packet: a `C08` with face 255 makes them use rotations
   (`clientUseRotation`), anything else passes them on, as use rotations if they repeat the rotation last sent (a tick's
   own position-and-look packet has turned), otherwise as flying packets (it may be the 20-tick position refresh with a
-  turn). A 1.17-1.20.6 use rotation never gives a tick back (`useTicks`, entity optional tick: 1.21+ only).
+  turn). A 1.17-1.20.6 use rotation never gives a tick back (`stillUseRotations`, entity optional tick: 1.21+ only).
 - **1.21.2+ keys** (from 2026-12-22): `LocalPlayer.tick` sends `PLAYER_INPUT` (forward, backward, left, right, jump,
   shift, sprint key: `self.InputKeys`) after the tick's movement and before its movement packet, only when the keys
   differ from the last sent ones; a respawn keeps them (ViaVersion sets "keep entity data" on every 1.8 respawn, and the
@@ -181,8 +181,14 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
   move threshold. `adjacent()` needs nothing but the fall (world-free); `adjacentInOpenAir()` also uses the rise and
   the horizontal speed where the open-air test has cleared the walls; `adjacentInFreeFall()` also needs the move
   before to be the air step from the one before it (no flight hover, no 1.13+ water sink, no ladder or cobweb).
-- TimerB judges a skipping client only over ticks proven adjacent in a free fall and resets its balance otherwise
-  (Grim's NegativeTimer resets on point-three ticks).
+- TimerB judges a skipping client only over ticks proven adjacent, in a free fall or by a move too large to follow a
+  skipped tick (`PlayerContext.movedEveryTick`), and keeps its balance over the others (Grim's NegativeTimer resets on
+  point-three ticks). From 1.12.2 the client's timer has no clock sync, so no freeze allowance and 100 ms of margin.
+- Paper 1.8.8 ticks the player for every flying packet: idle packets beyond ViaVersion's own (`IdlePacketListener`) and
+  use rotations no client sends are extra ticks (TimerA, FastEatA, FastBowA, RegenA). The gaps between the client's
+  answers bound its longest frame, and with it TimerA's catch-up time (`docs/checks/timer.md`).
+- A teleport answer has onGround false whatever the client's own is; the client compares later ticks with its own
+  (`SelfState.tickGround`).
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
@@ -796,7 +802,7 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 - CriticalsC does not judge 1.9+ (a fall's length is only known in ticks proven adjacent). CriticalsA cannot see a step
   of 0.0002 or more from 1.18.2 on: CriticalsE judges those by the movement.
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerB judges only
-  ticks a free fall proves adjacent.
+  ticks a free fall or the size of the move proves adjacent.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
 - ChestStealerB, AutoPotA/B, FastBowB and InventoryWalkA need spans proven one tick, and ChestStealerC and AutoPotC

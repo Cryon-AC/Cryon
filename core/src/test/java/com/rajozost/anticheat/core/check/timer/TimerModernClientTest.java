@@ -105,6 +105,20 @@ class TimerModernClientTest {
         caught("timer 1.05", 20, c -> c.timer = 1.05D);
     }
 
+    /** Slow ticks paid back by fast ones (TickBase charge, balance abuse): the balance never grows, the bursts do. */
+    @Test
+    void balancedTimersAreCaught() {
+        Mode[] fight = {Mode.SPRINT, Mode.SPRINT_JUMP, Mode.WALK, Mode.TURN};
+        caught("6 ticks at 0.67x, 10 at 1.43x", 20, c -> {
+            c.modes = fight;
+            c.pattern = new double[][]{{20, 1.0D}, {6, 0.67D}, {10, 1.43D}};
+        });
+        caught("27 ticks at 0.9x, 3 at 5x", 20, c -> {
+            c.modes = fight;
+            c.pattern = new double[][]{{27, 0.9D}, {3, 5.0D}};
+        });
+    }
+
     /** Ticks held back while standing still are no lag: the answers show that the frames ran. */
     @Test
     void ticksBankedWhileIdleAreCaught() {

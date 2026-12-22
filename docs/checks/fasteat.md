@@ -20,5 +20,8 @@ traces. No FastEat cheat traces yet; simulated in `FastEatChecksTest` (25 extra 
 
 ## 1.9+ clients (2026-12-22)
 
-Judged for every 1.9+ client: it reads TimerA's extra ticks, which judges them as a version branch.
+Judged for every 1.9+ client: it reads TimerA's extra ticks, which judges them as a version branch. They include
+flying packets that are no tick of the client but tick the player on the server: idle packets beyond ViaVersion's own
+and position-and-look packets of a use while it already eats (`docs/checks/timer.md`). Another use of the same item
+does not start the count again.
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).

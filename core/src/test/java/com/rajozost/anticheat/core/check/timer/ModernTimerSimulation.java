@@ -21,6 +21,8 @@ import java.util.UUID;
  */
 final class ModernTimerSimulation {
 
+    private static final CheckConfig DEFAULTS = CheckConfig.defaults();
+
     /** What the player does for a while; each a stretch of 1 to 4 s picked at random from {@link Config#modes}. */
     enum Mode { IDLE, WALK, SPRINT, SPRINT_JUMP, SNEAK, FALL, HOVER, SINK, TURN }
 
@@ -56,8 +58,10 @@ final class ModernTimerSimulation {
 
         // Cheats, from cheatFromMs on.
         double cheatFromMs = 10_000;
-        /** Client timer speed; {@code movingOnly}: 1.0 while it stands still. */
+        /** Client timer speed. */
         double timer = 1.0D;
+        /** Instead of it, over and over: {ticks, speed}. TimerRange: {{35, 1}, {3, 0.45}, {5, 1.5}}. */
+        double[][] pattern = new double[0][];
         /** Holds up to this many ticks back while it stands still, and runs them at once when it starts to move. */
         int burst;
         /** Extra status-only packets per tick, extra position-and-look packets of a use per tick (with or without it). */
@@ -88,6 +92,7 @@ final class ModernTimerSimulation {
             c.modes = modes;
             c.cheatFromMs = cheatFromMs;
             c.timer = timer;
+            c.pattern = pattern;
             c.burst = burst;
             c.statusSpam = statusSpam;
             c.useSpam = useSpam;
@@ -195,6 +200,22 @@ final class ModernTimerSimulation {
     static Result run(Config config, long seed) {
         ModernTimerSimulation sim = new ModernTimerSimulation(config, seed);
         return sim.judge(sim.play());
+    }
+
+    /** The cheat's game speed after {@code ticks} ticks. */
+    private double speed(long ticks) {
+        long cycle = 0;
+        for (double[] part : c.pattern) {
+            cycle += (long) part[0];
+        }
+        long at = cycle == 0 ? 0 : ticks % cycle;
+        for (double[] part : c.pattern) {
+            if (at < part[0]) {
+                return part[1];
+            }
+            at -= (long) part[0];
+        }
+        return c.timer;
     }
 
     private double oneWay() {
@@ -325,7 +346,7 @@ final class ModernTimerSimulation {
                 elapsed *= adjustment;
             }
             last = t;
-            partial += elapsed / 50.0D * (cheating ? c.timer : 1.0D);
+            partial += elapsed / 50.0D * (cheating ? speed(ticks) : 1.0D);
             int n = (int) partial;
             partial -= n;
             n = Math.min(n, 10);
@@ -504,7 +525,7 @@ final class ModernTimerSimulation {
             ctx.clientViaSettings(0, ViaSettings.DEFAULTS);
         }
         long[] now = {0};
-        TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> {
+        TimerChecks timer = new TimerChecks(() -> DEFAULTS, v -> {
             if (v.confirmed) {
                 r.flags++;
                 if (r.caughtAfter < 0) {

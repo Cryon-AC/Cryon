@@ -67,7 +67,8 @@ import java.util.function.Supplier;
  * a tick that sent no movement, and a teleport answer counts as that tick's movement: the tick after an answer may
  * have no flying packet of its own (a teleport to the last sent position). Each answer therefore gives TimerB back one
  * tick. The same for each flying packet ViaVersion writes before a 1.21+ use-item packet
- * ({@code PlayerContext.clientUseRotation}), which is not counted as a tick. See {@code docs/checks/timer.md}.
+ * ({@code PlayerContext.clientUseRotation}), which is not counted as a tick, unless the span's movement shows that
+ * every tick sent a packet of its own. See {@code docs/checks/timer.md}.
  *
  * <h2>Clients that skip idle ticks (1.9-1.21.1 through ViaVersion)</h2>
  * A tick that neither moved past the move threshold, turned nor changed onGround sends nothing (and a 1.21.2+ client
@@ -76,10 +77,18 @@ import java.util.function.Supplier;
  * after any stall) and TimerC (a skipped tick only raises the offset) need
  * nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
  * ({@link TickGaps#adjacentInFreeFall}: a fall, proven free by the two moves before it, since a hover in flight or a
- * 1.13+ sink in water moves less than the threshold and may skip ticks); any other tick starts its balance again at no
- * more than 0 with the clock as it is, so time the client spent idle never counts as missing ticks, and its whole margin applies (not the calm share).
+ * 1.13+ sink in water moves less than the threshold and may skip ticks; {@code PlayerContext.movedEveryTick}: a move
+ * no tick after a skipped one can make). Any other tick keeps the balance and moves its clock up to the present, so time
+ * the client spent idle never counts as missing ticks and a slow walk adds up across the stops in between.
  * The status-only packets a translator writes for skipped ticks ({@code PlayerContext.tickStatusOnly}: ViaVersion on a
  * proxy, or with {@code nms-player-ticking: false}, on its own 50 ms clock) are not the client's ticks and are left out.
+ *
+ * <h2>1.9+ clients</h2>
+ * From 1.12.2 the client's timer has no clock sync, so nothing slows it after a freeze: no freeze allowance, and
+ * {@link #NO_DIP_MARGIN_SHARE} of the margin where a 1.8.9 client gets all of it. The gaps between the client's answers
+ * bound its longest frame ({@link #longestFrame}) and with it TimerA's catch-up time, since silence alone may be idling.
+ * The server ticks the player for every flying packet, so one that is no tick of the client and that neither the client
+ * nor its translator sends ({@link #onIdlePacket}, {@link #onUseRotation}) is an extra tick for TimerA.
  */
 public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener,
         PlayerContext.TransactionListener, PlayerContext.UseRotationListener, PlayerContext.IdlePacketListener,
