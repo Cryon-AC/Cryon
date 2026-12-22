@@ -124,6 +124,7 @@ slime-bounce	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 4
 ladder-drop	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 24
 vine-drop	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 94
 hurt-boost	0.000000	blokke/tick ekstra	boost 0	5/5	0: PredictionA 7858 SpeedA 233 SpeedC 65 VelocityB 1 VelocityC 1 VelocityD 16 VelocityH 789
+noground-chance	0.000000	% af jord-tickene	chance 0	5/5	0.195: GroundSpoofB 12 PredictionA 3 SpeedA 10 SpeedC 3
 step-chance	0.000000	% af vægkontakterne	chance 0	5/5	0.195: PredictionA 1
 nofall-packet	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: GroundSpoofA 3
 nofall-omit	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: PredictionA 4
