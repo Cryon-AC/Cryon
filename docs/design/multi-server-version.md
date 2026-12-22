@@ -225,7 +225,9 @@ network thread:
   later one it has it for certain, and between the two it has the old or the new state (`BlockStates.either`);
 - what the client did itself (`BlockFeed` resolves its digs and clicks as the client does, `act`): from 1.19 a client keeps
   its own prediction until the server's answer (`ClientboundBlockChangedAckPacket`), then shows what the server had sent
-  meanwhile (`BlockStatePredictionHandler`);
+  meanwhile (`BlockStatePredictionHandler`). A click is about the block the client saw: the world may already hold one
+  that is sent a moment later, so what a check last read in the cell comes before it, and where nobody had read it the
+  drain settles it once all is told (`LATE`);
 - what the server shows to one player alone, and blocks its own packets are late for.
 
 The world is read once per tick, before the server changes any block, by `BlockService` in the drain lanes: a cell without
