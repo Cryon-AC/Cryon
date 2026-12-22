@@ -1446,7 +1446,7 @@ public final class CheckService implements ViolationSink {
             // HitboxC's aim interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
-            CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
+            CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink, false)));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
             TimerChecks modernTimer = session.register(new TimerChecks(cfg, sink));
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
@@ -1672,7 +1672,7 @@ public final class CheckService implements ViolationSink {
     void attachLateVia(Session session) {
         AdaptiveStrictness adaptive = session.strictness();
         Supplier<CheckConfig> cfg = adaptive != null ? adaptive::config : this::config;
-        CombatChecks via = new CombatChecks(cfg, v -> judgeHeld(session, v), false);
+        CombatChecks via = session.keepModernCombat(new CombatChecks(cfg, v -> judgeHeld(session, v), false));
         LateViaCombat route = new LateViaCombat(session::versionMisjudged, via);
         session.context().addAttackListener(route);
         session.context().addTickListener(route);

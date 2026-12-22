@@ -28,6 +28,7 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 | Sneaking eye | ≤1.13.2 / 1.14+ | `1.62F - 0.08F` / `1.27F` | 1.14+ crouching pose, `withEyeHeight(1.27F)` |
 | Crouching while flying | 1.14+ | standing pose | `updatePlayerPose`: `isShiftKeyDown() && !abilities.flying` |
 | Swimming eye | 1.13+ | `0.4F` | swimming pose; swimming needs sprinting in water |
+| Sneak state at an attack | 1.9+ | the last one sent | a change of the shift key is sent in the tick that made it, after that tick's attacks, and the pose changes in the same tick; the next tick picks with it (`LocalPlayer.tick`, `Player.updatePlayerPose`) |
 | Pick yaw | ≤1.10 / 1.11+ | head yaw (previous tick) / current | 1.9-1.10 `EntityLivingBase.getLook(1.0F)` uses `rotationYawHead` (MC-67665); 1.11+ `LocalPlayer` overrides it (`getViewYRot`: current yaw unless riding) |
 | Look formula | ≤1.12.2 / 1.13+ | `getVectorForRotation` / `calculateViewVector` | 1.13+: `(sin(-yaw) cos(pitch), -sin(pitch), cos(-yaw) cos(pitch))`, no half turn |
 | Sine table index | ≤1.21.10 / 1.21.11+ | `(int)(a * 10430.378F)` / `(long)(a * 10430.378350470453)` | `Mth.sin(float)` became `Mth.sin(double)` in 1.21.11 |
@@ -236,6 +237,11 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Wall | one box over the joined sides, 1.5 high (a straight wall narrowed to 6/16) | the same up to 1.12.2; 1.13+ arms 6/16 wide and a post 8/16 wide, all 1.5 high, the post left out only on a straight wall with air above (ViaVersion's `WallConnectionHandler`) |
 | Pane, iron bars | 2/16 thick; joined to nothing: a cross | 1.9+ a post and an arm to each joined side, 1 high; joined to nothing: the post alone up to 1.12.2, the cross for 1.13+ (ViaVersion's `GlassConnectionHandler` on a 1.8 server) |
 | Vine | climbable wherever it is | the same; a 1.13+ vine with no cube beside it may be air when ViaVersion's `vine-climb-fix` is on |
+| Stairs | slab and step, corners from the neighbouring stairs (in the client) | the same shapes; 1.13+ shows the shape ViaVersion computes (`StairConnectionHandler`, 1.12's `getStairsShape`), straight without its joins (from #230) |
+| Chest | 14/16 high, 1/16 in from each side, stretched to a chest of the same kind; one bounds shared by all chests | each chest its own bounds (`getBoundingBox`, north, south, west, east); 1.13+ the type ViaVersion computes (`ChestConnectionHandler`): 1.12's side only for a chest facing across the join, single without its joins; ender chest the same everywhere |
+| Door | 3/16 thick, side from the lower half (facing, open) and the upper half (hinge), whatever block is there | 1.9-1.12 the other half only from the same door; 1.13+ ViaVersion's joined state (`DoorConnectionHandler`), without its joins each half alone (the lower half with the right hinge, the upper half east and closed) |
+| Trapdoor | 3/16 thick, bottom, top or open against its side | the same shapes; 1.9+ an open trapdoor over a ladder may be climbed (not played: unknown) |
+| Farmland | full cube | the same up to 1.9.4; 1.11+ 15/16 high; 1.10-1.10.2 share a protocol number but not the box (not judged) |
 
 Fences, walls and panes join their neighbours by the release's rules: 1.9-1.12.2 clients join them themselves
 (`canConnectTo`; 1.12 by block face shapes), 1.13+ clients show the block states ViaVersion computes for them
@@ -246,6 +252,12 @@ half slabs. For 1.13+ the joins follow this server's ViaVersion settings (`serve
 `blockconnection-method`, read at enable from the configuration the running ViaVersion has loaded,
 `ViaBlockSettings`; settings that cannot be read count as not known); the same read tells whether `vine-climb-fix` may
 turn a free vine into air.
+
+Stairs, chests and doors are shaped the same way from #230: 1.9-1.12.2 by the client's own rules, 1.13+ by the state
+ViaVersion sends. Where that state depends on its joins and they are not known, only the shapes every setting gives are
+used (straight stairs, single chests, a door half whose own data already gives its box); the rest are not judged.
+Data that ViaVersion's 1.12 to 1.13 block mappings do not cover (stairs 8-15, chests not facing a side, farmland 8-15,
+doors 12-15) is another block on a 1.13+ client and is not judged either.
 
 World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
 uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
@@ -285,7 +297,12 @@ legit measure. From #263 the arena also has fences, walls, panes and iron bars (
 a pane line meeting bars, single pieces, random pieces): 0 failures on all 13 releases with ViaVersion's joins known and
 unknown, 856-1,389 judged ticks touching them per release, and a client that
 walks through them is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5 (18-65 failures per 4 seeds). The joins and
-shapes per release are in `ModernJoinsTest`.
+shapes per release are in `ModernJoinsTest`. From #230 a third arena has a stair field (outer and inner corners), a row
+of chests (single, joined across, joined along, north to south, an ender chest), doors (closed, open, halves of two
+doors), a trapdoor field, an open trapdoor over a ladder and farmland: 0 failures on all 13 releases with ViaVersion's
+joins known and unknown, 3,800-5,100 judged ticks touching them per release with the joins known (2,800-5,000
+unknown), and a client that walks through chests, doors and trapdoors is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5
+(93-152 failures per 4 seeds). Shapes per release: `ModernShapesTest`.
 No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
 
@@ -453,6 +470,54 @@ ticks) with the client's own hit point (`itemHitDistance`) less 0.1F against the
 known, so both picks are always allowed. The nearest point of an attack may be 0.1F farther (ReachB, the
 impossible-hit gate), a right click's not. KillAuraI's crosshair counts the item pick as on. A server that turns the
 option off gets the lenient side of this.
+
+## The eye of a 1.9+ client (from 2026-12-22, #236)
+
+What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hitbox and the shared geometry):
+
+- **Position**. A client that skips idle ticks (1.9-1.21.1; 1.21.2+ without the tick-end packet) can have moved less
+  than its threshold in a tick it sent nothing for, so its eye is a ball (0.03, from 1.18.2 0.0002) around the last
+  position sent. Where the packets' timing proves that the span since the last flying packet was one tick
+  (`PlayerContext.tickGap() == 0` with a full window of anchors), there was no such tick: the eye is exactly there.
+- **Rotation**. The previous packet's whole rotation (the aim of an attack in a skipped tick) is a candidate only while
+  the span may hold a skipped tick.
+- **Sneaking**. The eye is the one of the sneak state last sent before the attack, for each attack of a tick on its own.
+  Before, a client that changed its sneaking within the last tick had both heights (0.35 apart from 1.14).
+- **Swimming**. The packets do not say whether a sprinting 1.13+ client swims. Before, every hit could use the swimming
+  eye, 1.22 below the standing one: a hit over the target's head was explained by it. Now a hit is measured from the
+  standing and sneaking eyes first; only one that they cannot explain and the swimming eye can waits (`SwimHits`, 16 at
+  most) until the main thread has looked at the blocks (`BukkitMotionView.upright`, `SwimPose`): the pose needs water
+  within a block of the player's box (it was set in the tick before, from where the player stood a tick earlier), or a
+  block in the way of a standing player. Neither: the hit is judged without that eye. A block that changed or is not
+  known to the client, or more hits than fit: judged with it, as before.
+- A use's own flying packet (1.17+, the position and look repeated) is not counted as a tick: counting it hid a skipped
+  one for a second.
+
+A target nobody updates while the client idles: each covering of unseen ticks now keeps a branch's ball if it already
+holds every way the target can go (`TrackedPlayer.coverUnseenTicks`), so a resting target stays exact and one that moved
+is exact again when it has arrived.
+
+What cooldown abuse gives: nothing here. A 1.8 server has no attack cooldown, so an aura that ignores the client's own
+only clicks faster (AutoClickerA, D, E, I and the KillAura checks); the hit itself is measured the same.
+
+Measured (`AttackGeometrySimulationTest`, `ModernClientReplay`): 1.27 million attacks of legit clients of nine releases
+(1.9, 1.12.2, 1.13.2, 1.14, 1.18.1, 1.18.2, 1.21.1, 1.21.4, 1.21.11; standing, walking, running, idling, stalls, up to
+300 ms and 200 ms of jitter): 0 out of reach or off the box. Of 494,000 eyes claimed to be exact, 4 were off, by less
+than the threshold, all at 80 ms with 200 ms of jitter (`SkippedTicks`' bound fails when a packet is faster than the
+whole second before it). Legit swimmers of five releases: 0 of 21,904 hits fail, and each of the 9,657 that need the
+swimming eye fails without it. Cheats, the strongest setting without a flag in five fights of two minutes, before and
+after these rules, in blocks (`docs/REDTEAM.md`, `via-*`):
+
+| Cheat | Line | 1.12.2 | 1.21.1 | 1.21.11 |
+|---|---|---|---|---|
+| Reach over 3.0 | 40 ms | 0.018 → 0 | 0 → 0 | 0.018 → 0 |
+| | 150 ms | 0.029 → 0 | 0 → 0 | 0 → 0 |
+| Hitbox grown on every side | 40 ms | 0.014 → 0 | 0 → 0 | 0.009 → 0 |
+| | 150 ms | 0.028 → 0 | 0 → 0 | 0 → 0 |
+| Hitbox grown upwards only, aiming over the head | 40 ms | 0.029 → 0 | 1.5 (the most searched) → 0 | 0.469 → 0 |
+| | 150 ms | 0.029 → 0 | 1.5 (the most searched) → 0 | 0.146 → 0.006 |
+
+The next step up, 0.005-0.006 blocks, is caught in each by HitboxA or HitboxB.
 
 ## 26.2 to 26.4.1 (from 2026-12-22, #270 G3)
 
@@ -816,8 +881,8 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 - A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server
   does not know the world here, so such a hit is judged with the standing eye. Rare; it can only fail a hit on a
   target lower than the eye.
-- The swimming eye is allowed whenever a 1.13+ client may sprint (sprinting, sprint just stopped, or not yet known):
-  the server does not know if it is in water. It only shortens distances to targets below the eye.
+- The swimming eye (0.4) is allowed only where a 1.13+ client that may sprint can have swum: water within a block of its
+  box, or a block in the way of a standing one ("The eye of a 1.9+ client"). There a dry sprinter still gets it.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
   clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
 - Infested blocks on 1.13-1.16 break at START without FINISH: FastBreakA sees no break to judge.

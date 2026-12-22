@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -44,14 +45,16 @@ class LiveLagRulesTest {
 
     /**
      * #172 is fixed: the fixed anti-knockback pair (the same pushes at the same ticks as its twin) fails the run again
-     * when held short of its twin's way per knockback or above its highest point. Only the fighter pair stays known
+     * when its setbacks are too few, too short or too high. Only the fighter pair stays known
      * (each twin is hit by its own fighter, at its own times), and only for those two measures.
      */
     @Test
     void theKnockbackGapIsKnownOnlyForTheFighterPair() {
         LiveLagTest.Lagged velo = bot("LagVelocity6", false);
         LiveLagTest.Lagged fixed = bot("LagVeloFixed6", false);
-        assertNull(LiveLagTest.known(fixed, "pushed 1.68 per hit, its legit twin 2.24"));
+        assertNull(LiveLagTest.known(fixed, "50 setbacks for 122 pushes"));
+        assertNull(LiveLagTest.known(fixed, "moved 1.68 per setback, its legit twin 2.24 per push"));
+        assertNull(LiveLagTest.known(fixed, "lifted 0.47 per push, its legit twin 0.42"));
         assertNull(LiveLagTest.known(fixed, "the server held it at y 7.393, its twin at most 7.201"));
         assertNull(LiveLagTest.known(fixed, "too few knockbacks to judge: 3, its twin 40"));
         assertNull(LiveLagTest.known(fixed, "cheat never set back"));
@@ -66,6 +69,51 @@ class LiveLagRulesTest {
         assertNull(LiveLagTest.known(velo, "setback loop: 2 setbacks and 2 S08 in the 5 s after the cheats stopped and"
                 + " settled"));
         assertNull(LiveLagTest.known(bot("LagSpeed6", false), "pushed 2.38 per hit, its legit twin 2.96"));
+    }
+
+    /**
+     * The fixed pair's numbers as CI and local runs gave them: the fewest setbacks (76 of 122 pushes, 69 % of the
+     * twin's way) and the lowest highest point of the twin (6.797) are the line's luck, not the setbacks' fault.
+     */
+    @Test
+    void theFixedPairIsJudgedPerSetback() {
+        assertEquals("[]", fixedPair(76, 1.52D, 0.22D, 6.571D, 2.21D, 0.41D, 6.939D));
+        assertEquals("[]", fixedPair(96, 2.03D, 0.26D, 6.900D, 2.31D, 0.46D, 6.797D));
+        assertEquals("[]", fixedPair(103, 2.11D, 0.30D, 6.868D, 2.24D, 0.42D, 7.112D));
+        assertEquals("[60 setbacks for 122 pushes]", fixedPair(60, 1.30D, 0.22D, 6.571D, 2.21D, 0.41D, 6.939D));
+        // The first #172: a target per round trip that has moved one tick of the push, 47 % of the twin's way.
+        assertEquals("[moved 1.33 per setback, its legit twin 2.21 per push]",
+                fixedPair(95, 1.0387D, 0.22D, 6.571D, 2.21D, 0.41D, 6.939D));
+        assertEquals("[lifted 0.47 per push, its legit twin 0.41]",
+                fixedPair(76, 1.52D, 0.47D, 6.571D, 2.21D, 0.41D, 6.939D));
+        assertEquals("[the server held it at y 7.930, its twin at most 6.939]",
+                fixedPair(76, 1.52D, 0.22D, 7.930D, 2.21D, 0.41D, 6.939D));
+    }
+
+    /** One push of the fixed schedule lifts a player this much: vanilla's vertical motion from 0.36. */
+    @Test
+    void onePushsRiseIsVanillas() {
+        double y = 0.0D;
+        for (double v = 0.36D; v > 0.0D; v = (v - 0.08D) * 0.98D) {
+            y += v;
+        }
+        assertEquals(LiveLagTest.ONE_PUSH_RISE, y, 5.0E-4D);
+    }
+
+    /** The problems of a fixed pair after 122 pushes: way and rise per push, highest y. */
+    private static String fixedPair(int setbacks, double way, double rise, double maxY, double twinWay,
+                                    double twinRise, double twinMaxY) {
+        LiveLagTest.Lagged fixed = bot("LagVeloFixed6", false);
+        fixed.measure = LiveLagTest.Measure.PUSHED;
+        fixed.fixedKnockback = true;
+        fixed.setbacksAtGo = 1;
+        fixed.setbacksEnd = 1 + setbacks;
+        fixed.server = new double[] {0.5D, 4.0D, 0.5D, maxY, 122.0D, 122.0D * way, rise, 2.3D};
+        LiveLagTest.Lagged twin = bot("LagFixedTwin6", true);
+        twin.server = new double[] {0.5D, 4.0D, 0.5D, twinMaxY, 122.0D, 122.0D * twinWay, twinRise, 2.3D};
+        List<String> problems = new ArrayList<>();
+        LiveLagTest.measure(fixed, twin, problems);
+        return problems.toString();
     }
 
     /** A loop repeats: a cheat may get one late setback (a check's memory), never two; a legit bot none. */

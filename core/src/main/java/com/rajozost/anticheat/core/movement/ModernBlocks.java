@@ -7,8 +7,9 @@ import com.rajozost.anticheat.core.version.Protocols;
  * only blocks whose box and effect on movement {@link PlayerPhysics} and {@link BlockShapes} know for that release are
  * passed on, every other block is {@link #UNKNOWN}, so a tick that touches it is uncertain and not judged (PredictionA,
  * VelocityD). Passed on: air, full cubes, blocks without a box, slabs, carpet, ice and packed ice, barrier, ladders,
- * vines, snow layers, soul sand, fences, walls, panes and iron bars, and stairs up to 1.12.2 (1.13 joins their shapes
- * from the block states ViaVersion computes). Moving pistons are unknown too.
+ * vines, snow layers, soul sand, fences, walls, panes and iron bars, stairs, chests, ender chests, doors, trapdoors and
+ * farmland; 1.13+ shapes that ViaVersion computes from the neighbours are judged by {@link BlockShapes} only where
+ * they are known ({@link #VIA_JOINS}). Moving pistons are unknown too.
  *
  * <p>One per player, reused: {@link #of} only swaps the world it reads. Allocation-free.
  */
@@ -22,8 +23,6 @@ public final class ModernBlocks implements PredictionWorld {
 
     /** Ids passed on for every 1.9+ release. */
     private static final boolean[] KEPT = new boolean[256];
-    /** Stairs: passed on up to 1.12.2. */
-    private static final boolean[] STAIRS = new boolean[256];
 
     static {
         for (int id = 0; id < 256; id++) {
@@ -33,7 +32,6 @@ public final class ModernBlocks implements PredictionWorld {
             8, 9, 10, 11, // liquids
             30, // cobweb
             51, // fire (1.9+: no box either, but its effects are not modelled)
-            60, // farmland (1.10+: 15/16 high)
             119, // end portal
             165, // slime
         };
@@ -51,8 +49,11 @@ public final class ModernBlocks implements PredictionWorld {
         for (int id : new int[] {85, 113, 188, 189, 190, 191, 192, 139, 101, 102, 160}) {
             KEPT[id] = true;
         }
-        for (int id : new int[] {53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180}) {
-            STAIRS[id] = true;
+        // Stairs, chests, trapped and ender chests, doors, trapdoors, farmland: shaped per release by BlockShapes
+        // (1.13+ stairs, chests and doors only where ViaVersion's joins are known or do not matter).
+        for (int id : new int[] {53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180, 54, 146, 130, 64, 71,
+            193, 194, 195, 196, 197, 96, 167, 60}) {
+            KEPT[id] = true;
         }
     }
 
@@ -69,6 +70,7 @@ public final class ModernBlocks implements PredictionWorld {
     public static final int VIA_VINES = 2;
 
     private static final int VINE = 106;
+    private static final int LADDER = 65;
 
     /**
      * The flags for a ViaVersion with these settings ({@code serverside-blockconnections},
@@ -89,7 +91,6 @@ public final class ModernBlocks implements PredictionWorld {
 
     private PredictionWorld world;
     private int protocol = Protocols.V1_9;
-    private boolean stairs;
     private int via;
 
     /** This view over {@code world} for a client of {@code protocol}, nothing known of ViaVersion's settings. */
@@ -104,7 +105,6 @@ public final class ModernBlocks implements PredictionWorld {
     public ModernBlocks of(PredictionWorld world, int protocol, int via) {
         this.world = world;
         this.protocol = protocol;
-        this.stairs = protocol < Protocols.V1_13;
         this.via = via;
         return this;
     }
@@ -125,15 +125,39 @@ public final class ModernBlocks implements PredictionWorld {
             return a == UNKNOWN || b == UNKNOWN ? UNKNOWN : state;
         }
         int id = (state & ~OR_AIR) >>> 4;
-        return kept(id, protocol < Protocols.V1_13) && !lowSnow(state, protocol) ? state : UNKNOWN;
+        return kept(id) && !lowSnow(state, protocol) && !unmapped(state, protocol) ? state : UNKNOWN;
+    }
+
+    /**
+     * 1.13+: data ViaVersion has no 1.13 state for (its 1.12 to 1.13 block mappings): the client gets another block.
+     * Stairs 8-15, chests not facing a side, farmland 8-15, doors 12-15.
+     */
+    static boolean unmapped(int state, int protocol) {
+        if (protocol < Protocols.V1_13) {
+            return false;
+        }
+        int id = (state & ~OR_AIR) >>> 4;
+        int meta = state & 15;
+        switch (id) {
+            case 53: case 67: case 108: case 109: case 114: case 128: case 134: case 135: case 136: case 156:
+            case 163: case 164: case 180:
+            case 60:
+                return meta >= 8;
+            case 54: case 146: case 130:
+                return meta < 2 || meta > 5;
+            case 64: case 71: case 193: case 194: case 195: case 196: case 197:
+                return meta >= 12;
+            default:
+                return false;
+        }
     }
 
     private static boolean lowSnow(int state, int protocol) {
         return protocol >= Protocols.V1_13 && (state & ~OR_AIR) >>> 4 == SNOW && (state & 7) == 0;
     }
 
-    private static boolean kept(int id, boolean stairs) {
-        return id >= 0 && id < 256 && (KEPT[id] || stairs && STAIRS[id]);
+    private static boolean kept(int id) {
+        return id >= 0 && id < 256 && KEPT[id];
     }
 
     @Override
@@ -145,14 +169,45 @@ public final class ModernBlocks implements PredictionWorld {
         if ((state & OR_STATE) != 0) {
             // Each alternative by the same rules as one state, the vine's by its place too.
             int mapped = map(state, protocol);
-            boolean vine = BlockStates.first(state) >>> 4 == VINE || BlockStates.second(state) >>> 4 == VINE;
-            return mapped != UNKNOWN && vine && lostVine(x, y, z) ? UNKNOWN : mapped;
+            int a = BlockStates.first(state);
+            int b = BlockStates.second(state);
+            boolean vine = a >>> 4 == VINE || b >>> 4 == VINE;
+            if (mapped != UNKNOWN && (vine && lostVine(x, y, z) || (openTrapdoor(a) || openTrapdoor(b))
+                    && ladderBelow(x, y, z))) {
+                return UNKNOWN;
+            }
+            return mapped;
         }
         int id = (state & ~OR_AIR) >>> 4;
-        if (!kept(id, stairs) || lowSnow(state, protocol)) {
+        if (!kept(id) || lowSnow(state, protocol) || unmapped(state, protocol)) {
             return UNKNOWN;
         }
-        return id == VINE && lostVine(x, y, z) ? UNKNOWN : state;
+        if (id == VINE && lostVine(x, y, z) || openTrapdoor(state) && ladderBelow(x, y, z)) {
+            return UNKNOWN;
+        }
+        return state;
+    }
+
+    /** An open trapdoor (wooden or iron). */
+    private static boolean openTrapdoor(int state) {
+        int id = (state & ~OR_AIR) >>> 4;
+        return (id == 96 || id == 167) && (state & 4) != 0;
+    }
+
+    /**
+     * A ladder (or a block not known) under the block: from 1.9 an open trapdoor over a ladder facing its way is
+     * climbed as one ({@code isLivingOnLadder}, 1.14+ {@code trapdoorUsableAsLadder}), which {@link PlayerPhysics} does
+     * not play.
+     */
+    private boolean ladderBelow(int x, int y, int z) {
+        int s = world.state(x, y - 1, z);
+        if (s == UNKNOWN) {
+            return true;
+        }
+        if (BlockStates.twoStates(s)) {
+            return BlockStates.first(s) >>> 4 == LADDER || BlockStates.second(s) >>> 4 == LADDER;
+        }
+        return s >>> 4 == LADDER;
     }
 
     /** A 1.13+ vine ViaVersion's vine fix may have turned into air: not known to be off, no plain cube beside it. */
