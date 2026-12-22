@@ -82,37 +82,6 @@ class AimEvasionTest {
         }
     }
 
-    @Test
-    void aimF_control_assistThatNeverCrossesFails() {
-        FSim s = new FSim();
-        for (int i = 0; i < OvershootCheck.WINDOW; i++) {
-            s.acquire(0.0F, false);
-        }
-        assertTrue(s.checks.failures(CheckType.AIM_F) >= 1, s.raised.toString());
-    }
-
-    @Test
-    void aimF_attackOnUnknownIdDoesNotDropApproaches() {
-        FSim s = new FSim();
-        for (int i = 0; i < OvershootCheck.WINDOW; i++) {
-            s.acquire(0.0F, true);
-        }
-        assertTrue(s.checks.judged(CheckType.AIM_F) >= OvershootCheck.WINDOW, "" + s.checks.judged(CheckType.AIM_F));
-        assertTrue(s.checks.failures(CheckType.AIM_F) >= 1, s.raised.toString());
-    }
-
-    @Test
-    void aimF_crossingOnPurposeOnOneApproachInTwentyIsNotCaught() {
-        // 2 degrees off + 8.8 = 6.8 degrees past the centre (0.6 half-width; the hitbox edge is 11.3): the crosshair
-        // never leaves the player, 5 % of approaches "cross through", which is 7-8 of 150 > LIMIT 4.
-        FSim s = new FSim();
-        for (int i = 0; i < 4 * OvershootCheck.WINDOW; i++) {
-            s.acquire(i % 20 == 0 ? 8.8F : 0.0F, false);
-        }
-        assertTrue(s.checks.judged(CheckType.AIM_F) >= 4 * OvershootCheck.WINDOW);
-        assertEquals(0, s.checks.failures(CheckType.AIM_F), s.raised.toString());
-    }
-
     // ---------------------------------------------------------------- AimP
 
     /** AimReactionTest's setup: target strafes around the player 3 blocks away. */

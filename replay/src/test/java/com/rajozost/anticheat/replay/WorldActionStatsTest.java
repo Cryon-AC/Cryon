@@ -7,8 +7,6 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
-import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import org.junit.jupiter.api.Test;
@@ -81,9 +79,7 @@ class WorldActionStatsTest {
         };
         NukerChecks nuker = new NukerChecks(cfg, sink);
         TimerChecks timer = new TimerChecks(cfg, v -> { });
-        FastEatChecks eat = new FastEatChecks(cfg, sink, timer);
-        FastBowChecks bow = new FastBowChecks(cfg, sink, timer);
-        RegenChecks regen = new RegenChecks(cfg, sink, timer);
+        FastBowChecks bow = new FastBowChecks(cfg, sink);
         TowerChecks tower = new TowerChecks(cfg, sink);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, sink);
         int[] clicks = new int[1];
@@ -91,13 +87,9 @@ class WorldActionStatsTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctx.addTickListener(timer);
-            ctx.addItemUseListener(eat);
-            ctx.addTickListener(eat);
             ctx.addItemUseListener(bow);
             ctx.addTickListener(bow);
             ctx.addFlagListener(bow);
-            ctx.addHealthListener(regen);
-            ctx.addTickListener(regen);
             ctx.addPlaceListener(tower);
             ctx.addTickListener(tower);
             ctx.addMotionListener(tower);
@@ -125,9 +117,9 @@ class WorldActionStatsTest {
             reader.replay(ctx);
         }
         StringBuilder sb = new StringBuilder(f.getPath());
-        sb.append(String.format("\tdigTicks=%d windows=%d clicks=%d burstTicks=%d maxSlotsPerSecond=%d eats=%d bows=%d heals=%d timerExcess=%d towerPlacements=%d",
+        sb.append(String.format("\tdigTicks=%d windows=%d clicks=%d burstTicks=%d maxSlotsPerSecond=%d bows=%d timerExcess=%d towerPlacements=%d",
                 nuker.judgedTicks(), stealer.windowsJudged(), clicks[0], stealer.burstTicksJudged(),
-                stealer.maxRateSum(), eat.judged(), bow.judged(), regen.judged(), timer.excessTicks(),
+                stealer.maxRateSum(), bow.releasesJudged(), timer.excessTicks(),
                 tower.placementsJudged()));
         for (Map.Entry<CheckType, int[]> e : counts.entrySet()) {
             sb.append(String.format(" %s=%d/%d", e.getKey().id(), e.getValue()[0], e.getValue()[1]));

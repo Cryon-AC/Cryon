@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.Profile;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
-import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +40,6 @@ class ViaResetSimulationTest {
         final Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
         final WTapChecks wtap;
         final HitSelectChecks select;
-        final ShiftChecks shift;
         final KillAuraSimulation.Stats stats;
 
         Run(Profile profile, long seed) {
@@ -54,10 +52,8 @@ class ViaResetSimulationTest {
             };
             wtap = new WTapChecks(CheckConfig::defaults, sink);
             select = new HitSelectChecks(CheckConfig::defaults, sink);
-            shift = new ShiftChecks(CheckConfig::defaults, sink);
             ctx.addListeners(wtap);
             ctx.addListeners(select);
-            ctx.addListeners(shift);
             KillAuraSimulation sim = new KillAuraSimulation(profile, seed);
             sim.run(ctx);
             stats = sim.stats();

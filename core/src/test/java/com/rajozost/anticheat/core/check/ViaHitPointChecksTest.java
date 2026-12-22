@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * HitboxC, MisplaceA/B, HitboxD, ReachC and ReachD on 1.9-1.21 clients (ViaVersion), each with its release's pick: the
+ * MisplaceA/B, HitboxD, ReachC and ReachD on 1.9-1.21 clients (ViaVersion), each with its release's pick: the
  * border (0 from 1.9), the sneaking eye (1.27 from 1.14), the look formula and pick yaw, the hit point of an eye inside
  * the box ({@link Protocols#hitPointAtEyeInside}), idle ticks without a flying packet up to 1.21.1 and the tick end from
  * 1.21.2. A legitimate client fails none of them; a client that shows the target moved, ray-traces a grown or moved box
@@ -32,7 +32,7 @@ class ViaHitPointChecksTest {
 
     private static final CheckType[] JUDGED = {CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D,
             CheckType.REACH_D, CheckType.REACH_C, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
-            CheckType.HITBOX_B, CheckType.HITBOX_C};
+            CheckType.HITBOX_B};
 
     private static final class Run {
         final long[] failures = new long[JUDGED.length];
@@ -231,7 +231,7 @@ class ViaHitPointChecksTest {
         }
     }
 
-    /** HitboxC's edge hits and MisplaceB's long memory on attacks alone, as on 1.8.9 (MisplaceChecksTest). */
+    /** Small box growth and MisplaceB's long memory on attacks alone, as on 1.8.9 (MisplaceChecksTest). */
     @Test
     void smallGrowthAndSparseMisplaceOnAttacksAreCaught() {
         for (int protocol : releases()) {
@@ -245,7 +245,7 @@ class ViaHitPointChecksTest {
                 cfg.ticks = 6000;
                 cfg.hitboxExpand = 0.04;
                 Run grown = run(cfg);
-                edge += grown.confirmed(CheckType.HITBOX_C) || grown.caught() ? 1 : 0;
+                edge += grown.caught() ? 1 : 0;
 
                 cfg = config(protocol, net, 2);
                 cfg.rightClickChance = 0.0;

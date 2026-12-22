@@ -260,7 +260,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final LegacyBlocks legacyWorld = new LegacyBlocks();
     /**
      * The client's protocol. A 1.9+ client (ViaVersion) is predicted by its release's movement code
-     * ({@link PlayerPhysics} version branches) in {@link #modernWorld}; PredictionA, VelocityD and the movement checks with
+     * ({@link PlayerPhysics} version branches) in {@link #modernWorld}; PredictionA and the movement checks with
      * a version branch judge it (see {@link #drain}).
      */
     private volatile int protocol = Protocols.V1_8;
@@ -318,9 +318,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public void setMoveOwner(MoveOwner owner) {
         this.moveOwner = owner;
     }
-    // VelocityD (main thread)
-    private final SubCheck velocityD = new SubCheck(CheckType.VELOCITY_D);
-    private long kbJudged;
     private long judged;
     private double maxOffset;
     private double maxPassed;
@@ -371,7 +368,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
+        return type == CheckType.PREDICTION_A || type == CheckType.JUMP_A
                 || type == CheckType.SPRINT_A
                 || type == CheckType.NOSLOW_B
                 || type == CheckType.INVENTORY_WALK_C
@@ -893,7 +890,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
-        CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
         CheckSettings sprintC = config.get().get(CheckType.SPRINT_C);
@@ -904,7 +900,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA, CriticalsE and NoSlowB,
+            // 1.9+: PredictionA, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA, CriticalsE and NoSlowB,
             // each with the release's rule (the ticks a skipping client may have run without a packet, the sprint rules
             // of its aiStep, the flag byte that ends an item use). The rest read 1.8.9 rules the version branches do
             // not have yet (the window proofs, the fight's move fix).
@@ -927,7 +923,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             holdTick();
             ladderTick(world, fastLadder);
-            if (!s.enabled && !jumps && !ground && !kb.enabled && !sprintSettings.enabled
+            if (!s.enabled && !jumps && !ground && !sprintSettings.enabled
                     && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled
                     && !invWalk.enabled && !wtapC.enabled) {
                 predictor.forget();
@@ -941,9 +937,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             consumeVelocity();
             recordState();
-            if (kb.enabled) {
-                knockbackTick(kb);
-            }
             if (jumps) {
                 jumpTick(jumpSettings);
             }
@@ -2013,7 +2006,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int through;
         int optional;
         if (p.knockbackFound() && p.knockbackIgnored()) {
-            // A miss that ignored every velocity (VelocityD): the owed ones are gone.
+            // A miss that ignored every velocity: the owed ones are gone.
             through = velocityForced;
             optional = velocityForced;
         } else {
@@ -2072,48 +2065,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         pSize -= n;
     }
 
-    /**
-     * VelocityD: a strict tick PredictionA fails that a share of the knockback explains (see
-     * {@link MovementPredictor#knockbackFound}); a velocity taken in full in a strict tick takes {@code decay} off.
-     */
-    private void knockbackTick(CheckSettings s) {
-        MovementPredictor p = predictor;
-        if (!p.knockbackFound()) {
-            if (p.usedVelocity() && p.judged() && p.strict() && p.offset() <= p.tolerance()) {
-                kbJudged++;
-                velocityD.pass(s);
-            }
-            return;
-        }
-        kbJudged++;
-        double share = Math.min(p.knockbackH(), p.knockbackV());
-        double missing = 1.0D - share;
-        if (missing <= s.margin) {
-            return;
-        }
+    /** How a failed tick that a share of the knockback explains took it ({@link MovementPredictor#knockbackFound}). */
+    private static String knockbackShare(MovementPredictor p) {
         String what = p.knockbackExplosion() ? "explosion push" : "knockback";
-        String detail = p.knockbackIgnored()
-                ? String.format("ignored the %s (off %.4f with it)", what, p.offset())
-                : String.format("took %.0f%% horizontal / %.0f%% vertical %s%s (off %.4f with all of it)",
-                        p.knockbackH() * 100.0D, p.knockbackV() * 100.0D, what,
-                        p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "", p.offset());
-        velocityD.failWeighted(uuid, name, pingNanos, s, sink, 1.0D + missing, missing, detail);
-    }
-
-    public long knockbackJudged() {
-        return kbJudged;
-    }
-
-    public long knockbackFailures() {
-        return velocityD.failures();
-    }
-
-    public int knockbackViolations() {
-        return velocityD.violations();
-    }
-
-    public double knockbackBuffer() {
-        return velocityD.buffer();
+        return p.knockbackIgnored() ? "; ignored the " + what
+                : String.format("; took %.0f%% horizontal / %.0f%% vertical %s%s", p.knockbackH() * 100.0D,
+                        p.knockbackV() * 100.0D, what,
+                        p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "");
     }
 
     private void fail(CheckSettings s, double excess) {
@@ -2126,6 +2084,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
                 predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
                 predictor.groundMismatch() ? ", ground differs" : "");
+        if (predictor.knockbackFound()) {
+            detail += knockbackShare(predictor);
+        }
         if (t.exact && moveOwner != null && moveOwner.owns(t.x, t.y, t.z)) {
             predictionA.failQuietly(s, weight);
             return;

@@ -96,9 +96,9 @@ rating:
   alerts: true
 
 # Adaptive strictness (docs/checks/adaptive.md): a player's checks tighten in 4 steps as the player looks more
-# suspicious. Suspicion of a check family = the highest of: the cheat rating without that family's own flags (a check
-# is never made stricter by its own failures), the highest rating of earlier sessions (halved every
-# history-half-life-days, at most history-cap) and a confirmed ShiftA (shift-boost, halved every rating half-life).
+# suspicious. Suspicion of a check family = the highest of the cheat rating without that family's own flags (a check
+# is never made stricter by its own failures), and the highest rating of earlier sessions (halved every
+# history-half-life-days, at most history-cap).
 # Level = (suspicion - start) / (full - start). At full level the threshold goes `threshold` of the way down to 2.01
 # (two failures confirm, one never does), the decay loses `decay` of itself, and the margins of TimerA (to 15 ms),
 # AutoClickerA (19/s) and AutoClickerD (0.81), the legit maxima measured on the corpus, tighten. A player with
@@ -114,7 +114,6 @@ adaptive:
   decay: 0.5
   history-cap: 0.6
   history-half-life-days: 7
-  shift-boost: 0.6
 
 mitigation:
   # Server-side hit validation: each attack of a native 1.8.9 client is held until the flying packet that ends its
@@ -189,8 +188,8 @@ mitigation:
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit
   # traces never fail TimerA). Needs TimerA enabled. Native 1.8 clients only.
   timer-drop: true
-  # Blink: on every BlinkB-F failure (with `mitigate: true`), teleport the player back to where it
-  # stood when the held stall began, so a blink moves it nowhere. BlinkA (log only) never does. Not after a server
+  # Blink: on every BlinkB, D-F failure (with `mitigate: true`), teleport the player back to where it
+  # stood when the held stall began, so a blink moves it nowhere. Not after a server
   # teleport, respawn or world change since the blink began. Players with cryon.bypass are never set back.
   blink-setback: true
 

@@ -28,7 +28,7 @@ Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
 - **Movement:** full 1.8.9 movement prediction (PredictionA) with setbacks, Speed, Fly, Step, Phase, Jump, NoSlow,
   GroundSpoof, Sprint, HorseJump. Vehicle flight and speed for modern servers are built, not yet active.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
-  Tower, FastEat, FastBow, Regen, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
+  Tower, FastBow, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
 
 ## Project status
