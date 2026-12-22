@@ -25,7 +25,7 @@ import java.util.UUID;
  * <p>Format (big-endian): magic {@code ACPR}, version, count, then per player UUID, name, last millis, sessions, hits,
  * the reach buckets, combat clicks and combat attacks; from version 2 combat ticks, aim buckets and knockbacks; from
  * version 3 the sessions with a ping and their summed median ping in ms; from version 4 the fast and near-tight click
- * windows (AutoClickerF); from version 5 the timed heals (AutoPotC); from version 6 the outcome counters (F7: fight
+ * windows (no longer counted); from version 5 the timed heals (AutoPotC); from version 6 the outcome counters (F7: fight
  * clicks and attacks by distance, speed and angle).
  */
 public final class ProfileStore {

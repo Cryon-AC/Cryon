@@ -4,7 +4,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
@@ -25,7 +24,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The lag families (Backtrack A-C, F, G; FakeLag A-D; Blink A-G; TickBase; PingSpoof A-H; LagScore; Timer) on 1.9+
+ * The lag families (Backtrack A-C, F, G; FakeLag A, C, D; Blink B, D-G; TickBase; PingSpoof A-H; Timer) on 1.9+
  * clients through ViaVersion, with the scenarios of {@link LagNetworkSimulationTest}: each
  * release's tick rule (idle ticks skipped, ViaVersion's idle filler, 1.21.2+'s tick end), its attack order and its
  * keep-alive handling ({@link NetworkSimulation}, "1.9+ clients"), plus the bypass modes of open-source clients
@@ -97,18 +96,12 @@ class ViaLagSimulationTest {
     static Map<CheckType, Integer> run(Config cfg, Map<CheckType, Integer> confirmed) {
         Map<CheckType, Integer> failures = new EnumMap<>(CheckType.class);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "via");
-        LagScoreChecks[] score = new LagScoreChecks[1];
         Consumer<Violation> count = v -> {
             failures.merge(v.check, 1, Integer::sum);
             if (v.confirmed) {
                 confirmed.merge(v.check, 1, Integer::sum);
             }
-            if (score[0] != null && LagScoreChecks.counts(v.check)) {
-                score[0].onViolation(v);
-            }
         };
-        score[0] = new LagScoreChecks(CheckConfig::defaults, count::accept, ctx);
-        ctx.addListeners(score[0]);
         ctx.addListeners(new TimerChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new TickBaseChecks(CheckConfig::defaults, count::accept));
         ctx.addListeners(new BacktrackWaitChecks(CheckConfig::defaults, count::accept));

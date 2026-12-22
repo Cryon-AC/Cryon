@@ -1,4 +1,6 @@
-# Speed: SpeedA, SpeedB, SpeedC
+# Speed: SpeedA
+
+Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 Code: `core/.../check/speed/SpeedChecks`; judged on the main thread from `WallService` through `BukkitMotionView`
 (`calm` for liquids, pistons, flight and vehicles around the moves, `plainFloor` for the block under the feet, `stuck`
@@ -41,43 +43,6 @@ replay it. Speed (ground multiplier), Bhop, LowHop, OnGround speed and Strafe wi
 
 Fails when the input is more than `margin` (default 0, only `EPSILON` = 1e-4) beyond the limit. Weight 1-2 (full at
 0.05 blocks), threshold 2.5, decay 0.05 per passed tick.
-
-## SpeedC: sprint speed while not sprinting (NoStop)
-
-A tick the client reported not sprinting must fit the walking input: on the ground this tick's sprint actions, in the
-air the previous tick's (jumpMovementFactor is set after the move), no sprint-jump boost. Details and measurements in
-`wtap.md`. 0 failures on every legit trace and 160 simulator runs; a simulated NoStop client is confirmed.
-The walking speed is the attribute the client holds (`ClientSpeed`): a stop reported while the server's echo of the
-flag byte with the sprint bit off may have been processed (reported `S1C`, as PredictionA) may be that echo, which
-clears the flag and keeps the sprint modifier until the client sets sprint itself or processes an `S20` (#173).
-
-## SpeedB: input in a direction no keys give
-
-`moveFlying` rotates the strafe and forward inputs by the yaw of the same tick, and every vanilla modifier scales both
-keys alike, so the input lies on one of 8 directions 45 degrees apart from the yaw. SpeedB measures how far (in blocks)
-the input is from the nearest of them, minus 1 degree of the input's length, 2e-3 rad of the 0.2 jump boost on a jump
-tick, and `EPSILON`. OptiFine's Fast Math (also Lunar, Badlion) uses a 4096-entry table indexed by a truncated cast:
-for negative yaws the angle is off by up to a whole step, 1.53e-3 rad. The first build allowed 1e-3 and flagged legit
-Fast Math players running normally (2026-10-31, live; reproduced in the simulator: 26 failures a minute). 2e-3 rad
-still flagged legit players live the same day (no log lines or traces yet), so the input now gets a whole degree;
-Strafe and Bhop leave the key directions by 10-45 degrees.
-SpeedB is not judged while sneaking on the ground or within 2 ticks of a sneak change: at a block edge
-`Entity.moveEntity` stops the move by testing the space one block down (no block in the box) and leaves the motion
-unclipped.
-The same sneak clip shortens the move but keeps the motion, so the tick after a sneaking ground move does not carry
-the displacement times the friction but anything between that and a bound on the unclipped motion (per axis, same
-sign): the bound of the move before times its friction plus the largest input (0.3 x 0.98 on both keys while sneaking
-steadily, no sprint jump boost since sneaking stops sprinting; the full sprint input within 2 ticks of a sneak change).
-SpeedA and SpeedC take the carried motion in that range nearest to the move; SpeedB is not judged that tick.
-A jump under a block 1.8 above the feet is stopped at once: the position does not rise and the client reports not on
-ground (collided upwards). The sprint jump boost of 0.2 is still added, so such a tick counts as a jump.
-Strafe (turning the motion towards the keys without friction) and speeds that set the motion instead of adding to it
-leave the direction.
-
-A wall turns a move, so SpeedB is judged only where `MotionView.clear` says no block can have touched the moves, and
-only for inputs of at least 0.01. Traces carry no blocks, so **SpeedB is not replayed in the corpus** (like WallA and
-WallC). In the corpus without blocks, ticks next to walls fail it (fastbreak tunnels, wall sliding); none of those is
-judged on the server. Threshold 4, decay 0.05, margin 0.
 
 ## What is not judged
 

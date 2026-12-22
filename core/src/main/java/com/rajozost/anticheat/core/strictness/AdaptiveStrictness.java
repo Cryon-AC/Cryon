@@ -17,8 +17,7 @@ import java.util.function.Supplier;
  *   <li>the cheat rating <em>without that family's own flags</em> ({@link CheatRating#withoutEach}): a check is made
  *   stricter by other, independent checks only, never by its own failures;</li>
  *   <li>the stored history: the highest rating of earlier sessions, halved every {@code history-half-life-days}, at
- *   most {@code history-cap};</li>
- *   <li>a ShiftA failure (a cheat switched on): {@code shift-boost}, halved every rating half-life.</li>
+ *   most {@code history-cap}.</li>
  * </ul>
  * Level = (suspicion - start) / (full - start), 0-1, rounded down to a step; {@code start} is raised by
  * {@code clean-bonus} for a clean history. A family at step 0 has exactly the configured settings, so every player
@@ -48,7 +47,6 @@ public final class AdaptiveStrictness {
     private byte[] builtSteps;
     private double prior;
     private boolean clean;
-    private long shiftAt = Long.MIN_VALUE;
     private volatile int maxStep;
     private volatile double rating;
 
@@ -101,11 +99,6 @@ public final class AdaptiveStrictness {
         setHistory(peakRating, peakMillis <= 0L ? 0.0D : (nowMillis - peakMillis) / DAY_MILLIS, clean);
     }
 
-    /** A ShiftA failure at {@code now}: suspicion {@code shift-boost} for every family, halving like the rating. */
-    public synchronized void shift(long now) {
-        shiftAt = now;
-    }
-
     /**
      * Recomputes every family's step from the rating (call after each flag and about once a second, any thread).
      * O(families x families with evidence), allocates only when a step changed.
@@ -121,10 +114,6 @@ public final class AdaptiveStrictness {
             double start = s.start + (clean ? s.cleanBonus : 0.0D);
             double span = s.full - start;
             double floor = prior;
-            if (shiftAt != Long.MIN_VALUE && s.shiftBoost > 0.0D) {
-                long age = Math.max(0L, now - shiftAt);
-                floor = Math.max(floor, s.shiftBoost * Math.exp(-LN2 * age / (double) Math.max(1L, halfLifeNanos)));
-            }
             changed = false;
             int max = 0;
             for (int f = 0; f < FAMILIES; f++) {

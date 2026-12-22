@@ -55,62 +55,6 @@ a player strafing in a perfect circle around a still target (AimC). Both need th
 row. Wanted: Slinky KillAura smooth (S5/S6), AimAssist from other clients against a moving target, and a legit
 trace with cinematic camera in combat.
 
-## AimF: crosshair that never crosses through the target (2026-11-30, reworked 2026-12-19)
-
-A hand that moves the crosshair towards a player's centre now and then carries on past it; an aim assist pulls
-towards the centre while the crosshair is near the player, so it slides in and stays on its own side. Code:
-`OvershootCheck`; unit tests `AimAssistTest`.
-
-**Approach.** In combat (an attack within 20 ticks), the attacked player 1-6 blocks away (client view, first branch),
-the yaw at least 4 degrees off the centre of the player (at close range that is still inside the hitbox). It ends
-within 11 ticks when the yaw is within the hitbox (`atan(0.4 / distance)` of the centre) or has crossed the centre.
-Only slow ends are judged: the yaw turned less than half a hitbox half-width in that tick (a fast flick crosses for
-anyone). It **crosses through** if, in that tick or the 7 after it, the yaw lies more than **half** a hitbox
-half-width past the centre on the other side. A server rotation, another target, riding, spectator or an unknown look
-drops it.
-
-**Rule.** Of the last **150** judged approaches, at most **4** cross through: failure (the window starts over).
-Otherwise each approach passes. Buffer as AimA-E (a failure weighs 2, threshold 3.5): a second failure within 25
-approaches of the refilled window is confirmed.
-
-**Why 150 and half a half-width (2026-12-19).** Live false positive: alfa (legit) "crossed through the target in only
-1 of 30 slow approaches (legit: at least 2)". The old rule (past the far edge, at most 1 of 30) rested on 15 legit
-traces whose least was exactly 2. alfa's own Drip velocity/backtrack traces (aim untouched by the cheat) cross the far
-edge in only 7-14 %, Vape AimAssist in 0-3 %: at 30 approaches that cannot be told apart, and the old rule failed
-alfa's style about once per 40 approaches. Measured with `AimOvershootDumpTest` (every slow approach of corpus,
-archive and project traces; worst case = block bootstrap of a trace's approaches to 200,000):
-
-| Crossed through = past the centre by | Least legit share (83 traces without aim cheats) | Vape AimAssist adaptive / angle 25 / KillAura low angle |
-|---|---|---|
-| a whole half-width (old) | 7.2 % (alfa `velocity-drip-h0`) | 0 % / 2.3 % / 2.7 % |
-| half a half-width (new) | 14.5 % (alfa `velocity-drip-h0`), Charli LEGITCPS 16.7 % | 2.8 % / 7.0 % / 2.7 % |
-
-| Rule | Worst legit trace, failures per 1,000 approaches | AimAssist adaptive / angle 25 / low angle: median approaches to the first failure |
-|---|---|---|
-| old: past a half-width, at most 1 of 30 | 23.6 | 29 / 29 / 29 |
-| past half a half-width, at most 3 of 120 | 0.105 | 119 / 1034 / 139 |
-| **past half a half-width, at most 4 of 150** | **0.020** | **149 / ~1000 / 149** |
-| past half a half-width, at most 5 of 150 | 0.065 | 149 / 942 / 149 |
-
-A fight gives 30-55 slow approaches a minute, so AimF judges after 3-5 minutes of fighting and catches an
-adaptive-style assist within 5-10 minutes; a fast assist (angle 25) is left to KillAuraI/AutoClicker. The corpus
-AimAssist traces are 36-43 approaches long, so AimF no longer judges them (simulator: AimF 1 -> 0 on Vape AimAssist
-adaptive/angle 25 and KillAura low angle 180 ms, and on alfa's/Charli's Drip velocity, lagrange and backtrack traces,
-the Vape KeepSprint 0.65 live2 and Hitbox lag75 traces). CombatScoreA (removed 2026-12-21) lost the aim evidence on the same traces
-(alfa velocity h0 delay3 24 -> 11, Charli test3 23 -> 10, lagrange 15 -> 3). 0 legit failures before and after.
-Wanted: 10+ minutes of fighting with Vape AimAssist (own clicks) and the same player legit (AA1/AA2 in
-`/mnt/project-files/traces/AIMASSIST-TRACES.md`).
-
-Tried and dropped: counting only approaches that start outside the hitbox leaves 2-4 approaches per Vape trace;
-splitting by distance or entry speed does not separate alfa from the assist (both cross the centre least when the
-target drifts into a still crosshair).
-
-**Review (2026-12-20).** A swing + attack on an entity id nobody has (or a player the client has not spawned) once per
-approach made the attacked target unknown and dropped every approach; the same attack every 6 ticks kept AimJ's runs
-too short to judge. AimF, AimI, AimP, KillAuraG and KillAuraN now follow the first player of the tick's attacks that the
-client knows (`AimEvasionTest`). **Not caught:** an assist that carries the crosshair half a half-width past the centre
-on purpose on 1 approach in 20 (5 % > the 4 of 150 allowed): the crosshair never leaves the player.
-
 ## AimG: sensitivity only changes in fights (2026-11-30)
 
 `RotationCheck` (KillAuraD) learns the mouse step from calm pitch changes (no attack within 20 ticks). AimG learns a

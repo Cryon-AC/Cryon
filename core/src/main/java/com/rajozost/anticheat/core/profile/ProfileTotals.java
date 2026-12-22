@@ -19,7 +19,7 @@ public final class ProfileTotals {
     /** Sessions with a measured ping and the sum of their median transaction round trips in ms (LagChecks' alerts). */
     public long pingSessions;
     public long pingMillisSum;
-    /** AutoClickerF: windows of 100 click intervals at 12.5+ clicks/s, and those with at most 2 outlier gaps. */
+    /** No longer counted (AutoClickerF was removed 2026-12-22); read and written so earlier sessions stay readable. */
     public long fastClickWindows;
     public long nearTightClickWindows;
     /** AutoPotC: heals timed to a health drop, and those within 2 ticks of it. */
@@ -112,11 +112,6 @@ public final class ProfileTotals {
         return ((double) hits / clicks) / ((double) baseHits / baseClicks);
     }
 
-
-    /** Share of fast click windows that were near-tight, 0-1 (NaN without any); AutoClickerF judges it. */
-    public double nearTightShare() {
-        return fastClickWindows == 0 ? Double.NaN : (double) nearTightClickWindows / fastClickWindows;
-    }
 
     /** The player's usual ping: the mean of its sessions' median round trips in ms, or -1 without any. */
     public long normalPingMillis() {

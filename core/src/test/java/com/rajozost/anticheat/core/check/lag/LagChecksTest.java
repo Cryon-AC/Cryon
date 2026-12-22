@@ -316,10 +316,9 @@ class LagChecksTest {
         Wire w = new Wire(8, 8);
         w.holds(w.outboundHolds, 5_000, 8_000, 3_000, 3, false);
         LagChecks checks = w.run(30_000);
-        // 2 s or more: BlinkE (alerts, setback) instead of BlinkA (log only).
+        // 2 s or more: BlinkE (alerts, setback).
         assertEquals(3, checks.failures(CheckType.BLINK_E));
         assertTrue(checks.violations(CheckType.BLINK_E) > 0);
-        assertEquals(0, checks.failures(CheckType.BLINK_A));
     }
 
     // ---- BlinkE ----------------------------------------------------------------------------------------------------
@@ -359,7 +358,7 @@ class LagChecksTest {
     @Test
     void blinksOfChangingLengthBothWaysFailBlinkF() {
         // Slinky Both with a changing duration (the owner, 2026-11-18): the server's packets wait too, so the answers come
-        // late (no BlinkA/B/E) and no two lengths match (no BlinkC). At any ping: the minimum grows with the floor.
+        // late (no BlinkB/E). At any ping: the minimum grows with the floor.
         for (long ping : new long[]{4, 35, 50, 90, 150}) {
             Wire w = probed(ping, ping);
             long[] lengths = {1_510, 1_850, 1_500, 2_090, 1_560, 3_620, 3_940};
@@ -367,7 +366,6 @@ class LagChecksTest {
             w.varying(w.inboundHolds, 2_000, 6_000, lengths, lengths.length);
             LagChecks checks = w.run(46_000);
             assertEquals(lengths.length - 1, checks.failures(CheckType.BLINK_F), "ping " + ping);
-            assertEquals(0, checks.failures(CheckType.BLINK_C));
         }
     }
 
@@ -464,8 +462,7 @@ class LagChecksTest {
             Wire w = probed(ping, ping);
             w.varying(w.serverPauses, 2_000, 1_700, new long[]{800, 700, 950, 1_300}, 12);
             LagChecks checks = w.run(25_000);
-            for (CheckType type : new CheckType[]{CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C,
-                    CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F}) {
+            for (CheckType type : new CheckType[]{CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F}) {
                 assertEquals(0, checks.failures(type), type + " ping " + ping);
             }
         }
@@ -562,7 +559,7 @@ class LagChecksTest {
         Wire w = new Wire(8, 8);
         w.holds(w.hitches, 5_000, 8_000, 3_000, 3, false);
         LagChecks checks = w.run(30_000);
-        assertEquals(0, checks.failures(CheckType.BLINK_A));
+        assertEquals(0, checks.failures(CheckType.BLINK_E));
     }
 
     @Test
@@ -571,7 +568,7 @@ class LagChecksTest {
         w.holds(w.outboundHolds, 5_000, 8_000, 3_000, 3, false);
         w.holds(w.inboundHolds, 5_000, 8_000, 3_000, 3, false);
         LagChecks checks = w.run(30_000);
-        assertEquals(0, checks.failures(CheckType.BLINK_A));
+        assertEquals(0, checks.failures(CheckType.BLINK_E));
     }
 
     @Test
@@ -580,26 +577,7 @@ class LagChecksTest {
         Wire w = new Wire(8, 8);
         w.holds(w.outboundHolds, 2_000, 1_500, 600, 15, false);
         LagChecks checks = w.run(30_000);
-        assertEquals(0, checks.failures(CheckType.BLINK_A));
-    }
-
-    @Test
-    void shortHoldsFlushedEveryFewTicksFailFakeLagB() {
-        // LagRange-style holds: the uplink is held 200 ms, flushed, held again, for 20 s, without attacks.
-        Wire w = new Wire(8, 8);
-        w.holds(w.outboundHolds, 5_000, 215, 200, 95, false);
-        LagChecks checks = w.run(30_000);
-        assertTrue(checks.violations(CheckType.FAKELAG_B) > 0);
-        assertEquals(0, checks.failures(CheckType.BLINK_A));
-    }
-
-    @Test
-    void aBadConnectionIsNotFakeLagB() {
-        Wire w = new Wire(8, 8);
-        w.varying(w.inboundHolds, 1_000, 700, new long[]{150, 230, 120, 310, 180, 140, 260}, 80);
-        w.varying(w.outboundHolds, 1_350, 700, new long[]{120, 200, 90, 260, 150}, 80);
-        LagChecks checks = w.run(60_000);
-        assertEquals(0, checks.failures(CheckType.FAKELAG_B));
+        assertEquals(0, checks.failures(CheckType.BLINK_E));
     }
 
     @Test
@@ -657,7 +635,6 @@ class LagChecksTest {
             LagChecks checks = w.run(30_000);
             assertEquals(5, checks.failures(CheckType.BLINK_B), "ping " + ping);
             assertTrue(checks.violations(CheckType.BLINK_B) > 0);
-            assertEquals(0, checks.failures(CheckType.BLINK_A));
         }
     }
 
@@ -668,18 +645,16 @@ class LagChecksTest {
             w.holds(w.blinks, 5_000, 4_000, 1_300, 5, false);
             LagChecks checks = w.run(30_000);
             assertEquals(5, checks.failures(CheckType.BLINK_B), "ping " + ping);
-            assertEquals(0, checks.failures(CheckType.BLINK_A));
             assertTrue(checks.violations(CheckType.BLINK_B) > 0);
         }
     }
 
     @Test
-    void longBlinksAreBlinkBNotBlinkATwice() {
+    void longBlinksAreBlinkB() {
         Wire w = probed(60, 60);
         w.holds(w.blinks, 5_000, 8_000, 3_000, 3, false);
         LagChecks checks = w.run(30_000);
         assertEquals(3, checks.failures(CheckType.BLINK_B));
-        assertEquals(0, checks.failures(CheckType.BLINK_A));
     }
 
     @Test
@@ -776,55 +751,23 @@ class LagChecksTest {
     }
 
     @Test
-    void blinksOfAFixedLengthFailBlinkC() {
+    void blinksOfAFixedLengthFailBlinkF() {
         // Slinky Blink, Direction Both, 2.95 s: everything held both ways, so there is no proof and no on-time answer.
         Wire w = new Wire(20, 20);
         w.holds(w.blinks, 2_000, 4_000, 2_950, 6, false);
         w.holds(w.inboundHolds, 2_000, 4_000, 2_950, 6, false);
         LagChecks checks = w.run(30_000);
-        assertEquals(4, checks.failures(CheckType.BLINK_C));
-        assertTrue(checks.violations(CheckType.BLINK_C) > 0);
-        assertEquals(0, checks.failures(CheckType.BLINK_A));
+        assertEquals(5, checks.failures(CheckType.BLINK_F));
+        assertTrue(checks.violations(CheckType.BLINK_F) > 0);
         assertEquals(0, checks.failures(CheckType.BLINK_B));
     }
 
     @Test
-    void outagesOfChangingLengthAreNotBlinkC() {
-        long[] lengths = {1_000, 1_300, 1_700, 1_150, 1_480, 1_020, 1_260, 1_640, 1_190, 1_530, 1_045, 1_340, 1_720,
-            1_110, 1_420};
-        Wire w = new Wire(20, 20);
-        w.varying(w.outboundHolds, 2_000, 3_000, lengths, 15);
-        w.varying(w.inboundHolds, 2_000, 3_000, lengths, 15);
-        assertEquals(0, w.run(50_000).failures(CheckType.BLINK_C));
-    }
-
-    @Test
-    void shortOrRareStallsOfOneLengthAreNotBlinkC() {
-        // TCP retransmissions repeat their length to a few ms (Clumsy traces), but stay under a second.
-        Wire shortOnes = new Wire(20, 20);
-        shortOnes.holds(shortOnes.outboundHolds, 2_000, 2_000, 850, 12, false);
-        assertEquals(0, shortOnes.run(30_000).failures(CheckType.BLINK_C));
-        // Three of the same length, but over more than 30 s.
-        Wire rare = new Wire(20, 20);
-        rare.holds(rare.outboundHolds, 2_000, 16_000, 1_500, 3, false);
-        assertEquals(0, rare.run(40_000).failures(CheckType.BLINK_C));
-    }
-
-    @Test
-    void stallsOfOneLengthWithPlayBetweenAreNotBlinkC() {
-        // Four of the same length within 30 s, but with 5.5 s of normal play between them: a blink of fixed duration
-        // restarts right after its flush.
-        Wire w = new Wire(20, 20);
-        w.holds(w.outboundHolds, 2_000, 7_000, 1_500, 4, false);
-        assertEquals(0, w.run(32_000).failures(CheckType.BLINK_C));
-    }
-
-    @Test
-    void stallsWithoutTheirTicksAreNotBlinkC() {
+    void stallsWithoutTheirTicksAreNotBlinkF() {
         // A frozen or dead client does not bring the ticks of the stall afterwards.
         Wire w = new Wire(20, 20);
         w.holds(w.noTicks, 2_000, 3_000, 1_500, 9, false);
-        assertEquals(0, w.run(30_000).failures(CheckType.BLINK_C));
+        assertEquals(0, w.run(30_000).failures(CheckType.BLINK_F));
     }
 
     @Test
@@ -835,7 +778,6 @@ class LagChecksTest {
         LagChecks checks = out.run(16_000);
         assertEquals(7, checks.failures(CheckType.BLINK_D));
         assertTrue(checks.violations(CheckType.BLINK_D) > 0);
-        assertEquals(0, checks.failures(CheckType.BLINK_C));
         // Direction Both, 0.25 s: the server's packets wait too.
         Wire both = new Wire(8, 8);
         both.holds(both.blinks, 2_000, 700, 250, 12, false);
@@ -969,7 +911,7 @@ class LagChecksTest {
 
     @Test
     void tabbingOutOrFreezingIsNotBlink() {
-        CheckType[] blinks = {CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C, CheckType.BLINK_D,
+        CheckType[] blinks = {CheckType.BLINK_B, CheckType.BLINK_D,
             CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C};
         long[][] cases = {
             {300}, {520}, {800}, {1_500}, {3_000}, {8_000}, {20_000},
@@ -978,7 +920,7 @@ class LagChecksTest {
         for (long ping : new long[]{8, 60, 150}) {
             for (boolean answersFirst : new boolean[]{true, false}) {
                 for (long[] lengths : cases) {
-                    // Each length 8 times in a row with little play between (the worst case for BlinkC/BlinkD).
+                    // Each length 8 times in a row with little play between (the worst case for BlinkD).
                     long every = Math.max(lengths[0], 505) + 900;
                     Wire w = frozen(ping, answersFirst, 2_000, every, lengths, 8);
                     LagChecks checks = w.run(2_000 + 8 * every + 3_000);
@@ -1003,8 +945,7 @@ class LagChecksTest {
             for (long frameMs : new long[]{210, 250, 333, 500, 900}) {
                 Wire w = frozen(ping, true, 2_000, frameMs, new long[]{frameMs}, (int) (20_000 / frameMs));
                 LagChecks checks = w.run(25_000);
-                for (CheckType t : new CheckType[]{CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C,
-                    CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C}) {
+                for (CheckType t : new CheckType[]{CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C}) {
                     assertEquals(0, checks.failures(t), t.id() + " ping " + ping + " frame " + frameMs + " ms");
                 }
             }

@@ -578,13 +578,6 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void windowsOverABreakDoNotCountForF() {
-        // A rested hand's windows are near-tight far more often than AutoClickerF's margin allows.
-        assertEquals(0, clickerFights(70, 20, 90, 63, 79).fastWindows());
-        assertTrue(clickerFights(70, 20, 131, 63, 79).fastWindows() > 0);
-    }
-
-    @Test
     void humanFightsWithLongBreaksPass() {
         // The corpus' steadiest hands (HumanClicks) in 60 short fights 31-60 s apart, 5 sessions each.
         for (HumanClicks.Skill skill : new HumanClicks.Skill[]{HumanClicks.CORPUS[0], HumanClicks.CORPUS[1],
@@ -707,18 +700,6 @@ class AutoClickerChecksTest {
         assertTrue(checks.violations(CheckType.AUTOCLICKER_D) > 0);
     }
 
-    @Test
-    void longTermJudgesSessionsShorterThanTheStep() {
-        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
-        ctx.addTickListener(c);
-        // Earlier sessions: 49 windows short of a multiple of the step, all near-tight.
-        c.setLongTermClicks(651, 651);
-        gaps(ctx, this, randomisedClicker(), 585);
-        assertTrue(c.fastWindows() < AutoClickerChecks.LONG_TERM_STEP, c.fastWindows() + " windows");
-        assertTrue(c.failures(CheckType.AUTOCLICKER_F) > 0, raised.toString());
-    }
-
     /** One click, then {@code gap - 1} ticks without a click, for each gap. */
     private static void gaps(PlayerContext ctx, AutoClickerChecksTest t, int[] gaps, int intervals) {
         for (int i = 0; i < intervals; i++) {
@@ -736,66 +717,6 @@ class AutoClickerChecksTest {
         }
         g[25] = 4;
         return g;
-    }
-
-    @Test
-    void longTermCatchesAClickerThatNeverStaysTight() {
-        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
-        ctx.addTickListener(c);
-        gaps(ctx, this, randomisedClicker(), 3000);
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_E));
-        assertTrue(c.fastWindows() > 250 && c.fastWindows() == c.nearTightWindows(), c.fastWindows() + " windows");
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F), "fewer than 600 windows are never judged");
-        // Earlier sessions bring it past 600 windows.
-        c.setLongTermClicks(600, 120);
-        gaps(ctx, this, randomisedClicker(), 1000);
-        assertTrue(c.violations(CheckType.AUTOCLICKER_F) > 0, raised.toString());
-        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AUTOCLICKER_F && v.detail.contains("all sessions")));
-    }
-
-    @Test
-    void longTermPassesAHandWithOutlierGaps() {
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, v -> { });
-        ctx.addTickListener(c);
-        c.setLongTermClicks(1000, 50);
-        // A 3-tick gap every 12 intervals: 8 outliers per 100.
-        int[] g = new int[12];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = i % 3 == 1 ? 2 : 1;
-        }
-        g[7] = 3;
-        gaps(ctx, this, g, 6000);
-        assertTrue(c.fastWindows() > 500, c.fastWindows() + " windows");
-        assertEquals(0, c.nearTightWindows());
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F));
-    }
-
-    @Test
-    void longCleanHistoryDoesNotDiluteAClicker() {
-        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
-        ctx.addTickListener(c);
-        // 20,000 fast windows of earlier sessions at a hand's 2.5 % (all of them would hold the share near 4 %).
-        c.setLongTermClicks(20000, 500);
-        gaps(ctx, this, randomisedClicker(), 5000);
-        assertTrue(c.fastWindows() < 500, c.fastWindows() + " windows");
-        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AUTOCLICKER_F && v.confirmed), raised.toString());
-    }
-
-    @Test
-    void longHistoryOfAHandStillPasses() {
-        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, v -> { });
-        ctx.addTickListener(c);
-        c.setLongTermClicks(20000, 1500);
-        int[] g = new int[12];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = i % 3 == 1 ? 2 : 1;
-        }
-        g[7] = 3;
-        gaps(ctx, this, g, 30000);
-        assertTrue(c.fastWindows() > AutoClickerChecks.LONG_TERM_MEMORY_WINDOWS, c.fastWindows() + " windows");
-        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F));
     }
 
     @Test
@@ -825,18 +746,18 @@ class AutoClickerChecksTest {
     }
 
     @Test
-    void judgedChecksAreTheTenConsecutiveTypes() {
+    void judgedChecksAreTheNineConsecutiveTypes() {
         // fail/pass index the SubCheck array by ordinal distance from AutoClickerA.
         int judged = 0;
         for (CheckType type : CheckType.values()) {
             if (AutoClickerChecks.judges(type)) {
                 int index = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
-                assertTrue(index >= 0 && index < 10, type + " at " + index);
+                assertTrue(index >= 0 && index < 9, type + " at " + index);
                 judged++;
             }
         }
-        assertEquals(10, judged);
-        assertEquals(9, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
+        assertEquals(9, judged);
+        assertEquals(8, CheckType.AUTOCLICKER_J.ordinal() - CheckType.AUTOCLICKER_A.ordinal());
     }
 
     /** Human-like clicks: Gaussian gaps around {@code meanMs} with {@code sdMs}, plus a pause of 6-15 ticks per 30. */
