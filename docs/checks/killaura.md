@@ -219,8 +219,8 @@ stack in hand; what ends it in the model but not there hid every attack that fol
   blocks: `mitigation.sword-block-fix` ends those at the first hit.
 
 Red team (`aura-blocking-click`, `aura-eating-click`, `-swap`, `-resync`, 40 and 250 ms), attacks per minute that pass
-every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory. What is
-left hits through fewer than half of its meals. Corpus and archive: 0 failures; only 7 of their meals carry the server's
+every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory.
+Corpus and archive: 0 failures; only 7 of their meals carry the server's
 flag byte (recorded from 2026-12-19), none looked over early, so this rule still needs traces with eating.
 
 Creative mode (2026-11-17): only the two same-tick rules are judged. The creative client replaces the stack in hand
