@@ -336,8 +336,8 @@ Checks (version branches; only flags, also with ViaVersion on the proxy, `Versio
 - **InteractA-D**: `version.BlockPick` as Scaffold (eye heights, look formula, pick rotation, move threshold, every eye
   and rotation tried). InteractB with the release's pick border and, for a 1.14+ viewer, a cover only where the
   crouching box holds too (`TrackedPlayer.minHeight`), only where the span up to the interaction is certainly one tick
-  (the others' interpolation may have run on through skipped ticks before it). InteractD's exact-return rule is unchanged: a tick without a
-  flying packet holds the look.
+  (the others' interpolation may have run on through skipped ticks before it). InteractD's exact-return rule is
+  unchanged: a tick without a flying packet holds the look.
 - **FastBreakA**: the faster of 1.8's and the release's tool and hardness (`BreakSpeed.modernStrength/modernHardness`).
   A span between flying packets counts as many ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break
   delay first), and no more damage ticks plus delay ticks than swings since START (the START's tick counts two in
@@ -355,6 +355,11 @@ Measured:
   1.14+ crouching eye passes InteractD where 1.8's and 1.13's sneaking eye fail; a dig aimed with the previous tick's
   rotation passes up to 1.10 and fails from 1.11; a line through another player's 0.1 border fails InteractB on 1.8
   and passes from 1.9; random vanilla digs on 8 releases pass.
+- Packet fuzzer (#298), 140 vanilla seeds over 13 version configurations with Interact, FastBreak, AutoTool and Nuker
+  counted (and Scaffold, Tower, FastPlace): 0 flags. Before the branches the same seeds flagged FastBreakA on 75,
+  InteractD on 70, InteractC on 38 and InteractB on 16; on the way, a held button's START tick (no damage) counted
+  against the swing budget (FastBreakA at 93-99 % of the damage) and InteractB judged a dig after skipped ticks against
+  the others' positions of the last flying packet (1 seed).
 
 ## Known gaps
 
