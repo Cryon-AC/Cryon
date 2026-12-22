@@ -235,6 +235,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private static final int ANSWERS = 64;
     /** A frame this many server ticks long is remembered on its own: its answers may not fit in {@link #ANSWERS}. */
     private static final long LONG_FRAME_TICKS = 20;
+    /**
+     * Modern servers: answers this close together share a place in {@link #ANSWERS}, which so hold a second of them
+     * however many a frame answers ({@code /tick rate} makes the server tick, and ask, far more than 20 times a second).
+     */
+    private static final long SAME_ANSWERS_NANOS = 16_000_000L;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT_MS = 50.0D;
 
@@ -340,6 +345,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private long answers;
     private long answerNanos;
     private long answerRtt;
+    /** When the first answer of the newest place in {@link #frames} came ({@link #SAME_ANSWERS_NANOS}). */
+    private long placeNanos;
     /** The latest gap over {@link #LONG_FRAME_TICKS}, and the answer after it. */
     private long longFrame;
     private long longFrameAnswer;
@@ -784,8 +791,14 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             return;
         }
         long bound = answers == 0 ? ticks(CATCH_UP_NANOS) : nanos - answerNanos + Math.max(0L, answerRtt - minRttNanos);
-        answers++;
-        frames[(int) (answers % ANSWERS)] = bound;
+        if (player.tickRate() == null || answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
+            answers++;
+            placeNanos = nanos;
+            frames[(int) (answers % ANSWERS)] = bound;
+        } else {
+            int place = (int) (answers % ANSWERS);
+            frames[place] = Math.max(frames[place], bound);
+        }
         if (bound > LONG_FRAME_TICKS * tickShort) {
             longFrame = bound;
             longFrameAnswer = answers;
