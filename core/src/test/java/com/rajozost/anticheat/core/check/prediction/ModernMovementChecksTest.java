@@ -4,7 +4,10 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.speed.SpeedChecks;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
@@ -23,9 +26,10 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * PredictionA's movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C) on 1.9+ clients end to end:
+ * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, SpeedA-C, FlyA/B, StepA/B) on
+ * 1.9+ clients end to end:
  * a client of each release ({@link ModernMovementSimulation}: its sprint, sneak, jump and sending rules, skipped idle
- * ticks, ping and jitter, knockback and hunger) through {@link PlayerContext} into PredictionChecks' queue and drain.
+ * ticks, ping and jitter, knockback and hunger) through {@link PlayerContext} into each check's queue and drain.
  * A legit client of every release fails none of them (PredictionA and VelocityD have their own tests); each cheat is
  * flagged on every release.
  */
@@ -40,6 +44,8 @@ class ModernMovementChecksTest {
         final List<String> details = new ArrayList<>();
         ModernMovementSimulation sim;
         PredictionChecks prediction;
+        SpeedChecks speed;
+        FlyChecks fly;
 
         int flags(CheckType type) {
             return flags.getOrDefault(type, 0);
@@ -49,7 +55,65 @@ class ModernMovementChecksTest {
     /** The checks this engine judges 1.9+ clients with besides PredictionA and VelocityD (their own tests). */
     static final EnumSet<CheckType> MOVEMENT = EnumSet.of(CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B,
             CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.FASTLADDER_A,
-            CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D);
+            CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.SPEED_A,
+            CheckType.SPEED_B, CheckType.SPEED_C, CheckType.FLY_A, CheckType.FLY_B, CheckType.STEP_A,
+            CheckType.STEP_B);
+
+    /** The arena's blocks as BukkitMotionView judges them: only air is clear, every other cell may stop or hold. */
+    private static MotionView motionView(ModernMovementSimulation sim) {
+        return new MotionView() {
+            private boolean air(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+                for (int x = floor(minX); x <= floor(maxX); x++) {
+                    for (int z = floor(minZ); z <= floor(maxZ); z++) {
+                        for (int y = floor(minY); y <= floor(maxY); y++) {
+                            if (sim.arena.state(x, y, z) != 0) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+                return air(a, b, c, d, e, f);
+            }
+
+            @Override
+            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
+                return true; // no liquid, soul sand or cobweb in the arena
+            }
+
+            @Override
+            public boolean plainFloor(double x, double y, double z, long acked) {
+                return sim.arena.state(floor(x), floor(y) - 1, floor(z)) >>> 4 != 79;
+            }
+
+            @Override
+            public boolean stuck(double x, double y, double z, long acked) {
+                int by = floor(y + 0.5D);
+                for (int i = 0; i < 4; i++) {
+                    int bx = floor(x + ((i & 1) == 0 ? -0.21D : 0.21D));
+                    int bz = floor(z + ((i & 2) == 0 ? -0.21D : 0.21D));
+                    if (sim.arena.state(bx, by, bz) != 0 || sim.arena.state(bx, by + 1, bz) != 0) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            @Override
+            public boolean unsupported(double a, double c, double d, double f, double minFeet, double maxFeet,
+                                       long acked) {
+                return air(a, floor(minFeet) - 1, c, d, maxFeet, f);
+            }
+        };
+    }
+
+    private static int floor(double v) {
+        return (int) Math.floor(v);
+    }
 
     static Outcome run(int protocol, long seed, Cheat cheat, boolean tickEnd,
                        Consumer<ModernMovementSimulation> tweak) {
@@ -64,7 +128,11 @@ class ModernMovementChecksTest {
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         prediction.setMoveOwner(phase);
+        SpeedChecks speed = new SpeedChecks(() -> cfg, sink);
+        FlyChecks fly = new FlyChecks(() -> cfg, sink);
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
+        ctx.addListeners(speed);
+        ctx.addListeners(fly);
         ctx.addTickListener(phase);
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
@@ -75,20 +143,27 @@ class ModernMovementChecksTest {
         tweak.accept(sim);
         // As WallService: Phase first (full cubes through WallA's view, every shape through the world), then PredictionA.
         BlockView view = (x, y, z, acked) -> BlockShapes.fullCube(sim.arena.state(x, y, z) >>> 4);
+        MotionView motion = motionView(sim);
         ctx.addTickListener((p, nanos) -> {
+            speed.drain(motion);
+            fly.drain(motion);
             phase.drain(view, sim.arena, false);
             prediction.drain(sim.arena);
         });
         sim.run();
         out.sim = sim;
         out.prediction = prediction;
+        out.speed = speed;
+        out.fly = fly;
         System.out.println(String.format("MODERN %-13s %3d%s seed %d ticks %d packets %d idle %d sprint %d crouched "
                         + "sprint %d wall stops %d minor keeps %d jumps %d kb %d hungry %d cheat %d judged %d strict %d "
-                        + "ground %d sprintC %d short jumps %d longest run %d flags %s %s", cheat, protocol, tickEnd ? "+end" : "", seed, sim.ticks,
+                        + "ground %d sprintC %d short jumps %d longest run %d speed %d/%d/%d fly %d step %d flags %s %s",
+                cheat, protocol, tickEnd ? "+end" : "", seed, sim.ticks,
                 sim.packets, sim.idle, sim.sprintTicks, sim.crouchedSprintTicks, sim.wallStops, sim.minorWallKeeps,
                 sim.jumps, sim.knockbacks, sim.hungryTicks, sim.cheatTicks, prediction.judged(), prediction.strict(),
                 prediction.groundJudged(), prediction.sprintCJudged(), prediction.shortJumps(),
-                prediction.longestJumpStreak(), out.flags, out.details));
+                prediction.longestJumpStreak(), speed.judged(), speed.directed(), speed.walked(), fly.judged(),
+                fly.stepJudged(), out.flags, out.details));
         return out;
     }
 
@@ -108,6 +183,8 @@ class ModernMovementChecksTest {
                         sim.ceilingAll = s == 4;
                     });
                     assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
+                    assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
+                    assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
                     if (o.flags.keySet().stream().anyMatch(MOVEMENT::contains)) {
                         failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
                                 + o.details);
@@ -149,6 +226,41 @@ class ModernMovementChecksTest {
     }
 
     @Test
+    void speedIsSpeedA() {
+        expect(Cheat.SPEED, CheckType.SPEED_A);
+    }
+
+    @Test
+    void strafeIsSpeedB() {
+        expect(Cheat.STRAFE, CheckType.SPEED_B, sim -> sim.holdJump = true);
+    }
+
+    @Test
+    void silentSprintIsSpeedC() {
+        expect(Cheat.SILENT_SPRINT, CheckType.SPEED_C);
+    }
+
+    @Test
+    void hoverIsFlyA() {
+        expect(Cheat.HOVER, CheckType.FLY_A);
+    }
+
+    @Test
+    void hoverOnGroundIsFlyB() {
+        expect(Cheat.AIR_GROUND, CheckType.FLY_B);
+    }
+
+    @Test
+    void stepIsStepA() {
+        expect(Cheat.STEP, CheckType.STEP_A);
+    }
+
+    @Test
+    void fastFallIsStepB() {
+        expect(Cheat.FAST_FALL, CheckType.STEP_B);
+    }
+
+    @Test
     void noJumpDelayIsJumpA() {
         expect(Cheat.NO_JUMP_DELAY, CheckType.JUMP_A, sim -> sim.ceilingAll = true);
     }
@@ -161,8 +273,12 @@ class ModernMovementChecksTest {
         List<String> missed = new ArrayList<>();
         for (int protocol : RELEASES) {
             int flags = 0;
-            for (long seed = 1; seed <= 2; seed++) {
-                flags += run(protocol, seed, cheat, false, tweak).flags(type);
+            // Two seeds, more only where the client found no chance to cheat in them (few edges for FAST_FALL).
+            long cheated = 0;
+            for (long seed = 1; seed <= 2 || cheated == 0 && seed <= 8; seed++) {
+                Outcome o = run(protocol, seed, cheat, false, tweak);
+                flags += o.flags(type);
+                cheated += o.sim.cheatTicks;
             }
             if (flags == 0) {
                 missed.add(Integer.toString(protocol));

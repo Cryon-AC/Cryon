@@ -38,7 +38,21 @@ public final class ModernMovementSimulation {
         /** Jumps again as soon as it lands while the key is held (NoJumpDelay): JumpA. */
         NO_JUMP_DELAY,
         /** Walks on into a wall that stopped it on the ground, as if it were not there (Phase/NoClip): PhaseA/B. */
-        PHASE
+        PHASE,
+        /** Walks and sprints 35 % faster on the ground (Speed): SpeedA. */
+        SPEED,
+        /** Turns its whole motion towards the keys in the air (Strafe/Bhop): SpeedB. */
+        STRAFE,
+        /** Moves at sprint speed while it tells the server it walks (NoStop): SpeedC. */
+        SILENT_SPRINT,
+        /** Stops falling for some ticks in the air (Fly/Hover): FlyA. */
+        HOVER,
+        /** As {@link #HOVER}, claiming to stand on the ground (Fly with ground spoof): FlyB. */
+        AIR_GROUND,
+        /** Steps up a whole block in one tick (Step): StepA. */
+        STEP,
+        /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): StepB. */
+        FAST_FALL
     }
 
     public static final int SELF = 1;
@@ -47,6 +61,7 @@ public final class ModernMovementSimulation {
     private static final int KIND_TX = 0;
     private static final int KIND_VELOCITY = 1;
     private static final int KIND_FOOD = 2;
+    private static final int HOVER_TICKS = 8;
 
     public final Arena arena;
     /** Holds the jump key all the time (bunny hops; under the ceiling the jump delay sets the pace). */
@@ -84,6 +99,8 @@ public final class ModernMovementSimulation {
     private int hungerLeft;
     /** PHASE: moves into walls left (each is set back by nothing here, so a few keep it inside the arena). */
     private int phaseLeft = 40;
+    /** HOVER, AIR_GROUND: ticks of this fall still held in the air (-1: none until the next landing). */
+    private int hoverLeft = HOVER_TICKS;
     private long half;
 
     public ModernMovementSimulation(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd,
@@ -303,7 +320,14 @@ public final class ModernMovementSimulation {
             }
             double bx = client.x;
             double bz = client.z;
+            boolean grounded = client.onGround;
+            boolean hover = beforeMove(client, forward, strafe, sprint, slow || item);
             client.tick(w, forward, strafe, jump, item);
+            if (cheat == Cheat.STEP && grounded && client.collidedHorizontally) {
+                step(client, bx, bz);
+            } else if (cheat == Cheat.FAST_FALL && grounded && !client.onGround && client.motionY < 0.0D) {
+                fastFall(client);
+            }
             if (cheat == Cheat.PHASE && client.collidedHorizontally && client.onGround && phaseLeft-- > 0) {
                 // Into the wall: the move it asked for, without the clip.
                 client.x = bx + client.wantedX;
@@ -323,6 +347,9 @@ public final class ModernMovementSimulation {
                 fallFrom = Double.NaN;
             } else if (Double.isNaN(fallFrom) || client.y > fallFrom) {
                 fallFrom = client.y;
+            }
+            if (cheat == Cheat.AIR_GROUND && hover) {
+                ground = true;
             }
             if (cheat == Cheat.NOFALL && !client.onGround && client.motionY < 0.0D && fallFrom - client.y > 1.0D) {
                 ground = true;
@@ -366,6 +393,85 @@ public final class ModernMovementSimulation {
             packets++;
             lastArrival = at;
             sink.clientFlying(at, pos, client.x, client.y, client.z, look, yaw, pitch, ground);
+        }
+    }
+
+    /** What the cheat changes before the move; true while it holds the player in the air. */
+    private boolean beforeMove(PlayerPhysics client, int forward, int strafe, boolean sprint, boolean slowed) {
+        boolean keys = forward != 0 || strafe != 0;
+        if (client.onGround) {
+            hoverLeft = HOVER_TICKS;
+        }
+        switch (cheat) {
+            case SPEED:
+                if (keys && client.onGround) {
+                    client.moveSpeed *= 1.35F;
+                    cheatTicks++;
+                }
+                return false;
+            case STRAFE:
+                if (keys && !client.onGround) {
+                    float f = client.yaw * ((float) Math.PI / 180.0F);
+                    double sin = VanillaMath.sin(f);
+                    double cos = VanillaMath.cos(f);
+                    double ix = strafe * cos - forward * sin;
+                    double iz = forward * cos + strafe * sin;
+                    double speed = Math.sqrt((client.motionX * client.motionX + client.motionZ * client.motionZ)
+                            / (ix * ix + iz * iz));
+                    client.motionX = ix * speed;
+                    client.motionZ = iz * speed;
+                    cheatTicks++;
+                }
+                return false;
+            case SILENT_SPRINT:
+                if (forward > 0 && !sprint && !slowed && client.onGround) {
+                    client.moveSpeed = (float) (0.1D * 1.3D);
+                    cheatTicks++;
+                }
+                return false;
+            case HOVER:
+            case AIR_GROUND:
+                if (!client.onGround && client.motionY < 0.0D && hoverLeft > 0) {
+                    hoverLeft--;
+                    client.motionY = 0.0D;
+                    cheatTicks++;
+                    return true;
+                }
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    /** Onto the full block that stopped the move, if there is room above it. */
+    private void step(PlayerPhysics client, double bx, double bz) {
+        double x = bx + client.wantedX;
+        double z = bz + client.wantedZ;
+        double y = client.y + 1.0D;
+        int cy = (int) Math.floor(y);
+        // The cell of the wall: past the box's side in the direction of the move.
+        int wx = (int) Math.floor(x + Math.signum(client.wantedX) * 0.3D);
+        int wz = (int) Math.floor(z + Math.signum(client.wantedZ) * 0.3D);
+        if (y != Math.floor(y) || arena.state(wx, cy - 1, wz) != 1 << 4 || arena.state(wx, cy, wz) != 0
+                || arena.state(wx, cy + 1, wz) != 0) {
+            return;
+        }
+        client.x = x;
+        client.y = y;
+        client.z = z;
+        client.onGround = true;
+        cheatTicks++;
+    }
+
+    /** Down to the floor a block below, at once. */
+    private void fastFall(PlayerPhysics client) {
+        int cx = (int) Math.floor(client.x);
+        int cy = (int) Math.floor(client.y);
+        int cz = (int) Math.floor(client.z);
+        if (client.y - cy > 0.5D && arena.state(cx, cy, cz) == 0 && arena.state(cx, cy - 1, cz) == 1 << 4) {
+            client.y = cy;
+            client.onGround = true;
+            cheatTicks++;
         }
     }
 

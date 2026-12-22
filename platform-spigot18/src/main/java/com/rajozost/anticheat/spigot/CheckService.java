@@ -1436,6 +1436,11 @@ public final class CheckService implements ViolationSink {
             PredictionChecks modernPrediction = new PredictionChecks(cfg, sink);
             modernPrediction.setMoveOwner(modernPhase);
             session.register(modernPrediction);
+            // SpeedA-C, FlyA/B and StepA/B with the release's cutoff, accelerations and move threshold; ticks the client
+            // may have skipped are allowed for, and players or mobs it pushes itself from end a tick's judgement.
+            // Drained by WallService like a 1.8 client's (BukkitMotionView: unpushed, plainFloorUnder).
+            session.register(new SpeedChecks(cfg, sink));
+            session.register(new FlyChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
@@ -1847,7 +1852,7 @@ public final class CheckService implements ViolationSink {
 
     /**
      * Timer, Velocity, KillAura, AutoClicker, Prediction and the movement checks inside it (GroundSpoof, Jump, Sprint,
-     * FastLadder) and Phase on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version branches
+     * FastLadder), Phase, Speed, Fly and Step on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version branches
      * are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
@@ -1858,7 +1863,7 @@ public final class CheckService implements ViolationSink {
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
                 || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("GroundSpoof")
                 || family.equals("Jump") || family.equals("Sprint") || family.equals("FastLadder")
-                || family.equals("Phase");
+                || family.equals("Phase") || family.equals("Speed") || family.equals("Fly") || family.equals("Step");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
