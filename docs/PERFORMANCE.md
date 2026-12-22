@@ -436,3 +436,11 @@ may show (likely a player that, tracked exactly among 99 moving ones, ran out of
 `degraded`, which is never a cover). The load test's other players are synthetic (the recorded attacker never saw
 them), so a proven cover there is not a legit player's flag. Readers only look within about 6 blocks: an entity coming from 12 blocks has had at least ten exact
 ticks (6 blocks at 0.6 a tick, sprint plus knockback) to shrink its extra radius to under 2 %.
+
+### Entity tracking: the same-clock scan only where it is used (2026-12-22, #226)
+
+`TrackedPlayer.insert` looked for the nearest member with the same skip clock (a second compare and square root per
+member) on every insert, but only the coarse merge reads it. Now only with `coarse`. `TrackedPlayerBench` (lag 1, not
+coarse, 2 forks): 2,201 → 1,863 ns per entity tick (-15 %); coarse unchanged (121 ns). `ServerLoadTest` 100 players,
+99 visible: packets 15.8-17.0 → 14.6-16.1 ms per server tick, fingerprint identical (`f21bce6b2e7c595d`).
+Tried and dropped: remembering the last merge group (no gain); deferring the nearest root to after the scan (slower).
