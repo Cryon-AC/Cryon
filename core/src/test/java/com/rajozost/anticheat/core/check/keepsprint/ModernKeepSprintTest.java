@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.VanillaMath;
@@ -73,6 +74,9 @@ class ModernKeepSprintTest {
         long judged;
         long failed;
         int confirmed;
+        /** AutoToolB. */
+        long swapFailed;
+        int swapConfirmed;
         long lowFailed;
         /** Attacks seen as {@code FULL}, {@code LOW} and {@code UNKNOWN}. */
         final int[] charges = new int[3];
@@ -108,11 +112,41 @@ class ModernKeepSprintTest {
      */
     static Result simulate(int protocol, float viaSpeed, long seed, int seconds, double chance, double kept,
                            boolean holdsSprintKey, int downMs, int jitterMs) {
-        return simulate(protocol, viaSpeed, seed, seconds, chance, kept, holdsSprintKey, downMs, jitterMs, PLAIN);
+        return simulate(protocol, viaSpeed, seed, seconds, chance, kept, holdsSprintKey, downMs, jitterMs, PLAIN,
+                Spoof.NONE);
     }
 
     static Result simulate(int protocol, float viaSpeed, long seed, int seconds, double chance, double kept,
                            boolean holdsSprintKey, int downMs, int jitterMs, MotionView view) {
+        return simulate(protocol, viaSpeed, seed, seconds, chance, kept, holdsSprintKey, downMs, jitterMs, view,
+                Spoof.NONE);
+    }
+
+    private static Result simulate(int protocol, float viaSpeed, long seed, int seconds, double chance, double kept,
+                                   boolean holdsSprintKey, int downMs, int jitterMs, Spoof spoof) {
+        return simulate(protocol, viaSpeed, seed, seconds, chance, kept, holdsSprintKey, downMs, jitterMs, PLAIN,
+                spoof);
+    }
+
+    /** What a cheat adds to its hits so that their charge reads as unknown. */
+    enum Spoof {
+        NONE,
+        /** An arm swing before the attack, as if a miss had reset the charge. */
+        SWING_FIRST,
+        /** An aborted dig before the attack. */
+        ABORT_FIRST,
+        /** Uses the axe in hand on a block every tick, as if it were placed. */
+        AXE_USE,
+        /** What the hit's tick sends arrives 40 ms late, as if a tick without a packet came before it. */
+        LATE,
+        /** Both a swing first and late. */
+        SWING_FIRST_LATE,
+        /** Another slot right before every hit. */
+        SWITCH
+    }
+
+    private static Result simulate(int protocol, float viaSpeed, long seed, int seconds, double chance, double kept,
+                                   boolean holdsSprintKey, int downMs, int jitterMs, MotionView view, Spoof spoof) {
         Random rnd = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
@@ -127,8 +161,14 @@ class ModernKeepSprintTest {
         ctx.addMotionListener(checks);
         ctx.addFlagListener(checks);
         ctx.addTickListener((p, n) -> checks.drain(view));
+        AutoToolChecks autoTool = new AutoToolChecks(CheckConfig::defaults, v -> { });
+        ctx.addFlagListener(autoTool);
+        ctx.addDigListener(autoTool);
+        ctx.addPlaceListener(autoTool);
+        ctx.addTickListener(autoTool);
         ctx.addAttackListener((p, a) -> r.charges[a.charge]++);
 
+        long[] now = {0};
         PriorityQueue<Event> wire = new PriorityQueue<>();
         long[] order = {0};
         List<long[]> downlink = new ArrayList<>();
@@ -138,23 +178,23 @@ class ModernKeepSprintTest {
         int[] serverHeld = {0};
 
         // Session: the version and ViaVersion's speed before any packet.
-        ctx.clientVersion(0, protocol);
+        ctx.clientVersion(now[0], protocol);
         if (Protocols.sendsTickEnd(protocol)) {
-            ctx.clientTickEnd(0);
+            ctx.clientTickEnd(now[0]);
         }
         if (viaSpeed > 0.0F) {
-            ctx.serverViaAttackSpeed(0, viaSpeed);
+            ctx.serverViaAttackSpeed(now[0], viaSpeed);
         }
         wire.add(new Event(0, order[0]++, () -> {
-            ctx.serverJoinGame(0, 7);
-            ctx.serverHeldItemChange(0, 0);
+            ctx.serverJoinGame(now[0], 7);
+            ctx.serverHeldItemChange(now[0], 0);
             for (int h = 0; h < 9; h++) {
-                ctx.serverSlotItem(0, 0, 36 + h, key(HOTBAR[h]));
+                ctx.serverSlotItem(now[0], 0, 36 + h, key(HOTBAR[h]));
             }
-            ctx.serverWindowItems(0, 0);
+            ctx.serverWindowItems(now[0], 0);
             // The own S20 (movement speed), into which ViaVersion writes the attack speed.
-            ctx.serverMovementSpeed(0, 0.1D, new long[0], new long[0], new double[0], new int[0]);
-            ctx.serverSpawnPlayer(0, TARGET, 3200, (int) (GROUND * 32), 3200);
+            ctx.serverMovementSpeed(now[0], 0.1D, new long[0], new long[0], new double[0], new int[0]);
+            ctx.serverSpawnPlayer(now[0], TARGET, 3200, (int) (GROUND * 32), 3200);
         }));
         long end = seconds * 1000L * MS;
         for (long t = MS; t < end; t += 50 * MS) {
@@ -191,6 +231,7 @@ class ModernKeepSprintTest {
         int lastItem = -1;
         boolean pendingSlot = false;
         int noClicks = 0;
+        int[] silent = {0};
         for (long ct = 17 * MS; ct < end; ct += 50 * MS) {
             List<Runnable> out = new ArrayList<>();
             while (next < downlink.size() && downlink.get(next)[0] <= ct) {
@@ -199,19 +240,23 @@ class ModernKeepSprintTest {
                     speed = viaSpeed;
                 }
                 short id = (short) downlink.get(next++)[1];
-                out.add(() -> ctx.clientTransaction(0, 0, id, true));
+                out.add(() -> ctx.clientTransaction(now[0], 0, id, true));
             }
             // gameMode.tick: a slot chosen in the previous tick's keys is sent now.
             if (pendingSlot) {
                 int s = selected;
                 out.add(() -> {
-                    ctx.clientHeldItemChange(0, s);
+                    ctx.clientHeldItemChange(now[0], s);
                     serverHeld[0] = s;
                 });
                 pendingSlot = false;
             }
             // handleKeybinds: hotbar keys, then the attack clicks.
-            if (rnd.nextInt(12) == 0) {
+            boolean late = false;
+            if (spoof == Spoof.AXE_USE) {
+                pendingSlot |= selected != 2;
+                selected = 2;
+            } else if (spoof == Spoof.NONE && rnd.nextInt(12) == 0) {
                 int slot = rnd.nextInt(4);
                 if (slot != selected) {
                     selected = slot;
@@ -225,16 +270,31 @@ class ModernKeepSprintTest {
                 noClicks--;
             } else if (rnd.nextInt(25) == 0) {
                 // A miss: the swing resets the ticker; the button is released after a few ticks.
-                out.add(() -> ctx.clientSwing(0));
+                out.add(() -> ctx.clientSwing(now[0]));
                 ticker = 0;
                 noClicks = 1 + rnd.nextInt(8);
             } else if (rnd.nextInt(3) == 0) {
                 int clicks = rnd.nextInt(6) == 0 ? 2 : 1;
+                late = spoof == Spoof.LATE || spoof == Spoof.SWING_FIRST_LATE;
                 for (int c = 0; c < clicks; c++) {
+                    if (spoof == Spoof.SWITCH) {
+                        // For the server alone: the client's own ticker sees no other item.
+                        silent[0] = 2 - silent[0];
+                        int other = silent[0];
+                        out.add(() -> {
+                            ctx.clientHeldItemChange(now[0], other);
+                            serverHeld[0] = other;
+                        });
+                    }
+                    if (spoof == Spoof.SWING_FIRST || spoof == Spoof.SWING_FIRST_LATE) {
+                        out.add(() -> ctx.clientSwing(now[0]));
+                    } else if (spoof == Spoof.ABORT_FIRST) {
+                        out.add(() -> ctx.clientDigging(now[0], ConnectionEvents.DIG_ABORT));
+                    }
                     if (pendingSlot) {
                         int s = selected;
                         out.add(() -> {
-                            ctx.clientHeldItemChange(0, s);
+                            ctx.clientHeldItemChange(now[0], s);
                             serverHeld[0] = s;
                         });
                         pendingSlot = false;
@@ -242,15 +302,15 @@ class ModernKeepSprintTest {
                     float delay = 20.0F / speed;
                     boolean charged = Math.min(1.0F, (ticker + 0.5F) / delay) > 0.9F;
                     out.add(() -> {
-                        ctx.clientAttack(0, TARGET);
+                        ctx.clientAttack(now[0], TARGET);
                         // The 1.8 server damages the sword and sends its slot (same item, new durability).
                         int item = HOTBAR[serverHeld[0]];
                         if (item >= 0) {
-                            ctx.serverSlotItem(0, 0, 36 + serverHeld[0], key(item));
-                            ctx.serverSetSlot(0, 0, 36 + serverHeld[0]);
+                            ctx.serverSlotItem(now[0], 0, 36 + serverHeld[0], key(item));
+                            ctx.serverSetSlot(now[0], 0, 36 + serverHeld[0]);
                         }
                     });
-                    out.add(() -> ctx.clientSwing(0));
+                    out.add(() -> ctx.clientSwing(now[0]));
                     ticker = 0;
                     r.hits++;
                     if (sprinting) {
@@ -342,7 +402,7 @@ class ModernKeepSprintTest {
             if (sprinting != serverSprint) {
                 serverSprint = sprinting;
                 int action = sprinting ? PlayerContext.ACTION_START_SPRINTING : PlayerContext.ACTION_STOP_SPRINTING;
-                out.add(() -> ctx.clientEntityAction(0, action));
+                out.add(() -> ctx.clientEntityAction(now[0], action));
             }
             boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ) > 4.0E-8D
                     || ++sinceSent >= 20;
@@ -357,19 +417,26 @@ class ModernKeepSprintTest {
             double fz = z;
             float fyaw = yaw;
             boolean g = onGround;
-            out.add(() -> ctx.clientFlying(0, moved, fx, fy, fz, true, fyaw, 0, g));
-            long arrive = Math.max(lastUp, ct + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
+            out.add(() -> ctx.clientFlying(now[0], moved, fx, fy, fz, true, fyaw, 0, g));
+            if (spoof == Spoof.AXE_USE) {
+                out.add(out.size() - 1, () -> ctx.clientBlockPlace(now[0], 1));
+            }
+            long arrive = Math.max(lastUp, ct + (downMs + (late ? 40 : 0) + rnd.nextInt(jitterMs + 1)) * MS);
             lastUp = arrive;
             for (Runnable action : out) {
                 wire.add(new Event(arrive, order[0]++, action));
             }
         }
         while (!wire.isEmpty()) {
-            wire.poll().action.run();
+            Event e = wire.poll();
+            now[0] = e.nanos;
+            e.action.run();
         }
         checks.drain(view);
         r.judged = checks.judged();
         r.confirmed = checks.violations();
+        r.swapFailed = autoTool.failures(CheckType.AUTOTOOL_B);
+        r.swapConfirmed = autoTool.violations(CheckType.AUTOTOOL_B);
         r.lowFailed = checks.failures(CheckType.KEEPSPRINT_B);
         r.lowConfirmed = checks.violations(CheckType.KEEPSPRINT_B);
         return r;
@@ -393,6 +460,7 @@ class ModernKeepSprintTest {
                             assertTrue(r.unchargedSprintHits > 0, what + ": no uncharged sprint hit");
                             assertTrue(r.judged > (via > 0.0F ? 20 : 3), what + ": too few hits judged: " + r.judged);
                             assertEquals(0, r.failed, what + ": " + r.details);
+                            assertEquals(0, r.swapFailed, what + ": AutoToolB");
                             sums[0] += r.judged;
                             sums[1] += r.chargedSprintHits;
                             sums[2] += r.unchargedSprintHits;
@@ -438,6 +506,24 @@ class ModernKeepSprintTest {
                     + " %d confirmed%n", protocol, slow.chargedSprintHits, slow.judged, slow.failed, slow.confirmed);
             assertTrue(slow.confirmed > 0, "protocol " + protocol + " without ViaVersion's speed not confirmed: "
                     + slow.judged + " judged");
+        }
+    }
+
+    /**
+     * A KeepSprint that adds a packet or a delay to every hit. {@code KeepSprintA} still judges the hit, or, for another
+     * slot at every hit, {@code AutoToolB} fails the switches.
+     */
+    @Test
+    void spoofedChargesAreConfirmed() {
+        for (int protocol : PROTOCOLS) {
+            for (Spoof spoof : Spoof.values()) {
+                Result r = simulate(protocol, 20.0F, 3, 60, 1.0D, 1.0D, true, 40, 10, spoof);
+                System.out.printf("protocol %d %s: %d judged, %d confirmed, %d by the switches; charge %d full %d low %d"
+                                + " unknown%n", protocol, spoof, r.judged, r.confirmed, r.swapConfirmed, r.charges[0],
+                        r.charges[1], r.charges[2]);
+                int confirmed = spoof == Spoof.SWITCH ? r.swapConfirmed : r.confirmed;
+                assertTrue(confirmed > 5, "protocol " + protocol + " " + spoof + ": " + confirmed + " confirmed");
+            }
         }
     }
 

@@ -364,6 +364,35 @@ public final class Protocols {
     }
 
     /**
+     * Whether a double tap of the forward key starts the sprint only on the ground (from 1.13 also with the eyes in
+     * water). 1.21.5+ {@code LocalPlayer.aiStep} asks only {@code canStartSprinting}: in the air too.
+     */
+    public static boolean doubleTapNeedsGround(int protocol) {
+        return protocol < V1_21_5;
+    }
+
+    /**
+     * Whether a teleport while digging aborts the dig ({@code ABORT}) from the packet handler, before the clicks of its
+     * tick. 26.3+ {@code ClientPacketListener.handleMovePlayer}; before, only the click code aborts, after the attacks.
+     */
+    public static boolean teleportAbortsDig(int protocol) {
+        return protocol >= 777;
+    }
+
+    /**
+     * The most ticks a double tap of the forward key may take ({@code sprintTriggerTime}): 7, from 1.21.9 the
+     * {@code sprintWindow} option (0 to 10, default 7).
+     */
+    public static int doubleTapTicks(int protocol) {
+        return protocol >= V1_21_9 ? 10 : 7;
+    }
+
+    /** 1.21.9+: blindness stops a running sprint ({@code isMobilityRestricted}); before, it only kept one from starting. */
+    public static boolean blindnessStopsSprint(int protocol) {
+        return protocol >= V1_21_9;
+    }
+
+    /**
      * 1.9+: a click on an entity sends the attack, then its swing ({@code Minecraft.startAttack}: {@code attack}, then
      * {@code player.swing}); 1.8 swings first ({@code clickMouse}: {@code swingItem}, then {@code attackEntity}).
      */

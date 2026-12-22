@@ -119,6 +119,19 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     static final long CLOCK_STEP_NANOS = 50_000_000L;
     /** Fewest ground stretches before their median replaces real time (1.0) as the baseline. */
     static final int MIN_GROUND_PHASES = 3;
+    /** CriticalsC: tick intervals (the fall's included) the client's frame time is read from. */
+    static final int FRAME_TICKS = 24;
+    /**
+     * CriticalsC: widest spread (share of a frame) of the two heaps of tick intervals a frame grid makes. The halves of
+     * one heap spread at least 0.29 of the distance between them (even jitter), usually 0.35 or more.
+     */
+    static final double GRID_SPREAD = 0.25D;
+    /** CriticalsC: how far (share of a frame) the lower heap may lie from a multiple of the frame. */
+    static final double GRID_OFFSET = 0.2D;
+    /** CriticalsC: longest frame (ms): the frame limit's lowest setting is 10 fps. Longer silences are held packets. */
+    static final double MAX_FRAME_MS = 110.0D;
+    /** CriticalsC: how many deviations of the intervals a tick on time may come later than a frame. */
+    static final double GRID_SIGMAS = 3.0D;
     /** CriticalsD: least time (ms) between an attack and its tick's flying packet that is a split. */
     static final double SPLIT_MS = 25.0D;
     /** CriticalsD: least time (ms) an answer stands alone, a tick after the last flying packet, that is silent. */
@@ -233,12 +246,20 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     private long fallStartClock = NO_FALL;
     private int fallTicks;
     private double lastGroundMedian = Double.NaN;
+    /** The last tick intervals (ms), for {@link #frameExplains}. */
+    private final double[] steps = new double[FRAME_TICKS];
+    private int stepNext;
+    /** How late the fall's last tick came against the least late one before it, and the most it was (ms). */
+    private double fallLate;
+    private double fallRise;
+    private long frameFalls;
 
     private final SubCheck[] checks = SubCheck.of(TYPES);
 
     public CriticalsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
+        Arrays.fill(steps, TICK_MS);
     }
 
     @Override
@@ -506,12 +527,16 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         long previousNanos = lastNanos;
         lastClock = clock;
         lastNanos = nanos;
+        double step = clockStarted ? (nanos - previousNanos) / 1e6D : TICK_MS;
+        steps[stepNext] = step;
+        stepNext = (stepNext + 1) % FRAME_TICKS;
         if (!clockStarted) {
             clockStarted = true;
             startPhase(clock, nanos, onGround);
             return;
         }
         if (onGround != wasOnGround) {
+            late(step);
             endPhase(player, clock, nanos);
             startPhase(clock, nanos, onGround);
             return;
@@ -520,9 +545,12 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             // The fall starts after the previous tick (the top of the jump): only the way down is measured.
             fallStartClock = previousClock;
             fallStartNanos = previousNanos;
+            fallLate = 0.0D;
+            fallRise = 0.0D;
         }
         if (!onGround && fallStartClock != NO_FALL) {
             fallTicks++;
+            late(step);
         }
         phaseTicks++;
         phaseAttacked |= attacked;
@@ -531,6 +559,12 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             // Keep only the ground ticks right before the next jump.
             startPhase(clock, nanos, true);
         }
+    }
+
+    /** A tick of the fall that came {@code step} ms after the one before it. */
+    private void late(double step) {
+        fallLate = Math.max(0.0D, fallLate + step - TICK_MS);
+        fallRise = Math.max(fallRise, fallLate);
     }
 
     private void startPhase(long clock, long nanos, boolean onGround) {
@@ -564,6 +598,11 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             return;
         }
         ratio = slowness(clock - fallStartClock, nanos - fallStartNanos, falling);
+        if (ratio > 1.0D && frameExplains(fallRise)) {
+            // Ticks on time that waited for the client's next frame look like this too.
+            ratio = 1.0D;
+            frameFalls++;
+        }
         air[airNext] = ratio;
         airNext = (airNext + 1) % PHASES;
         airCount = Math.min(PHASES, airCount + 1);
@@ -586,6 +625,46 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         } else {
             decay(C);
         }
+    }
+
+    /**
+     * Whether the frames of a client on time explain that a fall came {@code rise} ms late. A tick runs in the first
+     * frame after it is due, so it is late by less than a frame, and the tick intervals of a client whose frames do not
+     * divide 50 ms are {@code k} and {@code k + 1} frames: two heaps a frame apart, the lower one at a multiple of it.
+     * A slow timer comes later with every tick, whatever the frames: further than one.
+     */
+    private boolean frameExplains(double rise) {
+        double least = Double.POSITIVE_INFINITY;
+        double most = Double.NEGATIVE_INFINITY;
+        for (double step : steps) {
+            least = Math.min(least, step);
+            most = Math.max(most, step);
+        }
+        double middle = (least + most) / 2.0D;
+        double longSum = 0.0D;
+        double shortSum = 0.0D;
+        double squares = 0.0D;
+        int longs = 0;
+        for (double step : steps) {
+            squares += step * step;
+            if (step > middle) {
+                longSum += step;
+                longs++;
+            } else {
+                shortSum += step;
+            }
+        }
+        int shorts = FRAME_TICKS - longs;
+        if (longs == 0) {
+            return false;
+        }
+        double low = shortSum / shorts;
+        double frame = longSum / longs - low;
+        double jitter = Math.sqrt(Math.max(0.0D, squares - shortSum * low - longSum * (low + frame)) / FRAME_TICKS);
+        double multiple = low / frame;
+        return frame <= MAX_FRAME_MS && jitter <= frame * GRID_SPREAD
+                && Math.abs(multiple - Math.rint(multiple)) <= GRID_OFFSET
+                && rise <= frame + GRID_SIGMAS * jitter;
     }
 
     /**
@@ -655,6 +734,11 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     /** Air phases with an attack measured by CriticalsC. */
     public long airPhases() {
         return airPhases;
+    }
+
+    /** Falls slower than real time that the client's frame time explains. */
+    public long frameFalls() {
+        return frameFalls;
     }
 
     /** Latest median slowness of air phases (1.0 = real time), NaN before {@link #PHASES} were measured. */
