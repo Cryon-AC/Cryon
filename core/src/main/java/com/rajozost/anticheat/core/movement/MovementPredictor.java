@@ -1067,7 +1067,9 @@ public final class MovementPredictor {
         wallSprint = wallBefore && judged && strict && t.exact && t.sprinting && offset <= tolerance;
         wallClip = wallSprint ? clipBefore : 0.0D;
         if (judged && strict && t.exact && offset <= tolerance && spread == 0.0D && !best.uncertain && !mixedDigs
-                && state.collidedHorizontally && state.clipH > WALL_CLIP && minFreeScore > tolerance) {
+                && state.collidedHorizontally && state.clipH > WALL_CLIP && minFreeScore > tolerance
+                && !(Protocols.minorWallKeepsSprint(t.protocol) && minorWall(t.yaw, state.x - start.x,
+                state.z - start.z))) {
             wallCertain = true;
             wallCertainClip = state.clipH;
         }
@@ -2236,6 +2238,31 @@ public final class MovementPredictor {
      * SprintA: the last tick (strict, within the tolerance) was sprinting, and no input with the forward key down ends
      * within the tolerance of the sent position (sprinting sideways or backwards: OmniSprint).
      */
+    /** Half a degree past {@code isHorizontalCollisionMinor}'s 8 (the sine table, the move's rounding). */
+    private static final double MINOR_WALL = (double) 0.13962634F + 0.0087D;
+
+    /**
+     * 1.18+ {@code LocalPlayer.isHorizontalCollisionMinor}: the move a wall left (x, z) is within 8 degrees of the
+     * chosen keys' direction at {@code yaw}, so the wall keeps the sprint. No keys or a move under {@code 1.0E-5F}
+     * squared is never minor. With a half-degree margin: near the bound it counts as minor (no proof).
+     */
+    private boolean minorWall(float yaw, double mx, double mz) {
+        double rad = (double) (yaw * 0.017453292F);
+        double sin = Math.sin(rad);
+        double cos = Math.cos(rad);
+        double strafe = STRAFE[bestKeys];
+        double forward = FORWARD[bestKeys];
+        double ix = strafe * cos - forward * sin;
+        double iz = forward * cos + strafe * sin;
+        double inputSq = ix * ix + iz * iz;
+        double moveSq = mx * mx + mz * mz;
+        if (inputSq < (double) 1.0E-5F || moveSq < (double) 1.0E-5F) {
+            return false;
+        }
+        double cosAngle = (ix * mx + iz * mz) / Math.sqrt(inputSq * moveSq);
+        return Math.acos(Math.max(-1.0D, Math.min(1.0D, cosAngle))) < MINOR_WALL;
+    }
+
     public boolean omniSprint() {
         return omniSprint;
     }

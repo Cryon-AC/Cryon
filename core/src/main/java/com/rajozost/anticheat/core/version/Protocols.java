@@ -22,12 +22,14 @@ public final class Protocols {
     public static final int V1_15 = 573;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
+    public static final int V1_18 = 757;
     public static final int V1_18_2 = 758;
     public static final int V1_19_4 = 762;
     public static final int V1_20 = 763;
     public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
+    public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
     public static final int V1_21_11 = 774;
 
@@ -223,6 +225,24 @@ public final class Protocols {
     /** 1.14+: the sneak slowdown follows the pose of the end of the last tick ({@code isMovingSlowly}). */
     public static boolean sneakSlowsByPose(int protocol) {
         return protocol >= V1_14;
+    }
+
+    /**
+     * Sneaking stops a running sprint before the move: up to 1.13.2 the shift key scales {@code moveForward} below the
+     * 0.8 the sprint needs; 1.21.4 stops it for the crouching pose ({@code shouldStopSprinting}: {@code isMovingSlowly}).
+     * 1.14-1.21.3 and 1.21.5+ keep it while any forward impulse is left ({@code hasForwardImpulse}) and only refuse to
+     * start it crouched ({@code forwardImpulse >= 0.8} after the 0.3, 1.21.5+ {@code canStartSprinting}).
+     */
+    public static boolean sneakStopsSprint(int protocol) {
+        return protocol < V1_14 || protocol == V1_21_4;
+    }
+
+    /**
+     * 1.18+: a wall stops the sprint only if the move it left is more than 8 degrees off the keys' direction
+     * ({@code LocalPlayer.isHorizontalCollisionMinor}: {@code acos < 0.13962634F}); before, any wall did.
+     */
+    public static boolean minorWallKeepsSprint(int protocol) {
+        return protocol >= V1_18;
     }
 
     /** How far below the box the sneak edge looks for ground: 1.0 up to 1.10, the step height 0.6F from 1.11. */
