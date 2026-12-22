@@ -128,6 +128,29 @@ class HeldViewTest {
         assertEquals(new ArrayList<>(), violations);
     }
 
+    /**
+     * A Backtrack that holds often and seldom hits with it (LiquidBounce's Smart with a chance): 15 holds a minute, a
+     * hit on every fifth. Two such hits tell nothing until the holds are more than any line's; then they count in full.
+     */
+    @Test
+    void rareHitsOfAClientThatHoldsOftenAreReported() {
+        for (int i = 1; i <= 15; i++) {
+            if (i % 5 == 0) {
+                holdAndHit(3);
+            } else {
+                ticks(8, 0, true);
+                ticks(20, 0, false);
+            }
+            for (int k = 0; k < 6; k++) {
+                attack();
+                ticks(8, 0, false);
+            }
+            assertEquals(i < 15 ? 0 : 1, violations.size(), "after " + i + " holds");
+        }
+        assertEquals(3, checks.failedAttacks(CheckType.BACKTRACK_E));
+        assertEquals(1, checks.violations(CheckType.BACKTRACK_E));
+    }
+
     /** Every packet 400 ms late through a fight with a target that steps in and out: the client never catches up. */
     @Test
     void oneHoldThroughAFightIsReported() {
@@ -184,6 +207,18 @@ class HeldViewTest {
                 c.cheatMs = 150;
             }), line + " ms");
         }
+    }
+
+    /** Long holds by chance after one hit in eight: 4-6 hits a minute on a held view. */
+    @Test
+    void longHoldsByChanceAreCaught() {
+        assertEquals(3, flags(CheckType.BACKTRACK_E, c -> {
+            c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
+            c.cheatMs = c.cheatMinMs = 500;
+            c.cheatChance = 0.17D;
+            c.durationMs = 180_000;
+            c.fights = new long[][]{{20_000, 80_000}, {90_000, 170_000}};
+        }));
     }
 
     @Test
