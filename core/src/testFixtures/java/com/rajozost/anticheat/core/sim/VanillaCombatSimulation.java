@@ -209,15 +209,14 @@ public final class VanillaCombatSimulation {
     private float cYaw, cPitch, headYaw, lastSentYaw, lastSentPitch;
     private boolean sneaking, sentSneaking;
     // Client's view of the target.
-    private double eX, eY, eZ, eTx, eTy, eTz;
-    private int eInc;
-    private int eServerX, eServerY, eServerZ;
+    private final ClientEntityView view;
     private boolean eSpawned;
     private long clientTick;
 
     public VanillaCombatSimulation(Config cfg) {
         this.cfg = cfg;
         this.random = new Random(cfg.seed);
+        this.view = new ClientEntityView(cfg.protocol, cfg.mobType >= 0, 263L);
     }
 
     public List<TrueAttack> attacks() {
@@ -370,22 +369,9 @@ public final class VanillaCombatSimulation {
                 s.serverSpawnPlayer(n, TARGET_ID, sx, sy, sz);
             }
         }, () -> {
-            eServerX = sx;
-            eServerY = sy;
-            eServerZ = sz;
-            eX = eTx = sx / 32.0;
-            eY = eTy = sy / 32.0;
-            eZ = eTz = sz / 32.0;
-            eInc = 0;
-            steps.clear();
-            stepsRemainingTicks = 0.0F;
-            stepsTotalWeight = 0.0F;
-            queue263.clear();
-            handlerX = handlerY = handlerZ = 0.0D;
-            remainingTicks = 0.0F;
-            interpolationSpeed = 1.0F;
+            view.spawn(sx, sy, sz);
             eSpawned = true;
-            lagUpdate(eX, eY, eZ, true);
+            lagUpdate(view.x, view.y, view.z, true);
             if (respawn) {
                 startEventHold();
             }
@@ -459,22 +445,16 @@ public final class VanillaCombatSimulation {
             final int ddx = fx - sentFx, ddy = fy - sentFy, ddz = fz - sentFz;
             if (random.nextDouble() < cfg.teleportChance || Math.abs(ddx) > 127 || Math.abs(ddz) > 127) {
                 toClient(now, (s, n) -> s.serverEntityTeleport(n, TARGET_ID, fx, fy, fz, true), () -> {
-                    eServerX = fx;
-                    eServerY = fy;
-                    eServerZ = fz;
-                    clientTeleport(fx / 32.0, fy / 32.0, fz / 32.0);
+                    view.teleport(fx, fy, fz);
                     if (cfg.viaTeleportRotation && cfg.protocol >= 107 && cfg.protocol < 573) {
-                        clientRotation();
+                        view.rotation();
                     }
-                    lagUpdate(eTx, eTy, eTz, false);
+                    lagUpdate(view.tx, view.ty, view.tz, false);
                 });
             } else {
                 toClient(now, (s, n) -> s.serverEntityRelativeMove(n, TARGET_ID, ddx, ddy, ddz, true), () -> {
-                    eServerX += ddx;
-                    eServerY += ddy;
-                    eServerZ += ddz;
-                    clientMove(eServerX / 32.0, eServerY / 32.0, eServerZ / 32.0);
-                    lagUpdate(eTx, eTy, eTz, false);
+                    view.move(ddx, ddy, ddz);
+                    lagUpdate(view.tx, view.ty, view.tz, false);
                 });
             }
             sentFx = fx;
@@ -484,154 +464,11 @@ public final class VanillaCombatSimulation {
                 sendTransaction(now);
             }
         } else if (cfg.rotationChance > 0 && random.nextDouble() < cfg.rotationChance) {
-            toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), this::clientRotation);
+            toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), view::rotation);
             if (cfg.postTransaction) {
                 sendTransaction(now);
             }
         }
-    }
-
-    // The viewer's release handling the target's updates, written down from the decompiled clients (1.7.10, 1.8.9,
-    // 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.20.1, 1.20.2, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.11, 26.3, 26.4)
-    // independently of the model under test (TrackedPlayer, UpdateRules).
-
-    // 26.4+ SteppedInterpolationHandler (AbstractInterpolationHandler.interpolateTo, startInterpolating, advance,
-    // advanceToNextStep), with ViaVersion's paths: a move or position sync is one step of 3 ticks with startImmediately,
-    // a rotation-only packet a linear path to the running target. eInc > 0 while remainingTicks > 0.
-    private final ArrayDeque<double[]> steps = new ArrayDeque<>();
-    private float stepsTotalWeight;
-    private float stepsRemainingTicks;
-
-    private void steppedTo(double tx, double ty, double tz, boolean stepped) {
-        float updateInterval = cfg.mobType >= 0 ? 3.0F : 2.0F;
-        if (stepped) {
-            steps.clear(); // startImmediately: cancel()
-            stepsRemainingTicks = 0.0F;
-            stepsTotalWeight = 0.0F;
-            eInc = 0;
-        }
-        float weight = tx == eTx && ty == eTy && tz == eTz ? updateInterval : stepped ? 3.0F : updateInterval;
-        steps.addLast(new double[]{tx, ty, tz, weight});
-        stepsTotalWeight += weight;
-        eTx = tx;
-        eTy = ty;
-        eTz = tz;
-        stepsRemainingTicks = 3.0F;
-        eInc = 1;
-    }
-
-    private void steppedTick() {
-        if (stepsRemainingTicks <= 0.0F) {
-            steps.clear();
-            stepsRemainingTicks = 0.0F;
-            stepsTotalWeight = 0.0F;
-            eInc = 0;
-            return;
-        }
-        float advanceByWeight = 1.0F * stepsTotalWeight / stepsRemainingTicks;
-        stepsTotalWeight -= advanceByWeight;
-        stepsRemainingTicks -= 1.0F;
-        boolean more = false;
-        while (!steps.isEmpty()) {
-            double[] step = steps.peekFirst();
-            float weight = (float) step[3];
-            if (advanceByWeight < weight) {
-                float a = advanceByWeight / weight;
-                if (a > 0.0F) {
-                    eX = eX + (double) a * (step[0] - eX);
-                    eY = eY + (double) a * (step[1] - eY);
-                    eZ = eZ + (double) a * (step[2] - eZ);
-                }
-                step[3] = weight - advanceByWeight;
-                more = true;
-                break;
-            }
-            advanceByWeight -= weight;
-            eX = step[0];
-            eY = step[1];
-            eZ = step[2];
-            steps.removeFirst();
-        }
-        if (!more) {
-            steps.clear();
-            stepsRemainingTicks = 0.0F;
-            stepsTotalWeight = 0.0F;
-        }
-        eInc = stepsRemainingTicks > 0.0F ? 1 : 0;
-    }
-
-    // 26.3 SteppedInterpolationHandler (no startImmediately): steps queue up. One object per step: end and tickOffset.
-    private final ArrayDeque<double[]> queue263 = new ArrayDeque<>();
-    private double lastStepX, lastStepY, lastStepZ;
-    private double handlerX, handlerY, handlerZ; // the handler's own position: the last step's end, 0 before the first
-    private float currentStepTicks;
-    private float remainingTicks;
-    private float interpolationSpeed = 1.0F;
-    /** Whether an update that restates the target also restates the rotation; its own stream, so no other run moves. */
-    private final Random rotations263 = new Random(263L);
-
-    /** {@code interpolateTo}; {@code sameRotation}: the update has the last one's rotation (or none). */
-    private void queued263(double tx, double ty, double tz, boolean sameRotation, int tickOffset) {
-        boolean same = tx == handlerX && ty == handlerY && tz == handlerZ;
-        if (!queue263.isEmpty() && same && sameRotation) {
-            return;
-        }
-        if (queue263.isEmpty()) {
-            lastStepX = eX;
-            lastStepY = eY;
-            lastStepZ = eZ;
-            currentStepTicks = 1.0F;
-        }
-        int offset = same ? updateInterval263() : tickOffset;
-        queue263.addLast(new double[]{tx, ty, tz, offset});
-        remainingTicks += (float) offset;
-        handlerX = tx;
-        handlerY = ty;
-        handlerZ = tz;
-    }
-
-    private int updateInterval263() {
-        return cfg.mobType >= 0 ? 3 : 2;
-    }
-
-    private void tick263() {
-        if (queue263.isEmpty()) {
-            remainingTicks = 0.0F;
-            interpolationSpeed = 1.0F;
-            return;
-        }
-        double x = handlerX, y = handlerY, z = handlerZ;
-        while (!queue263.isEmpty()) {
-            double[] step = queue263.getFirst();
-            int offset = (int) step[3];
-            if (currentStepTicks < (float) offset) {
-                double a = (double) (currentStepTicks / (float) offset);
-                x = lastStepX + a * (step[0] - lastStepX);
-                y = lastStepY + a * (step[1] - lastStepY);
-                z = lastStepZ + a * (step[2] - lastStepZ);
-                break;
-            }
-            currentStepTicks -= (float) offset;
-            lastStepX = step[0];
-            lastStepY = step[1];
-            lastStepZ = step[2];
-            queue263.removeFirst();
-        }
-        eX = x;
-        eY = y;
-        eZ = z;
-        float ticks = 1.0F;
-        int steps = updateInterval263();
-        float targetSpeed = Math.max(remainingTicks / (float) steps, 1.0F);
-        interpolationSpeed = interpolationSpeed + 1.0F / (float) steps * (targetSpeed - interpolationSpeed);
-        if (ticks * interpolationSpeed < remainingTicks) {
-            ticks *= interpolationSpeed;
-        } else {
-            ticks = remainingTicks;
-            interpolationSpeed = 1.0F;
-        }
-        currentStepTicks += ticks;
-        remainingTicks -= ticks;
     }
 
     // The mob's box in the viewer's own release, written down from the decompiled clients (1.7.10 setSize, 1.9.4 and
@@ -677,93 +514,6 @@ public final class VanillaCombatSimulation {
             default:
                 return MobSizes.height(cfg.mobType);
         }
-    }
-
-    /** The interpolation's target is already this, and 1.21.9+ keep a running interpolation with the same target. */
-    private boolean clientKeeps(double tx, double ty, double tz) {
-        return cfg.protocol >= 773 && eInc > 0 && eTx == tx && eTy == ty && eTz == tz;
-    }
-
-    /** {@code S15}/{@code S17}: towards the server position in 3 steps. */
-    private void clientMove(double tx, double ty, double tz) {
-        if (clientKeeps(tx, ty, tz)) {
-            return;
-        }
-        if (cfg.protocol == 777) {
-            // Half of the restating updates have a new rotation.
-            queued263(tx, ty, tz, rotations263.nextBoolean(), 3);
-            return;
-        }
-        if (cfg.protocol >= 778) {
-            steppedTo(tx, ty, tz, true);
-            return;
-        }
-        eTx = tx;
-        eTy = ty;
-        eTz = tz;
-        eInc = 3;
-    }
-
-    /**
-     * {@code S18} (1.21.2+: position sync): 1.7 lifts it by 1/64 and has no near rule; 1.8-1.16.1 keep a client
-     * within 1/32 (y: 1/64) where it is (1.9-1.14.4 with 0 steps, the same positions); 1.21.2+ snap one beyond 64.
-     */
-    private void clientTeleport(double tx, double ty, double tz) {
-        int protocol = cfg.protocol;
-        if (protocol == 4 || protocol == 5) {
-            ty += 0.015625;
-        } else if (protocol < 751
-                && Math.abs(eX - tx) < 0.03125 && Math.abs(eY - ty) < 0.015625 && Math.abs(eZ - tz) < 0.03125) {
-            tx = eX;
-            ty = eY;
-            tz = eZ;
-        }
-        if (protocol >= 768) {
-            double dx = eX - tx, dy = eY - ty, dz = eZ - tz;
-            if (dx * dx + dy * dy + dz * dz > 4096.0) {
-                eX = eTx = tx;
-                eY = eTy = ty;
-                eZ = eTz = tz;
-                eInc = 0;
-                return;
-            }
-        }
-        clientMove(tx, ty, tz);
-    }
-
-    /**
-     * {@code S16}: up to 1.14.4 towards the server position; 1.15-1.20.1 and 1.21.5-1.21.8 towards where it is shown
-     * (it stops); 1.20.2-1.21.4 and 1.21.9+ towards the running target, or where it is shown when none runs.
-     */
-    private void clientRotation() {
-        int protocol = cfg.protocol;
-        if (protocol == 777) {
-            if (queue263.isEmpty()) {
-                queued263(eX, eY, eZ, false, updateInterval263());
-            } else {
-                queued263(handlerX, handlerY, handlerZ, false, updateInterval263());
-            }
-            return;
-        }
-        if (protocol >= 778) {
-            // moveOrInterpolateTo(yRot, xRot): the running target, or the shown position; a new rotation never matches.
-            if (eInc > 0) {
-                steppedTo(eTx, eTy, eTz, false);
-            } else {
-                steppedTo(eX, eY, eZ, false);
-            }
-            return;
-        }
-        if (protocol < 573) {
-            eTx = eServerX / 32.0;
-            eTy = eServerY / 32.0;
-            eTz = eServerZ / 32.0;
-        } else if (protocol < 764 || protocol >= 770 && protocol < 773 || eInc == 0) {
-            eTx = eX;
-            eTy = eY;
-            eTz = eZ;
-        }
-        eInc = 3;
     }
 
     private List<double[]> shownTarget;
@@ -812,8 +562,8 @@ public final class VanillaCombatSimulation {
         if (!eSpawned || clientTick < idleUntilTick) {
             return;
         }
-        double dx = eX - cPosX, dz = eZ - cPosZ;
-        double dy = (eY + 0.9) - (cPosY + eyeHeight());
+        double dx = view.x - cPosX, dz = view.z - cPosZ;
+        double dy = (view.y + 0.9) - (cPosY + eyeHeight());
         float wantYaw = (float) (Math.toDegrees(Math.atan2(-dx, dz)) + random.nextGaussian() * cfg.aimNoiseDeg);
         float wantPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
                 + random.nextGaussian() * cfg.aimNoiseDeg);
@@ -895,10 +645,10 @@ public final class VanillaCombatSimulation {
             Vec3 look = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0,
                     Protocols.picksWithHeadYaw(cfg.protocol) ? headYaw : cYaw, cPitch, new Vec3());
             // The target as this client shows it (Misplace moves it towards the viewer).
-            double sX = eX;
-            double sZ = eZ;
+            double sX = view.x;
+            double sZ = view.z;
             if (cfg.misplace > 0) {
-                double mx = eX - ex, mz = eZ - ez;
+                double mx = view.x - ex, mz = view.z - ez;
                 double md = Math.sqrt(mx * mx + mz * mz);
                 if (md > 1e-6) {
                     double shift = Math.min(cfg.misplace, md * 0.5);
@@ -910,7 +660,7 @@ public final class VanillaCombatSimulation {
             double bX = sX;
             double bZ = sZ;
             if (cfg.boxShift > 0) {
-                double mx = eX - ex, mz = eZ - ez;
+                double mx = view.x - ex, mz = view.z - ez;
                 double md = Math.sqrt(mx * mx + mz * mz);
                 if (md > 1e-6) {
                     bX -= mx / md * cfg.boxShift;
@@ -919,8 +669,8 @@ public final class VanillaCombatSimulation {
             }
             double mobHalf = cfg.mobType >= 0 ? clientMobHalfWidth() : 0.0;
             Aabb box = (cfg.mobType >= 0
-                    ? new Aabb().set(bX - mobHalf, eY, bZ - mobHalf, bX + mobHalf, eY + clientMobHeight(), bZ + mobHalf)
-                    : new Aabb().setPlayer(bX, eY, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
+                    ? new Aabb().set(bX - mobHalf, view.y, bZ - mobHalf, bX + mobHalf, view.y + clientMobHeight(), bZ + mobHalf)
+                    : new Aabb().setPlayer(bX, view.y, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
             // 1.21.11+ with an item: ViaVersion's attack range picks first (LocalPlayer.raycastHitResult); when it
             // finds the target, its hit point decides (Minecraft.startAttack), else the normal pick runs.
             double[] itemPoint = null;
@@ -972,7 +722,7 @@ public final class VanillaCombatSimulation {
                     && random.nextDouble() < cfg.rightClickChance) {
                 // The item pick's hit point; the click is sent while the box is within the entity reach.
                 float hx = (float) (itemPoint[0] - sX);
-                float hy = (float) (itemPoint[1] - eY);
+                float hy = (float) (itemPoint[1] - view.y);
                 float hz = (float) (itemPoint[2] - sZ);
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
@@ -982,7 +732,7 @@ public final class VanillaCombatSimulation {
                 // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.
                 double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
                 float hx = (float) (ex + look.x * t - sX);
-                float hy = (float) (ey + look.y * t - eY);
+                float hy = (float) (ey + look.y * t - view.y);
                 float hz = (float) (ez + look.z * t - sZ);
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
@@ -995,24 +745,7 @@ public final class VanillaCombatSimulation {
             lagInc--;
         }
         // Entity update: other player interpolation.
-        if (cfg.protocol == 777) {
-            tick263();
-        } else if (cfg.protocol >= 778) {
-            steppedTick();
-        } else if (eInc > 0) {
-            if (cfg.protocol >= 764) {
-                // Mth.lerp(1.0 / steps, x, target)
-                double f = 1.0 / eInc;
-                eX = eX + f * (eTx - eX);
-                eY = eY + f * (eTy - eY);
-                eZ = eZ + f * (eTz - eZ);
-            } else {
-                eX += (eTx - eX) / eInc;
-                eY += (eTy - eY) / eInc;
-                eZ += (eTz - eZ) / eInc;
-            }
-            eInc--;
-        }
+        view.tick();
         // Own movement (simple random walk), sneak toggles; nothing while idle.
         boolean idle = clientTick < idleUntilTick;
         if (!idle && cfg.idleChance > 0 && random.nextDouble() < cfg.idleChance) {
@@ -1026,7 +759,7 @@ public final class VanillaCombatSimulation {
                 moveOffset = offsets[random.nextInt(offsets.length)];
             }
             if (!idle) {
-                double angle = Math.atan2(eZ - cPosZ, eX - cPosX) + moveOffset;
+                double angle = Math.atan2(view.z - cPosZ, view.x - cPosX) + moveOffset;
                 double accel = sneaking ? cfg.moveAccel * 0.3 / 1.3 : cfg.moveAccel;
                 cVx += Math.cos(angle) * accel * 0.98;
                 cVz += Math.sin(angle) * accel * 0.98;
@@ -1069,7 +802,7 @@ public final class VanillaCombatSimulation {
         if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
             tickPacket(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
             if (shownTarget != null) {
-                shownTarget.add(new double[]{eX, eY, eZ, eSpawned ? 1.0D : 0.0D});
+                shownTarget.add(new double[]{view.x, view.y, view.z, eSpawned ? 1.0D : 0.0D});
             }
         } else {
             idleSkips++;
@@ -1102,7 +835,7 @@ public final class VanillaCombatSimulation {
      */
     private void releaseHeldTicks(long frameTime) {
         if (bankedAttack && eSpawned) {
-            Aabb now = new Aabb().setPlayer(eX, eY, eZ).expand(Protocols.pickBorder(cfg.protocol));
+            Aabb now = new Aabb().setPlayer(view.x, view.y, view.z).expand(Protocols.pickBorder(cfg.protocol));
             attacks.add(new TrueAttack(bankedTick,
                     Intersections.pointDistance(bankedEyeX, bankedEyeY, bankedEyeZ, now)));
             bankedAttacks++;
