@@ -432,6 +432,29 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Not a packet, a fact of the connection like {@link #clientTickEnd}, right after the version: the attack speed
+     * ViaVersion on this server writes into every {@code S20} of this 1.9+ client's own entity (20 from ViaVersion 5.1,
+     * 15.9 before with {@code minimize-cooldown: true}; from 2026-12-22). Without it the client keeps the default 4 as
+     * far as the checks know ({@code AttackCharge}).
+     */
+    default void serverViaAttackSpeed(long nanos, float speed) {
+    }
+
+    /** {@link #serverSlotItem}'s {@code item} for an empty slot. */
+    int ITEM_EMPTY = -1;
+
+    /**
+     * Not a packet: the item of a hotbar stack (slots 36-44) the server sends in window 0, written by the platform
+     * directly before the {@link #serverSetSlot} of that slot, and before a {@link #serverWindowItems} of window 0 once
+     * per hotbar slot (from 2026-12-22). {@code item} is {@code id << 16 | data} of the 1.8 stack, with data 0 for an
+     * item with durability, or {@link #ITEM_EMPTY}: two stacks with the same value are the same item to every client
+     * ({@code ItemStack.isSameItem}, which ignores the durability), so a 1.9+ client's attack charge survives the
+     * change ({@code AttackCharge}).
+     */
+    default void serverSlotItem(long nanos, int windowId, int slot, int item) {
+    }
+
+    /**
      * A {@code C06} a 1.21+ client did not send: ViaVersion writes the last position with the rotation of the use-item
      * packet right before that {@code C08} ({@code BlockItemPacketRewriter1_21}, {@code fix-1_21-placement-rotation}).
      * Told apart by the C08 that follows it at once (from 2026-12-20). Not a tick: the client's own flying packet

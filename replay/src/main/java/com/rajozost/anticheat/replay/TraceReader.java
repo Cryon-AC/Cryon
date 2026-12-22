@@ -322,6 +322,12 @@ public final class TraceReader {
             case TraceFormat.SERVER_WINDOW_ITEMS:
                 sink.serverWindowItems(nanos, in.readUnsignedByte());
                 break;
+            case TraceFormat.SERVER_SLOT_ITEM:
+                sink.serverSlotItem(nanos, in.readByte(), in.readShort(), in.readInt());
+                break;
+            case TraceFormat.SERVER_VIA_ATTACK_SPEED:
+                sink.serverViaAttackSpeed(nanos, in.readFloat());
+                break;
             case TraceFormat.DIG_TARGET:
                 sink.digTarget(nanos, in.readInt(), in.readInt(), in.readInt(), in.readShort(), in.readShort(),
                         in.readShort());

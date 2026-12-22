@@ -144,6 +144,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   every item a 1.21.11+ client holds on a 1.8 server an `attack_range` component (reach 3, creative 4, margin 0.1;
   `BlockItemPacketRewriter1_21_11`, option `use-1_8-hitbox-margin`). Read from the source (2026-12-22), facts only;
   what the client does with it was read in the decompiled 1.21.11 and 26.1 clients (`docs/CLIENT-1.9.md`).
+- The attack charge of 1.9+ clients (`core/.../combat/AttackCharge.java`, the 1.9+ branch of `KeepSprintChecks`,
+  `AntiCheatPlugin.viaAttackSpeed`): the attack speed ViaVersion writes into the player's own `UPDATE_ATTRIBUTES`
+  (`EntityPacketRewriter1_9`: 20 from 5.1 on, 15.9 with `minimize-cooldown` before). Read from the source
+  (2026-12-22), facts only; the charge model is our own, from the decompiled clients.
 
 ### Not used
 

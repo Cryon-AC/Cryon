@@ -719,6 +719,28 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        try {
+            head(TraceFormat.SERVER_SLOT_ITEM, nanos);
+            out.writeByte(windowId);
+            out.writeShort(slot);
+            out.writeInt(item);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        try {
+            head(TraceFormat.SERVER_VIA_ATTACK_SPEED, nanos);
+            out.writeFloat(speed);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverWindowItems(long nanos, int windowId) {
         try {
             head(TraceFormat.SERVER_WINDOW_ITEMS, nanos);

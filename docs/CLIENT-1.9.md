@@ -101,7 +101,7 @@ Read in ViaVersion `29e220a` (5.13.x) and the decompiled 1.9.4, 1.12.2, 1.16.5, 
 | Mechanic | What reaches this server | Judged by |
 |---|---|---|
 | Sword blocking (shields) | A 1.8 sword block (`C08` face 255, `C07` release). What blocks on the client is ViaVersion's doing: 1.9-1.21.3 a shield it puts in the off hand (`shield-blocking`, default on; `no-delay-shield-blocking` forwards the main hand's `USE_ITEM`, else the off hand's; `show-shield-when-sword-in-hand` keeps the shield while a sword is held), taken away at every release, drop and other use and given back with the next block through its own packets; 1.21.4 (ViaVersion 5.2.1+) the sword as a consumable with the block animation; 1.21.5+ (5.3.0+) the sword with `blocks_attacks`. With `shield-blocking` off a 1.9-1.21.3 sword blocks nothing on the client and sends a `C08` every 4 ticks while the key is held. | AutoBlockA/B (`SwordBlocking`, `docs/checks/autoblock.md`) |
-| Attack cooldown | No damage effect (1.8 server). ViaVersion's attack speed 20 (above) makes the charge full a tick after each attack. On the client the charge (above 0.9) decides whether a sprint hit slows the attacker to 0.6 and stops its sprint. | KeepSprint (next part, #265) |
+| Attack cooldown | No damage effect (1.8 server). ViaVersion's attack speed 20 (above) makes the charge full a tick after each attack. On the client the charge (above 0.9) decides whether a sprint hit slows the attacker to 0.6 and stops its sprint. | KeepSprintA/B (`AttackCharge`, below) |
 | Crits | Decided by the 1.8 server from the client's own movement packets (falling, not on the ground); the 1.9+ client's own crit rule (charge, not sprinting) only draws particles. | Criticals (to be agreed in #82) |
 | Shield warm-up, axe disables a shield, sweep attacks, mace smash | Server-side 1.9+ rules: never run here. | - |
 | Offhand swap (`F`), totems | `PLAYER_ACTION` status 6 is cancelled by ViaVersion, and the client swaps only when the server says so (`handleKeybinds` sends the packet, nothing else). A click on the off-hand slot is sent as a throw (`-999`) and the slot wiped. No totem exists. | - |
@@ -109,6 +109,31 @@ Read in ViaVersion `29e220a` (5.13.x) and the decompiled 1.9.4, 1.12.2, 1.16.5, 
 
 A 1.9+ client moves window stacks and drops its stack in hand itself (1.8.9 waits for the server), so a window click or
 a drop may end its item use without a release.
+
+### The attack charge (`AttackCharge`, from 2026-12-22)
+
+Decompiled 1.21.11 and 26.1 (1.9.4, 1.12.2 and 1.16.5 by the same rules), ViaVersion `EntityPacketRewriter1_9`:
+
+| Fact | Value | Where |
+|---|---|---|
+| Charge | `clamp((ticker + 0.5) / delay, 0, 1)`, delay `(float)(1 / attackSpeed * 20)` | `Player.getAttackStrengthScale(0.5F)`, `getCurrentItemAttackStrengthDelay` |
+| Sprint knockback | only when the charge is above 0.9; only it (with a Knockback enchantment up to 1.20.6) slows the attacker x0.6 and ends its sprint, and only on a player (`RemotePlayer.hurtClient` returns true, other entities false) | `Player.attack`, `causeExtraKnockback` |
+| Ticker | +1 in `Player.tick` after the move; 0 when the main-hand stack is another item than the tick before (`ItemStack.isSameItem`: count and durability do not count) | `Player.tick` |
+| Resets | every attack (`MultiPlayerGameMode.attack`), a click on nothing (`startAttack` MISS, then 10 ticks without clicks until the button is released), an aborted dig (`stopDestroyBlock`, sends `ABORT`: after the tick's clicks when released, from 26.3 also from a teleport while digging, in the packet handler before them, and when the game pauses) | the only callers of `resetAttackStrengthTicker` besides the server |
+| Order in a tick | `gameMode.tick` (a slot chosen in the previous tick's keys is sent), keys (hotbar, drop), attack clicks (all buffered clicks), use, `continueAttack` (abort), then the player tick | `Minecraft.tick`, `handleKeybinds` |
+| Attack speed | 4 (delay 5: ticker 5 is the first above 0.9) unless the server sends one; equipment modifiers are applied by the server only (`detectEquipmentUpdates` under `!isClientSide`), and a 1.8 server sends none | `LivingEntity.tick`, `Attributes.ATTACK_SPEED` |
+| ViaVersion | 5.1+: `generic.attack_speed` 20 in every own `UPDATE_ATTRIBUTES`, unconditionally (`minimize-cooldown` removed); 5.0.x: 15.9 when `minimize-cooldown: true` (default). Both are full one tick after a reset. | `EntityPacketRewriter1_9` |
+| Item use completion | from the server's entity event 9 (`S19` status 9), not on the client's own count | `LivingEntity.updateUsingItem` (`!isClientSide`), `Player.handleEntityEvent` |
+
+The plugin reads ViaVersion's setting at startup (log line `Client versions: this server's ViaVersion gives 1.9+
+clients attack speed ...`, `ConnectionEvents.serverViaAttackSpeed`, trace record 73) and the item in each hotbar slot from
+every `S2F`/`S30` of window 0 (`serverSlotItem`, record 74: `id << 16 | data`, data 0 for items with durability), so
+the durability update after each sword hit is not a new item. An attack is `FULL` when the packets prove the charge was
+above 0.9: with ViaVersion's speed processed (an own `S20` the client has answered past since its player entity was
+made), no reset earlier in the same tick (another attack, a miss's swing, an abort) and no possible new item at the end of the previous tick (a slot switch, drop,
+placed or thrown item, a use that may have consumed it, or a server slot change processed between the last two flying
+packets); otherwise 5 ticks after the last reset and new item. `LOW` for a later attack of the same tick, `UNKNOWN` for
+the rest. A proxy's ViaVersion is never assumed: those sessions get no KeepSprint.
 
 ## Timer and Velocity (from 2026-12-21)
 
@@ -331,6 +356,9 @@ and Misplace can fail a legit 26.3 client on a target that runs towards it after
   1.9-1.21.1 client may hold a skipped tick, and they judge little (no false flags, few detections); D and G judge
   with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at
   `low + 1` that may be longer is a possible outlier); not built.
+- KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
+  `S20` is answered) only hits 5 ticks after the last one, so a fast clicker on such a server is hardly judged.
+  Sessions with ViaVersion on the proxy get no KeepSprint (the speed there is not known).
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
   it off, the 1.9+ push rules are not modelled separately from 1.8's.
 

@@ -169,6 +169,9 @@ final class TraceCommand {
                     if (ctx.tickEndReported()) {
                         writer.clientTickEnd(now);
                     }
+                    if (ctx.attackCharge().viaSpeed() > 0.0F) {
+                        writer.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
+                    }
                 }
                 // The S1C echoes of the own flags are reported from here on (WTapC).
                 writer.serverSelfFlags(now, -1);

@@ -121,12 +121,19 @@ public final class AntiCheatPlugin extends JavaPlugin {
         Plugin via = getServer().getPluginManager().getPlugin("ViaVersion");
         boolean tickEnd = viaTickEnd(via);
         sessions.viaTickEnd(tickEnd);
+        float attackSpeed = viaAttackSpeed(via);
+        sessions.viaAttackSpeed(attackSpeed);
         if (via != null) {
             getLogger().info(tickEnd
                     ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
                     + " Timer judges those clients."
                     : "Client versions: this server's ViaVersion (before 5.13) skips idle ticks of 1.21.2+ clients,"
                     + " as of 1.9-1.21.1: no Timer for them. Update ViaVersion to 5.13 or newer.");
+            getLogger().info(attackSpeed > 0.0F
+                    ? "Client versions: this server's ViaVersion gives 1.9+ clients attack speed " + attackSpeed
+                    + ": KeepSprint judges their charged hits."
+                    : "Client versions: this server's ViaVersion gives 1.9+ clients no attack speed (minimize-cooldown"
+                    + " off): KeepSprint judges only their hits 5 ticks after the last swing.");
         }
         checks.load();
         checks.history().start();
@@ -251,6 +258,31 @@ public final class AntiCheatPlugin extends JavaPlugin {
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
             return false;
+        }
+    }
+
+    /**
+     * The attack speed ViaVersion on this server writes into every own {@code S20} of a 1.9+ client
+     * ({@code EntityPacketRewriter1_9}): 20 from 5.1 on, where the option is gone; before, 15.9 with
+     * {@code minimize-cooldown: true} and none with false. 0 when not known: the client then keeps the default 4 as far
+     * as KeepSprint knows ({@code AttackCharge}), which only judges fewer hits.
+     */
+    static float viaAttackSpeed(Plugin via) {
+        if (via == null) {
+            return 0.0F;
+        }
+        try {
+            Object config = Class.forName("com.viaversion.viaversion.api.Via", true, via.getClass().getClassLoader())
+                    .getMethod("getConfig").invoke(null);
+            java.lang.reflect.Method minimize;
+            try {
+                minimize = config.getClass().getMethod("isMinimizeCooldown");
+            } catch (NoSuchMethodException gone) {
+                return 20.0F;
+            }
+            return Boolean.TRUE.equals(minimize.invoke(config)) ? 15.9F : 0.0F;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            return 0.0F;
         }
     }
 
