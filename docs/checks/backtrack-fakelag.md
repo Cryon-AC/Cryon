@@ -51,7 +51,8 @@ without the baseline.
 the loss costs. When the last 6 combat holds each lasted 3+ answers and their excess differs by at most 15 ms, the
 ratio is 1.5 instead of 4. Drip Backtrack also holds while the target is in range without an attack (calm holds), which
 kept its ratio at 2-3 (alfa, 22 Oct: holds of 76-90 ms on a 15 ms floor). Legit bad-connection traces never show 6
-steady holds in a row (their excess ranges 50-500 ms).
+steady holds in a row (their excess ranges 50-500 ms), but a line that only loses packets can, see "BacktrackA, heavy
+ticks and lost packets".
 
 Steady holds also skip the 5 s of calm time (2026-10-29): the prior (one hold per 10 s) stands in for the calm rate, so
 a player who fights from the first second with a fixed delay is judged at the 6th steady hold. Drip Backtrack 100
@@ -147,6 +148,56 @@ Tests: `AnswerFramesTest`, `LagNetworkSimulationTest.backtrackATellsSlowFramesFr
 `.backtrackACatchesShortHoldsAndSlowClients` (the first fails with the old rule, the second without `AnswerFrames`),
 simulator `sim-legit-net-fights-12fps`, `-stutter` and `sim-bypass-smart-backtrack-16fps`, red team
 `slowframes-fights` and `slowframes-stutter`.
+
+## BacktrackA, heavy ticks and lost packets (2026-12-22)
+
+**Heavy ticks.** The rule above dated a frame by its flying packet, but that packet leaves only when its tick has done
+the work before it. On a PC that needs 20 ms per tick the second tick of a frame looked like a frame that ran without
+answering, and the first like a frame without a tick: legit fights at 10-16 fps failed. Now flying packets up to 30 ms
+apart (plus half of what `line` is above 25 ms) with no answer between them are one frame, which began at the first of
+them; all answers of a frame come before its first tick, so an answer between two flying packets is a new frame. And a
+client that ran two ticks in a frame in the last 5 s only shows a frame without a tick by an answer more than 20 ms
+before its flying packet (rule 2; half of `line` otherwise, as before).
+
+**Lost packets.** Steady holds were taken for a cheat's fixed delay because a bad line "holds for whatever the loss
+costs". A lost packet costs the same every time: TCP sends it again a round trip after a later one was written, and that
+one follows at once, or in the next tick if the lost one was the last of its tick, as every packet is behind a proxy that
+sends each tick as one. So a row of 6 holds is no longer steady when the mean of their excess lies between the floor and
+the floor + 50 ms + twice the player's usual excess (+ 3 ms), and more than half of them let go at once (all answers
+within 25 ms, as everything behind a resent packet does). Such holds need 4x the calm rate, 3 standard deviations and
+10 s of calm time again, as uneven ones. 4,447 rows of steady holds from legit lossy lines: the longest is 2.5 ms over
+the bound without the 3 ms.
+
+| Legit simulation | Runs that failed, before | Now |
+|---|---|---|
+| Fights at 10-16 fps with ticks of 20 ms, jitter 8 and 12 | 39 of 72 | 0 |
+| Fights at 10-20 fps with ticks of 10 ms, at 20 fps with 20 ms | 0 of 120 | 0 |
+| 0.5 / 1 / 2 % loss behind a proxy that sends each tick as one packet, 10-60 ms round trip | 6 / 10 / 12 of 24 | 0 |
+| The same with every packet on its own | 0 / 0 / 1 of 24 | 0 |
+| 0.5-4 % loss, 12-144 fps, 10-75 ms round trip, up to seven fights in 300 s | not measured | 0 of 408 |
+
+Ticks of 25 ms are tolerated too as long as the flying packet leaves in the first third of the tick (the player is the
+first entity the client updates). At 30 ms a tick BacktrackA fails again. Not modelled: a sender that only resends after
+three later packets and gets one per tick from such a proxy, which holds for up to two ticks more.
+
+Cheats: of 504 simulated Smart Backtracks of 40-150 ms 492 are caught (496 before; every one of 50 ms and up as before),
+and no hole of the red team's 51 lag attacks moves. Real traces, failures / confirmed:
+
+| Trace | As recorded, before | Now | After 40 s of walking, before | Now |
+|---|---|---|---|---|
+| Drip Backtrack 100 | 8 / 6 | 0 / 0 | 15 / 14 | 14 / 13 |
+| Drip Backtrack 100, alfa | 39 / 38 | 33 / 32 | 55 / 54 | 48 / 47 |
+| Drip Backtrack 100, vanilla-like KB | 27 / 26 | 27 / 26 | 30 / 29 | 30 / 29 |
+| Vape FakeLag, Dynamic 300 (FakeLagC catches it) | 2 / 1 | 0 / 0 | 5 / 4 | 5 / 4 |
+| Vape Backtrack 100, Drip LagRange 302, all others | | unchanged | | unchanged |
+
+The first one starts in its fight and holds for just as long as a lost packet would on its line, so it needs the calm
+time that every player on a server has had before a fight (`LagWarmup`, which `CorpusTest` replays every trace with).
+
+Tests: `LagNetworkSimulationTest.backtrackATellsLostPacketsFromHeldPackets` (13 of 48 runs fail with the old rule) and
+the heavy ticks in `.backtrackATellsSlowFramesFromHeldPackets` (9 of 18), `LagChecksTest.holdsOfOneRoundTripAreNotSteady`
+and `.holdsOfOneRoundTripAreJudgedByTheirRate`, simulator `sim-legit-net-fights-heavy-ticks`, `sim-legit-net-tcp-loss`
+and `-proxy`, red team `slowframes-heavy-ticks`, `lossy-line` and `lossy-line-proxy`.
 
 ## BacktrackB
 

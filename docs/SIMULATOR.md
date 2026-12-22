@@ -140,6 +140,8 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `transaction-delay-100`, `-60-tick` (2026-12-19) | Only `C0F` held 100 ms (timer) / 60 ms (released in the cheat's tick), keep-alives pass | PingSpoofG 22 each |
 | `legit-tabbed-out-20fps`, `-10fps-wifi` (2026-12-19) | Tabbed out with an unfocused FPS cap: frames on a fixed schedule (`steadyFrames`), locked to the server's ticks | 0 (PingSpoofG flagged this live before) |
 | `legit-net-fights-12fps`, `-stutter` (2026-12-22) | The frame rate falls to 12 fps, or six frames a second take 50-100 ms, only while fighting (`fightFps`, `longFramesPerSecond`) | 0 (BacktrackA flagged both before #131) |
+| `legit-net-fights-heavy-ticks` (2026-12-22) | The 12 fps fights on a PC that works 20 ms on every tick (`tickCostMs`): two ticks of a frame arrive 20 ms apart | 0 (BacktrackA flagged it before) |
+| `legit-net-tcp-loss`, `-proxy` (2026-12-22) | 2 % loss sent again as TCP does (`Link.tcp`), and 1 % behind a proxy that sends each tick as one packet (`Link.oneSegment`) | 0 (BacktrackA flagged the proxy line before) |
 | `legit-tabbed-out-4fps-lan` (2026-12-19) | The same at 4 fps on a LAN: most answers wait over 60 ms for their frame | 0 (FakeLagB flagged it before) |
 | `legit-net-knockback`, `-bad` (2026-12-20) | `knockbackMoves`: every `S12` (0.375 up) moves the client the next tick and it falls back to y 64, as 1.8.9 does; `-bad` on a 150 ms line, jitter 40, 3 % loss, Wi-Fi bursts, 15 fps; also as 1.7 | 0 |
 | `pingspoof-94-knockback`, `transaction-delay-30-knockback` (2026-12-20) | PingSpoof (both answers) held 94 ms / only `C0F` held 30 ms, with knockback moves | PingSpoofH 91 / 23 |

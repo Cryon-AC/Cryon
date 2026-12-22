@@ -328,7 +328,10 @@ class LagNetworkSimulationTest {
         }
     }
 
-    /** Slow frames while fighting: the frame rate drops, or six frames a second take 45-100 ms (300 s, seven fights). */
+    /**
+     * Slow frames while fighting: the frame rate drops (also with ticks that take 20 ms each), or six frames a second
+     * take 45-100 ms (300 s, seven fights).
+     */
     static List<Scenario> slowFights() {
         List<Scenario> list = new ArrayList<>();
         for (int fps : new int[]{25, 20, 16, 12, 10}) {
@@ -340,6 +343,16 @@ class LagNetworkSimulationTest {
                         c.down.jitterMs = c.up.jitterMs = jitter;
                     }));
                 }
+            }
+        }
+        for (int fps : new int[]{16, 12, 10}) {
+            for (int down : new int[]{5, 25, 45}) {
+                list.add(new Scenario("fights at " + fps + " fps with 20 ms ticks, " + down + " ms down", c -> {
+                    c.fightFps = fps;
+                    c.tickCostMs = 20;
+                    c.down.baseMs = down;
+                    c.down.jitterMs = c.up.jitterMs = 8;
+                }));
             }
         }
         for (int longest : new int[]{65, 100}) {
@@ -371,6 +384,39 @@ class LagNetworkSimulationTest {
                 Integer failures = run(s.config(seed)).get(CheckType.BACKTRACK_A);
                 if (failures != null) {
                     problems.add(s.name + ", seed " + seed + ": " + failures + " failures");
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.size() + " legit runs failed BacktrackA: " + problems);
+    }
+
+    /**
+     * BacktrackA and lost packets: TCP sends one again a round trip after a later one was written, so on a line that
+     * loses packets every loss holds the answers for the same time. That is no Backtrack with a fixed delay, whether the
+     * server's packets leave one by one or a proxy sends each tick as one.
+     */
+    @Test
+    void backtrackATellsLostPacketsFromHeldPackets() {
+        List<String> problems = new ArrayList<>();
+        for (boolean perTick : new boolean[]{false, true}) {
+            for (int oneWay : new int[]{5, 15, 30}) {
+                for (double loss : new double[]{0.01, 0.02}) {
+                    for (int seed = 1; seed <= 4; seed++) {
+                        Config c = new Config();
+                        c.seed = seed;
+                        c.fps = 144;
+                        c.transactions = 3;
+                        c.down.baseMs = c.up.baseMs = oneWay;
+                        c.down.jitterMs = c.up.jitterMs = seed % 2 == 0 ? 3 : 8;
+                        c.down.tcp = c.up.tcp = true;
+                        c.down.oneSegment = c.up.oneSegment = perTick;
+                        c.down.loss = loss;
+                        Integer failures = run(c).get(CheckType.BACKTRACK_A);
+                        if (failures != null) {
+                            problems.add(2 * oneWay + " ms, " + 100 * loss + " % loss" + (perTick ? " per tick" : "")
+                                    + ", seed " + seed + ": " + failures + " failures");
+                        }
+                    }
                 }
             }
         }

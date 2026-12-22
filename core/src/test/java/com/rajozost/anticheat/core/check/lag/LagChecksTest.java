@@ -29,6 +29,8 @@ class LagChecksTest {
         final long upMs;
         final long downMs;
         final List<long[]> inboundHolds = new ArrayList<>();
+        /** Every packet that reaches the client in {from, to} is handled {delay} later, one by one. */
+        final List<long[]> inboundDelays = new ArrayList<>();
         final List<long[]> outboundHolds = new ArrayList<>();
         final List<long[]> hitches = new ArrayList<>();
         final List<long[]> blinks = new ArrayList<>();
@@ -76,6 +78,16 @@ class LagChecksTest {
             return t;
         }
 
+        /** When the game handles a packet that reached the client at {@code t}. */
+        long handled(long t) {
+            long at = release(inboundHolds, t);
+            for (long[] d : inboundDelays) {
+                // In order: what comes after a delayed packet waits for it.
+                at = Math.max(at, t >= d[0] && t < d[1] ? t + d[2] : t >= d[1] && t < d[1] + d[2] ? d[1] + d[2] : 0);
+            }
+            return at;
+        }
+
         /** When a packet the game wrote at {@code client} leaves the client. */
         long up(long client) {
             return release(outboundHolds, release(blinks, client));
@@ -108,7 +120,7 @@ class LagChecksTest {
                     continue;
                 }
                 events.add(new long[]{s, order++, 3, id});
-                long processed = release(hitches, release(inboundHolds, s + downMs));
+                long processed = release(hitches, handled(s + downMs));
                 events.add(new long[]{up(processed) + upMs, processed * 4 + (answersFirst ? 0 : 3), 1, id});
                 id = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
             }
@@ -202,6 +214,36 @@ class LagChecksTest {
         LagChecks checks = w.run(10_000);
         assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
         assertEquals(1, checks.failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void holdsOfOneRoundTripAreNotSteady() {
+        // A lost packet comes again a round trip and up to a tick later, and all behind it with it: on a 60 ms line that
+        // loses packets every hold lasts the same 110 ms (a legit player with 7 losses in 20 s of fighting failed).
+        Wire lossy = new Wire(30, 30);
+        lossy.holds(lossy.inboundHolds, 1_000, 1_500, 110, 6, true);
+        LagChecks legit = lossy.run(10_000);
+        assertEquals(6, legit.combatHolds(CheckType.BACKTRACK_A));
+        assertEquals(0, legit.failures(CheckType.BACKTRACK_A));
+        // On a 16 ms line a lost packet never takes that long,
+        Wire fast = new Wire(8, 8);
+        fast.holds(fast.inboundHolds, 1_000, 1_500, 110, 6, true);
+        assertEquals(1, fast.run(10_000).failures(CheckType.BACKTRACK_A));
+        // and it never lets the packets behind it come one by one.
+        Wire delay = new Wire(30, 30);
+        for (long from = 1_000; from < 10_000; from += 1_500) {
+            delay.attacks.add(from - 100);
+            delay.inboundDelays.add(new long[]{from, from + 200, 110});
+        }
+        assertEquals(1, delay.run(10_000).failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void holdsOfOneRoundTripAreJudgedByTheirRate() {
+        // The same 110 ms on the 60 ms line, but only while fighting: the calm time before it shows a line without them.
+        Wire w = new Wire(30, 30);
+        w.holds(w.inboundHolds, 15_000, 1_500, 110, 8, true);
+        assertTrue(w.run(30_000).failures(CheckType.BACKTRACK_A) > 0);
     }
 
     @Test

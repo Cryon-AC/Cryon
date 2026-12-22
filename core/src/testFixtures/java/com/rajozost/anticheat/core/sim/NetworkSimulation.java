@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 import java.util.SplittableRandom;
@@ -37,6 +38,15 @@ public final class NetworkSimulation {
         public double baseMs = 10;
         public double jitterMs = 3;
         public double loss;
+        /**
+         * A lost packet comes again when TCP sends it again: once the sender hears that three later packets arrived, or
+         * one of them and a round trip and a quarter have passed (Linux), else after its timeout. So a loss costs a
+         * round trip if more was written behind it in the same tick, and up to a tick more if not. Off: a round trip and
+         * 40-160 ms, whatever else is sent.
+         */
+        public boolean tcp;
+        /** With {@link #tcp}: what is written in the same ms is one packet (a proxy that flushes once per tick). */
+        public boolean oneSegment;
         /** Bursts per second, each holding this direction for burstMinMs to burstMaxMs. */
         public double burstsPerSecond;
         public double burstMinMs = 100;
@@ -51,6 +61,8 @@ public final class NetworkSimulation {
             l.baseMs = baseMs;
             l.jitterMs = jitterMs;
             l.loss = loss;
+            l.tcp = tcp;
+            l.oneSegment = oneSegment;
             l.burstsPerSecond = burstsPerSecond;
             l.burstMinMs = burstMinMs;
             l.burstMaxMs = burstMaxMs;
@@ -199,6 +211,14 @@ public final class NetworkSimulation {
         public double longFramesPerSecond;
         public long longFrameMinMs = 50;
         public long longFrameMaxMs = 100;
+        /**
+         * While fighting: how long the client works on each of a frame's ticks (a weak PC). The frame's answers leave
+         * before the first, a tick's flying packet {@link #tickSendShare} into that tick.
+         */
+        public double tickCostMs;
+        public double tickSendShare = 0.3;
+        /** Transactions the server writes each tick: Cryon also brackets the moves and velocities it must date. */
+        public int transactions = 1;
         /**
          * Frames on a fixed schedule ({@code Display.sync}: a frame cap, e.g. an unfocused FPS limit while tabbed out),
          * exactly every frame interval instead of 0.8-1.2x of it at random. At 20, 10 or 40 fps the frames are locked
@@ -394,6 +414,7 @@ public final class NetworkSimulation {
     private static final int MOVE = 7;
     private static final int SWING = 8;
     private static final int FILLER_ATTACK = 9;
+    private static final long LOST = Long.MAX_VALUE;
     private final ArrayDeque<long[]> downQueue = new ArrayDeque<>();
     private final ArrayDeque<long[]> upQueue = new ArrayDeque<>();
     /** Arrived at the client, not yet handled by a frame. */
@@ -565,6 +586,71 @@ public final class NetworkSimulation {
         return arrival;
     }
 
+    private void down(long t, long kind, long id) {
+        downQueue.add(new long[]{cfg.down.tcp ? tcpArrival(downQueue, cfg.down, t) : downArrival(t), kind, id, t, 0});
+    }
+
+    private void up(long t, long kind, long id) {
+        upQueue.add(new long[]{cfg.up.tcp ? tcpArrival(upQueue, cfg.up, t) : upArrival(t), kind, id, t, 0});
+    }
+
+    /** When a packet written at {@code t} arrives ({@link Link#tcp}), {@link #LOST} if this copy never does. */
+    private long tcpArrival(ArrayDeque<long[]> queue, Link link, long t) {
+        long[] before = queue.peekLast();
+        if (link.oneSegment && before != null && before[3] == t) {
+            return before[0];
+        }
+        return random.nextDouble() < link.loss ? LOST : tcpDelay(link, t);
+    }
+
+    private long tcpDelay(Link link, long t) {
+        long arrival = t + Math.round(link.baseMs + random.nextDouble() * link.jitterMs);
+        if (link == cfg.down) {
+            downLast = Math.max(downLast, arrival);
+            return downLast;
+        }
+        upLast = Math.max(upLast, arrival);
+        return upLast;
+    }
+
+    /** {@link Link#tcp}: sends the lost packets due at {@code t} again. What is behind a lost packet waits for it. */
+    private void resend(ArrayDeque<long[]> queue, Link link, Link back, long t) {
+        if (!link.tcp) {
+            return;
+        }
+        long backMs = Math.round(back.baseMs + back.jitterMs / 2);
+        long rtt = Math.round(link.baseMs + link.jitterMs / 2) + backMs;
+        int heard = 0;
+        long lastHeard = -1;
+        long[] same = null;
+        for (Iterator<long[]> it = queue.descendingIterator(); it.hasNext(); ) {
+            long[] p = it.next();
+            if (p[0] != LOST) {
+                if (p[0] + backMs <= t && !(link.oneSegment && p[3] == lastHeard)) {
+                    heard++;
+                    lastHeard = p[3];
+                }
+                continue;
+            }
+            if (link.oneSegment && same != null && same[3] == p[3]) {
+                p[0] = same[0];
+                p[4] = same[4];
+                continue;
+            }
+            // Lost again: only the timeout is left (at least 200 ms on Linux).
+            boolean due = p[4] == 0 ? heard >= 3 || heard >= 1 && 4 * (t - p[3]) >= 5 * rtt
+                    || t - p[3] >= Math.max(200L, 2 * rtt)
+                    : t - p[4] >= Math.max(200L, 2 * rtt);
+            if (due) {
+                p[4] = t;
+                if (random.nextDouble() >= link.loss) {
+                    p[0] = tcpDelay(link, t);
+                }
+                same = p;
+            }
+        }
+    }
+
     /** When an outgoing packet written by the game at {@code t} leaves the client, given the cheat. */
     private long cheatOut(long t, int kind) {
         switch (cfg.cheat) {
@@ -613,7 +699,7 @@ public final class NetworkSimulation {
         long out = Math.max(outLast, cheatOut(t, kind));
         outLast = out;
         held(kind, out - t);
-        upQueue.add(new long[]{upArrival(out), kind, id});
+        up(out, kind, id);
     }
 
     private boolean blinking(long t) {
@@ -645,7 +731,7 @@ public final class NetworkSimulation {
             long out = Math.max(outLast, t);
             outLast = out;
             held((int) p[1], out - p[0]);
-            upQueue.add(new long[]{upArrival(out), p[1], p[2]});
+            up(out, p[1], p[2]);
         }
     }
 
@@ -823,7 +909,7 @@ public final class NetworkSimulation {
             if (serverTickDue(t)) {
                 long serverTick = serverTicks++;
                 sink.serverTransaction(nanos, 0, txId, false);
-                downQueue.add(new long[]{downArrival(t), TX, txId});
+                down(t, TX, txId);
                 txId = (short) (txId == -30_000 ? -1 : txId - 1);
                 if (cfg.movingTarget && serverTick % 2 == 0) {
                     long period = Math.round(4 * cfg.strafeHalfWidth / cfg.strafeSpeed) * 50;
@@ -836,12 +922,17 @@ public final class NetworkSimulation {
                             sink.serverEntityRelativeMove(nanos, TWIN, fixed - serverTargetX, 0, 0, true);
                         }
                         serverTargetX = fixed;
-                        downQueue.add(new long[]{downArrival(t), MOVE, fixed});
+                        down(t, MOVE, fixed);
                     }
+                }
+                for (int k = 1; k < cfg.transactions; k++) {
+                    sink.serverTransaction(nanos, 0, txId, false);
+                    down(t, TX, txId);
+                    txId = (short) (txId == -30_000 ? -1 : txId - 1);
                 }
                 if (fighting(t) && random.nextDouble() < cfg.knockbackPerSecond / 20.0) {
                     sink.serverEntityVelocity(nanos, SELF, 2000, 3000, 0);
-                    downQueue.add(new long[]{downArrival(t), OTHER, 0});
+                    down(t, OTHER, 0);
                 }
             }
             boolean silent = lastFlyingAtServer >= 0 && t - lastFlyingAtServer >= 100;
@@ -850,10 +941,11 @@ public final class NetworkSimulation {
                     lastProbe = t;
                 }
                 sink.serverKeepAlive(nanos, keepAliveId);
-                downQueue.add(new long[]{downArrival(t), KEEPALIVE, keepAliveId});
+                down(t, KEEPALIVE, keepAliveId);
                 keepAliveId++;
             }
             // The client's packets reach the server.
+            resend(upQueue, cfg.up, cfg.down, t);
             while (!upQueue.isEmpty() && upQueue.peek()[0] <= t) {
                 long[] p = upQueue.poll();
                 switch ((int) p[1]) {
@@ -885,6 +977,7 @@ public final class NetworkSimulation {
                 }
             }
             // The server's packets reach the client; keep-alives are answered on the network thread.
+            resend(downQueue, cfg.down, cfg.up, t);
             while (!downQueue.isEmpty() && downQueue.peek()[0] <= t) {
                 long[] p = downQueue.poll();
                 if (gatesIncoming()) {
@@ -954,9 +1047,10 @@ public final class NetworkSimulation {
                     tickBase = t - 10 * tickMs;
                     due = 10;
                 }
+                double cost = cfg.tickCostMs > 0 && fighting(t) ? cfg.tickCostMs : 0;
                 for (long k = 0; k < due; k++) {
                     tickBase += tickMs;
-                    tick(t);
+                    tick(t + Math.round((k + cfg.tickSendShare) * cost));
                 }
             }
         }
