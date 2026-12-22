@@ -115,6 +115,8 @@ final class PacketFuzzer {
     private final boolean modern;
     /** 1.9+ without {@link #tickEnd}: a tick that moved nothing sends nothing. */
     private final boolean skips;
+    /** ViaVersion on the proxy ({@code simulate-pt}): it writes a status-only packet for each idle tick ({@link #fill}). */
+    private final boolean fills;
     final int[] counts = new int[KINDS.length];
 
     private final Random r;
@@ -292,10 +294,10 @@ final class PacketFuzzer {
     private final Hit hit = new Hit();
 
     PacketFuzzer(long seed, Mode mode, int ticks) {
-        this(seed, mode, ticks, Protocols.V1_8, false);
+        this(seed, mode, ticks, Protocols.V1_8, false, false);
     }
 
-    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd) {
+    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, boolean fills) {
         if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
             throw new IllegalArgumentException("only 1.21.2+ clients end their ticks: " + protocol);
         }
@@ -308,6 +310,10 @@ final class PacketFuzzer {
         this.legacy = Protocols.legacy(protocol);
         this.modern = Protocols.newerThan18(protocol);
         this.skips = Protocols.skipsTicks(protocol, tickEnd);
+        if (fills && !skips) {
+            throw new IllegalArgumentException("only a client that skips idle ticks gets the filler: " + protocol);
+        }
+        this.fills = fills;
         this.world.protocol = protocol;
         this.moveThreshold = Protocols.movementThresholdSquared(protocol);
         this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
@@ -2073,8 +2079,39 @@ final class PacketFuzzer {
         upSize++;
     }
 
+    /** The translator's idle task ({@link #fill}): its next run, when it next writes, and the client's last ground. */
+    private long fillPoll;
+    private long nextFill = Long.MAX_VALUE;
+    private boolean fillGround;
+
+    /**
+     * ViaVersion's {@code ViaIdleThread} up to {@code until}: every 50 ms, a status-only packet with the client's last
+     * ground if no packet of the connection is ahead of its 20 per second ({@code MovementTracker}: every flying packet,
+     * the client's or its own, moves the next one on by 50 ms, at most 20 behind).
+     */
+    private void fill(long until) {
+        if (nextFill == Long.MAX_VALUE) {
+            return;
+        }
+        for (; fillPoll <= until; fillPoll += TICK) {
+            if (nextFill <= fillPoll) {
+                written = Math.max(fillPoll, written);
+                sink.clientFlying(written, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, fillGround);
+                count(K_FLYING);
+                nextFill(fillPoll);
+            }
+        }
+    }
+
+    private void nextFill(long now) {
+        nextFill = Math.max(nextFill + TICK, now - 20L * TICK);
+    }
+
     private void flushUp(long until) {
         while (upSize > 0 && upAt[upHead] <= until) {
+            if (fills) {
+                fill(upAt[upHead]);
+            }
             write(upPacket[upHead], upAt[upHead]);
             upPacket[upHead] = null;
             upHead = (upHead + 1) & (QUEUE - 1);
@@ -2096,6 +2133,14 @@ final class PacketFuzzer {
                     break;
                 }
                 sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
+                if (fills) {
+                    if (nextFill == Long.MAX_VALUE) {
+                        nextFill = t;
+                        fillPoll = t + r.nextInt((int) TICK);
+                    }
+                    nextFill(t);
+                    fillGround = k.b3;
+                }
                 count(k.b1 ? (k.b2 ? K_POS_LOOK : K_POS) : (k.b2 ? K_LOOK : K_FLYING));
                 break;
             case Pk.TX:

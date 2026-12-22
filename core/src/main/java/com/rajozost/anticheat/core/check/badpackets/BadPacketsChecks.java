@@ -711,9 +711,6 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
         if (player.self().positionExact() || riding || forced || player.tickEndAlone()) {
             noPositionRun = 0;
-        } else if (!player.playerTicked()) {
-            // A 1.21.2+ client that waits for the chunk under it ends its ticks without ticking the player: no position is
-            // due, and its position refresh does not count them.
         } else if (++noPositionRun >= MAX_NO_POSITION_TICKS) {
             noPositionRun = 0;
             judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
@@ -721,7 +718,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsL: a position sent without moving 0.03 (1.18.2+: 2.0E-4) before positionUpdateTicks reached 20.
         if (riding || forced) {
             sentKnown = false;
-        } else if (player.playerTicked()) {
+        } else {
             ticksSinceSent++;
             if (!oneTick) {
                 sentExact = false;

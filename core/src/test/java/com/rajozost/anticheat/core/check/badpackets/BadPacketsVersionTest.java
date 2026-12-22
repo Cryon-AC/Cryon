@@ -125,8 +125,9 @@ class BadPacketsVersionTest {
 
     // ---- E, F, G, K ------------------------------------------------------------------------------------------------
 
+    /** 1.21.4+ ticks its player in a chunk it does not have too: only a join or respawn stops it. */
     @Test
-    void waitingForAChunkAfterATeleportIsNotJudgedE() {
+    void teleportToAChunkNotLoadedOwesItsPositionE() {
         version(769);
         player.clientTickEnd(0);
         fly(0, true, 1.0, true, 0F);
@@ -135,17 +136,10 @@ class BadPacketsVersionTest {
         player.clientFlying(20 * MS, true, 500.0, 64, 1, true, 90F, 10F, false);
         player.clientTransaction(21 * MS, 0, (short) -1, true);
         long ms = 20;
-        for (int i = 0; i < 60; i++) {
-            fly(ms += 50, false, 0, false, 0F);
-        }
-        assertEquals(0, failures(CheckType.BADPACKETS_E));
-        // The chunk came and the first player tick sent its position: from there one is due every 20 ticks again.
-        fly(ms += 50, true, 500.0, true, 90F);
-        for (int i = 0; i < 25; i++) {
+        for (int i = 0; i < 22; i++) {
             fly(ms += 50, false, 0, false, 0F);
         }
         assertEquals(1, failures(CheckType.BADPACKETS_E));
-        assertEquals(0, failures(CheckType.BADPACKETS_L));
     }
 
     @Test

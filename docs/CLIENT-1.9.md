@@ -218,8 +218,13 @@ TimerA/B/C and VelocityA-C, E-J judge 1.9+ clients in the same engine as 1.8.9, 
 idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a skipped tick can and cannot hide
 (`core/.../version/TickGaps.java`, per check):
 
-- A status-only flying packet with unchanged onGround is the translator's idle packet, and no check sees it ("Idle
-  packets").
+- A status-only flying packet with unchanged onGround is the translator's idle filler, which `PlayerContext.clientFlying`
+  drops before any check sees it: ViaVersion's idle task writes it on its own 50 ms clock, between any two of the
+  client's packets (an attack and its swing, an ABORT and its START). Every client then looks like one whose ViaVersion
+  runs on the server: its own packets alone tell its ticks. The filler has the last tick's onGround
+  (`SelfState.tickGround`), up to ViaVersion 5.13.0 also a teleport answer's. TimerA still judges when it comes
+  (`IdlePacketListener`). Such a packet is kept only when ViaVersion on this server writes none
+  (`PlayerContext.idleFillerHidden`): a 1.21.2+ client then sent it itself, when its wall contact changed.
 - Two packets are proven adjacent ticks when the fall between them is too large to hide a skipped tick: in the air
   gravity alone adds 0.08 x 0.98 per tick, so after the first air tick a skipped tick would have moved more than the
   move threshold. `adjacent()` needs nothing but the fall (world-free); `adjacentInOpenAir()` also uses the rise and
@@ -625,6 +630,7 @@ Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags
   ticks a span may hold, windows "more than N ticks" (AimN's calm) one tick per packet. Runs of consecutive ticks
   (AimA-C, H, J, M, N's pairs, KillAuraN's share runs, AimO's tracking) start again after a span that may hold skipped
   ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window.
+  An attack before the translator's idle filler belongs to the client's next own packet.
 - AimF, KillAuraG and AimO: the crosshair half width 0.3. AimE: the sneaking eye of the release.
 - KillAuraF and G for 1.11+: a snap (or jump) attacked in its own tick whose next tick did not turn, or held exactly
   before the return, is one frame of a low frame rate and not judged. An aura that re-aims in the next tick is.
@@ -860,8 +866,7 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
 Checks (version branches, only flags, also with ViaVersion on the proxy through `VersionHold.versionFree`):
 
 - Unchanged on 1.9+: A, B, C, E, H, I, N, O, P, R, T, U, V.
-- **E**, **L**: the ticks a 1.21.2+ client ends while it waits for the chunk under it are not counted (it does not tick
-  the player, `PlayerContext.playerTicked`). E: nor any other tick only the tick end may have sent (`tickEndAlone`).
+- **E**: ticks only the tick end may have sent are not counted (`tickEndAlone`).
 - **D**: a rotation repeating one from a use-shaped packet (`tickMaybeUse`) is not judged.
 - **F**, **K**: judged on spans proven one tick (`TickSpans`); K counts no 1.13+ window click.
 - **G**: not judged (no sword blocking).

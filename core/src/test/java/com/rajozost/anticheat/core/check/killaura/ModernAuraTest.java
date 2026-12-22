@@ -240,10 +240,11 @@ class ModernAuraTest {
         ctx.clientFlying(now + 3, false, 0, 0, 0, false, 0F, 0F, true);
     }
 
-    /** Attacks in a tick the client skipped, which the translator filled, and in the next one. */
+    /** Attacks around the translator's idle packet, a skipped tick later: they may lie in two ticks of the client's. */
     @Test
     void twoTargetsAroundAnIdlePacketPass() {
         start(340);
+        now += TICK;
         ctx.clientAttack(now + 1, A);
         ctx.clientSwing(now + 2);
         idlePacket();

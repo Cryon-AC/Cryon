@@ -296,7 +296,6 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean tickStatusOnly;
     /** The tick's position proves that no tick was skipped before it ({@link #movedTooFarForSkip}). */
     private boolean movedEveryTick;
-    private boolean playerTicked = true;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
     /** Valid during {@link TickListener} callbacks: a C0A arrived in the tick that just ended. */
@@ -891,8 +890,13 @@ public final class PlayerContext implements ConnectionEvents {
      * translator's cannot come.
      */
     private boolean idlePacket(boolean onGround) {
-        return skipsTicks() && onGround == self.tickGround()
-                && !(Protocols.sendsTickEnd(protocol) && idleFillerHidden());
+        if (!skipsTicks()) {
+            return false;
+        }
+        // The filler has the last tick's ground, up to ViaVersion 5.13.0 also a teleport answer's.
+        boolean fills = !idleFillerHidden();
+        return (fills || !Protocols.sendsTickEnd(protocol))
+                && (onGround == self.tickGround() || fills && onGround == self.onGround());
     }
 
     @Override
@@ -907,6 +911,10 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             return;
+        }
+        clientPackets++;
+        if (swingDue) {
+            attackWithoutSwing();
         }
         clientPackets++;
         if (swingDue) {
@@ -938,7 +946,7 @@ public final class PlayerContext implements ConnectionEvents {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
                 int skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
-                oneTick = skippedTicks.anchored();
+                oneTick = skippedTicks.anchored() && skipped == 0;
                 coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
                 if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
                     skippedTicks.record(nanos);
@@ -967,7 +975,7 @@ public final class PlayerContext implements ConnectionEvents {
             attacks.onTick(nanos);
             // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
             fireballs.beforePick(latency.ackedSequence());
-            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick && skippedBeforeTick == 0);
+            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick);
             fireballs.advance();
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
@@ -984,11 +992,6 @@ public final class PlayerContext implements ConnectionEvents {
             border.tick(nanos, latency.ackedSequence(), self.hasPosition(), self.x(), self.z(), legacyClient());
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
-        // A 1.9+ client does not tick the player while the chunk under it is not loaded, but ViaVersion still ends each
-        // tick with an empty packet (1.21.2+) or fills it (a proxy). After a teleport that shows: a player tick would
-        // have sent the new position.
-        playerTicked = protocol <= Protocols.V1_8 || hasPos || hasLook
-                || !self.owesPosition(Protocols.movementThresholdSquared(protocol));
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
         if (hasPos) {
             ackedAtLastPosition = latency.ackedSequence();
@@ -2628,14 +2631,6 @@ public final class PlayerContext implements ConnectionEvents {
                 || (viaSettings & ViaSettings.SIMULATE_PT) == 0);
     }
 
-    /**
-     * Valid during {@link TickListener} callbacks: false if the tick certainly did not move the player (a 1.9+ client
-     * whose chunk has not loaded since a teleport): it stands where the teleport put it, with no motion.
-     */
-    public boolean playerTicked() {
-        return playerTicked;
-    }
-
     public UUID uuid() {
         return uuid;
     }
@@ -2869,8 +2864,8 @@ public final class PlayerContext implements ConnectionEvents {
     /**
      * Attacks that arrived without their arm swing: for 1.8 directly before them (a {@code C0A} with no flying packet,
      * sneak/sprint action or other attack in between), for 1.9+ as the next packet after them
-     * ({@link Protocols#swingsAfterAttack}; a transaction answer or the translator's idle filler may come between). A
-     * 1.9+ attack is counted when the packet after it arrives.
+     * ({@link Protocols#swingsAfterAttack}; a transaction answer may come between). A 1.9+ attack is
+     * counted when the packet after it arrives.
      */
     public long attacksWithoutSwing() {
         return attacksWithoutSwing;

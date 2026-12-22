@@ -52,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #memory}: under chaos, what the context and its checks hold stops growing.</li>
  *   <li>{@link #versions}, {@link #versionsChaos}, {@link #versionsMemory}: the same for 1.7.10 (ViaRewind) and the
  *       1.9-1.21 releases (ViaVersion, {@link #VERSIONS}), wired as the plugin wires each.</li>
+ *   <li>{@link #filled}: the 1.9-1.21.1 releases with ViaVersion on the proxy, which fills their idle ticks.</li>
  * </ul>
  * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
  * its relatives, Phase, Inventory, AuraBait, GuardClone and Client.
@@ -111,16 +112,26 @@ class PacketFuzzTest {
                 + "from TCP retransmission (STATUS.md)"));
     }
 
-    /** A client version: its protocol, and for 1.21.2+ whether ViaVersion 5.13+ ends its ticks. */
+    /**
+     * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, and for one that skips idle
+     * ticks whether ViaVersion on the proxy fills them.
+     */
     static final class Client {
         final int protocol;
         final boolean tickEnd;
+        final boolean fills;
         final String name;
 
         Client(int protocol, boolean tickEnd) {
+            this(protocol, tickEnd, false);
+        }
+
+        Client(int protocol, boolean tickEnd, boolean fills) {
             this.protocol = protocol;
             this.tickEnd = tickEnd;
-            this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "");
+            this.fills = fills;
+            this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
+                    + (fills ? "+filled" : "");
         }
 
         boolean via() {
@@ -157,11 +168,30 @@ class PacketFuzzTest {
         return VERSIONS[(int) Math.floorMod(seed, (long) VERSIONS.length)];
     }
 
+    /** The releases {@link #filled} cycles through: those whose idle ticks ViaVersion on the proxy fills. */
+    static final Client[] FILLED = {
+            new Client(Protocols.V1_9, false, true), new Client(340, false, true), new Client(404, false, true),
+            new Client(498, false, true), new Client(754, false, true), new Client(756, false, true),
+            new Client(Protocols.V1_18_2, false, true), new Client(763, false, true),
+            new Client(Protocols.V1_21, false, true)};
+
+    static Client filled(long seed) {
+        return FILLED[(int) Math.floorMod(seed, (long) FILLED.length)];
+    }
+
     /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
     static {
         KNOWN_VERSIONS.put("BacktrackE", new Known(9, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
+    }
+
+    /** Those of {@link #filled}: {@link #KNOWN_VERSIONS}' and its own. */
+    static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
+
+    static {
+        KNOWN_FILLED.put("PredictionA", new Known(1, "1.14.4: a jump lands 0.00002 beside the prediction (tolerance "
+                + "0.00001), one failure, nothing confirmed; not from the filler, PredictionA's own"));
     }
 
     /**
@@ -212,7 +242,7 @@ class PacketFuzzTest {
         String name = "fuzz-" + mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
-            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd);
+            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills);
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
@@ -521,6 +551,16 @@ class PacketFuzzTest {
     @Test
     void versions() {
         vanillaRuns("Versions", "versions", 3_000_001, PacketFuzzTest::version, KNOWN_VERSIONS);
+    }
+
+    /**
+     * {@link #versions} with ViaVersion on the proxy: its status-only packet for each idle tick ({@code simulate-pt})
+     * comes between any two of the client's packets and is none of its ticks.
+     */
+    @Test
+    void filled() {
+        vanillaRuns("Versions, idle ticks filled by the proxy", "filled", 6_000_001, PacketFuzzTest::filled,
+                KNOWN_FILLED);
     }
 
     private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,
