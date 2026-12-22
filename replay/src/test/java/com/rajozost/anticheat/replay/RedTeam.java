@@ -1621,8 +1621,11 @@ final class RedTeam {
                 "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> sim.pauseEvery = 12,
                 (sim, x) -> sim.burst = x[0]));
         list.add(movementCheat("speed-omit", "Speed med hver anden position udeladt (look-only)", "% hurtigere",
-                new Param("speed", 1.0, 1.6, false), 0.002, sim -> sim.omitEvery = 2,
-                (sim, x) -> sim.groundSpeed = x[0]));
+                new Param("speed", 1.0, 1.6, false), 0.002, sim -> { },
+                (sim, x) -> {
+                    sim.groundSpeed = x[0];
+                    sim.omitEvery = x[0] > 1.0 ? 2 : 0;
+                }));
         list.add(movementCheat("sneak-speed", "Sneak i fuld fart (sneak meldt 70 % af tiden)", "% hurtigere",
                 new Param("speed", 1.0, 3.0, false), 0.002, sim -> sim.sneakShare = 0.7,
                 (sim, x) -> sim.sneakSpeed = x[0]));
@@ -2228,8 +2231,11 @@ final class RedTeam {
     private static Attack branchCheat(String id, String cheat, int branch, double max, int omitEvery) {
         return movementCheat(id, cheat, "% hurtigere", new Param("speed", 1.0, max, false), 0.002, sim -> {
             sim.branch = branch;
-            sim.omitEvery = omitEvery;
-        }, (sim, x) -> sim.branchSpeed = x[0]);
+        }, (sim, x) -> {
+            sim.branchSpeed = x[0];
+            // Not at the vanilla speed: a position left out is part of the cheat, and its failures must count.
+            sim.omitEvery = x[0] > 1.0 ? omitEvery : 0;
+        });
     }
 
     /**
