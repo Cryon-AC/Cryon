@@ -119,7 +119,7 @@ class LiveHumansTest {
             h.add(b);
             // Parkour lane, platforms one above the ground.
             int parkourZ = row + 40;
-            Parkour parkour = new Parkour(GROUND, parkourZ, 0, 70);
+            Parkour parkour = new Parkour(GROUND, parkourZ, 0, 69);
             Human p = new Human("SynParkour" + t, "parkour", l, seed++, 1.5, GROUND + 1, parkourZ + 0.5, -90.0F,
                     parkour).activity("gap jumps landed", 8, () -> parkour.jumps);
             p.setup.addAll(Parkour.course(0, 70, GROUND, parkourZ, seed * 31L));
@@ -139,6 +139,7 @@ class LiveHumansTest {
             a.cpsMin = 5.5D;
             a.cpsMax = 12.0D;
             a.jumpChance = 0.04D;
+            a.motorNoise = 0.35D;
             Fighter c = new Fighter("SynPvpA" + t);
             c.cps = 10.5D;
             c.cpsDrift = 1.5D;
@@ -146,6 +147,7 @@ class LiveHumansTest {
             c.cpsMax = 14.0D;
             c.keepDistance = 2.7D;
             c.rightClickChance = 0.03D;
+            c.motorNoise = 0.35D;
             Human pa = new Human("SynPvpA" + t, "pvp", l, seed++, 0.5, GROUND, pvpZ + 0.5, -90.0F, a);
             Human pb = new Human("SynPvpB" + t, "pvp-blockhit", l, seed++, 4.5, GROUND, pvpZ + 0.5, 90.0F, c);
             pa.activity("attacks", 15, () -> pa.bot.attacksSent);
@@ -190,6 +192,7 @@ class LiveHumansTest {
                 x.bot = new Bot(x.name, x.seed, x.script);
                 x.bot.sensitivity = 0.3F + (float) x.bot.random.nextInt(9) * 0.05F;
                 x.bot.fps = FPS[x.bot.random.nextInt(FPS.length)];
+                x.bot.carrySubCounts = true;
                 int port = server.port;
                 if (x.link.profile != null) {
                     x.proxy = new LagProxy(server.port, x.link.profile, x.seed * 7919L + x.name.hashCode());
@@ -220,7 +223,17 @@ class LiveHumansTest {
             for (Human x : humans) {
                 x.bot.go = true;
             }
-            Thread.sleep(seconds * 1000L);
+            boolean debug = Boolean.getBoolean("live.humans.debug");
+            for (long s = 0; s < seconds; s++) {
+                Thread.sleep(1000L);
+                if (debug && s % 5 == 0) {
+                    for (Human x : humans) {
+                        System.out.printf(Locale.ROOT, "[%3ds] %s %.2f %.2f %.2f ground=%s water=%s %s=%d%n", s, x.name,
+                                x.bot.p.x, x.bot.p.y, x.bot.p.z, x.bot.p.onGround, x.bot.p.inWater, x.activity,
+                                x.activityCount.getAsInt());
+                    }
+                }
+            }
             for (Human x : humans) {
                 x.bot.go = false;
             }

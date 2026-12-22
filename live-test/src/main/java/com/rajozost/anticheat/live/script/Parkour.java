@@ -46,8 +46,9 @@ public final class Parkour implements Bot.Script {
     }
 
     /**
-     * The commands that build a lane from {@code x0} to {@code x1}: a start and an end platform of four blocks, and
-     * platforms of two to five blocks between gaps of one to four. A platform's inner blocks may be one higher.
+     * The commands that build a lane from {@code x0} to {@code x1 - 1}: a start platform of four blocks, platforms of
+     * two to five blocks between gaps of one to four (a platform's inner blocks may be one higher), and an end platform
+     * up to {@code x1 - 1}.
      */
     public static List<String> course(int x0, int x1, int lowY, int laneZ, long seed) {
         Random r = new Random(seed);
@@ -68,8 +69,8 @@ public final class Parkour implements Bot.Script {
             }
             x = from + len;
         }
-        int end = x + 2;
-        out.add(String.format("fill %d %d %d %d %d %d stone", end, lowY, laneZ, end + 3, lowY, laneZ));
+        // The end platform reaches x1 - 1, where the bot turns round.
+        out.add(String.format("fill %d %d %d %d %d %d stone", x + 2, lowY, laneZ, x1 - 1, lowY, laneZ));
         return out;
     }
 
@@ -120,7 +121,7 @@ public final class Parkour implements Bot.Script {
             return;
         }
         int bx = Bot.floor(b.p.x);
-        if (b.onGround() && ((dir > 0 && bx >= endX - 1) || (dir < 0 && bx <= startX + 1))) {
+        if (b.onGround() && feetOnCourse(b) && ((dir > 0 && bx >= endX - 1) || (dir < 0 && bx <= startX + 1))) {
             dir = -dir;
             turnTicks = 12 + b.random.nextInt(15);
             gapAt = Integer.MIN_VALUE;
@@ -128,7 +129,9 @@ public final class Parkour implements Bot.Script {
         }
         int feet = Bot.floor(b.p.y + 1.0E-6D);
         // Look a few blocks ahead along the lane, keep to its middle.
-        float drift = (float) ((b.p.z - (laneZ + 0.5D)) * 20.0D) * (dir > 0 ? 1.0F : -1.0F);
+        // Yaw -90 + d walks towards +z for d > 0, yaw 90 + d towards -z.
+        float drift = (float) Math.max(-25.0D, Math.min(25.0D, (b.p.z - (laneZ + 0.5D)) * 20.0D))
+                * (dir > 0 ? -1.0F : 1.0F);
         aim.toward(b, laneYaw() + drift + (float) (b.random.nextGaussian() * 0.8D),
                 14.0F + (float) (b.random.nextGaussian() * 2.0D));
         b.forward = 1;
@@ -137,7 +140,10 @@ public final class Parkour implements Bot.Script {
             return;
         }
         if (feet < lowY + 1) {
-            // On the ground after a miss: walk on, climb the next platform's low end.
+            // On the ground after a miss: walk on, climb the next platform's low end (back if past the lane).
+            if (dir > 0 && bx > endX || dir < 0 && bx < startX) {
+                dir = -dir;
+            }
             b.jump = b.p.collidedHorizontally || solid(b, bx + dir, lowY) && distToNext(b, bx + dir) < 0.75D;
             gapAt = Integer.MIN_VALUE;
             return;
@@ -178,6 +184,10 @@ public final class Parkour implements Bot.Script {
             gapAt = Integer.MIN_VALUE;
             walkGap = false;
         }
+    }
+
+    private boolean feetOnCourse(Bot b) {
+        return b.p.y >= lowY + 0.99D;
     }
 
     /** Distance from the bot's centre to the near side of block column {@code x} along the lane. */

@@ -198,6 +198,10 @@ public class Bot {
     public float turnYaw;
     public float turnPitch;
     private int pendingYawCounts;
+    /** Keeps the fraction of a mouse count a turn left over for the next tick (instead of rounding each tick). */
+    public boolean carrySubCounts;
+    private double yawRemainder;
+    private double pitchRemainder;
     private int pendingPitchCounts;
     /** {@code gameSettings.mouseSensitivity} (0.5 = 100 %). */
     public float sensitivity = 0.5F;
@@ -485,8 +489,20 @@ public class Bot {
             turnYaw = 0.0F;
             turnPitch = 0.0F;
         }
-        pendingYawCounts += (int) Math.round(turnYaw / step);
-        pendingPitchCounts += (int) Math.round(-turnPitch / step);
+        if (carrySubCounts) {
+            // A mouse sensor reports whole counts and keeps the part of a count the hand moved for the next report.
+            yawRemainder += turnYaw / step;
+            pitchRemainder += -turnPitch / step;
+            int cy = (int) yawRemainder;
+            int cp = (int) pitchRemainder;
+            yawRemainder -= cy;
+            pitchRemainder -= cp;
+            pendingYawCounts += cy;
+            pendingPitchCounts += cp;
+        } else {
+            pendingYawCounts += (int) Math.round(turnYaw / step);
+            pendingPitchCounts += (int) Math.round(-turnPitch / step);
+        }
         turnYaw = 0.0F;
         turnPitch = 0.0F;
         if (leftClickCounter > 0) {

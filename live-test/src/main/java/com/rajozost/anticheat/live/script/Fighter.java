@@ -40,6 +40,8 @@ public class Fighter implements Bot.Script {
     public double cpsDrift;
     public double cpsMin = 5.0D;
     public double cpsMax = 14.0D;
+    /** {@link Aim#motorNoise} of its hand. */
+    public double motorNoise;
     /** Chance per tick of a jump while it closes in on the ground (jump approach, crit attempts); 0 = none. */
     public double jumpChance;
 
@@ -51,6 +53,7 @@ public class Fighter implements Bot.Script {
     public void start(Bot b) {
         aim = new Aim(b.random);
         aim.maxTurn = 9.0F;
+        aim.motorNoise = motorNoise;
         nextClickMs = gap(b);
     }
 
