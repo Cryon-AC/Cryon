@@ -1455,7 +1455,10 @@ public final class CheckService implements ViolationSink {
             // first, so a move Phase fails is Phase's alert.
             PhaseChecks modernPhase = new PhaseChecks(cfg, sink);
             session.register(modernPhase);
-            PredictionChecks modernPrediction = new PredictionChecks(cfg, sink);
+            // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
+            // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
+            int via = ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"));
+            PredictionChecks modernPrediction = new PredictionChecks(cfg, sink, via);
             modernPrediction.setVia(viaBlocks);
             modernPrediction.setMoveOwner(modernPhase);
             session.register(modernPrediction);
@@ -1464,6 +1467,8 @@ public final class CheckService implements ViolationSink {
             // Drained by WallService like a 1.8 client's (BukkitMotionView: unpushed, plainFloorUnder).
             session.register(new SpeedChecks(cfg, sink));
             session.register(new FlyChecks(cfg, sink));
+            // NoSlowA (and NoSlowB in PredictionChecks): an item use counts from the flag byte that proves it.
+            session.register(new NoSlowChecks(cfg, sink, via));
             // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
             // (AttackCharge: ViaVersion's attack speed, resets, item changes); judged on the main thread like 1.8.
             session.register(new KeepSprintChecks(cfg, sink));
@@ -1472,10 +1477,7 @@ public final class CheckService implements ViolationSink {
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
-            // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
-            // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
-            session.register(new AutoBlockChecks(cfg, sink,
-                    ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"))));
+            session.register(new AutoBlockChecks(cfg, sink, via));
             // The release's break speeds (BreakSpeed: its tool and hardness rules) and dig order; spans that may hold
             // skipped ticks are counted at their most.
             session.register(new FastBreakChecks(cfg, sink));
@@ -1910,7 +1912,7 @@ public final class CheckService implements ViolationSink {
     /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly(Session, CheckType)}); Reach and Hitbox are not new. */
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction",
-            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step",
+            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step", "NoSlow",
             "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",

@@ -142,6 +142,20 @@ Read in ViaVersion `29e220a` (5.13.x) and the decompiled 1.9.4, 1.12.2, 1.16.5, 
 A 1.9+ client moves window stacks and drops its stack in hand itself (1.8.9 waits for the server), so a window click or
 a drop may end its item use without a release.
 
+**The server's flag byte starts and stops the client's item use.** ViaVersion adds the 1.9 hand state to every `S1C` with
+a player's flag byte, the client's own included: bit 0x10 (eating, blocking, drawing) becomes "main hand active"
+(`EntityPacketRewriter1_9.handleEntityData`, ViaVersion `29e220a`). When the client processes it, it stops a use that the
+byte does not have, and starts one with whatever is in its main hand when the byte has it and it uses nothing
+(`LocalPlayer.onSyncedDataUpdated` / `notifyDataManagerChange`, read in 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.17.1, 1.19.4 and
+1.21.1-1.21.11). 1.8.9 ignores the bit for itself. What follows (`PlayerContext.ItemUseListener.onServerUseFlag`):
+
+- The byte of a release reaches a client that draws or blocks again: the new use stops, and with the key held the client
+  sends another `C08` without a `C07` (AutoBlockA).
+- The byte of a use that was shorter than the round trip arrives after its release: the client uses the item again and,
+  the key being up, sends a second `C07` without a `C08` (BadPacketsI); with the key down it uses without a `C08`.
+- Once the client answered the transaction after a byte that turned the bit on, it surely uses something, a sword it
+  cannot block with included (NoSlowA/B).
+
 ### The attack charge (`AttackCharge`, from 2026-12-22)
 
 Decompiled 1.21.11 and 26.1 (1.9.4, 1.12.2 and 1.16.5 by the same rules), ViaVersion `EntityPacketRewriter1_9`:
@@ -267,10 +281,9 @@ before it (held at an edge, or at rest), since its motion may be another. A velo
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch, and PhaseA-D, judge 1.9+ too
-(below), and CriticalsE (`docs/checks/criticals.md`); NoSlowB, InventoryWalkC, KillAuraH, WTapC and the NoFall debt
-still read 1.8.9 rules the branches do not have. Only flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint,
-FastLadder and Phase families for 1.9+ (no setback target
+From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch (NoSlowB included), and PhaseA-D,
+judge 1.9+ too (below), and CriticalsE (`docs/checks/criticals.md`); InventoryWalkC, KillAuraH, WTapC and the NoFall
+debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no setback target
 is held, no ban).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
@@ -350,6 +363,20 @@ Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end
 seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
 flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
 the 1.8.9 model, 0 with the branches. Not tested on a live server with a real 1.9+ client yet.
+
+## NoSlow (from 2026-12-22)
+
+NoSlowA and NoSlowB judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
+same 0.2 on both inputs in every release (`LocalPlayer.aiStep`; 1.21.5+ `modifyInput`, with the same length for a
+diagonal). The branches:
+
+| Rule | 1.8.9 | 1.9+ |
+|---|---|---|
+| Sprint while using | stops before the move | the same up to 1.13.2 and in 1.21.4; 1.14-1.21.3 and 1.21.5+ sprint on (only no start), with the sprint's speed and jump boost |
+| When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
+| What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click, a drop |
+| Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
+| Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
 
 ## KillAura and AutoClicker (from 2026-12-21)
 

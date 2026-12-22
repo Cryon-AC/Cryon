@@ -50,6 +50,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@code S08} relative flags of yaw and pitch (1.8: Y_ROT 0x08, X_ROT 0x10). */
     public static final int RELATIVE_YAW = 0x08;
     public static final int RELATIVE_PITCH = 0x10;
+    /** {@code S1C} flag byte: the player uses an item ({@code Entity.setEating}). */
+    private static final int FLAG_USING_ITEM = 0x10;
     /** X, Y and Z bits of the S08 relative-flags field. */
     private static final int RELATIVE_POSITION_FLAGS = 0x07;
     /** C07 actions START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK. */
@@ -513,6 +515,24 @@ public final class PlayerContext implements ConnectionEvents {
          * arrives before the client answered the next transaction may still be ended by it.
          */
         void onItemUseEnd(PlayerContext player, boolean fromServer);
+
+        /**
+         * 1.9+ clients: the server's flag byte for the player itself ({@code S1C}), {@code using} its bit 0x10. ViaVersion
+         * turns the bit into the client's hand state ({@code EntityPacketRewriter1_9.handleEntityData}), and the client
+         * starts or stops its item use by it ({@code LocalPlayer.onSyncedDataUpdated}, 1.9-1.21.11) when it processes
+         * the packet, whatever its keys say: the byte of a release may stop the next use, and the byte of a tap shorter
+         * than the round trip starts a use after its release. Checks that follow the client's use (not the server's)
+         * need it.
+         */
+        default void onServerUseFlag(PlayerContext player, boolean using) {
+        }
+
+        /**
+         * 1.9+ clients: the client changed its stacks itself, by a window click or a drop (1.8.9 waits for the server), so
+         * the stack in use may be gone.
+         */
+        default void onOwnStackChange(PlayerContext player) {
+        }
     }
 
     public void addItemUseListener(ItemUseListener listener) {
@@ -523,6 +543,19 @@ public final class PlayerContext implements ConnectionEvents {
         for (ItemUseListener listener : listeners.itemUse) {
             try {
                 listener.onItemUseEnd(this, fromServer);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    private void ownStackChange() {
+        if (!Protocols.newerThan18(protocol)) {
+            return;
+        }
+        for (ItemUseListener listener : listeners.itemUse) {
+            try {
+                listener.onOwnStackChange(this);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -1159,6 +1192,8 @@ public final class PlayerContext implements ConnectionEvents {
         } else if (action == DIG_RELEASE_USE_ITEM) {
             flagPacket(FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
+        } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
+            ownStackChange();
         }
         // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
         // when the server's S2F replaces the stack in hand (EntityPlayer.onUpdate: itemInUse != current item), which
@@ -1843,6 +1878,16 @@ public final class PlayerContext implements ConnectionEvents {
                 ListenerFailures.failed(listener, failure);
             }
         }
+        if (!Protocols.newerThan18(protocol)) {
+            return;
+        }
+        for (ItemUseListener listener : listeners.itemUse) {
+            try {
+                listener.onServerUseFlag(this, (flags & FLAG_USING_ITEM) != 0);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
     }
 
     /**
@@ -2188,6 +2233,7 @@ public final class PlayerContext implements ConnectionEvents {
             translatorAnswerWindow = windowId;
         }
         window.click(windowId, latency.ackedSequence(), movesHand(windowId, slot, button, mode));
+        ownStackChange();
         for (WindowListener listener : listeners.window) {
             try {
                 listener.onWindowClick(this, windowId, slot, button, mode, nanos);

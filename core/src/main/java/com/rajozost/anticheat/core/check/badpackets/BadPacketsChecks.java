@@ -80,7 +80,9 @@ import java.util.function.Supplier;
  * <p><b>BadPacketsI</b>, a {@code C07 RELEASE_USE_ITEM} with no {@code C08} item use since the last release: the
  * client releases only from {@code PlayerControllerMP.onStoppedUsingItem}, which runs only while {@code isUsingItem()},
  * and only {@code sendUseItem} starts a use, right after it sends the {@code C08}. Exact. Catches auras that send an
- * unblock before every hit without blocking, and NoSlow modes that spam releases.
+ * unblock before every hit without blocking, and NoSlow modes that spam releases. A 1.9+ client also starts a use by the
+ * server's flag byte ({@link PlayerContext.ItemUseListener#onServerUseFlag}): when a tap was shorter than the round trip
+ * that byte finds the key up, and the client releases a second time. One release per such byte is not judged.
  * <p><b>BadPacketsJ</b>, a teleport answer with a rotation the teleport did not set: {@code handlePlayerPosLook} sets
  * {@code yaw % 360} and {@code pitch % 360} (a relative axis adds the client's own) and answers at once with a
  * {@code C06} carrying exactly that rotation. NoRotate keeps the client's camera and answers with it. Exact; an axis
@@ -314,6 +316,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long judgedWindowActions;
     // I: whether a C08 item use came since the last C07 release (unknown until the first of either).
     private int useState = USE_UNKNOWN;
+    /** 1.9+: transaction written before the last flag byte that may start a use on the client, or -1 (none left). */
+    private long useFlagSeq = -1;
     private long judgedReleases;
     private long postTicks;
     private long judgedTeleports;
@@ -395,8 +399,14 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (cause == PlayerContext.FlagCause.RELEASE_ITEM) {
             // BadPacketsI: PlayerControllerMP.onStoppedUsingItem is the only sender of C07 RELEASE_USE_ITEM and runs only
             // while isUsingItem(); itemInUse is set only by sendUseItem, right after its C08, and cleared by the release.
+            boolean byFlag = useFlagSeq >= 0;
+            if (byFlag && player.latency().ackedSequence() > useFlagSeq) {
+                useFlagSeq = -1; // the client had processed the byte: this release ended what it started
+            }
             if (useState == USE_RELEASED) {
-                judge(player, I, "released an item use without using an item since its last release");
+                if (!byFlag) {
+                    judge(player, I, "released an item use without using an item since its last release");
+                }
             } else if (useState == USE_SENT) {
                 pass(I);
             }
@@ -539,6 +549,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         serverEndSeq = player.latency().sentSequence();
         if (blocking && blockEndSeq == Long.MAX_VALUE) {
             blockEndSeq = serverEndSeq;
+        }
+    }
+
+    @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        if (using) {
+            useFlagSeq = player.latency().sentSequence();
         }
     }
 

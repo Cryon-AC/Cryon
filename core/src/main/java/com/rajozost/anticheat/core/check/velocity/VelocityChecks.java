@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -448,6 +449,16 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             itemEndSeq = Math.max(itemEndSeq, player.latency().sentSequence());
         } else {
             itemEnded = true;
+        }
+    }
+
+    @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        // The byte starts a use on the client without a C08 (after a tap shorter than the round trip), or ends one.
+        if (using) {
+            onItemUse(player, ConnectionEvents.USE_UNCLEAR);
+        } else {
+            onItemUseEnd(player, true);
         }
     }
 

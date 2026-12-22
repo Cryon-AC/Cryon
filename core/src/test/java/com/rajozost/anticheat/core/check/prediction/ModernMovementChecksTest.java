@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
@@ -13,6 +14,7 @@ import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -38,6 +40,8 @@ class ModernMovementChecksTest {
     static final int[] RELEASES = {Protocols.V1_9, 340, 404, 498, 754, Protocols.V1_18, Protocols.V1_18_2, 763,
         Protocols.V1_21, Protocols.V1_21_2, Protocols.V1_21_4, Protocols.V1_21_5, Protocols.V1_21_11};
     static final int TICKS = 6000;
+    /** ViaVersion on the server with its sword blocks (SwordBlocking), as the simulated clients block. */
+    static final int VIA = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
 
     static final class Outcome {
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
@@ -46,6 +50,7 @@ class ModernMovementChecksTest {
         PredictionChecks prediction;
         SpeedChecks speed;
         FlyChecks fly;
+        NoSlowChecks noSlow;
 
         int flags(CheckType type) {
             return flags.getOrDefault(type, 0);
@@ -57,7 +62,7 @@ class ModernMovementChecksTest {
             CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.FASTLADDER_A,
             CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.SPEED_A,
             CheckType.SPEED_B, CheckType.SPEED_C, CheckType.FLY_A, CheckType.FLY_B, CheckType.STEP_A,
-            CheckType.STEP_B);
+            CheckType.STEP_B, CheckType.NOSLOW_A, CheckType.NOSLOW_B);
 
     /** The arena's blocks as BukkitMotionView judges them: only air is clear, every other cell may stop or hold. */
     private static MotionView motionView(ModernMovementSimulation sim) {
@@ -125,7 +130,8 @@ class ModernMovementChecksTest {
                 out.details.add(v.check + " " + v.detail);
             }
         };
-        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
+        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink, VIA);
+        NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink, VIA);
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         prediction.setMoveOwner(phase);
         SpeedChecks speed = new SpeedChecks(() -> cfg, sink);
@@ -133,6 +139,7 @@ class ModernMovementChecksTest {
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
         ctx.addListeners(speed);
         ctx.addListeners(fly);
+        ctx.addListeners(noSlow);
         ctx.addTickListener(phase);
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
@@ -147,6 +154,7 @@ class ModernMovementChecksTest {
         ctx.addTickListener((p, nanos) -> {
             speed.drain(motion);
             fly.drain(motion);
+            noSlow.drain(motion);
             phase.drain(view, sim.arena, false);
             prediction.drain(sim.arena);
         });
@@ -155,6 +163,14 @@ class ModernMovementChecksTest {
         out.prediction = prediction;
         out.speed = speed;
         out.fly = fly;
+        out.noSlow = noSlow;
+        if (sim.itemUse) {
+            System.out.println(String.format("MODERN use %s %d seed %d uses %d using %d stops %d starts %d | sure %d raced "
+                            + "%d switched %d NoSlowA judged %d max %.4f NoSlowB judged %d max %.4f %s %s", cheat, protocol,
+                    seed, sim.uses, sim.usingTicks, sim.flagStops, sim.flagStarts, noSlow.usingTicks(),
+                    noSlow.racedUses(), noSlow.switchedTicks(), noSlow.judged(), noSlow.maxExcess(),
+                    prediction.noSlowJudged(), prediction.noSlowMax(), out.flags, out.details));
+        }
         System.out.println(String.format("MODERN %-13s %3d%s seed %d ticks %d packets %d idle %d sprint %d crouched "
                         + "sprint %d wall stops %d minor keeps %d jumps %d kb %d hungry %d cheat %d judged %d strict %d "
                         + "ground %d sprintC %d short jumps %d longest run %d speed %d/%d/%d fly %d step %d flags %s %s",
@@ -193,6 +209,42 @@ class ModernMovementChecksTest {
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /** Bows, food and sword blocks by the keys and by the server's flag byte (ViaVersion's hand state). */
+    @Test
+    void legitItemUseOfEveryReleaseFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        for (int protocol : RELEASES) {
+            for (boolean tickEnd : new boolean[] {false, true}) {
+                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
+                    continue;
+                }
+                for (long seed = 1; seed <= 4; seed++) {
+                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> sim.itemUse = true);
+                    assertTrue(o.noSlow.judged() > TICKS / 50, protocol + " NoSlowA judged " + o.noSlow.judged());
+                    assertTrue(o.prediction.noSlowJudged() > TICKS / 50,
+                            protocol + " NoSlowB judged " + o.prediction.noSlowJudged());
+                    if (o.flags.keySet().stream().anyMatch(MOVEMENT::contains)
+                            || o.noSlow.failures() + o.prediction.noSlowFailures() > 0) {
+                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " NoSlow fails "
+                                + o.noSlow.failures() + "/" + o.prediction.noSlowFailures() + " " + o.flags + " "
+                                + o.details);
+                    }
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    @Test
+    void noSlowIsNoSlowA() {
+        expect(Cheat.NO_SLOW, CheckType.NOSLOW_A, sim -> sim.itemUse = true);
+    }
+
+    @Test
+    void noSlowIsNoSlowB() {
+        expect(Cheat.NO_SLOW, CheckType.NOSLOW_B, sim -> sim.itemUse = true);
     }
 
     @Test
