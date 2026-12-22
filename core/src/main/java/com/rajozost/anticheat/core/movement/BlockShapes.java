@@ -103,14 +103,15 @@ public final class BlockShapes {
     }
 
     /**
-     * {@code Block.isNormalCube}: an opaque full cube that gives no redstone power. Unknown ids count as one, so a
-     * caller that skips on a normal cube also skips on them.
+     * {@code Block.isNormalCube}: an opaque full cube that gives no redstone power (not the redstone block). Pumpkins,
+     * jack o'lanterns and melons (gourd) and barriers are normal cubes, though fences and walls do not join them.
+     * Unknown ids count as one, so a caller that skips on a normal cube also skips on them.
      */
     public static boolean normalCube(int id) {
         if (id < 0 || id >= 256) {
             return true;
         }
-        return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152);
+        return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152) || id == 86 || id == 91 || id == 103 || id == 166;
     }
 
     /** True if this class knows the block's shape and properties (false for moving pistons and unknown ids). */
@@ -187,9 +188,11 @@ public final class BlockShapes {
             case 107: case 183: case 184: case 185: case 186: case 187: // fence gates
                 if ((meta & 4) == 0) {
                     int facing = meta & 3; // 0 south, 1 west, 2 north, 3 east
-                    // BlockFenceGate.getCollisionBoundingBox: float arithmetic on the position.
+                    // BlockFenceGate.getCollisionBoundingBox: float arithmetic on the position. 1.7.10 tests the whole
+                    // metadata (l != 2 && l != 0): a powered gate (data 8, which 1.8 sends) facing south or north
+                    // has the box across x.
                     double top = (double) ((float) y + 1.5F);
-                    if (facing == 0 || facing == 2) {
+                    if (w.legacy() ? meta == 0 || meta == 2 : facing == 0 || facing == 2) {
                         a.abs(x, y, (double) ((float) z + 0.375F), x + 1, top, (double) ((float) z + 0.625F));
                     } else {
                         a.abs((double) ((float) x + 0.375F), y, z, (double) ((float) x + 0.625F), top, z + 1);

@@ -126,6 +126,12 @@ public final class ModernBlocks implements PredictionWorld {
         return world.columnLoaded(x, z);
     }
 
+    /** The 1.8 client's wall (as before it was split from {@link #state}); the 1.9+ border is not modelled apart. */
+    @Override
+    public int borderWall(int x, int z) {
+        return world.borderWall(x, z);
+    }
+
     @Override
     public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         return world.alone(minX, minY, minZ, maxX, maxY, maxZ);

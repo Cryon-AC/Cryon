@@ -521,18 +521,16 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
      * even where it has no chunk. 1 stone, 0 the world's block, -1 not known. From the client's own border at the
      * tick ({@link ClientBorder}); where that is not known, the server's border with its time windows.
      */
+    @Override
+    public int borderWall(int x, int z) {
+        return borderCell(x, z);
+    }
+
     private int borderCell(int x, int z) {
         if (borderInside == ClientBorder.NOT_KNOWN) {
             return border.inside(world, x, z, now) ? 0 : walled ? 1 : -1;
         }
-        if (borderInside == ClientBorder.OUTSIDE) {
-            return 0;
-        }
-        int contains = ClientBorder.contains(borderBounds, x, z);
-        if (contains == 1) {
-            return 0;
-        }
-        return contains == 0 && borderInside == ClientBorder.INSIDE ? 1 : -1;
+        return ClientBorder.wall(borderInside, borderBounds, x, z);
     }
 
     @Override
@@ -550,10 +548,6 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
 
     @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private int read(int x, int y, int z) {
-        int wall = borderCell(x, z);
-        if (wall != 0) {
-            return wall > 0 ? 1 << 4 : UNKNOWN;
-        }
         if (y < 0 || y > 255) {
             // World.getBlockState: air outside World.isValid, on the client as on the server.
             return 0;

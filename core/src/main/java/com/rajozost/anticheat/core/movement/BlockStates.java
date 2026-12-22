@@ -66,6 +66,17 @@ public interface BlockStates {
     }
 
     /**
+     * The world border in {@code World.getCollidingBoundingBoxes} at the block column {@code x, z}: 1 if the client
+     * gives every cell of it a stone box (outside the border while it counts the player inside,
+     * {@code World.isInsideBorder}, even where it has no chunk), 0 if its blocks collide as they are, -1 if not known.
+     * Only collision sees the wall: every other read ({@link #state}: liquids, ladders, the neighbours a fence joins)
+     * gets the block itself.
+     */
+    default int borderWall(int x, int z) {
+        return 0;
+    }
+
+    /**
      * The collision boxes of the moving piston block (id 36) at {@code x, y, z} that intersect the query box, added
      * to {@code out} ({@code BlockPistonMoving.getCollisionBoundingBox}: the moved block's box at the progress of its
      * client-side {@code TileEntityPiston}, none without one). False if not known: the tick is then uncertain.

@@ -195,6 +195,11 @@ public final class MovementPredictor {
         public final double[] altZ = new double[MAX_VELOCITY_ALTS];
         /** {@link ClientFlight#WALKING}, {@link ClientFlight#FLYING}, {@link ClientFlight#LANDING}: how it may have moved. */
         public int fly = ClientFlight.WALKING;
+        /**
+         * The flight the tick began with, where the client changed it itself ({@link ClientFlight#toggle()}): 0 the one
+         * it moved with, {@link PlayerPhysics#TOGGLE_START} walking, {@link PlayerPhysics#TOGGLE_STOP} flying.
+         */
+        public int flyToggle;
         /** The fly speed ({@code capabilities.getFlySpeed()}). */
         public float flySpeed = ClientFlight.DEFAULT_SPEED;
         /** The client's protocol ({@code Protocols}): the radius a left-out position may stray by, and the pose rule. */
@@ -1330,6 +1335,7 @@ public final class MovementPredictor {
         start.jumpBoost = t.jumpBoost;
         start.flySpeed = t.flySpeed;
         start.flying = flyFirst;
+        start.flyToggle = t.flyToggle;
         start.jumpTicks = 0;
         // Right after a teleport the client's box is the one setPosition rebuilt from the position (PlayerPhysics).
         start.exactBox = t.reset;
@@ -1475,9 +1481,12 @@ public final class MovementPredictor {
                                         bestShared = dig.pack();
                                         // In a liquid or on a ladder (at the start, or where the move ends: the
                                         // lift tests it after the move), keys against a wall lift the player only
-                                        // after the move: the rest of the inputs are tried for a tie.
+                                        // after the move: the rest of the inputs are tried for a tie. Sneaking where
+                                        // the edge holds a move back, another input may be held back to this very
+                                        // place with another motion (one that never reached the edge stops alike).
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
                                                 && !trial.inLava && !trial.onLadder && !trial.endsOnLadder(w)
+                                                && !edgeMayHold(w, t)
                                                 : score == 0.0D) {
                                             // The rest is not tried: ties kept so far may not be all of them.
                                             tieOverflow |= tieEndCount > 0;
@@ -1496,6 +1505,69 @@ public final class MovementPredictor {
         }
         }
         velCand = 0;
+        return false;
+    }
+
+    /**
+     * Whether sneaking may hold a move of this tick back at an edge from {@link #start} ({@code Entity.moveEntity}: on
+     * the ground and sneaking; 1.16.2+ also in the air above ground, {@code Player.isAboveGround}). Not if every cell
+     * the box stands over, grown by the farthest any input moves it, has a full cube where the edge test looks: each
+     * moved box then meets one. In the air, not if nothing is under the box within the step height.
+     */
+    private boolean edgeMayHold(BlockStates w, Tick t) {
+        if (!start.sneaking || !(start.onGround || Protocols.sneakEdgeInAir(t.protocol))) {
+            return false;
+        }
+        double drop = start.onGround && !Protocols.sneakEdgeInAir(t.protocol) ? Protocols.sneakEdgeDrop(t.protocol)
+                : (double) 0.6F;
+        int x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH);
+        int x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH);
+        int z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH);
+        int z1 = PlayerPhysics.floor(start.z + PlayerPhysics.HALF_WIDTH);
+        int y = PlayerPhysics.floor(start.y - drop);
+        if (!start.onGround) {
+            // Player.isAboveGround: no ground within the step height under the box, no edge.
+            boolean any = false;
+            for (int x = x0; x <= x1 && !any; x++) {
+                for (int z = z0; z <= z1 && !any; z++) {
+                    for (int k = y; k < PlayerPhysics.floor(start.y) + 1 && !any; k++) {
+                        any = w.state(x, k, z) != 0;
+                    }
+                }
+            }
+            if (!any) {
+                return false;
+            }
+        }
+        // The farthest any input moves the box: the motion (or a velocity, or both), the input, a sprint jump's push.
+        double base = Math.sqrt(start.motionX * start.motionX + start.motionZ * start.motionZ);
+        double reach = base;
+        if (t.velocity != 0) {
+            for (int c = 0; c <= t.velAlts; c++) {
+                double vx = c == 0 ? t.velX : t.altX[c - 1];
+                double vz = c == 0 ? t.velZ : t.altZ[c - 1];
+                double v = Math.sqrt(vx * vx + vz * vz) + ((c == 0 ? t.velocityAdds : t.altAdds[c - 1]) ? base : 0.0D);
+                reach = Math.max(reach, v);
+            }
+        }
+        float speed = Math.max(Math.max(t.walkSpeed, t.sprintSpeed), Math.max(t.altWalkSpeed, t.altSprintSpeed));
+        // Ground acceleration is at most 1.0000001 x the speed (slipperiness 0.6 is the lowest); a flight's is 2 x its.
+        reach += Math.max(speed * 1.0001D, 2.0D * t.flySpeed) + 0.2D + LANDED;
+        x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH - reach);
+        x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH + reach);
+        z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH - reach);
+        z1 = PlayerPhysics.floor(start.z + PlayerPhysics.HALF_WIDTH + reach);
+        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 16) {
+            return true;
+        }
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                int s = w.state(x, y, z);
+                if (s < 0 || !BlockShapes.fullCube(s >>> 4)) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
 
@@ -1873,6 +1945,9 @@ public final class MovementPredictor {
         }
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
+                if (w.borderWall(x, z) != 0) {
+                    return false;
+                }
                 int f = w.state(x, floorY, z);
                 if (f < 0 || !PLAIN_FLOOR[f >>> 4]) {
                     return false;
@@ -2642,6 +2717,11 @@ public final class MovementPredictor {
         @Override
         public boolean columnLoaded(int x, int z) {
             return world.columnLoaded(x, z);
+        }
+
+        @Override
+        public int borderWall(int x, int z) {
+            return world.borderWall(x, z);
         }
 
         @Override

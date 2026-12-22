@@ -288,4 +288,21 @@ class PlayerPhysicsTest {
         q.tick(u, 0, 0, false, false);
         assertTrue(q.uncertain);
     }
+
+    @Test
+    void gourdsAndBarriersPushOutLikeStone() {
+        // Block.isNormalCube: pumpkins, jack o'lanterns, melons and barriers are opaque full cubes (BlockOracleTest);
+        // only fences and walls leave them out.
+        for (int id : new int[]{86, 91, 103, 166}) {
+            World w = new World().put(0, 64, 0, id, 0);
+            PlayerPhysics p = standing(0.5, 64, 0.5);
+            p.tick(w, 0, 0, false, false);
+            assertFalse(p.uncertain);
+            assertEquals(0.5 + (double) 0.1F, p.x, 0.0, "id " + id);
+        }
+        // The redstone block gives power: not a normal cube, no push.
+        PlayerPhysics r = standing(0.5, 64, 0.5);
+        r.tick(new World().put(0, 64, 0, 152, 0), 0, 0, false, false);
+        assertEquals(0.5, r.x, 0.0);
+    }
 }

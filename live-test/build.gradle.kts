@@ -102,6 +102,7 @@ dependencies {
 
 tasks.named<JavaCompile>("compileOracle17Java") {
     source(file("src/oracle/java/com/rajozost/anticheat/live/oracle/Scenario.java"))
+    source(file("src/oracle/java/com/rajozost/anticheat/live/oracle/States18.java"))
     options.compilerArgs.removeAll(listOf("-Xlint:all"))
 }
 

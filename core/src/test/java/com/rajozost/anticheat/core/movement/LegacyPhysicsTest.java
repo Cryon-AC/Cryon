@@ -118,6 +118,22 @@ class LegacyPhysicsTest {
     }
 
     @Test
+    void poweredGatesFacingSouthOrNorthHaveThe17Box() {
+        // 1.7.10 BlockFenceGate.getCollisionBoundingBoxFromPool: l != 2 && l != 0 on the whole metadata (BlockOracle17Test).
+        for (int data : new int[]{0, 2, 8, 10, 1, 9}) {
+            BoxList legacy = new BoxList();
+            BlockShapes.collect(new LegacyWorld().put(0, 64, 0, 107, data), 0, 64, 0, -1, 63, -1, 2, 66, 2, legacy);
+            BoxList modern = new BoxList();
+            BlockShapes.collect(new PlayerPhysicsTest.World().put(0, 64, 0, 107, data), 0, 64, 0, -1, 63, -1, 2, 66, 2,
+                    modern);
+            boolean acrossX17 = data != 0 && data != 2;
+            boolean acrossX18 = (data & 1) == 1;
+            assertEquals(acrossX17 ? 0.375 : 0.0, legacy.minX(0), 0.0, "1.7 data " + data);
+            assertEquals(acrossX18 ? 0.375 : 0.0, modern.minX(0), 0.0, "1.8 data " + data);
+        }
+    }
+
+    @Test
     void cakeAndCarpetHaveTheir17Boxes() {
         BoxList boxes = new BoxList();
         BlockShapes.collect(new LegacyWorld().put(0, 64, 0, 171, 0), 0, 64, 0, -1, 63, -1, 2, 66, 2, boxes);
