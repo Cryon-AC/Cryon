@@ -126,7 +126,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   hver kom til står dér. Ny record: også i viewerens `REC`-tabel + parser (`TraceViewerTest`).
 - Fil: `plugins/Cryon/traces/<nr>_<spiller>-<tid>.actrace`. Ejeren omdøber (`legit`/`cheat`, klient,
   settings), zipper og uploader; Claude sorterer i `/mnt/project-files/traces/` → corpus
-  (`replay/src/test/resources/corpus/` + `corpus.tsv`) eller arkiv (`.../archive/` + `archive.tsv`). `docs/TRACING.md`.
+  (`replay/src/test/resources/corpus/` + `corpus.tsv`) eller arkiv (`.../archive/` + `archive.tsv`); navn og UUID
+  pseudonymiseres først (`TracePrivacyTest`, `-Dtraces.pseudonymize=true`). `docs/TRACING.md`.
 - Testere (`cryon.report`): `/cryon report [grund]` gemmer de sidste `report.minutes` af egen trace pseudonymiseret
   (`TraceAnonymizer`) i `reports/` og sender den til `report.upload-url` (`P/ReportService`, `docs/REPORT.md`).
 - Automatisk upload (`upload.*`, `docs/TELEMETRY.md`): færdige traces, replays og telemetri-dage gzippet til det

@@ -1,7 +1,7 @@
-# backtrack-peterpleb-delay100-range2.01-3.25.actrace
-player PeterPleb, comment "recorded by delta002"
+# backtrack-india-delay100-range2.01-3.25.actrace
+player india, comment "recorded by delta002"
 62.8 s, 1257 ticks (20.00/s), 289 attacks, 780 swings, tx 2082/2067, blocks no, RTT median 14 ms
-stats: backtrack-peterpleb-delay100-range2.01-3.25.actrace pending  289 attacks (0 not evaluated): BacktrackC 7/6 VelocityB 1/0 RefillB 2/0 (15 clicks, 3 opens); cancelled at arrival 0, lagged hits 2; no alert; rating peak 21%, end 21% (Backtrack 20%, Refill [test] 1%), most trusted flag 29%, timer speed 1.00x..1.00x
+stats: backtrack-india-delay100-range2.01-3.25.actrace pending  289 attacks (0 not evaluated): BacktrackC 7/6 VelocityB 1/0 RefillB 2/0 (15 clicks, 3 opens); cancelled at arrival 0, lagged hits 2; no alert; rating peak 21%, end 21% (Backtrack 20%, Refill [test] 1%), most trusted flag 29%, timer speed 1.00x..1.00x
 PredictionA skipped: trace has no blocks
 flags: BacktrackC 7 (6 conf) RefillB 2 (0 conf) VelocityB 1 (0 conf)
 
