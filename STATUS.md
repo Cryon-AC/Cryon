@@ -269,7 +269,8 @@ AimK/L up to 1.12.2. The simulation turns as each release's decompiled mouse cod
 confirmed on every release. From 2026-12-22 (#261) also the lag families (Backtrack but E, FakeLag, Blink, TickBase,
 PingSpoof, KnockbackDelay, LagScore), only flags, with ViaVersion on the server or the proxy: ViaVersion's idle packet
 is no tick, stalls and slowed ticks of a client that skips idle ticks are told from idle spans, 1.19.4+ keep-alive
-answers deferred behind a frozen window are not PingSpoofA, KnockbackDelayD counts ticks proven by their moves. The
+answers deferred behind a frozen window are not PingSpoofA, KnockbackDelayD counts ticks proven by their moves; and
+KnockbackDisplace (A/B up to 1.10, which aim with the knockback's yaw; C up to 1.12.2, 1.8.9's mouse). The
 simulated matrix (1.12.2-1.21.4, with and without the idle packet): 0 legit confirmations, every cheat the 1.8.9
 matrix catches caught as often (TimerRange excepted on 1.9-1.21.1, a Timer limit). The work goes on per the matrix in
 #261 (movement, inventory, building, packets).

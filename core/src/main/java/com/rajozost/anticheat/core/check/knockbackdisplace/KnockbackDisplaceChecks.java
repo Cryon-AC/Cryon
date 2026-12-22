@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.MouseStep;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.function.Supplier;
@@ -51,6 +52,16 @@ import java.util.function.Supplier;
  *
  * <p>Ticks in which the server may have set the rotation (S08, respawn) or the camera was on another entity are not
  * judged. Every other evaluated attack on a player passes and removes {@code decay}.
+ *
+ * <h2>1.9+ clients</h2>
+ * The server knocks back with the yaw of the last flying packet before the attack for every client. Up to 1.10 the
+ * client also aims with it (the head yaw, MC-67665), so A-C judge as for 1.8.9. From 1.11 it aims with the yaw it sends
+ * after the attack ({@code Protocols.picksWithHeadYaw}): a hand that looks away for a tick and snaps back to hit sends
+ * the yaws of a displacing client, so A and B (the flicked ray missing) do not judge it, and C judges the added angle
+ * without them when the attack's tick is proven to be the one that sent the yaw after it ({@code tickGap} 0). C needs
+ * the 1.8.9 mouse (a turn per frame in float): up to 1.12.2; 1.13+ turn per cursor event in double or float
+ * ({@code docs/CLIENT-1.9.md}) and are judged by none yet. Holds are counted in the most ticks they may span (a 1.9-1.21.1
+ * client sends nothing in an idle tick), and ViaVersion's idle packet is no tick.
  */
 public final class KnockbackDisplaceChecks implements AttackListener, PlayerContext.TickListener {
 
@@ -93,6 +104,8 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     // them or the client had no look yet.
     private final float[] yaws = new float[HISTORY];
     private final boolean[] usable = new boolean[HISTORY];
+    /** The most ticks each packet's span may hold (1 unless the client skips idle ticks, see the class comment). */
+    private final int[] spans = new int[HISTORY];
     private int historyNext;
     private int historyCount;
 
@@ -147,6 +160,10 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: no tick of its own; the tick's attacks wait for the next one.
+            return;
+        }
         boolean forced = player.rotationForcedThisTick() || player.cameraAwayThisTick();
         float yaw = player.self().yaw();
         if (pending && !forced && historyCount >= 2 && usable[slot(1)] && attackYaw == yaws[slot(1)]) {
@@ -155,6 +172,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         pending = false;
         feedMouse(player, forced, yaw);
         yaws[historyNext] = yaw;
+        spans[historyNext] = 1 + Math.min(player.tickGap(), MAX_HOLD_TICKS_C);
         usable[historyNext] = !forced && player.self().hasLook();
         historyNext = (historyNext + 1) % HISTORY;
         historyCount = Math.min(HISTORY, historyCount + 1);
@@ -271,6 +289,14 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     }
 
     private void judge(PlayerContext player, float yaw) {
+        int protocol = player.protocol();
+        // Up to 1.10 the client aims with the yaw of the tick before (the head yaw), the one the server knocks back
+        // with; from 1.11 with the yaw sent after the attack, so a hand that looks away for a tick and snaps back to
+        // hit sends the same yaws as a displacing client (A and B need the flicked ray to be the aim).
+        boolean headYaw = Protocols.picksWithHeadYaw(protocol);
+        // C: the mouse steps of a release that turns once per frame in float (up to 1.12.2, as 1.8.9). From 1.11 the
+        // flicked yaw is not the aim when the attack's tick is the one that sent the yaw after it (proven one tick).
+        boolean judgeC = protocol < Protocols.V1_13 && (headYaw || player.tickGap() == 0);
         // The turned yaw may have been held for some ticks before the hit (Vape HitFlick): the yaw before the flick is
         // the first one further back that is not near the yaw of the hit.
         int hold = 1;
@@ -278,13 +304,18 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 && Math.abs(wrap(yaws[slot(hold + 1)] - attackYaw)) <= HOLD_TOLERANCE) {
             hold++;
         }
+        // In ticks: a client that skips idle ticks may have held the turned yaw in ticks it did not send.
+        int holdTicks = 1;
+        for (int j = 1; j < hold; j++) {
+            holdTicks += spans[slot(j)];
+        }
         int holdC = hold;
         if (hold >= historyCount || !usable[slot(hold + 1)]) {
             hold = 1;
             holdC = 1;
-        } else if (hold > MAX_HOLD_TICKS) {
+        } else if (holdTicks > MAX_HOLD_TICKS) {
             hold = 1;
-            if (holdC > MAX_HOLD_TICKS_C) {
+            if (holdTicks > MAX_HOLD_TICKS_C) {
                 holdC = 1;
             }
         }
@@ -314,7 +345,10 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         // Armed: no small turn off the steps in the ARM_TICKS ticks before the jump away (no smoothed camera, zoom or
         // aim assist). Bit j of offMask is the turn that ended j + 1 ticks ago; the jump away ended holdC ticks ago.
         boolean armed = ((offMask >>> holdC) & ARM_MASK) == 0L;
-        boolean addedAngle = returnedC && flickedMissed && armed && addedAngle(beforeC, yaws[slot(holdC)], attackYaw, yaw);
+        // The flicked ray missing ties the added angle to the knockback: the client cannot have aimed along it. From
+        // 1.11 the aim is the yaw after the attack whatever the flicked ray does.
+        boolean addedAngle = judgeC && returnedC && (flickedMissed || !headYaw) && armed
+                && addedAngle(beforeC, yaws[slot(holdC)], attackYaw, yaw);
         if (addedAngle) {
             addedAngles++;
         }
@@ -327,6 +361,9 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 continue;
             }
             boolean c = type == CheckType.KNOCKBACK_DISPLACE_C;
+            if (c ? !judgeC : !headYaw) {
+                continue;
+            }
             boolean fails = c ? addedAngle && flickC >= s.margin
                     : type == failedAB && returned && flickedMissed && flick >= s.margin;
             if (!fails) {

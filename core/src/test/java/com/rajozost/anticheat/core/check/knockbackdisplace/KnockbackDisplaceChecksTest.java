@@ -3,7 +3,10 @@ package com.rajozost.anticheat.core.check.knockbackdisplace;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,9 +52,16 @@ class KnockbackDisplaceChecksTest {
         long t;
 
         Client() {
+            this(Protocols.V1_8);
+        }
+
+        Client(int protocol) {
             ctx.addAttackListener(checks);
             ctx.addTickListener(checks);
             ctx.serverJoinGame(0, 7);
+            if (protocol != Protocols.V1_8) {
+                ctx.clientVersion(0L, protocol);
+            }
             ctx.serverTransaction(0, 0, (short) -1, false);
             ctx.serverSpawnPlayer(0, TARGET, 0, 64 * 32, 2 * 32);
             ctx.serverTransaction(0, 0, (short) -2, false);
@@ -67,6 +77,11 @@ class KnockbackDisplaceChecksTest {
         void tick(float yaw, float pitch) {
             t += 50 * MS;
             ctx.clientFlying(t, true, 0.0D, 64.0D, 0.0D, true, yaw, pitch, true);
+        }
+
+        /** A 1.9-1.21.1 client standing still: {@code ticks} idle ticks without a flying packet. */
+        void skip(int ticks) {
+            t += ticks * 50 * MS;
         }
 
         void attack() {
@@ -203,7 +218,11 @@ class KnockbackDisplaceChecksTest {
 
     /** Calm mouse movement (no attacks) so the mouse step is known, then {@code rounds} hits after a flick. */
     private static Client flicks(boolean mouseFlick, boolean smoothed, int rounds) {
-        Client c = new Client();
+        return flicks(Protocols.V1_8, mouseFlick, smoothed, rounds);
+    }
+
+    private static Client flicks(int protocol, boolean mouseFlick, boolean smoothed, int rounds) {
+        Client c = new Client(protocol);
         Mouse m = new Mouse();
         Random rnd = new Random(7);
         for (int i = 0; i < 80; i++) {
@@ -255,5 +274,69 @@ class KnockbackDisplaceChecksTest {
     void smoothedCameraDisarmsKnockbackDisplaceC() {
         Client c = flicks(false, true, 30);
         assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), c.failures.toString());
+    }
+
+    /**
+     * 1.9-1.12.2 turn as 1.8.9 (once per frame in float): an added angle fails C on 1.9 (aims with the head yaw, like
+     * 1.8.9) and 1.12.2 (aims with the yaw after the attack), a hand's hitflick does not.
+     */
+    @ParameterizedTest(name = "protocol {0}")
+    @ValueSource(ints = {107, 316, 340})
+    void addedAngleFailsKnockbackDisplaceCOnAOneNineClient(int protocol) {
+        Client cheat = flicks(protocol, false, false, 30);
+        assertEquals(0.15D, cheat.checks.mouseStep(), 1e-5);
+        assertEquals(30, cheat.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), cheat.failures.toString());
+        Client hand = flicks(protocol, true, false, 30);
+        assertEquals(0, hand.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), hand.failures.toString());
+        Client smoothed = flicks(protocol, false, true, 30);
+        assertEquals(0, smoothed.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), smoothed.failures.toString());
+    }
+
+    /**
+     * From 1.11 the client aims with the yaw it sends after the attack: a hand that looks away and snaps back to hit sends
+     * a displacing client's yaws, so A and B do not judge it (1.8.9 and 1.9-1.10 aim with the flicked yaw: they do).
+     */
+    @Test
+    void aAndBJudgeOnlyClientsThatAimWithTheHeadYaw() {
+        for (int protocol : new int[]{Protocols.V1_8, 107, 316, 340, 754}) {
+            Client c = new Client(protocol);
+            for (int i = 0; i < 30; i++) {
+                c.tick(0.0F);
+                c.tick(60.0F);
+                c.attack();
+                c.tick(0.0F);
+            }
+            boolean head = Protocols.picksWithHeadYaw(protocol);
+            assertEquals(head ? 30 : 0, c.checks.failures(), protocol + ": " + c.failures);
+        }
+    }
+
+    /**
+     * A 1.9 client (aims with the head yaw) that looks away for 6 ticks, 4 of them idle without a flying packet, and
+     * snaps back to hit: a hold of 6 ticks in 3 packets, longer than B's longest, is not judged by B.
+     */
+    @Test
+    void holdOverSkippedTicksCountsItsTicks() {
+        Client c = new Client(107);
+        for (int i = 0; i < 30; i++) {
+            c.tick(0.0F);
+            c.tick(90.0F);
+            c.skip(2);
+            c.tick(90.0F + 0.15F);
+            c.skip(2);
+            c.tick(90.0F + 0.3F);
+            c.attack();
+            c.tick(0.0F);
+        }
+        assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), c.failures.toString());
+        Client held = new Client(107);
+        for (int i = 0; i < 30; i++) {
+            held.tick(0.0F);
+            held.tick(90.0F);
+            held.tick(90.0F + 0.15F);
+            held.attack();
+            held.tick(0.0F);
+        }
+        assertEquals(30, held.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), held.failures.toString());
     }
 }

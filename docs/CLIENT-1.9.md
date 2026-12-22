@@ -368,6 +368,14 @@ Measured:
   still; D 0 failures in 10 x 20 minutes of duels (lowest chance 10^-3.8), a timer slowed after the knockback
   (0.73x for 5 ticks, 0.8x and 0.9x for 2) confirmed in at least 2 of 3 seeds.
 
+## KnockbackDisplace (from 2026-12-22)
+
+The server knocks back with the yaw of the last flying packet before the attack. 1.9-1.10 aim with it too (the head
+yaw): A-C as for 1.8.9. 1.11+ aim with the yaw sent after the attack, so a hand's look-away-and-back hit sends a
+displacing client's yaws: A and B do not judge 1.11+, C judges the added angle (turns that are no whole mouse steps)
+where the attack's tick is proven one tick. C up to 1.12.2 (1.8.9's mouse); holds counted in ticks; only flags
+(`docs/checks/knockback-displace.md`).
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x
@@ -377,6 +385,7 @@ Measured:
   reference windows from the fight's jumps; the first tick after the answer is not judged.
 - PingSpoofA for 1.19.4+: a keep-alive that overtook without a flying packet between is not judged (a frozen window's
   deferral looks the same).
+- KnockbackDisplaceC on 1.13+: no model of the per-event mouse yet (with AimK/AimL); A and B cannot judge 1.11+.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
   AimK and AimL judge only up to 1.12.2. With fractional cursor deltas (macOS, Wayland) the mouse step is not learnt,
   and the checks that need it (KillAuraD, N, AimG, AimN, AimO's limit) judge less.

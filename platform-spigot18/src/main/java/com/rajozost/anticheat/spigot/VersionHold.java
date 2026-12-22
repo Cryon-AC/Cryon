@@ -65,8 +65,8 @@ final class VersionHold {
      * Checks judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels),
      * and Timer, Velocity and Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), and the lag
      * families (Backtrack but E, which CombatChecks judges with the hits: LateViaCombat; FakeLag, Blink, TickBase,
-     * PingSpoof, KnockbackDelay and LagScore, which only adds theirs up), whose version branches read the release from
-     * the context on every tick. Only what they report after the version is known counts (held reports were judged as
+     * PingSpoof, KnockbackDelay and LagScore, which only adds theirs up) and KnockbackDisplace, whose version branches
+     * read the release from the context on every tick. Only what they report after the version is known counts (held reports were judged as
      * 1.8 and are dropped by {@link #settle}).
      */
     static boolean versionFree(CheckType check) {
@@ -75,12 +75,15 @@ final class VersionHold {
                 || "Prediction".equals(family) || lagFamily(check);
     }
 
-    /** The lag families' checks, which judge every client as version branches of the same engine (see above). */
+    /**
+     * The lag families' checks and KnockbackDisplace (the release's aim yaw and mouse), which judge every client as
+     * version branches of the same engine (see above).
+     */
     static boolean lagFamily(CheckType check) {
         String family = check.family();
         return "Backtrack".equals(family) && check != CheckType.BACKTRACK_E || "FakeLag".equals(family)
                 || "Blink".equals(family) || "TickBase".equals(family) || "PingSpoof".equals(family)
-                || "KnockbackDelay".equals(family) || "LagScore".equals(family);
+                || "KnockbackDelay".equals(family) || "LagScore".equals(family) || "KnockbackDisplace".equals(family);
     }
 
     /**

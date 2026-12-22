@@ -1442,6 +1442,9 @@ public final class CheckService implements ViolationSink {
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.register(new LagChecks(cfg, sink));
             session.register(new KnockbackDelayChecks(cfg, sink));
+            // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
+            // C where it turns as 1.8.9 (up to 1.12.2); holds counted in the ticks they may span.
+            session.register(new KnockbackDisplaceChecks(cfg, sink));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             session.register(new PingSpoofChecks(cfg, sink));
             session.register(new KnockbackOrderChecks(cfg, sink));
@@ -1848,8 +1851,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, Aim, AutoClicker, Prediction and the lag families on a 1.9+ client (ViaVersion, on
-     * this server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log
+     * Timer, Velocity, KillAura, Aim, AutoClicker, Prediction, the lag families and KnockbackDisplace on a 1.9+ client
+     * (ViaVersion, on this server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log
      * only), so no setback, hit cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
