@@ -439,8 +439,8 @@ public final class Session {
 
     /**
      * True for the clients every check is built for: 1.8.x, and 1.7 through ViaRewind (the checks follow 1.7.10 where
-     * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get only Reach/Hitbox, Timer,
-     * Velocity, KillAura, AutoClicker and PredictionA, as version branches (CheckService.attach).
+     * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get the checks with version branches
+     * (CheckService.attach), a client of unknown version only Reach/Hitbox.
      */
     public boolean fullChecks() {
         return fullChecks;

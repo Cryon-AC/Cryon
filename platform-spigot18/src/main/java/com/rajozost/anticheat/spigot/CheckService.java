@@ -1444,6 +1444,11 @@ public final class CheckService implements ViolationSink {
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink, false)));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
+            if (session.protocol() == Protocols.UNKNOWN) {
+                // No release's rules to follow: the version branches below would take it for 1.8.
+                session.context().addAttackListener(checks);
+                return;
+            }
             TimerChecks modernTimer = session.register(new TimerChecks(cfg, sink));
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
