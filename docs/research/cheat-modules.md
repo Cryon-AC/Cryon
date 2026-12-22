@@ -76,7 +76,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Freeze, Freecam | LBn MT WU LB | none public | Timer, Blink | 🔒 #241 |
 | Strafe, TargetStrafe | LB LBn FDP | strafe (#250) | PredictionA | ✅ |
 | Teleport, ClickTP, AntiVoid | LB LBn FDP MT WU | none | PredictionA, BadPacketsM | ⏳ #224 |
-| InventoryMove (InvWalk, GUIMove) | all | unit | InventoryWalkA-C | 🔒 #223 |
+| InventoryMove (InvWalk, GUIMove) | all | `sim-invmove`, `sim-invmove-rotate`, unit (C) | InventoryWalkA-C | ✅ #223 |
 | PerfectHorseJump | LB FDP | `sim-perfect-horse-jump` | HorseJumpA | ✅ |
 | BoatFly, VehicleControl, EntitySpeed, EntityControl | LBn MT WU | none | a 1.8.8 server moves the vehicle itself (`docs/checks/horsejump.md`); BadPacketsP for steer values | — |
 | Parkour, AutoJump, SafeWalk, AutoWalk, AntiAFK | all | `sim-legit-bridge-*` | keys a hand presses | — |
@@ -89,7 +89,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 |---|---|---|---|---|
 | Refill (Replenish, AutoRefill, Restock) | LBn MT WU | `sim-refill-no-open`, `sim-refill-simulated` | RefillA/B | ✅ |
 | AutoArmor | all | same clicks as `sim-refill-*` | RefillA/B (named AutoArmor), AutoClickerF | ✅ #223 |
-| InvManager (InventoryCleaner, ChestCleaner, AutoDrop) | all | same clicks as `sim-refill-*` | RefillA/B (named InvManager) | ✅ #223 |
+| InvManager (InventoryCleaner, ChestCleaner, AutoDrop) | all | `sim-invmanager-silent`, `sim-invmanager-no-open`, `sim-refill-*` | RefillA/B (named InvManager), InventoryWalkA/B | ✅ #223 |
 | ChestStealer (AutoSteal) | all | `sim-cheststealer`, `sim-cheststealer-instant` | ChestStealerA-C | ✅ |
 | FastUse, FastEat (Instant, NCP, Timer) | LB LBn FDP | `sim-fastuse-*` | FastEatA, TimerA, BadPacketsE | ✅ |
 | Regen, Zoot | LB FDP | `sim-regen-100`, `sim-regen-10` | RegenA, TimerA, BadPacketsE | ✅ |

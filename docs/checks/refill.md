@@ -13,7 +13,10 @@ opened with `S2D`) can therefore not come from a 1.8.9 client.
 A close from the server only counts once the client has answered the transaction written after it: a click that crosses
 `S2E` on the way is not judged.
 
-**Buffer.** One failure per closed period, weight 2. Threshold 2.5: the second period is confirmed.
+**Buffer.** One failure per closed period, weight 2. Threshold 2.5: the second period is confirmed. A period ends at
+every close (`C0D`, `S2E`, `S2D`) and 20 client ticks after its failure (2026-12-22): before, only a `C16` ended it, so
+an InvManager that never opened the inventory (with or without `C0D` after its clicks) kept one failure forever and was
+never confirmed. `sim-refill-no-open` went from 4 to 12 violations, `sim-invmanager-no-open` raises 102.
 
 **Not judged:** before the first `C16` or close in the session (a trace or a reload can start with the inventory open),
 creative.

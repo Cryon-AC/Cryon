@@ -181,7 +181,7 @@ fishing with baits.
 | `autopot` | AutoPot: below 15 health every 500 ms, switch, one tick at pitch 90 (server-side), throw and switch back after that tick's flying packet | AutoPotA 70, AutoPotB 70, PacketOrderC 70, BadPacketsK 68, AutoPotC 4 |
 | `autopot-spread` | AutoPot over three ticks with a visible look down, in the first tick the health is low | AutoPotC 3 (the reflex share, over the long-term profile) |
 | `autosoup` | AutoSoup: switch, eat, drop the bowl, switch back in one tick | AutoPotA 75, PacketOrderC 75, AutoPotC 4 |
-| `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 4 |
+| `refill-no-open` | Refill/AutoArmor/InvManager without opening the inventory, a shift-click every 100 ms | RefillA 12 |
 | `refill-simulated` | the same with "simulate inventory": open, click and close in one tick | RefillB 69 |
 | `cheststealer` | ChestStealer: the first click in the first tick the window is seen, then one every 150-200 ms | ChestStealerA 35 |
 | `cheststealer-instant` | ChestStealer with delay 0: every item in the first tick | ChestStealerA 43, ChestStealerB 38, ChestStealerC 6 |
@@ -202,8 +202,15 @@ fishing with baits.
 | `disabler-vehicle` | Disabler, vehicle/input mode: `C0C` every tick without riding | BadPacketsR 1199 |
 | `disabler-place` | Disabler, place mode: an item use at the own block every tick | BadPacketsT 1199 |
 | `disabler-dig` | Disabler, digging mode: `C07 ABORT` every tick with no dig started | BadPacketsW 1198 |
+| `invmove` | InventoryMove: walks on with the inventory open (5 min, the legit walker releases its keys) | InventoryWalkA 278 |
+| `invmove-rotate` | the same, also turning with the arrow keys while it is open | InventoryWalkA 273, InventoryWalkB 233 |
+| `invmanager-silent` | InvManager/AutoArmor while walking, open inventory on: `C16`, 1-3 clicks and `C0D` inside one tick | RefillB 93 |
+| `invmanager-no-open` | the same with open inventory off: 1-3 clicks, no `C16` and no `C0D` | RefillA 102, InventoryWalkA 286, InventoryWalkB 22 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
+`InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the
+corpus, the archive or any other pattern. The legit walker (`legit-inventory-walk`, also at 150 ms with jitter 50 and
+144 fps) walks a flat lane with the 1.8.9 ground physics and releases its keys in the tick it opens the inventory.
 Modules that need the movement engine (AntiHunger, KeepSprint) or the world (place and dig modules) are profiled in
 `RedTeam` and the build simulations, not here; the coverage map lists which ones still have no profile.
 

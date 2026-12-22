@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
@@ -396,6 +397,7 @@ class CorpusTest {
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
         ShiftChecks shift = new ShiftChecks(cfg, rate);
+        InventoryChecks inventory = new InventoryChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
@@ -617,6 +619,7 @@ class CorpusTest {
             ctx.addTickListener((p, nanos) -> fly.drain(flyView));
             ctx.addAttackListener(shift);
             ctx.addTickListener(shift);
+            ctx.addTickListener(inventory);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
                 public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
@@ -838,6 +841,11 @@ class CorpusTest {
             } else if (FlushChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d of %d stalls ended by an attack)", t.id(), flush.failures(),
                         flush.violations(), flush.hits(), flush.judged()));
+            } else if (InventoryChecks.judges(t)) {
+                boolean turn = t == CheckType.INVENTORY_WALK_B;
+                summary.append(String.format(" %s %d/%d (%d turn ticks)", t.id(),
+                        turn ? inventory.failuresB() : inventory.failures(),
+                        turn ? inventory.violationsB() : inventory.violations(), inventory.turnTicksJudged()));
             } else if (TickBaseChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d pauses)", t.id(), tickBase.failures(t), tickBase.violations(t),
                         tickBase.episodes()));
