@@ -295,6 +295,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long smoothSince = Long.MIN_VALUE;
     /** Acked sequence when BadPacketsB last failed: one failure per unanswered transaction. */
     private long failedAtAcked = -1;
+    /** B: ticks since a keep-alive answer overtook the oldest unanswered transaction ({@link #judgeOvertaken}). */
+    static final int OVERTAKEN_TICKS = 20;
+    static final int OVERTAKEN_REPEAT_TICKS = 100;
+    private long overtakenSeq = -1;
+    private int overtakenTicks;
     private long maxExcessNanos;
 
     public BadPacketsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -318,7 +323,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         String detail = skipped == LatencyTracker.UNKNOWN_ANSWER
                 ? "answered transaction " + actionId + ", which is not pending (never sent or answered before)"
                 : "answered transaction " + actionId + " and skipped " + skipped + " older pending";
-        fail(player, 0, s, 2.0D, skipped == LatencyTracker.UNKNOWN_ANSWER ? 0 : skipped, detail);
+        // Seen on a legit player stuck in a block: logged, no evidence.
+        double weight = skipped != LatencyTracker.UNKNOWN_ANSWER && player.setbackBurstLost() ? 0.0D : 2.0D;
+        fail(player, 0, s, weight, skipped == LatencyTracker.UNKNOWN_ANSWER ? 0 : skipped, detail);
     }
 
     @Override
@@ -382,8 +389,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             judge(player, O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
                     (abilities & 2) != 0, (abilities & 4) != 0));
         }
-        // Teleports proven only by an answer that skipped transactions are left to BadPacketsA: packets were lost there.
-        long ignored = player.unansweredTeleports() - player.unansweredTeleportsAfterSkip() - seenUnansweredTeleports;
+        // Not a burst of setbacks to one place lost together with transaction answers (a legit player stuck in a block).
+        long ignored = player.unansweredTeleports() - player.unansweredTeleportsInLostBurst() - seenUnansweredTeleports;
         if (ignored > 0) {
             seenUnansweredTeleports += ignored;
             for (long i = 0; i < ignored; i++) {
@@ -397,6 +404,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
         checks[1].pass(s);
         LatencyTracker latency = player.latency();
+        if (s.enabled) {
+            judgeOvertaken(player, s, latency);
+        }
         long age = latency.oldestPendingAgeNanos(nanos);
         long limit = UNANSWERED_MS * MS + Math.round(s.margin * MS);
         if (!s.enabled || age <= limit || latency.hasOverflowed() || nanos - age < smoothSince
@@ -416,6 +426,29 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         fail(player, 1, s, 1.0D + Math.min(1.0D, excess / (B_FULL_WEIGHT_MS * MS)), excess / 1e6,
                 String.format("transaction unanswered %.0fms above the %.0fms round trip while ticking every %dms",
                         excess / 1e6, floor / 1e6, SMOOTH_GAP_MS));
+    }
+
+    /**
+     * B without a clock: the client answered a keep-alive written after the oldest unanswered transaction, so it has read
+     * both (one TCP stream), and it handles the transaction at the start of its next frame. One frame runs at most ten
+     * ticks, so after {@value #OVERTAKEN_TICKS} it dropped the transaction. Fails again every
+     * {@value #OVERTAKEN_REPEAT_TICKS} ticks while it stays unanswered.
+     */
+    private void judgeOvertaken(PlayerContext player, CheckSettings s, LatencyTracker latency) {
+        long oldest = latency.oldestPendingSequence();
+        if (oldest < 0 || oldest > latency.lastKeepAliveSequence()) {
+            overtakenSeq = -1;
+            return;
+        }
+        if (oldest != overtakenSeq) {
+            overtakenSeq = oldest;
+            overtakenTicks = 0;
+        }
+        int over = ++overtakenTicks - OVERTAKEN_TICKS;
+        if (over >= 0 && over % OVERTAKEN_REPEAT_TICKS == 0) {
+            fail(player, 1, s, 2.0D, overtakenTicks, "transaction unanswered " + overtakenTicks
+                    + " ticks after the answer to a keep-alive written later");
+        }
     }
 
     @Override

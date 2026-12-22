@@ -12,6 +12,8 @@ final class TeleportQueue {
 
     private static final int CAPACITY = 16;
     private static final int ROTATIONS = 4;
+    /** Unanswered teleports to one place that make a lost setback burst ({@link #burstLost}). */
+    private static final int BURST = 5;
     private static final int RELATIVE_ROTATION = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
 
     private final PlayerContext owner;
@@ -34,7 +36,7 @@ final class TeleportQueue {
     private int count;
 
     private long unanswered;
-    /** Of {@link #unanswered}: proven only by an answer that skipped transactions (their answers may be lost too). */
+    /** Of {@link #unanswered}: in a lost setback burst ({@link #burstLost}), with skipped transactions. */
     private long unansweredAfterSkip;
     /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
     private boolean answerDeferred;
@@ -139,10 +141,12 @@ final class TeleportQueue {
 
     /**
      * An own transaction was answered: {@code acked} is the new acknowledged sequence; {@code skipped} if that answer
-     * skipped older pending transactions (inbound packets lost before they reached us, BadPacketsA).
+     * skipped older pending transactions (BadPacketsA). Only a lost setback burst ({@link #burstLost}) is set apart then:
+     * a client that drops a teleport and a transaction answer with it ignored the teleport.
      */
     void onAcked(long acked, boolean skipped) {
         long before = unanswered;
+        boolean burst = skipped && burstLost(acked);
         if (answeredSeq >= 0 && acked > answeredSeq) {
             answeredSeq = -1;
         }
@@ -158,9 +162,24 @@ final class TeleportQueue {
             }
             removeFirst();
         }
-        if (skipped) {
+        if (burst) {
             unansweredAfterSkip += unanswered - before;
         }
+    }
+
+    /**
+     * True if an answer up to {@code acked} leaves a burst of setbacks unanswered: {@value #BURST} or more teleports, all
+     * to the place of the last teleport answer. The client was already told to stand there and took it.
+     */
+    boolean burstLost(long acked) {
+        int lost = 0;
+        for (int i = 0; i < count && acked > seqs[i]; i++) {
+            if (answers == 0 || xs[i] != answerX || ys[i] != answerY || zs[i] != answerZ) {
+                return false;
+            }
+            lost += 1 + repeats[i];
+        }
+        return lost >= BURST;
     }
 
     /** An {@code S08} with an absolute position, written after transaction {@code seq}. */

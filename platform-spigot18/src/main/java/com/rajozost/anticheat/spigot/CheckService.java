@@ -364,6 +364,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.AUTOFISH_B, "enabled", false},
             // ChestStealerC 2026-12-21: log only until legit traces of the fastest looting (16+ cps sweeps).
             {CheckType.CHESTSTEALER_C, "alerts", true},
+            // BadPacketsA 2026-12-22: exact rule, a skipped answer is remembered ~3 minutes instead of 2 s.
+            {CheckType.BADPACKETS_A, "decay", 0.05D},
     };
 
     /**

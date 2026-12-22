@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
@@ -78,10 +79,21 @@ final class SimScenarios {
     /**
      * {@link NetworkSimulation}: packet timing over the line (ping, jitter, loss, bursts, freezes, lag cheats, timer)
      * and the hit geometry are exact; the player stands still, ignores knockback and aims by atan2, so movement,
-     * velocity, aim and packet-content checks are out.
+     * velocity, aim and packet-content checks are out (of BadPackets only the transaction and teleport order is exact).
      */
     static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
+            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase",
+            "BadPacketsA", "BadPacketsB", "BadPacketsM"};
+
+    /** {@code scope} names families, or single checks by ID. */
+    static boolean inScope(CheckType t, String[] scope) {
+        for (String name : scope) {
+            if (t.family().equals(name) || t.id().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** {@link NetworkSimulation} with blocks between the players ({@code Config.blocks}): the wall checks too. */
     static final String[] WALL_SCOPE = {"Wall", "Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
@@ -303,6 +315,19 @@ final class SimScenarios {
                     c.cheatMs = 60;
                     c.cheatOnTick = true;
                 }));
+        s.add(network("sim-disabler-transaction-drop", "cheat", "BadPacketsA",
+                "one C0F dropped every 10 s, the rest answered on time", 153, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DROP;
+                    c.cheatMs = 10_000;
+                }));
+        s.add(network("sim-disabler-transaction-stop", "cheat", "BadPacketsB",
+                "no C0F at all from 10 s on, keep-alives and ticks go on", 154, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DROP;
+                    c.cheatMs = 0;
+                }));
+        s.add(network("sim-disabler-keepalive-drop", "cheat", "PingSpoofA",
+                "no C00 at all from 10 s on, transactions answered on time", 155, c ->
+                c.cheat = NetworkSimulation.Cheat.KEEPALIVE_DROP));
         s.add(network("sim-bypass-timer-pulse", "cheat", "TimerA,TimerB", "Timer Pulse: 20 ticks 0.5x, 20 ticks 2x", 45, c ->
                 c.cheat = NetworkSimulation.Cheat.TIMER_PULSE));
         s.add(network("sim-bypass-timer-pulse-balanced", "cheat", "TimerA,TimerB",

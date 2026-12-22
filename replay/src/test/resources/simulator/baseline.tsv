@@ -187,7 +187,7 @@ archive/legit-bow-taps-echo-foxtrot-01.actrace	legit	-
 archive/legit-join-lag-10tps.actrace	legit	-
 archive/legit-staircase-stack-1.actrace	legit	-
 archive/legit-staircase-stack-2.actrace	legit	-
-archive/legit-stuck-in-block-setbacks.actrace	legit	BadPacketsA=6 BadPacketsD=14 BadPacketsL=14 BadPacketsM=272 WTapB=1
+archive/legit-stuck-in-block-setbacks.actrace	legit	BadPacketsA=6 BadPacketsD=14 BadPacketsL=14 WTapB=1
 sim-legit-combat-40ms	legit	-
 sim-legit-combat-150ms-jitter	legit	-
 sim-legit-combat-300ms	legit	-
@@ -228,6 +228,9 @@ sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
 sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofG=22
 sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
+sim-disabler-transaction-drop	cheat	BadPacketsA=11
+sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72 HitboxC=13
+sim-disabler-keepalive-drop	cheat	PingSpoofA=432
 sim-bypass-timer-pulse	cheat	TimerA=425 TimerB=588
 sim-bypass-timer-pulse-balanced	cheat	TimerA=749 TimerB=477
 sim-bypass-timer-pulse-mild	cheat	TimerA=77 TimerB=11
@@ -333,7 +336,7 @@ sim-legit-horse	legit	-
 sim-legit-idle	legit	-
 sim-legit-teleports	legit	-
 sim-norotate	cheat	BadPacketsJ=16
-sim-derp	cheat	BadPacketsC=5
+sim-derp	cheat	BadPacketsC=2000
 sim-perfect-horse-jump	cheat	HorseJumpA=61
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-

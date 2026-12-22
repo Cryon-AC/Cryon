@@ -95,6 +95,10 @@ public final class NetworkSimulation {
          * frame that runs a tick (a queue the cheat flushes in its tick event).
          */
         TRANSACTION_DELAY,
+        /** Drops one transaction answer every {@code cheatMs}, from 10 s on; 0: every one. */
+        TRANSACTION_DROP,
+        /** Drops every keep-alive answer from 10 s on. */
+        KEEPALIVE_DROP,
         /** Timer that alternates {@code pulseSlowTicks} ticks at {@code pulseSlow} with {@code pulseFastTicks} at
          * {@code pulseFast} (Timer Pulse). */
         TIMER_PULSE,
@@ -571,6 +575,13 @@ public final class NetworkSimulation {
                 return;
             }
         }
+        if (kind == TX_ANSWER && cfg.cheat == Cheat.TRANSACTION_DROP && t >= 10_000 && t - lastDrop >= cfg.cheatMs) {
+            lastDrop = t;
+            return;
+        }
+        if (kind == KEEPALIVE_ANSWER && cfg.cheat == Cheat.KEEPALIVE_DROP && t >= 10_000) {
+            return;
+        }
         if (cfg.cheat == Cheat.BLINK && blinking(t) && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)) {
             // Held in the cheat's queue until the blink ends; a keep-alive answer it lets through goes on the wire
             // ahead of them (Vape).
@@ -607,6 +618,8 @@ public final class NetworkSimulation {
             upQueue.add(new long[]{upArrival(out), p[1], p[2]});
         }
     }
+
+    private double lastDrop = -1.0E9D;
 
     private boolean gatesIncoming() {
         return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF

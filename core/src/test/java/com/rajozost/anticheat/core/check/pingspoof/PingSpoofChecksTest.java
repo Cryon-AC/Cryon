@@ -54,6 +54,34 @@ class PingSpoofChecksTest {
         assertTrue(violations.isEmpty(), violations.toString());
     }
 
+    /** A keep-alive every 2 s that the client never answers, {@code later} ms before a second one; 20 tx a second. */
+    private void ignoreKeepAlives(int seconds, long later) {
+        for (long t = 0; t < seconds * 1000L; t += 50) {
+            transaction(t * MS);
+            if (t % 2000 == 0) {
+                player.serverKeepAlive(t * MS + MS, t);
+                if (later > 0) {
+                    player.serverKeepAlive((t + later) * MS, t + 1);
+                    player.clientKeepAlive((t + later + 20) * MS, t + 1);
+                }
+            }
+            answerTransaction((t + 30) * MS);
+        }
+    }
+
+    @Test
+    void droppedKeepAlivesFailA() {
+        ignoreKeepAlives(8, 0);
+        assertEquals(3, checks.failures(CheckType.PINGSPOOF_A), "once per keep-alive, 2 s after it");
+        assertEquals(2, checks.violations(CheckType.PINGSPOOF_A));
+    }
+
+    @Test
+    void keepAliveOvertakenInAProxyPasses() {
+        ignoreKeepAlives(8, 10); // an old proxy keeps one id: the answer to the first of two under way is dropped
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_A));
+    }
+
     @Test
     void heldKeepAliveFails() {
         long t = 0;
