@@ -121,7 +121,7 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
-Measured 2026-12-22 on CI's 300 version seeds, with #222 (1.9+ movement) and #257 (bounded predicted moves).
+Measured 2026-12-22 on CI's 300 version seeds.
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
@@ -134,6 +134,8 @@ Measured 2026-12-22 on CI's 300 version seeds, with #222 (1.9+ movement) and #25
 | Finding | Where | Proof |
 |---|---|---|
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |
+| PredictionA hung on a 1.14+ client's move of millions of blocks (a server velocity or a far claimed position): every block on the way was read | `PlayerPhysics.moveModern`: not simulated above `MAX_MOVE`, as in `move` (#257) | `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay` (1.8 and 1.21.11) |
+| WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |
 | Harness: PredictionA failed on 8 of 28 vanilla seeds while building, and on 6 of 300 while digging out the block it stood on | `PacketFuzzTest.Extra`: the client's own placements and digs reach the world as the plugin's `BlockSync.clientState` has them (`TraceWorld.placement`, new `TraceWorld.dig`), not as plain changes a tick judged later already sees | 0 of 300 seeds after |
 | Harness: PredictionA hung on positions beyond the `int` range (`blockCollisions`) | `PacketFuzzer.bridgeStops`: such flying packets never reach the context in the plugin | chaos 0 hangs on 1.8.9 after |
 | TickBaseA flagged one hitched frame in a fight (16 of 300 vanilla seeds) | `TickBaseChecks`: the answers that arrive with the burst are its own frame's and prove nothing | `TickBaseChecksTest.oneHitchedFrameIsNotProof`; 0 of 1,300 seeds after (#143) |

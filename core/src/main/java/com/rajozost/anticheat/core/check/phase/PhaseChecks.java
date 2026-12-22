@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.util.Cells;
 
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -507,7 +508,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         int y1 = last(sMaxY, t);
         int z0 = first(sMinZ, t);
         int z1 = last(sMaxZ, t);
-        if (((long) x1 - x0 + 1L) * ((long) y1 - y0 + 1L) * ((long) z1 - z0 + 1L) > MAX_CELLS) {
+        if (Cells.more(x0, x1, y0, y1, z0, z1, MAX_CELLS)) {
             // Not judged: counts as clear.
             return true;
         }
@@ -770,7 +771,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         int y1 = last(sMaxY, t);
         int z0 = first(sMinZ, t);
         int z1 = last(sMaxZ, t);
-        if ((long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > MAX_CELLS) {
+        if (Cells.more(x0, x1, y0, y1, z0, z1, MAX_CELLS)) {
             return true;
         }
         for (int bx = x0; bx <= x1; bx++) {
