@@ -209,7 +209,6 @@ final class BenchSession {
                 new BlockHitChecks(CFG, out),
                 new HitSelectChecks(CFG, out),
                 new VelocityHitChecks(CFG, out),
-                new ShiftChecks(CFG, out),
                 new JumpChecks(CFG, out),
                 new InventoryWalkChecks(CFG, out),
                 new ModernRefillChecks(CFG, out),
