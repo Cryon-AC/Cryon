@@ -48,6 +48,7 @@ class LunarFastMathReplayTest {
         CheckConfig cfg = CheckConfig.defaults();
         long[] tick = {0};
         long[] failed = {0, 0};
+        int[] entities = {0};
         PredictionChecks prediction = new PredictionChecks(() -> cfg, v -> {
             if (v.check == CheckType.VELOCITY_D) {
                 failed[1]++;
@@ -61,6 +62,10 @@ class LunarFastMathReplayTest {
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctx.addTickListener((p, nanos) -> {
                 tick[0]++;
+                if (p.newEntities() != entities[0]) {
+                    entities[0] = p.newEntities();
+                    world.newWorldWithoutChunks();
+                }
                 if (p.self().hasPosition() && p.self().positionExact()) {
                     world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
                 }
