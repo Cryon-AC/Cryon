@@ -58,6 +58,7 @@ class ModernUseAttackTest {
         out.sim = new ModernMovementSimulation(protocol, seed, TICKS, cheat, tickEnd, ctx);
         out.sim.itemUse = true;
         out.sim.clicks = true;
+        out.sim.screens = true;
         out.sim.swordBlocks = swordBlocks;
         out.sim.run();
         return out;

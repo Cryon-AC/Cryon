@@ -111,6 +111,12 @@ public final class ModernMovementSimulation {
      * tick of an attack), drops, and the server's new stack for a sword worn by a hit.
      */
     public boolean clicks;
+    /**
+     * With {@link #itemUse}: opens its own inventory now and then (the keys let go, so an item in use is released, but
+     * the flag byte may start it again behind the screen) and clicks in it: other slots, the stack in hand away and
+     * back, a double click that collects the food, the off hand, a middle click without effect.
+     */
+    public boolean screens;
     /** With {@link #itemUse}: ViaVersion on the server gives the client sword blocks ({@code SwordBlocking} bits). */
     public int swordBlocks = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
     /** Ticks that ended with an item in use, uses sent, and uses the flag byte stopped or started. */
@@ -183,6 +189,9 @@ public final class ModernMovementSimulation {
     private boolean digging;
     private int digTicks;
     private boolean handReplaced;
+    private int screenLeft;
+    /** The stack in hand is on the cursor of the open inventory. */
+    private boolean handEmpty;
     private double eyeX;
     private double eyeY;
     private double eyeZ;
@@ -365,6 +374,12 @@ public final class ModernMovementSimulation {
                     sneak = false;
                 }
                 yaw += (float) (r.nextGaussian() * 10.0);
+            }
+            if (screenLeft > 0) {
+                forward = 0;
+                strafe = 0;
+                jump = false;
+                sneak = false;
             }
             if (holdJump || cheat == Cheat.NO_JUMP_DELAY) {
                 jump = true;
@@ -609,6 +624,26 @@ public final class ModernMovementSimulation {
         if (useDelay > 0) {
             useDelay--;
         }
+        if (screens) {
+            if (screenLeft > 0) {
+                screen(at);
+                using &= usingShield ? shield : usingSlot == slot && !handEmpty && !handReplaced;
+                handReplaced = false;
+                return using;
+            }
+            if (cl.nextInt(150) == 0) {
+                // The inventory key comes before the clicks and lets every key go: the use ends in this tick.
+                screenLeft = 5 + cl.nextInt(25);
+                if (Protocols.announcesInventory(protocol)) {
+                    sink.clientStatus(at, ConnectionEvents.STATUS_OPEN_INVENTORY);
+                }
+                useKey = false;
+                useClick = false;
+                useTap = false;
+                leftKey = false;
+                leftClicks = 0;
+            }
+        }
         boolean tap = useTap;
         useTap = false;
         boolean dropped = clicks && leftButton(at);
@@ -641,6 +676,51 @@ public final class ModernMovementSimulation {
         using &= usingShield || usingSlot == slot && !dropped && !handReplaced;
         handReplaced = false;
         return using;
+    }
+
+    /** One tick behind the inventory screen. */
+    private void screen(long at) {
+        useKey = false;
+        useClick = false;
+        useTap = false;
+        if (--screenLeft == 0 && !handEmpty) {
+            sink.clientCloseWindow(at, 0);
+            return;
+        }
+        screenLeft = Math.max(1, screenLeft);
+        if (handEmpty) {
+            handEmpty = false;
+            sink.clientWindowClick(at, 0, 36 + slot, 0, 0);
+            return;
+        }
+        switch (cl.nextInt(16)) {
+            case 0:
+                handEmpty = true;
+                sink.clientWindowClick(at, 0, 36 + slot, 0, 0);
+                toServer.add(new long[] {at, IN_END, 0});
+                break;
+            case 1:
+                sink.clientWindowClick(at, 0, 9 + cl.nextInt(27), 0, 6);
+                if (HOTBAR[slot] == ConnectionEvents.USE_CONSUME) {
+                    handEmpty = true;
+                    toServer.add(new long[] {at, IN_END, 0});
+                }
+                break;
+            case 2:
+                // ViaVersion: a throw outside the window instead of the off-hand slot.
+                shield = false;
+                sink.clientWindowClick(at, 0, -999, 0, 0);
+                break;
+            case 3:
+                sink.clientWindowClick(at, 0, 36 + slot, 2, 3);
+                break;
+            case 4:
+            case 5:
+                sink.clientWindowClick(at, 0, 9 + cl.nextInt(27), 0, cl.nextInt(2));
+                break;
+            default:
+                break;
+        }
     }
 
     /** {@code Minecraft.startUseItem}: on the player its two packets first, which it leaves to the item. */

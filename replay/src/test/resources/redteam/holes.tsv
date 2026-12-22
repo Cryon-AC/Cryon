@@ -31,6 +31,27 @@ via-hitbox-top-1.21.11-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 1
 via-reach-1.21.11-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
 via-hitbox-1.21.11-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
 via-hitbox-top-1.21.11-150ms	0.005859	blokke op	top 0.006	5/5	0.012: HitboxA 1
+via-aura-eating-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-blocking-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-eating-1.12.2-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-blocking-1.12.2-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-digging-1.12.2-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-blocking-click-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
+via-aura-eating-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-blocking-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-eating-1.21.1-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-blocking-1.21.1-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.1-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-blocking-click-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
+via-aura-eating-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-blocking-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-eating-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-blocking-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.11-250ms	0.000000	slag/min	chance 0	4/5	0.6: KillAuraA 3
+via-aura-blocking-click-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
 timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
 timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2

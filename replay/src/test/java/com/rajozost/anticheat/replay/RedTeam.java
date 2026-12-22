@@ -751,6 +751,29 @@ final class RedTeam {
         }
     }
 
+    /** {@link #busy} as the 1.9+ clients of {@link #modernReach}: ViaVersion's hand state follows the server's flag byte. */
+    private static void modernBusy(List<Attack> list) {
+        String[] names = {"1.12.2", "1.21.1", "1.21.11"};
+        int[] protocols = {340, 767, 774};
+        for (int i = 0; i < names.length; i++) {
+            int protocol = protocols[i];
+            for (double ping : new double[]{40.0D, 250.0D}) {
+                String on = names[i] + "-" + (int) ping + "ms";
+                String who = " på " + names[i] + ", " + (int) ping + " ms";
+                list.add(modern(busy("via-aura-eating-" + on, "Aura mens der spises" + who, protocol,
+                        KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.NONE, ping)));
+                list.add(modern(busy("via-aura-blocking-" + on, "Aura mens sværdet blokerer uden at blive sluppet" + who,
+                        protocol, KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.NONE, ping)));
+                list.add(modern(busy("via-aura-digging-" + on, "Aura mens en blok graves (nuker/bed breaker)" + who,
+                        protocol, KillAuraSimulation.Busy.DIG, KillAuraSimulation.Hide.NONE, ping)));
+            }
+            // A middle click on the stack in hand: it does nothing outside creative.
+            list.add(modern(busy("via-aura-blocking-click-" + names[i] + "-40ms",
+                    "Aura mens sværdet blokerer, skjult af et inventory-klik på " + names[i] + ", 40 ms", protocol,
+                    KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.CLICK, 40.0D)));
+        }
+    }
+
     private static Attack modern(Attack a) {
         a.modern = true;
         return a;
@@ -841,6 +864,7 @@ final class RedTeam {
                     c.moveAccel = 0.1;
                 })));
         modernReach(list);
+        modernBusy(list);
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
@@ -1833,6 +1857,11 @@ final class RedTeam {
 
     private static Attack busy(String id, String cheat, KillAuraSimulation.Busy busy, KillAuraSimulation.Hide hide,
                                double pingMs) {
+        return busy(id, cheat, Protocols.V1_8, busy, hide, pingMs);
+    }
+
+    private static Attack busy(String id, String cheat, int protocol, KillAuraSimulation.Busy busy,
+                               KillAuraSimulation.Hide hide, double pingMs) {
         Attack a = new Attack(id, cheat, "slag/min", new Param[]{new Param("chance", 0.0, 1.0, false)},
                 new double[]{0.0}, new double[]{0.005}, x -> x[0] * 100.0, BUSY_SCOPE, SEEDS, (x, seed, sink) -> {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
@@ -1843,6 +1872,8 @@ final class RedTeam {
             p.busy = busy;
             p.busyHide = hide;
             p.busyAttackChance = x[0];
+            p.protocol = protocol;
+            p.tickEnd = Protocols.sendsTickEnd(protocol);
             KillAuraSimulation sim = new KillAuraSimulation(p, seed);
             sim.run(sink);
             double perMinute = sim.stats().busyAttacks / 5.0D;

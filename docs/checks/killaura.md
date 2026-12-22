@@ -209,7 +209,8 @@ stack in hand; what ends it in the model but not there hid every attack that fol
   Up to 1.8.9 no such click exists during a use: the inventory key opens `GuiInventory` in the key loop of `runTick`,
   `setIngameNotInFocus` lets every key go, and the item-use part of the same tick, which runs behind that screen too
   (`allowUserInput`), sends `C07` RELEASE because the use key is up. Read in the 1.8.9 and 1.7.10 clients. The click no
-  longer ends a use there (KillAuraE/J, AutoBlockA, BadPacketsG); 1.9+ clients keep the old rule.
+  longer ends a use there (KillAuraE/J, AutoBlockA, BadPacketsG). 1.9+ clients keep the old rule for clicks that can
+  move the stack; a mode 3 click never does.
 - *A slot change out and back in one server tick, or a resent inventory, during a meal.* Both end the client's meal, not
   the server's. The packets are vanilla, so the proof is the server's: its own flag byte (`S1C` to the player itself,
   bit 16) still says "using" 6 transactions and 6 client ticks after the client's meal ended, with no `C08` since. A
@@ -848,8 +849,8 @@ fighting.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack), KillAuraB and KillAuraI
   (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G, M and N with
   the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
-  judged). E and J follow with the 1.9+ shield. Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and
-  AutoClicker" and "Aim".
+  judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
+  on with (`SureUse`). Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
 
 ## Ideas from other anticheats
 

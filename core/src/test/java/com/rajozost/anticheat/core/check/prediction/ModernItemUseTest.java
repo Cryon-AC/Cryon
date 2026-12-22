@@ -27,7 +27,11 @@ class ModernItemUseTest {
                     continue;
                 }
                 for (long seed = 1; seed <= 4; seed++) {
-                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> sim.itemUse = true);
+                    boolean screens = seed > 2;
+                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> {
+                        sim.itemUse = true;
+                        sim.screens = screens;
+                    });
                     assertTrue(o.noSlow.judged() > TICKS / 50, protocol + " NoSlowA judged " + o.noSlow.judged());
                     assertTrue(o.prediction.noSlowJudged() > TICKS / 50,
                             protocol + " NoSlowB judged " + o.prediction.noSlowJudged());
