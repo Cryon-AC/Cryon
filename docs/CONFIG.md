@@ -244,7 +244,7 @@ must follow the project migration policy.
 | `punishment.memory-minutes` | `30` | Idle expiry of punishment counters; minimum 1 minute. | `BanRules` |
 | `punishment.ban-minutes` | `15` | Default ban length; nonnegative minutes, 0 permanent. | `CheckService` |
 | `punishment.escalation` | `[]` | Ordered list of ban durations (minutes); 0 permanent, empty uses ban-minutes. | `CheckService` |
-| `punishment.ban-command` | `"ban {player} [AntiCheat] Unfair advantage ({check})"` | Console command template for permanent ban; {player}, {check}, {vl}, {detail}, {reason} supported. | `CheckService` |
+| `punishment.ban-command` | `"ban {player} [Cryon] Unfair advantage ({check})"` | Console command template for permanent ban; {player}, {check}, {vl}, {detail}, {reason} supported. | `CheckService` |
 | `punishment.ban-wave.enabled` | `false` | Queue auto-bans for a wave; boolean. | `BanService` |
 | `punishment.ban-wave.interval-minutes` | `60` | Wave base spacing; minimum 1 minute. | `BanWave` |
 | `punishment.ban-wave.random-minutes` | `30` | Additional randomized spacing; nonnegative minutes. | `BanWave` |
@@ -256,7 +256,7 @@ must follow the project migration policy.
 | --- | --- | --- | --- |
 | `discord.enabled` | `false` | Enable webhook posting; boolean. | `DiscordWebhook` |
 | `discord.webhook-url` | `""` | Private HTTPS webhook URL; empty unconfigured. Secret. | `DiscordWebhook` |
-| `discord.username` | `"AntiCheat"` | Display label for webhook posts; text. | `DiscordWebhook` |
+| `discord.username` | `"Cryon"` | Display label for webhook posts; text. | `DiscordWebhook` |
 | `discord.alerts` | `true` | Include alerts in webhook posts; boolean. | `DiscordWebhook` |
 | `discord.confirmed-only` | `true` | Only include confirmed alerts; boolean. | `DiscordWebhook` |
 | `discord.min-player-percent` | `0` | Minimum staff rating for webhook alerts; 0–100 percent. | `DiscordWebhook` |
