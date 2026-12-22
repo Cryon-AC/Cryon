@@ -156,7 +156,22 @@ class ModernJoinsTest {
         assertEquals(BlockStates.UNKNOWN, new ModernBlocks().of(c, Protocols.V1_14, 0).state(0, 0, 0));
         assertEquals(106 << 4 | 1, new ModernBlocks().of(c, Protocols.V1_14, ModernBlocks.VIA_VINES).state(0, 0, 0));
         assertEquals(106 << 4 | 1, new ModernBlocks().of(c, 340, 0).state(0, 0, 0));
+        // The same vine as one of two states (another player's change, the client's own dig): either alternative.
+        int vineOrStone = BlockStates.either(106 << 4 | 1, STONE);
+        int vineOrAir = BlockStates.either(106 << 4 | 1, 0);
+        int stoneOrVine = BlockStates.either(STONE, 106 << 4 | 1);
+        for (int s : new int[] {vineOrStone, vineOrAir, stoneOrVine}) {
+            c.put(0, 0, 0, s);
+            assertEquals(BlockStates.UNKNOWN, new ModernBlocks().of(c, Protocols.V1_14, 0).state(0, 0, 0));
+            assertEquals(s, new ModernBlocks().of(c, Protocols.V1_14, ModernBlocks.VIA_VINES).state(0, 0, 0));
+            assertEquals(s, new ModernBlocks().of(c, 340, 0).state(0, 0, 0));
+        }
         c.put(0, 0, -1, STONE);
+        for (int s : new int[] {vineOrStone, vineOrAir, stoneOrVine}) {
+            c.put(0, 0, 0, s);
+            assertEquals(s, new ModernBlocks().of(c, Protocols.V1_14, 0).state(0, 0, 0));
+        }
+        c.put(0, 0, 0, 106 << 4 | 1);
         assertEquals(106 << 4 | 1, new ModernBlocks().of(c, Protocols.V1_14, 0).state(0, 0, 0));
     }
 

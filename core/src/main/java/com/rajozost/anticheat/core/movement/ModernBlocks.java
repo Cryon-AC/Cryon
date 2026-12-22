@@ -143,16 +143,21 @@ public final class ModernBlocks implements PredictionWorld {
             return state;
         }
         if ((state & OR_STATE) != 0) {
-            return map(state, protocol);
+            // Each alternative by the same rules as one state, the vine's by its place too.
+            int mapped = map(state, protocol);
+            boolean vine = BlockStates.first(state) >>> 4 == VINE || BlockStates.second(state) >>> 4 == VINE;
+            return mapped != UNKNOWN && vine && lostVine(x, y, z) ? UNKNOWN : mapped;
         }
         int id = (state & ~OR_AIR) >>> 4;
         if (!kept(id, stairs) || lowSnow(state, protocol)) {
             return UNKNOWN;
         }
-        if (id == VINE && protocol >= Protocols.V1_13 && (via & VIA_VINES) == 0 && !beside(x, y, z)) {
-            return UNKNOWN;
-        }
-        return state;
+        return id == VINE && lostVine(x, y, z) ? UNKNOWN : state;
+    }
+
+    /** A 1.13+ vine ViaVersion's vine fix may have turned into air: not known to be off, no plain cube beside it. */
+    private boolean lostVine(int x, int y, int z) {
+        return protocol >= Protocols.V1_13 && (via & VIA_VINES) == 0 && !beside(x, y, z);
     }
 
     /** A plain cube ({@link BlockShapes#plain}) beside the block: ViaVersion's vine fix keeps a vine there. */
