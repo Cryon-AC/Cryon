@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveModernWallTest {
 
     private static final long SECONDS = Long.getLong("live.wall.seconds", 60L);
-    /** Of the hits through a block: what the client saw there may be unknown, or its pose. */
-    private static final double CAUGHT = 0.4D;
+    /** Of the hits through a block: what the client saw there may be unknown, or its pose; a flag takes two failures. */
+    private static final double CAUGHT = 0.2D;
 
     @Test
     void fightsAmongBlocks() throws Exception {
@@ -128,7 +128,6 @@ class LiveModernWallTest {
         for (ModernFighter f : fighters.values()) {
             f.on(false);
         }
-        server.command("cryon info Walls"); Thread.sleep(1000L); // DBG
         int line = server.lines();
         server.command("liveblocks stop");
         server.waitFor(Pattern.compile("LIVEBLOCKS stopped"), 10, line);
@@ -143,6 +142,7 @@ class LiveModernWallTest {
 
     private static void flags(Violations v, Map<String, ModernFighter> fighters, List<String> problems,
                               StringBuilder report) {
+        v.entries.removeIf(e -> LiveModernServerTest.byChance(e.line));
         for (Map.Entry<String, ModernFighter> e : fighters.entrySet()) {
             ModernFighter f = e.getValue();
             Map<String, Integer> seen = v.byCheck(e.getKey());
@@ -156,7 +156,9 @@ class LiveModernWallTest {
             }
             int walls = seen.entrySet().stream().filter(c -> c.getKey().startsWith("Wall"))
                     .mapToInt(Map.Entry::getValue).sum();
-            if (cheats && (f.behind() < 20 || walls < f.behind() * CAUGHT)) {
+            boolean confirmed = v.of(e.getKey()).stream()
+                    .anyMatch(c -> c.check.startsWith("Wall") && c.line.contains("confirmed=true"));
+            if (cheats && (f.behind() < 20 || walls < f.behind() * CAUGHT || !confirmed)) {
                 problems.add(e.getKey() + " hit " + f.behind() + " times through blocks, flagged " + walls);
             }
             for (Violations.Entry flag : v.of(e.getKey())) {
