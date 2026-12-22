@@ -1187,7 +1187,7 @@ final class PacketFuzzer {
                 send(at, vanilla);
                 return true;
             case SWAPPED:
-                if (downSize > 0 && holdsTeleport()) {
+                if (downSize > 0 && holdsOtherTeleport(x, y, z, turn)) {
                     swapped = vanilla;
                 } else {
                     cheated--;
@@ -1209,12 +1209,14 @@ final class PacketFuzzer {
         }
     }
 
-    /** Another teleport has arrived behind this one. */
-    private boolean holdsTeleport() {
+    /** Another teleport has arrived behind this one, whose answer looks different. */
+    private boolean holdsOtherTeleport(double x, double y, double z, float turn) {
         for (int i = 0; i < downSize; i++) {
             int j = (downHead + i) & (QUEUE - 1);
             if (downKind[j] == D_POSLOOK) {
-                return downAt[j] <= downAt[(downHead - 1) & (QUEUE - 1)] + MS;
+                boolean turns = (downA[j] & ROTATION_RELATIVE) == 0;
+                return downAt[j] <= downAt[(downHead - 1) & (QUEUE - 1)] + MS
+                        && (downB[j] != x || downC[j] != y || downD[j] != z || turns && downYawQ[j] != turn);
             }
         }
         return false;

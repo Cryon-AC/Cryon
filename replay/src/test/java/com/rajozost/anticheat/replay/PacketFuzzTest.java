@@ -317,6 +317,8 @@ class PacketFuzzTest {
         java.util.List<long[]> conditions = new ArrayList<>();
         int frameRateChanges;
         int serverLagSpikes;
+        /** Teleports answered wrongly ({@link PacketFuzzer.TeleportAnswer}). */
+        int wrongAnswers;
         byte[] trace;
         Throwable failure;
         boolean hung;
@@ -353,6 +355,7 @@ class PacketFuzzTest {
                 into.frameRateChanges = f.frameRateChanges;
                 into.serverLagSpikes = f.serverLagSpikes;
                 into.conditions = f.conditions;
+                into.wrongAnswers = f.cheated;
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -775,8 +778,9 @@ class PacketFuzzTest {
                         most = Math.max(most, e.getValue());
                     }
                 }
-                if (most < 5) {
-                    missed.add(r.id() + ": " + r.flags);
+                assertTrue(r.wrongAnswers > 0, r.id());
+                if (most < Math.min(5, r.wrongAnswers)) {
+                    missed.add(r.id() + " (" + r.wrongAnswers + " wrong answers): " + r.flags);
                 }
             }
         }

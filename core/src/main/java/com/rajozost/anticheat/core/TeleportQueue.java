@@ -66,9 +66,10 @@ final class TeleportQueue {
     private boolean answerDeferred;
     /**
      * The last teleport matched to an answer, until the transaction written after it is answered: its sequence (-1
-     * none), position and the answer's rotation ({@link #lateAnswer}).
+     * none), position, the answer's rotation and which axes the S08 left alone ({@link #lateAnswer}).
      */
     private long answeredSeq = -1;
+    private int answeredFlags;
     private double answeredX;
     private double answeredY;
     private double answeredZ;
@@ -152,6 +153,7 @@ final class TeleportQueue {
                     repeats[0]--;
                 } else {
                     answeredSeq = lastSeqs[0];
+                    answeredFlags = rotationFlags[0];
                     answeredX = x;
                     answeredY = y;
                     answeredZ = z;
@@ -316,6 +318,7 @@ final class TeleportQueue {
         rotations[count] = -1;
         rotationFlags[count] = 0;
         seqs[count] = seq;
+        lastSeqs[count] = seq;
         count++;
         addedEntries++;
     }
@@ -404,10 +407,13 @@ final class TeleportQueue {
      * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it, before the
      * transaction written after that teleport: the real answer to it, late. The C06 matched before was the client's
      * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
-     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test).
+     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test). An axis
+     * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick.
      */
     private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
-        return x == answeredX && y == answeredY && z == answeredZ && yaw == answeredYaw && pitch == answeredPitch
+        return x == answeredX && y == answeredY && z == answeredZ
+                && yaw == ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
+                && pitch == ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)
                 && latency.ackedSequence() <= answeredSeq
                 && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z);
     }

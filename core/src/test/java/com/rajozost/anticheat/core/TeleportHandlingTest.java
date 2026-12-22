@@ -350,4 +350,31 @@ class TeleportHandlingTest {
         assertEquals(1, ctx.teleportAnswers());
         assertEquals(0, ctx.unansweredTeleports());
     }
+
+    @Test
+    void theAnswerToASetbackThatKeepsTheRotationMayComeAfterATickAtItsPlace() {
+        // Two S08s to one place, the second leaves the rotation alone. The tick after the first answer looks like the
+        // second one; the real one comes some ticks later, in the rotation the client has by then.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        int relative = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, 0);
+        ctx.serverTransaction(0, 0, (short) -2, false);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, relative);
+        ctx.serverTransaction(0, 0, (short) -3, false);
+        ctx.clientTransaction(1, 0, (short) -1, true);
+        ctx.clientFlying(1, true, 3, 65, 3, true, 0F, 0F, false);
+        ctx.clientTransaction(1, 0, (short) -2, true);
+        ctx.clientFlying(1, true, 3, 65, 3, true, 4F, 7F, false);
+        ctx.clientFlying(2, true, 3, 64.9216, 3, true, 6F, 19F, false);
+        ctx.clientFlying(3, true, 3, 65, 3, true, 6F, 19F, false);
+        assertEquals(3, ctx.teleportAnswers());
+        assertEquals(1, ticks.size());
+        ctx.clientTransaction(3, 0, (short) -3, true);
+        assertEquals(0, ctx.unansweredTeleports());
+        // Not again: the next such packet is a tick.
+        ctx.clientFlying(4, true, 3, 65, 3, true, 6F, 19F, false);
+        assertEquals(2, ticks.size());
+    }
 }
