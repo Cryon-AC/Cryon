@@ -42,6 +42,16 @@ Measured: 0 failures on all corpus and project traces (~860 judged ticks with a 
 use). Known false-positive risks: none in the client code; a mod that turns the camera inside a GUI would flag. Needs
 a legit trace with much inventory and chest use while running, being hit and teleported, and an InvMove trace.
 
+## 1.9+ clients (2026-12-22)
+
+InventoryWalkA and B judge 1.9+ clients (C does not). Screens release keys and mouse as in 1.8.9; a 1.12+ client opens
+its own inventory without `C16`, so the first click proves it open. A client that skips idle ticks (1.9-1.21.1) is
+judged by A only on ticks whose span and the previous one's are proven one tick (`TickSpans`). For 1.13+ clients a
+walking tick must also be faster than `0.9 * previous + 0.015`: swimming along the ground in a current keeps that much
+without input. For every version, B no
+longer judges a tick with a client close (`C0D`): a 1.13+ client closes, turns and reopens between two ticks.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+
 ## InventoryWalkC (2026-12-11)
 
 `GuiScreen` opening (`Minecraft.displayGuiScreen`) calls `KeyBinding.unPressAllKeys`, and while a screen is open key
@@ -64,6 +74,34 @@ screen ticks; InvMove 8,240 of 15,022 (the rest are ticks the cheat's keys were 
 ticks with a window open while the move was strict (`legit-hitflick-delta002` 2, `blink-eat-alfa-03` 2,
 `backtrack-india` 7), 0 failures; `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
 a legit trace with much chest/inventory use while moving.
+
+### InventoryWalkC on 1.21.2+ (from 2026-12-22): the keys behind a screen
+
+A 1.21.2+ client sends its keys (`PLAYER_INPUT`, read in front of ViaVersion: `ViaInputTap`, `docs/CLIENT-1.9.md`), so
+no movement engine is needed (`check/inventory/InventoryWalkChecks`, Via on this server only). Decompiled 1.21.11:
+`Minecraft.setScreen` lets go of every key (`KeyMapping.releaseAll`), and while a screen is open a press never reaches a
+key mapping (`KeyboardHandler.keyPress` sets them only without a screen). A click proves the window open; the screen
+opened before it, so every tick that ends after the click ran behind the screen until the client's `C0D` (the server's
+`S2E` counts from when it is sent). Its keys (sent before its movement packet) are all up:
+
+- Movement keys down at the end of such a tick fail (weight 1). A click before any tick ran behind the screen (a frame
+  without a tick) is judged at the next tick end, after the keys it lets go of.
+- The jump key from the second tick in a row: auto-jump armed before the screen opened presses it once
+  (`LocalPlayer.aiStep: input.makeJump()`).
+- Sneak and sprint keys only from 1.21.9 (protocol 773): before it a toggled one stays down behind a screen
+  (`ToggleKeyMapping.release` lets go of it from 1.21.9; Grim's `MultiActionsC` counts sneaking only there too).
+
+Flag only (`CheckService.viaFlagOnly`). Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times
+(clicks before and after the first tick behind the screen, closes with keys pressed again) 0 failures in 220 judged ticks;
+InvMove (forward+sprint) every tick; jumping in the inventory from the second tick; toggles before 1.21.9 0; an
+unproven or server-closed window not judged. Needs a real 1.21.x trace with keys.
+
+**Simulator (2026-12-22).** `InventoryChecks` now runs in `CorpusTest` and `SimulatorTest` (it did not before): no flag
+moved on the corpus or archive. `sim-invmove` (InventoryMove, walks on with the inventory open) raises InventoryWalkA
+278, `sim-invmove-rotate` also InventoryWalkB 233; the legit walker (keys released while open, 40 ms and 150 ms with
+jitter) raises nothing. An InvManager that opens, clicks and closes inside one tick is never on screen at a tick end, so
+this family cannot see it; RefillB (first click too soon after `C16`) and RefillA (no `C16`) catch it
+(`sim-invmanager-*`, `docs/checks/refill.md`).
 
 ## Sword block fix (`mitigation.sword-block-fix`)
 

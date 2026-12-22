@@ -216,6 +216,17 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_ROTATION, nanos);
+            out.writeInt(entityId);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         try {
             head(TraceFormat.SERVER_ENTITY_TELEPORT, nanos);
@@ -390,6 +401,26 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     public void clientTickEnd(long nanos) {
         try {
             head(TraceFormat.CLIENT_TICK_END, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientInput(long nanos, int flags) {
+        try {
+            head(TraceFormat.CLIENT_INPUT, nanos);
+            out.writeShort(flags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientViaSettings(long nanos, int settings) {
+        try {
+            head(TraceFormat.CLIENT_VIA_SETTINGS, nanos);
+            out.writeInt(settings);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

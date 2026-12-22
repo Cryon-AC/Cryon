@@ -122,6 +122,38 @@ class VelocityHitChecksTest {
         assertEquals(200, sessions);
     }
 
+    /**
+     * #248: a module that adds its hit to only part of the knockback ticks the hand would miss, over a fast hand,
+     * passed the 40-knockback window every time (12 cps, 60 %: 0 of 10 fights in 5 min; 15 cps, 80 %: 0 of 10). The
+     * windows of 120 and 300 knockbacks catch it in a longer fight: 12 cps with 50 % and 15 cps with 60 % within
+     * 6000 ticks (5 min) on every seed here.
+     */
+    @Test
+    void partialModuleOverFastHandIsCaughtInALongFight() {
+        double[][] cases = {{12.0D, 0.5D}, {15.0D, 0.6D}, {9.0D, 0.4D}};
+        for (double[] c : cases) {
+            for (int seed = 0; seed < 3; seed++) {
+                Fight f = new Fight();
+                f.run(new Random(77 + seed * 31 + (long) (c[0] * 7)), c[0], 0.8D, c[1], 3, true, 6000);
+                assertTrue(f.checks.violations() > 0, c[0] + " cps, module " + c[1] + ", seed " + seed + ": lowest "
+                        + f.checks.lowestLog());
+            }
+        }
+    }
+
+    /** #248: hands over long fights (10 min, about 1000 knockbacks), where every window is full: no failure. */
+    @Test
+    void handsPassLongFights() {
+        for (int seed = 0; seed < 100; seed++) {
+            Random r = new Random(5000 + seed);
+            double cps = 5.0D + r.nextDouble() * 12.0D;
+            Fight f = new Fight();
+            f.run(r, cps, 0.5D + r.nextDouble(), 0.0D, 3 + r.nextInt(4), r.nextBoolean(), 12000);
+            assertEquals(0, f.checks.failures(), "seed " + seed + " cps " + cps + ": " + f.raised);
+            assertTrue(f.checks.samples() > 300, "seed " + seed + ": " + f.checks.samples());
+        }
+    }
+
     @Test
     void butterflyAtEveryTickPasses() {
         // 20 cps: a hit in nearly every tick, before the knockback as in it.

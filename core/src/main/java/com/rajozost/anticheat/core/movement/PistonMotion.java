@@ -548,6 +548,11 @@ public final class PistonMotion implements BlockStates {
         return world.columnLoaded(x, z);
     }
 
+    @Override
+    public int borderWall(int x, int z) {
+        return world.borderWall(x, z);
+    }
+
     /**
      * The client handles a block change ({@code S23}) for a cell: it becomes {@code state}, and a moving block's tile
      * entity there is removed when the block is no longer a moving block ({@code Chunk.setBlockState}). The server

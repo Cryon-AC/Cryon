@@ -77,3 +77,8 @@ Known false positive risk: none measured. A block the engine models wrong would 
 
 Needs traces (with blocks, from the current build): NoFall in every mode (Spoof, Packet, NoGround, "smart") from 5, 10
 and 20 blocks; Criticals NoGround/Packet; legit falls (3-20 blocks, onto slabs, slime, hay, water, ladders).
+
+1.9+ clients (2026-12-22, flag only, no NoFall debt): every release sets on-ground from the same move
+(`verticalCollision && y < 0`, 1.18.2+ `verticalCollisionBelow`), so both checks run on the release's own prediction
+unchanged. Simulated clients of 13 releases (`ModernMovementChecksTest`): 0 legit failures; NoFall (A) and NoGround on
+half the ground ticks (B) flagged on every release.

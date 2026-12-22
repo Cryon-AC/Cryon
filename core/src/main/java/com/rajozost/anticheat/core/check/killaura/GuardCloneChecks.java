@@ -216,6 +216,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         this.cloneId = entityId;
         this.guardId = guardId;
         this.model = new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, player.latency().sentSequence());
+        this.model.setVersion(player.protocol());
         this.active = true;
         this.removedAt = Long.MIN_VALUE;
         this.guardYaw = yaw;

@@ -158,6 +158,9 @@ public final class TraceReader {
                 sink.serverEntityRelativeMove(nanos, in.readInt(), in.readByte(), in.readByte(), in.readByte(),
                         in.readBoolean());
                 break;
+            case TraceFormat.SERVER_ENTITY_ROTATION:
+                sink.serverEntityRotation(nanos, in.readInt(), in.readBoolean());
+                break;
             case TraceFormat.SERVER_ENTITY_TELEPORT:
                 sink.serverEntityTeleport(nanos, in.readInt(), in.readInt(), in.readInt(), in.readInt(),
                         in.readBoolean());
@@ -224,6 +227,12 @@ public final class TraceReader {
                 break;
             case TraceFormat.CLIENT_TICK_END:
                 sink.clientTickEnd(nanos);
+                break;
+            case TraceFormat.CLIENT_INPUT:
+                sink.clientInput(nanos, in.readShort());
+                break;
+            case TraceFormat.CLIENT_VIA_SETTINGS:
+                sink.clientViaSettings(nanos, in.readInt());
                 break;
             case TraceFormat.SERVER_WORLD_BORDER:
                 sink.serverWorldBorder(nanos, in.readUnsignedByte(), in.readDouble(), in.readDouble(), in.readDouble(),

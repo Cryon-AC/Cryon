@@ -65,7 +65,9 @@ previous tick end) for 1.7 clients:
 | Mount/dismount (`S1B`) | the old riding state | Riding counts if possible at the previous tick end |
 
 Other entities' moves only set interpolation targets, applied in the entity update after the clicks in both
-versions, so the target model needs no change. Spawns and destroys of other entities in the tick are lenient on 1.7
+versions. Two rules differ (`UpdateRules`, docs/CLIENT-1.9.md "Other entities"): a teleport (`S18`) targets
+`y / 32 + 0.015625` (`bjb.handleEntityTeleport`, `setPositionAndRotation2(..., 3)`; ViaRewind passes player positions
+unchanged), and 1.7.10 has no near-teleport rule (1.8 keeps an entity within 1/32 where it is). Spawns and destroys of other entities in the tick are lenient on 1.7
 (the model holds the entity longer or sooner than the client). Checked in the decompiled client: `bao.runTick` order
 "pick", "gameMode", "mouse", "level"; `bje.updateController` calls `NetworkManager.processReceivedPackets`; the `S08`
 handler (`bjb`) sets the position and sends the `C06` at once. Tests: `LegacyPickTest`.

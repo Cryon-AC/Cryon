@@ -649,6 +649,9 @@ final class RedTeam {
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
     /** Velocity attacks that hold packets: KnockbackDelay judges them too. */
     static final String[] VELOCITY_DELAY_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay"};
+    /** {@link #VELOCITY_DELAY_SCOPE} and the families that judge held transaction answers. */
+    static final String[] VELOCITY_TX_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay",
+            "PingSpoof", "Blink", "FakeLag", "BadPackets", "PacketOrder"};
     /**
      * An aim smoothing attack of one {@link KillAuraSimulation.SmoothShape}, played out over the frames. Parameters in
      * order: the strength (share or degrees per tick), then any of momentum, noiseDeg, noiseCorr, noiseCounts by name.
@@ -1239,6 +1242,75 @@ final class RedTeam {
                 x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
                     sim.velocityVertical = x[0];
                     sim.velocityDelayTicks = 1;
+                })));
+        // Modern anti-knockback modes (#248, 2026-12-22). Transaction delay: the knockback taken at once, cut, and the
+        // transaction answers after it held, so the server cannot place the tick it came in.
+        list.add(velocity("velocity-txhold", "Velocity bag tilbageholdte transaction-svar (transaction-mode)",
+                "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false),
+                        new Param("holdMs", 0, 1000, true)}, new double[]{1.0, 0}, new double[]{0.005, 2},
+                x -> (1.0 - x[0]) * 100.0, VELOCITY_TX_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.txHoldMs = x[1];
+                }));
+        list.add(open(velocity("velocity-txhold-open", "Velocity uden PredictionA bag tilbageholdte transaction-svar",
+                "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false),
+                        new Param("holdMs", 0, 1000, true)}, new double[]{1.0, 0}, new double[]{0.005, 2},
+                x -> (1.0 - x[0]) * 100.0, VELOCITY_TX_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.txHoldMs = x[1];
+                })));
+        // Smooth reduce: a small share off the motion in every tick of the hurt time, from the tick after the knockback.
+        list.add(velocity("velocity-smooth", "Velocity: lidt af bevægelsen skåret i hvert tick efter knockback-ticket",
+                "% af bevægelsen fjernet til sidst", new Param[]{new Param("kept", 0.5, 1.0, false),
+                        new Param("ticks", 1, 10, true)}, new double[]{1.0, 1}, new double[]{0.002, 1},
+                x -> (1.0 - Math.pow(x[0], x[1])) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityDelayTicks = 1;
+                    sim.velocityCutTicks = (int) x[1];
+                }));
+        list.add(open(velocity("velocity-smooth-open", "Velocity uden PredictionA: lidt af bevægelsen skåret i hvert "
+                        + "tick efter knockback-ticket", "% af bevægelsen fjernet til sidst",
+                new Param[]{new Param("kept", 0.5, 1.0, false), new Param("ticks", 1, 10, true)},
+                new double[]{1.0, 1}, new double[]{0.002, 1}, x -> (1.0 - Math.pow(x[0], x[1])) * 100.0,
+                MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityDelayTicks = 1;
+                    sim.velocityCutTicks = (int) x[1];
+                })));
+        // Strafe and reverse modes: the knockback turned towards the client's own look in the tick after it.
+        list.add(velocity("velocity-turn", "Velocity: knockback drejet mod spillerens retning (Strafe/Reverse)",
+                "% af skubbet væk fra slaget fjernet", new Param[]{new Param("deg", 0.0, 180.0, false)},
+                new double[]{0.0}, new double[]{0.25}, x -> (1.0 - Math.cos(Math.toRadians(x[0]))) * 100.0,
+                MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityTurn = x[0];
+                    sim.velocityDelayTicks = 1;
+                }));
+        list.add(open(velocity("velocity-turn-open", "Velocity uden PredictionA: knockback drejet mod spillerens "
+                        + "retning", "% af skubbet væk fra slaget fjernet",
+                new Param[]{new Param("deg", 0.0, 180.0, false)}, new double[]{0.0}, new double[]{0.25},
+                x -> (1.0 - Math.cos(Math.toRadians(x[0]))) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityTurn = x[0];
+                    sim.velocityDelayTicks = 1;
+                })));
+        // Only where a model is least sure: in water or lava, on a ladder, in a web, next to a wall, under a ceiling.
+        list.add(velocity("velocity-where", "Velocity kun i vand, på stige, i spind, ved en væg eller under et loft",
+                "% knockback fjernet (de steder)", new Param[]{new Param("kept", 0.0, 1.0, false)},
+                new double[]{1.0}, new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityVertical = x[0];
+                    sim.velocityWhere = MovementSimulation.WHERE_LIQUID | MovementSimulation.WHERE_LADDER
+                            | MovementSimulation.WHERE_WEB | MovementSimulation.WHERE_WALL
+                            | MovementSimulation.WHERE_CEILING;
+                }));
+        list.add(open(velocity("velocity-where-open", "Velocity uden PredictionA kun i vand, på stige, i spind, ved en "
+                        + "væg eller under et loft", "% knockback fjernet (de steder)",
+                new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0}, new double[]{0.005},
+                x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityVertical = x[0];
+                    sim.velocityWhere = MovementSimulation.WHERE_LIQUID | MovementSimulation.WHERE_LADDER
+                            | MovementSimulation.WHERE_WEB | MovementSimulation.WHERE_WALL
+                            | MovementSimulation.WHERE_CEILING;
                 })));
         // PredictionA after a left-out position (an external review's findings, 2026-12-20).
         list.add(movementCheat("phase-after-stop", "Phase: gennem væggen fra første position efter et stop mod den",

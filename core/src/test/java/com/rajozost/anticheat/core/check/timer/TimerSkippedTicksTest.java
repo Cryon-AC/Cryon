@@ -33,6 +33,10 @@ class TimerSkippedTicksTest {
     private static final int WALK = 1;
     private static final int JUMP = 2;
     private static final int FALL = 3;
+    /** Flying in place, drifting 0.012 a tick: no fall, a packet every third tick. */
+    private static final int HOVER = 4;
+    /** A 1.13+ player idle in water: sinks 0.025 a tick, under the move threshold. */
+    private static final int SINK = 5;
 
     /** Failed ticks of TimerA, B, C. */
     private static long[] run(long seed, double seconds, double pingMs, double jitterMs, double speed, boolean filler,
@@ -87,9 +91,22 @@ class TimerSkippedTicksTest {
                         y = GROUND + 30.0D;
                         vy = 0;
                         ground = false;
+                    } else if (mode == HOVER || mode == SINK) {
+                        y = GROUND + 5.0D;
+                        vy = 0;
+                        ground = false;
                     }
                 }
-                if (mode == WALK) {
+                if (mode == HOVER || mode == SINK) {
+                    if (modeTicks <= 0) {
+                        // Lands (or reaches the floor) when the mode ends.
+                        y = GROUND;
+                        ground = true;
+                    } else {
+                        x += 0.012D;
+                        y -= mode == SINK ? 0.025D : 0.0D;
+                    }
+                } else if (mode == WALK) {
                     x += 0.2158D;
                 } else if (mode == JUMP) {
                     if (ground) {
@@ -97,7 +114,7 @@ class TimerSkippedTicksTest {
                     }
                     x += 0.32D;
                 }
-                if (!ground || mode == JUMP) {
+                if (mode != HOVER && mode != SINK && (!ground || mode == JUMP)) {
                     y += vy;
                     vy = (vy - 0.08D) * 0.98D;
                     ground = y <= GROUND;
@@ -185,6 +202,19 @@ class TimerSkippedTicksTest {
                     assertEquals(0L, f[0] + f[1] + f[2], String.format("%.0f +- %.0f ms, filler %b, seed %d: A %d B %d"
                             + " C %d", net[0], net[1], filler, seed, f[0], f[1], f[2]));
                 }
+            }
+        }
+    }
+
+    @Test
+    void hoveringOrSinkingInWaterFailsNothing() {
+        // Neither falls freely: a fall proof from the move into the last packet (0 or -0.025 a tick) would be wrong,
+        // and the ticks they skip would count as missing (fuzzer seeds 3000008 and 3000187, both hovering in flight).
+        for (int mode : new int[]{HOVER, SINK}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                long[] f = run(seed, 300, 80, 40, 1.0D, false, new int[]{IDLE, mode});
+                assertEquals(0L, f[0] + f[1] + f[2], String.format("mode %d, seed %d: A %d B %d C %d", mode, seed,
+                        f[0], f[1], f[2]));
             }
         }
     }

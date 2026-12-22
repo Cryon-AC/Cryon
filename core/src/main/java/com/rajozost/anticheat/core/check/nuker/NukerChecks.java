@@ -48,7 +48,14 @@ import java.util.function.Supplier;
  * native 1.8.x, START and FINISH compare exact coordinates; only ABORT accepts this destroyed-position alias. Until
  * the first ABORT/FINISH and after more than {@value #CANDIDATES} different STARTs
  * the block is not known and nothing is judged. Positions come from the raw {@code C07} fields (traces from
- * 2026-11-23 on). Exact, the 1.7.10 client the same. O(1) per packet, no allocation unless it reports.
+ * 2026-11-23 on). Exact, the 1.7.10 client the same.
+ *
+ * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}) dig the same way from one pick per tick ({@code MultiPlayerGameMode}:
+ * ABORT for {@code destroyBlockPos}, then START; FINISH for it; from 1.14 {@code destroyBlockPos} keeps its y after a
+ * break, so the y -1 alias is only needed up to 1.13, and it is accepted for every translated client). NukerA judges
+ * only spans that are certainly one tick ({@link PlayerContext#tickGap}): a client that skips idle ticks may send
+ * several ticks' digs between two flying packets. NukerB takes fire as pickable from 1.16. O(1) per packet, no
+ * allocation unless it reports.
  */
 public final class NukerChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.PacketFieldListener {
@@ -124,7 +131,8 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
         int blocks = distinct;
         distinct = 0;
         pendingAction = -1;
-        if (blocks == 0 || player.cameraAwayThisTick()) {
+        if (blocks == 0 || player.cameraAwayThisTick() || player.tickGap() > 0) {
+            // Several ticks may lie in the span: not judged.
             return;
         }
         CheckSettings s = config.get().get(CheckType.NUKER_A);
@@ -226,7 +234,7 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
         }
         airJudged++;
         int id = state >>> 4;
-        if (!ScaffoldChecks.unpickable(id)) {
+        if (!ScaffoldChecks.unpickable(id, player.protocol())) {
             air.pass(s);
             return;
         }

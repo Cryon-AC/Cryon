@@ -75,4 +75,66 @@ class ProtocolsTest {
         assertTrue(Protocols.skipsTicks(768, false));
         assertFalse(Protocols.skipsTicks(Protocols.UNKNOWN, false));
     }
+
+    @Test
+    void packetFactsChangeAtTheReleasesThatChangedThem() {
+        assertTrue(Protocols.windowClicksInTick(47));
+        assertTrue(Protocols.windowClicksInTick(340));
+        assertFalse(Protocols.windowClicksInTick(393));
+        assertTrue(Protocols.clickCarriesCounter(754));
+        assertFalse(Protocols.clickCarriesCounter(755));
+        assertFalse(Protocols.translatorAnswersClicks(765));
+        assertTrue(Protocols.translatorAnswersClicks(766));
+        assertTrue(Protocols.translatorAnswersClicks(769));
+        assertFalse(Protocols.translatorAnswersClicks(770));
+        assertTrue(Protocols.readsAcceptedTransactions(5));
+        assertTrue(Protocols.readsAcceptedTransactions(754));
+        assertFalse(Protocols.readsAcceptedTransactions(755));
+        assertTrue(Protocols.itemUseStopsSprint(404));
+        assertFalse(Protocols.itemUseStopsSprint(477));
+        assertFalse(Protocols.swingDroppedInWindow(578));
+        assertTrue(Protocols.swingDroppedInWindow(735));
+        assertFalse(Protocols.ridingTeleportConfirmedByTranslator(767));
+        assertTrue(Protocols.ridingTeleportConfirmedByTranslator(768));
+    }
+
+    @Test
+    void teleportRotationPerRelease() {
+        // 1.7.10 echoes the S08; 1.8.9 % 360; 1.9-1.19.2 clamp then % 360; 1.19.3-1.21.1 as sent; 1.21.2+ % 360 then clamp.
+        assertEquals(450.0F, Protocols.teleportYaw(5, 450.0F), 0.0F);
+        assertEquals(95.0F, Protocols.teleportPitch(5, 95.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportYaw(47, 450.0F), 0.0F);
+        assertEquals(95.0F, Protocols.teleportPitch(47, 95.0F), 0.0F);
+        assertEquals(40.0F, Protocols.teleportPitch(47, 400.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportYaw(340, 450.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportPitch(340, 95.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportPitch(340, 400.0F), 0.0F);
+        assertEquals(-90.0F, Protocols.teleportYaw(760, -450.0F), 0.0F);
+        assertEquals(450.0F, Protocols.teleportYaw(761, 450.0F), 0.0F);
+        assertEquals(95.0F, Protocols.teleportPitch(761, 95.0F), 0.0F);
+        assertEquals(400.0F, Protocols.teleportPitch(767, 400.0F), 0.0F);
+        assertEquals(450.0F, Protocols.teleportYaw(768, 450.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportPitch(768, 95.0F), 0.0F);
+        assertEquals(40.0F, Protocols.teleportPitch(768, 400.0F), 0.0F);
+        assertEquals(-90.0F, Protocols.teleportPitch(779, -100.0F), 0.0F);
+    }
+
+    /** ViaVersion's serverbound enums: PLAYER_INPUT moved with the packets added before it. */
+    @Test
+    void playerInputIdPerRelease() {
+        assertEquals(-1, Protocols.playerInputPacketId(47));
+        assertEquals(-1, Protocols.playerInputPacketId(5));
+        assertEquals(-1, Protocols.playerInputPacketId(767));
+        assertEquals(0x28, Protocols.playerInputPacketId(768));
+        assertEquals(0x29, Protocols.playerInputPacketId(769));
+        assertEquals(0x29, Protocols.playerInputPacketId(770));
+        for (int p = 771; p <= 774; p++) {
+            assertEquals(0x2A, Protocols.playerInputPacketId(p), "protocol " + p);
+        }
+        for (int p = 775; p <= 779; p++) {
+            assertEquals(0x2B, Protocols.playerInputPacketId(p), "protocol " + p);
+        }
+        assertEquals(-1, Protocols.playerInputPacketId(780));
+        assertEquals(-1, Protocols.playerInputPacketId(Protocols.UNKNOWN));
+    }
 }

@@ -90,11 +90,14 @@ final class FrozenPitchCheck {
 
     /**
      * @param attacked the first known player attacked in this tick, or -1
+     * @param gap      the most ticks beyond one since the last call ({@link PlayerContext#tickGap}): the fight window
+     *                 counts the most ticks; the ticks skipped kept the look, so the run goes on, but the bearing moved
+     *                 over all of them and this tick cannot track
      * @param step     the mouse step learnt from calm pitch changes (degrees), or 0 while unknown
      */
-    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, double step,
-                ViolationSink sink) {
-        tick++;
+    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
+                double step, ViolationSink sink) {
+        tick += 1L + gap;
         if (!s.enabled) {
             endRun(s);
             havePrev = false;
@@ -161,11 +164,11 @@ final class FrozenPitchCheck {
             return;
         }
         double error = Math.IEEEremainder(bearing - yaw, 360.0D);
-        if (Math.abs(error) > Math.toDegrees(Math.atan(HALF_WIDTH / distance))) {
+        if (Math.abs(error) > Math.toDegrees(Math.atan(KillAuraChecks.crosshairHalfWidth(player, HALF_WIDTH) / distance))) {
             off++;
             return;
         }
-        if (!bearingKnown || Math.abs(dBearing) < MIN_BEARING || dYaw * dBearing <= 0.0D) {
+        if (gap > 0 || !bearingKnown || Math.abs(dBearing) < MIN_BEARING || dYaw * dBearing <= 0.0D) {
             return;
         }
         tracked++;

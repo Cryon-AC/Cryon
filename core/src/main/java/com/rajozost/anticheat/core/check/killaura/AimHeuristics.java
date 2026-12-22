@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * AimA-E: aim heuristics on combat rotations. A rotation is judged while the player attacked within the
@@ -21,7 +22,9 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  *   <li>AimC: the yaw follows the attacked player's horizontal angle within {@value #TRACK_TOLERANCE} degrees while that
  *       angle moves at least {@value #TRACK_MIN} degree per tick, {@value #RUN} ticks in a row.</li>
  *   <li>AimD: {@value #REPEAT_LIMIT} of the last {@value #REPEAT_WINDOW} combat yaw turns of half a degree or more
- *       (at high sensitivity {@value #REPEAT_MIN_STEPS} mouse steps or more) are the exact same float.</li>
+ *       (at high sensitivity {@value #REPEAT_MIN_STEPS} mouse steps or more) are the exact same float;
+ *       {@value #REPEAT_LIMIT_EVENTS} for a client that turns on every cursor event
+ *       ({@link Protocols#turnsPerCursorEvent}).</li>
  *   <li>AimH: {@value #PROP_RUN} yaw turns in a row are one share {@code k} of the angle left to the attacked player's
  *       centre (each within one mouse step, angle at least {@value #PROP_MIN_ERROR} degrees, k between
  *       {@value #PROP_MIN_SHARE} and {@value #PROP_MAX_SHARE}): smoothing that moves k % of the remaining angle per
@@ -53,6 +56,13 @@ final class AimHeuristics {
     static final int REPEAT_WINDOW = 20;
     /** Humans: at most 4 equal turns in 20. */
     static final int REPEAT_LIMIT = 6;
+    /**
+     * 1.13-1.20.4 ({@link Protocols#turnsPerCursorEvent}): a turn of the same count total is the same float whatever
+     * the frames, where 1.8.9's float also depends on how the frames split the counts. The simulated hand
+     * (ViaAimSimulationTest, 34 profiles x 10 seeds) makes 6 equal turns in 20 in 174-182 windows per cursor event
+     * against 74-89 per frame, and 7 in fewer than 1.8.9 makes 6.
+     */
+    static final int REPEAT_LIMIT_EVENTS = 7;
     static final double HEIGHT_TOLERANCE = 0.001D;
     static final double HEIGHT_MIN_MOVE = 0.02D;
     /** Humans: at most 1 match in a whole trace. */
@@ -118,9 +128,15 @@ final class AimHeuristics {
         target = targetId;
     }
 
-    void onTick(PlayerContext player, CheckConfig cfg, boolean attacked, boolean unknown, boolean forced,
+    /**
+     * {@code gap}: the most ticks beyond one since the last call ({@link PlayerContext#tickGap}). {@link #tick} counts
+     * the most ticks, so a turn is judged only while an attack surely lies within {@value #COMBAT_TICKS} ticks, and
+     * AimE's matches only count surely within {@value #HEIGHT_WINDOW}. A span that may hold more than one tick starts
+     * every run of consecutive ticks over; its turn is still one tick's (a tick without a flying packet did not turn).
+     */
+    void onTick(PlayerContext player, CheckConfig cfg, boolean attacked, boolean unknown, boolean forced, int gap,
                 double mouseStep, ViolationSink sink) {
-        tick++;
+        tick += 1L + gap;
         if (attacked) {
             lastAttackTick = tick;
         }
@@ -139,6 +155,9 @@ final class AimHeuristics {
         boolean pitchChanged = pitch != prevPitch;
         prevYaw = yaw;
         prevPitch = pitch;
+        if (gap > 0) {
+            reset();
+        }
         if (tick - lastAttackTick > COMBAT_TICKS) {
             reset();
             return;
@@ -156,7 +175,7 @@ final class AimHeuristics {
             propRun.clear();
             return;
         }
-        double eyeY = self.y() + (self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
+        double eyeY = self.y() + (self.sneaking() ? Protocols.sneakEyeHeight(player.protocol()) : SelfState.EYE_HEIGHT);
         double dx = t.branchX(0) - self.x();
         double dz = t.branchZ(0) - self.z();
         double distance = Math.sqrt(dx * dx + dz * dz);
@@ -310,7 +329,7 @@ final class AimHeuristics {
         if (!s.enabled) {
             return;
         }
-        if (same >= REPEAT_LIMIT) {
+        if (same >= (Protocols.turnsPerCursorEvent(player.protocol()) ? REPEAT_LIMIT_EVENTS : REPEAT_LIMIT)) {
             repeat.fail(player, s, sink, 1.0D, String.format(
                     "%d of the last %d combat yaw turns were exactly %.4f deg", same, repeatCount, dYaw));
             repeatCount = 0;

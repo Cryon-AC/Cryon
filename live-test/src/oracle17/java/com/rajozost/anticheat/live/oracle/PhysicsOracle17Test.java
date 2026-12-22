@@ -185,7 +185,8 @@ class PhysicsOracle17Test {
             double dPos = Math.max(Math.abs(v.posX - p.x), Math.max(Math.abs(v.feet() - p.y), Math.abs(v.posZ - p.z)));
             double dMot = Math.max(Math.abs(v.motionX - p.motionX),
                     Math.max(Math.abs(v.motionY - p.motionY), Math.abs(v.motionZ - p.motionZ)));
-            boolean same = dPos <= TOLERANCE && dMot <= TOLERANCE && v.onGround == p.onGround;
+            boolean same = dPos <= TOLERANCE && dMot <= TOLERANCE && v.onGround == p.onGround
+                    && v.inWeb() == p.inWeb && v.inWater() == p.inWater;
             if (p.uncertain) {
                 result.uncertain++;
             } else {

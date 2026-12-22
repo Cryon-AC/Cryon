@@ -81,9 +81,23 @@ class LiveLagTest {
                     + "|the server held it at y [0-9.]+, its twin at most [0-9.]+",
                     "#172: the setback targets follow the refused knockback (simulator: 84-100 % of the legit push),"
                             + " but live runs still vary: pushed 18-69 against a twin's 25-65, up to 0.08 above its"
-                            + " highest point (Velocity checks confirm, hits cancelled)"));
+                            + " highest point (Velocity checks confirm, hits cancelled)"),
+            new Known("LagVeloFixed6", "pushed [0-9.]+, its legit twin [0-9.]+",
+                    "#172: the same pushes at the same ticks for both, turned every 6, so the net way is a small"
+                            + " difference of large ones; per push the setbacks keep about 75 % of the twin's path live"
+                            + " (offline, with jitter: 80-87 %; follow-up under #172)"));
 
     private static final int GROUND = 4;
+
+    /**
+     * The fixed knockback schedule ({@link Lagged#fixedKnockback}, LiveHelper {@code livekb}): the velocity of a punch
+     * (0.4 away, 0.36 up: the server's motY/2 + 0.4 with a player's -0.0784), the gaps in ticks between the pushes (10
+     * lands each arc first, 8 and 9 hit it on the way down, as a fighter's combo does), and the direction turned after
+     * every 6 pushes so the pair stays near its chunks.
+     */
+    static final String FIXED_GAPS = "10,10,8,8,12,10,9,14";
+    static final int FIXED_FLIP = 6;
+    static final String FIXED_VELOCITY = "0.4 0.36 0";
 
     /** The legit bots' violation lines the report shows (they are few: a handful a run). */
     private static final int LEGIT_LINES_SHOWN = 60;
@@ -122,11 +136,20 @@ class LiveLagTest {
         int corrections;
         /** {@code /ac info}'s account of the requested setbacks at the end (requested, why some were not sent). */
         String setbackOutcomes = "?";
-        /** Server-side end position and highest y since go (LiveHelper). */
+        /**
+         * Server-side end position and highest y since go, then the knockback it took: hits, horizontal path, mean and
+         * highest rise per hit (LiveHelper; NaN if the helper did not say).
+         */
         double[] server;
+        /** Gets the same server velocity as the other such roles on a fixed schedule ({@code livekb}), not a hitter. */
+        boolean fixedKnockback;
 
         Lagged(String name, boolean legit, double x, double z, float yaw, Bot.Script script, LagProxy.Profile profile,
                 String... checks) {
+            if (name.length() > 16) {
+                // The server closes a login with a longer name before it answers (an EOF at the bot's login).
+                throw new IllegalArgumentException("a player name has at most 16 characters: " + name);
+            }
             this.name = name;
             this.legit = legit;
             this.x = x;
@@ -215,6 +238,19 @@ class LiveLagTest {
                 worst);
         twinHitter.seed = seed + 1;
         r.add(twinHitter);
+        // ---- the same at 300 ms, but the server sends both the same velocity on a fixed schedule (#235): hit the
+        // same way, whatever a hitter would do, so the push and the height compare one to one ----
+        Lagged fixed = new Lagged("LagVeloFixed6", false, 3300.5, 300.5, 90.0F, Cheats.velocity(), worst,
+                "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "PredictionA");
+        fixed.measure = Measure.PUSHED;
+        fixed.twin = "LagFixedTwin6";
+        fixed.seed = seed + 2;
+        fixed.fixedKnockback = true;
+        r.add(fixed);
+        Lagged fixedTwin = new Lagged("LagFixedTwin6", true, 3300.5, 400.5, 90.0F, new Dummy(), worst);
+        fixedTwin.seed = seed + 2;
+        fixedTwin.fixedKnockback = true;
+        r.add(fixedTwin);
         return r;
     }
 
@@ -252,7 +288,7 @@ class LiveLagTest {
     private static final Pattern SETBACKS = Pattern.compile(
             "hits cancelled after a confirmed combat check .*setbacks (\\d+)(?: \\((.*)\\))?");
     private static final Pattern LIVEPOS = Pattern.compile(
-            "LIVEPOS (\\S+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)");
+            "LIVEPOS (\\S+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)(?: (\\d+) ([0-9.]+) (-?[0-9.]+) (-?[0-9.]+))?");
 
     @Test
     void lag() throws Exception {
@@ -309,6 +345,15 @@ class LiveLagTest {
                 role.setbacksAtGo = setbacks(server, role.name, new String[1]);
             }
             server.command("livepos reset");
+            StringBuilder pushed = new StringBuilder();
+            for (Lagged role : roles) {
+                if (role.fixedKnockback) {
+                    pushed.append(' ').append(role.name);
+                }
+            }
+            if (pushed.length() > 0) {
+                server.command("livekb start " + FIXED_GAPS + " " + FIXED_FLIP + " " + FIXED_VELOCITY + pushed);
+            }
             server.command("ac perf reset");
             int goLine = server.lines();
             for (Lagged role : roles) {
@@ -327,6 +372,7 @@ class LiveLagTest {
                     perf.add(line.replaceAll("\u00a7.", "").replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d INFO\\]: ", ""));
                 }
             }
+            server.command("livekb stop");
             for (Lagged role : roles) {
                 // Every cheat stops here, also those that are bot flags rather than script hooks.
                 role.bot.go = false;
@@ -587,7 +633,10 @@ class LiveLagTest {
                     problems.add(String.format(Locale.ROOT, "the server held it at y %.3f, its twin at most %.3f",
                             s[3], twin.server[3]));
                 }
-                return String.format(Locale.ROOT, "pushed %.1f vs twin %.1f", mine, theirs);
+                double[] t = twin.server;
+                return String.format(Locale.ROOT, "pushed %.1f vs twin %.1f; path per hit %.2f vs %.2f (%.0f vs %.0f"
+                        + " hits); rise per hit %.2f vs %.2f, at most %.2f vs %.2f", mine, theirs, s[5] / s[4],
+                        t[5] / t[4], s[4], t[4], s[6], t[6], s[7], t[7]);
             }
             default:
                 return "";
@@ -668,8 +717,12 @@ class LiveLagTest {
         for (int i = 0; i < lines.size() && i <= end - from; i++) {
             Matcher m = LIVEPOS.matcher(lines.get(i));
             if (m.find()) {
-                out.put(m.group(1), new double[] {Double.parseDouble(m.group(2)), Double.parseDouble(m.group(3)),
-                        Double.parseDouble(m.group(4)), Double.parseDouble(m.group(5))});
+                double[] at = new double[8];
+                for (int k = 0; k < at.length; k++) {
+                    String g = m.group(k + 2);
+                    at[k] = g == null ? Double.NaN : Double.parseDouble(g);
+                }
+                out.put(m.group(1), at);
             }
         }
         return out;

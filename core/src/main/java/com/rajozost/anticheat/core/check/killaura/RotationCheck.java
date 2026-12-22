@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Arrays;
 
@@ -85,6 +86,13 @@ final class RotationCheck {
     private long tick;
     private final int[] kind = new int[LINE];
     private final boolean[] attack = new boolean[LINE];
+    /**
+     * Ticks the client may have run without a flying packet before each one, summed from the first
+     * ({@link PlayerContext#tickGap}; always 0 for a client that ends every tick with one): the most ticks between two
+     * records is their distance plus the difference of these.
+     */
+    private final long[] gaps = new long[LINE];
+    private long gapSum;
     private final float[] fromYaw = new float[LINE];
     private final float[] fromPitch = new float[LINE];
     private final float[] toYaw = new float[LINE];
@@ -114,14 +122,17 @@ final class RotationCheck {
 
     /**
      * {@code unknown}: the span since the previous flying packet is not judged (spectator mode, or the camera on
-     * another entity, see {@link KillAuraChecks}).
+     * another entity, see {@link KillAuraChecks}). {@code gap}: the most ticks beyond one that span may hold
+     * ({@link PlayerContext#tickGap}). Its turn is still one tick's: a tick without a flying packet did not turn.
      */
     void onTick(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean attacked, boolean unknown,
-                boolean forced) {
+                boolean forced, int gap) {
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         int slot = (int) (tick % LINE);
         attack[slot] = attacked;
+        gapSum += gap;
+        gaps[slot] = gapSum;
         if (!havePrev || forced || unknown || !player.self().hasLook()) {
             kind[slot] = KIND_SKIP;
         } else {
@@ -160,26 +171,34 @@ final class RotationCheck {
         boolean after = false;
         for (long u = Math.max(0L, t - CALM_TICKS); u <= t + CALM_TICKS; u++) {
             if (attack[(int) (u % LINE)]) {
+                // Records are at least a tick apart, so calm holds in ticks too; combat and between only where the
+                // most ticks the records may be apart are within them (a tick-skipping client, PlayerContext.tickGap).
                 calm = false;
                 long d = u - t;
-                combat |= Math.abs(d) <= CONTEXT_TICKS;
-                before |= d <= 0L && d >= -OneFrameCheck.BETWEEN_TICKS;
-                after |= d >= 0L && d <= OneFrameCheck.BETWEEN_TICKS;
+                long most = Math.abs(d) + Math.abs(gaps[(int) (u % LINE)] - gaps[slot]);
+                combat |= most <= CONTEXT_TICKS;
+                before |= d <= 0L && most <= OneFrameCheck.BETWEEN_TICKS;
+                after |= d >= 0L && most <= OneFrameCheck.BETWEEN_TICKS;
             }
         }
         boolean between = before && after;
         boolean pitchFine = Math.abs(fromPitch[slot]) < 90.0D - CLAMP_GUARD
                 && Math.abs(toPitch[slot]) < 90.0D - CLAMP_GUARD;
         boolean pitchUsable = pitchFine && dPitch != 0.0D;
-        if (calm && pitchFine && Math.abs(dPitch) > MouseFloat.MIN_SAMPLE) {
-            mouseFloat.calmPitch(fromPitch[slot], toPitch[slot]);
+        if (Protocols.sliderSensitivity(player.protocol())) {
+            // The exact sensitivity and the float of one frame (AimK, AimL) are 1.8.9's arithmetic, which 1.9-1.12.2
+            // share; 1.13+ turn in doubles from a free double sensitivity (Protocols.mouseTurn).
+            if (calm && pitchFine && Math.abs(dPitch) > MouseFloat.MIN_SAMPLE) {
+                mouseFloat.calmPitch(fromPitch[slot], toPitch[slot]);
+            }
+            CheckSettings fix = cfg.get(CheckType.AIM_K);
+            CheckSettings frames = cfg.get(CheckType.AIM_L);
+            if (pitchFine) {
+                gcdFix.turn(player, fix, frames, sink, mouseFloat, fromPitch[slot], toPitch[slot], true, calm,
+                        between);
+            }
+            gcdFix.turn(player, fix, frames, sink, mouseFloat, fromYaw[slot], toYaw[slot], false, calm, between);
         }
-        CheckSettings fix = cfg.get(CheckType.AIM_K);
-        CheckSettings frames = cfg.get(CheckType.AIM_L);
-        if (pitchFine) {
-            gcdFix.turn(player, fix, frames, sink, mouseFloat, fromPitch[slot], toPitch[slot], true, calm, between);
-        }
-        gcdFix.turn(player, fix, frames, sink, mouseFloat, fromYaw[slot], toYaw[slot], false, calm, between);
         if (calm && pitchUsable && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
             mouse.add(Math.abs(dPitch));
             mouse.update();

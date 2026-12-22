@@ -303,7 +303,7 @@ sim-autopot-spread	cheat	AutoPotC=3
 sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotA=75 AutoPotC=4 PacketOrderC=75
 sim-legit-refill	legit	-
-sim-refill-no-open	cheat	RefillA=4
+sim-refill-no-open	cheat	RefillA=12
 sim-refill-simulated	cheat	RefillB=69
 sim-legit-eat	legit	-
 sim-legit-eat-300ms	legit	-
@@ -326,6 +326,19 @@ sim-legit-chest	legit	-
 sim-legit-chest-150ms	legit	-
 sim-cheststealer	cheat	ChestStealerA=35
 sim-cheststealer-instant	cheat	ChestStealerA=43 ChestStealerB=38 ChestStealerC=6
+sim-disabler-sprint	cheat	WTapB=1198
+sim-disabler-sprint-toggle	cheat	BadPacketsF=1199
+sim-disabler-sneak	cheat	BadPacketsF=1199
+sim-disabler-abilities	cheat	BadPacketsO=1199
+sim-disabler-vehicle	cheat	BadPacketsR=1199
+sim-disabler-place	cheat	BadPacketsT=1199
+sim-disabler-dig	cheat	BadPacketsX=1198
+sim-legit-inventory-walk	legit	-
+sim-legit-inventory-walk-150ms	legit	-
+sim-invmove	cheat	InventoryWalkA=278
+sim-invmove-rotate	cheat	InventoryWalkA=273 InventoryWalkB=233
+sim-invmanager-silent	cheat	RefillB=93
+sim-invmanager-no-open	cheat	InventoryWalkA=286 InventoryWalkB=22 RefillA=102
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10

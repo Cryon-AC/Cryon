@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.InputKeys;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -338,6 +339,12 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.tickEndReported()) {
             w.clientTickEnd(now);
         }
+        if (ctx.viaSettingsReported()) {
+            w.clientViaSettings(now, ctx.viaSettings());
+        }
+        if (ctx.inputReported()) {
+            w.clientInput(now, InputKeys.STATE | ctx.inputKeys());
+        }
         if (ctx.attackCharge().viaSpeed() > 0.0F) {
             w.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
         }
@@ -577,6 +584,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverEntityRelativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityRotation(nanos, entityId, onGround);
         end(nanos);
     }
 
@@ -872,6 +888,24 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientTickEnd(nanos);
+        end(nanos);
+    }
+
+    @Override
+    public void clientInput(long nanos, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientInput(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void clientViaSettings(long nanos, int settings) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientViaSettings(nanos, settings);
         end(nanos);
     }
 

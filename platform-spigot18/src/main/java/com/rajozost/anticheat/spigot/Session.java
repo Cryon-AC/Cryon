@@ -240,12 +240,13 @@ public final class Session {
     private double safeZ;
 
     /**
-     * @param viaTickEnd ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
-     *                   {@code AntiCheatPlugin.viaTickEnd})
+     * @param viaTickEnd  ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
+     *                    {@code AntiCheatPlugin.viaTickEnd})
+     * @param viaSettings the options of ViaVersion on this server ({@code ViaSettings} bits), or -1 without it
      * @param viaAttackSpeed the attack speed ViaVersion on this server writes into a 1.9+ client's own S20, 0 for none
      *                       ({@code AntiCheatPlugin.viaAttackSpeed})
      */
-    Session(User user, boolean viaTickEnd, float viaAttackSpeed) {
+    Session(User user, boolean viaTickEnd, int viaSettings, float viaAttackSpeed) {
         this.user = user;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
@@ -259,6 +260,9 @@ public final class Session {
             context.clientVersion(System.nanoTime(), protocol);
             if (viaTickEnd && Protocols.sendsTickEnd(protocol)) {
                 context.clientTickEnd(System.nanoTime());
+            }
+            if (viaSettings >= 0) {
+                context.clientViaSettings(System.nanoTime(), viaSettings);
             }
             if (viaAttackSpeed > 0.0F && Protocols.newerThan18(protocol)) {
                 context.serverViaAttackSpeed(System.nanoTime(), viaAttackSpeed);
@@ -285,6 +289,18 @@ public final class Session {
             useRotations.flush(context.self(), sink);
         }
     }
+
+    /**
+     * Network thread, before ViaVersion: a 1.21.2+ client's keys ({@link ViaInputTap}). The packets held for a use
+     * were followed by this one, so they go first.
+     */
+    void clientInput(long nanos, int flags) {
+        flushUse();
+        sink.clientInput(nanos, flags);
+    }
+
+    /** The {@link ViaInputTap} in this connection's pipeline, or null. */
+    volatile ViaInputTap inputTap;
 
     /** Network thread: a use-item packet follows the held ones at once: they were written for it. */
     void takeUse() {
@@ -987,12 +1003,13 @@ public final class Session {
     /**
      * Main thread, every tick: now and then (every {@value #CANARY_MIN_TICKS}-{@value #CANARY_MAX_TICKS} ticks, at
      * random) writes a canary for BadPacketsQ: an {@code S32} with the next own id, but accepted. The 1.8.9 client
-     * reads and ignores it (1.7.10 too); a client that makes its own transaction answers answers it. 1.7 and 1.8
-     * clients only (ViaVersion turns {@code S32} into pings for 1.17+). Returns the canary for the {@link Pinger} to
+     * reads and ignores it (1.7.10 too, and 1.9-1.16.5, whose {@code handleContainerAck} answers only an unaccepted
+     * one); a client that makes its own transaction answers answers it. Not for 1.17+, where ViaVersion drops an
+     * accepted {@code S32} ({@link Protocols#readsAcceptedTransactions}). Returns the canary for the {@link Pinger} to
      * write, or null.
      */
     PacketWrapper<?> canaryPacket() {
-        if (!inWorld || !fullChecks || --canaryCountdown > 0) {
+        if (!inWorld || !Protocols.readsAcceptedTransactions(context.protocol()) || --canaryCountdown > 0) {
             return null;
         }
         canaryCountdown = CANARY_MIN_TICKS

@@ -745,6 +745,41 @@ final class SimScenarios {
         s.add(automation("sim-cheststealer-instant", "cheat", "ChestStealerA,ChestStealerB,ChestStealerC", "ChestStealer"
                 + " with delay 0: every item in the first tick", 339, Activity.CHEST, Module.CHESTSTEALER_INSTANT,
                 c -> c.durationMs = 300_000));
+        s.add(automation("sim-disabler-sprint", "cheat", "WTapB", "Disabler, sprint mode: C0B START_SPRINTING every tick", 340,
+                Activity.IDLE, Module.DISABLER_SPRINT, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-sprint-toggle", "cheat", "BadPacketsF", "Disabler, sprint toggle: STOP and START_SPRINTING every tick", 341,
+                Activity.IDLE, Module.DISABLER_SPRINT_TOGGLE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-sneak", "cheat", "BadPacketsF", "Disabler, sneak mode: START and STOP_SNEAKING every tick", 342,
+                Activity.IDLE, Module.DISABLER_SNEAK, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-abilities", "cheat", "BadPacketsO", "Disabler, abilities mode: C13 flying every tick without flight", 343,
+                Activity.IDLE, Module.DISABLER_ABILITIES, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-vehicle", "cheat", "BadPacketsR", "Disabler, vehicle/input mode: C0C every tick without riding", 344,
+                Activity.IDLE, Module.DISABLER_VEHICLE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-place", "cheat", "BadPacketsT", "Disabler, place mode: an item use at the own block every tick", 345,
+                Activity.IDLE, Module.DISABLER_PLACE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-dig", "cheat", "BadPacketsX", "Disabler, digging mode: C07 ABORT every tick with no dig started", 346,
+                Activity.IDLE, Module.DISABLER_DIG, c -> c.durationMs = 60_000));
+        s.add(automation("sim-legit-inventory-walk", "legit", "-", "walks a lane, opens the inventory on the way (keys"
+                + " released), clicks 1-3 items, closes after 0.8-2.5 s", 347, Activity.INVENTORY_WALK, Module.NONE,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-inventory-walk-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 348,
+                Activity.INVENTORY_WALK, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-invmove", "cheat", "InventoryWalkA", "InventoryMove: keeps walking with the inventory open",
+                349, Activity.INVENTORY_WALK, Module.INVMOVE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-invmove-rotate", "cheat", "InventoryWalkA,InventoryWalkB", "InventoryMove with rotate: also"
+                + " turns with the arrow keys while it is open", 350, Activity.INVENTORY_WALK, Module.INVMOVE_ROTATE,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-invmanager-silent", "cheat", "RefillB", "InvManager/AutoArmor while walking, open inventory"
+                + " on: C16, 1-3 clicks and C0D inside one tick every 1.5-3 s", 351, Activity.INVENTORY_WALK,
+                Module.INVMANAGER_SILENT, c -> c.durationMs = 300_000));
+        s.add(automation("sim-invmanager-no-open", "cheat", "RefillA,InventoryWalkA", "the same with open inventory off:"
+                + " 1-3 clicks in one tick, no C16 and no C0D", 352, Activity.INVENTORY_WALK, Module.INVMANAGER_NO_OPEN,
+                c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
@@ -938,7 +973,7 @@ final class SimScenarios {
      * respawn and horse rules it models, the packet content and order (its flying packets follow
      * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
      */
-    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "FastEat", "Regen", "FastBow", "AutoFish",
+    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastEat", "Regen", "FastBow", "AutoFish",
             "AutoRespawn", "HorseJump", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
             "PingSpoof", "FakeLag", "LagScore"};
 

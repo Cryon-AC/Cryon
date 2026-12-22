@@ -126,7 +126,9 @@ jobs:
   coverage:
     name: Testdækning
     needs: [unit, replay]
-    if: always()
+    # Also after a failed test job, but not for a run a newer push cancelled: it would wait for a runner and keep the
+    # new run from starting (concurrency), only to fail without reports.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

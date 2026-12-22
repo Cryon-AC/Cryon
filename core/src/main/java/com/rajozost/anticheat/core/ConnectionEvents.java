@@ -109,10 +109,19 @@ public interface ConnectionEvents {
     }
 
     /**
-     * {@code S15}/{@code S16}/{@code S17} entity relative move and/or look. Deltas are in 1/32 block (zero for a
-     * look-only packet, which still restarts the client's interpolation).
+     * {@code S15}/{@code S17} entity relative move (with or without look). Deltas are in 1/32 block. Traces before
+     * 2026-12-22 carry {@code S16} here too, as a move of 0 ({@link #serverEntityRotation} since).
      */
     void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround);
+
+    /**
+     * {@code S16} rotation-only packet (from 2026-12-22). It restarts the client's interpolation, towards the server
+     * position up to 1.14.4 and towards the shown position or the running target on later releases
+     * ({@code Protocols.rotationOnly}). By default it is the move of 0 older traces carry.
+     */
+    default void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        serverEntityRelativeMove(nanos, entityId, 0, 0, 0, onGround);
+    }
 
     /** {@code S18 EntityTeleport}. */
     void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround);
@@ -464,6 +473,25 @@ public interface ConnectionEvents {
      * last sent one), which never stands for its tick ({@code version.UseRotations}).
      */
     default void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+    }
+
+    /**
+     * {@code PLAYER_INPUT} of a 1.21.2+ client, read before ViaVersion on this server drops it (it passes it on only
+     * while riding, as a steer packet, and from 1.21.6 turns the shift key into the sneak {@code C0B} that follows):
+     * {@code flags} is the packet's byte, the keys ({@code self.InputKeys}) of the tick whose movement packet follows,
+     * sent only when they change (from 2026-12-22). With {@code InputKeys.STATE} set it is no packet: the stream
+     * reports this client's keys from here on, and the key bits are the ones held (none at the start of a connection,
+     * the current ones at the start of a trace).
+     */
+    default void clientInput(long nanos, int flags) {
+    }
+
+    /**
+     * Not a packet, a fact of the connection like {@link #clientVersion}, right after it: the options of ViaVersion on
+     * this server that change what reaches the checks ({@code version.ViaSettings} bits), read once at startup (from
+     * 2026-12-22). Absent when the server has no ViaVersion (a proxy translates, or the client is 1.8): the defaults.
+     */
+    default void clientViaSettings(long nanos, int settings) {
     }
 
     /**

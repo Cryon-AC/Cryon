@@ -1,16 +1,16 @@
 package com.rajozost.anticheat.core.sim;
 
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.combat.AttackGeometry;
-import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.geometry.Aabb;
-import com.rajozost.anticheat.geometry.Intersections;
+import java.util.Random;
 import com.rajozost.anticheat.geometry.Vec3;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -125,8 +125,7 @@ class AttackGeometrySimulationTest {
     /**
      * Newer clients through ViaVersion 5.13+ that end every tick with a flying packet (1.21.2+: 1.21.4, 1.21.11 with the
      * double table index): a legitimate one is never out of reach or off its box on its own geometry, and one that
-     * hits the box grown by 1.8's 0.1 border (what the 1.8 model would allow it) with its normal pick is caught (a
-     * 1.21.11 client's fists: with an item ViaVersion gives it a 0.1 margin of its own).
+     * hits the box grown by 1.8's 0.1 border (what the 1.8 model would allow it) is caught.
      */
     @Test
     void modernClientsAreJudgedOnTheirOwnGeometry() {
@@ -159,8 +158,6 @@ class AttackGeometrySimulationTest {
                 cfg.ticks = 1500;
                 cfg.hitboxExpand = 0.1;
                 cfg.reach = 3.1;
-                // 1.21.11+ with an item has that border legitimately (itemPickOfNewClientsIsLegit); with fists not.
-                cfg.holdsItem = false;
                 int caught = 0;
                 int judged = 0;
                 for (AttackResult r : run(cfg).results) {
@@ -331,6 +328,55 @@ class AttackGeometrySimulationTest {
                 assertTrue(caught > (cheat[2] > 0 ? 0.8 : 0.0) * judged, protocol + " " + cheat[0] + "/" + cheat[1]
                         + ": " + caught + " of " + judged);
             }
+        }
+    }
+
+    /**
+     * Every release's own handling of the target's updates (1.7's lifted teleports, the near-teleport rule up to 1.16.1,
+     * rotation-only packets that restart, stop or keep the interpolation, 1.20.2+ rounding, 1.21.9+ restated targets,
+     * ViaVersion's rotation-only packet after a teleport to 1.9-1.14.4): slow and fast targets, frequent teleports and
+     * rotation-only packets. A legitimate client's hits are never out of reach or off its box, and every one is judged on
+     * the target's exact view.
+     */
+    @Test
+    void everyReleaseSeesTheTargetWhereTheModelDoes() {
+        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774};
+        for (int protocol : protocols) {
+            int judged = 0;
+            java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
+            for (double[] net : NETWORK_PROFILES) {
+                for (int variant = 0; variant < 4; variant++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.tickEnd = protocol >= 768;
+                    cfg.seed = 7919L * protocol + 31L * (long) net[0] + variant;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1200;
+                    cfg.targetSpeed = (variant & 1) == 0 ? 0.22 : 0.012;
+                    cfg.teleportChance = 0.12;
+                    cfg.rotationChance = 0.35;
+                    cfg.viaTeleportRotation = (variant & 2) != 0;
+                    for (AttackResult r : run(cfg).results) {
+                        statuses.merge(r.status, 1, Integer::sum);
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        judged++;
+                        String at = protocol + " net " + net[0] + "/" + net[1] + " variant " + variant;
+                        assertTrue(r.minRayDistance <= 3.0, at + " legit ray " + r.minRayDistance);
+                        assertTrue(r.minPointDistance <= 3.0, at + " legit point " + r.minPointDistance);
+                        assertEquals(0.0, r.requiredExpansion, at + " legit expansion");
+                    }
+                }
+            }
+            System.out.printf("protocol %d: %d judged %s%n", protocol, judged, statuses);
+            // Only the attacker's own state may be unknown (its teleports), never the target's view.
+            int attacker = statuses.getOrDefault(AttackResult.Status.NO_ATTACKER_STATE, 0)
+                    + statuses.getOrDefault(AttackResult.Status.NOT_ON_CLIENT, 0);
+            assertEquals(judged + attacker, statuses.values().stream().mapToInt(Integer::intValue).sum(),
+                    protocol + ": every attack judged " + statuses);
+            assertTrue(attacker <= 20, protocol + ": " + statuses);
         }
     }
 

@@ -18,6 +18,10 @@ import com.rajozost.anticheat.core.self.SelfState;
  *   <li>{@link #adjacentInOpenAir()}: also the horizontal motion, which in the air keeps 0.91 of itself (0.6 per
  *   attack in that tick) and gains at most 0.026 of input. Valid only where the caller proves no block touched the
  *   player in both ticks (Velocity: the main thread's clear box).</li>
+ *   <li>{@link #adjacentInFreeFall()}: the fall, for a caller that does not know the world (Timer): the move into the
+ *   previous packet must also be the air step from the move before it, which proves the player falls freely. Flight
+ *   (a hover keeps its height), water (1.13+ sinks 0.025 a tick, under the threshold), a ladder or a cobweb break the
+ *   chain, and the fall proof would be wrong there.</li>
  * </ul>
  * After a packet without its position the last sent one may be up to the threshold away, so the move must clear twice
  * the threshold. Fixed fields, no allocation; network thread.
@@ -33,6 +37,8 @@ public final class TickGaps {
     private static final int MAX_SLOWDOWNS = 4;
     /** Float arithmetic and timestamp-free rounding of the positions. */
     private static final double EPSILON = 0.002D;
+    /** Below this the client sets the motion y to 0 before it moves (1.8.9: 0.005; 1.9+: 0.003). */
+    private static final double ZEROED = 0.005D;
 
     private boolean has;
     private double lastX;
@@ -48,8 +54,11 @@ public final class TickGaps {
      */
     private boolean airDrift;
     private boolean airDriftOpen;
+    /** The move into the packet before the last one, under the same conditions as {@link #airDy}; else NaN. */
+    private double airDyBefore = Double.NaN;
     private boolean adjacent = true;
     private boolean adjacentOpen = true;
+    private boolean adjacentFall = true;
 
     /**
      * After the flying packet of a tick (the position in {@code self} is the packet's).
@@ -65,9 +74,11 @@ public final class TickGaps {
         if (!skips) {
             adjacent = true;
             adjacentOpen = true;
+            adjacentFall = true;
         } else if (!has || reset || Double.isNaN(airDy)) {
             adjacent = false;
             adjacentOpen = false;
+            adjacentFall = false;
         } else {
             // The last sent position may lie up to the threshold from the last packet's when that one had none.
             double needed = (lastExact ? threshold : 2.0D * threshold) + EPSILON;
@@ -88,16 +99,19 @@ public final class TickGaps {
             }
             double h = Math.max(0.0D, (airH - driftOpen) * AIR_FRICTION * slow - AIR_INPUT);
             adjacentOpen = adjacent || Math.sqrt(h * h + vertical * vertical) > needed;
+            adjacentFall = adjacent && !Double.isNaN(airDyBefore) && airStep(airDyBefore, airDy);
         }
         boolean exact = self.positionExact();
         if (has && exact && lastExact && !self.onGround() && !reset) {
             double dx = self.x() - lastX;
             double dz = self.z() - lastZ;
+            airDyBefore = airDy;
             airDy = self.y() - lastY;
             airH = Math.sqrt(dx * dx + dz * dz);
             airDrift = skips && !adjacent;
             airDriftOpen = skips && !adjacentOpen;
         } else {
+            airDyBefore = Double.NaN;
             airDy = Double.NaN;
         }
         has = self.hasPosition();
@@ -118,5 +132,23 @@ public final class TickGaps {
     /** As {@link #adjacent}, also from the horizontal motion: valid only where no block touched the player. */
     public boolean adjacentInOpenAir() {
         return adjacentOpen;
+    }
+
+    /**
+     * As {@link #adjacent}, and the two moves before this packet were air steps one from the other: the player was
+     * certainly falling freely (not flying, in a liquid, on a ladder or in a cobweb), wherever it is. Always true for a
+     * client that sends every tick.
+     */
+    public boolean adjacentInFreeFall() {
+        return adjacentFall;
+    }
+
+    /**
+     * {@code next} is the air step from {@code previous}: {@code (previous - 0.08) * 0.98}, or 0 when that is so small
+     * the client zeroes it (below 0.005 on 1.8, 0.003 from 1.9).
+     */
+    static boolean airStep(double previous, double next) {
+        double expected = (previous - GRAVITY) * DRAG;
+        return Math.abs(next - expected) <= EPSILON || Math.abs(expected) < ZEROED && Math.abs(next) <= EPSILON;
     }
 }

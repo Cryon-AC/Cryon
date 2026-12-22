@@ -24,6 +24,8 @@ public final class SessionRegistry {
 
     /** ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (set once at enable). */
     private volatile boolean viaTickEnd;
+    /** The options of ViaVersion on this server ({@code ViaSettings} bits), -1 without it (set once at enable). */
+    private volatile int viaSettings = -1;
 
     SessionRegistry(CheckService checks) {
         this.checks = checks;
@@ -40,8 +42,12 @@ public final class SessionRegistry {
         viaAttackSpeed = speed;
     }
 
+    void viaSettings(int settings) {
+        viaSettings = settings;
+    }
+
     Session create(User user) {
-        Session session = new Session(user, viaTickEnd, viaAttackSpeed);
+        Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed);
         checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);

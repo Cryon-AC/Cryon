@@ -7,3 +7,5 @@ commands:
     description: Live test only - prints every player's server-side position and highest y.
   livepipe:
     description: Live test only - prints every player's netty handler names.
+  livekb:
+    description: Live test only - sends the same velocity to the named players every few ticks.

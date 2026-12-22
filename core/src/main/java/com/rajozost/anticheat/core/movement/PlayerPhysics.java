@@ -53,16 +53,27 @@ public final class PlayerPhysics {
     public float moveSpeed = 0.1F;
     /** Jump Boost amplifier + 1, 0 without; negative for 128-255 (the S1D amplifier is a signed byte). */
     public int jumpBoost;
-    /** Depth Strider level of the boots (0-3). */
+    /** Depth Strider: the highest level on any armor piece ({@code EnchantmentHelper.getDepthStriderModifier}), 0-3. */
     public int depthStrider;
     /** {@code capabilities.isFlying} during this tick's move. */
     public boolean flying;
     /** {@code capabilities.getFlySpeed()}. */
     public float flySpeed = 0.05F;
+    /**
+     * The client's own flight toggle in this tick, before the move ({@code EntityPlayerSP.onLivingUpdate}'s double
+     * tap): 0 none, {@link #TOGGLE_START} it started flying, {@link #TOGGLE_STOP} it stopped. The water test at the
+     * tick's start ({@code onEntityUpdate}) ran before it, with the flight the tick began with: a flying player is not
+     * pushed by the flow ({@code EntityPlayer.isPushedByWater}).
+     */
+    public int flyToggle;
+    public static final int TOGGLE_START = 1;
+    public static final int TOGGLE_STOP = 2;
     // ---- results of the last tick -----------------------------------------------------------------------------------
     public boolean inWater;
     public boolean inLava;
     public boolean onLadder;
+    /** The jump key this tick (1.14+ climbs with it, {@code LivingEntity.jumping}). */
+    private boolean jumpKey;
     public boolean uncertain;
     /** The move asked for this tick (after sneaking at an edge) and how it was changed by blocks. */
     public double wantedX;
@@ -79,7 +90,11 @@ public final class PlayerPhysics {
     public boolean edged;
     /** {@link #bumped} only because a fall was stopped by the floor (no step tried, no wall, no edge). */
     public boolean floorOnly;
-    /** Flying into a ceiling: the position no longer shows the vertical motion, which goes on. */
+    /**
+     * Flying into a ceiling, or on a ladder that clamped the vertical move (below -0.15, or below 0 sneaking): the
+     * position no longer shows the vertical motion, which goes on ({@code EntityPlayer.moveEntityWithHeading} keeps 0.6
+     * of the motion from before the move).
+     */
     public boolean ceilingHeld;
     // ---- predictor controls -----------------------------------------------------------------------------------------
     /** Vanilla's sine table. */
@@ -152,6 +167,7 @@ public final class PlayerPhysics {
         depthStrider = o.depthStrider;
         flying = o.flying;
         flySpeed = o.flySpeed;
+        flyToggle = o.flyToggle;
         inWater = o.inWater;
         inLava = o.inLava;
         onLadder = o.onLadder;
@@ -183,14 +199,17 @@ public final class PlayerPhysics {
     public void tick(BlockStates w, int forward, int strafe, boolean jump, boolean usingItem) {
         legacy = w.legacy();
         protocol = w.protocol();
+        jumpKey = jump;
         boolean modern = Protocols.newerThan18(protocol);
         uncertain = false;
         bumped = false;
         edged = false;
         floorOnly = false;
         ceilingHeld = false;
-        // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow).
-        inWater = handleWater(w);
+        // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
+        // with holds the player: EntityPlayer.isPushedByWater).
+        boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
+        inWater = handleWater(w, !flewBefore);
         ySizeAtPosY = ySize;
         if (legacy && sneaking && ySize < 0.2F) {
             // 1.7.10 EntityPlayerSP.onLivingUpdate.
@@ -422,20 +441,35 @@ public final class PlayerPhysics {
             f4 = slipperiness(w) * 0.91F;
         }
         onLadder = onLadder(w);
+        boolean ladderHeld = false;
         if (onLadder) {
             float f6 = 0.15F;
             motionX = clamp(motionX, -f6, f6);
             motionZ = clamp(motionZ, -f6, f6);
-            if (motionY < -0.15D) {
-                motionY = -0.15D;
+            double free = motionY;
+            // 1.14+ handleOnClimbable: Math.max(y, (double) -0.15F); before, -0.15D. The fall is cleared (1.9+ reads
+            // it at edges from 1.16.2).
+            double down = protocol >= Protocols.V1_14 ? (double) -0.15F : -0.15D;
+            if (motionY < down) {
+                motionY = down;
             }
             if (sneaking && motionY < 0.0D) {
                 motionY = 0.0D;
             }
+            if (Protocols.newerThan18(protocol)) {
+                fallDistance = 0.0F;
+            }
+            ladderHeld = flying && motionY != free;
         }
         correct();
         moveAny(w, motionX, motionY, motionZ);
-        if (collidedHorizontally && onLadder(w)) {
+        if (ladderHeld) {
+            // Flying, the move took the clamped motion but the flight keeps 0.6 of the one before it: as a ceiling.
+            bumped = true;
+            ceilingHeld = true;
+        }
+        // 1.14+: (horizontalCollision || jumping) && onClimbable(); before, the wall only.
+        if ((collidedHorizontally || jumpKey && protocol >= Protocols.V1_14) && onLadder(w)) {
             motionY = 0.2D;
         }
         // The client sinks at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded on it
@@ -866,8 +900,7 @@ public final class PlayerPhysics {
         if (under == 0) {
             int below = w.state(bx, by - 1, bz);
             int id = below >>> 4;
-            if (below != BlockStates.UNKNOWN && (id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139
-                    || id == 107 || (id >= 183 && id <= 187))) {
+            if (below != BlockStates.UNKNOWN && fenceLike(id)) {
                 under = below;
             }
         }
@@ -877,7 +910,7 @@ public final class PlayerPhysics {
         int underId = under >>> 4;
         // EntityLivingBase.updateFallState: out of water, the moved box is tested again (and pushed along the flow)
         // before the collided axes stop; the push then takes the branch's friction. A fall into water is pushed twice.
-        if (!inWater && waterPush(w)) {
+        if (!inWater && waterPush(w, !flying)) {
             inWater = true;
         }
         if (ox != dx) {
@@ -907,7 +940,10 @@ public final class PlayerPhysics {
         blockCollisions(w);
     }
 
-    /** {@code Entity.doBlockCollisions}: soul sand slows, cobweb catches, for blocks inside the box shrunk by 0.001. */
+    /**
+     * {@code Entity.doBlockCollisions}: soul sand slows, cobweb catches (not a flying player:
+     * {@code EntityPlayer.setInWeb}), for blocks inside the box shrunk by 0.001.
+     */
     private void blockCollisions(BlockStates w) {
         int x0 = floor(bMinX + 0.001D);
         int y0 = floor(bMinY + 0.001D);
@@ -924,10 +960,12 @@ public final class PlayerPhysics {
                         continue;
                     }
                     int id = s >>> 4;
-                    if (id == 88) {
+                    if (id == 88 && protocol < Protocols.V1_15) {
+                        // From 1.15 soul sand slows by its speed factor instead (speedFactor).
                         motionX *= 0.4D;
                         motionZ *= 0.4D;
-                    } else if (id == 30) {
+                    } else if (id == 30 && !flying) {
+                        // BlockWeb calls setInWeb, which EntityPlayer ignores while flying.
                         inWeb = true;
                     }
                 }
@@ -937,9 +975,13 @@ public final class PlayerPhysics {
 
     /**
      * The cobweb test of {@code Entity.doBlockCollisions} for the box at {@link #x}, {@link #y}, {@link #z}: 1 in a
-     * web, 0 not, -1 a block there is unknown. For a position moved after the tick (the client's, sent).
+     * web, 0 not (or flying: {@code EntityPlayer.setInWeb} ignores the web), -1 a block there is unknown. For a
+     * position moved after the tick (the client's, sent).
      */
     public int webAt(BlockStates w) {
+        if (flying) {
+            return 0;
+        }
         int x0 = floor(x - HALF_WIDTH + 0.001D);
         int y0 = floor(y + 0.001D);
         int z0 = floor(z - HALF_WIDTH + 0.001D);
@@ -995,6 +1037,11 @@ public final class PlayerPhysics {
         int z1 = floor(maxZ + 1.0D);
         for (int i = x0; i < x1; i++) {
             for (int k = z0; k < z1; k++) {
+                int wall = w.borderWall(i, k);
+                if (wall != 0) {
+                    borderColumn(wall, i, k, y0, y1, minX, minY, minZ, maxX, maxY, maxZ);
+                    continue;
+                }
                 for (int j = y0; j < y1; j++) {
                     BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
                 }
@@ -1002,6 +1049,23 @@ public final class PlayerPhysics {
         }
         if (boxes.uncertain()) {
             uncertain = true;
+        }
+    }
+
+    /** A column of the world border's wall ({@link BlockStates#borderWall}): stone boxes, or not known. */
+    private void borderColumn(int wall, int i, int k, int y0, int y1, double minX, double minY, double minZ,
+                              double maxX, double maxY, double maxZ) {
+        if (wall < 0) {
+            boxes.markUncertain();
+            return;
+        }
+        if (i + 1 <= minX || i >= maxX || k + 1 <= minZ || k >= maxZ) {
+            return;
+        }
+        for (int j = y0; j < y1; j++) {
+            if (j + 1 > minY && j < maxY) {
+                boxes.add(i, j, k, i + 1, j + 1, k + 1);
+            }
         }
     }
 
@@ -1469,6 +1533,61 @@ public final class PlayerPhysics {
         }
         box();
         blockCollisions(w);
+        if (protocol >= Protocols.V1_15 && !flying) {
+            // Entity.move: setDeltaMovement(getDeltaMovement().multiply(f, 1.0D, f)), f = getBlockSpeedFactor().
+            double f = speedFactor(w);
+            motionX *= f;
+            motionZ *= f;
+        }
+    }
+
+    /**
+     * 1.15+ {@code Entity.getBlockSpeedFactor} (soul sand 0.4F, every other block here 1): the block at the feet, or if
+     * that is not soul sand the block at {@link Protocols#frictionY} (1.20+: under the supporting block when on the
+     * ground; a box over cells that differ is uncertain).
+     */
+    private double speedFactor(BlockStates w) {
+        int at = soulSand(w.state(floor(x), floor(y), floor(z)));
+        if (at < 0) {
+            uncertain = true;
+            return 1.0D;
+        }
+        if (at == 1) {
+            return (double) 0.4F;
+        }
+        int by = Protocols.frictionY(protocol, y);
+        int below = soulSand(w.state(floor(x), by, floor(z)));
+        if (protocol >= Protocols.V1_20 && onGround) {
+            int x0 = floor(x - HALF_WIDTH);
+            int x1 = floor(x + HALF_WIDTH);
+            int z0 = floor(z - HALF_WIDTH);
+            int z1 = floor(z + HALF_WIDTH);
+            for (int i = x0; i <= x1; i++) {
+                for (int k = z0; k <= z1; k++) {
+                    if (soulSand(w.state(i, by, k)) != below) {
+                        below = -1;
+                    }
+                }
+            }
+        }
+        if (below < 0) {
+            uncertain = true;
+            return 1.0D;
+        }
+        return below == 1 ? (double) 0.4F : 1.0D;
+    }
+
+    /** 1 soul sand, 0 another block, -1 not known (unknown, or soul sand or not). */
+    private static int soulSand(int s) {
+        if (s == BlockStates.UNKNOWN) {
+            return -1;
+        }
+        if ((s & BlockStates.OR_STATE) != 0) {
+            int a = soulSand(BlockStates.first(s));
+            return a == soulSand(BlockStates.second(s)) ? a : -1;
+        }
+        boolean sand = (s & ~BlockStates.OR_AIR) >>> 4 == 88;
+        return sand && (s & BlockStates.OR_AIR) != 0 ? -1 : sand ? 1 : 0;
     }
 
     /**
@@ -1513,7 +1632,12 @@ public final class PlayerPhysics {
             uncertain = true;
             return 0.6F;
         }
-        switch (s >>> 4) {
+        return slipperiness(s >>> 4);
+    }
+
+    /** {@code Block.slipperiness} of a 1.8 block id: ice and packed ice 0.98, slime 0.8, every other block 0.6. */
+    public static float slipperiness(int id) {
+        switch (id) {
             case 79: case 174:
                 return 0.98F;
             case 165:
@@ -1573,8 +1697,20 @@ public final class PlayerPhysics {
             uncertain = true;
             return false;
         }
-        int id = s >>> 4;
+        return ladder(s >>> 4);
+    }
+
+    /** {@code isOnLadder}'s blocks: a ladder or a vine. */
+    public static boolean ladder(int id) {
         return id == 65 || id == 106;
+    }
+
+    /**
+     * {@code Entity.moveEntity}'s block under the feet: below an air block, a fence, wall or fence gate one further
+     * down counts ({@code instanceof BlockFence}, {@code BlockWall}, {@code BlockFenceGate}).
+     */
+    public static boolean fenceLike(int id) {
+        return id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139 || id == 107 || (id >= 183 && id <= 187);
     }
 
     /**
@@ -1582,15 +1718,16 @@ public final class PlayerPhysics {
      * move, also when the move started off the ladder. A block not known is none (as at the start).
      */
     boolean endsOnLadder(BlockStates w) {
-        int id = w.state(floor(x), floor(y), floor(z)) >> 4;
-        return id == 65 || id == 106;
+        return ladder(w.state(floor(x), floor(y), floor(z)) >> 4);
     }
 
-    private static boolean water(int id) {
+    /** {@code Material.water}: still and flowing water. */
+    public static boolean water(int id) {
         return id == 8 || id == 9;
     }
 
-    private static boolean lava(int id) {
+    /** {@code Material.lava}: still and flowing lava. */
+    public static boolean lava(int id) {
         return id == 10 || id == 11;
     }
 
@@ -1636,13 +1773,16 @@ public final class PlayerPhysics {
      * vertically and 0.001 everywhere, up to its
      * surface height; adds 0.014 along the normalised sum of the flows. Also decides lava for this tick.
      */
-    private boolean handleWater(BlockStates w) {
+    private boolean handleWater(BlockStates w, boolean pushed) {
         inLava = lavaAround(w);
-        return waterPush(w);
+        return waterPush(w, pushed);
     }
 
-    /** {@code Entity.handleWaterMovement} without the lava test: the water test and its push, for the current box. */
-    private boolean waterPush(BlockStates w) {
+    /**
+     * {@code Entity.handleWaterMovement} without the lava test: the water test and its push, for the current box. The
+     * push only if {@code pushed} ({@code isPushedByWater}: not flying); the water counts either way.
+     */
+    private boolean waterPush(BlockStates w, boolean pushed) {
         box();
         double minX = bMinX + 0.001D;
         double minY = bMinY + 0.4000000059604645D + 0.001D;
@@ -1685,7 +1825,7 @@ public final class PlayerPhysics {
             }
         }
         double len = (double) (float) Math.sqrt(fx * fx + fy * fy + fz * fz);
-        if (len > 0.0D) {
+        if (len > 0.0D && pushed) {
             if (len < 1.0E-4D) {
                 fx = fy = fz = 0.0D;
             } else {
@@ -1794,10 +1934,11 @@ public final class PlayerPhysics {
             return false;
         }
         int id = s >>> 4;
-        if (water(id) || id == 79) {
-            return false;
-        }
-        // Material.isSolid: as blocksMovement, except that cobweb is solid.
+        return !water(id) && id != 79 && solidMaterial(id);
+    }
+
+    /** {@code Material.isSolid}: as {@code blocksMovement}, except that cobweb is solid. */
+    public static boolean solidMaterial(int id) {
         return id == 30 || blocksMovement(id);
     }
 
@@ -1838,6 +1979,14 @@ public final class PlayerPhysics {
         int z1 = floor(maxZ + 1.0D);
         for (int i = x0; i < x1; i++) {
             for (int k = z0; k < z1; k++) {
+                int wall = w.borderWall(i, k);
+                if (wall != 0) {
+                    borderColumn(wall, i, k, y0, y1, minX, minY, minZ, maxX, maxY, maxZ);
+                    if (boxes.size() > 0 || boxes.uncertain()) {
+                        return false;
+                    }
+                    continue;
+                }
                 for (int j = y0; j < y1; j++) {
                     BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
                     if (boxes.size() > 0 || boxes.uncertain()) {

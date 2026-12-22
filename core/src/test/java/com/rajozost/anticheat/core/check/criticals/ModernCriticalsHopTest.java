@@ -25,7 +25,7 @@ class ModernCriticalsHopTest {
         MovementPredictor predictor = new MovementPredictor();
         CriticalsHop hop = new CriticalsHop();
         UUID uuid = new UUID(0, 1);
-        ModernClientSimulation.run(protocol, seed, 4000, cheat, tickEnd, (i, t, w) -> {
+        ModernClientSimulation.run(protocol, seed, 4000, cheat, tickEnd, (i, t, w, c) -> {
             predictor.tick(w, t);
             hop.tick(predictor, t, SETTINGS, v -> { }, uuid, "p", 0L);
         });

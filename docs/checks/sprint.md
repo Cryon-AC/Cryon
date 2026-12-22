@@ -101,9 +101,41 @@ PredictionA and SprintC (`MovementSimulationTest.sprintToggledWhileSneakingIsCau
 - All traces (corpus + 145 project traces, incl. 27 legit and all KeepSprint/WTap/velocity traces): 0 failures. None
   of them has OmniSprint, and only traces from 2026-11-19 have `S06`.
 
+## SprintA on 1.21.2+ (from 2026-12-22): the forward key itself
+
+A 1.21.2+ client sends its keys (`PLAYER_INPUT`, read in front of ViaVersion: `ViaInputTap`, `docs/CLIENT-1.9.md`), so
+OmniSprint needs no movement engine (`check/sprint/SprintChecks`, Via on this server only). Decompiled 1.21.11
+`LocalPlayer.aiStep`: after the tick's keys, a sprinting player that is not swimming stops without the forward impulse
+(`shouldStopRunSprinting`: forward and not backward) or when it cannot sprint (food 6 or less without flight,
+`isSprintingPossible`; a swimming one stops on food too, `shouldStopSwimSprinting`). The stop goes out in the same
+tick before its movement packet (`sendIsSprintingIfNeeded`), after the keys (`LocalPlayer.tick`). So:
+
+- A tick that ends sprinting (the last `C0B`) without the forward impulse in its keys fails, unless water may explain
+  it: the box it moved through (prev and new position, 0.35 to each side, 1.85 high) must be clear and settled on the
+  server (`MotionView.clear`, judged on the main thread by `WallService`, as NoSlowA). Swimming keeps the sprint
+  without the key.
+- With food certainly 6 or less (an `S06` the client answered a transaction after; it never changes its food itself)
+  and no possible flight, any sprinting tick fails, in water too.
+- Weight 1 per tick; a sprinting tick with the forward key passes (`decay` 0.02). Riding, a possible flight, teleports,
+  respawns (food back to 20) and a sprint state never sent since the last reset are not judged. Flag only.
+
+Measured (`SprintChecksTest`, a client running 1.21.11's rules): 30 rounds of walking, strafing, W+S and diagonal
+sprinting: 0 failures in over 400 judged sprinting ticks; OmniSprint (left+sprint) every tick; water never judged; hunger fails only once the
+`S06` was processed, not with flight allowed, and a respawn restores the food. Needs a real 1.21.x trace with keys.
+
 ## Known false positives
 None known. Possible: blocks the physics engine does not know yet (then the tick is uncertain and not judged), and a
 server plugin that sets the food without `S06`. Needs a live test and an OmniSprint/Sprint trace (Vape Sprint "Omni",
 Raven Sprint "All directions", hunger bypass). SprintB: a server that removes Blindness without `S1E` (e.g. a plugin
 sending packets itself), and a clip at the rounding limit (not judged under 1E-6). Needs a trace with a Sprint module
 that keeps sprint against walls (e.g. Vape Sprint with "Keep sprint", Raven "Ignore collisions").
+
+## 1.9+ clients (2026-12-22)
+
+SprintA/B/C judge 1.9+ on the release's own prediction with its own rules (flag only; `docs/CLIENT-1.9.md`): 1.9-1.13.2
+stop the sprint as 1.8.9; 1.14+ keep a running sprint while sneaking or using an item and only refuse to start it, so
+SprintC judges there only a start crouched (the pose of the tick before, no idle tick between), and 1.21.4 stops it for
+the pose or an item again; from 1.18 a wall within 8 degrees of the keys (`isHorizontalCollisionMinor`) keeps the
+sprint, so SprintB proves a wall only if no input that ends there left a minor one, and never after idle ticks the
+client may have run. Simulated clients of 13 releases (`ModernMovementChecksTest`): 0 legit failures; OmniSprint, wall
+sprint and sneak sprint flagged on every release.

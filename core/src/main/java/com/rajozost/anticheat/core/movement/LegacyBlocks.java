@@ -97,6 +97,11 @@ public final class LegacyBlocks implements PredictionWorld {
     }
 
     @Override
+    public int borderWall(int x, int z) {
+        return world.borderWall(x, z);
+    }
+
+    @Override
     public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         return world.alone(minX, minY, minZ, maxX, maxY, maxZ);
     }

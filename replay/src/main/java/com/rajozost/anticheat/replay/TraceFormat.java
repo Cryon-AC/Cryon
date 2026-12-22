@@ -156,18 +156,37 @@ public final class TraceFormat {
     public static final byte TRACE_ENTITY_VIEW = 72;
 
     /**
+     * {@code short flags}: a 1.21.2+ client's {@code PLAYER_INPUT} keys, read before ViaVersion; with bit 8 set no
+     * packet but the keys held when the stream starts reporting them (from 2026-12-22). See
+     * {@code ConnectionEvents.clientInput}.
+     */
+    public static final byte CLIENT_INPUT = 73;
+
+    /**
+     * {@code int settings}: the options of ViaVersion on the server ({@code ViaSettings} bits); right after
+     * {@link #CLIENT_VERSION} (from 2026-12-22). See {@code ConnectionEvents.clientViaSettings}.
+     */
+    public static final byte CLIENT_VIA_SETTINGS = 74;
+
+    /**
+     * {@code int entityId, boolean onGround}: an {@code S16} rotation-only packet (from 2026-12-22; before, it was a
+     * {@link #SERVER_ENTITY_RELATIVE_MOVE} of 0). See {@code ConnectionEvents.serverEntityRotation}.
+     */
+    public static final byte SERVER_ENTITY_ROTATION = 75;
+
+    /**
      * {@code float speed}: the attack speed ViaVersion on the server writes into this 1.9+ client's own {@code S20}s;
      * right after {@link #CLIENT_VERSION} and {@link #CLIENT_TICK_END} when it does (from 2026-12-22). See
      * {@code ConnectionEvents.serverViaAttackSpeed}.
      */
-    public static final byte SERVER_VIA_ATTACK_SPEED = 73;
+    public static final byte SERVER_VIA_ATTACK_SPEED = 76;
 
     /**
      * {@code byte windowId, short slot, int item}: the item of a hotbar stack in window 0 ({@code id << 16 | data},
      * data 0 with durability, -1 empty), right before the {@code S2F} or {@code S30} that sends it (from 2026-12-22).
      * See {@code ConnectionEvents.serverSlotItem}.
      */
-    public static final byte SERVER_SLOT_ITEM = 74;
+    public static final byte SERVER_SLOT_ITEM = 77;
 
     private TraceFormat() {
     }

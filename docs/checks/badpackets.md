@@ -1,7 +1,8 @@
 # BadPacketsA, BadPacketsB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH
 
 Code: `core/.../check/badpackets/BadPacketsChecks` (`PlayerContext.TransactionListener`), from the anomalies
-`LatencyTracker` already counted. Native 1.8.x clients only. New check: alerts and `violations.log` only, nothing is
+`LatencyTracker` already counted. 1.8.9 rules; 1.7.10 and 1.9+ clients through version branches (1.9+:
+`docs/CLIENT-1.9.md`, "BadPackets and PacketOrder", flags only). New check: alerts and `violations.log` only, nothing is
 punished.
 
 | Check | Fails | Targets |
@@ -371,8 +372,10 @@ for the server's own confirmations of window clicks (`accepted = true`). Also fa
 A decoy transaction is only judged as long as the client has not read past it (a later own transaction is not answered
 yet), so an answer to it can never be a late answer to something else. Answers to the server's rejected clicks
 (`accepted = false`) are matched on window and id. An unknown answer before the first answer to an own transaction is
-not judged (trace started in the middle of a session). Decoy transactions are only sent to 1.8 clients (ViaVersion turns
-`S32` into a ping for 1.17+), and only when `BadPacketsQ` is on. The answer is dropped before the server sees it.
+not judged (trace started in the middle of a session). Decoy transactions are only sent to 1.7-1.16.5 clients (1.9-1.16.5
+ignore an accepted `S32` as 1.8.9 does; ViaVersion turns `S32` into a ping for 1.17+ and drops accepted ones), and only
+when `BadPacketsQ` is on. ViaVersion's own `C0F(window, 0, true)` right after a 1.20.5-1.21.4 window click is not
+judged. The answer is dropped before the server sees it.
 
 **Buffer.** Every failure adds 2 (threshold 2.5: the second failure is confirmed). An auto-answerer answers every decoy
 transaction, so it is confirmed after 4-12 s. Alerts only, ban-vl 0.
@@ -423,6 +426,8 @@ container's next number is also allowed. The counter wraps at 32767 as in the cl
   the next click teaches the counter again (before this a CrasherB flag was always followed by a false BadPacketsS).
 - A window whose `S2D` was not seen.
 - When creative is possible: `GuiContainerCreative` clicks window 0 with its own container's counter.
+- 1.14-1.16.5 (2026-12-22): a drag end on slot -999 in a server window. ViaVersion writes one with a random number
+  for every trade the client selects; the next click teaches the window's counter again. From 1.17 S is not judged.
 
 **Buffer.** Like P. An inserted click gives two failures (its own number and the next real one), so it is confirmed at
 once. Alerts only, ban-vl 0.
@@ -496,3 +501,26 @@ and exactly to a whole turn.
 one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces (Vape, Drip, alfa) wrap
 yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
 modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
+
+## BadPacketsX: a dig stopped that was never started (2026-12-22)
+
+**Gap it closes.** Disabler "digging" modes and packet miners (CivBreak-style rebreaks) send `C07 ABORT_DESTROY_BLOCK`
+or `STOP_DESTROY_BLOCK` (FINISH) on their own, every tick or at will. No other check judged a stop with no dig behind it:
+FastBreakA times only a FINISH after its START, NukerC compares the stop's block with the started one and learns it
+from the first stop.
+
+**The proof.** `PlayerControllerMP` sends ABORT from `clickBlock` (for the block it was hitting, right before a new
+START) and from `resetBlockRemoving`, and FINISH from `onPlayerDamageBlock`, each only while `isHittingBlock`. Only a
+survival START sets it, and ABORT and FINISH clear it. So two stops with no START between them never come from a 1.8.9
+client; 1.7.10 does the same. Any START counts (also creative, or a block broken at once), so the rule never needs to
+know whether the block broke. The state is learned from the first C07 START, ABORT or FINISH after a join or trace
+start. Exact.
+
+**Buffer.** Like U: each failure adds 2, alerts only, ban-vl 0.
+
+**Known false positives.** None.
+
+**Measured (2026-12-22).** Corpus and archive (122 traces, 47 of them with digs: 1,063 STARTs, 571 ABORTs, 418
+FINISHes): 0 failures. The packet fuzzer's vanilla client (24 seeds) and every simulator pattern: 0. Caught:
+`sim-disabler-dig` (an ABORT every tick), 1,198 of 1,199 stops (the first one only learns). Unit tests in
+`BadPacketsChecksTest`.

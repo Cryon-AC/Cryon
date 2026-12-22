@@ -32,8 +32,11 @@ and appends the table to the job summary.
   (`kbHorizontal` / `kbVertical` / `kbVerticalLimit`, `kbFromFront`, `kbSprintShare`), burning (`fireEvery`: fire's
   `S12` with the server's own motion), a Punch bow shot at itself (`selfPunchEvery` / `selfPunchLevel`) and
   `velocityPhantomJump` (2026-12-20), `velocityAirOnly` and the delayed cut `velocityDelayTicks` / `velocityCutTicks`
-  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later).
-  The simulated world records its stone border too.
+  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later),
+  and for modern anti-knockback modes (2026-12-22, #248) `txHoldMs` / `txHoldChance` (the knockback taken at once, the
+  transaction answers after it held, then sent at once), `velocityTurn` (the motion turned towards the look in the
+  delayed cut's ticks) and `velocityWhere` (the cut only in water or lava, on a ladder, in a web, next to a wall or
+  under a ceiling). The simulated world records its stone border too.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
   positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
@@ -103,7 +106,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, slow (from join) | 1.16 % slower | speed 0.988 | TimerB |
 | Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
-| Timer around knockback (slow after the hit, caught up after) | **7.8 ms** of knockback stretched (caught on 5 new seeds; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.928 for 2 ticks, catch-up 1.29 | KnockbackDelayD |
+| Timer around knockback (slow after the hit, caught up after) | **9.7 ms** of knockback stretched (caught on 5 new seeds; 7.8 ms before the reference prior counted independent windows, #239; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.838 for 1 tick, catch-up 1.94 | KnockbackDelayD |
 | Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D/F |
 | Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D/F |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
@@ -152,10 +155,20 @@ What it means:
   any rate: VelocityI catches it from 20 % reset knockbacks. Knockback Delay that holds a second on a few knockbacks
   passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. A timer that slowed 5 ticks
   after the hit (93 ms stretched) stayed inside TimerA's balance until KnockbackDelayD (2026-12-20), which compares
-  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 7.8 ms is
-  left (one or two ticks slowed by about 7 %).
+  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 9.7 ms is
+  left (one tick slowed by about 16 %; 7.8 ms before #239 counted the reference prior in independent windows, and both
+  are caught on 5 of 5 new seeds).
   A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
   KB plugins) passed VelocityB; now only the jump motion counts as a jump.
+- **Modern anti-knockback modes** (2026-12-22, #248): a transaction mode (the knockback taken and cut at once, the
+  transaction answers after it held up to 1 s), a smooth reduce (a share off the motion in each of 1-10 ticks after
+  the knockback tick), strafe and reverse (the knockback turned towards the look by up to 180 degrees) and a cut only
+  where a model is least sure (water, ladder, web, next to a wall, under a ceiling) are caught at the first step with
+  PredictionA (0.39 % for the places, as a plain cut); without it the Velocity checks alone catch them the same
+  (VelocityB/F, VelocityH, and VelocityA/B/F for the places). Eight attacks keep it that way (`velocity-txhold`,
+  `velocity-smooth`, `velocity-turn`, `velocity-where` and each `-open`). The attack-reduce mode (a hit sent in the
+  knockback tick: vanilla x0.6) passed VelocityG's 40 knockbacks on part of the knockbacks or over a fast hand; its
+  windows of 120 and 300 knockbacks catch it in a longer fight (`docs/checks/velocity.md`, VelocityG).
 - **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %
   kept in 1 % steps (with and without PredictionA), and without PredictionA vertical, both, chance, ground only, air
   only, jump reset with a cut, sneak tap, and cuts 1-10 ticks after the knockback tick (1 or 3 ticks long) at

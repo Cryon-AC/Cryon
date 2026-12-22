@@ -120,6 +120,15 @@ public final class VanillaCombatSimulation {
          * (input, move, friction 0.546). Idle stretches drop the input, so the player slows down to a stop. 0: off.
          */
         public double moveAccel;
+        /** Chance per target update of a teleport ({@code S18}) instead of a relative move. */
+        public double teleportChance = 0.02;
+        /** Chance per odd server tick of a rotation-only packet ({@code S16}) for the target. */
+        public double rotationChance;
+        /**
+         * ViaVersion 5.13+: a 1.9-1.14.4 client gets a rotation-only packet right after every teleport of the target,
+         * which the server does not see.
+         */
+        public boolean viaTeleportRotation;
         /**
          * Cheat ("movement blink"): every {@link #flyingHoldEvery} ticks from tick 600 on, the client holds its tick
          * packets (flying packet, sprint/sneak actions) of this many ticks while it keeps handling the server's
@@ -441,22 +450,15 @@ public final class VanillaCombatSimulation {
         if (tick % 2 == 0) {
             int fx = floor32(targetX), fy = floor32(targetY), fz = floor32(targetZ);
             final int ddx = fx - sentFx, ddy = fy - sentFy, ddz = fz - sentFz;
-            if (random.nextDouble() < 0.02 || Math.abs(ddx) > 127 || Math.abs(ddz) > 127) {
+            if (random.nextDouble() < cfg.teleportChance || Math.abs(ddx) > 127 || Math.abs(ddz) > 127) {
                 toClient(now, (s, n) -> s.serverEntityTeleport(n, TARGET_ID, fx, fy, fz, true), () -> {
                     eServerX = fx;
                     eServerY = fy;
                     eServerZ = fz;
-                    double tx = fx / 32.0, ty = fy / 32.0, tz = fz / 32.0;
-                    if (Math.abs(eX - tx) < 0.03125 && Math.abs(eY - ty) < 0.015625 && Math.abs(eZ - tz) < 0.03125) {
-                        eTx = eX;
-                        eTy = eY;
-                        eTz = eZ;
-                    } else {
-                        eTx = tx;
-                        eTy = ty;
-                        eTz = tz;
+                    clientTeleport(fx / 32.0, fy / 32.0, fz / 32.0);
+                    if (cfg.viaTeleportRotation && cfg.protocol >= 107 && cfg.protocol < 573) {
+                        clientRotation();
                     }
-                    eInc = 3;
                     lagUpdate(eTx, eTy, eTz, false);
                 });
             } else {
@@ -464,10 +466,7 @@ public final class VanillaCombatSimulation {
                     eServerX += ddx;
                     eServerY += ddy;
                     eServerZ += ddz;
-                    eTx = eServerX / 32.0;
-                    eTy = eServerY / 32.0;
-                    eTz = eServerZ / 32.0;
-                    eInc = 3;
+                    clientMove(eServerX / 32.0, eServerY / 32.0, eServerZ / 32.0);
                     lagUpdate(eTx, eTy, eTz, false);
                 });
             }
@@ -477,7 +476,77 @@ public final class VanillaCombatSimulation {
             if (cfg.postTransaction) {
                 sendTransaction(now);
             }
+        } else if (cfg.rotationChance > 0 && random.nextDouble() < cfg.rotationChance) {
+            toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), this::clientRotation);
+            if (cfg.postTransaction) {
+                sendTransaction(now);
+            }
         }
+    }
+
+    // The viewer's release handling the target's updates, written down from the decompiled clients (1.7.10, 1.8.9,
+    // 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.20.1, 1.20.2, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.11)
+    // independently of the model under test (TrackedPlayer, UpdateRules).
+
+    /** The interpolation's target is already this, and 1.21.9+ keep a running interpolation with the same target. */
+    private boolean clientKeeps(double tx, double ty, double tz) {
+        return cfg.protocol >= 773 && eInc > 0 && eTx == tx && eTy == ty && eTz == tz;
+    }
+
+    /** {@code S15}/{@code S17}: towards the server position in 3 steps. */
+    private void clientMove(double tx, double ty, double tz) {
+        if (clientKeeps(tx, ty, tz)) {
+            return;
+        }
+        eTx = tx;
+        eTy = ty;
+        eTz = tz;
+        eInc = 3;
+    }
+
+    /**
+     * {@code S18} (1.21.2+: position sync): 1.7 lifts it by 1/64 and has no near rule; 1.8-1.16.1 keep a client
+     * within 1/32 (y: 1/64) where it is (1.9-1.14.4 with 0 steps, the same positions); 1.21.2+ snap one beyond 64.
+     */
+    private void clientTeleport(double tx, double ty, double tz) {
+        int protocol = cfg.protocol;
+        if (protocol == 4 || protocol == 5) {
+            ty += 0.015625;
+        } else if (protocol < 751
+                && Math.abs(eX - tx) < 0.03125 && Math.abs(eY - ty) < 0.015625 && Math.abs(eZ - tz) < 0.03125) {
+            tx = eX;
+            ty = eY;
+            tz = eZ;
+        }
+        if (protocol >= 768) {
+            double dx = eX - tx, dy = eY - ty, dz = eZ - tz;
+            if (dx * dx + dy * dy + dz * dz > 4096.0) {
+                eX = eTx = tx;
+                eY = eTy = ty;
+                eZ = eTz = tz;
+                eInc = 0;
+                return;
+            }
+        }
+        clientMove(tx, ty, tz);
+    }
+
+    /**
+     * {@code S16}: up to 1.14.4 towards the server position; 1.15-1.20.1 and 1.21.5-1.21.8 towards where it is shown
+     * (it stops); 1.20.2-1.21.4 and 1.21.9+ towards the running target, or where it is shown when none runs.
+     */
+    private void clientRotation() {
+        int protocol = cfg.protocol;
+        if (protocol < 573) {
+            eTx = eServerX / 32.0;
+            eTy = eServerY / 32.0;
+            eTz = eServerZ / 32.0;
+        } else if (protocol < 764 || protocol >= 770 && protocol < 773 || eInc == 0) {
+            eTx = eX;
+            eTy = eY;
+            eTz = eZ;
+        }
+        eInc = 3;
     }
 
     private long currentFrameTime;
@@ -703,9 +772,17 @@ public final class VanillaCombatSimulation {
         }
         // Entity update: other player interpolation.
         if (eInc > 0) {
-            eX += (eTx - eX) / eInc;
-            eY += (eTy - eY) / eInc;
-            eZ += (eTz - eZ) / eInc;
+            if (cfg.protocol >= 764) {
+                // Mth.lerp(1.0 / steps, x, target)
+                double f = 1.0 / eInc;
+                eX = eX + f * (eTx - eX);
+                eY = eY + f * (eTy - eY);
+                eZ = eZ + f * (eTz - eZ);
+            } else {
+                eX += (eTx - eX) / eInc;
+                eY += (eTy - eY) / eInc;
+                eZ += (eTz - eZ) / eInc;
+            }
             eInc--;
         }
         // Own movement (simple random walk), sneak toggles; nothing while idle.

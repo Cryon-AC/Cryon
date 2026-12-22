@@ -28,7 +28,11 @@ import java.util.Random;
  *       every 20 ticks).</li>
  *   <li>Both directions are in-order streams with latency and jitter.</li>
  * </ul>
- * The player alternates calm periods (looking around) and fights (aiming at the player in front and clicking). An
+ * A 1.13+ client turns the way its version's {@code MouseHandler} does ({@link Protocols#mouseTurn}): GLFW cursor events
+ * at the mouse's report rate, each turned on its own (1.13-1.20.4, in double up to 1.16.5 and in float from 1.17) or
+ * summed and turned once per frame (1.20.5+), with a double sensitivity, the cinematic camera's {@code SmoothDouble} and
+ * the spyglass. The player alternates calm periods (looking around) and fights (aiming at the player in front and
+ * clicking). An
  * {@link Aura} replaces parts of this the way cheat clients do. The server writes one transaction per tick and the
  * teleports and respawns of the profile.
  */
@@ -136,6 +140,21 @@ public final class KillAuraSimulation {
          * sends no flying packet for a tick without movement or turn (positions at least every 20 ticks).
          */
         public int protocol = 47;
+        /**
+         * 1.13+ (GLFW): mouse reports per second, each a cursor event with raw input (the default since 1.14); 0: one
+         * event per frame (the system cursor, whose moves the window gets coalesced).
+         */
+        public double pollHz = 1000;
+        /**
+         * 1.13+: the cursor's resolution in counts: 1 for whole counts (Windows, X11), 1/256 for Wayland's fixed point,
+         * 0 for any double (macOS).
+         */
+        public double mouseResolution = 1.0D;
+        /**
+         * 1.21.2+: the translator ends every tick with a flying packet ({@link ConnectionEvents#clientTickEnd},
+         * ViaVersion 5.13+ on the server): a tick without a move or turn sends one without position or rotation.
+         */
+        public boolean tickEnd;
         public double pingMs = 40;
         public double jitterMs = 10;
         public double fps = 120;
@@ -161,7 +180,10 @@ public final class KillAuraSimulation {
         public double cinematicInFightPerSecond;
         /** Chance per second of an OptiFine zoom (smoothed camera, filters reset on release) for 0.2-2 s. */
         public double zoomPerSecond;
-        /** Chance per second of a zoom that scales the mouse by a quarter instead of smoothing it, for 0.2-2 s. */
+        /**
+         * Chance per second of a zoom that scales the mouse by a quarter instead of smoothing it, for 0.2-2 s; on 1.17+
+         * the spyglass (the mouse without its factor 8), on 1.13-1.16.5 nothing.
+         */
         public double scaledZoomPerSecond;
         /** Chance per minute, outside fights, of opening the options for 1-3 s and picking another sensitivity. */
         public double sensitivityChangesPerMinute;
@@ -333,6 +355,32 @@ public final class KillAuraSimulation {
         }
     }
 
+    /** {@code SmoothDouble}, 1.14.4-1.21.11 (the 1.13.2 {@code MouseSmoother} is the same). */
+    private static final class SmoothDouble {
+        private double targetValue;
+        private double remainingValue;
+        private double lastAmount;
+
+        double getNewDeltaValue(double in, double dt) {
+            targetValue += in;
+            double d = targetValue - remainingValue;
+            double lerp = lastAmount + 0.5D * (d - lastAmount);
+            double sign = Math.signum(d);
+            if (sign * d > sign * lastAmount) {
+                d = lerp;
+            }
+            lastAmount = lerp;
+            remainingValue += d * dt;
+            return d * dt;
+        }
+
+        void reset() {
+            targetValue = 0.0D;
+            remainingValue = 0.0D;
+            lastAmount = 0.0D;
+        }
+    }
+
     private static final class MouseFilter {
         private float a;
         private float b;
@@ -402,6 +450,8 @@ public final class KillAuraSimulation {
     private long tickIndex;
     private int presses;
     private float sensitivity;
+    /** 1.13+: {@code options.sensitivity}, a double. */
+    private double sensitivityD;
     private double guiUntil = -1;
 
     // Client view of the other players: FRONT and BACK, null until spawned.
@@ -422,6 +472,15 @@ public final class KillAuraSimulation {
     private float smoothCamPartialTicks;
     private float smoothCamFilterX;
     private float smoothCamFilterY;
+    // 1.13+ mouse: Protocols.mouseTurn, the cinematic camera's smoothers, the last turnPlayer (ms), counts not yet
+    // reported by the mouse, and the last poll of the events.
+    private final int mouse;
+    private final SmoothDouble smoothTurnX = new SmoothDouble();
+    private final SmoothDouble smoothTurnY = new SmoothDouble();
+    private double lastTurnMs = Double.NaN;
+    private double unreportedX;
+    private double unreportedY;
+    private double lastPollMs;
 
     // Timer.
     private float elapsedPartialTicks;
@@ -464,6 +523,8 @@ public final class KillAuraSimulation {
         this.auraRnd = new Random(seed * 31L + 5);
         this.resetRnd = new Random(seed * 31L + 11);
         this.sensitivity = profile.sensitivity;
+        this.sensitivityD = profile.sensitivity;
+        this.mouse = Protocols.mouseTurn(profile.protocol);
     }
 
     public Stats stats() {
@@ -523,6 +584,9 @@ public final class KillAuraSimulation {
         if (p.protocol != 47) {
             int protocol = p.protocol;
             write(0.0D, (s, n) -> s.clientVersion(n, protocol));
+            if (p.tickEnd && Protocols.sendsTickEnd(protocol)) {
+                write(0.0D, (s, n) -> s.clientTickEnd(n));
+            }
         }
         write(0.0D, (s, n) -> {
             s.serverJoinGame(n, SELF_ID);
@@ -778,8 +842,8 @@ public final class KillAuraSimulation {
             }
         }
 
-        // EntityRenderer.updateRenderer: the smoothed camera's filter, once per tick.
-        if (smoothCamera()) {
+        // EntityRenderer.updateRenderer: the smoothed camera's filter, once per tick (up to 1.12.2).
+        if (legacyMouse() && smoothCamera()) {
             float f = sensitivity * 0.6F + 0.2F;
             float f1 = f * f * f * 8.0F;
             smoothCamFilterX = filterX.smooth(smoothCamYaw, 0.05F * f1);
@@ -848,8 +912,7 @@ public final class KillAuraSimulation {
             stats.rotatedTicks++;
             float[] aim = aim(p.aura == Aura.SWITCH ? switchTarget : 0);
             if (p.aura == Aura.SWITCH) {
-                float f = sensitivity * 0.6F + 0.2F;
-                float gcd = f * f * f * 1.2F;
+                float gcd = auraGcd();
                 float dYaw = aim[0] - yaw;
                 float dPitch = aim[1] - pitch;
                 if (p.switchGcd) {
@@ -867,7 +930,7 @@ public final class KillAuraSimulation {
                 sendPitch = aim[1];
             } else if (p.aura == Aura.SMOOTH) {
                 float f = sensitivity * 0.6F + 0.2F;
-                float gcd = f * f * f * 1.2F;
+                float gcd = auraGcd();
                 float share = (float) (p.smoothMin + auraRnd.nextDouble() * (p.smoothMax - p.smoothMin));
                 float dYaw;
                 float dPitch;
@@ -901,15 +964,21 @@ public final class KillAuraSimulation {
                 }
                 if (p.smoothMouseCounts && p.smoothFrames) {
                     float f1 = f * f * f * 8.0F;
-                    auraTurnX = Math.round(dYaw / (f1 * 0.15F)) + extraX;
-                    auraTurnY = Math.round(-dPitch / (f1 * 0.15F)) + extraY;
+                    float step = legacyMouse() ? f1 * 0.15F : (float) mouseStep();
+                    auraTurnX = Math.round(dYaw / step) + extraX;
+                    auraTurnY = Math.round(-dPitch / step) + extraY;
                     auraTurnAt = t;
                     auraDoneX = 0;
                     auraDoneY = 0;
-                } else if (p.smoothMouseCounts) {
+                } else if (p.smoothMouseCounts && legacyMouse()) {
                     float f1 = f * f * f * 8.0F;
                     setAngles((Math.round(dYaw / (f1 * 0.15F)) + extraX) * f1,
                             (Math.round(-dPitch / (f1 * 0.15F)) + extraY) * f1);
+                } else if (p.smoothMouseCounts) {
+                    // The assist's counts go through Entity.turn as one mouse event would (1.13+: y down).
+                    float step = (float) mouseStep();
+                    double d1 = mouseFactor();
+                    turn((Math.round(dYaw / step) + extraX) * d1, -(Math.round(-dPitch / step) + extraY) * d1);
                 } else {
                     yaw = yaw + (dYaw - dYaw % gcd) + extraX * gcd;
                     pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (dPitch - dPitch % gcd) - extraY * gcd));
@@ -917,8 +986,7 @@ public final class KillAuraSimulation {
                 sendYaw = yaw;
                 sendPitch = pitch;
             } else if (p.aura == Aura.ROTATE_GCD) {
-                float f = sensitivity * 0.6F + 0.2F;
-                float gcd = f * f * f * 1.2F;
+                float gcd = auraGcd();
                 float dYaw = aim[0] - yaw;
                 float dPitch = aim[1] - pitch;
                 yaw = yaw + (dYaw - dYaw % gcd);
@@ -964,6 +1032,9 @@ public final class KillAuraSimulation {
         if (moved || looked || !modern()) {
             up(t, (s, nn) -> s.clientFlying(nn, moved, moved ? fx : 0.0D, moved ? fy : 0.0D, moved ? fz : 0.0D,
                     looked, looked ? fyaw : 0.0F, looked ? fpitch : 0.0F, true));
+        } else if (p.tickEnd && Protocols.sendsTickEnd(p.protocol)) {
+            // The translator's flying packet for CLIENT_TICK_END: no position, no rotation.
+            up(t, (s, nn) -> s.clientFlying(nn, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, true));
         } else {
             stats.skippedTicks++;
         }
@@ -1107,10 +1178,14 @@ public final class KillAuraSimulation {
             stats.sensitivityChanges++;
             guiUntil = t + 1000.0D + rnd.nextDouble() * 2000.0D;
             float next;
+            double drawn;
             do {
-                next = (float) (0.1D + rnd.nextDouble() * 0.8D);
+                drawn = 0.1D + rnd.nextDouble() * 0.8D;
+                next = (float) drawn;
             } while (Math.abs(next - sensitivity) < 0.05F);
             sensitivity = next;
+            // 1.13+: the slider's double, from the mouse position (any value).
+            sensitivityD = legacyMouse() ? next : drawn;
         }
     }
 
@@ -1209,7 +1284,11 @@ public final class KillAuraSimulation {
     // ---- client: render -------------------------------------------------------------------------------------------
 
     private void render(double t, double dtMs, float partialTicks) {
-        int[] counts = hand(t, dtMs);
+        double[] counts = hand(t, dtMs);
+        if (!legacyMouse()) {
+            renderModern(t, counts);
+            return;
+        }
         if (t < guiUntil) {
             return;
         }
@@ -1236,6 +1315,138 @@ public final class KillAuraSimulation {
         setAngles(f2, f3);
     }
 
+    /**
+     * 1.13+: the frame's mouse. 1.13-1.20.4: {@code Minecraft.runTick} calls {@code MouseHandler.turnPlayer} once
+     * after the ticks (nothing accumulated; the cinematic camera's smoothers move on), then {@code glfwPollEvents} in
+     * {@code updateDisplay} runs {@code onMove} and {@code turnPlayer} for every cursor event since the last poll (the
+     * mouse's reports, {@link Profile#pollHz}; microseconds apart). 1.20.5+: {@code onMove} only accumulates and
+     * {@code handleAccumulatedMovement} turns once per frame. The window grabs no mouse while a screen is open.
+     */
+    private void renderModern(double t, double[] counts) {
+        boolean grabbed = t >= guiUntil;
+        double dt = (t - (Double.isNaN(lastTurnMs) ? 0.0D : lastTurnMs)) / 1000.0D;
+        lastTurnMs = t;
+        if (grabbed && smoothCamera()) {
+            stats.smoothedFrames++;
+        }
+        if (grabbed && scaledZoom && spyglass()) {
+            stats.scaledFrames++;
+        }
+        // GLFW: y grows downwards.
+        if (mouse == Protocols.MOUSE_FRAME_FLOAT) {
+            if (grabbed) {
+                turnPlayer(counts[0], -counts[1], dt);
+            }
+            return;
+        }
+        if (grabbed) {
+            turnPlayer(0.0D, 0.0D, dt);
+        }
+        if (!grabbed) {
+            unreportedX = 0.0D;
+            unreportedY = 0.0D;
+            lastPollMs = t;
+            return;
+        }
+        unreportedX += counts[0];
+        unreportedY -= counts[1];
+        long events = p.pollHz > 0.0D
+                ? (long) Math.floor(t * p.pollHz / 1000.0D) - (long) Math.floor(lastPollMs * p.pollHz / 1000.0D) : 1L;
+        lastPollMs = t;
+        if (events <= 0L || unreportedX == 0.0D && unreportedY == 0.0D) {
+            return;
+        }
+        double r = p.mouseResolution;
+        long unitsX = r > 0.0D ? Math.round(unreportedX / r) : 0L;
+        long unitsY = r > 0.0D ? Math.round(unreportedY / r) : 0L;
+        for (long k = 0; k < events; k++) {
+            double ex;
+            double ey;
+            if (r > 0.0D) {
+                ex = (Math.floorDiv(unitsX * (k + 1), events) - Math.floorDiv(unitsX * k, events)) * r;
+                ey = (Math.floorDiv(unitsY * (k + 1), events) - Math.floorDiv(unitsY * k, events)) * r;
+            } else {
+                ex = unreportedX / events;
+                ey = unreportedY / events;
+            }
+            if (ex != 0.0D || ey != 0.0D) {
+                turnPlayer(ex, ey, 0.0D);
+            }
+        }
+        unreportedX = 0.0D;
+        unreportedY = 0.0D;
+    }
+
+    /** 1.13+ {@code MouseHandler.turnPlayer}: the accumulated cursor delta, {@code dt} seconds after the last call. */
+    private void turnPlayer(double dx, double dy, double dt) {
+        double d = sensitivityD * (double) 0.6F + (double) 0.2F;
+        double d1 = d * d * d;
+        double d2 = d1 * 8.0D;
+        double tx;
+        double ty;
+        if (smoothCamera()) {
+            tx = smoothTurnX.getNewDeltaValue(dx * d2, dt * d2);
+            ty = smoothTurnY.getNewDeltaValue(dy * d2, dt * d2);
+        } else if (scaledZoom && spyglass()) {
+            smoothTurnX.reset();
+            smoothTurnY.reset();
+            tx = dx * d1;
+            ty = dy * d1;
+        } else {
+            smoothTurnX.reset();
+            smoothTurnY.reset();
+            tx = dx * d2;
+            ty = dy * d2;
+        }
+        turn(tx, ty);
+    }
+
+    /** 1.13+ {@code Entity.turn}: in double up to 1.16.5, in float from 1.17. */
+    private void turn(double dx, double dy) {
+        if (mouse == Protocols.MOUSE_EVENT_DOUBLE) {
+            double dp = dy * 0.15D;
+            double dyaw = dx * 0.15D;
+            pitch = (float) ((double) pitch + dp);
+            yaw = (float) ((double) yaw + dyaw);
+        } else {
+            float dp = (float) dy * 0.15F;
+            float dyaw = (float) dx * 0.15F;
+            pitch = pitch + dp;
+            yaw = yaw + dyaw;
+        }
+        pitch = Math.max(-90.0F, Math.min(90.0F, pitch));
+    }
+
+    /** Up to 1.12.2: LWJGL 2 counts, turned once per frame in float ({@code EntityRenderer}). */
+    private boolean legacyMouse() {
+        return mouse == Protocols.MOUSE_FRAME_FLOAT_F1;
+    }
+
+    /** 1.17+: the scaled zoom is the spyglass. */
+    private boolean spyglass() {
+        return p.protocol >= Protocols.V1_17;
+    }
+
+    /** 1.13+: {@code turnPlayer}'s factor per count. */
+    private double mouseFactor() {
+        double d = sensitivityD * (double) 0.6F + (double) 0.2F;
+        return d * d * d * 8.0D;
+    }
+
+    /** 1.13+: degrees per count. */
+    private double mouseStep() {
+        return mouseFactor() * 0.15D;
+    }
+
+    /** The step an aura rounds its turns to: 1.8's float, or the 1.13+ double computed from the options. */
+    private float auraGcd() {
+        if (legacyMouse()) {
+            float f = sensitivity * 0.6F + 0.2F;
+            return f * f * f * 1.2F;
+        }
+        return (float) mouseStep();
+    }
+
     /** {@code Entity.setAngles}. */
     private void setAngles(float yawIn, float pitchIn) {
         yaw = (float) ((double) yaw + (double) yawIn * 0.15D);
@@ -1245,19 +1456,19 @@ public final class KillAuraSimulation {
 
     /**
      * The player's hand: moves the mouse towards the desired view (the front player in a fight, places nearby
-     * otherwise), with tremor, and returns this frame's whole counts.
+     * otherwise), with tremor, and returns this frame's counts (whole, or at {@link Profile#mouseResolution} on 1.13+).
      */
-    private int[] hand(double t, double dtMs) {
+    private double[] hand(double t, double dtMs) {
         boolean fight = fighting(t);
         if (fight && view[0] != null && p.aura == Aura.SMOOTH) {
             if (!p.smoothFrames || !p.smoothMouseCounts) {
-                return new int[]{0, 0};
+                return new double[]{0, 0};
             }
             // The last tick's turn, evenly over the frames of the 50 ms after it.
             double share = Math.min(1.0D, (t - auraTurnAt) / 50.0D);
             int wantX = (int) Math.round(auraTurnX * share);
             int wantY = (int) Math.round(auraTurnY * share);
-            int[] counts = {wantX - auraDoneX, wantY - auraDoneY};
+            double[] counts = {wantX - auraDoneX, wantY - auraDoneY};
             auraDoneX = wantX;
             auraDoneY = wantY;
             return counts;
@@ -1279,8 +1490,13 @@ public final class KillAuraSimulation {
             desiredYaw = yaw + (rnd.nextDouble() * 2.0D - 1.0D) * 70.0D;
             desiredPitch = Math.max(-50.0D, Math.min(50.0D, pitch + (rnd.nextDouble() * 2.0D - 1.0D) * 25.0D));
         }
-        float f = sensitivity * 0.6F + 0.2F;
-        double step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
+        double step;
+        if (legacyMouse()) {
+            float f = sensitivity * 0.6F + 0.2F;
+            step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
+        } else {
+            step = mouseStep() * (scaledZoom && spyglass() ? 0.125D : 1.0D);
+        }
         double tau = smoothCamera() ? 600.0D : (fight ? 90.0D : 160.0D);
         double vYaw = (desiredYaw - yaw) / tau + rnd.nextGaussian() * 0.01D;
         double vPitch = (desiredPitch - pitch) / tau + rnd.nextGaussian() * 0.006D;
@@ -1290,6 +1506,11 @@ public final class KillAuraSimulation {
         double oldY = handY;
         handX += vYaw / step * dtMs;
         handY -= vPitch / step * dtMs;
-        return new int[]{(int) (Math.floor(handX) - Math.floor(oldX)), (int) (Math.floor(handY) - Math.floor(oldY))};
+        double r = legacyMouse() ? 1.0D : p.mouseResolution;
+        if (r <= 0.0D) {
+            return new double[]{handX - oldX, handY - oldY};
+        }
+        return new double[]{(Math.floor(handX / r) - Math.floor(oldX / r)) * r,
+                (Math.floor(handY / r) - Math.floor(oldY / r)) * r};
     }
 }

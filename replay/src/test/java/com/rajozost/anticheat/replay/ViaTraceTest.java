@@ -284,6 +284,44 @@ class ViaTraceTest {
     }
 
     /**
+     * The aim checks of KillAuraChecks judge 1.9+ clients as version branches: on the real 1.9+ trace (1.12.2, the mouse
+     * of 1.8.9, idle ticks skipped) no aim check fails more often than with the trace replayed as a 1.8.9 client. KillAura
+     * A, B and I have their own 1.9+ rules (above), E and J are not judged for 1.9+.
+     */
+    @Test
+    void viaTraceFailsTheAimChecksNoMoreThanAsOneEight() throws IOException {
+        Map<CheckType, Integer> modern = aimFailures(VIA_TRACE_PROTOCOL);
+        Map<CheckType, Integer> legacy = aimFailures(Protocols.V1_8);
+        System.out.printf("via reach-via-foxtrotplayer aim failures: as 1.12.2 %s, as 1.8.9 %s%n", modern, legacy);
+        for (Map.Entry<CheckType, Integer> e : modern.entrySet()) {
+            assertTrue(e.getValue() <= legacy.getOrDefault(e.getKey(), 0), e.getKey().id() + " " + modern + " vs "
+                    + legacy);
+        }
+    }
+
+    private static Map<CheckType, Integer> aimFailures(int protocol) throws IOException {
+        Map<CheckType, Integer> failed = new EnumMap<>(CheckType.class);
+        InputStream raw = ViaTraceTest.class.getResourceAsStream("/via/reach-via-foxtrotplayer.actrace");
+        assertNotNull(raw);
+        try (InputStream in = new BufferedInputStream(raw)) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            if (protocol != Protocols.V1_8) {
+                ctx.clientVersion(0L, protocol);
+            }
+            ctx.addListeners(new KillAuraChecks(CheckConfig::defaults, v -> {
+                if (v.check.family().equals("Aim") || v.check == CheckType.KILLAURA_D || v.check == CheckType.KILLAURA_F
+                        || v.check == CheckType.KILLAURA_G || v.check == CheckType.KILLAURA_M
+                        || v.check == CheckType.KILLAURA_N) {
+                    failed.merge(v.check, 1, Integer::sum);
+                }
+            }));
+            reader.replay(ctx);
+        }
+        return failed;
+    }
+
+    /**
      * {judged, ReachA failed, ReachA violations, ReachB failed, ReachB violations, HitboxA failed} with the trace
      * replayed as a {@code protocol} client, whose ticks end with a flying packet if {@code tickEnd}; {@code geometry}
      * records every judged attack.

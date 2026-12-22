@@ -87,6 +87,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        first.serverEntityRotation(nanos, entityId, onGround);
+        second.serverEntityRotation(nanos, entityId, onGround);
+    }
+
+    @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         first.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
         second.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
@@ -187,6 +193,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     public void clientTickEnd(long nanos) {
         first.clientTickEnd(nanos);
         second.clientTickEnd(nanos);
+    }
+
+    @Override
+    public void clientInput(long nanos, int flags) {
+        first.clientInput(nanos, flags);
+        second.clientInput(nanos, flags);
+    }
+
+    @Override
+    public void clientViaSettings(long nanos, int settings) {
+        first.clientViaSettings(nanos, settings);
+        second.clientViaSettings(nanos, settings);
     }
 
     @Override
