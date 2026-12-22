@@ -141,19 +141,28 @@ class TickBaseChecksTest {
         assertEquals(2, violations.size());
     }
 
-    /** Two skipped ticks whose answers sit right after them: only a line without any delay proves the second frame. */
+    /**
+     * Two skipped ticks whose answers come 3 ms after them (only a line without any delay proves the second frame) or
+     * 20 ms after them, at any ping: the round trip may be longer than the pause.
+     */
     @Test
     void aTwoTickPauseOnASteadyLineFails() {
-        warm();
-        for (int i = 0; i < 3; i++) {
-            answer(now + 3 * MS, rtt);
-            answer(now + 53 * MS, rtt);
-            answer(now + 103 * MS, rtt);
-            now += 150 * MS;
-            burst(3, 300_000L, true);
+        for (long ping : new long[]{20 * MS, 200 * MS}) {
+            for (long first : new long[]{3 * MS, 20 * MS}) {
+                rtt = ping;
+                warm();
+                for (int i = 0; i < 3; i++) {
+                    answer(now + first, rtt);
+                    answer(now + first + 50 * MS, rtt);
+                    answer(now + first + 100 * MS, rtt);
+                    now += 150 * MS;
+                    burst(3, 300_000L, true);
+                }
+                assertEquals(3, violations.size(), ping / MS + " ms, first answer after " + first / MS + " ms");
+                assertEquals(CheckType.TICKBASE_B, violations.get(0).check);
+                violations.clear();
+            }
         }
-        assertEquals(3, violations.size());
-        assertEquals(CheckType.TICKBASE_B, violations.get(0).check);
     }
 
     /** Without any allowance two answers alone are no proof, nor is a pause in which the server wrote late. */
