@@ -6,33 +6,24 @@ import com.rajozost.anticheat.core.PlayerContext;
  * Whether the span a flying packet closes is proven to hold one client tick. A 1.8 or 1.7 client ends every tick with
  * a flying packet, and so does a 1.21.2+ client whose tick end ViaVersion 5.13+ turns into one; a client that skips
  * idle ticks ({@link Protocols#skipsTicks}) may have run ticks without one. Its span is one tick only when the timing
- * leaves no room for a skipped tick ({@link PlayerContext#skippedBeforeTick} 0) and no idle filler of the translator
- * lies in it or right before it (the filler comes on its own 50 ms clock, so the packets on either side of it may lie
- * in several ticks). The same rule KillAuraB and KillAuraI use.
+ * leaves no room for a skipped tick ({@link PlayerContext#skippedBeforeTick} 0). The same rule KillAuraB and KillAuraI
+ * use.
  *
  * <p>One instance per check; {@link #next} once per tick listener call, in the tick listener. Network thread only.
  */
 public final class TickSpans {
 
-    private boolean afterIdle;
     private boolean idle;
 
     /** For the flying packet being handled: true if its span is proven one tick. */
     public boolean next(PlayerContext player) {
-        if (!player.skipsTicks()) {
-            afterIdle = false;
-            idle = false;
-            return true;
-        }
-        idle = player.tickStatusOnly();
-        boolean one = !idle && !afterIdle && player.skippedBeforeTick() == 0;
-        afterIdle = idle;
-        return one;
+        idle = player.skipsTicks() && player.tickStatusOnly();
+        return player.skippedBeforeTick() == 0;
     }
 
     /**
-     * The flying packet {@link #next} was last called for is the translator's idle filler (a status-only packet with an
-     * unchanged onGround from a client that skips idle ticks), not a tick of the client.
+     * The flying packet {@link #next} was last called for changed nothing, from a client that skips idle ticks: a
+     * 1.21.2+ client that begins or stops to touch a wall ({@code PlayerContext} drops ViaVersion's idle packets).
      */
     public boolean idle() {
         return idle;

@@ -124,8 +124,8 @@ class MobCombatTest {
         attackCrystal(3.9, -90F, false);
         assertEquals(HitValidator.ALLOW, (int) verdicts.get(0));
         assertTrue(mobFlags.get(0));
-        // 3.9 is sent as 125/32 = 3.90625; half width 1.0, no border.
-        assertEquals(2.90625, rays.get(0), 1e-5);
+        // 3.9 is sent as 125/32 = 3.90625; half width 1.0, no border; less the item pick's 0.1F.
+        assertEquals(2.90625 - 0.1F, rays.get(0), 1e-5);
     }
 
     @Test

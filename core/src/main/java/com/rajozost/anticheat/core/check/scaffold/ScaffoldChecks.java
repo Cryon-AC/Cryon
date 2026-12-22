@@ -641,9 +641,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * steep pitch lands on a few cells only.
      */
     private void judgeAnchor(PlayerContext player, int i, long now, CheckSettings s) {
-        if (!onCubeFace(i) || eyeCount[i] != 1 || !hitPoint(i)) {
+        if (!onCubeFace(i) || eyeCount[i] != 1 || !hitPoint(i) || player.tickGap() > 0
+                && cellMiss(i, hitYaw, hitPitch, hitTrig) > CUBE * 0.5D + slack[i] + s.margin) {
             // A smaller shape (ladder, slab, chest, ...): its face is not the cube's plane cellMiss measures on. Or the
-            // eye height or the hit point is not certain.
+            // eye height or the hit point is not certain: over ticks a client may have skipped, a look of another of
+            // them can graze the cell's cube above the face and lands outside the cell, so it did not click it.
             anchorValid = false;
             anchorRun = 0;
             return;
