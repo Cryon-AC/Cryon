@@ -241,6 +241,8 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
     private int clicksThisTick;
+    /** {@link #leftClicksThisTick()}, set at the flying packet that ends the span. */
+    private int leftClicksThisTick;
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
@@ -370,6 +372,9 @@ public final class PlayerContext implements ConnectionEvents {
      */
     private int lastDig = -1;
     private final ResumedDig resumedDig = new ResumedDig();
+    private final LeftClicks leftClicks = new LeftClicks();
+    /** {@link #clientPackets} at the last {@code C07} drop of a 1.9+ client; -1 for none. */
+    private long dropPacket = -1L;
     /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span that no dig of the client allows, or -1. */
     private int strayDigThisTick = -1;
     /** AntiFireball: this tick's judged hits on large fireballs and the worst of them (AttackQueue.judgeFireball). */
@@ -1125,8 +1130,12 @@ public final class PlayerContext implements ConnectionEvents {
                     && UseRotations.candidate(protocol, self, x, y, z, onGround);
             tickStatusOnly = !hasPos && !hasLook && onGround == (skipsTicks() ? self.tickGround() : self.onGround());
             oneTick = anchored && skippedBeforeTick == 0;
+            int leftClicksOfSpan = leftClicks.end(this, resumedDig, attacksThisTick + hiddenAttacksThisTick,
+                    hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
                     hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            // On a modern server the end of a dig is only inferred (endUnseenDig): there the clicks clear of a dig count.
+            leftClicksThisTick = modernSelf == null ? leftClicksOfSpan : clicksThisTick;
             slidBefore = sliding;
             sliding = hasPos && self.hasPosition() && slides(x - self.x(), z - self.z());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
@@ -1420,8 +1429,13 @@ public final class PlayerContext implements ConnectionEvents {
         } else if (useSwingPacket == clientPackets - 1L) {
             // A 1.9+ item use, or a 1.15+ right click on an entity, that succeeded swings right after it.
             useSwingPacket = -1L;
-        } else if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
-            clicksThisTick++;
+        } else {
+            if (dropPacket != clientPackets - 1L) {
+                leftClicks.swing(digging);
+            }
+            if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
+                clicksThisTick++;
+            }
         }
     }
 
@@ -1441,6 +1455,7 @@ public final class PlayerContext implements ConnectionEvents {
                 strayDigThisTick = action;
             }
             lastDig = action;
+            leftClicks.dig(action, gameMode.possibly(GameModeTracker.CREATIVE));
             if (action == DIG_START) {
                 resumedDig.started();
             } else if (action == DIG_ABORT || Protocols.keepsBrokenBlock(protocol)) {
@@ -1469,6 +1484,8 @@ public final class PlayerContext implements ConnectionEvents {
             flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
+            // From 1.15 Q swings right after a drop (Minecraft.handleKeybinds); 1.8.9 only sends the C07.
+            dropPacket = Protocols.newerThan18(protocol) ? clientPackets : -1L;
             ownStackChange();
         }
         // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
@@ -2605,6 +2622,7 @@ public final class PlayerContext implements ConnectionEvents {
         digging = false;
         lastDig = -1;
         resumedDig.ended();
+        leftClicks.newController();
         startPending = false;
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
@@ -3794,6 +3812,14 @@ public final class PlayerContext implements ConnectionEvents {
     /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */
     public int clicksThisTick() {
         return clicksThisTick;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: every left click of this tick, also those on a block and right after
+     * a release or a dig ({@link LeftClicks}), which {@link #clicksThisTick()} leaves out.
+     */
+    public int leftClicksThisTick() {
+        return leftClicksThisTick;
     }
 
     /** Valid during {@link TickListener} callbacks: ticks since the last dig packet ({@code C07}), 0 for this tick's. */

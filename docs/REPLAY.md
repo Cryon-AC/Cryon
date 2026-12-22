@@ -35,7 +35,8 @@ For hunting false positives: a group of legit players do random things (PvP, wat
   (at most 16 players at a time). If someone flags confirmed without an earlier flag, the blocks are missing at the start.
 
 ## Performance
-- Each player has a ring buffer of 3 segments (`max-kb-per-player`, default 512 KB in total). Each segment starts
+- Each player has a ring buffer of 3 segments (`max-kb-per-player`, default 512 KB in total). The buffers are 8 KB
+  chunks shared by the three (`ChunkBytes`), so growing wastes no memory. Each segment starts
   with a keyframe (own position, effects, visible players, game mode etc.), so a clip replays exactly like a trace
   started in the middle of a session. The buffers are reused; recording allocates nothing per packet.
 - A keyframe (and `/ac trace` on a player already online) writes each visible player and mob as a spawn at its
