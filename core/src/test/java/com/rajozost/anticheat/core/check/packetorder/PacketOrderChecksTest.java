@@ -31,6 +31,8 @@ class PacketOrderChecksTest {
         ctx.addFlagListener(checks);
         ctx.addTickListener(checks);
         ctx.serverJoinGame(0, 1);
+        ctx.serverTransaction(1, 0, (short) -1, false);
+        ctx.clientTransaction(2, 0, (short) -1, true); // it has processed the join
         tick();
     }
 
@@ -289,5 +291,48 @@ class PacketOrderChecksTest {
         swing();
         tick();
         assertEquals(0, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    /** runTick reads the wheel and the hotbar keys before its clicks, and a use sets rightClickDelayTimer to 4. */
+    @Test
+    void slotChangeBetweenTwoClicksOfATickFails() {
+        tick();
+        attack(7);
+        swing();
+        slot(3); // attackEntity syncs the slot after clickMouse's swing
+        ctx.clientAttack(t, 7);
+        tick();
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C), raised.toString());
+        slot(4);
+        use();
+        slot(5);
+        use();
+        tick();
+        assertEquals(2, checks.failures(CheckType.PACKETORDER_C), raised.toString());
+    }
+
+    @Test
+    void oneSlotChangeBeforeTheClicksPasses() {
+        tick();
+        for (int i = 0; i < 20; i++) {
+            slot(i % 9);
+            attack(7);
+            attack(7);
+            use();
+            use();
+            tick();
+        }
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_C), raised.toString());
+    }
+
+    /** Attack, pick block (middleClickMouse changes the slot), then the held use button: vanilla. */
+    @Test
+    void pickBlockBetweenAttackAndHeldUsePasses() {
+        tick();
+        attack(7);
+        slot(3);
+        use();
+        tick();
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_C), raised.toString());
     }
 }

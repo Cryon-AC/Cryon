@@ -56,8 +56,8 @@ import java.util.function.Supplier;
  * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
  * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
  * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
- * ({@link PlayerContext#swingMayBeDroppedInTick}). C also fails a slot change between two clicks of one tick:
- * {@code Minecraft.handleKeybinds} reads the hotbar keys, then every attack click, then every use click, and a use sets
+ * ({@link PlayerContext#swingMayBeDroppedInTick}). C also fails a slot change between two clicks of one tick, on every
+ * version: {@code Minecraft.runTick} (1.9+ {@code handleKeybinds}) reads the hotbar keys and the wheel, then every attack click, then every use click, and a use sets
  * {@code rightClickDelay}, so no held use follows it in that tick. Only a pick block, after all of them, could change the
  * slot before the held use, on the server from 1.21.4. Anchor auras that charge and set off in one tick, attribute and
  * mace swaps around a second hit. O(1) per packet, no allocation unless it reports.
@@ -104,7 +104,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private boolean attackedThisTick;
     private int slotChecks;
     private String slotFailure;
-    /** 1.9+: a slot change between two clicks of the tick, whatever is being dug. */
+    /** A slot change between two clicks of the tick, whatever is being dug. */
     private String clickSlotFailure;
     private boolean usedThisTick;
     private long judgedSlotTicks;
@@ -163,7 +163,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             if (player.clientPackets() == loneSlotPacket + 1) {
                 slotChecks++;
                 loneSlotPacket = -1;
-                if (click != NONE && clickSlotFailure == null && Protocols.newerThan18(player.protocol())
+                if (click != NONE && clickSlotFailure == null
                         && (usedThisTick || attackedThisTick && (click == ATTACK
                         || player.protocol() >= Protocols.V1_21_4))) {
                     clickSlotFailure = String.format("switched to slot %d between %s and %s of one tick (the client reads"
@@ -454,7 +454,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
         }
-        if (clickFailure != null) {
+        if (clickFailure != null && !player.cameraAwayThisTick() && !player.rotationForcedThisTick()) {
             holdOnBlock = false; // a held button digs after every click of the tick
             failure = clickFailure;
         }

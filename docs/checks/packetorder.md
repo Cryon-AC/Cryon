@@ -73,6 +73,13 @@ judging off until the next slow dig ends. A `C09` directly followed by a hit on 
 the checks) is that hit's sync, not a lone slot change: a legit hit on a clone that peeked out after a hotbar key no
 longer fails.
 
+**Slot changes between clicks on 1.8.9 and 1.7.10 (2026-12-22).** The 1.9+ rule below holds there too: `runTick` reads the
+wheel and the hotbar keys, then every attack click, every use click (`rightClickMouse` sets `rightClickDelayTimer` to 4),
+pick block, and last the held use, which the delay rules out after a use. So a slot change between two attacks, two uses,
+or a use and an attack of one tick fails, also when it directly precedes its click. Attack, pick block, held use is vanilla
+and passes. Not judged in a tick where a teleport or respawn may have applied or the camera may have been away: those can
+join two ticks into one span. `slotChangeBetweenTwoClicksOfATickFails`, `pickBlockBetweenAttackAndHeldUsePasses`.
+
 ## PacketOrderD: inventory key, drop key and clicks (2026-12-22, #268)
 
 Read from the decompiled 1.8.9 client (`Minecraft.runTick`, Mojang's jar) and the same method of 1.7.10, which has the
