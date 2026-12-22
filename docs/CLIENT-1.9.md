@@ -256,9 +256,7 @@ Stairs, chests and doors are shaped the same way from #230: 1.9-1.12.2 by the cl
 ViaVersion sends. Where that state depends on its joins and they are not known, only the shapes every setting gives are
 used (straight stairs, single chests, a door half whose own data already gives its box); the rest are not judged.
 Data that ViaVersion's 1.12 to 1.13 block mappings do not cover (stairs 8-15, chests not facing a side, farmland 8-15,
-doors 12-15) is another block on a 1.13+ client and is not judged either. A miss from a start that is only known within
-the slack (after a left-out position) is not judged when a block's side lies within that slack of the start box's at
-body height: from another start the move is clipped there or not (`MovementPredictor.edgeWithinSlack`, 1.9+ only).
+doors 12-15) is another block on a 1.13+ client and is not judged either.
 
 World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
 uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
