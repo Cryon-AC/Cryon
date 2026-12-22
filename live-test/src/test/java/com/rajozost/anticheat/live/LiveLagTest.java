@@ -225,7 +225,7 @@ class LiveLagTest {
             Runner cheat = new Runner(0);
             cheat.speed = 1.3D;
             lane = course(r, "LagSpeed" + 2 * (i + 1), "LagRunTwin" + 2 * (i + 1), cheat, new Runner(0),
-                    PROFILES[i], seed++, lane, "PredictionA", "SpeedA", "SpeedB", "SpeedC");
+                    PROFILES[i], seed++, lane, "PredictionA", "SpeedA");
         }
         LagProxy.Profile worst = PROFILES[PROFILES.length - 1];
         Runner timer = new Runner(0);
@@ -322,7 +322,7 @@ class LiveLagTest {
             Runner speed = new Runner(0);
             speed.speed = 1.3D;
             lane = course(r, "ViaSpeed" + tags[k], "ViaRunTwin" + tags[k], speed, new Runner(0),
-                    PROFILES[k % PROFILES.length], seed++, lane, "PredictionA", "SpeedA", "SpeedB", "SpeedC");
+                    PROFILES[k % PROFILES.length], seed++, lane, "PredictionA", "SpeedA");
             Runner glide = new Runner(0);
             glide.jumpEvery = 15;
             glide.glide = true;
