@@ -1038,7 +1038,7 @@ public final class PlayerContext implements ConnectionEvents {
             startSinceStop = true;
             digStopKnown = true;
         } else if (action == DIG_ABORT || action == DIG_FINISH) {
-            // BadPacketsW: PlayerControllerMP sends ABORT (clickBlock, resetBlockRemoving) and FINISH
+            // BadPacketsX: PlayerControllerMP sends ABORT (clickBlock, resetBlockRemoving) and FINISH
             // (onPlayerDamageBlock) only while isHittingBlock, which only a START sets and both of them clear.
             if (digStopKnown && !startSinceStop && strayDigThisTick < 0) {
                 strayDigThisTick = action;
@@ -2446,7 +2446,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * Valid during {@link TickListener} callbacks: a {@code C07} ABORT ({@code 1}) or FINISH ({@code 2}) sent this span
-     * with no START since the previous ABORT or FINISH, or -1 (BadPacketsW).
+     * with no START since the previous ABORT or FINISH, or -1 (BadPacketsX).
      */
     public int strayDigThisTick() {
         return strayDigThisTick;

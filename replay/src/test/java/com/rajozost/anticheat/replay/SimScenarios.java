@@ -757,7 +757,7 @@ final class SimScenarios {
                 Activity.IDLE, Module.DISABLER_VEHICLE, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-place", "cheat", "BadPacketsT", "Disabler, place mode: an item use at the own block every tick", 345,
                 Activity.IDLE, Module.DISABLER_PLACE, c -> c.durationMs = 60_000));
-        s.add(automation("sim-disabler-dig", "cheat", "BadPacketsW", "Disabler, digging mode: C07 ABORT every tick with no dig started", 346,
+        s.add(automation("sim-disabler-dig", "cheat", "BadPacketsX", "Disabler, digging mode: C07 ABORT every tick with no dig started", 346,
                 Activity.IDLE, Module.DISABLER_DIG, c -> c.durationMs = 60_000));
         s.add(automation("sim-legit-inventory-walk", "legit", "-", "walks a lane, opens the inventory on the way (keys"
                 + " released), clicks 1-3 items, closes after 0.8-2.5 s", 347, Activity.INVENTORY_WALK, Module.NONE,

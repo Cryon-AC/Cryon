@@ -485,7 +485,7 @@ one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None
 yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
 modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
 
-## BadPacketsW: a dig stopped that was never started (2026-12-22)
+## BadPacketsX: a dig stopped that was never started (2026-12-22)
 
 **Gap it closes.** Disabler "digging" modes and packet miners (CivBreak-style rebreaks) send `C07 ABORT_DESTROY_BLOCK`
 or `STOP_DESTROY_BLOCK` (FINISH) on their own, every tick or at will. No other check judged a stop with no dig behind it:

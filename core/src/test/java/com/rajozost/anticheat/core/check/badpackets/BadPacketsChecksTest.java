@@ -558,11 +558,11 @@ class BadPacketsChecksTest {
     }
 
     @Test
-    void digStoppedWithoutStartFailsW() {
+    void digStoppedWithoutStartFailsX() {
         // The first stop only learns the state (a trace may begin mid-dig).
         player.clientDigging(-700 * MS, ConnectionEvents.DIG_ABORT);
         player.clientFlying(-690 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(0, checks.failures(CheckType.BADPACKETS_W));
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
         // Vanilla: START, ABORT; START, FINISH; clickBlock's ABORT before a new START.
         player.clientDigging(-680 * MS, ConnectionEvents.DIG_START);
         player.clientFlying(-670 * MS, true, 1, 70, 5, true, 0, 0, true);
@@ -571,27 +571,27 @@ class BadPacketsChecksTest {
         player.clientFlying(-650 * MS, true, 1, 70, 5, true, 0, 0, true);
         player.clientDigging(-640 * MS, ConnectionEvents.DIG_FINISH);
         player.clientFlying(-630 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(0, checks.failures(CheckType.BADPACKETS_W));
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
         // A second stop without a START (abort spam, a rebreak FINISH), once per tick.
         player.clientDigging(-620 * MS, ConnectionEvents.DIG_ABORT);
         player.clientDigging(-619 * MS, ConnectionEvents.DIG_ABORT);
         player.clientFlying(-610 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(1, checks.failures(CheckType.BADPACKETS_W));
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
         player.clientDigging(-600 * MS, ConnectionEvents.DIG_FINISH);
         player.clientFlying(-590 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(2, checks.failures(CheckType.BADPACKETS_W));
-        assertTrue(checks.violations(CheckType.BADPACKETS_W) > 0, "confirmed from the second failure");
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_X));
+        assertTrue(checks.violations(CheckType.BADPACKETS_X) > 0, "confirmed from the second failure");
     }
 
     @Test
-    void joinForgetsTheDigStateW() {
+    void joinForgetsTheDigStateX() {
         player.clientDigging(-700 * MS, ConnectionEvents.DIG_START);
         player.clientDigging(-690 * MS, ConnectionEvents.DIG_ABORT);
         player.clientFlying(-680 * MS, true, 1, 70, 5, true, 0, 0, true);
         player.serverJoinGame(-600 * MS, 7);
         player.clientDigging(-500 * MS, ConnectionEvents.DIG_ABORT);
         player.clientFlying(-490 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(0, checks.failures(CheckType.BADPACKETS_W));
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
     }
 
     @Test

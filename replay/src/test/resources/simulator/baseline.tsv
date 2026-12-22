@@ -332,7 +332,7 @@ sim-disabler-sneak	cheat	BadPacketsF=1199
 sim-disabler-abilities	cheat	BadPacketsO=1199
 sim-disabler-vehicle	cheat	BadPacketsR=1199
 sim-disabler-place	cheat	BadPacketsT=1199
-sim-disabler-dig	cheat	BadPacketsW=1198
+sim-disabler-dig	cheat	BadPacketsX=1198
 sim-legit-inventory-walk	legit	-
 sim-legit-inventory-walk-150ms	legit	-
 sim-invmove	cheat	InventoryWalkA=278

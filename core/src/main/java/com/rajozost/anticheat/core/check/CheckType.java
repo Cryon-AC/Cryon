@@ -442,7 +442,7 @@ public enum CheckType {
     /** A yaw jump of whole turns from a quiet tick: a rotation wrapped to +-180 (1.8.9 never wraps its yaw). */
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)"),
     /** Exact: C07 ABORT or FINISH with no START since the last one (disablers, packet miners). */
-    BADPACKETS_W("BadPackets", "W", "stopped digging a block it never started"),
+    BADPACKETS_X("BadPackets", "X", "stopped digging a block it never started"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */

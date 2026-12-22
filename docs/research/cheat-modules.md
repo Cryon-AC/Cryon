@@ -112,7 +112,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 |---|---|---|---|---|
 | PingSpoof | LB LBn FDP | `sim-bypass-pingspoof-*`, `pingspoof*` | PingSpoofA-H, HitboxA | ✅ |
 | Disabler, transaction and keep-alive modes | LB LBn FDP | the PingSpoof and Blink profiles | PingSpoofA-H, BlinkA-G | ✅ #241 |
-| Disabler, other modes (sprint, sneak, abilities, vehicle/input, place, digging) | LB LBn FDP AU | `sim-disabler-*` | WTapB, BadPacketsF/O/R/T/W | ✅ |
+| Disabler, other modes (sprint, sneak, abilities, vehicle/input, place, digging) | LB LBn FDP AU | `sim-disabler-*` | WTapB, BadPacketsF/O/R/T/X | ✅ |
 | ServerCrasher (Crasher, Kaboom) | LB WU | `PacketFuzzTest` chaos, `CrasherFeed` | CrasherA-E | ✅ #223 |
 | Brand and channel spoofing (ClientSpoof) | LB FDP | unit | ClientA-I | ✅ |
 | Plugins (tab-complete scan), ResourcePackSpoof, Spammer, AutoLeave, AutoLog, AutoQueue, AutoShop, NameProtect | most | none | vanilla packets, or nothing a server sees | — |
