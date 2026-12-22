@@ -144,10 +144,10 @@ class ModernVelocityTest {
         expect("Velocity", sim -> sim.velocityVertical = 0.8D, "80 % vertical");
     }
 
-    /** VelocityD (the movement engine's share search) on the explosion's push alone. */
+    /** An explosion's push alone: PredictionA follows it (VelocityA-J judge knockback packets). */
     @Test
     void cutExplosionsAreFlaggedOnEveryRelease() {
-        expect("Velocity", sim -> {
+        expect("Prediction", sim -> {
             sim.velocityHorizontal = 0.5D;
             sim.velocityVertical = 0.5D;
             sim.velocityExplosions = true;

@@ -29,20 +29,17 @@ import java.util.function.Supplier;
  * within the last {@link #REACH_EVIDENCE_ATTACKS} evaluated attacks, and to HitboxB otherwise. The check it does not
  * go to leaves its buffer unchanged.
  *
- * <h2>Edge hits (HitboxC)</h2>
- * HitboxA/B judge each hit on the union of every legitimate interpretation and forgive growth up to their margin. A
- * Hitboxes cheat with a small value lands most of its outside hits in exactly that slack. HitboxC counts, over time, two
- * kinds of edge hit: growth above its own margin but within the HitboxA/B margin, and a hit within reach only through a
- * look interpretation (yaw source x trig implementation, {@link AttackResult#reachInterpretations}) that the player's
- * own hits in this and the previous {@link #INTERPRETATION_BLOCK} hits have ruled out. A client aims with one fixed
- * interpretation, so a legitimate player's hits always share one; the block lets a client that switches (OptiFine fast
- * math toggled) settle again. All legit traces: 0 edge hits of either kind.
+ * <h2>The player's own aim interpretation</h2>
+ * A client aims with one fixed look interpretation (yaw source x trig implementation,
+ * {@link AttackResult#reachInterpretations}), so the ones a legitimate player's hits in this and the previous
+ * {@link #INTERPRETATION_BLOCK} hits allow always share one; the block lets a client that switches (OptiFine fast math
+ * toggled) settle again. MisplaceB measures a hit under the shared ones only.
  *
  * <h2>1.9+ clients (ViaVersion)</h2>
  * Every check here judges them on their release's pick ({@link AttackGeometry#setVersion}: border, eye heights, look
  * formula, pick yaw), the hit-point checks on its box and its hit point from inside the box. A client that skips idle
  * ticks is judged with the exact eye and look of 1.8 in a span proven one tick ({@link AttackGeometry#setTickProven}),
- * and with every eye and look such a tick allows otherwise. HitboxC's interpretations are the release's: the yaw source
+ * and with every eye and look such a tick allows otherwise. The interpretations are the release's: the yaw source
  * and the trig implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
  */
 public final class CombatChecks implements AttackListener, PlayerContext.InteractListener, PlayerContext.TickListener {
@@ -58,7 +55,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private static final CheckType[] TYPES = {CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
-            CheckType.HITBOX_B, CheckType.HITBOX_C, CheckType.BACKTRACK_E, CheckType.REACH_C, CheckType.MISPLACE_A,
+            CheckType.HITBOX_B, CheckType.BACKTRACK_E, CheckType.REACH_C, CheckType.MISPLACE_A,
             CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D};
     /** Index into {@link #checks} by {@link CheckType#ordinal()}; -1 for a check this class does not judge. */
     private static final int[] INDEX = new int[CheckType.values().length];
@@ -123,7 +120,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private double withheld;
     private long withheldNanos;
 
-    /** Hits within reach per interpretation block of HitboxC (see class comment). */
+    /** Hits within reach per interpretation block (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
     private static final int ALL_INTERPRETATIONS = (1 << AttackGeometry.INTERPRETATIONS) - 1;
     /** Interpretations every hit within reach of the previous / current block allowed. */
@@ -136,7 +133,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         this.sink = sink;
     }
 
-    /** ReachA/B and HitboxA/B judge hits on mobs too (their 1.8.9 box, {@code MobSizes}); HitboxC only players. */
+    /** ReachA/B and HitboxA/B judge hits on mobs too (their 1.8.9 box, {@code MobSizes}). */
     @Override
     public boolean acceptsMobs() {
         return true;
@@ -274,14 +271,14 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
                 a.minRayDistance == Double.POSITIVE_INFINITY ? "misses" : String.format("%.3f", a.minRayDistance))
                 : null);
 
-        // MisplaceB: beyond reach under the player's own aim interpretation (HitboxC's), before this hit narrows it.
+        // MisplaceB: beyond reach under the player's own aim interpretation, before this hit narrows it.
         double ownRay = interpretations ? a.rayDistanceWithin(previousInterpretations & currentInterpretations)
                 : a.minRayDistance;
         double beyond = rayHits ? Math.max(pointExcess, ownRay - a.reachLimit) : pointExcess;
         judgeMisplace(player, cfg, a, beyond, ownRay, rayHits, owner);
 
         if (interpretations) {
-            judgeEdge(player, cfg, a, rayHits, ambiguous, toReach, owner);
+            narrowInterpretations(a.reachInterpretations);
         }
 
         undecided = false;
@@ -405,57 +402,24 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         }
     }
 
-    /**
-     * HitboxC: one edge hit adds 1 to the buffer, any other hit takes {@code decay} off. The buffer, not a fixed
-     * window, keeps rare edge hits from adding up over a long session.
-     */
-    private void judgeEdge(PlayerContext player, CheckConfig cfg, AttackResult a, boolean rayHits, boolean ambiguous,
-                           boolean reachShown, int hitOwner) {
-        String detail = null;
-        double magnitude = 0.0D;
-        int mask = a.reachInterpretations;
-        if (mask != 0) {
-            int allowed = previousInterpretations & currentInterpretations;
-            if ((mask & allowed) == 0) {
-                detail = String.format("hit within reach only by an aim interpretation the player's hits ruled out "
-                        + "(hit %s, player %s)", Integer.toHexString(mask), Integer.toHexString(allowed));
-            }
-            if ((mask & currentInterpretations) != 0) {
-                currentInterpretations &= mask;
-            }
-            if (++blockHits >= INTERPRETATION_BLOCK) {
-                previousInterpretations = currentInterpretations;
-                currentInterpretations = ALL_INTERPRETATIONS;
-                blockHits = 0;
-            }
-        } else {
-            // Growth HitboxA/B forgive: the miss (HitboxA) or the ambiguous long ray they give to HitboxB.
-            CheckType owner = !rayHits ? CheckType.HITBOX_A : ambiguous && !reachShown ? CheckType.HITBOX_B : null;
-            double grow = owner == CheckType.HITBOX_A ? a.requiredExpansion
-                    : owner == CheckType.HITBOX_B ? a.reachExpansion : 0.0D;
-            CheckSettings edge = cfg.get(CheckType.HITBOX_C);
-            if (owner != null && grow > edge.margin && !(grow > cfg.get(owner).margin)) {
-                magnitude = grow;
-                detail = String.format("hitbox must grow %.4f to be hit%s, within the %s margin", grow,
-                        owner == CheckType.HITBOX_B ? String.format(" within %.1f", a.reachLimit) : "",
-                        owner.id());
-            }
-        }
-        CheckSettings s = cfg.get(CheckType.HITBOX_C);
-        if (!s.enabled) {
+    /** Keeps the look interpretations every hit within reach of this block allowed. */
+    private void narrowInterpretations(int mask) {
+        if (mask == 0) {
             return;
         }
-        SubCheck c = checks[INDEX[CheckType.HITBOX_C.ordinal()]];
-        if (detail == null) {
-            c.pass(s);
-            return;
+        if ((mask & currentInterpretations) != 0) {
+            currentInterpretations &= mask;
         }
-        fail(player, s, c, hitOwner, 1.0D, magnitude, detail);
+        if (++blockHits >= INTERPRETATION_BLOCK) {
+            previousInterpretations = currentInterpretations;
+            currentInterpretations = ALL_INTERPRETATIONS;
+            blockHits = 0;
+        }
     }
 
     /**
      * MisplaceB: every hit beyond reach under the player's own aim interpretation adds 1, any other hit takes
-     * {@code decay} (0.002: three within about 500 hits are confirmed). ReachA, HitboxB and HitboxC each see only their
+     * {@code decay} (0.002: three within about 500 hits are confirmed). ReachA and HitboxB each see only their
      * share of these hits and forget them within about 100; a Misplace of a few hundredths of a block makes one only
      * now and then, when the target was really between 3.0 and 3.0 + its shift away.
      */

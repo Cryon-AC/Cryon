@@ -119,11 +119,6 @@ class PacketFuzzTest {
     /** Open false positives the fuzzer found, by check id (see {@link Known}). */
     static final Map<String, Known> KNOWN = new TreeMap<>();
 
-    static {
-        KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
-                + "from TCP retransmission (STATUS.md)"));
-    }
-
     /**
      * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, for one that skips idle ticks
      * whether ViaVersion on the proxy fills them, and the server it is on; with {@link #teleports}, one the server
@@ -285,15 +280,10 @@ class PacketFuzzTest {
     /** The same for {@link #proxied}. */
     static final Map<String, Known> KNOWN_PROXIED = new TreeMap<>();
 
-    static {
-        KNOWN_PROXIED.put("BlinkA", KNOWN.get("BlinkA"));
-    }
-
     /** Those of {@link #worlds}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
 
     static {
-        KNOWN_WORLDS.put("BlinkA", new Known(1, KNOWN.get("BlinkA").why));
         KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
                 + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
     }
@@ -552,7 +542,7 @@ class PacketFuzzTest {
     /**
      * The checks {@link CorpusTest#run} leaves out, wired as {@code CheckService.attach} and {@code WallService} wire
      * them (WallService drains Phase before PredictionA, which leaves Phase's moves to it): PredictionA (with
-     * GroundSpoof, Jump, Sprint, NoSlowB, VelocityD, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
+     * GroundSpoof, Jump, Sprint, NoSlowB, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
      * AuraBait, GuardClone (with a quiet WallB of its own) and Client. ClientChecks reads plugin messages and the
      * settings packet, which traces do not carry: fed here from the seed, at the join, as the 1.8.9 client sends them
      * ({@code C15} then {@code MC|Brand} "vanilla"); under chaos any channel, brand and settings, now and then again.

@@ -11,8 +11,7 @@ Suspicion of a check family, 0-1, is the highest of:
 - the cheat rating (`rating.md`) **without that family's own flags** (`CheatRating.withoutEach`): a check is made
   stricter only by other, independent families, never by its own failures, so it cannot feed itself;
 - the stored history: the highest rating of earlier sessions, halved every `history-half-life-days` (7), at most
-  `history-cap` (0.6);
-- a confirmed ShiftA: `shift-boost` (0.6), halved every rating half-life (5 min).
+  `history-cap` (0.6).
 
 Level = (suspicion - `start`) / (`full` - `start`) with `start` 0.25 and `full` 0.80, rounded down to one of 4 steps.
 A player with `clean-sessions` (20) stored sessions and no confirmed flag ever starts `clean-bonus` (0.15) later

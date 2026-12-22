@@ -219,14 +219,12 @@ public final class CheckMenu implements Listener {
                     new Tile("HitSelect", Material.WATCH, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null),
-                    new Tile("Shift", Material.COMPASS, 0, null),
                     new Tile("AntiFireball", Material.GHAST_TEAR, 0, null),
                     new Tile("CrystalAura", Material.BEACON, 0, null),
                     new Tile("AnchorAura", Material.GLOWSTONE, 0, null),
                     new Tile("AutoTotem", Material.GOLDEN_APPLE, 0, null)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
                     new Tile("Fly", Material.FEATHER, 0, null),
-                    new Tile("Step", Material.WOOD_STAIRS, 0, null),
                     new Tile("Phase", Material.OBSIDIAN, 0, null),
                     new Tile("Prediction", Material.COMPASS, 0, null),
                     new Tile("Jump", Material.RABBIT_FOOT, 0, null),
@@ -245,8 +243,7 @@ public final class CheckMenu implements Listener {
                     new Tile("Backtrack", Material.COMPASS, 0, null),
                     new Tile("FakeLag", Material.REDSTONE_LAMP_OFF, 0, null),
                     new Tile("Blink", Material.ENDER_PEARL, 0, null),
-                    new Tile("PingSpoof", Material.NAME_TAG, 0, null),
-                    new Tile("LagScore", Material.HOPPER, 0, null)),
+                    new Tile("PingSpoof", Material.NAME_TAG, 0, null)),
             new Category("Player", Material.ARMOR_STAND, 0, "Blocks, fishing, invalid packets and Anti-ESP.", 25,
                     new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null),
                     new Tile("FastPlace", Material.SMOOTH_BRICK, 0, null),
@@ -258,9 +255,7 @@ public final class CheckMenu implements Listener {
                     new Tile("ChestStealer", Material.CHEST, 0, null),
                     new Tile("AutoPot", Material.POTION, 16421, null),
                     new Tile("Refill", Material.HOPPER, 0, null),
-                    new Tile("FastEat", Material.COOKED_BEEF, 0, null),
                     new Tile("FastBow", Material.BOW, 0, null),
-                    new Tile("Regen", Material.GOLDEN_APPLE, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
                     new Tile("PacketOrder", Material.COMPASS, 0, null),
                     new Tile("Crasher", Material.TNT, 0, null),
@@ -1549,7 +1544,6 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Sprint", "Sprints where 1.8.9 stops the sprint: without the forward key (OmniSprint), after a "
                 + "wall bump, with Blindness or with 6 or less food.");
         FAMILY_TEXT.put("Jump", "Jumps again on every landing without 1.8.9's jump delay (NoJumpDelay).");
-        FAMILY_TEXT.put("Step", "Walks up or down blocks faster than possible on the ground.");
         FAMILY_TEXT.put("Scaffold", "Clicks blocks it cannot see, is not looking at or cannot reach, or aims at them like a bot.");
         FAMILY_TEXT.put("Client", "The client's brand, Forge mods, plugin channels and version. The client can lie about them, so it is"
                 + " a hint, not proof.");
@@ -1562,9 +1556,6 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Speed", "Moves horizontally faster or in other directions than the keys can.");
         FAMILY_TEXT.put("Fly", "Flies, hovers or jumps in the air against vanilla gravity.");
         FAMILY_TEXT.put("PingSpoof", "Holds back or makes up keep-alive answers to show a fake ping.");
-        FAMILY_TEXT.put("LagScore", "The lag checks added up: weak failures in several of them at once.");
-        FAMILY_TEXT.put("Shift", "The player compared with itself minutes earlier: reach, aim, accuracy, clicks and ping"
-                + " that change towards cheating at the same time (a cheat switched on mid-session).");
         FAMILY_TEXT.put("BadPackets", "Sends packets a vanilla 1.8.9 client never sends.");
         FAMILY_TEXT.put("HitSelect", "Only clicks when the target can take damage: silent through the whole damage pause after each hit and hits exactly when it ends.");
         FAMILY_TEXT.put("BlockHit", "Blocks through hits while its own packets are held back, then hits in the same burst.");
@@ -1578,10 +1569,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("ChestStealer", "Empties chests faster than a hand can (ChestStealer).");
         FAMILY_TEXT.put("AutoPot", "Throws potions or eats soup automatically mid-fight (AutoPot/AutoSoup).");
         FAMILY_TEXT.put("Refill", "Fills the hotbar from the inventory without opening it or faster than a hand can (Refill).");
-        FAMILY_TEXT.put("FastEat", "Eats faster by sending extra movement packets (timer while eating).");
         FAMILY_TEXT.put("FastBow", "Draws the bow faster by sending extra movement packets (timer while drawing), or aims"
                 + " the bow invisibly at a target (silent aim).");
-        FAMILY_TEXT.put("Regen", "Regenerates faster by sending extra movement packets (timer while hurt).");
         FAMILY_TEXT.put("TickBase", "Stops its ticks while the game runs and catches up on them faster than normal right"
                 + " before a hit (TickBase).");
         FAMILY_TEXT.put("AutoRespawn", "Respawned before the death screen's buttons can be pressed.");
@@ -1597,7 +1586,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.REACH_C, "Right-clicked a player or mob further away than reach (aura AutoBlock range).");
         CHECK_TEXT.put(CheckType.HITBOX_A, "The aim line does not hit the hitbox.");
         CHECK_TEXT.put(CheckType.HITBOX_B, "The aim line only hits within reach if the hitbox is bigger.");
-        CHECK_TEXT.put(CheckType.HITBOX_C, "Repeated edge hits that only land with a slightly bigger hitbox.");
         CHECK_TEXT.put(CheckType.HITBOX_D, "A block-hit's hit point lies outside the vanilla hitbox (bigger hitbox).");
         CHECK_TEXT.put(CheckType.REACH_D, "A block-hit's hit point lies on the target's hitbox moved closer to the player"
                 + " (reach that moves the box, Drip Lite).");
@@ -1629,13 +1617,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_E, "Hits only land where the opponent stood longer ago than the player's "
                 + "ping explains. The hit is rejected (no damage, no knockback). Log only.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Own packets held back during combat.");
-        CHECK_TEXT.put(CheckType.FAKELAG_B, "Own packets held back in short bursts for several seconds.");
         CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sent past own packets that were held back.");
         CHECK_TEXT.put(CheckType.FAKELAG_D, "Own packets held until the player attacks, then sent with the attack,"
                 + " stall after stall (FakeLag with flush on attack), at any ping.");
-        CHECK_TEXT.put(CheckType.BLINK_A, "Own packets held back while the game kept running.");
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks held back while the connection provably worked.");
-        CHECK_TEXT.put(CheckType.BLINK_C, "Ticks held back for exactly the same time again and again.");
         CHECK_TEXT.put(CheckType.BLINK_D, "Ticks held back under a second, equally long many times in a row.");
         CHECK_TEXT.put(CheckType.BLINK_E, "Ticks held back for 2 s or more while the client handled the server's"
                 + " packets on time (long blink, e.g. from spawn to a safe zone).");
@@ -1648,8 +1633,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stopped too early in the air.");
         CHECK_TEXT.put(CheckType.VELOCITY_E, "Jumps exactly in the knockback tick again and again, but never too early "
                 + "(jump reset module, e.g. Drip Legit).");
-        CHECK_TEXT.put(CheckType.VELOCITY_D, "Took only part of the knockback, measured with the physics engine (also at walls and "
-                + "in water).");
         CHECK_TEXT.put(CheckType.VELOCITY_F, "Takes slightly less knockback again and again and hides it in a key press "
                 + "no key gives (closet velocity, also in jump reset).");
         CHECK_TEXT.put(CheckType.VELOCITY_G, "Hits exactly in the tick the knockback lands, far more often than the player's "
@@ -1665,7 +1648,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Clicks far faster than a human for half a second.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_D, "Clicks in almost every tick: too even for a hand.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_E, "Fast clicks without a single double click or long gap: no hand.");
-        CHECK_TEXT.put(CheckType.AUTOCLICKER_F, "Fast clicks too even over all the player's sessions (long-term profile).");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_G, "5-10 clicks/s on a fixed delay: steadier than a hand.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_H, "Click gaps always between the same shortest and longest: a random delay with bounds.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_I, "A click in every tick again and again: a clicker held down for moments.");
@@ -1686,7 +1668,6 @@ public final class CheckMenu implements Listener {
                 + "(timer on the hit).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_E, "Froze and held back its knockback far more often than its "
                 + "connection lags (holds hidden behind stopped ticks).");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Turned yaw away only for the hit.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Kept yaw turned away until the hit.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_C, "Yaw turned away for the hit at an angle no mouse made.");
         CHECK_TEXT.put(CheckType.CRITICALS_A, "Position packet a 1.8.9 client does not send, at a hit.");
@@ -1714,8 +1695,6 @@ public final class CheckMenu implements Listener {
                 + "sneaking).");
         CHECK_TEXT.put(CheckType.JUMP_A, "Jumped again within 3 ticks of the last jump (2-block ceiling) more than 16 "
                 + "times in a row without ever waiting on the ground; open-ground jumps do not end the run.");
-        CHECK_TEXT.put(CheckType.STEP_A, "Rose more than 0.6 block in one tick without leaving the ground.");
-        CHECK_TEXT.put(CheckType.STEP_B, "Sank faster than gravity in one tick without leaving the ground.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Clicked a block face the eyes were behind.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Clicked a point it was not looking at.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Clicked a block further away than 4.5 blocks.");
@@ -1752,10 +1731,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOPOT_C, "Over all sessions, most heals (potion, soup) came within 2 ticks of the hit before them (no human reaction).");
         CHECK_TEXT.put(CheckType.REFILL_A, "Clicked in its inventory without having opened it.");
         CHECK_TEXT.put(CheckType.REFILL_B, "Clicked in the inventory at most one tick after it opened, three times in a row.");
-        CHECK_TEXT.put(CheckType.FASTEAT_A, "Ate with more ticks than real time allows (TimerA while eating).");
-        CHECK_TEXT.put(CheckType.FASTBOW_A, "Drew the bow with more ticks than real time allows (TimerA while drawing).");
         CHECK_TEXT.put(CheckType.FASTBOW_B, "The aim jumped away when the bow was released and exactly back (silent bow aimbot), twice.");
-        CHECK_TEXT.put(CheckType.REGEN_A, "Got a heart back with ticks beyond real time over the last 80 ticks.");
         CHECK_TEXT.put(CheckType.TICKBASE_A, "Skipped ticks while frames provably ran (answers to transactions), then"
                 + " made them up and hit.");
         CHECK_TEXT.put(CheckType.TICKBASE_B, "Like TickBaseA with a shorter proof (a pause of 2 ticks, or more at a"
@@ -1777,17 +1753,11 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FASTPLACE_C, "Clicked at a fixed beat every 2nd or 3rd tick many times in a row (held button: every 4th).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Clicked two different blocks in the same tick.");
         CHECK_TEXT.put(CheckType.SPEED_A, "Moved further in a tick than the keys and speed allow.");
-        CHECK_TEXT.put(CheckType.SPEED_B, "The keys pushed in a direction no key combination gives.");
         CHECK_TEXT.put(CheckType.FLY_A, "Moved up or down in the air against gravity.");
         CHECK_TEXT.put(CheckType.FLY_B, "Reported being on the ground with nothing to stand on.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Answered a keep-alive after a transaction sent later.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Answered a keep-alive the server never sent.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_E, "The in-game ping is far above the ping from the server list right before join (constant FakeLag/Backtrack, also behind TCPShield).");
-        CHECK_TEXT.put(CheckType.SHIFT_A, "At least two of reach, aim error, hits per click, clicks per second and ping floor "
-                + "shifted towards cheating within one minute, each measured against the player's own earlier minutes "
-                + "(CUSUM). One measurement alone never fails it. Alert only, no ban.");
-        CHECK_TEXT.put(CheckType.LAGSCORE_A, "At least two lag checks (Backtrack, FakeLag, Blink, PingSpoof) have failed close to "
-                + "their limit within the same minute. One check alone never counts. Alert only, no ban.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_G, "Transaction answers held back while keep-alives get through: the ping that lag checks and the hit window use is inflated (FakeLag/Backtrack that only delays C0F).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_H, "Moved by a knockback in a tick sent before the answer to the transaction written ahead of it: ping spoof that holds keep-alive and transaction answers while the ticks go out (impossible for vanilla at any ping).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_F, "The in-game ping is far above the ping measured at login, before the client had a world (constant FakeLag/Backtrack, also on Direct Connect and behind TCPShield).");
@@ -1822,12 +1792,7 @@ public final class CheckMenu implements Listener {
                 + "look through the guard or not on the copy at all: a vanilla client hits the guard in front (Prison aura "
                 + "with friends and lowest health). Hits where the copy peeks out pass. Off by default.");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "The aim jumped onto the target only for the hit and exactly back (silent aura).");
-        CHECK_TEXT.put(CheckType.AIM_A, "The aim turned with constant acceleration 4 ticks in a row (linear easing).");
-        CHECK_TEXT.put(CheckType.AIM_B, "Every turn was the same fraction of the previous one 4 ticks in a row (exponential easing).");
-        CHECK_TEXT.put(CheckType.AIM_C, "Yaw followed the target's angle within 0.05 degrees 4 ticks in a row.");
         CHECK_TEXT.put(CheckType.AIM_D, "6 of the last 20 combat turns were exactly the same number.");
-        CHECK_TEXT.put(CheckType.AIM_E, "Pitch aimed at the same height on the target at changing distance, 3 times in 10 s.");
-        CHECK_TEXT.put(CheckType.AIM_F, "The aim slid onto the target and almost never went past its middle (at most 4 of 150); humans overshoot (AimAssist).");
         CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), also against a moving target.");
         CHECK_TEXT.put(CheckType.AIM_I, "Hit the same point on the target in 20 hits in a row while the target moved around the player.");
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
@@ -1873,7 +1838,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRASHER_E, "More chat messages, commands or tab completions than typing or clicking sends (flood).");
         CHECK_TEXT.put(CheckType.CRASHER_F, "A creative inventory packet outside creative, or a tab completion longer than the chat field holds.");
         CHECK_TEXT.put(CheckType.BADPACKETS_H, "Hit, swung, dug or clicked with a window open (inventory aura).");
-        CHECK_TEXT.put(CheckType.SPEED_C, "Moved at sprint speed while the client said it was not sprinting (NoStop).");
         CHECK_TEXT.put(CheckType.AUTOFISH_A, "Reeled the rod in at most one tick after the bite, three times in a row.");
         CHECK_TEXT.put(CheckType.AUTOFISH_B, "Reeled the rod in on a silent fake bite that only it was sent (bait),"
                 + " three times in a row. Off by default.");

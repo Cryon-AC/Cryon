@@ -101,7 +101,7 @@ class VersionHoldTest {
         assertTrue(hold.admit(v(CheckType.BLINK_B), now));
         assertTrue(hold.admit(v(CheckType.PINGSPOOF_A), now));
         assertTrue(hold.admit(v(CheckType.KNOCKBACK_DELAY_D), now));
-        assertTrue(hold.admit(v(CheckType.LAGSCORE_A), now));
+        assertTrue(hold.admit(v(CheckType.PINGSPOOF_B), now));
         assertTrue(hold.admit(v(CheckType.KNOCKBACK_DISPLACE_C), now));
         assertFalse(hold.admit(v(CheckType.BACKTRACK_E), now));
     }

@@ -117,6 +117,81 @@ public final class Cheats {
         return w;
     }
 
+    /** Strafe: every move goes 20 degrees beside the view, a direction no keys give, also in the air. */
+    public static Walker strafe(double x, double z) {
+        Walker w = new Walker(x, z, 10) {
+            private double fromX;
+            private double fromZ;
+
+            @Override
+            public void tick(Bot b) {
+                super.tick(b);
+                fromX = b.p.x;
+                fromZ = b.p.z;
+            }
+
+            @Override
+            public void afterMove(Bot b) {
+                if (b.forward == 0 || b.p.collidedHorizontally) {
+                    return;
+                }
+                double a = Math.toRadians(b.yaw + 20.0D);
+                double moved = Math.hypot(b.p.x - fromX, b.p.z - fromZ);
+                double motion = Math.hypot(b.p.motionX, b.p.motionZ);
+                b.p.x = fromX - Math.sin(a) * moved;
+                b.p.z = fromZ + Math.cos(a) * moved;
+                b.p.motionX = -Math.sin(a) * motion;
+                b.p.motionZ = Math.cos(a) * motion;
+            }
+        };
+        w.inventory = false;
+        return w;
+    }
+
+    /** Step and ReverseStep: walks up and down full blocks (rows across its way) in one tick, without a jump. */
+    public static Walker step(double x, double z, int ground) {
+        Walker w = new Walker(x, z, 8) {
+            private boolean wasOnGround;
+
+            @Override
+            public void tick(Bot b) {
+                super.tick(b);
+                b.jump = false;
+                b.sneakKey = false;
+                wasOnGround = b.p.onGround;
+            }
+
+            @Override
+            public void afterMove(Bot b) {
+                if (wasOnGround && b.p.onGround && b.p.collidedHorizontally && b.p.y < ground + 0.5D) {
+                    double a = Math.toRadians(b.yaw);
+                    b.p.x -= Math.sin(a) * 0.2D;
+                    b.p.y += 1.0D;
+                    b.p.z += Math.cos(a) * 0.2D;
+                } else if (wasOnGround && !b.p.onGround && b.p.y > ground + 0.5D) {
+                    b.p.y = ground;
+                    b.p.motionY = 0.0D;
+                    b.p.onGround = true;
+                }
+            }
+        };
+        w.inventory = false;
+        return w;
+    }
+
+    /** NoStop: sprints without telling the server, which only ever sees a walking player. */
+    public static Walker silentSprint(double x, double z) {
+        Walker w = new Walker(x, z, 10) {
+            @Override
+            public void start(Bot b) {
+                super.start(b);
+                b.silentSprint = true;
+            }
+        };
+        w.inventory = false;
+        return w;
+    }
+
     /** Fly: no fall after a jump (hovers until the next jump). */
     public static Walker fly(double x, double z) {
         Walker w = new Walker(x, z, 8) {
