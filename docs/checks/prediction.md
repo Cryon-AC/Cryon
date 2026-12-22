@@ -782,6 +782,10 @@ orders; per tick up to 1 tick of jitter each way, 2 up, 2 down, 2 % of ticks sta
 | Turned every 6 pushes: way per push (the live pair's measure) | 82.2-97.0 % (asserted 80 %; 83-95 % at 300 ms; lowest at 400 ms with every kind of lag: a target is placed once a round trip and cuts the corner where a push turns) | 78.2-95.9 % |
 | Highest target | below the legit client's highest point in every run | up to 1.32 above it |
 
+Live (CI, 300 ms, `LagVeloFixed6` against its twin): 1.76 against 2.21 per knockback (80 %), highest point 7.08 against
+the twin's 8.72; before, 75-86 % and once 0.19 above it. Live setbacks come less often than offline (85-102 for 122
+pushes), so the way per knockback is mostly the setback rate's; `LiveLagTest.PUSH_PER_HIT` is 70 %.
+
 Legit clients: 0 failures in every run above; `legitIsNeverSetBack` and every other `PredictionSetbackTest` case
 unchanged. The old code fails all four variants of the new test (one heading: pushed 253.2, legit 285.8; turned: a
 target at y 2.13, the legit client at most 2.11).

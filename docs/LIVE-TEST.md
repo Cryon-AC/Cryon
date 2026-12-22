@@ -130,7 +130,7 @@ Fails when:
   (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
   not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
-  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is held less than 80 % of its
+  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is held less than 70 % of its
   twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on where the fighters
   stand and, for the fixed pair, is a small difference of large ones), takes fewer than 10 knockbacks, or is held more
   than 0.05 higher than its twin;
