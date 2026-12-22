@@ -18,6 +18,12 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 public final class ModernBlocks implements PredictionWorld {
 
+    /**
+     * Snow layer. One layer has no box from 1.13 (an empty shape; before, a box of height 0), unless ViaVersion's
+     * low-snow fix shows it as two layers: not known here, so one layer is {@link #UNKNOWN} for 1.13+.
+     */
+    static final int SNOW = 78;
+
     /** Ids passed on for every 1.9+ release. */
     private static final boolean[] KEPT = new boolean[256];
     /** Stairs: passed on up to 1.12.2. */
@@ -32,15 +38,16 @@ public final class ModernBlocks implements PredictionWorld {
             30, // cobweb
             51, // fire (1.9+: no box either, but its effects are not modelled)
             60, // farmland (1.10+: 15/16 high)
-            106, // vine
             119, // end portal
             165, // slime
-            88, // soul sand (not full, listed for clarity)
         };
         for (int id : out) {
             KEPT[id] = false;
         }
-        for (int id : new int[] {44, 126, 182, 171}) { // slabs, carpet
+        // Slabs, carpet; ladders (3/16 deep from 1.9, BlockShapes) and vines, climbed by the release's rules
+        // (PlayerPhysics); snow layers ((layers - 1) / 8 high in every release; one layer: see SNOW); soul sand (7/8
+        // high; x0.4 per block touched up to 1.14, the speed factor of one block from 1.15, PlayerPhysics).
+        for (int id : new int[] {44, 126, 182, 171, 65, 106, SNOW, 88}) {
             KEPT[id] = true;
         }
         for (int id : new int[] {53, 67, 108, 109, 114, 128, 134, 135, 136, 156, 163, 164, 180}) {
@@ -71,7 +78,11 @@ public final class ModernBlocks implements PredictionWorld {
             return a == UNKNOWN || b == UNKNOWN ? UNKNOWN : state;
         }
         int id = (state & ~OR_AIR) >>> 4;
-        return kept(id, protocol < Protocols.V1_13) ? state : UNKNOWN;
+        return kept(id, protocol < Protocols.V1_13) && !lowSnow(state, protocol) ? state : UNKNOWN;
+    }
+
+    private static boolean lowSnow(int state, int protocol) {
+        return protocol >= Protocols.V1_13 && (state & ~OR_AIR) >>> 4 == SNOW && (state & 7) == 0;
     }
 
     private static boolean kept(int id, boolean stairs) {
@@ -87,7 +98,7 @@ public final class ModernBlocks implements PredictionWorld {
         if ((state & OR_STATE) != 0) {
             return map(state, protocol);
         }
-        return kept((state & ~OR_AIR) >>> 4, stairs) ? state : UNKNOWN;
+        return kept((state & ~OR_AIR) >>> 4, stairs) && !lowSnow(state, protocol) ? state : UNKNOWN;
     }
 
     @Override

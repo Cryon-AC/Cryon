@@ -63,6 +63,8 @@ public final class PlayerPhysics {
     public boolean inWater;
     public boolean inLava;
     public boolean onLadder;
+    /** The jump key this tick (1.14+ climbs with it, {@code LivingEntity.jumping}). */
+    private boolean jumpKey;
     public boolean uncertain;
     /** The move asked for this tick (after sneaking at an edge) and how it was changed by blocks. */
     public double wantedX;
@@ -183,6 +185,7 @@ public final class PlayerPhysics {
     public void tick(BlockStates w, int forward, int strafe, boolean jump, boolean usingItem) {
         legacy = w.legacy();
         protocol = w.protocol();
+        jumpKey = jump;
         boolean modern = Protocols.newerThan18(protocol);
         uncertain = false;
         bumped = false;
@@ -426,16 +429,23 @@ public final class PlayerPhysics {
             float f6 = 0.15F;
             motionX = clamp(motionX, -f6, f6);
             motionZ = clamp(motionZ, -f6, f6);
-            if (motionY < -0.15D) {
-                motionY = -0.15D;
+            // 1.14+ handleOnClimbable: Math.max(y, (double) -0.15F); before, -0.15D. The fall is cleared (1.9+ reads
+            // it at edges from 1.16.2).
+            double down = protocol >= Protocols.V1_14 ? (double) -0.15F : -0.15D;
+            if (motionY < down) {
+                motionY = down;
             }
             if (sneaking && motionY < 0.0D) {
                 motionY = 0.0D;
             }
+            if (Protocols.newerThan18(protocol)) {
+                fallDistance = 0.0F;
+            }
         }
         correct();
         moveAny(w, motionX, motionY, motionZ);
-        if (collidedHorizontally && onLadder(w)) {
+        // 1.14+: (horizontalCollision || jumping) && onClimbable(); before, the wall only.
+        if ((collidedHorizontally || jumpKey && protocol >= Protocols.V1_14) && onLadder(w)) {
             motionY = 0.2D;
         }
         // The client sinks at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded on it
@@ -924,7 +934,8 @@ public final class PlayerPhysics {
                         continue;
                     }
                     int id = s >>> 4;
-                    if (id == 88) {
+                    if (id == 88 && protocol < Protocols.V1_15) {
+                        // From 1.15 soul sand slows by its speed factor instead (speedFactor).
                         motionX *= 0.4D;
                         motionZ *= 0.4D;
                     } else if (id == 30) {
@@ -1469,6 +1480,61 @@ public final class PlayerPhysics {
         }
         box();
         blockCollisions(w);
+        if (protocol >= Protocols.V1_15 && !flying) {
+            // Entity.move: setDeltaMovement(getDeltaMovement().multiply(f, 1.0D, f)), f = getBlockSpeedFactor().
+            double f = speedFactor(w);
+            motionX *= f;
+            motionZ *= f;
+        }
+    }
+
+    /**
+     * 1.15+ {@code Entity.getBlockSpeedFactor} (soul sand 0.4F, every other block here 1): the block at the feet, or if
+     * that is not soul sand the block at {@link Protocols#frictionY} (1.20+: under the supporting block when on the
+     * ground; a box over cells that differ is uncertain).
+     */
+    private double speedFactor(BlockStates w) {
+        int at = soulSand(w.state(floor(x), floor(y), floor(z)));
+        if (at < 0) {
+            uncertain = true;
+            return 1.0D;
+        }
+        if (at == 1) {
+            return (double) 0.4F;
+        }
+        int by = Protocols.frictionY(protocol, y);
+        int below = soulSand(w.state(floor(x), by, floor(z)));
+        if (protocol >= Protocols.V1_20 && onGround) {
+            int x0 = floor(x - HALF_WIDTH);
+            int x1 = floor(x + HALF_WIDTH);
+            int z0 = floor(z - HALF_WIDTH);
+            int z1 = floor(z + HALF_WIDTH);
+            for (int i = x0; i <= x1; i++) {
+                for (int k = z0; k <= z1; k++) {
+                    if (soulSand(w.state(i, by, k)) != below) {
+                        below = -1;
+                    }
+                }
+            }
+        }
+        if (below < 0) {
+            uncertain = true;
+            return 1.0D;
+        }
+        return below == 1 ? (double) 0.4F : 1.0D;
+    }
+
+    /** 1 soul sand, 0 another block, -1 not known (unknown, or soul sand or not). */
+    private static int soulSand(int s) {
+        if (s == BlockStates.UNKNOWN) {
+            return -1;
+        }
+        if ((s & BlockStates.OR_STATE) != 0) {
+            int a = soulSand(BlockStates.first(s));
+            return a == soulSand(BlockStates.second(s)) ? a : -1;
+        }
+        boolean sand = (s & ~BlockStates.OR_AIR) >>> 4 == 88;
+        return sand && (s & BlockStates.OR_AIR) != 0 ? -1 : sand ? 1 : 0;
     }
 
     /**

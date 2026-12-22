@@ -31,15 +31,23 @@ class ModernMovementTest {
         long knockbacks;
         long knockbackFound;
         long ghostStarts;
+        /** Judged ticks that ended on a ladder or vine, on soul sand, on snow layers. */
+        long climbJudged;
+        long soulJudged;
+        long snowJudged;
         String firstFail;
     }
 
     static Outcome run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd) {
+        return run(protocol, seed, ticks, cheat, tickEnd, false);
+    }
+
+    static Outcome run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd, boolean surfaces) {
         MovementPredictor predictor = new MovementPredictor();
         Outcome out = new Outcome();
         long[] ghostBefore = {0};
-        ModernClientSimulation.Counts c = ModernClientSimulation.run(protocol, seed, ticks, cheat, tickEnd,
-                (i, t, w) -> {
+        ModernClientSimulation.Counts counts = ModernClientSimulation.run(protocol, seed, ticks, cheat, tickEnd,
+                surfaces, (i, t, w, c) -> {
                     predictor.tick(w, t);
                     if (predictor.ghostTicks() != ghostBefore[0]) {
                         ghostBefore[0] = predictor.ghostTicks();
@@ -50,6 +58,19 @@ class ModernMovementTest {
                     }
                     if (predictor.judged()) {
                         out.judged++;
+                        int feet = w.state(PlayerPhysics.floor(c.x), PlayerPhysics.floor(c.y), PlayerPhysics.floor(c.z))
+                                >>> 4;
+                        int under = w.state(PlayerPhysics.floor(c.x), PlayerPhysics.floor(c.y) - 1,
+                                PlayerPhysics.floor(c.z)) >>> 4;
+                        if (feet == 65 || feet == 106) {
+                            out.climbJudged++;
+                        }
+                        if (feet == 88 && c.onGround) {
+                            out.soulJudged++;
+                        }
+                        if ((feet == 78 || under == 78) && c.onGround) {
+                            out.snowJudged++;
+                        }
                         if (predictor.strict()) {
                             out.strict++;
                         }
@@ -62,10 +83,10 @@ class ModernMovementTest {
                         }
                     }
                 });
-        out.ticks = c.ticks;
-        out.packets = c.packets;
-        out.idle = c.idle;
-        out.knockbacks = c.knockbacks;
+        out.ticks = counts.ticks;
+        out.packets = counts.packets;
+        out.idle = counts.idle;
+        out.knockbacks = counts.knockbacks;
         return out;
     }
 
@@ -122,6 +143,50 @@ class ModernMovementTest {
         }
     }
 
+    @Test
+    void legitClientOnLaddersSnowAndSoulSandIsExplained() {
+        for (int protocol : RELEASES) {
+            for (boolean tickEnd : new boolean[] {false, true}) {
+                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
+                    continue;
+                }
+                Outcome sum = new Outcome();
+                for (long seed = 1; seed <= 8; seed++) {
+                    Outcome o = run(protocol, seed, 2500, Cheat.NONE, tickEnd, true);
+                    assertEquals(0, o.failed, Protocols.name(protocol) + (tickEnd ? " tick end" : "") + " seed "
+                            + seed + ": " + o.firstFail);
+                    assertEquals(0, o.knockbackFound, Protocols.name(protocol) + " knockback share, seed " + seed);
+                    sum.ticks += o.ticks;
+                    sum.judged += o.judged;
+                    sum.strict += o.strict;
+                    sum.climbJudged += o.climbJudged;
+                    sum.soulJudged += o.soulJudged;
+                    sum.snowJudged += o.snowJudged;
+                }
+                System.out.printf("1.9+ surfaces %-14s%s: ticks %d, judged %d, strict %d, climbing %d, soul sand %d,"
+                        + " snow %d%n", Protocols.name(protocol), tickEnd ? " tick end" : "", sum.ticks, sum.judged,
+                        sum.strict, sum.climbJudged, sum.soulJudged, sum.snowJudged);
+                assertTrue(sum.climbJudged > 200, Protocols.name(protocol) + " climbing judged " + sum.climbJudged);
+                assertTrue(sum.soulJudged > 100, Protocols.name(protocol) + " soul sand judged " + sum.soulJudged);
+                assertTrue(sum.snowJudged > 30, Protocols.name(protocol) + " snow judged " + sum.snowJudged);
+            }
+        }
+    }
+
+    @Test
+    void fastClimbAndSoulSandSpeedAreSeen() {
+        for (int protocol : new int[] {340, Protocols.V1_14, 578, Protocols.V1_20_5, Protocols.V1_21_5}) {
+            for (Cheat c : new Cheat[] {Cheat.FAST_CLIMB, Cheat.SOUL_SAND_SPEED}) {
+                long failed = 0;
+                for (long seed = 1; seed <= 4; seed++) {
+                    failed += run(protocol, seed, 2500, c, false, true).failed;
+                }
+                System.out.printf("1.9+ %-14s %-15s: PredictionA failed %d%n", Protocols.name(protocol), c, failed);
+                assertTrue(failed > 10, Protocols.name(protocol) + " " + c + " failed " + failed);
+            }
+        }
+    }
+
     /** The JMH {@code ModernMovementBench} replays copied packets: they must be judged as the live ones. */
     @Test
     void copiedPacketsAreJudgedAlike() {
@@ -130,7 +195,7 @@ class ModernMovementTest {
                 Outcome live = run(protocol, 3, 2500, cheat, false);
                 List<MovementPredictor.Tick> ticks = new ArrayList<>();
                 List<ModernBlocks> worlds = new ArrayList<>();
-                ModernClientSimulation.run(protocol, 3, 2500, cheat, false, (i, t, w) -> {
+                ModernClientSimulation.run(protocol, 3, 2500, cheat, false, (i, t, w, c) -> {
                     ticks.add(ModernClientSimulation.copy(t));
                     worlds.add(w);
                 });
