@@ -1,4 +1,4 @@
-# Margin audit of Aim, KillAura and AutoClicker with the human model, 2026-12-22 (ai:claude, #311)
+# Margin audit of Aim, KillAura and AutoClicker with the human model, 2026-12-22 (team-1, #311)
 
 `MarginAuditTest` on the 16 enabled Aim, KillAura and AutoClicker checks with a non-zero default `margin`, over 415
 traces: corpus, archive, simulator patterns and the 21 fitted human scenarios (`docs/HUMAN-MODEL.md`) at five seeds each
