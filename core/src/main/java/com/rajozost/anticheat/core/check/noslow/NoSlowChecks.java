@@ -86,6 +86,11 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     static final double EPSILON = 0.002D;
     /** Input while using an item: 0.2 x 0.98 per key, both keys of a diagonal kept (length below 1). */
     static final double USE_INPUT = (double) (0.2F * 0.98F) * Math.sqrt(2.0D);
+    /**
+     * A move this short along an axis is none: a 1.9-1.16.5 client that changes its pose builds its box anew, and the
+     * middle of that box, which is its position, is up to an ulp away.
+     */
+    private static final double STILL = 1.0E-9D;
     /** Input while sneaking without an item in use, both keys of a diagonal. */
     static final double SNEAK_INPUT = (double) (0.3F * 0.98F) * Math.sqrt(2.0D);
     /** 0.16277136 / (0.6 * 0.91)^3, about 1: ground acceleration over the movement speed attribute, plain floor. */
@@ -434,7 +439,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         double fz = (prevZ - ppZ) * friction;
         double dx = self.x() - prevX;
         double dz = self.z() - prevZ;
-        if ((dx == 0.0D && zeroSmall(fx, fz) != 0.0D) || (dz == 0.0D && zeroSmall(fz, fx) != 0.0D)) {
+        if (Math.abs(dx) <= STILL && zeroSmall(fx, fz) != 0.0D || Math.abs(dz) <= STILL && zeroSmall(fz, fx) != 0.0D) {
             // A component that did not move at all while the motion had one: a block stopped that axis.
             return;
         }
@@ -533,7 +538,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         if (!held) {
             return Math.max(beyond, below);
         }
-        return move > 0.0D ? beyond : move < 0.0D ? below : 0.0D;
+        return move > STILL ? beyond : move < -STILL ? below : 0.0D;
     }
 
     private void enqueue(Judgement j) {

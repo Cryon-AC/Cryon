@@ -431,8 +431,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         directions(sin, cos);
 
         // A component that did not move at all while the motion had one: a block stopped that axis.
-        if ((dx == 0.0D && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
-                || (dz == 0.0D && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
+        if ((Math.abs(dx) <= STILL && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
+                || (Math.abs(dz) <= STILL && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
             return;
         }
         double vanilla = Double.MAX_VALUE;
@@ -534,8 +534,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         if (jumped && !cleanJump(self.y() - prevY, slack)) {
             return false;
         }
-        if ((dx == 0.0D && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
-                || (dz == 0.0D && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
+        if ((Math.abs(dx) <= STILL && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
+                || (Math.abs(dz) <= STILL && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
             return false;
         }
         double accel = prevOnGround ? groundAccel() : AIR_ACCEL;
@@ -624,6 +624,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         return Math.min(Double.MAX_VALUE, Math.sqrt(best));
     }
 
+    /** A move this short along an axis is none: a 1.9-1.16.5 client's new pose may move its position by an ulp. */
+    private static final double STILL = 1.0E-9D;
     private static final int AXES = 4;
 
     /**
