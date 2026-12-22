@@ -2063,6 +2063,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final double MOTION_FLOOR = 0.005D;
     private boolean sbHeld;
     private boolean sbTaken;
+    /** The failed tick that fixed the held target ({@link #sbTick} moves with a target run on). */
+    private long sbHeldAt;
+    /** Ticks written when the client last processed a teleport (guarded by {@link #lock}). */
+    private long teleportedAt;
     private int sbAge;
     private double sbX;
     private double sbY;
@@ -2194,6 +2198,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         MovementPredictor p = predictor;
         sbHeld = true;
         sbTaken = false;
+        sbHeldAt = read - 1;
         sbAge = 0;
         sbX = p.predictedX();
         sbY = p.predictedY();
@@ -2565,6 +2570,38 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Main thread: a setback target is held (a failure since the last teleport answer). */
     public boolean holdsSetback() {
         return sbHeld;
+    }
+
+    /** Network thread: the client processed a teleport (answered it, or moved on past the transaction after it). */
+    public void teleportProcessed() {
+        synchronized (lock) {
+            teleportedAt = written;
+        }
+    }
+
+    /**
+     * Main thread: the held target, not sent yet, comes from a tick before the last teleport the client processed. The
+     * ticks are judged {@value #LOOKAHEAD} late, so the answer that lets the target go is drained up to that much after
+     * the client stands at the teleport: a target sent in between would put it back where it cheated, on the ground as
+     * far as it knows ({@code onGround} survives an {@code S08}), and it jumps from there (#340). Once every tick from
+     * before the teleport is drained, a target no answer let go (the client skipped it) is let go here.
+     */
+    public boolean setbackStale() {
+        if (!sbHeld || sbTaken) {
+            return false;
+        }
+        long at;
+        synchronized (lock) {
+            at = teleportedAt;
+        }
+        if (sbHeldAt >= at) {
+            return false;
+        }
+        if (read > at) {
+            sbHeld = false;
+            sbProject = false;
+        }
+        return true;
     }
 
     /**
