@@ -56,7 +56,10 @@ block. The same eye and rotation candidates as Scaffold are used.
   turns the sent look to the block only for the START and the FINISH (1.8.9 sends nothing between them) passes the ray
   test, so InteractD also fails a look that comes back bit for bit to a look of at most 30 ticks before, after turning
   30°+ in yaw and 10°+ in pitch away for a dig (ScaffoldI's rule; a hand moves the mouse by another count on the way
-  back). Weight 1 per return. Not judged across a server rotation, a camera on another entity or riding.
+  back). Weight 1 per return. A coarse mouse does come back to the exact look by chance (fuzzer: 4 returns in 1,200
+  sessions, steps of 0.20-0.44 degrees, #325), so a return that a hand with this player's mouse step makes more often
+  than 2e-5 (`MouseStep.returnChance`) is held: another one within a minute counts for both, alone it is no failure.
+  Not judged across a server rotation, a camera on another entity or riding.
   `InteractReturnTest`: a silent Breaker fails at every dig; 200 hand turns to a block and back, 0 returns.
 
 Slack (C, D): 0.03 when the last flying packet left the position out, plus 0.01 (float rounding). InteractD tries
