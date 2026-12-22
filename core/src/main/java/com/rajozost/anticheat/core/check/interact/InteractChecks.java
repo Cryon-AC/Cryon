@@ -468,8 +468,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 distance = Math.min(distance, Intersections.pointDistance(eyeX[i],
                         eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e], eyeZ[i], cell));
             }
+            distance -= unreported(i);
         }
-        double excess = distance - reach[i] - slack[i] - s.margin;
+        double excess = distance - reach[i] - NUMERIC_SLACK - s.margin;
         if (!s.enabled) {
             return;
         }
@@ -481,11 +482,20 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 blockX[i], blockY[i], blockZ[i], distance, reach[i]));
     }
 
+    /** How far dig {@code i}'s eye may be from the last sent position: 0, or 0.03 when the client left its move out. */
+    private double unreported(int i) {
+        return slack[i] - NUMERIC_SLACK;
+    }
+
     /**
      * InteractC: the shortest distance at which a candidate look ray enters the dug block's cell (the client's pick
-     * stops at the block reach, and every 1.8 block box lies in its cell), or {@link Intersections#MISS}.
+     * stops at the block reach, and every 1.8 block box lies in its cell), or {@link Intersections#MISS}. The cell is
+     * grown by {@link #unreported}: from an eye that far off, the ray enters it no later than the client's own ray
+     * entered the cell. Taking it off the distance instead is too little along a wall, where an eye 0.03 to the side
+     * moves the entry by several times that.
      */
     private double entry(int i) {
+        scratch.copyFrom(cell).expand(unreported(i));
         double best = Intersections.MISS;
         int formula = pick.lookFormula();
         for (int e = 0; e < eyeCount[i]; e++) {
@@ -494,7 +504,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                     LookVector.variant(formula, trig, yaws[r], pitches[r], look);
                     best = Math.min(best, Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y,
-                            look.z, cell));
+                            look.z, scratch));
                 }
             }
         }
