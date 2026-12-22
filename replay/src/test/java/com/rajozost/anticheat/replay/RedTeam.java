@@ -666,6 +666,12 @@ final class RedTeam {
      */
     private static Attack smoothShape(String id, String cheat, String unit, KillAuraSimulation.SmoothShape shape,
                                       Param[] params, double[] resolution) {
+        return smoothShape(id, cheat, unit, shape, params, resolution, false);
+    }
+
+    /** {@link #smoothShape}; {@code yawOnly}: the pitch keeps its float ({@code KillAuraSimulation.Profile#smoothYawOnly}). */
+    private static Attack smoothShape(String id, String cheat, String unit, KillAuraSimulation.SmoothShape shape,
+                              Param[] params, double[] resolution, boolean yawOnly) {
         Attack a = new Attack(id, cheat, unit, params, new double[params.length], resolution, x -> x[0], AIM_SCOPE,
                 SEEDS, (x, seed, sink) -> {
                     KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
@@ -676,6 +682,7 @@ final class RedTeam {
                         p.smoothMax = x[0];
                         p.smoothMouseCounts = true;
                         p.smoothFrames = true;
+                        p.smoothYawOnly = yawOnly;
                         for (int i = 1; i < params.length; i++) {
                             switch (params[i].name) {
                                 case "momentum":
@@ -1197,6 +1204,24 @@ final class RedTeam {
                 });
         yawOnly.floor = true;
         list.add(yawOnly);
+        // The other smoothing shapes turning the yaw only (2026-12-22, #381): every other aim check passes their strongest
+        // settings, so these rows hold what AimO alone adds.
+        list.add(smoothShape("aim-yaw-only-linear", "AimAssist kun vandret, fast hastighed, over alle frames",
+                "grader pr. tick", KillAuraSimulation.SmoothShape.LINEAR, new Param[]{new Param("speedDeg", 0.0, 30.0,
+                        false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false)},
+                new double[]{0.1, 0.05, 0.05}, true));
+        list.add(smoothShape("aim-yaw-only-eased", "AimAssist kun vandret, blød kurve (Bezier), over alle frames",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.EASED, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false)},
+                new double[]{0.01, 0.05, 0.05}, true));
+        list.add(smoothShape("aim-yaw-only-momentum", "AimAssist kun vandret, andel + momentum, over alle frames",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.MOMENTUM, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("momentum", 0.0, 0.9, false), new Param("noiseDeg", 0.0, 3.0, false),
+                        new Param("noiseCorr", 0.0, 0.95, false)}, new double[]{0.01, 0.02, 0.05, 0.05}, true));
+        list.add(smoothShape("aim-yaw-only-jitter", "AimAssist kun vandret, glidende støj og tilfældige musetællinger",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.SHARE, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false),
+                        new Param("noiseCounts", 0, 8, true)}, new double[]{0.01, 0.05, 0.05, 1}, true));
         // Server lag: a legit player while the server's main thread stalls or runs slow. Any flag is a false one.
         list.add(serverLag("serverlag-stall", "Serverlag: main thread står stille hvert 10. s (GC, langsomt tick)",
                 "ms stop", new Param("stallMs", 0, 5000, true), new double[]{0}, new double[]{10},
