@@ -99,6 +99,8 @@ web-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 8
 soulsand-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 10
 ice-speed	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8
 slime-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 37
+lava-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1784 VelocityD 2
+vine-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 490
 water-speed-omit	3.125000	% hurtigere	speed 1.031	0/5	3.32: VelocityF 48
 ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2516 VelocityA 27
 web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
@@ -116,6 +118,12 @@ water-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 1374 SpeedA 19 Velo
 strafe-motion	0.000000	grader pr. tick	deg 0	5/5	0.005: PredictionA 1919 VelocityD 4
 lowhop-motion	0.000000	blokke/tick lavere	low 0	5/5	0: PredictionA 455
 fastfall-motion	0.000000	blokke/tick ekstra	extra 0	5/5	0: FlyA 2944 PredictionA 3207 VelocityJ 121
+jesus-chance	0.000000	% af tickene	chance 0	5/5	0.195: GroundSpoofA 1 PredictionA 4
+lava-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 2845 VelocityD 11
+slime-bounce	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 4
+ladder-drop	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 24
+vine-drop	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 94
+hurt-boost	0.000000	blokke/tick ekstra	boost 0	5/5	0: PredictionA 7858 SpeedA 233 SpeedC 65 VelocityB 1 VelocityC 1 VelocityD 16 VelocityH 789
 step-chance	0.000000	% af vægkontakterne	chance 0	5/5	0.195: PredictionA 1
 nofall-packet	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: GroundSpoofA 3
 nofall-omit	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: PredictionA 4

@@ -1265,6 +1265,17 @@ final class RedTeam {
         list.add(branchCheat("soulsand-speed", "NoSlow på soul sand", MovementSimulation.BRANCH_SOUL_SAND, 3.0));
         list.add(branchCheat("ice-speed", "IceSpeed: hurtigere på is", MovementSimulation.BRANCH_ICE, 1.6));
         list.add(branchCheat("slime-speed", "NoSlow på slime", MovementSimulation.BRANCH_SLIME, 3.0));
+        // Lava and vines (2026-12-22, #224): the pool as lava, the ladder as vines.
+        list.add(movementCheat("lava-speed", "LavaSpeed: hurtigere vandret i lava", "% hurtigere",
+                new Param("speed", 1.0, 3.0, false), 0.002, sim -> {
+                    sim.lavaPool = true;
+                    sim.branch = MovementSimulation.BRANCH_LAVA;
+                }, (sim, x) -> sim.branchSpeed = x[0]));
+        list.add(movementCheat("vine-speed", "FastLadder: hurtigere op ad vines", "% hurtigere",
+                new Param("speed", 1.0, 2.0, false), 0.002, sim -> {
+                    sim.vines = true;
+                    sim.branch = MovementSimulation.BRANCH_LADDER;
+                }, (sim, x) -> sim.branchSpeed = x[0]));
         // The same with every other position sent look-only: the start is only known to within the slack.
         list.add(branchCheat("water-speed-omit", "WaterSpeed med hver anden position udeladt",
                 MovementSimulation.BRANCH_WATER, 2.0, 2));
@@ -1328,6 +1339,29 @@ final class RedTeam {
                 new Param("low", 0.0, 0.2, false), 0.0005, x -> x[0], (sim, x) -> sim.jumpLow = x[0]));
         list.add(motionCheat("fastfall-motion", "FastFall/ReverseStep: hurtigere fald", "blokke/tick ekstra",
                 new Param("extra", 0.0, 0.5, false), 0.0005, x -> x[0], (sim, x) -> sim.fallFast = x[0]));
+        list.add(motionCheat("jesus-chance", "Jesus Solid på en del af tickene i vandoverfladen", "% af tickene",
+                new Param("chance", 0.0, 1.0, false), 0.002, x -> x[0] * 100.0, (sim, x) -> sim.jesusChance = x[0]));
+        list.add(motionCheat("lava-lift", "Jesus i lava: løft hvert tick", "blokke/tick op",
+                new Param("lift", 0.0, 0.1, false), 0.0002, x -> x[0], (sim, x) -> {
+                    sim.lavaPool = true;
+                    sim.lavaLift = x[0];
+                }));
+        list.add(motionCheat("slime-bounce", "Højere hop fra slime", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> sim.slimeBounce = x[0]));
+        list.add(motionCheat("ladder-drop", "FastLadder ned: hurtigere ned ad stigen", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> sim.ladderDrop = x[0]));
+        list.add(motionCheat("vine-drop", "FastLadder ned ad vines", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> {
+                    sim.vines = true;
+                    sim.ladderDrop = x[0];
+                }));
+        list.add(motionCheat("hurt-boost", "Damage boost: ekstra fart mod tasterne i 10 ticks efter et slag",
+                "blokke/tick ekstra", new Param("boost", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> {
+                    sim.hitMin = 14;
+                    sim.hitRange = 12;
+                    sim.bracketKnockback = true;
+                    sim.hurtBoost = x[0];
+                }));
         list.add(motionCheat("step-chance", "Step 1.0 på en del af vægkontakterne", "% af vægkontakterne",
                 new Param("chance", 0.0, 1.0, false), 0.002, x -> x[0] * 100.0, (sim, x) -> sim.stepChance = x[0]));
         list.add(noFall("nofall-packet", "Smart NoFall: on-ground i ét tick pr. fald over 3 blokke, med pause", false));

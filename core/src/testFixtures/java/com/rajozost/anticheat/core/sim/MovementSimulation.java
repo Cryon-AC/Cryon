@@ -218,6 +218,16 @@ public final class MovementSimulation {
     public static final int BRANCH_ICE = 5;
     /** On the ground on slime. */
     public static final int BRANCH_SLIME = 6;
+    /** In lava ({@link #lavaPool}). */
+    public static final int BRANCH_LAVA = 7;
+    /** The pool is still lava instead of water (red team: lava branches). */
+    public boolean lavaPool;
+    /** The ladder up the plateau is vines instead (red team: FastLadder on vines). */
+    public boolean vines;
+    /** Jesus "Solid" on a share of the ticks at the water's surface: held on it, on-ground (0: vanilla). */
+    public double jesusChance;
+    /** Ticks jesusChance held the client on the water. */
+    public int jesusTicks;
     /** Omission cheat: every this many ticks a moved position is sent look-only (0: never). */
     public int omitEvery;
     /** Burst cheat: stops the keys for 4 ticks every this many (0: never), so that the client leaves positions out. */
@@ -321,6 +331,16 @@ public final class MovementSimulation {
     public double wallClimb;
     /** Jesus/Dolphin: added upwards to the motion in water each tick (0: vanilla). */
     public double waterLift;
+    /** Damage boost: added along the keys' direction in the {@link #hurtBoostTicks} ticks from a knockback (0: none). */
+    public double hurtBoost;
+    public int hurtBoostTicks = 10;
+    private int sinceKb = Integer.MAX_VALUE / 2;
+    /** Slime bounce: added upwards to the motion of a tick that starts bouncing off slime (0: vanilla). */
+    public double slimeBounce;
+    /** FastLadder down: added downwards to the motion on a ladder or vine while sliding down (0: vanilla). */
+    public double ladderDrop;
+    /** Jesus in lava: added upwards to the motion in lava each tick (0: vanilla). */
+    public double lavaLift;
     /** Strafe: in the air with a key held, the motion turned towards the keys' direction by up to this many degrees. */
     public double strafeDeg;
     /** Ticks strafeDeg turned the motion in. */
@@ -566,7 +586,9 @@ public final class MovementSimulation {
     private void motionCheat(PlayerPhysics p, int forward, int strafe, boolean jump, boolean sneak, boolean slowed) {
         boolean h = motionBranch != 0 && motionScale != 1.0D;
         if (!h && fallSlow == 0.0D && jumpExtra == 0.0D && wallClimb == 0.0D && waterLift == 0.0D && strafeDeg == 0.0D
-                && jumpLow == 0.0D && fallFast == 0.0D) {
+                && jumpLow == 0.0D && fallFast == 0.0D && lavaLift == 0.0D
+                && slimeBounce == 0.0D && ladderDrop == 0.0D
+                && hurtBoost == 0.0D) {
             return;
         }
         boolean wasGround = p.onGround;
@@ -614,6 +636,15 @@ public final class MovementSimulation {
                 }
             }
         }
+        if (hurtBoost > 0.0D && sinceKb < hurtBoostTicks && (forward != 0 || strafe != 0)) {
+            double a = Math.toRadians(p.yaw);
+            double kx = strafe * Math.cos(a) - forward * Math.sin(a);
+            double kz = forward * Math.cos(a) + strafe * Math.sin(a);
+            double len = Math.sqrt(kx * kx + kz * kz);
+            p.corrX += kx / len * hurtBoost;
+            p.corrZ += kz / len * hurtBoost;
+            motionTicks++;
+        }
         double cy = 0.0D;
         if (fallFast > 0.0D && !wasGround && !liquid && !dry.inWater && wy < 0.0D) {
             cy = -fallFast;
@@ -632,6 +663,16 @@ public final class MovementSimulation {
         }
         if (waterLift > 0.0D && p.inWater) {
             cy = waterLift;
+        }
+        if (lavaLift > 0.0D && p.inLava) {
+            cy = lavaLift;
+        }
+        if (slimeBounce > 0.0D && p.motionY > 0.0D && !jumped && !liquid
+                && (world.state(fl(p.x), fl(p.y - 0.20000000298023224D), fl(p.z)) >>> 4) == 165) {
+            cy = slimeBounce;
+        }
+        if (ladderDrop > 0.0D && p.onLadder && dry.onLadder && wy < 0.0D) {
+            cy = -ladderDrop;
         }
         if (cy != 0.0D) {
             verticalTicks++;
@@ -671,6 +712,21 @@ public final class MovementSimulation {
         }
         if (thinWalls) {
             thinRow();
+        }
+        if (lavaPool) {
+            for (int x = -14; x <= -6; x++) {
+                for (int z = -14; z <= -6; z++) {
+                    for (int y = 61; y <= 63; y++) {
+                        set(x, y, z, 11 << 4);
+                    }
+                }
+            }
+        }
+        if (vines) {
+            // On the plateau's west face (x = 8): the vine's east side (meta 8).
+            for (int y = 64; y <= 66; y++) {
+                set(7, y, 10, 106 << 4 | 8);
+            }
         }
         if (vclip > 0.0D) {
             for (int x = -2; x <= 2; x++) {
@@ -1056,6 +1112,7 @@ public final class MovementSimulation {
                     phantomRemoved += 1.0D - Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ) / h;
                 }
             }
+            sinceKb = sinceKnockback;
             motionCheat(p, keyForward, keyStrafe, keyJump, keySneak, slowed);
             if (noJumpDelay >= 0 && p.jumpTicks > jumpCap) {
                 p.jumpTicks = jumpCap;
@@ -1201,6 +1258,7 @@ public final class MovementSimulation {
                     case BRANCH_SOUL_SAND: in = on && under == 88; break;
                     case BRANCH_ICE: in = on && (under == 79 || under == 174); break;
                     case BRANCH_SLIME: in = on && under == 165; break;
+                    case BRANCH_LAVA: in = p.inLava; break;
                     default: in = false;
                 }
                 if (in) {
@@ -1252,6 +1310,14 @@ public final class MovementSimulation {
                 sentY = p.y;
                 sentZ = p.z;
                 sinceSent = 0;
+            }
+            if (jesusChance > 0.0D && world.state(fl(p.x), fl(p.y - 0.01), fl(p.z)) == WATER && p.y < 64.0D
+                    && p.y > 63.0D && xr.nextDouble() < jesusChance) {
+                // As Cheat.JESUS, on a share of the ticks at the surface.
+                jesusTicks++;
+                p.y = 64.0D;
+                p.motionY = 0.0D;
+                p.onGround = true;
             }
             if (stepChance > 0.0D && p.collidedHorizontally && p.onGround
                     && (p.x != bx + p.wantedX || p.z != bz + p.wantedZ)) {
