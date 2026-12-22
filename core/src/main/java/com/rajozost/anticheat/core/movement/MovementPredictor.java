@@ -220,6 +220,11 @@ public final class MovementPredictor {
 
     /** Most idle ticks played before one tick ({@link Tick#ghosts}): a 1.9+ client sends a position every 20 ticks. */
     public static final int MAX_GHOSTS = 20;
+    /**
+     * Most idle ticks played after a hit: a sprinting player's motion, cut by the hit, stays under the threshold only
+     * against the opposite key, which moves the player past it in the second or third tick.
+     */
+    private static final int MAX_HIT_GHOSTS = 2;
     /** {@link #motionSlack} after idle ticks on a ladder: a climb against a slide, after gravity and drag. */
     static final double CLIMB_SLACK = (0.2D + 0.15D + 0.08D) * 0.98D;
     /** {@link #curStart} of a start after idle ticks ({@link #ghostSearch}). */
@@ -1191,14 +1196,14 @@ public final class MovementPredictor {
         boolean improved = false;
         int most = Math.min(t.ghosts, MAX_GHOSTS);
         boolean itemEither = t.itemUse == 2;
-        // A hit since the last packet may have cut the motion in the idle tick already.
-        int runs = 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
         for (int sn = 0; sn <= (lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
             boolean sneak = sn == 0 ? lastSneaking : !lastSneaking;
             for (int sp = 0; sp <= (lastSprinting != t.sprinting || t.ghostSprintEither ? 1 : 0); sp++) {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
+                    // A hit since the last packet may have cut the motion in the idle tick already; it ended the sprint.
+                    int runs = sprint ? 9 : 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
                     for (int run = 0; run < runs; run++) {
                         int keys = run % 9;
                         if (sprint && FORWARD[keys] != 1) {
@@ -1225,7 +1230,7 @@ public final class MovementPredictor {
                         ghost.corrY = 0.0D;
                         ghost.corrZ = 0.0D;
                         ghost.exactBox = false;
-                        for (int n = 1; n <= most; n++) {
+                        for (int n = 1; n <= (run < 9 ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
                             ghostPrev.copyFrom(ghost);
                             ghost.crouched = ghostPrev.sneaking;
                             ghost.tick(w, FORWARD[keys], STRAFE[keys], false, item);
@@ -1279,14 +1284,14 @@ public final class MovementPredictor {
             return false;
         }
         boolean itemEither = t.itemUse == 2;
-        // A hit since the last packet may have cut the motion in the idle tick already.
-        int runs = 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
         for (int sn = 0; sn <= (lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
             boolean sneak = sn == 0 ? lastSneaking : !lastSneaking;
             for (int sp = 0; sp <= (lastSprinting != t.sprinting || t.ghostSprintEither ? 1 : 0); sp++) {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
+                    // A hit since the last packet may have cut the motion in the idle tick already; it ended the sprint.
+                    int runs = sprint ? 9 : 9 * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
                     for (int run = 0; run < runs; run++) {
                         int keys = run % 9;
                         if (sprint && FORWARD[keys] != 1 || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
