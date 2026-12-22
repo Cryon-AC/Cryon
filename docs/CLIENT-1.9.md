@@ -376,6 +376,26 @@ displacing client's yaws: A and B do not judge 1.11+, C judges the added angle (
 where the attack's tick is proven one tick. C up to 1.12.2 (1.8.9's mouse); holds counted in ticks; only flags
 (`docs/checks/knockback-displace.md`).
 
+## Reach, Hitbox, Misplace (from 2026-12-22)
+
+ReachC/D, HitboxC/D and MisplaceA/B join ReachA/B and HitboxA/B for every 1.9+ client (`CombatChecks`; with
+ViaVersion on the proxy through `LateViaCombat`). Facts from the decompiled clients:
+
+- The hit point of `INTERACT_AT` is the pick's hit vector minus the target's position, as on 1.8.9
+  (`interactWithEntity` 1.9-1.12.2, `MultiPlayerGameMode.interactAt` 1.14+: `getLocation().subtract(entity.x, ...)`),
+  on the box grown by the pick border (0 from 1.9). ViaVersion drops the off hand's and passes the floats unchanged.
+- From an eye inside the box: up to 1.12.2 `AxisAlignedBB.calculateIntercept` tries all six faces and returns the exit
+  face; from 1.13 the box's clip tries only the faces the ray enters through (1.13.2 already, before the 1.14
+  `AABB.clip`), finds nothing, and the pick keeps the eye (`raytraceresult == null ? eye : hitVec`; 1.14+
+  `ProjectileUtil.getEntityHitResult`: `clip(...).orElse(from)`): `Protocols.hitPointAtEyeInside`.
+- HitboxC's fixed interpretation: up to 1.10 the yaw source (head yaw or current) and the trig implementation, from
+  1.11 the trig implementation alone.
+
+Rules: a client that skips idle ticks has the exact eye and look of 1.8 in a span proven one tick
+(`AttackGeometry.setTickProven`, `tickGap() == 0`, the bound the entity model already follows), and every eye and look
+a skipped tick allows otherwise; a right click is judged at arrival after the entities took the ticks it may have
+skipped. Measured in `docs/checks/reach-hitbox.md` ("1.9+ hit points and edges").
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x
@@ -386,6 +406,9 @@ where the attack's tick is proven one tick. C up to 1.12.2 (1.8.9's mouse); hold
 - PingSpoofA for 1.19.4+: a keep-alive that overtook without a flying packet between is not judged (a frozen window's
   deferral looks the same).
 - KnockbackDisplaceC on 1.13+: no model of the per-event mouse yet (with AimK/AimL); A and B cannot judge 1.11+.
+- Reach, Hitbox and Misplace on 1.9-1.21.1 in spans that may hold a skipped tick (idle, or heavy jitter without the
+  move proof): judged on every view such a tick allows, so a few hundredths of growth or misplace are caught less
+  there than in proven spans. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
   AimK and AimL judge only up to 1.12.2. With fractional cursor deltas (macOS, Wayland) the mouse step is not learnt,
   and the checks that need it (KillAuraD, N, AimG, AimN, AimO's limit) judge less.

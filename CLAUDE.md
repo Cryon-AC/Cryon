@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
-1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura, Aim,
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox/Misplace, Timer, Velocity, KillAura, Aim,
 AutoClicker, PredictionA/VelocityD, lag-familierne (Backtrack, FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay,
 LagScore) og KnockbackDisplace (som versionsgrene, kun flag; PredictionA kun på blokke `C/movement/ModernBlocks` modellerer;
 `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `P/VersionHold.versionFree`), med versionens egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
