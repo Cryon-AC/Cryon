@@ -151,6 +151,27 @@ class ViaLagSimulationTest {
 
     static List<LagNetworkSimulationTest.Scenario> bypasses() {
         List<LagNetworkSimulationTest.Scenario> list = new ArrayList<>();
+        for (long ms : new long[]{150, 300, 600, 1500, 3000}) {
+            list.add(aimedCheat("Blink " + ms + " ms, answers pass", c -> {
+                c.cheat = Cheat.BLINK;
+                c.cheatMs = ms;
+                c.blinkPassesAnswers = true;
+            }));
+            list.add(aimedCheat("Blink " + ms + " ms, answers pass, 2 a tick after", c -> {
+                c.cheat = Cheat.BLINK;
+                c.cheatMs = ms;
+                c.blinkPassesAnswers = true;
+                c.blinkDrain = 2;
+            }));
+        }
+        for (long ms : new long[]{600, 1500, 3000}) {
+            list.add(aimedCheat("lag switch " + ms + " ms", c -> {
+                c.cheat = Cheat.BLINK;
+                c.cheatMs = ms;
+                c.blinkHoldsKeepAlives = true;
+                c.blinkHoldsIncoming = true;
+            }));
+        }
         list.add(aimedCheat("smart Backtrack 100-150 ms, chance 50 %", c -> {
             c.cheat = Cheat.SMART_BACKTRACK;
             c.cheatMinMs = 100;

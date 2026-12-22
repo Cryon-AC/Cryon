@@ -226,6 +226,12 @@ public final class NetworkSimulation {
         public long blinkEveryMs = 4_000;
         /** BLINK: hold the keep-alive answers too (Slinky); off, they pass ahead of the held packets (Vape). */
         public boolean blinkHoldsKeepAlives;
+        /** BLINK: the transaction answers pass too, only the client's own packets are held (LiquidBounce, Rise). */
+        public boolean blinkPassesAnswers;
+        /** BLINK: the server's packets are held as well (a lag switch: the line is cut both ways). */
+        public boolean blinkHoldsIncoming;
+        /** BLINK: the held packets leave this many flying packets per 50 ms after the blink (0: all at once). */
+        public int blinkDrain;
         /** Added to every event time (nanos), to run the simulation right before a recorded trace. */
         public long offsetNanos;
         /** Leave out the join and spawn packets (the trace that follows has its own). */
@@ -625,7 +631,9 @@ public final class NetworkSimulation {
                 return;
             }
         }
-        if (cfg.cheat == Cheat.BLINK && blinking(t) && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)) {
+        if (cfg.cheat == Cheat.BLINK && (blinking(t) || cfg.blinkDrain > 0 && !outGate.isEmpty())
+                && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)
+                && (kind != TX_ANSWER || !cfg.blinkPassesAnswers)) {
             // Held in the cheat's queue until the blink ends; a keep-alive answer it lets through goes on the wire
             // ahead of them (Vape).
             outGate.add(new long[]{t, kind, id});
@@ -659,6 +667,20 @@ public final class NetworkSimulation {
             outLast = out;
             held((int) p[1], out - p[0]);
             upQueue.add(new long[]{upArrival(out), p[1], p[2]});
+        }
+    }
+
+    /** BLINK, {@link Config#blinkDrain}: what was held up to and including the next flying packet. */
+    private void drainOut(long t) {
+        while (!outGate.isEmpty()) {
+            long[] p = outGate.poll();
+            long out = Math.max(outLast, t);
+            outLast = out;
+            held((int) p[1], out - p[0]);
+            upQueue.add(new long[]{upArrival(out), p[1], p[2]});
+            if (p[1] == FLYING) {
+                return;
+            }
         }
     }
 
@@ -770,6 +792,8 @@ public final class NetworkSimulation {
                 return fighting(t) ? t + cfg.cheatMs : t;
             case BACKTRACK_ON_HIT:
                 return t < holdUntil ? holdUntil : t;
+            case BLINK:
+                return cfg.blinkHoldsIncoming && blinking(t) ? blinkEnd(t) : t;
             default:
                 return t;
         }
@@ -937,7 +961,11 @@ public final class NetworkSimulation {
             }
             if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay
                     || cfg.cheat == Cheat.BLINK && !outGate.isEmpty() && t >= blinkEnd(outGate.peek()[0])) {
-                flushOut(t);
+                if (cfg.blinkDrain == 0) {
+                    flushOut(t);
+                } else if (t % (50 / cfg.blinkDrain) == 0 && !blinking(t)) {
+                    drainOut(t);
+                }
             }
             for (java.util.Iterator<long[]> it = received.iterator(); it.hasNext(); ) {
                 long[] p = it.next();
