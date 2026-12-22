@@ -338,6 +338,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverVersion(long nanos, int protocol) {
+        try {
+            head(TraceFormat.SERVER_VERSION, nanos);
+            out.writeInt(protocol);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         try {
             head(TraceFormat.SERVER_SPAWN_MOB, nanos);
@@ -750,6 +760,28 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        try {
+            head(TraceFormat.SERVER_SLOT_ITEM, nanos);
+            out.writeByte(windowId);
+            out.writeShort(slot);
+            out.writeInt(item);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        try {
+            head(TraceFormat.SERVER_VIA_ATTACK_SPEED, nanos);
+            out.writeFloat(speed);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverWindowItems(long nanos, int windowId) {
         try {
             head(TraceFormat.SERVER_WINDOW_ITEMS, nanos);
@@ -826,6 +858,22 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
             out.writeDouble(maxX);
             out.writeDouble(maxY);
             out.writeDouble(maxZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+        try {
+            head(TraceFormat.TRACE_SCAN, nanos);
+            out.writeBoolean(reset);
+            out.writeInt(x0);
+            out.writeShort(y0);
+            out.writeInt(z0);
+            out.writeInt(x1);
+            out.writeShort(y1);
+            out.writeInt(z1);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

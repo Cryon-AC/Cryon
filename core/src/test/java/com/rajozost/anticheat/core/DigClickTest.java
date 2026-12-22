@@ -101,14 +101,17 @@ class DigClickTest {
             lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
         }
         assertEquals(0, clicks.stream().mapToInt(Integer::intValue).sum(), clicks.toString());
-        // Looking elsewhere a swing is a click, and so is a second one in a tick on the block.
+        // Looking elsewhere a swing is a click (from the second tick on: the pick may use the last packet's look); back
+        // on the block the held button swings on.
+        lookTick(90F, -40F);
         clicks.clear();
         ctx.clientSwing(t++);
         lookTick(90F, -40F);
         ctx.clientSwing(t++);
+        lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
         ctx.clientSwing(t++);
         lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
-        assertEquals(java.util.Arrays.asList(1, 1), clicks);
+        assertEquals(java.util.Arrays.asList(1, 0, 0), clicks);
         // Its FINISH ends it.
         dig(ConnectionEvents.DIG_FINISH, STONE);
         tick();

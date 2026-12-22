@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  *
  * <p>An ABORT sets the damage back to 0 but keeps the block: with the button held on it again the client goes on without
  * a new START, from the tick after the ABORT at the earliest, and sends its FINISH. So the damage counts from the last
- * ABORT. A tick with an attack deals none: its one mouse-over was the entity, not the block.
+ * ABORT. A tick with an attack deals none (1.8.x): its one mouse-over was the entity, not the block.
  *
  * <h2>1.9+ clients ({@code docs/CLIENT-1.9.md})</h2>
  * Same damage per tick, with the release's tool and hardness rules where they break faster ({@link BreakSpeed}). The
@@ -128,24 +128,30 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             ticks = 0;
             delayTicks = 0;
         } else if (action == ConnectionEvents.DIG_ABORT) {
-            digging = digging && !awaitingStart;
-            awaitingStart = false;
-            // The next tick is the first one that may damage it again; 1.9+: each such tick swings once.
-            swingsAtStart = player.swings() - 1L;
-            damageTicks = 0;
-            damagePending = false;
-            progress = 0.0F;
-            totalStrength = 0.0D;
-            ticks = 0;
-            delayTicks = 0;
+            if (awaitingStart) {
+                digging = false;
+                awaitingStart = false;
+            } else if (digging) {
+                // The block and item stay the client's (isHittingPosition): with the button held it digs on from 0
+                // without a new START once the crosshair is back, from the next tick (a 26.3+ client's teleport ABORT
+                // comes before its tick's dig). Every such tick swings once.
+                swingsAtStart = player.swings() - 1L;
+                damageTicks = 0;
+                damagePending = modern && slot;
+                progress = 0.0F;
+                totalStrength = 0.0D;
+                ticks = 0;
+                delayTicks = 0;
+            }
         } else if (action == ConnectionEvents.DIG_FINISH) {
-            awaitingFinish = digging && !awaitingStart;
+            // Swings ViaVersion dropped while a window the server opened was open do not bound the ticks: not judged.
+            awaitingFinish = digging && !awaitingStart && !player.swingMayBeDropped();
             if (awaitingFinish) {
                 if (modern) {
                     // The ticks since the last flying packet up to this one: its own and those it may have skipped;
                     // the FINISH's tick swings after it.
                     span(player, player.tickGapAt(nanos), 0);
-                } else if (damagePending) {
+                } else if (damagePending && progress < 1.0F) {
                     damage(player);
                 }
             }
@@ -270,11 +276,15 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     public void onClientTick(PlayerContext player, long nanos) {
         awaitingFinish = false;
         int gap = 0;
+        if (player.swingMayBeDroppedInTick()) {
+            digging = false;
+        }
         if (digging && !awaitingStart) {
             if (modern) {
                 gap = player.tickGap();
                 span(player, gap, 1);
-            } else if (damagePending && (player.attacksThisTick() == 0 || player.cameraAwayThisTick())) {
+            } else if (damagePending && progress < 1.0F
+                    && (player.attacksThisTick() == 0 || player.cameraAwayThisTick())) {
                 damage(player);
             }
         } else if (modern) {
@@ -319,9 +329,6 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
 
     /** EntityPlayer.getToolDigEfficiency, then Block.getPlayerRelativeBlockHardness, in client float order. */
     private void damage(PlayerContext player) {
-        if (progress >= 1.0F) {
-            return; // enough for any FINISH (an aborted dig may wait long for one)
-        }
         // Both clients process the tick's packets before clicks. An answer before FINISH counts already.
         long acked = player.latency().ackedSequence();
         haste.settle(acked);

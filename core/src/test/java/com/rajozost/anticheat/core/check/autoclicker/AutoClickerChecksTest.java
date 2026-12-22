@@ -290,6 +290,97 @@ class AutoClickerChecksTest {
         assertEquals(0, checks.clicks());
     }
 
+    /** One tick at (0.5, 64, 0.5) with {@code swings} swings, looking along yaw 0 (+z) at {@code pitch}. */
+    private void lookTick(int swings, float pitch) {
+        for (int i = 0; i < swings; i++) {
+            ctx.clientSwing(nanos);
+        }
+        nanos += TICK;
+        ctx.clientFlying(nanos, true, 0.5D, 64.0D, 0.5D, true, 0.0F, pitch, true);
+    }
+
+    /** START and ABORT of the block at eye height 2 blocks ahead, as the crosshair slips off it. */
+    private void abortedDig() {
+        lookTick(0, 0.0F);
+        ctx.clientDigging(nanos, com.rajozost.anticheat.core.ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, 0, 65, 2, 49, 0, 0);
+        for (int i = 0; i < 10; i++) {
+            lookTick(1, 0.0F);
+        }
+        ctx.clientDigging(nanos, com.rajozost.anticheat.core.ConnectionEvents.DIG_ABORT);
+        for (int i = 0; i < 10; i++) {
+            lookTick(0, -60.0F);
+        }
+    }
+
+    /**
+     * Back on the block with the button held, the client digs on without a new START (isHittingPosition) and swings
+     * every tick: 10 s of it are no clicks.
+     */
+    @Test
+    void digResumedAfterAnAbortIsNoClicking() {
+        abortedDig();
+        for (int i = 0; i < 200; i++) {
+            lookTick(1, 0.1F * (i % 7));
+        }
+        ctx.clientDigging(nanos, com.rajozost.anticheat.core.ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(nanos, 0, 65, 2, 49, 0, 0);
+        lookTick(1, 0.0F);
+        assertEquals(0, checks.clicks());
+    }
+
+    /**
+     * Every swing off the block counts, and none on it: a click there would send a START, so it is the held button's
+     * (sendClickBlockToController), also after a miss. The one that turns away may still have picked the block with the
+     * last packet's pitch.
+     */
+    @Test
+    void clickerAfterAnAbortCounts() {
+        abortedDig();
+        for (int i = 0; i < 20; i++) {
+            lookTick(1, 0.0F);
+        }
+        assertEquals(0, checks.clicks());
+        for (int i = 0; i < 40; i++) {
+            lookTick(1, -60.0F);
+        }
+        for (int i = 0; i < 40; i++) {
+            lookTick(1, 0.0F);
+        }
+        assertEquals(39, checks.clicks());
+        // Two swings in one tick are no held button either.
+        abortedDig();
+        lookTick(2, 0.0F);
+        lookTick(1, 0.0F);
+        assertEquals(42, checks.clicks());
+    }
+
+    /**
+     * A target in front of the aborted block: its attacks count. The button held on after the last one digs on once the
+     * target is out of the way (sendClickBlockToController, isHittingPosition): no clicks.
+     */
+    @Test
+    void attacksInFrontOfTheAbortedBlockCount() {
+        abortedDig();
+        for (int i = 0; i < 40; i++) {
+            ctx.clientSwing(nanos);
+            ctx.clientAttack(nanos, 7);
+            lookTick(0, 0.0F);
+        }
+        for (int i = 0; i < 20; i++) {
+            lookTick(1, 0.0F);
+        }
+        assertEquals(40, checks.clicks());
+        // 1.9+: the attack, then its swing.
+        ctx.clientVersion(nanos, 774);
+        abortedDig();
+        for (int i = 0; i < 40; i++) {
+            ctx.clientAttack(nanos, 7);
+            lookTick(1, 0.0F);
+        }
+        assertEquals(80, checks.clicks());
+    }
+
     /** Clicks with gaps drawn uniformly from {@code minMs..maxMs} milliseconds, seen per 50 ms tick. */
     private void randomDelayClicker(Random r, int minMs, int maxMs, int clicks) {
         double t = 0;

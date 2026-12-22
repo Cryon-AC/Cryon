@@ -431,7 +431,7 @@ or a target change breaks the run; the fit keeps its sums. Alerts only, ban-vl 0
 |---|---|---|
 | Every `legit-*` trace and every cheat trace without an aim cheat (alfa, delta002, Charli, Bravo1, 15-340 ms, loss, bad wifi) | -0.20 (`legit-drop4-delta002`), -0.21 (`legit-delta002-badwifi`) | 0 failures |
 | Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`) | -0.22 / -0.23 | 0 (the hand keeps moving, the assist adds to it) |
-| `reach-via-foxtrotplayer` (1.9+ client through ViaVersion; judged as 1.12.2 from 2026-12-22: 1 failure, `docs/CLIENT-1.9.md`) | 0.30 | 2 failures |
+| `reach-via-foxtrotplayer` (1.9+ client through ViaVersion; judged as 1.21.9 from 2026-12-22: 1 failure, `docs/CLIENT-1.9.md`) | 0.30 | 2 failures |
 | `KillAuraSimulation` legit hand at every profile (stutters, cinematic camera, zoom, teleports, 400 FPS, 8-25 FPS with a stutter every 2 s, 10 seeds) | 0.05 (18 FPS), -0.31 at 120 FPS | 0 failures |
 | `KillAuraSimulation` assist over the frames, share 0.25-1.0, noise 0-3 degrees | 0.25-0.94 | confirmed in 5/5 seeds within 69-105 s (share 0.3 without noise 4/5) |
 | Same, once per tick and with a GCD fix (share 0.5) | | confirmed in 5/5 |

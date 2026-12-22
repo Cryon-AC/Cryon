@@ -36,11 +36,7 @@ Each client tick between START and FINISH gets the **most** damage it could have
   answered. The 1.7 estimate floors negative speed at zero so uncertain Haste cannot subtract progress.
 - the START tick only after a swing in that tick (`clickMouse` swings before `clickBlock`; holding the button sends
   START from `onPlayerDamageBlock`, which deals no damage that tick, and swings after it);
-- a tick with an attack deals nothing (1.8.x, camera on the player): its one mouse-over was the entity, not the block;
-- an ABORT sets the damage back to 0 but does not end the dig (2026-12-22, #323): `resetBlockRemoving` keeps the
-  block, so the held button back on it goes on with no new START and ends in a FINISH (BadPacketsX,
-  `docs/checks/badpackets.md`). The damage counts from the tick after the last ABORT. Before, such a FINISH was not
-  judged, so an ABORT right before it hid any speed;
+- a tick with an attack deals nothing (2026-12-22, #323; 1.8.x, camera on the player): its one mouse-over was the entity, not the block;
 - after every FINISH, the next 5 ticks deal nothing (`blockHitDelay = 5`), assuming the button was held on a block in
   each of them (the delay only runs down then).
 
@@ -54,6 +50,10 @@ Creative has no timed FINISH, so FastBreakA skips it, including pending switches
 that break at START also have no FINISH. A missing START, an unknown or unbreakable block and a different block
 or position at FINISH produce no verdict.
 
+An ABORT does not always end the dig: when the crosshair leaves the block with the button held, the client keeps the
+block, and back on it digs on from 0 without a new START (`isHittingPosition`). From an ABORT on, the ticks count anew
+from the next one (from the ABORT's own tick on 1.9+), and a FINISH without a START is judged against them.
+
 ## 1.9+ clients (2026-12-22, #303)
 
 Only flags (`docs/CLIENT-1.9.md`, Interact, FastBreak, AutoTool and Nuker). Damage per tick is 1.8.9's; where the
@@ -65,6 +65,9 @@ ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break delay first
 ticks than swings since START (the START's tick counts two, in 1.8.9's order too). Unit tests (`ModernFastBreakTest`):
 skipping and tick-end vanilla digging pass, one tick early fails, a fast break across skipped ticks fails, swing spam
 with a flying packet every tick fails, hoe on hay and pickaxe on pistons follow their release.
+
+A 1.16+ dig during which ViaVersion may have dropped swings (a window the server opened is open in its view, before the
+client has it: `PlayerContext.swingMayBeDropped`) is not judged: the missing swings would bound its ticks too low.
 
 ## Buffer
 

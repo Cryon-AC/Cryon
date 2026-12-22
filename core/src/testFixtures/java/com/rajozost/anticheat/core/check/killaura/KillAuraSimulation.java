@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.sim.HumanClicks;
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -268,6 +270,23 @@ public final class KillAuraSimulation {
         public double busyAttackChance;
         /** How the aura makes the use look over before it attacks through it ({@link Hide}). */
         public Hide busyHide = Hide.NONE;
+        /**
+         * A legit player's hand fitted to a corpus trace ({@link HumanHand}, {@code docs/HUMAN-MODEL.md}): aims in
+         * fights in place of the default hand. Null: the default hand.
+         */
+        public HumanHand.Skill humanHand;
+        /** A legit player's clicks fitted to a corpus trace ({@link HumanClicks}) in place of {@code cps}. */
+        public HumanClicks.Skill humanClicks;
+
+        /** The hand and clicks of fitted corpus players (either may be null), at the hand's sensitivity. */
+        public Profile human(HumanHand.Skill hand, HumanClicks.Skill clicks) {
+            humanHand = hand;
+            humanClicks = clicks;
+            if (hand != null) {
+                sensitivity = hand.sensitivity;
+            }
+            return this;
+        }
 
         public Profile named(String n) {
             name = n;
@@ -559,6 +578,11 @@ public final class KillAuraSimulation {
     // SWITCH: the player attacked now (0 front, 1 second) and the fight ticks left on it.
     private int switchTarget;
     private int switchLeft;
+    // Fitted human hand and clicks (own random streams, so the default profiles draw exactly as before).
+    private final HumanHand human;
+    private final HumanClicks humanClicks;
+    private final int[] humanCounts = new int[2];
+    private boolean humanFight;
 
     private final Aabb box = new Aabb();
     private final Vec3 look = new Vec3();
@@ -572,6 +596,9 @@ public final class KillAuraSimulation {
         this.sensitivity = profile.sensitivity;
         this.sensitivityD = profile.sensitivity;
         this.mouse = Protocols.mouseTurn(profile.protocol);
+        this.human = profile.humanHand == null ? null : new HumanHand(profile.humanHand, new Random(seed * 31L + 17));
+        this.humanClicks = profile.humanClicks == null ? null
+                : new HumanClicks(profile.humanClicks, new Random(seed * 31L + 19));
     }
 
     public Stats stats() {
@@ -607,10 +634,17 @@ public final class KillAuraSimulation {
             }
             fights.add(new double[]{t, end});
             double c = t + rnd.nextDouble() * 150.0D;
+            if (humanClicks != null) {
+                humanClicks.start(c);
+            }
             while (c < end) {
                 clicks.add(c);
-                c += p.clickMaxMs > 0.0D ? p.clickMinMs + rnd.nextDouble() * (p.clickMaxMs - p.clickMinMs)
+                c += humanClicks != null ? humanClicks.interval()
+                        : p.clickMaxMs > 0.0D ? p.clickMinMs + rnd.nextDouble() * (p.clickMaxMs - p.clickMinMs)
                         : Math.max(40.0D, -Math.log(1.0D - rnd.nextDouble()) * 1000.0D / p.cps);
+            }
+            if (humanClicks != null) {
+                humanClicks.stop(end);
             }
             t = end + 1500.0D + rnd.nextDouble() * 2500.0D;
         }
@@ -1635,6 +1669,25 @@ public final class KillAuraSimulation {
             auraDoneY = wantY;
             return counts;
         }
+        if (human != null && fight && view[0] != null) {
+            if (!humanFight) {
+                humanFight = true;
+                human.reset();
+            }
+            // The fit's aim point: the middle of the body (HumanModelTest).
+            double[] target = view[0];
+            double dx = target[0] - x;
+            double dy = target[1] + 0.9D - (y + EYE);
+            double dz = target[2] - z;
+            double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+            targetYaw += 360.0D * Math.round((yaw - targetYaw) / 360.0D);
+            double targetPitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+            float f = sensitivity * 0.6F + 0.2F;
+            double step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
+            human.frame(t, dtMs, targetYaw, targetPitch, yaw, pitch, step, humanCounts);
+            return new double[]{humanCounts[0], humanCounts[1]};
+        }
+        humanFight = false;
         if (fight && view[0] != null) {
             double[] target = view[0];
             double dx = target[0] - x;

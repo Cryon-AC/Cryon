@@ -32,6 +32,7 @@ class BadPacketsChecksTest {
         player.addVehicleListener(checks);
         player.addWindowListener(checks);
         player.addPacketFieldListener(checks);
+        player.addInteractListener(checks);
     }
 
     private void click(long ms, int window, int action) {
@@ -82,6 +83,60 @@ class BadPacketsChecksTest {
         answer(-9); // -6 to -8 dropped
         assertEquals(2, checks.failures(CheckType.BADPACKETS_A));
         assertTrue(violations.get(1).confirmed);
+    }
+
+    @Test
+    void oneSkippedAnswerEveryTenSecondsConfirmsA() {
+        send(-1, -500);
+        for (int id = -1; id >= -500; id--) {
+            if (id % 200 != 0) {
+                answer(id);
+            }
+        }
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_A));
+        assertEquals(1, checks.violations(CheckType.BADPACKETS_A));
+    }
+
+    /** Transactions from 0 ms, answered until 2 s, ticks throughout, a keep-alive every 2 s that is always answered. */
+    private void stopAnswering(long untilMs) {
+        int id = -1;
+        for (long t = 0; t < untilMs; t += 50, id--) {
+            player.serverTransaction(t * MS, 0, (short) id, false);
+            if (t % 2000 == 1000) {
+                player.serverKeepAlive(t * MS + MS, t);
+                player.clientKeepAlive(t * MS + 15 * MS, t);
+            }
+            if (t < 2000) {
+                player.clientTransaction(t * MS + 20 * MS, 0, (short) id, true);
+            }
+            player.clientFlying(t * MS + 25 * MS, true, t / 1000.0D, 0, 0, false, 0, 0, true);
+        }
+    }
+
+    @Test
+    void aFrameIsLeftToAnswerB() {
+        stopAnswering(3900); // the keep-alive of 3 s, then 19 ticks
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_B));
+    }
+
+    @Test
+    void stoppedTransactionsFailAgainB() {
+        stopAnswering(9100);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_B));
+        assertEquals(1, checks.violations(CheckType.BADPACKETS_B));
+    }
+
+    @Test
+    void ignoredTeleportWithADroppedAnswerFailsM() {
+        teleport(-1, 5, 90.0F, 10.0F, 0);
+        teleportAnswer(-1, 5, 90.0F, 10.0F);
+        teleport(-2, 5, 90.0F, 10.0F, 0);
+        player.serverTransaction(-110 * MS, 0, (short) -3, false);
+        player.serverTransaction(-105 * MS, 0, (short) -4, false);
+        answer(-4);
+        player.clientFlying(-100 * MS, true, 1, 70, 5, true, 12.0F, 10.0F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_M));
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_A));
     }
 
     @Test
@@ -335,6 +390,19 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void rightClickOnItselfFailsC() {
+        player.serverJoinGame(0, 7);
+        tick(true, true, 0, 0);
+        player.clientInteractEntity(0, 7, true, 0.1F, 1.2F, 0.3F);
+        player.clientInteractEntity(0, 7, false, 0F, 0F, 0F);
+        tick(false, true, 1, 0);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+        player.clientInteractEntity(0, 8, false, 0F, 0F, 0F);
+        tick(false, true, 2, 0);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
     void twoSprintActionsInOneTickFailF() {
         tick(true, true, 0F, 0F);
         player.clientEntityAction(0, ConnectionEvents.ACTION_STOP_SPRINTING);
@@ -530,18 +598,21 @@ class BadPacketsChecksTest {
     }
 
     @Test
-    void teleportLostWithSkippedTransactionsIsLeftToA() {
+    void setbackBurstLostWithSkippedTransactionsIsNoEvidence() {
         teleport(-1, 5, 90.0F, 10.0F, 0);
         teleportAnswer(-1, 5, 90.0F, 10.0F);
-        teleport(-2, 6, 90.0F, 10.0F, 0);
+        player.serverTransaction(-112 * MS, 0, (short) -2, false);
+        for (int i = 0; i < 5; i++) {
+            player.serverPlayerPosLook(-111 * MS, 5, 70, 5, 90.0F, 10.0F, 0); // stuck in a block, back to the same place
+        }
         player.serverTransaction(-110 * MS, 0, (short) -3, false);
         player.serverTransaction(-105 * MS, 0, (short) -4, false);
-        // A stretch of inbound packets was lost: the answers to -2, -3 and the C06 never arrive.
         answer(-4);
         player.clientFlying(-100 * MS, true, 1, 70, 5, true, 12.0F, 10.0F, true);
-        assertEquals(1, player.unansweredTeleports());
+        assertEquals(5, player.unansweredTeleports());
         assertEquals(0, checks.failures(CheckType.BADPACKETS_M));
         assertEquals(1, checks.failures(CheckType.BADPACKETS_A));
+        assertEquals(0.0D, checks.buffer(CheckType.BADPACKETS_A), 0.0D);
     }
 
     @Test
@@ -608,35 +679,52 @@ class BadPacketsChecksTest {
         player.clientDigging(-640 * MS, ConnectionEvents.DIG_FINISH);
         player.clientFlying(-630 * MS, true, 1, 70, 5, true, 0, 0, true);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
-        // A second stop without a START (abort spam, a rebreak FINISH), once per tick.
+        // A second FINISH without a START (a rebreak), then ABORT spam, once per tick.
+        player.clientDigging(-625 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-624 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
         player.clientDigging(-620 * MS, ConnectionEvents.DIG_ABORT);
         player.clientDigging(-619 * MS, ConnectionEvents.DIG_ABORT);
         player.clientFlying(-610 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
-        player.clientDigging(-600 * MS, ConnectionEvents.DIG_FINISH);
-        player.clientFlying(-590 * MS, true, 1, 70, 5, true, 0, 0, true);
         assertEquals(2, checks.failures(CheckType.BADPACKETS_X));
         assertTrue(checks.violations(CheckType.BADPACKETS_X) > 0, "confirmed from the second failure");
     }
 
+    /**
+     * onPlayerDamageBlock asks isHittingPosition, not isHittingBlock: with the button held, a crosshair that left the
+     * block (ABORT) and came back digs on without a new START.
+     */
     @Test
-    void resumedDigFinishesOnceX() {
-        // A player walks through the crosshair: ABORT; back on the block with the button held, the client goes on
-        // (isHittingPosition only) and sends FINISH with no new START.
-        player.clientDigging(-700 * MS, ConnectionEvents.DIG_START);
-        player.clientFlying(-690 * MS, true, 1, 70, 5, true, 0, 0, true);
-        player.clientDigging(-680 * MS, ConnectionEvents.DIG_ABORT);
-        player.clientFlying(-670 * MS, true, 1, 70, 5, true, 0, 0, true);
-        player.clientDigging(-660 * MS, ConnectionEvents.DIG_FINISH);
-        player.clientFlying(-650 * MS, true, 1, 70, 5, true, 0, 0, true);
+    void digResumedAfterAnAbortPassesX() {
+        long t = -900 * MS;
+        for (int dig = 0; dig < 5; dig++) {
+            player.clientDigging(t += MS, ConnectionEvents.DIG_START);
+            player.clientFlying(t += MS, true, 1, 70, 5, true, 0, 0, true);
+            player.clientDigging(t += MS, ConnectionEvents.DIG_ABORT);
+            player.clientFlying(t += MS, true, 1, 70, 5, true, 0, 0, true);
+            player.clientDigging(t += MS, ConnectionEvents.DIG_FINISH);
+            player.clientFlying(t += MS, true, 1, 70, 5, true, 0, 0, true);
+        }
         assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
-        // The break destroyed currentBlock's y: another FINISH, or an ABORT, needs a START.
-        player.clientDigging(-640 * MS, ConnectionEvents.DIG_FINISH);
-        player.clientFlying(-630 * MS, true, 1, 70, 5, true, 0, 0, true);
+        // isHittingBlock stays false while it digs on: another ABORT needs a START.
+        player.clientDigging(t += MS, ConnectionEvents.DIG_ABORT);
+        player.clientFlying(t + MS, true, 1, 70, 5, true, 0, 0, true);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
-        player.clientDigging(-620 * MS, ConnectionEvents.DIG_ABORT);
-        player.clientFlying(-610 * MS, true, 1, 70, 5, true, 0, 0, true);
-        assertEquals(2, checks.failures(CheckType.BADPACKETS_X));
+    }
+
+    /** A refused break puts the block back: 1.14+ clients keep the block after a FINISH and dig on without a START. */
+    @Test
+    void secondFinishIsJudgedOnlyWhereTheClientForgetsTheBlockX() {
+        player.clientVersion(-950 * MS, 768);
+        player.clientDigging(-900 * MS, ConnectionEvents.DIG_START);
+        player.clientDigging(-890 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-880 * MS, true, 1, 70, 5, true, 0, 0, true);
+        player.clientDigging(-870 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-860 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
+        player.clientDigging(-850 * MS, ConnectionEvents.DIG_ABORT);
+        player.clientFlying(-840 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
     }
 
     @Test
@@ -979,6 +1067,67 @@ class BadPacketsChecksTest {
         assertTrue(checks.violations(CheckType.BADPACKETS_T) > 0);
     }
 
+    /** A {@code C07} as the bridge writes it: raw fields first, then the packet. */
+    private void dig(long ms, int action, int x, int y, int z, int face) {
+        player.clientRawFields(ms * MS, ConnectionEvents.RAW_DIG, action, x, y, z, face);
+        player.clientDigging(ms * MS, action);
+    }
+
+    @Test
+    void abortRightBeforeStartOnItsFacePassesT() {
+        player.serverJoinGame(-900 * MS, 42);
+        dig(-890, ConnectionEvents.DIG_START, 10, 64, -3, 1);
+        tick(true, true, 0, 0);
+        // clickBlock on another block: ABORT the old one with the new face, START the new one right after.
+        dig(-880, ConnectionEvents.DIG_ABORT, 10, 64, -3, 4);
+        dig(-880, ConnectionEvents.DIG_START, 11, 64, -3, 4);
+        tick(true, true, 0, 0);
+        // resetBlockRemoving: ABORT with DOWN, nothing after it.
+        dig(-870, ConnectionEvents.DIG_ABORT, 11, 64, -3, 0);
+        tick(true, true, 0, 0);
+        // A keep-alive answer (network thread) may come between ABORT and START.
+        dig(-860, ConnectionEvents.DIG_START, 12, 64, -3, 2);
+        tick(true, true, 0, 0);
+        dig(-850, ConnectionEvents.DIG_ABORT, 12, 64, -3, 3);
+        player.clientKeepAlive(-850 * MS, 5L);
+        dig(-850, ConnectionEvents.DIG_START, 13, 64, -3, 3);
+        tick(true, true, 0, 0);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
+    }
+
+    @Test
+    void abortWithFaceWithoutItsStartFailsT() {
+        player.serverJoinGame(-900 * MS, 42);
+        dig(-890, ConnectionEvents.DIG_START, 10, 64, -3, 1);
+        tick(true, true, 0, 0);
+        dig(-880, ConnectionEvents.DIG_ABORT, 10, 64, -3, 1); // packet miner: abort on the hit face
+        tick(true, true, 0, 0);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_T));
+        dig(-870, ConnectionEvents.DIG_START, 10, 64, -3, 1);
+        dig(-870, ConnectionEvents.DIG_ABORT, 10, 64, -3, 1);
+        dig(-870, ConnectionEvents.DIG_FINISH, 10, 64, -3, 1); // FINISH after it, not a START
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_T));
+        dig(-860, ConnectionEvents.DIG_ABORT, 10, 64, -3, 5);
+        dig(-860, ConnectionEvents.DIG_START, 11, 64, -3, 2); // START on another face
+        assertEquals(3, checks.failures(CheckType.BADPACKETS_T));
+        dig(-850, ConnectionEvents.DIG_ABORT, 11, 64, -3, 2);
+        player.clientSwing(-850 * MS); // another packet between them
+        dig(-850, ConnectionEvents.DIG_START, 12, 64, -3, 2);
+        assertEquals(4, checks.failures(CheckType.BADPACKETS_T));
+    }
+
+    @Test
+    void itemUseWithoutItemFailsT() {
+        player.serverJoinGame(-900 * MS, 42);
+        player.clientRawFields(-890 * MS, ConnectionEvents.RAW_PLACE, 1, 10, 64, -3,
+                ConnectionEvents.RAW_PLACE_NO_ITEM | 8 << 16); // empty hand on a block: vanilla
+        player.clientRawFields(-889 * MS, ConnectionEvents.RAW_PLACE, 255, -1, -1, -1, 0);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
+        player.clientRawFields(-888 * MS, ConnectionEvents.RAW_PLACE, 255, -1, -1, -1,
+                ConnectionEvents.RAW_PLACE_NO_ITEM); // NoSlow: C08(-1, -1, -1, 255, null)
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_T));
+    }
+
     @Test
     void hitOnRemovedPlayerFailsU() {
         player.serverSpawnPlayer(-900 * MS, 7, 0, 0, 0);
@@ -996,5 +1145,35 @@ class BadPacketsChecksTest {
         player.serverSpawnPlayer(-850 * MS, 7, 0, 0, 0); // back in view
         player.clientAttack(-840 * MS, 7);
         assertEquals(2, checks.failures(CheckType.BADPACKETS_U));
+    }
+
+    private void spectate(long ms) {
+        player.clientRawFields(ms * MS, ConnectionEvents.RAW_SPECTATE, 0, 0, 0, 0, 0);
+    }
+
+    @Test
+    void spectateOnlyAsSpectatorW() {
+        player.serverJoinGame(-900 * MS, 42);
+        spectate(-899); // game mode not known yet
+        assertEquals(0, checks.judgedSpectates());
+        player.serverGameMode(-898 * MS, 0);
+        spectate(-897);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_W));
+        // Into spectator: possible as soon as the change is written, certain once a later transaction is answered.
+        player.serverGameMode(-896 * MS, 3);
+        spectate(-895);
+        send(-1, -1);
+        answer(-1);
+        spectate(-894);
+        // Back to survival: still possible until the client answered past the change.
+        player.serverGameMode(-893 * MS, 0);
+        spectate(-892);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_W));
+        send(-2, -2);
+        answer(-2);
+        spectate(-891);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_W));
+        assertEquals(5, checks.judgedSpectates());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
     }
 }

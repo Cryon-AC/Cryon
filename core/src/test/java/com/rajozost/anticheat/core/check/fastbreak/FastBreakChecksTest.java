@@ -149,39 +149,6 @@ class FastBreakChecksTest {
         assertEquals(0, checks.failures());
     }
 
-    /** START, {@code before} ticks of damage, ABORT, {@code away} ticks elsewhere, then FINISH after {@code after}. */
-    private void mineResumed(int before, int away, int after) {
-        int x = nextX++;
-        ticks(DELAY);
-        ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
-        ctx.digTarget(nanos, x, 64, 0, STONE, IRON_PICKAXE, 0);
-        ticks(before);
-        ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
-        ticks(away);
-        ticks(after);
-        ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
-        ctx.digTarget(nanos, x, 64, 0, STONE, IRON_PICKAXE, 0);
-        tick(true);
-    }
-
-    @Test
-    void resumedDigStartsOverAtTheAbort() {
-        // resetBlockRemoving clears the damage, not currentBlock: the held button goes on without a START.
-        int n = vanillaTicks(STONE, IRON_PICKAXE, 0, 1.0F);
-        for (int i = 0; i < 10; i++) {
-            mineResumed(3, 0, n);
-            mineResumed(n - 1, 4, n);
-        }
-        assertEquals(0, checks.failures());
-        assertEquals(20, checks.judged());
-        // The damage before the ABORT does not count, and none at all in one tick (START, ABORT, FINISH).
-        mineResumed(n - 1, 0, n - 1);
-        assertEquals(1, checks.failures());
-        mineResumed(0, 0, 0);
-        assertEquals(2, checks.failures());
-        assertTrue(checks.violations() > 0);
-    }
-
     @Test
     void attackTicksDealNoDamage() {
         int n = vanillaTicks(STONE, IRON_PICKAXE, 0, 1.0F);
@@ -466,5 +433,41 @@ class FastBreakChecksTest {
         mineFastMine(OBSIDIAN, DIAMOND_PICKAXE, 0, 2.0D, 0, 3);
         mineFastMine(STONE, DIAMOND_PICKAXE, 3, 2.0D, 0, 5);
         assertEquals(8, checks.failures());
+    }
+
+    /** START, 3 ticks, the crosshair slips off (ABORT) and is back 2 ticks later; FINISH after {@code damageTicks}. */
+    private void mineResumed(int block, int item, int damageTicks) {
+        int x = nextX++;
+        ctx.clientSwing(nanos);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, x, 64, 0, block, item, 0);
+        ticks(3);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+        ticks(2);
+        for (int i = 1; i < damageTicks; i++) {
+            ctx.clientSwing(nanos);
+            tick(true);
+        }
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(nanos, x, 64, 0, block, item, 0);
+        ctx.clientSwing(nanos);
+        tick(true);
+    }
+
+    /** With the button held the client digs on from 0 after an ABORT, without a new START. */
+    @Test
+    void digResumedAfterAnAbortIsTimedFromTheAbort() {
+        int n = vanillaTicks(STONE, IRON_PICKAXE, 0, 1.0F);
+        for (int i = 0; i < 10; i++) {
+            mineResumed(STONE, IRON_PICKAXE, n);
+            ticks(DELAY);
+        }
+        assertEquals(10, checks.judged());
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+        for (int i = 0; i < 10; i++) {
+            mineResumed(STONE, IRON_PICKAXE, n - 4);
+            ticks(DELAY);
+        }
+        assertEquals(10, checks.failures());
     }
 }

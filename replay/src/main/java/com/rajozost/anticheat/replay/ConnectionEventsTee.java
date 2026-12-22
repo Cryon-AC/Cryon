@@ -153,6 +153,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverVersion(long nanos, int protocol) {
+        first.serverVersion(nanos, protocol);
+        second.serverVersion(nanos, protocol);
+    }
+
+    @Override
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         first.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
         second.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
@@ -384,6 +390,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        first.serverSlotItem(nanos, windowId, slot, item);
+        second.serverSlotItem(nanos, windowId, slot, item);
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        first.serverViaAttackSpeed(nanos, speed);
+        second.serverViaAttackSpeed(nanos, speed);
+    }
+
+    @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         first.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
         second.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
@@ -412,6 +430,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
                                 double maxY, double maxZ) {
         first.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
         second.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    @Override
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+        first.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
+        second.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
     }
 
     @Override

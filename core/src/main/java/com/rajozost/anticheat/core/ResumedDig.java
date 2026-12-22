@@ -1,77 +1,111 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
 /**
- * A dig the client may take up again without a new {@code C07 START} ({@code PlayerControllerMP}, 1.7.10-1.21).
- * {@code resetBlockRemoving} sends ABORT when the crosshair leaves the block with the button held (a player walks
- * through it, the mouse slips into the air) and clears {@code isHittingBlock} and the damage, but not
- * {@code currentBlock}. Back on that block {@code onPlayerDamageBlock} only asks {@code isHittingPosition}
- * ({@code currentBlock} and the same item in hand), so the damage starts over, the arm swings every tick, and one FINISH
- * follows, with no START. A START or that FINISH ends it; no second ABORT comes.
+ * The dig a held attack button may go on with after its ABORT. When the crosshair leaves the block with the button down,
+ * {@code PlayerControllerMP.resetBlockRemoving} sends the ABORT but keeps the block; back on it,
+ * {@code onPlayerDamageBlock} asks {@code isHittingPosition}, digs on from zero and swings every tick without a new
+ * START (every release). Those swings are not clicks.
+ *
+ * <p>Only a START or the FINISH ends it. An attack or a miss in between does not: a player who hits the opponent in front
+ * of the block and keeps the button down digs on once the crosshair is back ({@code sendClickBlockToController} runs
+ * every tick the button is held). A new click on this block sends a START, so a swing that is no attack while the look
+ * is on it, one a tick, is always the held button's: a clicker is excused for nothing. One per {@link PlayerContext},
+ * network thread, no allocation.
  */
 final class ResumedDig {
 
-    /** {@code getBlockReachDistance} in survival, and the block box, grown for a move the client did not send. */
-    private static final double REACH = 4.6D;
+    /** Longest block reach (creative) with room for the eye's unreported move. */
+    private static final double REACH = 5.2D;
+    /** How much the block is grown: the unreported move, a changing eye height, Fast Math. */
     private static final double SLACK = 0.1D;
 
-    private boolean possible;
-    private boolean known;
-    /** The next {@link #target} names the block of a START. */
-    private boolean startPending;
-    private final Aabb box = new Aabb();
+    private final BlockPick pick = new BlockPick();
+    private final double[] eyes = new double[BlockPick.MAX_EYES];
+    private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
+    private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
     private final Vec3 look = new Vec3();
+    private final Aabb block = new Aabb();
+    private boolean blockKnown;
+    private boolean possible;
+    /** No attack or miss since the ABORT: the button may never have come up. */
+    private boolean held;
+    private boolean swungThisTick;
 
-    void reset() {
+    /** A START: the client digs, or broke the block at once. Its block follows in {@link #target}, if it is known. */
+    void started() {
         possible = false;
-        known = false;
-        startPending = false;
+        blockKnown = false;
     }
 
-    void start() {
-        reset();
-        startPending = true;
-    }
-
-    /** An ABORT of a dig that was started. */
-    void abort() {
-        possible = true;
-        startPending = false;
-    }
-
+    /** The block of the last START. */
     void target(int x, int y, int z) {
-        if (startPending) {
-            startPending = false;
-            known = true;
-            box.set(x - SLACK, y - SLACK, z - SLACK, x + 1.0D + SLACK, y + 1.0D + SLACK, z + 1.0D + SLACK);
-        }
+        block.set(x, y, z, x + 1.0D, y + 1.0D, z + 1.0D).expand(SLACK);
+        blockKnown = true;
     }
 
-    /** The last START's dig was aborted and may go on: a FINISH without a START is vanilla. */
-    boolean possible() {
-        return possible;
+    /** An ABORT, or a FINISH after which the client keeps the block. */
+    void stopped() {
+        possible = blockKnown;
+        held = possible;
+    }
+
+    /** The client can no longer go on with the block. */
+    void ended() {
+        possible = false;
+    }
+
+    /** The button may still be down since the ABORT, or swung at the block in the tick that just ended. */
+    boolean mayHold() {
+        return possible && held || swungThisTick;
     }
 
     /**
-     * Whether the tick's mouse-over (its look from the position before its move) may hold the aborted block: a swing
-     * with no START and no attack is then the held button's, as a fresh click on a block sends START.
+     * At a tick-ending flying packet, before the position moves: the clicks among {@code swings} (outside digs, places
+     * and uses) of the span it ends, given its attacks and its look.
      */
-    boolean aimedAt(SelfState self, int protocol, float yaw, float pitch) {
-        if (!possible || !known || !self.hasPosition()) {
-            return false;
+    int clicks(PlayerContext player, int swings, int attacks, float yaw, float pitch) {
+        swungThisTick = false;
+        if (!possible || swings == 0 && attacks == 0) {
+            return swings;
         }
-        LookVector.vanilla(yaw, pitch, look);
-        return hit(self, SelfState.EYE_HEIGHT)
-                || (self.sneaking() || self.eyeHeightUncertain()) && hit(self, Protocols.sneakEyeHeight(protocol));
+        int gap = player.tickGap();
+        if (attacks == 0 && swings > 1 + gap) {
+            possible = false; // no client swings twice a tick at a block without a START
+            return swings;
+        }
+        // An attack's tick picked the entity: only the span's other ticks (1.9+) may have dug.
+        int ticks = attacks > 0 ? gap : 1 + gap;
+        boolean dug = swings > 0 && ticks > 0 && onBlock(player, yaw, pitch);
+        held &= dug && attacks == 0;
+        swungThisTick = dug;
+        return dug ? Math.max(0, swings - ticks) : swings;
     }
 
-    private boolean hit(SelfState self, double eye) {
-        return Intersections.rayEntryDistance(self.x(), self.y() + eye, self.z(), look.x, look.y, look.z, box) <= REACH;
+    private boolean onBlock(PlayerContext player, float yaw, float pitch) {
+        SelfState self = player.self();
+        if (!self.hasPosition() || player.selfPossiblyRiding()) {
+            return true; // the eye is not known
+        }
+        pick.follow(player);
+        int eyeCount = pick.eyes(player, eyes, 0);
+        int looks = pick.rotations(self.yaw(), self.pitch(), yaw, pitch, self.yaw(), self.pitch(), player.tickGap() > 0,
+                yaws, pitches);
+        for (int l = 0; l < looks; l++) {
+            LookVector.variant(pick.lookFormula(), 0, yaws[l], pitches[l], look);
+            for (int e = 0; e < eyeCount; e++) {
+                if (Intersections.rayEntryDistance(self.x(), self.y() + eyes[e], self.z(), look.x, look.y, look.z,
+                        block) <= REACH) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

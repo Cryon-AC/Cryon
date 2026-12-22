@@ -1,7 +1,8 @@
 # StepA, StepB
 
 Code: `core/.../check/fly/FlyChecks` (`judgeStep`, network thread; it shares Fly's model of when a move follows from
-the client's own physics). Native 1.8.x clients only. New checks: alert and `violations.log`; no setback and no ban by
+the client's own physics). 1.9+ clients (ViaVersion): the same limits plus the move threshold after idle ticks, flag
+only (`docs/CLIENT-1.9.md`). New checks: alert and `violations.log`; no setback and no ban by
 default (`mitigate: false`, `ban-vl: 0`).
 
 | Check | Fails | Targets |

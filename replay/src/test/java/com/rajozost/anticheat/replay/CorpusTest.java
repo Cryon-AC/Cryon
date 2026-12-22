@@ -60,6 +60,8 @@ import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -266,6 +268,69 @@ class CorpusTest {
         void attach(PlayerContext ctx);
 
         void summary(String line);
+
+        /**
+         * The client's protocol. A 1.9+ client (ViaVersion) is wired as {@code CheckService.attach} wires one: its
+         * combat without the edge interpretations and without mobs, and only the checks registered for it count
+         * ({@link #registeredForVia}); the others still run, and their violations go to {@link #unregistered}.
+         */
+        default int protocol() {
+            return Protocols.V1_8;
+        }
+
+        /** A violation of a check the plugin does not register for this client's version (not counted, not rated). */
+        default void unregistered(com.rajozost.anticheat.core.check.Violation v) {
+        }
+    }
+
+    /**
+     * The checks {@code CheckService.attach} registers for a 1.9+ client (ViaVersion): its version branches
+     * ({@code CheckService.VIA_FLAG_ONLY}) next to Reach, Hitbox, Misplace, Client and Crasher. Keep in step with that
+     * method; what a class does not judge for the version (CriticalsC, InventoryWalkD from 1.13) it leaves out itself.
+     */
+    static boolean registeredForVia(CheckType t) {
+        switch (t.family()) {
+            case "Reach":
+            case "Hitbox":
+            case "Misplace":
+            case "Timer":
+            case "Client":
+            case "Crasher":
+            case "Prediction":
+            case "GroundSpoof":
+            case "Jump":
+            case "Sprint":
+            case "FastLadder":
+            case "Phase":
+            case "Speed":
+            case "Fly":
+            case "Step":
+            case "Aim":
+            case "AutoClicker":
+            case "AutoBlock":
+            case "KeepSprint":
+            case "Criticals":
+            case "Scaffold":
+            case "Tower":
+            case "FastPlace":
+            case "FastBreak":
+            case "AutoTool":
+            case "Interact":
+            case "Nuker":
+            case "BadPackets":
+            case "PacketOrder":
+            case "InventoryWalk":
+            case "ChestStealer":
+            case "Refill":
+            case "AutoPot":
+            case "FastEat":
+            case "FastBow":
+            case "Regen":
+                return true;
+            default:
+                return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                        || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
+        }
     }
 
     /** One trace through every replayable check, as the corpus runs it; with a probe, nothing is asserted. */
@@ -288,7 +353,12 @@ class CorpusTest {
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
         LagScoreChecks[] lagScoreHolder = new LagScoreChecks[1];
+        boolean via = probe != null && Protocols.newerThan18(probe.protocol());
         ViolationSink rate = v -> {
+            if (via && !registeredForVia(v.check)) {
+                probe.unregistered(v);
+                return;
+            }
             if (probe != null) {
                 probe.onViolation(v);
             }
@@ -322,7 +392,7 @@ class CorpusTest {
             if (firstFlagAt[0] < 0 && v.confirmed) {
                 firstFlagAt[0] = holder[0].evaluatedAttacks();
             }
-        });
+        }, !via);
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(cfg, rate);
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
@@ -371,7 +441,7 @@ class CorpusTest {
         AutoToolChecks autoTool = new AutoToolChecks(cfg, rate);
         FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, rate);
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
-        // InteractA needs blocks and is not replayed; B counts every other player as cover, as WallB.
+        // InteractA on traces with blocks only (as WallA); B counts every other player as cover, as WallB.
         InteractChecks interact = new InteractChecks(cfg, rate);
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
         FlyChecks fly = new FlyChecks(cfg, rate);
@@ -383,7 +453,8 @@ class CorpusTest {
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
         PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
-        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate);
+        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate,
+                via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
@@ -422,6 +493,10 @@ class CorpusTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctxHolder[0] = ctx;
+            if (via) {
+                // Other versions give mobs other boxes: their hits on mobs are not judged (CheckService.attach).
+                ctx.setTrackMobs(false);
+            }
             lagScoreHolder[0] = new LagScoreChecks(cfg, rate, ctx);
             ctx.addTickListener(lagScoreHolder[0]);
             if (probe != null) {
@@ -490,6 +565,7 @@ class CorpusTest {
                     }
                     gateCount[0] = 0;
                     walls.clear();
+                    interact.clear();
                     return;
                 }
                 // The server applies the tick's hits right after the network thread released them.
@@ -504,6 +580,18 @@ class CorpusTest {
                 }
                 gateCount[0] = 0;
                 walls.drain(wallView, nanos, WallChecks.NEVER, ++wallMark[0], wallMark[0]);
+                interact.drain(wallView, nanos, InteractChecks.NEVER, wallMark[0], wallMark[0]);
+            });
+            // ScaffoldF/H and NukerB on traces that name their scan boxes (from 2026-12-22): the clicked or dug block's
+            // state the client certainly had, as the plugin's BlockSync passes it on the main thread.
+            WorldClicks clicks = new WorldClicks();
+            ctx.addPlaceListener(clicks);
+            ctx.addDigListener(clicks);
+            ctx.addTickListener((p, nanos) -> {
+                if (wallView.scans()) {
+                    clicks.judge(p, wallView, scaffold, nuker);
+                }
+                clicks.n = 0;
             });
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
@@ -545,6 +633,7 @@ class CorpusTest {
             ctx.addTickListener(scaffold);
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);
+            ctx.addPacketFieldListener(interact);
             ctx.addTickListener(interact);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
@@ -578,6 +667,7 @@ class CorpusTest {
             ctx.addInteractListener(packetOrder);
             ctx.addFlagListener(packetOrder);
             ctx.addTickListener(packetOrder);
+            ctx.addWindowListener(packetOrder);
             ctx.addFlagListener(autoBlock);
             ctx.addItemUseListener(autoBlock);
             ctx.addPlaceListener(autoBlock);
@@ -649,14 +739,19 @@ class CorpusTest {
                 @Override
                 public void traceBlock(long nanos, int x, int y, int z, int state) {
                     super.traceBlock(nanos, x, y, z, state);
-                    blocks.block(x, y, z, state);
-                    wallView.written(nanos, x, y, z);
+                    TraceBlockView.block(blocks, wallView, nanos, x, y, z, state);
                 }
 
                 @Override
                 public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
                     super.traceChunk(nanos, kind, chunkX, chunkZ);
                     blocks.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+                }
+
+                @Override
+                public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+                    super.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
+                    TraceBlockView.scan(blocks, wallView, nanos, reset, x0, y0, z0, x1, y1, z1);
                 }
 
                 @Override
@@ -764,6 +859,9 @@ class CorpusTest {
                     summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),
                             interact.failures(t), interact.violations(t), interact.digsJudged(),
                             interact.playerJudged()));
+                } else {
+                    summary.append(String.format(" %s %d/%d (%d judged with blocks)", t.id(), interact.failures(t),
+                            interact.violations(t), interact.wallJudged()));
                 }
             } else if (t == CheckType.PINGSPOOF_G) {
                 summary.append(String.format(Locale.ROOT, " %s %d/%d (%d windows, largest gap %.1f ms)", t.id(),
@@ -822,6 +920,8 @@ class CorpusTest {
             } else if (PacketOrderChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d ticks)", t.id(), packetOrder.failures(t),
                         packetOrder.violations(t), t == CheckType.PACKETORDER_A ? packetOrder.judgedTargetTicks()
+                                : t == CheckType.PACKETORDER_D ? packetOrder.judgedOrderTicks()
+                                : t == CheckType.PACKETORDER_E ? packetOrder.judgedClickTicks()
                                 : packetOrder.judgedDigTicks()));
             } else if (AutoBlockChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d)", t.id(), autoBlock.failures(t),
@@ -930,7 +1030,8 @@ class CorpusTest {
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_C), "FastPlaceC failed a trace without FastPlace");
         // No trace dug or clicked blocks it could not pick (no Nuker, ghost hand or freecam).
-        for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D}) {
+        for (CheckType t : new CheckType[]{CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
+                CheckType.INTERACT_D, CheckType.INTERACT_E}) {
             assertEquals(0, interact.failures(t), t.id() + " failed a trace without Nuker or ghost hand");
         }
         // No trace dropped or made up transaction answers, and the order is exact.
@@ -948,6 +1049,7 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_U), "BadPacketsU failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_X), "BadPacketsX failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_V), "BadPacketsV failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_W), "BadPacketsW failed a trace");
         if (!label.equals("cheat")) {
             assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");
         }
@@ -986,6 +1088,8 @@ class CorpusTest {
         assertEquals(0, nuker.failures(CheckType.NUKER_C), "NukerC failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_A), "PacketOrderA failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_B), "PacketOrderB failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_D), "PacketOrderD failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_E), "PacketOrderE failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_A), "AutoBlockA failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_B), "AutoBlockB failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
@@ -1015,7 +1119,7 @@ class CorpusTest {
             assertEquals(0, killAura.failures(CheckType.KILLAURA_I), "KillAuraI failed a legit trace");
         }
         for (CheckType t : new CheckType[]{CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C,
-                CheckType.CRASHER_D, CheckType.CRASHER_E}) {
+                CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F}) {
             assertEquals(0, crasher.failures(t), t.id() + " failed a trace");
         }
         if (!expected.contains("Timer")) {
@@ -1220,5 +1324,69 @@ class CorpusTest {
         InputStream in = CorpusTest.class.getResourceAsStream("/corpus/" + name);
         assertNotNull(in, name);
         return in;
+    }
+
+    /** The block clicks and digs of one tick, for ScaffoldF/H and NukerB. */
+    static final class WorldClicks implements PlayerContext.PlaceListener, PlayerContext.DigListener {
+        private static final int MAX = 8;
+        final int[] x = new int[MAX];
+        final int[] y = new int[MAX];
+        final int[] z = new int[MAX];
+        /** Click: {@code face << 24 | cursor}; dig: -1 START, -2 FINISH. */
+        final int[] info = new int[MAX];
+        int n;
+        private int face = -1;
+        private int dig = -1;
+
+        @Override
+        public void onBlockPlace(PlayerContext player, int face, long nanos) {
+            this.face = face;
+        }
+
+        @Override
+        public void onPlaceTarget(PlayerContext player, int bx, int by, int bz, int cx, int cy, int cz) {
+            int f = face;
+            face = -1;
+            if (f >= 0 && f <= 5 && n < MAX) {
+                add(bx, by, bz, f << 24 | (cx & 0xFF) << 16 | (cy & 0xFF) << 8 | (cz & 0xFF));
+            }
+        }
+
+        @Override
+        public void onDig(PlayerContext player, int action, long nanos) {
+            dig = action == ConnectionEvents.DIG_START ? -1 : action == ConnectionEvents.DIG_FINISH ? -2 : 0;
+        }
+
+        @Override
+        public void onDigTarget(PlayerContext player, int bx, int by, int bz, int blockId, int itemId,
+                                int efficiency) {
+            int d = dig;
+            dig = 0;
+            if (d < 0 && n < MAX) {
+                add(bx, by, bz, d);
+            }
+        }
+
+        private void add(int bx, int by, int bz, int i) {
+            x[n] = bx;
+            y[n] = by;
+            z[n] = bz;
+            info[n] = i;
+            n++;
+        }
+
+        void judge(PlayerContext p, TraceBlockView view, ScaffoldChecks scaffold, NukerChecks nuker) {
+            for (int i = 0; i < n; i++) {
+                int state = view.certainState(x[i], y[i], z[i]);
+                if (state < 0) {
+                    continue;
+                }
+                if (info[i] >= 0) {
+                    scaffold.clickedBlock(p, x[i], y[i], z[i], state, info[i]);
+                } else {
+                    nuker.dugBlock(p, x[i], y[i], z[i], state, info[i] == -2);
+                }
+            }
+        }
     }
 }

@@ -8,12 +8,13 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
 /**
- * PacketOrderA and PacketOrderB: what one 1.8.9 client tick can contain. See {@code docs/checks/packetorder.md}.
+ * PacketOrderA-E: what one 1.8.9 client tick can contain. See {@code docs/checks/packetorder.md}.
  *
  * <p>{@code Minecraft.runTick} picks what the crosshair is on once ({@code objectMouseOver}) and every click of the
  * tick uses that pick: {@code clickMouse} attacks the picked entity or digs the picked block, {@code rightClickMouse}
@@ -34,6 +35,22 @@ import java.util.function.Supplier;
  *       one exception is {@code onPlayerDamageBlock} while the attack button is held on a block. NoSlow and AutoBlock
  *       "switch" modes that send {@code C09} to another slot and straight back keep the server's item use and
  *       bypass the slowdown.</li>
+ *   <li><b>PacketOrderD</b>: the inventory key, the drop key and the clicks in the wrong order. {@code runTick} lets
+ *       an open screen handle all mouse and keyboard events first ({@code C0E}/{@code C0D}), then handles the
+ *       inventory key ({@code C16} and the screen), the drop key ({@code C07} drop), and only then releases, attacks,
+ *       uses and digs (with their {@code C0A}); a screen opened in the tick takes input from the next tick. So a
+ *       {@code C16} after a swing, attack, right click, {@code C08}, release, dig, drop or window click/close of its
+ *       tick, a drop after a swing, attack, right click, {@code C08}, release, dig or window click/close, and a window
+ *       click or close after the tick's {@code C16} are impossible (1.8.9 and 1.7.10 {@code runTick}). AutoArmor,
+ *       InventoryCleaner and AutoPot modules that open the inventory and click at once, or drop and open around their
+ *       own clicks.</li>
+ *   <li><b>PacketOrderE</b>: a pickup ({@code C0E} mode 0 on a slot, or the double click's mode 6) and a shift-click
+ *       (mode 1) in one tick. {@code GuiContainer.mouseClicked}/{@code mouseReleased} send mode 1 with shift down and
+ *       mode 0 or 6 without, reading {@code Keyboard.isKeyDown}, which only changes when the frame polls the keyboard;
+ *       an open screen handles every queued mouse event in one {@code handleInput}, so all clicks of a tick see the
+ *       same shift state. A held stack dropped outside the window (slot -999) is mode 0 with either state and does not
+ *       count. AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both. Not judged in creative (its
+ *       inventory screen makes up its own clicks).</li>
  * </ul>
  * Exact: no margin. Not judged in a tick the camera may have been on another entity or spectator mode is possible.
  * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
@@ -42,7 +59,8 @@ import java.util.function.Supplier;
  * ({@link PlayerContext#swingMayBeDroppedInTick}). O(1) per packet, no allocation unless it reports.
  */
 public final class PacketOrderChecks implements PlayerContext.DigListener, PlayerContext.PlaceListener,
-        PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener {
+        PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener,
+        PlayerContext.WindowListener {
 
     private static final int NONE = 0;
     private static final int ATTACK = 1;
@@ -58,6 +76,23 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private final SubCheck swing = new SubCheck(CheckType.PACKETORDER_B);
     private final SubCheck slot = new SubCheck(CheckType.PACKETORDER_C);
     private final TickSpans spans = new TickSpans();
+    private final SubCheck order = new SubCheck(CheckType.PACKETORDER_D);
+    private final SubCheck shiftMix = new SubCheck(CheckType.PACKETORDER_E);
+    // E: clicks of the current tick made with shift up (mode 0 on a slot, mode 6) and with shift down (mode 1).
+    private int tickPickups;
+    private int tickQuickMoves;
+    private long judgedClickTicks;
+
+    // D: what the current tick sent so far (D_* bits), the first click's name, and the first order failure.
+    private static final int D_CLICK = 1;
+    private static final int D_DROP = 2;
+    private static final int D_WINDOW = 4;
+    private static final int D_OPEN = 8;
+    private int tickSent;
+    private String clickName;
+    private String orderFailure;
+    private boolean orderSeen;
+    private long judgedOrderTicks;
 
     // C: the latest C09 that must be followed directly by its action (client packet number), else -1.
     private long loneSlotPacket = -1;
@@ -99,6 +134,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int id) {
         if (cause == PlayerContext.FlagCause.ATTACK) {
             syncAction(player, "an attack");
+            clickPhase("an attack");
             attackedThisTick = true;
             entity(ATTACK, id);
         } else if (cause == PlayerContext.FlagCause.USE_ITEM) {
@@ -140,6 +176,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onInteract(PlayerContext player, long nanos, int id, boolean at, float x, float y, float z) {
         syncAction(player, "a right click");
+        clickPhase("an entity right click");
         entity(INTERACT, id);
     }
 
@@ -147,8 +184,10 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     public void onDig(PlayerContext player, int action, long nanos) {
         if (action == ConnectionEvents.DIG_DROP_ITEM || action == ConnectionEvents.DIG_DROP_STACK) {
             closeLoneSlot(player, "a drop (dropOneItem does not sync the slot)");
+            drop(player);
         } else {
             syncAction(player, "a dig");
+            clickPhase(action == ConnectionEvents.DIG_RELEASE_USE_ITEM ? "an item release" : "a dig");
         }
         if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_ABORT
                 || action == ConnectionEvents.DIG_FINISH) {
@@ -176,6 +215,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         syncAction(player, "a block click");
+        clickPhase("a block or item click (C08)");
         pendingDig = -1;
         block(PLACE, false, 0, 0, 0);
     }
@@ -183,6 +223,117 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
         block(PLACE, true, x, y, z);
+    }
+
+    // ---- D ---------------------------------------------------------------------------------------------------------
+
+    @Override
+    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
+    }
+
+    @Override
+    public void onOpenInventory(PlayerContext player, long nanos) {
+        orderSeen = true;
+        String before = (tickSent & D_CLICK) != 0 ? clickName : player.swungThisTick() ? "an arm swing"
+                : (tickSent & D_DROP) != 0 ? "a drop" : (tickSent & D_WINDOW) != 0 ? "a window click or close" : null;
+        if (before != null && orderFailure == null) {
+            orderFailure = "opened the inventory (C16) after " + before + " in the same tick (runTick handles the"
+                    + " inventory key before the drop key and the clicks, and an open screen takes every key)";
+        }
+        tickSent |= D_OPEN;
+    }
+
+    @Override
+    public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
+        windowAction("clicked in a window (C0E)");
+        if (mode == 1) {
+            tickQuickMoves++;
+        } else if (mode == 6 || mode == 0 && slot != -999) {
+            tickPickups++;
+        }
+    }
+
+    @Override
+    public void onWindowClose(PlayerContext player, boolean fromServer) {
+        if (!fromServer) {
+            windowAction("closed a window (C0D)");
+        }
+    }
+
+    private void windowAction(String what) {
+        if ((tickSent & D_OPEN) != 0 && orderFailure == null) {
+            orderFailure = what + " in the tick it opened the inventory (C16): a screen takes input from the next"
+                    + " tick";
+        }
+        tickSent |= D_WINDOW;
+    }
+
+    /** A {@code C07} drop: {@code runTick}'s drop key comes after the screen's input and before every click. */
+    private void drop(PlayerContext player) {
+        orderSeen = true;
+        String before = (tickSent & D_CLICK) != 0 ? clickName : player.swungThisTick() ? "an arm swing"
+                : (tickSent & D_WINDOW) != 0 ? "a window click or close" : null;
+        if (before != null && orderFailure == null) {
+            orderFailure = "dropped an item (C07) after " + before + " in the same tick (runTick handles the drop key"
+                    + " before the clicks, and an open screen takes every key)";
+        }
+        tickSent |= D_DROP;
+    }
+
+    /** A release, attack, right click, {@code C08} or dig: {@code runTick}'s click handling. */
+    private void clickPhase(String name) {
+        if ((tickSent & D_CLICK) == 0) {
+            clickName = name;
+        }
+        tickSent |= D_CLICK;
+    }
+
+    /** PacketOrderE: one tick's clicks share one shift state. A single click says nothing and drains no buffer. */
+    private void judgeShift(PlayerContext player) {
+        int pickups = tickPickups;
+        int quickMoves = tickQuickMoves;
+        tickPickups = 0;
+        tickQuickMoves = 0;
+        if (pickups + quickMoves < 2 || player.protocol() > Protocols.V1_8 || player.postActionThisTick() >= 0
+                || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            return;
+        }
+        CheckSettings e = config.get().get(CheckType.PACKETORDER_E);
+        if (!e.enabled) {
+            return;
+        }
+        judgedClickTicks++;
+        if (pickups > 0 && quickMoves > 0) {
+            shiftMix.fail(player, e, sink, 1.0D, String.format("sent %d pickup and %d shift-click window clicks in one"
+                    + " tick (all clicks of a tick see the same shift key)", pickups, quickMoves));
+        } else {
+            shiftMix.pass(e);
+        }
+    }
+
+    private void judgeOrder(PlayerContext player) {
+        boolean seen = orderSeen || (tickSent & D_OPEN) != 0;
+        String failure = orderFailure;
+        tickSent = 0;
+        clickName = null;
+        orderFailure = null;
+        orderSeen = false;
+        // Not judged: a tick an action came after the previous flying packet (BadPacketsK's), a camera on another
+        // entity, possible spectator mode (the hotbar keys and middle click drive the spectator menu).
+        if (!seen || player.protocol() > Protocols.V1_8 || player.postActionThisTick() >= 0
+                || player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+            return;
+        }
+        CheckSettings d = config.get().get(CheckType.PACKETORDER_D);
+        if (!d.enabled) {
+            return;
+        }
+        judgedOrderTicks++;
+        if (failure != null) {
+            order.fail(player, d, sink, 1.0D, failure);
+        } else {
+            order.pass(d);
+        }
     }
 
     private void entity(int kind, int id) {
@@ -234,6 +385,8 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         boolean oneTick = spans.next(player);
         closeLoneSlot(player, "the tick's movement packet");
         judgeSlot(player, oneTick);
+        judgeOrder(player);
+        judgeShift(player);
         boolean hadTarget = entityKind != NONE || blockKind != NONE;
         String failedTarget = conflict;
         int dug = digs;
@@ -278,7 +431,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         attackedThisTick = false;
         // onPlayerDamageBlock syncs without a packet while the button is held on a block; adventure mode may refuse
         // the dig after the sync (clickBlock), spectator mode has no hotbar.
-        boolean holdOnBlock = player.digging() || ticksSinceDig <= DIG_HOLD_TICKS;
+        boolean holdOnBlock = player.digging() || player.mayResumeDig() || ticksSinceDig <= DIG_HOLD_TICKS;
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
         }
@@ -301,11 +454,23 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PACKETORDER_A || type == CheckType.PACKETORDER_B || type == CheckType.PACKETORDER_C;
+        return type == CheckType.PACKETORDER_A || type == CheckType.PACKETORDER_B || type == CheckType.PACKETORDER_C
+                || type == CheckType.PACKETORDER_D || type == CheckType.PACKETORDER_E;
     }
 
     private SubCheck check(CheckType type) {
-        return type == CheckType.PACKETORDER_A ? target : type == CheckType.PACKETORDER_B ? swing : slot;
+        return type == CheckType.PACKETORDER_A ? target : type == CheckType.PACKETORDER_B ? swing
+                : type == CheckType.PACKETORDER_C ? slot : type == CheckType.PACKETORDER_D ? order : shiftMix;
+    }
+
+    /** Ticks with two or more pickups and shift-clicks judged by PacketOrderE. */
+    public long judgedClickTicks() {
+        return judgedClickTicks;
+    }
+
+    /** Ticks with an inventory open ({@code C16}) or a drop judged by PacketOrderD. */
+    public long judgedOrderTicks() {
+        return judgedOrderTicks;
     }
 
     /** Ticks with a slot change after other actions judged by PacketOrderC. */

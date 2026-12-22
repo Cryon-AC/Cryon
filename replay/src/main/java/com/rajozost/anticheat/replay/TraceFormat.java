@@ -89,7 +89,10 @@ public final class TraceFormat {
     public static final byte JOIN_PING = 57;
     /** {@code short actionNumber}: the action number a {@code C0E} carries; precedes its click (from 2026-11-23). */
     public static final byte CLIENT_CLICK_ACTION = 58;
-    /** {@code byte kind, int a, b, c, d, e}: raw C07/C08/C0B fields; precedes the packet's record (from 2026-11-23). */
+    /**
+     * {@code byte kind, int a, b, c, d, e}: raw C07/C08/C0B fields; precedes the packet's record (from 2026-11-23).
+     * Kind 4 is a {@code C18} spectate on its own (from 2026-12-22).
+     */
     public static final byte CLIENT_RAW_FIELDS = 59;
     /** {@code byte kind, int hookId, b, c, d}: a signal about the own fishing hook (from 2026-11-24). */
     public static final byte SERVER_FISH_SIGNAL = 60;
@@ -173,6 +176,34 @@ public final class TraceFormat {
      * {@link #SERVER_ENTITY_RELATIVE_MOVE} of 0). See {@code ConnectionEvents.serverEntityRotation}.
      */
     public static final byte SERVER_ENTITY_ROTATION = 75;
+
+    /**
+     * {@code int protocol}: the server's own protocol when it is not 1.8.8's 47; first record, before
+     * {@link #CLIENT_VERSION} (from 2026-12-22). See {@code ConnectionEvents.serverVersion}.
+     */
+    public static final byte SERVER_VERSION = 76;
+
+    /**
+     * Trace-only record (not a packet): {@code boolean reset, int x0, short y0, int z0, int x1, short y1, int z1}, the
+     * box of cells the platform scans around the player from now on; a cell in it with no {@code TRACE_BLOCK} is air;
+     * {@code reset}: all blocks known before are void (from 2026-12-22). See
+     * {@code ConnectionEvents.traceScan}.
+     */
+    public static final byte TRACE_SCAN = 77;
+
+    /**
+     * {@code float speed}: the attack speed ViaVersion on the server writes into this 1.9+ client's own {@code S20}s;
+     * right after {@link #CLIENT_VERSION} and {@link #CLIENT_TICK_END} when it does (from 2026-12-22). See
+     * {@code ConnectionEvents.serverViaAttackSpeed}.
+     */
+    public static final byte SERVER_VIA_ATTACK_SPEED = 78;
+
+    /**
+     * {@code byte windowId, short slot, int item}: the item of a hotbar stack in window 0 ({@code id << 16 | data},
+     * data 0 with durability, -1 empty), right before the {@code S2F} or {@code S30} that sends it (from 2026-12-22).
+     * See {@code ConnectionEvents.serverSlotItem}.
+     */
+    public static final byte SERVER_SLOT_ITEM = 79;
 
     private TraceFormat() {
     }

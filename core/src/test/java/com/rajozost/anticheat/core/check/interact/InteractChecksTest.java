@@ -34,7 +34,10 @@ class InteractChecksTest {
     private final List<Violation> raised = new ArrayList<>();
     private final InteractChecks checks = new InteractChecks(CheckConfig::defaults, raised::add);
     private boolean wall = true;
-    private final BlockView blocks = (x, y, z, acked) -> wall && x == 2 && y >= 60 && y <= 70 && z >= -5 && z <= 5;
+    /** Instead of the wall: one full block at (2, 64, 0), over which the top of the block at x 4 stays visible. */
+    private boolean lowWall;
+    private final BlockView blocks = (x, y, z, acked) -> wall && x == 2 && y >= 60 && y <= 70 && z >= -5 && z <= 5
+            || lowWall && x == 2 && y == 64 && z == 0;
     private long now;
     private long mark;
     private double px = 0.5;
@@ -99,6 +102,55 @@ class InteractChecksTest {
     }
 
     // ---- InteractA ----
+
+    @Test
+    void digThroughALowWallWhileTheTopShowsFails() {
+        // The block's top shows over the low wall, but the look goes to its middle, through the wall (GhostHand,
+        // Nuker with rotations that ignore walls).
+        wall = false;
+        lowWall = true;
+        lookAt(4.5, 64.5, 0.5);
+        dig(4, 64, 0);
+        dig(4, 64, 0);
+        drain();
+        assertEquals(2, checks.failures(CheckType.INTERACT_A), raised.toString());
+        assertTrue(raised.get(0).detail.contains("2,64,0"), raised.get(0).detail);
+    }
+
+    @Test
+    void digOverALowWallPasses() {
+        wall = false;
+        lowWall = true;
+        lookAt(4.5, 65.0, 0.5);
+        dig(4, 64, 0);
+        lookAt(4.9, 64.9, 0.5);
+        dig(4, 64, 0);
+        drain();
+        assertEquals(0, checks.failures(CheckType.INTERACT_A), raised.toString());
+        assertEquals(2, checks.wallJudged());
+    }
+
+    @Test
+    void clickThroughALowWallWhileTheTopShowsFails() {
+        // A chest opened at the middle of its west face, the cursor's cube hidden behind the low wall.
+        wall = false;
+        lowWall = true;
+        lookAt(4.0, 64.5, 0.5);
+        clickWest(4, 64, 0, 64.5, 0.5);
+        clickWest(4, 64, 0, 64.5, 0.5);
+        drain();
+        assertEquals(2, checks.failures(CheckType.INTERACT_A), raised.toString());
+    }
+
+    @Test
+    void clickOverALowWallPasses() {
+        wall = false;
+        lowWall = true;
+        lookAt(4.0, 64.95, 0.5);
+        clickWest(4, 64, 0, 64.95, 0.5);
+        drain();
+        assertEquals(0, checks.failures(CheckType.INTERACT_A), raised.toString());
+    }
 
     @Test
     void chestOpenedThroughAWallFails() {

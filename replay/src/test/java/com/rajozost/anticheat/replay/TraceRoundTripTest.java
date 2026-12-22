@@ -106,6 +106,23 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void scanRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "scan", uuid, "")) {
+            writer.traceScan(3L, true, -12, 0, 7, -4, 255, 15);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+                seen.add(nanos + " " + reset + " " + x0 + " " + y0 + " " + z0 + " " + x1 + " " + y1 + " " + z1);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("3 true -12 0 7 -4 255 15"), seen);
+    }
+
+    @Test
     void entityViewRoundTripsAndWidensASnapshotSpawn() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -177,6 +194,32 @@ class TraceRoundTripTest {
         });
         assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true",
                 "5 via 23130", "6 input 256", "7 input 127", "8 input 511"), seen);
+    }
+
+    @Test
+    void attackChargeRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "charge", uuid, "")) {
+            writer.serverViaAttackSpeed(1L, 20.0F);
+            writer.serverSlotItem(2L, 0, 36, 276 << 16);
+            writer.serverSlotItem(3L, 0, 44, ConnectionEvents.ITEM_EMPTY);
+            writer.serverSlotItem(4L, 0, 40, 373 << 16 | 16421);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverViaAttackSpeed(long nanos, float speed) {
+                seen.add(nanos + " speed " + speed);
+            }
+
+            @Override
+            public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+                seen.add(nanos + " " + windowId + " " + slot + " " + item);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 speed 20.0", "2 0 36 " + (276 << 16), "3 0 44 -1",
+                "4 0 40 " + (373 << 16 | 16421)), seen);
     }
 
     @Test
@@ -253,6 +296,29 @@ class TraceRoundTripTest {
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
         assertEquals(5, ctx.protocol());
         org.junit.jupiter.api.Assertions.assertTrue(ctx.legacyClient());
+    }
+
+    @Test
+    void serverVersionRecordRoundTripsBeforeTheClientVersion() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "modern", uuid, "")) {
+            writer.serverVersion(1L, 774);
+            writer.clientVersion(2L, 774);
+        }
+        PlayerContext ctx = new PlayerContext(uuid, "modern");
+        assertEquals(47, ctx.serverProtocol());
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
+        assertEquals(774, ctx.serverProtocol());
+        assertEquals(774, ctx.protocol());
+        // A trace without it comes from a 1.8.8 server.
+        ByteArrayOutputStream old = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(old, "old", uuid, "")) {
+            writer.clientVersion(1L, 5);
+        }
+        PlayerContext legacy = new PlayerContext(uuid, "old");
+        new TraceReader(new ByteArrayInputStream(old.toByteArray())).replay(legacy);
+        assertEquals(47, legacy.serverProtocol());
     }
 
     @Test

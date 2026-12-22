@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -143,6 +144,13 @@ public final class VanillaCombatSimulation {
          * tick's held flying packet (KillAuraA and BadPacketsK see the answers between them).
          */
         public boolean flyingHoldBank;
+        /**
+         * 1.21.11+ ({@code Protocols.picksWithItemRange}): the client holds an item, to which ViaVersion gives an attack
+         * range, so it picks with that first: the head yaw, the box grown by 0.1, a ray of 3 plus its motion along the
+         * look, the attack only with the hit point within 3.1 (a reach cheat adds its excess to that). False: fists,
+         * the normal pick only.
+         */
+        public boolean holdsItem = true;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -591,6 +599,41 @@ public final class VanillaCombatSimulation {
     }
 
     /** Distance along {@code look} from a point inside {@code box} to where the ray leaves it. */
+    /** A 1.9+ player's vertical motion on flat ground after a tick: {@code (0 - 0.08) * 0.98}. */
+    private static final double GROUND_MOTION_Y = (0.0D - 0.08D) * 0.98D;
+
+    /**
+     * The 1.21.11 item pick on one box ({@code AttackRange.getClosesetHit}, {@code ProjectileUtil.getHitEntitiesAlong}
+     * and {@code getManyEntityHitResult}) for a ray of this length: the eye inside the box, the ray's entry into it, or
+     * from its entry into the box grown by the margin towards the box's centre. Null when it finds nothing.
+     */
+    static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
+        if (real.contains(ex, ey, ez)) {
+            return new double[]{ex, ey, ez};
+        }
+        double t = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, real);
+        if (t <= length) {
+            return new double[]{ex + look.x * t, ey + look.y * t, ez + look.z * t};
+        }
+        Aabb grown = new Aabb().copyFrom(real).expand((double) 0.1F);
+        double g = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, grown);
+        if (!(g <= length)) {
+            return null;
+        }
+        double qx = ex + look.x * g;
+        double qy = ey + look.y * g;
+        double qz = ez + look.z * g;
+        double dx = 0.5D * (real.minX + real.maxX) - qx;
+        double dy = 0.5D * (real.minY + real.maxY) - qy;
+        double dz = 0.5D * (real.minZ + real.maxZ) - qz;
+        double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double u = Intersections.rayEntryDistance(qx, qy, qz, dx / l, dy / l, dz / l, real);
+        if (u == Intersections.MISS) {
+            return null;
+        }
+        return new double[]{qx + dx / l * u, qy + dy / l * u, qz + dz / l * u};
+    }
+
     private static double exitDistance(double ex, double ey, double ez, Vec3 look, Aabb box) {
         double t = Double.POSITIVE_INFINITY;
         if (look.x != 0.0D) {
@@ -654,12 +697,23 @@ public final class VanillaCombatSimulation {
                     bX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
                     bZ + MobSizes.halfWidth(cfg.mobType))
                     : new Aabb().setPlayer(bX, eY, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
-            double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
-            boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;
-            double reach = eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach;
+            // 1.21.11+ with an item: ViaVersion's attack range picks first (LocalPlayer.raycastHitResult); when it
+            // finds the target, its hit point decides (Minecraft.startAttack), else the normal pick runs.
+            double[] itemPoint = null;
+            if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem) {
+                Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0, headYaw, cPitch, new Vec3());
+                double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
+                itemPoint = itemPick(ex, ey, ez, head, box, 3.0D + Math.max(0.0D, known));
+            }
+            double shift = itemPoint == null ? 0.0D : AttackGeometry.ITEM_MARGIN;
+            double d = itemPoint == null ? Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box)
+                    : Math.sqrt((itemPoint[0] - ex) * (itemPoint[0] - ex) + (itemPoint[1] - ey) * (itemPoint[1] - ey)
+                    + (itemPoint[2] - ez) * (itemPoint[2] - ez));
+            boolean far = d > 3.0 + shift && d <= cfg.reach + shift && cfg.farHitChance < 1.0;
+            double reach = (eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach) + shift;
             boolean allowed = true;
             if (cfg.smartReach && !(cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick)) {
-                reach = Math.min(reach, 3.0);
+                reach = Math.min(reach, 3.0 + shift);
             } else if (cfg.smartReach) {
                 // Only hits the server's model allows: the target as a client that handled every update a hold later
                 // shows it (lagX..., interpolated like the real view).
@@ -689,7 +743,16 @@ public final class VanillaCombatSimulation {
                     toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
                 }
             }
-            if (!flyingHolding && cfg.rightClickChance > 0 && d <= cfg.interactReach
+            if (!flyingHolding && itemPoint != null && cfg.rightClickChance > 0
+                    && Intersections.pointDistance(ex, ey, ez, box) < cfg.interactReach
+                    && random.nextDouble() < cfg.rightClickChance) {
+                // The item pick's hit point; the click is sent while the box is within the entity reach.
+                float hx = (float) (itemPoint[0] - sX);
+                float hy = (float) (itemPoint[1] - eY);
+                float hz = (float) (itemPoint[2] - sZ);
+                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
+                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
+            } else if (!flyingHolding && itemPoint == null && cfg.rightClickChance > 0 && d <= cfg.interactReach
                     && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
                 // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.

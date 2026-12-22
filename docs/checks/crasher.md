@@ -75,6 +75,25 @@ Traces carry no chat, so E is covered by `CrasherChecksTest` only (held Tab at 3
 pass; 100 commands at once and 500 tab completions at once fail). Wanted: live test with a legit player spamming a
 clickable chat command and holding Tab.
 
+## CrasherF: creative and tab-complete packets outside their screen (2026-12-22, #268)
+
+- `C10` creative inventory action while the client cannot be in creative (no applied or pending creative game mode,
+  `GameModeTracker`; not judged until the game mode is known). The 1.8.9 client sends it only through
+  `PlayerControllerMP.sendSlotPacket` and `sendPacketDropItem`, both gated on `isCreative()` (the creative inventory,
+  creative pick-block, creative drops). The 1.8.8 server ignores the action outside creative, but only after it
+  decoded the item's NBT, which is what item crashers send it for.
+- `C14` tab completion longer than 100 characters outside creative from a 1.7-1.10 client: `GuiChat`'s field holds
+  100 characters and the request carries the text up to the cursor; only a command block (edited in creative) holds
+  more. 1.11+ clients (256-character chat, Brigadier commands) and clients whose version is still pending are not
+  judged. Every tab completion runs on the main thread.
+- Exact: each failure weighs 2, the second is confirmed. New check: alerts only (`mitigate` off and ban-vl 0); with
+  `mitigate` on the packet is dropped like A-E.
+
+Traces carry neither packet, so F is covered by `CrasherChecksTest` (creative action in and outside creative, a
+100-character completion passes and 101 fails, a command block in creative and 1.11+ clients are not judged). Source:
+GrimAC's CrashB and CrashH (idea only, no code copied; Grim's second CrashH rule, 64 characters without a space, is not
+taken: a long link typed into chat and completed with Tab is legit on 1.8.9).
+
 ## Before the join (2026-12-22)
 
 The session starts in `PlayerJoinEvent`, but the server's PLAY handler takes packets as soon as the login ends, and a

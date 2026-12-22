@@ -53,6 +53,18 @@ final class TraceBlocks {
     private int z0;
     private int z1;
     private UUID world;
+    /** All of the prepared box's chunks are loaded, so every cell of it was read. */
+    private boolean boxRead;
+    /** {@link #written} was emptied and the trace has not been told yet ({@link #takeNewBox()}). */
+    private boolean resetPending = true;
+    private boolean reportedReset;
+    /** The box last reported by {@link #takeNewBox()}; {@code reportedY0} -1: none (or an empty box). */
+    private int reportedX0;
+    private int reportedY0 = -1;
+    private int reportedZ0;
+    private int reportedX1;
+    private int reportedY1;
+    private int reportedZ1;
     private int[] out = new int[256];
     private int count;
 
@@ -90,6 +102,70 @@ final class TraceBlocks {
             boolean inBox = cx <= x1 >> 4 && cz <= z1 >> 4;
             chunks[i] = inBox && w.isChunkLoaded(cx, cz) ? w.getChunkAt(cx, cz) : null;
         }
+        boxRead = chunks[0] != null && (x1 >> 4 == baseX || chunks[2] != null) && (z1 >> 4 == baseZ || chunks[1] != null)
+                && (x1 >> 4 == baseX || z1 >> 4 == baseZ || chunks[3] != null);
+    }
+
+    /**
+     * After a scan: true once for each new box whose cells were all read (every chunk loaded), and after every
+     * {@link #forget()}, which the trace then names ({@code traceScan}, {@link #boxReset()}, the box in
+     * {@link #boxX0()} .. {@link #boxZ1()}): air inside it is known, and on a reset all blocks known before are void
+     * (the blocks written from this scan on are the whole world; the box is empty if it was not all read).
+     */
+    boolean takeNewBox() {
+        reportedReset = resetPending;
+        resetPending = false;
+        if (!boxRead) {
+            if (!reportedReset) {
+                return false;
+            }
+            reportedX0 = 0;
+            reportedY0 = -1;
+            reportedZ0 = 0;
+            reportedX1 = 0;
+            reportedY1 = -2;
+            reportedZ1 = 0;
+            return true;
+        }
+        if (!reportedReset && x0 == reportedX0 && y0 == reportedY0 && z0 == reportedZ0 && x1 == reportedX1
+                && y1 == reportedY1 && z1 == reportedZ1) {
+            return false;
+        }
+        reportedX0 = x0;
+        reportedY0 = y0;
+        reportedZ0 = z0;
+        reportedX1 = x1;
+        reportedY1 = y1;
+        reportedZ1 = z1;
+        return true;
+    }
+
+    boolean boxReset() {
+        return reportedReset;
+    }
+
+    int boxX0() {
+        return reportedX0;
+    }
+
+    int boxY0() {
+        return reportedY0;
+    }
+
+    int boxZ0() {
+        return reportedZ0;
+    }
+
+    int boxX1() {
+        return reportedX1;
+    }
+
+    int boxY1() {
+        return reportedY1;
+    }
+
+    int boxZ1() {
+        return reportedZ1;
     }
 
     /**
@@ -139,6 +215,8 @@ final class TraceBlocks {
     private void forget() {
         written.clear();
         generation++;
+        reportedY0 = -1;
+        resetPending = true;
     }
 
     /** Forget what was written: the next scan writes the whole (wider) surroundings again. */

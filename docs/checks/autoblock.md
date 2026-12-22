@@ -92,7 +92,7 @@ time: 1.9.4, 1.12.2, 1.16.5, 1.21.3, 1.21.4, 1.21.11, 3 seeds, 2 minutes each: 0
 shield packets a 1.9.4 client fails A 28 times in 2 minutes at 25 ms; with only one transaction of margin, 5 times
 (no-delay mode, 75 ms); a sword `C08` tracked with the patch off, 467 times. A packet AutoBlock (the block re-sent
 every tick) is confirmed by A in every mode and release at every network; unblock and re-block in one tick by B
-(1.12.2, 1.16.5, 1.21.4). The real 1.12.2 trace (`ViaTraceTest`, 49 judged clicks): 0 failures.
+(1.12.2, 1.16.5, 1.21.4). The real 1.21.9+ trace (`ViaTraceTest`, 49 judged clicks): 0 failures.
 
 ## Measured (2026-12-05)
 
