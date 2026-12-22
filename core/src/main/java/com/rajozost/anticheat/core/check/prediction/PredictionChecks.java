@@ -238,6 +238,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final CheckSettings OFF = new CheckSettings(false, false, 10.0D, 0.0D, 0.0D);
     /** Network thread: translator idle packets since the last tick of a client that skips idle ticks. */
     private int fillers;
+    private int lastSneakChanges;
+    private int lastSprintChanges;
+    /** {@link #qGhosts}: the ticks that may have been skipped, and these flags. */
+    private static final int GHOST_SNEAK_EITHER = 1 << 8;
+    private static final int GHOST_SPRINT_EITHER = 1 << 9;
     private final MovementPredictor.Tick tick = new MovementPredictor.Tick();
     private final long[] pSeq = new long[MAX_VELOCITIES];
     private final long[] pArrive = new long[MAX_VELOCITIES];
@@ -581,6 +586,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             ghosts = Math.min(fillers + player.skippedBeforeTick(), MovementPredictor.MAX_GHOSTS);
             fillers = 0;
+            // The client sends its sneak and sprint changes in the ticks it skips too: two or more since the last
+            // flying packet passed through the other state, which a skipped tick may have run with.
+            SelfState s = player.self();
+            if (s.sneakChanges() - lastSneakChanges >= 2) {
+                ghosts |= GHOST_SNEAK_EITHER;
+            }
+            if (s.sprintChanges() - lastSprintChanges >= 2) {
+                ghosts |= GHOST_SPRINT_EITHER;
+            }
+            lastSneakChanges = s.sneakChanges();
+            lastSprintChanges = s.sprintChanges();
         }
         latency = player.latency();
         SelfState self = player.self();
@@ -1383,7 +1399,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
         t.protocol = world.protocol();
-        t.ghosts = qGhosts[i];
+        t.ghosts = qGhosts[i] & 0xFF;
+        t.ghostSneakEither = (qGhosts[i] & GHOST_SNEAK_EITHER) != 0;
+        t.ghostSprintEither = (qGhosts[i] & GHOST_SPRINT_EITHER) != 0;
         hungry = (flags & HUNGRY) != 0;
         fight = (flags & FIGHT) != 0;
         blindStart = (flags & BLIND_START) != 0;

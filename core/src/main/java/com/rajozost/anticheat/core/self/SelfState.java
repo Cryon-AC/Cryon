@@ -112,18 +112,33 @@ public final class SelfState {
         this.onGround = onGround;
     }
 
+    /** Sneak changes ({@code C0B}) since the connection began: two between flying packets passed the other state. */
+    private int sneakChanges;
+    /** Sprint changes, as {@link #sneakChanges}. */
+    private int sprintChanges;
+
+    public int sneakChanges() {
+        return sneakChanges;
+    }
+
+    public int sprintChanges() {
+        return sprintChanges;
+    }
+
     public void onEntityAction(int action, int startSneaking, int stopSneaking, int startSprinting, int stopSprinting) {
         if (action == startSneaking || action == stopSneaking) {
             boolean now = action == startSneaking;
             if (now != sneaking) {
                 sneaking = now;
                 sneakChangedTick = tick;
+                sneakChanges++;
             }
         } else if (action == startSprinting || action == stopSprinting) {
             boolean now = action == startSprinting;
             if (now != sprinting) {
                 sprinting = now;
                 sprintChangedTick = tick;
+                sprintChanges++;
             }
             sprintKnown = true;
         }

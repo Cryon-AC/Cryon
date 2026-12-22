@@ -133,6 +133,10 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Clip | exact compare | 1.18.2+ an axis is clipped only if it lost `1.0E-5F` (`Mth.equal`) |
 | Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block (a box over cells of different friction is not judged) |
 | Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)` (`DoubleIndexMath`) |
+| Ladder box | 2/16 deep | 3/16 deep (from #230) |
+| Climbing (ladder, vine) | x/z clamped to `0.15F`, y to `-0.15D`, sneak holds; lift 0.2 after a move against a wall | the same up to 1.13; 1.14+ y to `(double) -0.15F` and the lift also with the jump key (`(horizontalCollision \|\| jumping) && onClimbable()`), in the air too; the fall distance is cleared |
+| Soul sand | 7/8 high, x0.4 per block the box touches after the move | the same up to 1.14; 1.15+ x`(double) 0.4F` once, the speed factor of the block at the feet or else the one at the friction height (1.20+: under the supporting block; a box over cells that differ is not judged) |
+| Snow layer | (layers - 1) / 8 high | the same; 1.13+ one layer has no box (ViaVersion may show it as two, so one layer is not judged for 1.13+) |
 
 World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
 uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
@@ -145,7 +149,10 @@ as ticks (`tickStatusOnly`); the most ticks that can have run before a packet (`
 last tick plus `PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
 the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
 or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
-stops at a fixed point. A tick the search explained directly is followed loosely when one idle tick could have run
+stops at a fixed point. The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
+flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
+after a run takes the run's sprint as the one before it (the air speed reads it up to 1.18.1). On a ladder or vine the
+lift after each skipped tick depends on a wall or the jump key, so the motion after such a tick is followed loosely. A tick the search explained directly is followed loosely when one idle tick could have run
 before it (held at an edge, or at rest), since its motion may be another. A velocity is never put into an idle run: a
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.

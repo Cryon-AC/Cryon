@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * 1.8.9 collision boxes of every block ({@code Block.addCollisionBoxesToList}, with the neighbour-dependent shapes of
  * stairs, fences, walls, panes, doors and chests), written from the 1.8.9 client's block classes. Shapes it cannot
@@ -207,7 +209,8 @@ public final class BlockShapes {
                 trapdoor(meta, a);
                 return;
             case 65:
-                ladder(meta, a);
+                // 1.9+ ladders are 3/16 deep (BlockLadder's boxes, 1.13+ Block.box(..., 3.0D)).
+                ladder(meta, w.protocol() >= Protocols.V1_9 ? 0.1875D : 0.125D, a);
                 return;
             case 78: { // snow layer: (layers - 1) / 8 high, so one layer is a box of height 0
                 int layers = (meta & 7) + 1;
@@ -697,8 +700,7 @@ public final class BlockShapes {
         }
     }
 
-    private static void ladder(int meta, Adder a) {
-        double f = 0.125;
+    private static void ladder(int meta, double f, Adder a) {
         // getStateFromMeta: EnumFacing.getFront(meta) (meta % 6), up and down become north.
         switch (meta % 6) {
             case 5: // east
