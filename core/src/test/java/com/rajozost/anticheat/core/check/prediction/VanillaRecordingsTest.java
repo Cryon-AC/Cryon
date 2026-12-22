@@ -58,7 +58,8 @@ class VanillaRecordingsTest {
                         release + " run " + runs + " " + r.features + ":" + r.seed + " " + run.flags);
             }
         }
-        assertTrue(runs == 5, "runs " + runs);
+        // 1.21+: also with Depth Strider boots, which its client may or may not have as an attribute.
+        assertTrue(runs == ("1.21.11".equals(release) ? 6 : 5), "runs " + runs);
     }
 
     private static DataInputStream open(String name) throws IOException {
