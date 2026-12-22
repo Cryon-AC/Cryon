@@ -276,6 +276,17 @@ they are now matched exactly too.
 Live test: a helper plugin teleports at join (`LOWEST`) and holds the join for 150 ms, with rejoin and respawn bots.
 Old code: 6 BadPacketsM on 4 legit and cheat bots. New code: 0, and 0 on the corpus.
 
+### Lost packets in setback bursts (2026-12-22)
+
+`legit-stuck-in-block-setbacks` (a legit player stuck in a block, the server sends 10-40 identical `S08`s per burst)
+failed M 272 times (266 confirmed). Every rise in unanswered teleports in that trace comes with a transaction answer
+that skipped older ones (6 times, BadPacketsA): a stretch of inbound packets, answers and `C06`s alike, never reached
+the bridge. A 1.8.9 client cannot skip a transaction, so the loss is upstream of us (the stream, not the client's
+choice), and the teleport answers were in it. Now a teleport proven ignored only by such a skipping answer is left to
+BadPacketsA (one failure per skip instead of one per `S08`); a cheat that cancels `S08`s and answers transactions in
+order still fails M. That trace: M 0 (A 6 unconfirmed, unchanged). The D and L failures at its start are answers to
+`S08`s written before the trace began (a trace artefact; a live session sees every `S08`).
+
 ## BadPacketsN: actions while dead (2026-11-22)
 
 A dead 1.8.9 client cannot touch the world. `Minecraft.runTick` opens `GuiGameOver` in the first tick after the
