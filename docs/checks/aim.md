@@ -192,6 +192,8 @@ Smoothing cheats make 4-34 runs per 1,000 at 100 %. So every judged turn that do
 run weighs 2 up to a step of 0.155 degree (about 102 %) and `2 x (0.155 / step)^2` above it, and the threshold is 4:
 three runs within about 200 judged turns confirm. The cost, in 432 short simulated smoothing sessions of all
 kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red team hole grew. `AimSensitivityTest`.
+A wider scan since (420 such fights over 140 sensitivities from 28 to 200 %): 4 confirmed, all of one hand
+(`legit-player-lag75-190ms`) at 100-139 %.
 
 **Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
 speed (exact repeats of that speed are AimD).
@@ -321,8 +323,6 @@ float (`byChance`).
 | Same, `(float) (a ± k * f1 * 0.15D)` | 32, 61 s | 32, 57 s |
 | Same, double sensitivity | 45-46, 20-21 s | 45-46, 18-19 s |
 | GCD fix at 27 sensitivities, 5 minutes of fighting, every formula: turns of up to 40 counts a tick | 131 of 139 confirmed | 132 |
-| Same, up to 12 counts | 110 | 105 |
-| Same, up to 5 counts | 81 | 69 (the lost ones land where the mouse does) |
 
 **Sensitivity search (2026-12-20).** A calm pitch change that no candidate makes at all (no whole count of any
 sensitivity) is skipped: it neither misses nor rules anything out. Before, tiny pitch nudges (0.0055 degrees every 4th
@@ -593,6 +593,17 @@ with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
 | share 0.88, smooth noise, 4 counts | 2 | 19 (AimM) |
 
 **Open:** AimM: a smoothed assist towards a wandering aim point is not yet separated from a hand; research notes are private.
+
+**AimD from 130 % up, against a strafing player (2026-12-22, open).** The fitted hands turn more evenly there than the
+default hand: 6 of 112 ten-minute fights at 130-200 % end with a confirmed AimD (three of them one hand; every player
+in the corpus is at 87 % or lower). A higher limit costs auras of a fixed speed (3-20 degrees a tick, 360 fights of 3 minutes):
+
+| Equal turns of 20 | 9 (now) | 10 | 11 | 12 |
+|---|---|---|---|---|
+| Hands, confirmed of 112 | 6 | 2 | 1 | 0 |
+| Auras, confirmed of 360 | 230 | 212 | 196 | 187 |
+
+The limit stays until a legit trace at 150-200 % shows whether a real hand does it.
 
 **AimD at high sensitivity (false flag, fixed).** At 150-200 % sensitivity one mouse step is 0.33-0.61 degree, so
 AimD's "turns of half a degree" are one or two counts, and a hand tracking a target turns by the same few counts tick
