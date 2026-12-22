@@ -9,7 +9,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.21.4 bots via ViaVersion
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -170,10 +170,11 @@ position every 5 s.
 
 The same server with ViaVersion 5.13.1 (GitHub release, SHA-256 checked, `TestServer.via`). ViaVersion 5 needs Java
 17+, so the server runs on `live.java17` (default: the test JVM) with `use-native-transport=false` (the 1.8 server's
-Netty 4.0 epoll transport cannot read buffers on Java 17+). Bots (`ModernBot`) join as 1.12.2 (protocol 340) or
-1.21.4 (769): their own handshake and login, 1.21.4's configuration phase (brand, client information, known packs,
+Netty 4.0 epoll transport cannot read buffers on Java 17+). Bots (`ModernBot`) join as 1.12.2 (protocol 340), 1.16.5
+(754), 1.20.1 (763) or 1.21.4 (769): their own handshake and login, 1.21.4's configuration phase (brand, client information, known packs,
 keep-alive, ping, finish), and packet ids taken from ViaVersion's own packet enums (`ClientboundPackets1_12_1`,
-`ServerboundPackets1_12_1`, `ClientboundPackets1_21_2`, `ServerboundPackets1_21_4`, the 1.20.5/1.21 configuration
+`ServerboundPackets1_12_1`, `ClientboundPackets1_16_2`, `ServerboundPackets1_16_2`, `ClientboundPackets1_19_4`,
+`ServerboundPackets1_19_4`, `ClientboundPackets1_21_2`, `ServerboundPackets1_21_4`, the 1.20.5/1.21 configuration
 enums). The game logic is `Bot`'s; packets are read into the 1.8 layout and written in the release's own. Rules of the
 release (`Protocols`, `docs/CLIENT-1.9.md`):
 
@@ -191,11 +192,22 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
   `minecraft:sprinting`) from the server.
 
-`ModernBot` does not decode newer chunk formats: the world is flat (`ClientWorld.flatTop`), so these bots only fight
-and walk on flat ground. Roster: 1.12.2 and 1.21.4 PvP pairs, a 1.21.4 player against a 1.8.9 one, a walker per
-release, each straight and at 150 ms; and two controls (a 3.4-block reach cheat on 1.12.2 and on 1.21.4 against a
-dummy of the same release), which must be caught by ReachA/B or HitboxA/B and stay out of the corpus. Report
+Worlds (`ModernChunks`): chunk data of each format (1.12 values spanning longs; 1.16 packed per long with heightmap
+NBT and biome array; 1.18+ paletted block and biome containers per section, NBT without root name from 1.20.2), block
+updates (1.14+ position layout) and section updates (1.12 multi-block, 1.16.2+ section position and varlongs, 1.16.x's
+trust-edges flag). 1.13+ state ids map to 1.8 blocks with tables generated from vanilla's `blocks.json` report
+(`live-test/tools/modern_blocks.py` → `src/main/resources/modern-blocks/<release>.tsv`); unknown states count as
+stone. Ticks of unloaded chunks are skipped like the client does. 1.8 builds courses only in loaded chunks, so a bot
+stands in the middle of its course while it is built (`setupX`).
+
+Roster: PvP pairs of every release and a 1.21.4 player against a 1.8.9 one; sneak bridging and parkour of every
+release, a walker per release (and 1.8.9), and swimming on 1.12.2, all straight; at 150 ms the PvP pairs and the
+1.16.5 and 1.21.4 bridgers and parkour runners; and two controls (a 3.4-block reach cheat on 1.12.2 and on 1.21.4
+against a dummy of the same release), which must be caught by ReachA/B or HitboxA/B and stay out of the corpus.
+Swimming stays on 1.12.2: 1.13+ water (swimming pose, the water-drag changes) is not in `PlayerPhysics`. Report
 `live-via-report.md` (it also lists the 1.21.4 attribute ids and bases the bot saw), traces in `via/corpus/`.
+`-Dlive.humans.blocks=true` prints the blocks around each bot and every chunk and block update with
+`live.humans.debug`.
 
 ## Platform CPU (`LivePerfTest`, B4)
 

@@ -73,11 +73,13 @@ public final class Connection implements Closeable {
         s.connect(new InetSocketAddress(host, port), 10_000);
         s.setSoTimeout(30_000);
         Connection c = new Connection(s);
-        // Handshake (next state 2 = login) and Login Start (1.19.3+: and the UUID; 1.20.2+ always).
+        // Handshake (next state 2 = login) and Login Start (1.19.3-1.20.1: an optional UUID; 1.20.2+ the UUID).
         c.send(0x00, new Buf().writeVarInt(protocol).writeString(host).writeShort(port).writeVarInt(2));
         Buf start = new Buf().writeString(name);
         if (protocol >= PROTOCOL_1_20_2) {
             start.writeUuid(offlineUuid(name));
+        } else if (protocol >= 761) {
+            start.writeBoolean(true).writeUuid(offlineUuid(name)); // 1.19.3-1.20.1: an optional UUID
         }
         c.send(0x00, start);
         while (true) {

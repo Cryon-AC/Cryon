@@ -74,6 +74,8 @@ class LiveHumansTest {
         /** Client protocol: 47 (1.8.9, {@link Bot}) or a {@link ModernBot} release. */
         int protocol = 47;
         final List<String> setup = new ArrayList<>();
+        /** Where the bot stands while its course is built: 1.8 builds only in loaded chunks (view distance 4). */
+        double setupX = Double.NaN;
         String activity;
         IntSupplier activityCount;
         int activityMin;
@@ -99,8 +101,12 @@ class LiveHumansTest {
         }
 
         String clientName() {
-            return protocol == ModernBot.V1_12_2 ? "1.12.2" : protocol == ModernBot.V1_21_4 ? "1.21.4" : "1.8.9";
+            return protocol == ModernBot.V1_12_2 ? "1.12.2" : protocol == ModernBot.V1_16_5 ? "1.16.5"
+                    : protocol == ModernBot.V1_20_1 ? "1.20.1" : protocol == ModernBot.V1_21_4 ? "1.21.4" : "1.8.9";
         }
+
+        /** Stacks the server gives ({@code give}); a newer client holds them from the start (no slot decoding). */
+        int dirtStacks;
 
         Human activity(String what, int min, IntSupplier count) {
             activity = what;
@@ -173,26 +179,35 @@ class LiveHumansTest {
         return h;
     }
 
+    private static final int[] MODERN = {ModernBot.V1_12_2, ModernBot.V1_16_5, ModernBot.V1_20_1, ModernBot.V1_21_4};
+
+    private static String tag(int protocol) {
+        return protocol == ModernBot.V1_12_2 ? "12" : protocol == ModernBot.V1_16_5 ? "16"
+                : protocol == ModernBot.V1_20_1 ? "20" : protocol == ModernBot.V1_21_4 ? "21" : "8";
+    }
+
     /**
-     * Newer clients through ViaVersion on the server (scenario {@code via}): 1.12.2 and 1.21.4 PvP pairs, a 1.21.4
-     * player against a 1.8.9 one, and walkers of each release, straight and at 150 ms. Flat ground only
-     * ({@link ModernBot} does not read newer chunk formats).
+     * Newer clients through ViaVersion on the server (scenario {@code via}): 1.12.2, 1.16.5, 1.20.1 and 1.21.4 PvP
+     * pairs, a 1.21.4 player against a 1.8.9 one, walkers, sneak bridging and parkour of every release, swimming on
+     * 1.12.2 (1.13+ water physics are not in the core's {@code PlayerPhysics}), straight; at 150 ms the PvP pairs and
+     * the 1.16.5 and 1.21.4 bridgers and parkour runners. Two reach controls must be caught.
      */
     static List<Human> viaHumans() {
         List<Human> h = new ArrayList<>();
         long seed = 0x5649;
         Link[] links = {LINKS[0], LINKS[2]};
-        int[][] pairs = {{ModernBot.V1_12_2, ModernBot.V1_12_2}, {ModernBot.V1_21_4, ModernBot.V1_21_4},
-            {ModernBot.V1_21_4, 47}};
-        String[] tags = {"12", "21", "21v8"};
         for (int i = 0; i < links.length; i++) {
             Link l = links[i];
-            String t = l.profile == null ? "c" : l.tag.replace("ms", "");
-            int row = i * 200;
+            boolean clean = l.profile == null;
+            String t = clean ? "c" : l.tag.replace("ms", "");
+            int row = i * 400;
+            int[][] pairs = {{MODERN[0], MODERN[0]}, {MODERN[1], MODERN[1]}, {MODERN[2], MODERN[2]},
+                {MODERN[3], MODERN[3]}, {MODERN[3], 47}};
             for (int k = 0; k < pairs.length; k++) {
-                int z = row + k * 40;
-                String an = "V" + tags[k] + "A" + t;
-                String bn = "V" + tags[k] + "B" + t;
+                int z = row + k * 30;
+                String pt = k == 4 ? "21v8" : tag(pairs[k][0]);
+                String an = "V" + pt + "A" + t;
+                String bn = "V" + pt + "B" + t;
                 Fighter a = new Fighter(bn);
                 a.cps = 8.5D;
                 a.cpsDrift = 1.2D;
@@ -214,14 +229,52 @@ class LiveHumansTest {
                 h.add(ha);
                 h.add(hb);
             }
-            if (l.profile == null) {
-                // Controls: a reach cheat of each newer release must be caught (so the checks do judge them).
+            for (int k = 0; k < MODERN.length; k++) {
+                int pr = MODERN[k];
+                boolean full = clean || pr == ModernBot.V1_16_5 || pr == ModernBot.V1_21_4;
+                if (!full) {
+                    continue;
+                }
+                int bz = row + 160 + k * 20;
+                Bridger bridger = new Bridger(GROUND + 2, bz, 300);
+                Human hb = new Human("VBridge" + tag(pr) + t, "bridge", l, seed++, -1.5, GROUND + 3, bz + 0.5, 90.0F,
+                        bridger).client(pr).activity("blocks placed", 15, () -> bridger.placed);
+                hb.setup.add(String.format(Locale.ROOT, "fill -3 %d %d 0 %d %d stone", GROUND + 2, bz, GROUND + 2,
+                        bz));
+                hb.dirtStacks = 6;
+                h.add(hb);
+                int pz = bz + 10;
+                Parkour parkour = new Parkour(GROUND, pz, 100, 169);
+                Human hp = new Human("VParkour" + tag(pr) + t, "parkour", l, seed++, 101.5, GROUND + 1, pz + 0.5,
+                        -90.0F, parkour).client(pr).activity("gap jumps landed", 8, () -> parkour.jumps);
+                hp.setupX = 135.5;
+                hp.setup.addAll(Parkour.course(100, 170, GROUND, pz, seed * 31L));
+                h.add(hp);
+            }
+            if (clean) {
+                int[] walkers = {MODERN[0], MODERN[1], MODERN[2], MODERN[3], 47};
+                for (int k = 0; k < walkers.length; k++) {
+                    int z = row + k * 25;
+                    Walker w = new Walker(-60.5, z + 0.5, 8);
+                    Human hw = new Human("VWalk" + tag(walkers[k]) + t, "walk", l, seed++, -60.5, GROUND, z + 0.5,
+                            0.0F, w).client(walkers[k]);
+                    hw.activity("ticks", 600, () -> (int) hw.bot.ticks);
+                    h.add(hw);
+                }
+                // Swimming: 1.12.2 (water physics as 1.8 up to 1.12).
+                int poolZ = row + 260;
+                Swimmer swimmer = new Swimmer(-70, poolZ, -61, poolZ + 5);
+                Human sw = new Human("VSwim12" + t, "swim", l, seed++, -72.5, GROUND, poolZ + 2.5, -90.0F, swimmer)
+                        .client(ModernBot.V1_12_2).activity("ticks in water", 200, () -> swimmer.waterTicks);
+                sw.setup.add(Swimmer.pool(-70, poolZ, -61, poolZ + 5, GROUND - 1));
+                h.add(sw);
+                // Controls: a reach cheat of 1.12.2 and 1.21.4 must be caught (so the checks do judge them).
                 int[] rel = {ModernBot.V1_12_2, ModernBot.V1_21_4};
                 for (int k = 0; k < rel.length; k++) {
-                    int z = row + 200 + k * 40;
-                    String dn = "VDummy" + (k == 0 ? "12" : "21");
-                    Human c = new Human("VReach" + (k == 0 ? "12" : "21"), "cheat-reach", l, seed++, 0.5, GROUND,
-                            z + 0.5, -90.0F, com.rajozost.anticheat.live.script.Cheats.reach(dn)).client(rel[k]);
+                    int z = row + 300 + k * 30;
+                    String dn = "VDummy" + tag(rel[k]);
+                    Human c = new Human("VReach" + tag(rel[k]), "cheat-reach", l, seed++, 0.5, GROUND, z + 0.5,
+                            -90.0F, com.rajozost.anticheat.live.script.Cheats.reach(dn)).client(rel[k]);
                     c.expected.addAll(Arrays.asList("ReachA", "ReachB", "HitboxA", "HitboxB"));
                     c.activity("attacks", 10, () -> c.bot.attacksSent);
                     Human d = new Human(dn, "dummy", l, seed++, 4.5, GROUND, z + 0.5, 90.0F,
@@ -230,16 +283,6 @@ class LiveHumansTest {
                     h.add(c);
                     h.add(d);
                 }
-            }
-            int[] walkers = {ModernBot.V1_12_2, ModernBot.V1_21_4, 47};
-            String[] wt = {"12", "21", "8"};
-            for (int k = 0; k < walkers.length; k++) {
-                int z = row + 120 + k * 25;
-                Walker w = new Walker(0.5, z + 0.5, 8);
-                Human hw = new Human("VWalk" + wt[k] + t, "walk", l, seed++, 0.5, GROUND, z + 0.5, 0.0F, w)
-                        .client(walkers[k]);
-                hw.activity("ticks", 600, () -> (int) hw.bot.ticks);
-                h.add(hw);
             }
         }
         return h;
@@ -293,6 +336,14 @@ class LiveHumansTest {
                 for (Human other : humans) {
                     x.bot.knowPlayer(other.name);
                 }
+                if (x.protocol != 47) {
+                    for (int k = 0; k < x.dirtStacks; k++) {
+                        x.bot.inventory[36 + k] = new int[] {3, 64, 0};
+                    }
+                }
+                for (int k = 0; k < x.dirtStacks; k++) {
+                    x.setup.add("give " + x.name + " dirt 64");
+                }
                 x.bot.sensitivity = 0.3F + (float) x.bot.random.nextInt(9) * 0.05F;
                 x.bot.fps = FPS[x.bot.random.nextInt(FPS.length)];
                 x.bot.carrySubCounts = true;
@@ -306,8 +357,8 @@ class LiveHumansTest {
             }
             waitUntil(() -> humans.stream().allMatch(x -> x.bot.spawned || !x.bot.connected()), 60);
             for (Human x : humans) {
-                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name, x.x, x.y, x.z,
-                        x.yaw));
+                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name,
+                        Double.isNaN(x.setupX) ? x.x : x.setupX, x.y, x.z, x.yaw));
                 server.command("effect " + x.name + " 11 100000 255 true");
             }
             // Courses are built once a bot stands next to them (the chunks are loaded), then the items.
@@ -334,6 +385,17 @@ class LiveHumansTest {
                         System.out.printf(Locale.ROOT, "[%3ds] %s %.2f %.2f %.2f ground=%s water=%s %s=%d%n", s, x.name,
                                 x.bot.p.x, x.bot.p.y, x.bot.p.z, x.bot.p.onGround, x.bot.p.inWater, x.activity,
                                 x.activityCount.getAsInt());
+                        if (Boolean.getBoolean("live.humans.blocks")) {
+                            StringBuilder sb = new StringBuilder("      blocks");
+                            int bx = Bot.floor(x.bot.p.x), bz = Bot.floor(x.bot.p.z);
+                            for (int dx = -2; dx <= 2; dx++) {
+                                sb.append(' ').append(bx + dx).append(':');
+                                for (int dy = 2; dy <= 6; dy++) {
+                                    sb.append(x.bot.world.state(bx + dx, dy, bz)).append(',');
+                                }
+                            }
+                            System.out.println(sb);
+                        }
                     }
                 }
             }

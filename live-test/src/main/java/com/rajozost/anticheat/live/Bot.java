@@ -203,6 +203,10 @@ public class Bot {
      * chunk under the player is loaded first, 1.21.4: until the level is loaded).
      */
     protected boolean tickBeforeSpawn = true;
+    /** 1.9+: no player tick (and no movement packet) while the chunk under the player is not loaded. */
+    protected boolean skipUnloaded;
+    /** Eye height while sneaking ({@code Protocols.sneakEyeHeight}: 1.54 up to 1.13.2, 1.27 from 1.14). */
+    protected float sneakEye = 1.62F - 0.08F;
     /** The pick: a player's box grows by this ({@code Protocols.pickBorder}). */
     protected double pickBorder = Aabb.COLLISION_BORDER;
     /** The pick aims with the current yaw (1.11+), not the head yaw of the last tick. */
@@ -566,7 +570,9 @@ public class Bot {
             // sendClickBlockToController(false): the attack key is up again, so a miss locks only this tick's clicks.
             leftClickCounter = 0;
         }
-        if (health > 0.0F) {
+        if (skipUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
+            // 1.9+: LocalPlayer.tick only runs (and sends) where the chunk under the player is loaded.
+        } else if (health > 0.0F) {
             playerUpdate();
         } else if (deathTime < 20) {
             deathTime++;
@@ -720,11 +726,7 @@ public class Bot {
     }
 
     public float eyeHeight() {
-        float f = 1.62F;
-        if (sneakKey && !screenOpen) {
-            f -= 0.08F;
-        }
-        return f;
+        return sneakKey && !screenOpen ? sneakEye : 1.62F;
     }
 
     /** {@code Minecraft.clickMouse}. */

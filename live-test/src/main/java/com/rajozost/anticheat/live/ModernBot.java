@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * A bot that joins as a 1.12.2 or 1.21.4 client (through ViaVersion on the server): its own handshake, login and
+ * A bot that joins as a 1.12.2, 1.16.5, 1.20.1 or 1.21.4 client (through ViaVersion on the server): its own handshake, login and
  * (1.21.4) configuration phase, its own packet ids and layouts, and its release's client rules where they differ from
  * 1.8.9 ({@code docs/CLIENT-1.9.md}, {@link Protocols}): the movement packet only when something changed (1.21.4: and
  * a tick end packet every tick), a position at least every 20 ticks, the move threshold, the motion cutoff 0.003, the
@@ -19,16 +19,94 @@ import java.util.concurrent.ConcurrentHashMap;
  * (1.17+), the input packet (1.21.2+) and the chunk batch acknowledgement (1.20.2+).
  *
  * <p>The game logic is {@link Bot}'s: packets are read into the 1.8 layout the bot handles, and the bot's 1.8 packets
- * are written in this release's layout. It does not decode the newer chunk formats: the world is flat
- * ({@link ClientWorld#flatTop}), so it plays only on flat ground (fights, walking); block changes are not seen.
+ * are written in this release's layout. Chunks and block changes are read by {@link ModernChunks} (1.13+ states
+ * through the release's block table).
  */
 public final class ModernBot extends Bot {
 
     public static final int V1_12_2 = 340;
+    public static final int V1_16_5 = 754;
+    public static final int V1_20_1 = 763;
     public static final int V1_21_4 = 769;
 
+    // Clientbound packets, by meaning: ids per release (ViaVersion's ClientboundPackets1_12_1, 1_16_2, 1_19_4 (1.20
+    // and 1.20.1 changed none), 1_21_2 (1.21.4 changed none)); -1: the release has no such packet.
+    private static final int KEEP_ALIVE = 0;
+    private static final int DISCONNECT = 1;
+    private static final int LOGIN = 2;
+    private static final int POSITION = 3;
+    private static final int TRANSACTION = 4; // 1.17+: ping
+    private static final int ADD_PLAYER = 5; // 1.20.2+: add entity
+    private static final int MOVE_POS = 6;
+    private static final int MOVE_POS_ROT = 7;
+    private static final int MOVE_ROT = 8;
+    private static final int TELEPORT_ENTITY = 9;
+    private static final int POSITION_SYNC = 10;
+    private static final int REMOVE_ENTITIES = 11;
+    private static final int MOTION = 12;
+    private static final int HEALTH = 13;
+    private static final int HELD = 14;
+    private static final int ATTRIBUTES = 15;
+    private static final int ENTITY_DATA = 16;
+    private static final int CHUNK = 17;
+    private static final int BLOCK = 18;
+    private static final int MULTI_BLOCK = 19;
+    private static final int BATCH_FINISHED = 20;
+    private static final int[][] IN = {
+        // 1.12.2
+        {0x1F, 0x1A, 0x23, 0x2F, 0x11, 0x05, 0x26, 0x27, 0x28, 0x4C, -1, 0x32, 0x3E, 0x41, 0x3A, 0x4E, 0x3C, 0x20,
+            0x0B, 0x10, -1},
+        // 1.16.5
+        {31, 25, 36, 52, 17, 4, 39, 40, 41, 86, -1, 54, 70, 73, 63, 88, 68, 32, 11, 59, -1},
+        // 1.20.1
+        {35, 26, 40, 60, 50, 3, 43, 44, 45, 104, -1, 62, 84, 87, 77, 106, 82, 36, 10, 67, -1},
+        // 1.21.4
+        {39, 29, 44, 66, 55, 1, 47, 48, 50, 119, 32, 71, 95, 98, 99, 124, 93, 40, 9, 78, 12},
+    };
+
+    // Serverbound, by meaning (ServerboundPackets1_12_1, 1_16_2, 1_19_4, 1_21_4).
+    private static final int S_TELEPORT = 0;
+    private static final int S_CLIENT_COMMAND = 1;
+    private static final int S_SETTINGS = 2;
+    private static final int S_TRANSACTION = 3; // 1.17+: pong
+    private static final int S_CLOSE = 4;
+    private static final int S_PAYLOAD = 5;
+    private static final int S_INTERACT = 6;
+    private static final int S_KEEP_ALIVE = 7;
+    private static final int S_POS = 8;
+    private static final int S_POS_ROT = 9;
+    private static final int S_ROT = 10;
+    private static final int S_STATUS = 11;
+    private static final int S_ACTION = 12;
+    private static final int S_COMMAND = 13;
+    private static final int S_HELD = 14;
+    private static final int S_SWING = 15;
+    private static final int S_USE_ON = 16;
+    private static final int S_USE = 17;
+    private static final int S_TICK_END = 18;
+    private static final int S_INPUT = 19;
+    private static final int S_LOADED = 20;
+    private static final int S_BATCH = 21;
+    private static final int[][] OUT = {
+        {0x00, 0x03, 0x04, 0x05, 0x08, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x0C, 0x14, 0x15, 0x1A, 0x1D, 0x1F, 0x20,
+            -1, -1, -1, -1},
+        {0, 4, 5, 7, 10, 11, 14, 16, 18, 19, 20, 21, 27, 28, 37, 44, 46, 47, -1, -1, -1, -1},
+        {0, 7, 8, 32, 12, 13, 16, 18, 20, 21, 22, 23, 29, 30, 40, 47, 49, 50, -1, -1, -1, -1},
+        {0, 10, 12, 43, 17, 20, 24, 26, 28, 29, 30, 31, 39, 40, 51, 58, 60, 61, 11, 41, 42, 9},
+    };
+
     public final int protocol;
+    private final int[] in;
+    private final int[] out;
     private final boolean v21;
+    /** 1.17+: the 1.8 server's transactions arrive as pings. */
+    private final boolean pongs;
+    /** 1.14+: the block position layout. */
+    private final boolean pos14;
+    /** 1.19+: block actions carry a prediction sequence number. */
+    private final boolean sequences;
+    private int sequence;
+    final ModernChunks chunks;
     /** Ping ids (1.17+) by the transaction action the bot was handed for them. */
     private final Map<Short, Integer> pings = new ConcurrentHashMap<>();
     private short nextPing;
@@ -52,18 +130,33 @@ public final class ModernBot extends Bot {
 
     public ModernBot(String name, long seed, Script script, int protocol) {
         super(name, seed, script);
-        if (protocol != V1_12_2 && protocol != V1_21_4) {
+        int r = protocol == V1_12_2 ? 0 : protocol == V1_16_5 ? 1 : protocol == V1_20_1 ? 2 : protocol == V1_21_4 ? 3
+                : -1;
+        if (r < 0) {
             throw new IllegalArgumentException("protocol " + protocol);
         }
         this.protocol = protocol;
-        this.v21 = protocol == V1_21_4;
+        in = IN[r];
+        out = OUT[r];
+        v21 = protocol == V1_21_4;
+        pongs = protocol >= Protocols.V1_17;
+        pos14 = protocol >= Protocols.V1_14;
+        sequences = protocol >= 759;
+        chunks = new ModernChunks(protocol);
         tickBeforeSpawn = false;
+        skipUnloaded = true;
         pickBorder = Protocols.pickBorder(protocol);
         pickCurrentYaw = !Protocols.picksWithHeadYaw(protocol);
         lookFormula = Protocols.lookFormula(protocol);
         swingAfterAttack = Protocols.swingsAfterAttack(protocol);
+        sneakEye = (float) Protocols.sneakEyeHeight(protocol);
         p.motionCutoff = Protocols.motionCutoff(protocol);
-        world.flatTop = 4;
+    }
+
+    /** The release's name. */
+    public String release() {
+        return protocol == V1_12_2 ? "1.12.2" : protocol == V1_16_5 ? "1.16.5" : protocol == V1_20_1 ? "1.20.1"
+                : "1.21.4";
     }
 
     @Override
@@ -71,192 +164,160 @@ public final class ModernBot extends Bot {
         return Connection.login(host, port, name, protocol);
     }
 
+    private int meaning(int id) {
+        for (int i = 0; i < in.length; i++) {
+            if (in[i] == id) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     // ---- inbound: the release's packets into the 1.8 layout ------------------------------------------------------
 
     @Override
-    protected void receive(int id, Buf in) {
-        if (v21) {
-            receive21(id, in);
-        } else {
-            receive12(id, in);
-        }
-    }
-
-    private void receive12(int id, Buf in) {
-        switch (id) {
-            case 0x1F: // Keep Alive: answered on the network thread
-                sendRaw(0x0B, new Buf().writeLong(in.readLong()));
+    protected void receive(int id, Buf b) {
+        switch (meaning(id)) {
+            case KEEP_ALIVE: // answered on the network thread
+                sendRaw(out[S_KEEP_ALIVE], new Buf().writeLong(b.readLong()));
                 break;
-            case 0x1A: // Disconnect
-                disconnectReason = "kicked: " + in.readString();
+            case DISCONNECT:
+                disconnectReason = "kicked (" + release() + ")";
                 break;
-            case 0x23: { // Join Game
-                int eid = in.readInt();
-                int mode = in.readUnsignedByte();
-                deliver(0x01, new Buf().writeInt(eid).writeByte(mode));
+            case LOGIN:
+                login(b);
                 break;
-            }
-            case 0x2F: { // Player Position And Look
-                double x = in.readDouble();
-                double y = in.readDouble();
-                double z = in.readDouble();
-                float yw = in.readFloat();
-                float pt = in.readFloat();
-                int flags = in.readByte();
-                teleportIds.add(in.readVarInt());
-                deliver(0x08, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yw).writeFloat(pt)
-                        .writeByte(flags));
-                break;
-            }
-            case 0x11: // Confirm Transaction: same layout
-                deliver(0x32, in);
-                break;
-            case 0x05: { // Spawn Player
-                int eid = in.readVarInt();
-                UUID uuid = in.readUuid();
-                spawn(eid, uuid, in.readDouble(), in.readDouble(), in.readDouble());
-                break;
-            }
-            case 0x26: // Entity Relative Move
-                relMove(0x15, in, false);
-                break;
-            case 0x27: // Entity Look And Relative Move
-                relMove(0x17, in, true);
-                break;
-            case 0x28: // Entity Look
-                deliver(0x16, new Buf().writeVarInt(in.readVarInt()));
-                break;
-            case 0x4C: { // Entity Teleport
-                int eid = in.readVarInt();
-                teleportEntity(eid, in.readDouble(), in.readDouble(), in.readDouble());
-                break;
-            }
-            case 0x32: // Destroy Entities: same layout
-                deliver(0x13, in);
-                break;
-            case 0x3E: // Entity Velocity: same layout
-                deliver(0x12, in);
-                break;
-            case 0x41: // Update Health
-                deliver(0x06, new Buf().writeFloat(in.readFloat()).writeVarInt(in.readVarInt()));
-                break;
-            case 0x3A: // Held Item Change
-                deliver(0x09, new Buf().writeByte(in.readByte()));
-                break;
-            case 0x4E: // Entity Properties: the 1.8 layout and keys
-                attributes12(in);
-                break;
-            case 0x3C: // Entity Metadata
-                metadata(in);
-                break;
-            default:
-                break; // chunks (flat world), sounds, chat, tab list, ...
-        }
-    }
-
-    private void receive21(int id, Buf in) {
-        switch (id) {
-            case 0x27: // Keep Alive
-                sendRaw(0x1A, new Buf().writeLong(in.readLong()));
-                break;
-            case 0x1D: // Disconnect (an NBT text component)
-                disconnectReason = "kicked (1.21.4)";
-                break;
-            case 0x2C: { // Login (play)
-                int eid = in.readInt();
-                in.readBoolean(); // hardcore
-                int dims = in.readVarInt();
-                for (int i = 0; i < dims; i++) {
-                    in.readString();
+            case POSITION:
+                if (v21) {
+                    position21(b);
+                } else {
+                    double x = b.readDouble();
+                    double y = b.readDouble();
+                    double z = b.readDouble();
+                    float yw = b.readFloat();
+                    float pt = b.readFloat();
+                    int flags = b.readByte();
+                    teleportIds.add(b.readVarInt());
+                    deliver(0x08, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yw)
+                            .writeFloat(pt).writeByte(flags));
                 }
-                in.readVarInt(); // max players
-                in.readVarInt(); // view distance
-                in.readVarInt(); // simulation distance
-                in.readBoolean();
-                in.readBoolean();
-                in.readBoolean();
-                in.readVarInt(); // dimension type
-                in.readString(); // dimension name
-                in.readLong(); // hashed seed
-                int mode = in.readUnsignedByte();
-                deliver(0x01, new Buf().writeInt(eid).writeByte(mode));
                 break;
-            }
-            case 0x42: { // Synchronize Player Position (1.21.2+)
-                int tid = in.readVarInt();
-                double x = in.readDouble();
-                double y = in.readDouble();
-                double z = in.readDouble();
-                double vx = in.readDouble();
-                double vy = in.readDouble();
-                double vz = in.readDouble();
-                float yw = in.readFloat();
-                float pt = in.readFloat();
-                int flags = in.readInt();
-                teleportIds.add(tid);
-                // The translator sends no motion: an absolute axis ends at 0, as in 1.8 (the bot zeroes it).
-                deliver(0x08, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yw).writeFloat(pt)
-                        .writeByte(flags & 0x1F));
+            case TRANSACTION:
+                if (pongs) {
+                    int pid = b.readInt();
+                    short action = nextPing++;
+                    pings.put(action, pid);
+                    deliver(0x32, new Buf().writeByte(0).writeShort(action).writeBoolean(false));
+                } else {
+                    deliver(0x32, b); // the 1.8 layout
+                }
                 break;
-            }
-            case 0x37: { // Ping: the 1.8 server's transaction
-                int pid = in.readInt();
-                short action = nextPing++;
-                pings.put(action, pid);
-                deliver(0x32, new Buf().writeByte(0).writeShort(action).writeBoolean(false));
-                break;
-            }
-            case 0x01: { // Add Entity: players only (offline UUIDs are version 3)
-                int eid = in.readVarInt();
-                UUID uuid = in.readUuid();
-                in.readVarInt(); // type
-                double x = in.readDouble();
-                double y = in.readDouble();
-                double z = in.readDouble();
-                if (uuid.version() == 3) {
+            case ADD_PLAYER: {
+                int eid = b.readVarInt();
+                UUID uuid = b.readUuid();
+                if (v21) {
+                    b.readVarInt(); // entity type; players are the offline UUIDs (version 3)
+                }
+                double x = b.readDouble();
+                double y = b.readDouble();
+                double z = b.readDouble();
+                if (!v21 || uuid.version() == 3) {
                     spawn(eid, uuid, x, y, z);
                 }
                 break;
             }
-            case 0x2F: // Move Entity Pos
-                relMove(0x15, in, false);
+            case MOVE_POS:
+                relMove(0x15, b);
                 break;
-            case 0x30: // Move Entity Pos Rot
-                relMove(0x17, in, true);
+            case MOVE_POS_ROT:
+                relMove(0x17, b);
                 break;
-            case 0x32: // Move Entity Rot
-                deliver(0x16, new Buf().writeVarInt(in.readVarInt()));
+            case MOVE_ROT:
+                deliver(0x16, new Buf().writeVarInt(b.readVarInt()));
                 break;
-            case 0x20: // Entity Position Sync (1.21.2+)
-            case 0x77: { // Teleport Entity (1.21.2+: position, motion, rotation, relatives, onGround)
-                int eid = in.readVarInt();
-                teleportEntity(eid, in.readDouble(), in.readDouble(), in.readDouble());
+            case TELEPORT_ENTITY:
+            case POSITION_SYNC: {
+                int eid = b.readVarInt();
+                teleportEntity(eid, b.readDouble(), b.readDouble(), b.readDouble());
                 break;
             }
-            case 0x47: // Remove Entities: same layout
-                deliver(0x13, in);
+            case REMOVE_ENTITIES:
+                deliver(0x13, b);
                 break;
-            case 0x5F: // Set Entity Motion: same layout
-                deliver(0x12, in);
+            case MOTION:
+                deliver(0x12, b);
                 break;
-            case 0x62: // Set Health
-                deliver(0x06, new Buf().writeFloat(in.readFloat()).writeVarInt(in.readVarInt()));
+            case HEALTH:
+                deliver(0x06, new Buf().writeFloat(b.readFloat()).writeVarInt(b.readVarInt()));
                 break;
-            case 0x63: // Set Held Slot
-                deliver(0x09, new Buf().writeByte(in.readVarInt()));
+            case HELD:
+                deliver(0x09, new Buf().writeByte(v21 ? b.readVarInt() : b.readByte()));
                 break;
-            case 0x7C: // Update Attributes
-                attributes21(in);
+            case ATTRIBUTES:
+                if (v21) {
+                    attributes21(b);
+                } else {
+                    attributes(b);
+                }
                 break;
-            case 0x5D: // Set Entity Data
-                metadata(in);
+            case ENTITY_DATA:
+                metadata(b);
                 break;
-            case 0x0C: // Chunk Batch Finished: acknowledged on the client thread
+            case CHUNK:
+            case BLOCK:
+            case MULTI_BLOCK:
+                // Decoded on the client thread, in order with the rest (ClientLevel is the main thread's).
+                deliver(0x100 + meaning(id), b);
+                break;
+            case BATCH_FINISHED:
                 deliver(0x101, new Buf());
                 break;
             default:
                 break;
         }
+    }
+
+    private void login(Buf b) {
+        int eid = b.readInt();
+        int mode;
+        if (protocol == V1_12_2) {
+            mode = b.readUnsignedByte();
+        } else if (!v21) {
+            b.readBoolean(); // hardcore
+            mode = b.readUnsignedByte();
+        } else {
+            b.readBoolean(); // hardcore
+            int dims = b.readVarInt();
+            for (int i = 0; i < dims; i++) {
+                b.readString();
+            }
+            b.readVarInt(); // max players
+            b.readVarInt(); // view distance
+            b.readVarInt(); // simulation distance
+            b.readBoolean();
+            b.readBoolean();
+            b.readBoolean();
+            b.readVarInt(); // dimension type
+            b.readString(); // dimension name
+            b.readLong(); // hashed seed
+            mode = b.readUnsignedByte();
+        }
+        deliver(0x01, new Buf().writeInt(eid).writeByte(mode));
+    }
+
+    /** 1.21.2+ Synchronize Player Position: teleport id, position, motion, rotation, relative flags (int). */
+    private void position21(Buf b) {
+        int tid = b.readVarInt();
+        double x = b.readDouble();
+        double y = b.readDouble();
+        double z = b.readDouble();
+        b.skip(24); // motion: the translator sends none, so an absolute axis ends at 0 as in 1.8
+        float yw = b.readFloat();
+        float pt = b.readFloat();
+        int flags = b.readInt();
+        teleportIds.add(tid);
+        deliver(0x08, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yw).writeFloat(pt)
+                .writeByte(flags & 0x1F));
     }
 
     private void spawn(int eid, UUID uuid, double x, double y, double z) {
@@ -269,7 +330,7 @@ public final class ModernBot extends Bot {
     }
 
     /** 1.9+ moves are in 1/4096; the 1.8 server's are 1/32, so ViaVersion's are whole multiples of 128. */
-    private void relMove(int id18, Buf in, boolean look) {
+    private void relMove(int id18, Buf in) {
         int eid = in.readVarInt();
         int dx = Math.round(in.readShort() / 128.0F);
         int dy = Math.round(in.readShort() / 128.0F);
@@ -281,21 +342,33 @@ public final class ModernBot extends Bot {
         return (int) Math.floor(v * 32.0D + 0.5D);
     }
 
-    /** 1.12 Entity Properties: the 1.8 layout ({@code generic.movementSpeed}, the sprint modifier's UUID). */
-    private void attributes12(Buf in) {
-        int start = in.readerIndex();
+    /**
+     * Entity Properties of 1.12-1.20.1 (keys {@code generic.movementSpeed}, 1.16+ {@code minecraft:generic.movement_speed};
+     * 1.20.1: a VarInt count), written into the 1.8 layout with only the movement speed; the attack speed is kept.
+     */
+    private void attributes(Buf in) {
         int eid = in.readVarInt();
-        int n = in.readInt();
+        int n = protocol >= V1_20_1 ? in.readVarInt() : in.readInt();
+        Buf body = new Buf();
+        int count = 0;
         for (int i = 0; i < n; i++) {
             String key = in.readString();
             double base = in.readDouble();
-            if (eid == entityId && key.equals("generic.attackSpeed")) {
+            int mods = in.readVarInt();
+            boolean speed = key.endsWith("movementSpeed") || key.endsWith("movement_speed");
+            if (eid == entityId && (key.endsWith("attackSpeed") || key.endsWith("attack_speed"))) {
                 attackSpeed = base;
             }
-            int mods = in.readVarInt();
+            if (speed) {
+                body.writeString("generic.movementSpeed").writeDouble(base).writeVarInt(mods);
+                body.writeBytes(in.array(), in.readerIndex(), mods * 25);
+                count++;
+            }
             in.skip(mods * 25);
         }
-        deliver(0x20, Buf.wrap(in.array(), start, in.readerIndex() - start));
+        Buf out18 = new Buf().writeVarInt(eid).writeInt(count);
+        out18.writeBytes(body.array(), 0, body.readable());
+        deliver(0x20, out18);
     }
 
     /**
@@ -363,17 +436,33 @@ public final class ModernBot extends Bot {
     }
 
     @Override
-    protected void handle(int id, Buf in) {
+    protected void handle(int id, Buf b) {
         if (id == 0x101) {
             // ChunkBatchSizeCalculator: 7 ms of work over the measured nanoseconds per chunk (3.5 at first).
             float rate = chunkBatches++ == 0 ? 3.5F : 20.0F + random.nextInt(40);
-            sendRaw(0x09, new Buf().writeFloat(rate));
+            sendRaw(out[S_BATCH], new Buf().writeFloat(rate));
             return;
         }
-        super.handle(id, in);
+        if (id == 0x100 + CHUNK) {
+            chunks.chunk(b, world);
+            return;
+        }
+        if (id == 0x100 + BLOCK) {
+            chunks.blockUpdate(b, world);
+            return;
+        }
+        if (id == 0x100 + MULTI_BLOCK) {
+            chunks.multiBlock(b, world);
+            return;
+        }
+        super.handle(id, b);
     }
 
     // ---- outbound: the bot's 1.8 packets in the release's layout ---------------------------------------------------
+
+    private Buf position(Buf b, int x, int y, int z) {
+        return pos14 ? b.writePosition14(x, y, z) : b.writePosition(x, y, z);
+    }
 
     @Override
     public void send(int id, Buf in) {
@@ -384,38 +473,33 @@ public final class ModernBot extends Bot {
                 return; // keep-alives are answered above; no chat or window clicks in the modern scenarios
             case C_CLOSE_WINDOW: {
                 int window = in.readByte();
-                sendRaw(v21 ? 0x11 : 0x08, v21 ? new Buf().writeVarInt(window) : new Buf().writeByte(window));
+                sendRaw(out[S_CLOSE], v21 ? new Buf().writeVarInt(window) : new Buf().writeByte(window));
                 return;
             }
             case C_USE_ENTITY: {
                 int target = in.readVarInt();
                 int type = in.readVarInt();
-                Buf out = new Buf().writeVarInt(target).writeVarInt(type);
+                Buf o = new Buf().writeVarInt(target).writeVarInt(type);
                 if (type == 2) {
-                    out.writeFloat(in.readFloat()).writeFloat(in.readFloat()).writeFloat(in.readFloat());
+                    o.writeFloat(in.readFloat()).writeFloat(in.readFloat()).writeFloat(in.readFloat());
                 }
                 if (type != 1) {
-                    out.writeVarInt(0); // main hand
+                    o.writeVarInt(0); // main hand
                 }
-                if (v21) {
-                    out.writeBoolean(sneakKey); // 1.16+: the shift key
+                if (protocol >= V1_16_5) {
+                    o.writeBoolean(sneakKey); // 1.16+: the shift key
                 }
-                sendRaw(v21 ? 0x18 : 0x0A, out);
+                sendRaw(out[S_INTERACT], o);
                 return;
             }
             case C_POSITION_LOOK: { // only the teleport answer comes here (sendFlying is the release's own)
-                Buf out = new Buf().writeDouble(in.readDouble()).writeDouble(in.readDouble())
+                Buf o = new Buf().writeDouble(in.readDouble()).writeDouble(in.readDouble())
                         .writeDouble(in.readDouble()).writeFloat(in.readFloat()).writeFloat(in.readFloat());
-                if (v21) {
-                    out.writeByte(0);
-                } else {
-                    out.writeBoolean(false);
-                }
-                sendRaw(v21 ? 0x1D : 0x0E, out);
+                sendRaw(out[S_POS_ROT], v21 ? o.writeByte(0) : o.writeBoolean(false));
                 if (v21 && !loadedSent) {
-                    // LevelLoadStatusManager: the level counts as loaded once the position is known (flat world).
+                    // LevelLoadStatusManager: the level counts as loaded once the position is known.
                     loadedSent = true;
-                    sendRaw(0x2A, new Buf());
+                    sendRaw(out[S_LOADED], new Buf());
                 }
                 return;
             }
@@ -424,11 +508,11 @@ public final class ModernBot extends Bot {
                 int[] pos = new int[3];
                 in.readPosition(pos);
                 int face = in.readByte();
-                Buf out = new Buf().writeVarInt(status).writePosition(pos[0], pos[1], pos[2]).writeByte(face);
-                if (v21) {
-                    out.writeVarInt(0); // sequence
+                Buf o = position(new Buf().writeVarInt(status), pos[0], pos[1], pos[2]).writeByte(face);
+                if (sequences) {
+                    o.writeVarInt(++sequence);
                 }
-                sendRaw(v21 ? 0x27 : 0x14, out);
+                sendRaw(out[S_ACTION], o);
                 return;
             }
             case C_PLACE: {
@@ -436,58 +520,78 @@ public final class ModernBot extends Bot {
                 in.readPosition(pos);
                 int face = in.readUnsignedByte();
                 if (face == 255) {
-                    sendRaw(v21 ? 0x3D : 0x20, v21 ? new Buf().writeVarInt(0).writeVarInt(0).writeFloat(yaw)
-                            .writeFloat(pitch) : new Buf().writeVarInt(0));
+                    Buf o = new Buf().writeVarInt(0);
+                    if (sequences) {
+                        o.writeVarInt(++sequence);
+                    }
+                    if (v21) {
+                        o.writeFloat(yaw).writeFloat(pitch);
+                    }
+                    sendRaw(out[S_USE], o);
                     return;
                 }
                 in.readItem();
                 float cx = in.readByte() / 16.0F;
                 float cy = in.readByte() / 16.0F;
                 float cz = in.readByte() / 16.0F;
-                Buf out = v21 ? new Buf().writeVarInt(0).writePosition(pos[0], pos[1], pos[2]).writeVarInt(face)
-                        .writeFloat(cx).writeFloat(cy).writeFloat(cz).writeBoolean(false).writeBoolean(false)
-                        .writeVarInt(0)
-                        : new Buf().writePosition(pos[0], pos[1], pos[2]).writeVarInt(face).writeVarInt(0)
-                        .writeFloat(cx).writeFloat(cy).writeFloat(cz);
-                sendRaw(v21 ? 0x3C : 0x1F, out);
+                Buf o;
+                if (protocol == V1_12_2) {
+                    o = position(new Buf(), pos[0], pos[1], pos[2]).writeVarInt(face).writeVarInt(0).writeFloat(cx)
+                            .writeFloat(cy).writeFloat(cz);
+                } else {
+                    o = position(new Buf().writeVarInt(0), pos[0], pos[1], pos[2]).writeVarInt(face).writeFloat(cx)
+                            .writeFloat(cy).writeFloat(cz).writeBoolean(false);
+                    if (v21) {
+                        o.writeBoolean(false); // world border hit
+                    }
+                    if (sequences) {
+                        o.writeVarInt(++sequence);
+                    }
+                }
+                sendRaw(out[S_USE_ON], o);
                 return;
             }
             case C_HELD_ITEM:
-                sendRaw(v21 ? 0x33 : 0x1A, in);
+                sendRaw(out[S_HELD], in);
                 return;
             case C_ANIMATION:
-                sendRaw(v21 ? 0x3A : 0x1D, new Buf().writeVarInt(0));
+                sendRaw(out[S_SWING], new Buf().writeVarInt(0));
                 return;
             case C_ENTITY_ACTION: // the same actions 0-4 (sneak, leave bed, sprint)
-                sendRaw(v21 ? 0x28 : 0x15, in);
+                sendRaw(out[S_COMMAND], in);
                 return;
             case C_TRANSACTION: {
-                if (v21) {
+                if (pongs) {
                     in.readByte();
                     Integer pid = pings.remove((short) in.readShort());
                     if (pid != null) {
-                        sendRaw(0x2B, new Buf().writeInt(pid));
+                        sendRaw(out[S_TRANSACTION], new Buf().writeInt(pid));
                     }
                 } else {
-                    sendRaw(0x05, in);
+                    sendRaw(out[S_TRANSACTION], in);
                 }
                 return;
             }
             case C_SETTINGS:
                 if (!v21) { // 1.21.4 sent it while configuring
-                    sendRaw(0x04, new Buf().writeString("en_us").writeByte(8).writeVarInt(0).writeBoolean(true)
-                            .writeByte(0x7F).writeVarInt(1));
+                    Buf o = new Buf().writeString(protocol == V1_12_2 ? "en_US" : "en_us").writeByte(8).writeVarInt(0)
+                            .writeBoolean(true).writeByte(0x7F).writeVarInt(1);
+                    if (protocol >= V1_20_1) {
+                        o.writeBoolean(false).writeBoolean(true); // text filtering, server listing
+                    }
+                    sendRaw(out[S_SETTINGS], o);
                 }
                 return;
             case C_PLUGIN_MESSAGE:
                 if (!v21) {
-                    sendRaw(0x09, new Buf().writeString("MC|Brand").writeString("vanilla"));
+                    sendRaw(out[S_PAYLOAD], new Buf().writeString(protocol == V1_12_2 ? "MC|Brand" : "minecraft:brand")
+                            .writeString("vanilla"));
                 }
                 return;
             case C_STATUS: {
                 int action = in.readVarInt();
                 if (action <= 1) {
-                    sendRaw(v21 ? 0x0A : 0x03, new Buf().writeVarInt(action));
+                    sendRaw(out[S_CLIENT_COMMAND], new Buf().writeVarInt(action));
                 }
                 return;
             }
@@ -501,7 +605,7 @@ public final class ModernBot extends Bot {
     protected void beforeTeleportAnswer() {
         Integer tid = teleportIds.poll();
         if (tid != null) {
-            sendRaw(0x00, new Buf().writeVarInt(tid));
+            sendRaw(out[S_TELEPORT], new Buf().writeVarInt(tid));
         }
     }
 
@@ -516,7 +620,7 @@ public final class ModernBot extends Bot {
                 | (keyStrafe < 0 ? 8 : 0) | (keyJump ? 16 : 0) | (keySneak ? 32 : 0) | (keySprint ? 64 : 0);
         if (input != lastInput) {
             lastInput = input;
-            sendRaw(0x29, new Buf().writeByte(input));
+            sendRaw(out[S_INPUT], new Buf().writeByte(input));
         }
     }
 
@@ -538,15 +642,15 @@ public final class ModernBot extends Bot {
         int flags = (ground ? 1 : 0) | (collision ? 2 : 0);
         if (pos && look) {
             Buf b = new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yawOut).writeFloat(pitchOut);
-            sendRaw(v21 ? 0x1D : 0x0E, end(b, ground, flags));
+            sendRaw(out[S_POS_ROT], end(b, ground, flags));
         } else if (pos) {
             Buf b = new Buf().writeDouble(x).writeDouble(y).writeDouble(z);
-            sendRaw(v21 ? 0x1C : 0x0D, end(b, ground, flags));
+            sendRaw(out[S_POS], end(b, ground, flags));
         } else if (look) {
             Buf b = new Buf().writeFloat(yawOut).writeFloat(pitchOut);
-            sendRaw(v21 ? 0x1E : 0x0F, end(b, ground, flags));
+            sendRaw(out[S_ROT], end(b, ground, flags));
         } else if (ground != lastGround || v21 && collision != lastCollision) {
-            sendRaw(v21 ? 0x1F : 0x0C, end(new Buf(), ground, flags));
+            sendRaw(out[S_STATUS], end(new Buf(), ground, flags));
         }
         if (pos) {
             lastX = x;
@@ -570,7 +674,7 @@ public final class ModernBot extends Bot {
     @Override
     protected void afterTick() {
         if (v21 && spawned) {
-            sendRaw(0x0B, new Buf());
+            sendRaw(out[S_TICK_END], new Buf());
         }
     }
 }

@@ -78,6 +78,18 @@ public final class ClientWorld implements BlockStates {
         s[((y & 15) << 8) | ((z & 15) << 4) | (x & 15)] = (char) state;
     }
 
+    /** The column's sections (a new empty column if it has none yet), for a partial chunk update. */
+    public char[][] column(int cx, int cz) {
+        char[][] c = chunks.get(key(cx, cz));
+        return c != null ? c : new char[16][];
+    }
+
+    /** Stores a decoded column (sections of {@code id << 4 | meta}, index {@code y << 8 | z << 4 | x}). */
+    public void putColumn(int cx, int cz, char[][] sections) {
+        chunks.put(key(cx, cz), sections);
+        lastKey = Long.MIN_VALUE;
+    }
+
     public void clear() {
         chunks.clear();
         lastKey = Long.MIN_VALUE;
