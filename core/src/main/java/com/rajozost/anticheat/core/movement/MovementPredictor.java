@@ -1574,6 +1574,7 @@ public final class MovementPredictor {
             prepareIdle(idleFirst, t, lastSprinting && FORWARD[first] == 1, lastSneaking, trig);
             idleFirst.crouched = ghostPrev.sneaking;
             idleFirst.tick(w, FORWARD[first], STRAFE[first], false, t.itemUse == 1);
+            idleFirst.endPose(w);
             simulations++;
             if (!idles(idleFirst) || sameState(idleFirst, ghostPrev)) {
                 break;
@@ -1638,7 +1639,7 @@ public final class MovementPredictor {
                             // An item in use only scales the keys: without keys the run is the one without the item.
                             continue;
                         }
-                        if (keys == before && sn == 0 && sp == 0 && u == 0) {
+                        if (in == before && sn == 0 && sp == 0 && u == 0) {
                             continue;
                         }
                         ghost.copyFrom(from);
