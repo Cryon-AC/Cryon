@@ -17,7 +17,7 @@ non-overlapping blocks of play (no overlapping windows, so the samples are close
 | aim error | log of the mean yaw error of 10 hits on a moving player (0.1+ blocks/tick) at 1.5-6 blocks | down | 0.12 |
 | accuracy | attacks per left click over 50 fight clicks (40 ticks after a hit on a player) | up | 0.08 |
 | cps | clicks per second over 100 fight ticks | up | 0.6 |
-| ping floor | fastest of the last 64 transaction round trips, every 10 s | up | 5 ms |
+| ping floor | fastest of the last 64 transaction round trips, every 10 s | up | 5 ms, or 0.35 of the line's spread at its floor |
 
 Each stream learns the player's level (exponential mean and variance over ~30 samples) and runs a one-sided CUSUM:
 `S = max(0, S + z - 0.75)`, `z` = the sample in standard deviations from the level, in the cheat direction. `S` above
@@ -26,9 +26,16 @@ it (learning only samples with `S` at 0 would learn only those on the far side a
 judges after 8 learned samples (minutes of fighting). After 3 shifts in a row without settling back, the stream
 relearns: the new level is the player's now.
 
-One stream alone is a change of style (a new opponent, a tryhard minute, a route change). ShiftA fails when 2+
-streams shifted within 60 s, at most every 10 s; weight 2, threshold 2.5, so the second failure confirms. A confirmed
-ShiftA also makes the player's other checks stricter for a while (`adaptive.shift-boost`, see `adaptive.md`).
+**The ping's own noise (2026-12-22, #345).** With jitter and packet loss the fastest of 64 round trips moves by tens
+of ms by itself, and a stall over a whole block lifts it by 100 ms and more: too rare for the learned deviation,
+enough for a shift from one sample. So its deviation is at least 0.35 of how far the fastest quarter of the round
+trips reaches above the fastest one (`LatencyTracker.recentFloorSpreadNanos`): the learned spread, or this block's if
+it is larger. A FakeLag that delays everything spreads nothing.
+
+One stream alone is a change of style (a new opponent, a tryhard minute, a route change). ShiftA fails when 2+ streams
+shifted within 60 s, at most every 10 s, and a shift counts for one failure only (until 2026-12-22 one ping step and a
+busy minute failed twice); weight 2, threshold 2.5, so the second failure confirms. A confirmed ShiftA also makes the
+player's other checks stricter for a while (`adaptive.shift-boost`, see `adaptive.md`).
 
 FFA: every stream is per player, not per opponent; aim error is measured on the player that was hit.
 
@@ -43,6 +50,12 @@ it). ReachA/HitboxA judge every hit beyond 3.0 exactly.
 - Unit test: 20 steady sessions of 5.5 h each (Gaussian noise on all four streams): 0 failures.
 - Simulator: `sim-legit-combat-long` (6.7 min of one fight) 0; `sim-shift-closet-aura` (aim noise 2.0 -> 0.4 deg,
   clicks 0.6 -> 0.9 after 4 min) fails 2.
+- Lines (100 h simulated each; `jitterAndPacketLossAreNoPingShift` repeats 55 h): false shifts of the ping stream
+  before and after its own noise counted: 300 ms RTT with +-40 ms and 3 % loss 53 -> 0, 120 ms with +-20 ms and 5 %
+  loss 907 -> 0, 200 ms with +-80 ms and 2 % loss 12 -> 0, 80 ms with +-30 ms and no loss 6 -> 0, calm lines 0 -> 0. A
+  cheat that adds 80 ms and an aim assist is still caught within 2 minutes on every line but the one with 5 % loss
+  (`lagSwitchedOnWithAnAimAssistFails`). Seen first as a confirmed ShiftA on the 300 ms block-hit bot of the live
+  test.
 - Cheat traces: `lagrange-drip-delay100-alfa` (aim error 4.1 -> 1.8 deg with ping floor 10 -> 84 ms). Most cheat
   traces have the cheat on from the first second, so there is nothing to compare with: ShiftA is for the switch.
 

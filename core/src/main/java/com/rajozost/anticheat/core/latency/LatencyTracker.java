@@ -441,6 +441,14 @@ public final class LatencyTracker {
         return min;
     }
 
+    /**
+     * How far the fastest quarter of the last {@value #RTT_WINDOW} transaction round trips reaches above the fastest one:
+     * the line's own spread at its floor, whatever its spikes do. 0 without samples. O(1).
+     */
+    public long recentFloorSpreadNanos() {
+        return rttCount == 0 ? 0L : rttSorted[rttCount / 4] - rttSorted[0];
+    }
+
     /** Smoothed transaction round trip (spikes clipped), or -1 without samples. */
     public long smoothedRttNanos() {
         return smoothedRtt;

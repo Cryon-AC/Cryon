@@ -31,6 +31,21 @@ class LatencyTrackerTest {
     }
 
     @Test
+    void floorSpreadIsTheFastestQuartersReach() {
+        LatencyTracker t = new LatencyTracker();
+        assertEquals(0, t.recentFloorSpreadNanos());
+        // 64 round trips of 100 to 163, the slow ones first, after 64 older ones that no longer count.
+        long now = 0;
+        for (int i = 0; i < 128; i++) {
+            now += 1000;
+            t.onTransactionSent((short) (-1 - i), now);
+            t.onTransactionAck((short) (-1 - i), now + (i < 64 ? 5 : 100 + 127 - i));
+        }
+        assertEquals(100, t.minRecentRttNanos());
+        assertEquals(16, t.recentFloorSpreadNanos());
+    }
+
+    @Test
     void answersFromBeforeTrackingBeganAreNotAnomalies() {
         // A trace started mid-session: answers to transactions written before it arrive first.
         LatencyTracker t = new LatencyTracker();
