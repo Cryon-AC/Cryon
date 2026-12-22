@@ -102,9 +102,10 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
 - Two packets are proven adjacent ticks when the fall between them is too large to hide a skipped tick: in the air
   gravity alone adds 0.08 x 0.98 per tick, so after the first air tick a skipped tick would have moved more than the
   move threshold. `adjacent()` needs nothing but the fall (world-free); `adjacentInOpenAir()` also uses the rise and
-  the horizontal speed where the open-air test has cleared the walls.
-- TimerB judges a skipping client only over proven-adjacent ticks and resets its balance otherwise (Grim's
-  NegativeTimer resets on point-three ticks).
+  the horizontal speed where the open-air test has cleared the walls; `adjacentInFreeFall()` also needs the move
+  before to be the air step from the one before it (no flight hover, no 1.13+ water sink, no ladder or cobweb).
+- TimerB judges a skipping client only over ticks proven adjacent in a free fall and resets its balance otherwise
+  (Grim's NegativeTimer resets on point-three ticks).
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
@@ -249,7 +250,8 @@ Measured:
 
 ## Known gaps
 
-- Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
+- Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerB judges only
+  free falls: a slow timer on the ground looks like skipped ticks (a world proof from the main thread would be needed).
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
   1.9-1.21.1 client may hold a skipped tick, and they judge little (no false flags, few detections); D and G judge
   with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at

@@ -471,15 +471,24 @@ own 50 ms clock. They are now judged (only flags) instead of skipped:
 
 - A status-only packet with unchanged onGround is not a tick (`PlayerContext.tickStatusOnly`): TimerA/C count only
   ticks the client really sent, which a fast timer still speeds up.
-- TimerB judges only ticks that `TickGaps.adjacent()` proves came right after the previous one (the fall between them
-  is larger than a skipped tick could hide) and resets the balance after any other tick (as Grim's NegativeTimer on
-  point-three ticks). A skipping client gets the full margin (no calm share).
+- TimerB judges only ticks that `TickGaps.adjacentInFreeFall()` proves came right after the previous one (the fall
+  between them is larger than a skipped tick could hide) and resets the balance after any other tick (as Grim's
+  NegativeTimer on point-three ticks). A skipping client gets the full margin (no calm share). From 2026-12-22 (#302)
+  the fall must be a free one: the move into the previous packet is the air step `(dy - 0.08) * 0.98` from the move
+  before it. Without the world the fall alone also "proved" a hover in flight (dy 0) and a 1.13+ player sinking in
+  water (0.025 a tick, under the threshold), which skip ticks: 2 of 300 fuzzer version seeds (1.14.4 and 1.9, both
+  hovering) failed TimerB.
 
 Measured (`TimerSkippedTicksTest`, 1.12.2 client at 60 fps, idle/walk/jump/fall, ping/jitter 20/0, 80/40, 150/80,
 300/200 ms, with and without ViaVersion's filler, 3 seeds x 300 s): 0 failures. Timer 1.05 while moving: TimerA 111,
-TimerC 2 with or without the filler. Timer 0.6 while falling: TimerB 112. The
+TimerC 2 with or without the filler. Timer 0.6 while falling: TimerB 104 (112 before the free-fall proof, which
+starts one packet later in each fall). Hovering or sinking in water at 80 ± 40 ms, 3 seeds x 300 s: 0 failures (543
+TimerB failures in one hover seed before). Packet fuzzer, 300 version seeds: TimerB 0 (2 before). The
 real 1.12.2 trace (`ViaTraceTest`, 2,821 ticks): 0 failures (139 TimerB failures when read as a 1.8 client).
-Limitations: for these clients TimerB has far fewer judgeable ticks than for 1.8.9 (only proven-adjacent ones).
+Limitations: for these clients TimerB has far fewer judgeable ticks than for 1.8.9 (only proven-adjacent ones, in a
+free fall): a slow timer that never falls is not judged, since its slow ticks look like skipped ones (walking proves
+nothing without the world: a wall stops the motion). Judging ground ticks needs a world proof from the main thread,
+as Velocity's open-air test has.
 
 ## Limitations
 
