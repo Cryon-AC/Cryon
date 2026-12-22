@@ -14,7 +14,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AimF (no overshoot) and AimG (sensitivity only changes in fights); the target stands 2 blocks east. */
+/** AimG (sensitivity only changes in fights) and smoothed approaches; the target stands 2 blocks east. */
 class AimAssistTest {
 
     private static final int TARGET = 7;
@@ -94,6 +94,42 @@ class AimAssistTest {
                 tick();
             }
         }
+    }
+
+    @Test
+    void sensitivityThatChangesOnlyInFightsFailsAimG() {
+        Random random = new Random(3);
+        mouse(random, step(0.5D), 120, false);
+        mouse(random, step(0.6D), 200, true);
+        mouse(random, step(0.5D), 30, false);
+        assertTrue(checks.failures(CheckType.AIM_G) >= 1, raised.toString());
+    }
+
+    @Test
+    void sameSensitivityInFightsPassesAimG() {
+        Random random = new Random(4);
+        mouse(random, step(0.5D), 120, false);
+        mouse(random, step(0.5D), 200, true);
+        mouse(random, step(0.5D), 30, false);
+        assertTrue(checks.judged(CheckType.AIM_G) >= 1);
+        assertEquals(0, checks.failures(CheckType.AIM_G), raised.toString());
+    }
+
+    @Test
+    void zoomGlidesInFightsAreNotJudgedAimG() {
+        // Live 2026-12-20 (two legit players): a few glides of a zoom or cinematic camera between the fight's mouse
+        // turns made the fight's step fall to the calm one / 9 and / 12, which failed AimG.
+        Random random = new Random(5);
+        mouse(random, step(0.5D), 120, false);
+        for (int round = 0; round < 25; round++) {
+            mouse(random, step(0.5D), 6, true);
+            for (int i = 0; i < 2; i++) {
+                pitch += (float) (0.004D + 0.03D * random.nextDouble()) * (random.nextBoolean() ? 1 : -1);
+                tick();
+            }
+        }
+        mouse(random, step(0.5D), 30, false);
+        assertEquals(0, checks.failures(CheckType.AIM_G), raised.toString());
     }
 
     /**

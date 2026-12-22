@@ -157,7 +157,7 @@ class OneFrameTest {
 
     /**
      * Review 2026-12-20: a C02 on an id the server never spawned, every 15 ticks from join, made every turn a fight
-     * turn, so the sensitivity was never learnt and AimL (also KillAuraD, AimK) never judged.
+     * turn, so the sensitivity was never learnt and AimL (also KillAuraD, AimG, AimK) never judged.
      */
     @Test
     void attacksOnUnknownIdsDoNotHideTheSensitivity() {

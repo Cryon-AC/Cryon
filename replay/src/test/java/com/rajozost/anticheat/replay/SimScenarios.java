@@ -118,6 +118,45 @@ final class SimScenarios {
         s.add(combat("sim-reach-4.0-120ms", "cheat", "ReachA,ReachB", "reach 4.0, only hits beyond 3.3, 120 ms", 5, 4.0,
                 120, 30, 0.6, 3.3));
 
+        // Attacks only one timing rule sees (2026-12-22: the rules looked redundant, because no scenario had them).
+        s.add(new Scenario("sim-legit-knockback", "legit", "-", "-", "a knockback every 700 ms, 40 ms",
+                TimingScenarios.KNOCKBACK_SCOPE, out -> TimingScenarios.heldKnockback(out, 401, 0, false)));
+        s.add(new Scenario("sim-kbdelay-15", "cheat", "KnockbackDelayB", "-", "holds every knockback 15 ms",
+                TimingScenarios.KNOCKBACK_SCOPE, out -> TimingScenarios.heldKnockback(out, 402, 15, false)));
+        s.add(new Scenario("sim-kbdelay-frozen-250", "cheat", "KnockbackDelayE", "-",
+                "stops ticking and holds every knockback 250 ms", TimingScenarios.KNOCKBACK_SCOPE,
+                out -> TimingScenarios.heldKnockback(out, 403, 250, true)));
+        s.add(new Scenario("sim-legit-jump-hits", "legit", "-", "-", "jumps and hits, 40 ms, jitter 15",
+                TimingScenarios.FALL_SCOPE, out -> TimingScenarios.slowFalls(out, 404, 1.0D)));
+        s.add(new Scenario("sim-criticals-timer-0.8", "cheat", "CriticalsC", "-",
+                "game at 0.8x on the way down, caught up on the ground (Slinky)", TimingScenarios.FALL_SCOPE,
+                out -> TimingScenarios.slowFalls(out, 405, 0.8D)));
+        s.add(new Scenario("sim-legit-knockback-hits", "legit", "-", "-", "9 cps by hand, faster after each knockback",
+                TimingScenarios.KNOCKBACK_HIT_SCOPE, out -> TimingScenarios.hitsInTheKnockbackTick(out, 406, 9, 0)));
+        s.add(new Scenario("sim-velocity-attack-reduce", "cheat", "VelocityG", "-",
+                "9 cps and a hit in every knockback tick (x0.6 of the knockback)", TimingScenarios.KNOCKBACK_HIT_SCOPE,
+                out -> TimingScenarios.hitsInTheKnockbackTick(out, 407, 9, 1)));
+
+        s.add(new Scenario("sim-legit-sensitivity", "legit", "-", "-", "50 % sensitivity in and out of fights",
+                TimingScenarios.MOUSE_SCOPE, out -> TimingScenarios.mouseSteps(out, 408, 0.5D, 0.5D)));
+        s.add(new Scenario("sim-aim-other-sensitivity", "cheat", "AimG", "-",
+                "turns rounded to 60 % sensitivity in fights, the player's is 50 %", TimingScenarios.MOUSE_SCOPE,
+                out -> TimingScenarios.mouseSteps(out, 409, 0.5D, 0.6D)));
+        s.add(new Scenario("sim-aim-linear-counts", "cheat", "AimN", "-",
+                "linear assist in whole mouse counts, spread over the frames", new String[]{"Aim", "KillAura"}, out -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile().aura(KillAuraSimulation.Aura.SMOOTH);
+            p.durationMs = 300_000;
+            p.fightMinMs = 30_000;
+            p.fightMaxMs = 60_000;
+            p.smoothShape = KillAuraSimulation.SmoothShape.LINEAR;
+            p.smoothMin = 0.12D;
+            p.smoothMax = 0.4D;
+            p.smoothNoiseDeg = 0.05D;
+            p.smoothMouseCounts = true;
+            p.smoothFrames = true;
+            new KillAuraSimulation(p, 3).run(out);
+        }));
+
         // The network: a player fighting a strafing target over a clean or bad line, with and without lag cheats.
         s.add(network("sim-legit-net-clean", "legit", "-", "20 ms, jitter 5", 11, c -> { }));
         s.add(network("sim-legit-net-loss", "legit", "-", "60 ms, jitter 20, 2 % loss both ways", 12, c -> {

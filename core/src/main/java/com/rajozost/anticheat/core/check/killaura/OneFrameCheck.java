@@ -13,7 +13,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
  * ({@link MouseFloat}). Above 20 FPS a tick's turn of {@value #MIN_COUNTS}+ counts is spread over several frames, and
  * its float then often lands an ulp or more off the float a single frame of the same counts makes. An aura or aim
  * assist that adds its whole counts once per tick ({@code Entity.setAngles}, or one frame's mouse delta) turns by whole
- * steps of the player's own sensitivity and lands on vanilla's own float (KillAuraD and AimK see nothing), but
+ * steps of the player's own sensitivity and lands on vanilla's own float (KillAuraD, AimG and AimK see nothing), but
  * on the one-frame float every time.
  *
  * <p>Telling turns: one axis of a tick that turned {@value #MIN_COUNTS}+ whole counts of the player's sensitivity and

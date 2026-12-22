@@ -57,6 +57,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -334,14 +335,16 @@ final class InfoCommand {
         CriticalsChecks criticals = session.check(CriticalsChecks.class);
         if (criticals != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " CriticalsA %d failed / %d flags (buffer %.2f), %d out of "
-                            + "combat; CriticalsB %d failed / %d flags (buffer %.2f), %d out of combat; "
-                            + "CriticalsD %d failed / "
+                            + "combat; CriticalsB %d failed / %d flags (buffer %.2f), %d out of combat; CriticalsC %d combat "
+                            + "jumps, air %.2f / ground %.2f, %d failed / %d flags (buffer %.2f); CriticalsD %d failed / "
                             + "%d flags (buffer %.2f)",
                     criticals.failures(CheckType.CRITICALS_A), criticals.violations(CheckType.CRITICALS_A),
                     criticals.buffer(CheckType.CRITICALS_A), criticals.unattached(CheckType.CRITICALS_A),
                     criticals.failures(CheckType.CRITICALS_B), criticals.violations(CheckType.CRITICALS_B),
                     criticals.buffer(CheckType.CRITICALS_B), criticals.unattached(CheckType.CRITICALS_B),
-                    criticals.failures(CheckType.CRITICALS_D),
+                    criticals.airPhases(), criticals.airMedian(), criticals.groundMedian(),
+                    criticals.failures(CheckType.CRITICALS_C), criticals.violations(CheckType.CRITICALS_C),
+                    criticals.buffer(CheckType.CRITICALS_C), criticals.failures(CheckType.CRITICALS_D),
                     criticals.violations(CheckType.CRITICALS_D), criticals.buffer(CheckType.CRITICALS_D)));
         }
         KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
@@ -400,6 +403,14 @@ final class InfoCommand {
                     velocity.verticalJudged(), velocity.groundAfterJudged(), velocity.failures(CheckType.VELOCITY_J),
                     velocity.violations(CheckType.VELOCITY_J), velocity.buffer(CheckType.VELOCITY_J)));
         }
+        VelocityHitChecks velocityHit = session.check(VelocityHitChecks.class);
+        if (velocityHit != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityG %d knockbacks in fights, %d with a hit in the"
+                            + " knockback tick (%d hits in the %d ticks around them); lowest chance 10^%.1f; %d failed /"
+                            + " %d flags (buffer %.2f)", velocityHit.samples(), velocityHit.knockbackHits(),
+                    velocityHit.baseHits(), velocityHit.samples() * VelocityHitChecks.BASE_TICKS,
+                    velocityHit.lowestLog(), velocityHit.failures(), velocityHit.violations(), velocityHit.buffer()));
+        }
         KnockbackDelayChecks knockbackDelay = session.check(KnockbackDelayChecks.class);
         if (knockbackDelay != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayA %d knockbacks judged, %d held (longest "
@@ -407,6 +418,11 @@ final class InfoCommand {
                     knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
                     100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
                     knockbackDelay.buffer()));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d held 15+ ms; %d failed / %d flags "
+                            + "(buffer %.2f)", knockbackDelay.slowed(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayC %d of the last 100 held, lowest chance "
                             + "10^%.1f; %d failed / %d flags (buffer %.2f)", knockbackDelay.longHeld(),
                     knockbackDelay.lowestLongLog(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_C),
@@ -420,6 +436,12 @@ final class InfoCommand {
                     knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_D),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_D),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_D)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayE %d of the last 100 held with ticks "
+                            + "stopped, lowest chance 10^%.1f; %d failed / %d flags (buffer %.2f)",
+                    knockbackDelay.frozenHeld(), knockbackDelay.lowestFrozenLog(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_E),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_E),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_E)));
         }
         KnockbackDisplaceChecks knockbackDisplace = session.check(KnockbackDisplaceChecks.class);
         if (knockbackDisplace != null) {

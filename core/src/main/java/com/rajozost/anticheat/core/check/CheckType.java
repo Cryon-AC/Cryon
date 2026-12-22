@@ -102,6 +102,11 @@ public enum CheckType {
      */
     VELOCITY_F("Velocity", "F", "took a little less knockback again and again (input no key gives)"),
     /**
+     * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
+     * own hit rate in the ticks before allows: attack-reduce velocity modules.
+     */
+    VELOCITY_G("Velocity", "G", "hit exactly in the knockback tick again and again (attack-reduce velocity)"),
+    /**
      * In the air ticks after a knockback, a move that no key input of a 1.8.9 length explains (friction, attack
      * slowdowns and one key exact), again and again: anti-knockback that shaves the motion a little every tick.
      */
@@ -155,6 +160,8 @@ public enum CheckType {
     CRITICALS_A("Criticals", "A", "position a 1.8.9 client would not send, next to an attack"),
     /** Back at the height it stood at, in the air, next to an attack (packet criticals). */
     CRITICALS_B("Criticals", "B", "returned to ground height without landing, next to an attack"),
+    /** Client ticks slower on the way down after a jump than on the ground while fighting (timer criticals). */
+    CRITICALS_C("Criticals", "C", "client ticks slower on the way down while fighting"),
     /** An attack in the air let through ahead of its tick, or a client that answered but did not tick (lag crits). */
     CRITICALS_D("Criticals", "D", "attack sent while its own movement was held back"),
     /** A critical hit after a hop the prediction proves no 1.8.9 input makes (mini jump, low hop, packet hop). */
@@ -167,6 +174,8 @@ public enum CheckType {
     NOSLOW_B("NoSlow", "B", "moved where only an input without the item-use slowdown leads (prediction)"),
     /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
     KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
+    /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
+    KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
     /**
      * Inbound packets held 100+ ms from the own knockback on, with smooth ticks, on more of the last 100 knockbacks than
      * the connection's own rate of such holds explains: rare long holds that never make 3 of 10.
@@ -178,6 +187,11 @@ public enum CheckType {
      * on the hit and caught up after).
      */
     KNOCKBACK_DELAY_D("KnockbackDelay", "D", "slowed its own ticks right after its knockback"),
+    /**
+     * Inbound packets held from the own knockback on while the client also stopped ticking, on more of the last 100
+     * knockbacks than the connection's own rate of such frozen holds on its other answer pairs explains.
+     */
+    KNOCKBACK_DELAY_E("KnockbackDelay", "E", "froze and held its own knockback back far more often than it lags"),
     /** Yaw turned away 2-5 ticks before the hit and back in its tick (Vape HitFlick). */
     KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit"),
     /** A returned flick around a hit whose turns away and back were an angle added to the mouse's own yaw. */
@@ -418,6 +432,8 @@ public enum CheckType {
     CRASHER_E("Crasher", "E", "chat, command or tab-complete flood"),
     /** Aim heuristic: 6 of 20 combat yaw turns are the exact same float. */
     AIM_D("Aim", "D", "repeated identical aim turns"),
+    /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
+    AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
     /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
     AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
     /** Aim spread: the aim error on 20 hits barely moved while the direction to the target spread 10+ degrees. */
@@ -439,6 +455,7 @@ public enum CheckType {
      * hand's momentum (least-squares share minus momentum over 300 fight ticks above 0.15; legit at most -0.20).
      */
     AIM_M("Aim", "M", "aim closed a share of the angle to the target each tick without a hand's momentum (smoothing)"),
+    AIM_N("Aim", "N", "combat mouse acceleration distribution differs from calm turns"),
     /**
      * The aim follows the target without a hand: over 400 fight ticks (or up to 12 times that) the yaw answers the
      * unforeseeable part of the target's moves in the same tick or within 100 ms of the first frame that shows them (a

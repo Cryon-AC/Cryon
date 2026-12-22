@@ -55,6 +55,28 @@ a player strafing in a perfect circle around a still target (AimC). Both need th
 row. Wanted: Slinky KillAura smooth (S5/S6), AimAssist from other clients against a moving target, and a legit
 trace with cinematic camera in combat.
 
+## AimG: sensitivity only changes in fights (2026-11-30)
+
+`RotationCheck` (KillAuraD) learns the mouse step from calm pitch changes (no attack within 20 ticks). AimG learns a
+second step from the pitch changes near fights (an attack within 20 ticks) with the same estimator (`MouseStep`) and
+compares the two each time the fight's step is fitted: equal within the pitch rounding (3e-4 degrees, plus `margin`
+times the step) passes, anything else fails. A mouse keeps its sensitivity in a fight; an aim assist that rounds its
+turns to a mouse step of another sensitivity ("GCD fix" with a fixed or wrong sensitivity) moves the fight's step and
+only there. A change of the calm step (the player changed sensitivity) restarts the fight's estimate. From 2026-12-06 a
+fight step that is a whole multiple of the calm one passes too (the fight's window held no one-step change: the same
+mouse, and its turns are whole calm steps anyway); a step between multiples still fails.
+
+**Fixed 2026-12-20 (live test, two legit players).** A few glides of a zoom or cinematic camera between the fight's
+mouse turns (pitch changes of 0.007-0.04 degrees) left too few samples on the real step, so the estimator fell to a
+whole fraction of it: 0.15000 / 9 and 0.11831 / 12. Both failed. A fight step that is the calm step / n (n >= 2,
+within n times the rounding) is no longer judged: it is the same mouse plus odd samples. An assist rounding to another
+sensitivity lands on such a fraction only by chance; its turns that are not whole calm steps stay KillAuraD's.
+
+**Measured.** 7,096 comparisons in 199 traces: **0 failures**. Every trace's fight step equals its calm step.
+Vape AimAssist cannot be judged here: its traces hold no calm rotations, and its turns are whole steps of the
+player's own sensitivity (it adds whole mouse counts), so AimG is aimed at clients that round to a fixed
+sensitivity. An assist whose turns are not whole steps at all is KillAuraD.
+
 ## AimAssist ideas tested 2026-11-30, not built
 
 Measured on the same traces with `RotationDumpTest` dumps (combat = an attack within 10 ticks):
@@ -510,6 +532,28 @@ step is 0.25 degree or more (about 130 % and up) AimD counts only turns of 8 ste
 sensitivity: AimD 2-13 confirmed with cinematic camera in fights or 20 FPS, more with a zoom that scales the mouse in
 fights (AimH rose with sensitivity too, see its section). Wanted: a legit trace at 150-200 % sensitivity.
 
+
+## AimN: statistical acceleration over combat windows
+
+AimN works on consecutive eligible moving ticks expressed as whole mouse counts using the sensitivity already learned
+by `RotationCheck`. Fractional or uncertain turns, forced rotations, camera/spectator spans, riding, pitch clamps, and
+sensitivity changes cannot provide evidence. A transition in the fight/calm context breaks the consecutive pair.
+A combat window contains 256 paired turns; the comparison is the same player's latest calm sample (64–128 pairs).
+No judgement from a window without movement on both axes. Pitch being frozen is not AimN evidence.
+
+Each window keeps fixed histograms of the normalized two-dimensional acceleration and of whole-count magnitudes,
+plus the sums for lag-one speed autocorrelation. Normalized acceleration is the length of the difference of two
+turn vectors divided by the sum of their lengths, in [0,1]. It looks for low acceleration entropy relative to the
+calm sample, with positive speed autocorrelation. Count entropy is a diagnostic only; it is not a second verdict.
+The default entropy-drop margin is 0.10 nats. A fail weighs 2, the buffer threshold is 3.5 and pass decay is 0.1 per
+judged window. No automatic ban or mitigation.
+
+Local validation: 210 simulated vanilla-hand runs (10 sensitivity levels × 5 frame rates, plus cinematic and scaled
+zoom controls, 3 seeds each) with zero AimN failures. Nine extra simulated low-FPS/protocol controls (8, 15, 20 FPS;
+protocols 4, 5 and 47) also had zero failures; these are not real 1.7 clients. A separate assist profile newly
+confirmed in all three seeds, with no confirmations from AimA–M. Local replay/simulator and allocation guard tested;
+real live detection evidence and broader variation in hand movement are still needed. Statistical signals are not
+proof of a physically impossible input. New check is alert/log only.
 
 ## 1.9+ clients (2026-12-22)
 

@@ -53,6 +53,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
@@ -656,6 +657,7 @@ class ServerLoadTest {
         ctx.addListeners(new WTapChecks(CFG, sink));
         ctx.addListeners(new BlockHitChecks(CFG, sink));
         ctx.addListeners(new HitSelectChecks(CFG, sink));
+        ctx.addListeners(new VelocityHitChecks(CFG, sink));
         ctx.addListeners(new AutoToolChecks(CFG, sink));
     }
 
@@ -671,6 +673,7 @@ class ServerLoadTest {
         ctx.addListeners(timer);
         p.velocity = new VelocityChecks(CFG, sink);
         ctx.addListeners(p.velocity);
+        ctx.addListeners(new VelocityHitChecks(CFG, sink));
         ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         p.phase = new PhaseChecks(CFG, sink);
         ctx.addListeners(p.phase);

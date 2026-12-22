@@ -51,24 +51,24 @@ backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with 
 backtrack-india-delay100-range2.01-3.25.actrace	cheat	BacktrackA,BacktrackC	live cheater india (recorded by delta002, 2026-11-09), Backtrack Delay 100, range 2.01-3.25, 289 hits over 63 s; holds of 40-105 ms on an 8 ms floor that start right after a hit and end on the next
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB,BlinkF,FakeLagC	Vape v4 Blink, Outgoing only, SendThreshold 0, walking, 9 blinks of 1-7.5 s over 51 s, no attacks; RTT 16 ms
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB,FakeLagC	Vape v4 Blink, Bi-Directional, SendThreshold 0, walking, 10 blinks of 1.1-9.4 s over 59 s; transactions still handled on time; RTT 24 ms
-lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
+lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD,KnockbackDelayE	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA	Slinky KeepSprint (2026-10-24, Trace1; Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace2; Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed
 keepsprint-slinky-trace3.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace3; Chance 50), 182 hits, 15 ms; 19 of 27 judged hits kept speed
 keepsprint-slinky-trace4.actrace	pending	-	Slinky KeepSprint Chance 100, Retained 50 (2026-10-24, Trace4), 280 hits, 14 ms; x0.5 was within KeepSprintB's old margin 0.02 (0 failures); at margin 0 (2026-12-20) 1 B failure, unconfirmed: the cheat is on, so the flag is right
 keepsprint-slinky-trace5.actrace	cheat	KeepSprintB	Slinky KeepSprint Chance 100, Retained 0 (Trace5), 235 hits, 16 ms; slows more than vanilla, KeepSprintB 4 of 28 judged hits fail at x0.10
 keepsprint-slinky-trace6.actrace	legit	-	legit, sprint key held, no W-tap (Trace6), 239 hits, 15 ms; 72 judged hits, 0 failed
-knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
-knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,BacktrackB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
-knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms
+knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
+knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB,BacktrackB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
+knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms
 noslow-bow-switch-legit.actrace	legit	-	legit bow, drawn and switched to another slot without shooting (2026-10-25), 43 uses; NoSlowA before the fix: 22 failed ticks, all switch ticks
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	Vape v4 HitFlick, Angle 90, Flick delay 0, no randomize/strafe invert/blink (Trace1, 2026-10-25), 39 hits, 22 ms; yaw turned ~88 deg with pitch 0 two ticks before each hit
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	Vape v4 HitFlick, Angle 90, Flick delay 200 (Trace2), 38 hits, 16 ms; turned yaw held 3 ticks
 hitflick-vape-angle90-blink.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC,BlinkD	Vape v4 HitFlick, Angle 90, Blink on (Trace3), 65 hits, 22 ms; flick packets flushed in one burst with the attack
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	Vape v4 HitFlick, Angle 180 pull (Trace4), 43 hits, 18 ms; turns on through 360 deg back to the aim
 knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA	Vape v4 Knockback Delay, Chance 100, Air/Ground delay 200-250 (Trace5), 46 knockbacks, 21 held 213-294 ms; 21 ms
-knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA	Vape v4 Knockback Delay, Chance 100, delay 25-75 (Trace6), 35 knockbacks, 30 held 58-120 ms; 15 ms
-knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA	Vape v4 Knockback Delay, Chance 100, delay 0-50 (Trace7), 34 knockbacks, 28 held 12-147 ms; 15 ms
+knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 25-75 (Trace6), 35 knockbacks, 30 held 58-120 ms; 15 ms
+knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 0-50 (Trace7), 34 knockbacks, 28 held 12-147 ms; 15 ms
 fastbreak-fastmine-2.0-0ms.actrace	cheat	FastBreakA	FastMine speed 2.0, break delay 0 (Trace1, 2026-10-25), iron pickaxe on stone: 35/35 breaks fail (3-4 ticks, vanilla 8 + 5 delay); 15 ms
 fastbreak-fastmine-1.2-250ms.actrace	cheat	FastBreakA	FastMine speed 1.2, break delay 250 (Trace2): iron pickaxe 7 ticks (vanilla 8), wooden 19 (vanilla 23), 18/18 fail
 fastbreak-fastmine-1.0-0ms.actrace	cheat	FastBreakA	FastMine speed 1.0, break delay 0 (Trace3): 26/30 fail, the delay ticks skipped

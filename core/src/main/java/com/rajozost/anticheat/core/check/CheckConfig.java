@@ -173,6 +173,11 @@ public final class CheckConfig {
     /** InventoryWalkC: a failure weighs 1-2 (2 at 0.05 blocks); decay per judged tick; margin = blocks. */
     public static final CheckSettings INVENTORY_WALK_C_SETTINGS = new CheckSettings(true, true, 3.0D, 0.05D, 0.0D);
 
+    /**
+     * CriticalsC judges every combat jump once 10 are measured: margin is the share by which the median fall must run
+     * slower than real time and than the ground, decay is per passed jump. See {@code docs/checks/criticals.md}.
+     */
+    public static final CheckSettings CRITICALS_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.04D);
 
     /**
      * KeepSprintA judges sprinting hits: decay is per passed hit, margin is the blocks of kept motion beyond the
@@ -197,6 +202,8 @@ public final class CheckConfig {
      */
     public static final CheckSettings KNOCKBACK_DELAY_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
+    /** KnockbackDelayB: as KnockbackDelayA, for holds of {@code 15 + margin} ms on 8 of 10 knockbacks. */
+    public static final CheckSettings KNOCKBACK_DELAY_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
     /**
      * KnockbackDelayC fails a held knockback while that many held ones among the last 100 are less likely than
@@ -211,6 +218,11 @@ public final class CheckConfig {
      */
     public static final CheckSettings KNOCKBACK_DELAY_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
+    /**
+     * KnockbackDelayE: as KnockbackDelayC, for holds with the client's ticks stopped (frozen holds) against the
+     * connection's own rate of them on its other answer pairs.
+     */
+    public static final CheckSettings KNOCKBACK_DELAY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
 
     /**
@@ -253,6 +265,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings VELOCITY_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
 
+    /**
+     * VelocityG fails a hit in the knockback tick while that many such hits among the last 40 knockbacks are less
+     * likely than 10^-margin under the player's own hit rate in the ticks before them; each knockback tick without a
+     * hit takes decay off. See {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
      * VelocityI fails a jump in the knockback tick while that many such jumps among the last 100 knockbacks are less
@@ -330,7 +348,7 @@ public final class CheckConfig {
      * landing window.
      */
     public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
-    /** AimD: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
+    /** AimD, AimG, AimI: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
     public static final CheckSettings AIM_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
     /**
      * AimH: a run weighs 2 up to 100 % sensitivity and less with a coarser mouse step, every other judged turn takes
@@ -354,6 +372,8 @@ public final class CheckConfig {
      * A failure weighs 2, a passed window takes 0.02: a second failed window within 75 passed ones is confirmed.
      */
     public static final CheckSettings AIM_M_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.15D);
+    /** AimN: entropy drop from the player’s calm acceleration profile, in nats. */
+    public static final CheckSettings AIM_N_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.10D);
     /**
      * AimP judges windows of 400 fight ticks: margin is the score that fails (5; legit at most 3.9, standard deviation
      * 1.5). A failure weighs 2 at the limit and 3.5 (confirmed) from 1.75 times it, a passed window takes 0.05: a second
@@ -596,6 +616,8 @@ public final class CheckConfig {
                 return PINGSPOOF_G_SETTINGS;
             case PINGSPOOF_H:
                 return PINGSPOOF_H_SETTINGS;
+            case CRITICALS_C:
+                return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:
                 return KEEPSPRINT_A_SETTINGS;
             case KEEPSPRINT_B:
@@ -606,10 +628,14 @@ public final class CheckConfig {
                 return NOSLOW_B_SETTINGS;
             case KNOCKBACK_DELAY_A:
                 return KNOCKBACK_DELAY_A_SETTINGS;
+            case KNOCKBACK_DELAY_B:
+                return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DELAY_C:
                 return KNOCKBACK_DELAY_C_SETTINGS;
             case KNOCKBACK_DELAY_D:
                 return KNOCKBACK_DELAY_D_SETTINGS;
+            case KNOCKBACK_DELAY_E:
+                return KNOCKBACK_DELAY_E_SETTINGS;
             case KNOCKBACK_DISPLACE_B:
                 return KNOCKBACK_DISPLACE_B_SETTINGS;
             case KNOCKBACK_DISPLACE_C:
@@ -618,6 +644,8 @@ public final class CheckConfig {
                 return VELOCITY_E_SETTINGS;
             case VELOCITY_F:
                 return VELOCITY_F_SETTINGS;
+            case VELOCITY_G:
+                return VELOCITY_G_SETTINGS;
             case VELOCITY_H:
                 return VELOCITY_H_SETTINGS;
             case VELOCITY_I:
@@ -651,6 +679,7 @@ public final class CheckConfig {
             case KILLAURA_F:
                 return KILLAURA_F_SETTINGS;
             case AIM_D:
+            case AIM_G:
             case AIM_I:
                 return AIM_SETTINGS;
             case AIM_H:
@@ -661,6 +690,8 @@ public final class CheckConfig {
                 return AIM_L_SETTINGS;
             case AIM_M:
                 return AIM_M_SETTINGS;
+            case AIM_N:
+                return AIM_N_SETTINGS;
             case AIM_P:
                 return AIM_P_SETTINGS;
             case NUKER_A:

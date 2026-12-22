@@ -51,6 +51,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
@@ -207,6 +208,8 @@ final class BenchSession {
                 new WTapChecks(CFG, out),
                 new BlockHitChecks(CFG, out),
                 new HitSelectChecks(CFG, out),
+                new VelocityHitChecks(CFG, out),
+                new ShiftChecks(CFG, out),
                 new JumpChecks(CFG, out),
                 new InventoryWalkChecks(CFG, out),
                 new ModernRefillChecks(CFG, out),

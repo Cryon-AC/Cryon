@@ -64,10 +64,19 @@ final class RotationCheck {
     private static final int KIND_DELTA = 1;
 
     private final SubCheck check = new SubCheck(CheckType.KILLAURA_D);
+    private final SubCheck shift = new SubCheck(CheckType.AIM_G);
     private final MouseStep mouse = new MouseStep();
     /** The exact sensitivity (C3/F8) and AimK, which judges the floats of every turn against it. */
     private final MouseFloat mouseFloat = new MouseFloat();
     private final GcdFixCheck gcdFix = new GcdFixCheck();
+    /**
+     * AimG: the step of the pitch changes near fights (an attack within {@value #CALM_TICKS} ticks), learnt apart from
+     * the calm one. A mouse keeps its sensitivity in a fight; an aim assist that rounds its own turns to a mouse step
+     * of another sensitivity ("GCD fix" with a wrong or fixed sensitivity) moves the fight's step, and only there.
+     */
+    private MouseStep combatMouse = new MouseStep();
+    private int combatFits;
+    private long judgedShifts;
 
     private boolean havePrev;
     private float prevYaw;
@@ -202,6 +211,9 @@ final class RotationCheck {
             stepChanges = mouse.changes();
             mouseRotations = 0;
             dropRun();
+            // Rare (a sensitivity change): the fight's step is learnt again against the new calm one.
+            combatMouse = new MouseStep();
+            combatFits = 0;
         }
         if (!Protocols.sliderSensitivity(player.protocol())) {
             CheckSettings frames = cfg.get(CheckType.AIM_L);
@@ -209,6 +221,14 @@ final class RotationCheck {
                 gcdFix.oneFrame().turnAtOnce(player, frames, sink, mouse, fromPitch[slot], toPitch[slot], calm, between);
             }
             gcdFix.oneFrame().turnAtOnce(player, frames, sink, mouse, fromYaw[slot], toYaw[slot], calm, between);
+        }
+        if (!calm && pitchUsable && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
+            combatMouse.add(Math.abs(dPitch));
+            combatMouse.update();
+            if (combatMouse.fits() != combatFits) {
+                combatFits = combatMouse.fits();
+                judgeShift(player, cfg.get(CheckType.AIM_G), sink);
+            }
         }
         double step = mouse.step();
         double yawRounding = Math.max(MouseStep.PITCH_TOLERANCE, MouseStep.YAW_TOLERANCE_ULPS
@@ -421,6 +441,37 @@ final class RotationCheck {
         return MouseStep.commonStep(values, rounding, m, sortValues, sortRounding);
     }
 
+    /**
+     * AimG: the step learnt near fights against the calm one. Equal, or a whole multiple, within the pitch rounding
+     * (or the calm estimate's error) passes; a whole fraction (calm / 2, / 3, ...) is not judged; anything else fails. The estimate picks the largest step that 95 % of the last 32 samples are
+     * whole multiples of, so a mouse that kept its sensitivity gives the same step in both.
+     */
+    private void judgeShift(PlayerContext player, CheckSettings s, ViolationSink sink) {
+        if (!s.enabled) {
+            return;
+        }
+        judgedShifts++;
+        double calmStep = mouse.step();
+        double fightStep = combatMouse.step();
+        // A whole multiple of the calm step is the same mouse (the fight's window held no one-step change); only a
+        // step the calm mouse cannot make, smaller or between multiples, is another sensitivity.
+        double k = Math.max(1.0D, Math.rint(fightStep / calmStep));
+        double tolerance = k * (MouseStep.PITCH_TOLERANCE + s.margin * calmStep);
+        if (Math.abs(fightStep - k * calmStep) <= tolerance) {
+            shift.pass(s);
+            return;
+        }
+        // The calm step a whole multiple (2+) of the fight's: the estimate fell to a fraction of the same mouse's step
+        // because odd changes (a zoom or cinematic camera's glide) were in the fight's window. No evidence either way.
+        double n = Math.rint(calmStep / fightStep);
+        if (n >= 2.0D && Math.abs(calmStep - n * fightStep) <= n * MouseStep.PITCH_TOLERANCE + s.margin * calmStep) {
+            return;
+        }
+        shift.fail(player, s, sink, Math.abs(fightStep - calmStep) / calmStep, String.format(
+                "mouse step in fights %.5f (sensitivity ~%d%%) vs %.5f (~%d%%) outside them",
+                fightStep, sensitivityPercent(fightStep), calmStep, sensitivityPercent(calmStep)));
+    }
+
     private static String angle(double d) {
         return Double.isNaN(d) ? "-" : String.format("%+.4f", d);
     }
@@ -433,6 +484,10 @@ final class RotationCheck {
 
     SubCheck check() {
         return check;
+    }
+
+    SubCheck shiftCheck() {
+        return shift;
     }
 
     /** AimK. */
@@ -465,6 +520,11 @@ final class RotationCheck {
         return Protocols.sliderSensitivity(protocol) ? gcdFix.profile(mouseFloat) : mouse.known()
                 ? String.format("mouse step %.5f deg, ", mouse.step()) + gcdFix.oneFrame().describe()
                 : "mouse step not found yet";
+    }
+
+    /** AimG: fits of the fight's step compared with the calm step. */
+    long judgedShifts() {
+        return judgedShifts;
     }
 
     /** Combat rotations judged: whole-step ones while armed, and the not-whole-step ones of judged runs. */

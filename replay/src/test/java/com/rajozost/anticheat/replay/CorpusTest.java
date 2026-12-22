@@ -36,6 +36,7 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
@@ -295,7 +296,7 @@ class CorpusTest {
     /**
      * The checks {@code CheckService.attach} registers for a 1.9+ client (ViaVersion): its version branches
      * ({@code CheckService.VIA_FLAG_ONLY}) next to Reach, Hitbox, Misplace, Client and Crasher. Keep in step with that
-     * method; what a class does not judge for the version (InventoryWalkD from 1.13) it leaves out itself.
+     * method; what a class does not judge for the version (CriticalsC, InventoryWalkD from 1.13) it leaves out itself.
      */
     static boolean registeredForVia(CheckType t) {
         switch (t.family()) {
@@ -347,7 +348,7 @@ class CorpusTest {
             case "AutoRespawn":
                 return true;
             default:
-                return WTapChecks.judges(t) || VelocityChecks.judges(t)
+                return WTapChecks.judges(t) || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
                         || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
         }
     }
@@ -480,6 +481,7 @@ class CorpusTest {
         CrasherChecks crasher = new CrasherChecks(cfg, rate);
         WTapChecks wtap = new WTapChecks(cfg, rate);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
+        VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
         // The 1.21.2+ branches of JumpA, InventoryWalkC, SprintA and RefillA/B (keys read before ViaVersion); a trace
         // without keys gives them nothing.
         JumpChecks keyedJump = new JumpChecks(cfg, rate);
@@ -715,6 +717,9 @@ class CorpusTest {
             ctx.addTickListener(hitSelect);
             ctx.addMotionListener(hitSelect);
             ctx.addItemUseListener(hitSelect);
+            ctx.addAttackListener(velocityHit);
+            ctx.addTickListener(velocityHit);
+            ctx.addMotionListener(velocityHit);
             ctx.addItemUseListener(blockHit);
             ctx.addFlagListener(blockHit);
             ctx.addMotionListener(blockHit);
@@ -900,6 +905,10 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d landed hits, best %d, %d first hits)", t.id(),
                         hitSelect.failures(t), hitSelect.violations(t), hitSelect.samples(), hitSelect.bestOnTime(),
                         hitSelect.engagements()));
+            } else if (VelocityHitChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d knockbacks in fights, %d hit in the tick, lowest 10^%.1f)",
+                        t.id(), velocityHit.failures(), velocityHit.violations(), velocityHit.samples(),
+                        velocityHit.knockbackHits(), velocityHit.lowestLog()));
             } else if (t == CheckType.WTAP_D || t == CheckType.WTAP_E) {
                 summary.append(String.format(" %s %d/%d (%d resets after hits on players, best %d %s)", t.id(),
                         wtap.failures(t), wtap.violations(t), wtap.lockJudged(),
@@ -998,8 +1007,9 @@ class CorpusTest {
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
-        // No trace in the corpus used criticals. CriticalsA/B are exact, so they may not fail any trace; CriticalsD may
-        // fail lag cheats that hold packets more often in the air than on the ground (Vape FakeLag).
+        // No trace in the corpus used criticals. CriticalsA/B are exact, so they may not fail any trace; CriticalsC is
+        // strict (4 %) and may fail lag cheats that also stretch falls (Drip LagRange, Vape FakeLag Dynamic), and
+        // CriticalsD lag cheats that hold packets more often in the air than on the ground (Vape FakeLag).
         assertEquals(0, criticals.failures(CheckType.CRITICALS_A), "CriticalsA failed a trace without criticals");
         assertEquals(0, criticals.failures(CheckType.CRITICALS_B), "CriticalsB failed a trace without criticals");
         // No trace in the corpus used fly, and FlyA is exact (gravity to rounding).
@@ -1061,6 +1071,7 @@ class CorpusTest {
         assertEquals(0, killAura.failures(CheckType.AIM_L), "AimL failed a trace");
         // No trace closes the angle to the target without a hand's momentum (largest score -0.20; limit 0.15).
         assertEquals(0, killAura.failures(CheckType.AIM_M), "AimM failed a trace");
+        assertEquals(0, killAura.failures(CheckType.AIM_N), "AimN failed a trace");
         // No trace has a yaw-only aim assist (most tracking ticks in one frozen-pitch run 6; limit 12).
         assertTrue(killAura.longestFrozenPitchRun() <= 6, "frozen pitch run of " + killAura.longestFrozenPitchRun());
         if (label.equals("legit")) {
@@ -1206,6 +1217,7 @@ class CorpusTest {
                         : CrasherChecks.judges(t) ? crasher.failures(t)
                         : WTapChecks.judges(t) ? wtap.failures(t)
                         : HitSelectChecks.judges(t) ? hitSelect.failures(t)
+                        : VelocityHitChecks.judges(t) ? velocityHit.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t)
@@ -1273,6 +1285,7 @@ class CorpusTest {
                         : CrasherChecks.judges(t) ? crasher.violations(t)
                         : WTapChecks.judges(t) ? wtap.violations()
                         : HitSelectChecks.judges(t) ? hitSelect.violations(t)
+                        : VelocityHitChecks.judges(t) ? velocityHit.violations()
                         : BlockHitChecks.judges(t) ? blockHit.violations()
                         : t == CheckType.WALL_B ? entityWalls.violations()
                         : t == CheckType.WALL_E ? entityWalls.aimedViolations()

@@ -55,7 +55,7 @@ independent evidence `1 − ∏(1 − share)`; test families together give at mo
 validated families at 40 %+ each. All evidence halves every `rating.half-life-minutes` (default 5).
 
 **Connection**: lag-sensitive checks (TimerB, Blink A, FakeLagA/B, Backtrack, KnockbackDelay, Velocity, KeepSprint,
-BadPacketsB, CriticalsD) always count only 0.8, and 0.25 on a connection with 3+ earlier spikes, 0.5 at 1-2 spikes
+BadPacketsB, CriticalsC/D) always count only 0.8, and 0.25 on a connection with 3+ earlier spikes, 0.5 at 1-2 spikes
 or jitter > 40 ms, 0.75 if it only lags right at the flag. Other checks 0.85 on a very unstable connection. Backtrack is
 lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legit-charli/alfa 2026-11-17).
 

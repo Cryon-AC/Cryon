@@ -225,19 +225,24 @@ public final class TraceReport {
                     inventory.violationsB(), inventory.sprintClicksJudged(), inventory.failuresD(),
                     inventory.violationsD());
             System.out.printf("criticals: CriticalsA failed %d / violations %d (%d out of combat); CriticalsB failed %d "
-                            + "/ violations %d (%d out of combat); CriticalsD air/ground held ratio %.2f, failed %d / violations %d%n",
+                            + "/ violations %d (%d out of combat); CriticalsC %d combat jumps, air %.3f / ground %.3f, "
+                            + "failed %d / violations %d; CriticalsD air/ground held ratio %.2f, failed %d / violations %d%n",
                     criticals.failures(CheckType.CRITICALS_A), criticals.violations(CheckType.CRITICALS_A),
                     criticals.unattached(CheckType.CRITICALS_A), criticals.failures(CheckType.CRITICALS_B),
                     criticals.violations(CheckType.CRITICALS_B), criticals.unattached(CheckType.CRITICALS_B),
+                    criticals.airPhases(), criticals.airMedian(), criticals.groundMedian(),
+                    criticals.failures(CheckType.CRITICALS_C), criticals.violations(CheckType.CRITICALS_C),
                     criticals.maxHeldRatio(), criticals.failures(CheckType.CRITICALS_D),
                     criticals.violations(CheckType.CRITICALS_D));
             System.out.printf("knockback: KnockbackDelayA %d knockbacks judged, %d held (longest %.0f ms), connection "
-                            + "otherwise %.2f%%, failed %d / violations %d; "
+                            + "otherwise %.2f%%, failed %d / violations %d; KnockbackDelayB %d held 15+ ms, failed %d / violations %d; "
                             + "KnockbackDisplace %d hits judged, largest "
                             + "returned flick %.1f deg (%.1f deg with the flicked ray missing); KnockbackDisplaceB failed %d / "
                             + "violations %d; KnockbackDisplaceC (mouse step %.5f) %d added angles, failed %d / violations %d%n",
                     knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
                     100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
+                    knockbackDelay.slowed(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
                     knockbackDisplace.failures(CheckType.KNOCKBACK_DISPLACE_B),
                     knockbackDisplace.violations(CheckType.KNOCKBACK_DISPLACE_B), knockbackDisplace.mouseStep(),

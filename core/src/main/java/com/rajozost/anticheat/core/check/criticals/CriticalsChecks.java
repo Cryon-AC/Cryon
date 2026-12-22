@@ -13,10 +13,11 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickGaps;
 
+import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * CriticalsA, CriticalsB (packet criticals) and CriticalsD (lag criticals) for one
+ * CriticalsA, CriticalsB (packet criticals), CriticalsC (timer criticals) and CriticalsD (lag criticals) for one
  * player. Runs as a {@link PlayerContext.TickListener}: every flying packet that is not a teleport answer is one call,
  * so packets a cheat inserts into a tick each count as a tick here, as they do for the server. See
  * {@code docs/checks/criticals.md}.
@@ -39,6 +40,19 @@ import java.util.function.Supplier;
  * six ticks); evidence for one attack counts once. Not judged while a teleport is unanswered, in the tick after a
  * teleport answer (the teleport zeroes the motion, so that tick stays at the teleport height in the air), or while
  * possibly riding.
+ *
+ * <h2>CriticalsC: slower ticks on the way down while fighting</h2>
+ * Timer criticals (Slinky) slow the client's timer on the way down after a jump (longer falls, more critical hits),
+ * then may speed it up on the ground to pay the time back ("boost"). TimerB only sees the net balance, which the boost
+ * brings back towards zero, and TimerA allows up to 550 ms of catch-up after a client fell behind, which is what the
+ * boost looks like. The client processes packets every frame whatever its timer, so the client clock lower bound of
+ * the timer checks (write time of the latest answered transaction) runs in real time. For each jump with an attack,
+ * the time from the top of the jump (the last tick before the first one going down) to the landing tick, divided by
+ * 50 ms per tick, is the fall's slowness: only the way down, so the normal way up does not dilute it. Time is the
+ * lower of clock progress and arrival time progress (see {@link #slowness}). Ground stretches in combat are measured
+ * the same way. CriticalsC fails when the median of the last {@link #PHASES} falls is at least {@code margin} slower
+ * than real time and than the median ground stretch: lag spikes and the vanilla slow-down after a freeze are in a few
+ * falls, or on the ground too.
  *
  * <h2>CriticalsD: an attack let through while the movement was held</h2>
  * The server gives a critical when the last position it got was falling. Lag criticals (Slinky "Packets", "entirely lag
@@ -67,6 +81,7 @@ import java.util.function.Supplier;
  *   ran without a packet, so its reminder is told by time ({@link #tooSoon}). For the others a use-item rotation that
  *   may have been its tick's only packet counts as a tick ({@link PlayerContext#useTicks}).</li>
  *   <li>B: unchanged (a landing is the same collision and onGround on every release).</li>
+ *   <li>C: 1.8 and 1.7 only.</li>
  *   <li>D: for a client that skips idle ticks a tick is judged only when the fall proves it came right after the
  *   previous packet ({@link TickGaps#adjacent}): an attack in an idle tick is followed by the next tick's packet. The
  *   translator's idle packets are no ticks. Ground ticks cannot be proven, so the ground share is the prior alone.
@@ -85,7 +100,39 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     static final double GROUND_EPSILON = 1.0E-9D;
     /** Horizontal distance (blocks) from the last ground position within which CriticalsB judges. */
     static final double GROUND_RADIUS = 1.0D;
+    /** Air phases and ground stretches kept for CriticalsC. */
+    static final int PHASES = 10;
+    /** Fewest ticks in a phase for CriticalsC: shorter ones are mostly clock quantization. */
+    static final int MIN_PHASE_TICKS = 5;
+    /** A jump is about 12 ticks; longer air phases are falls, not criticals. */
+    static final int MAX_AIR_TICKS = 40;
+    /** Ground stretches longer than this are cut: the end is what matters, right before the next jump. */
+    static final int MAX_GROUND_TICKS = 40;
+    /** Ticks after an attack that still count as combat for CriticalsC. */
+    static final int COMBAT_TICKS = 40;
+    /** Most clock progress credited per tick of a phase, so one stall moves a phase but not the median. */
+    static final double MAX_RATIO = 3.0D;
+    /** A jump falls for about 6 ticks plus the landing tick; shorter falls are mostly clock quantization. */
+    static final int MIN_FALL_TICKS = 4;
+    private static final long NO_FALL = Long.MIN_VALUE;
     private static final long NO_CLOCK = Long.MIN_VALUE;
+    /** The clock moves in steps of one transaction (one per server tick), so it may be short by up to one step. */
+    static final long CLOCK_STEP_NANOS = 50_000_000L;
+    /** Fewest ground stretches before their median replaces real time (1.0) as the baseline. */
+    static final int MIN_GROUND_PHASES = 3;
+    /** CriticalsC: tick intervals (the fall's included) the client's frame time is read from. */
+    static final int FRAME_TICKS = 24;
+    /**
+     * CriticalsC: widest spread (share of a frame) of the two heaps of tick intervals a frame grid makes. The halves of
+     * one heap spread at least 0.29 of the distance between them (even jitter), usually 0.35 or more.
+     */
+    static final double GRID_SPREAD = 0.25D;
+    /** CriticalsC: how far (share of a frame) the lower heap may lie from a multiple of the frame. */
+    static final double GRID_OFFSET = 0.2D;
+    /** CriticalsC: longest frame (ms): the frame limit's lowest setting is 10 fps. Longer silences are held packets. */
+    static final double MAX_FRAME_MS = 110.0D;
+    /** CriticalsC: how many deviations of the intervals a tick on time may come later than a frame. */
+    static final double GRID_SIGMAS = 3.0D;
     /** CriticalsD: least time (ms) between an attack and its tick's flying packet that is a split. */
     static final double SPLIT_MS = 25.0D;
     /** CriticalsD: least time (ms) an answer stands alone, a tick after the last flying packet, that is silent. */
@@ -114,14 +161,18 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
 
     private static final int A = 0;
     private static final int B = 1;
-    private static final int D = 2;
-    private static final CheckType[] TYPES = {CheckType.CRITICALS_A, CheckType.CRITICALS_B, CheckType.CRITICALS_D};
+    private static final int C = 2;
+    private static final int D = 3;
+    private static final int[] EVIDENCE = {A, B, D};
+    private static final CheckType[] TYPES = {CheckType.CRITICALS_A, CheckType.CRITICALS_B, CheckType.CRITICALS_C,
+            CheckType.CRITICALS_D};
     private static final long MS = 1_000_000L;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
     private long tick;
+    private long lastAttackTick = Long.MIN_VALUE / 2;
 
     // A and B.
     private boolean sentValid;
@@ -148,7 +199,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         long unattached;
     }
 
-    private final Evidence[] evidence = {new Evidence(), new Evidence(), new Evidence()};
+    private final Evidence[] evidence = {new Evidence(), new Evidence(), null, new Evidence()};
     private int pending;
     private long lastJudgedAttack = Long.MIN_VALUE / 2;
 
@@ -171,11 +222,46 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     private double maxHeldRatio = Double.NaN;
     private final TickGaps gaps = new TickGaps();
 
+    // C.
+    private boolean clockStarted;
+    private boolean wasOnGround = true;
+    private long phaseStartClock;
+    private long phaseStartNanos;
+    private int phaseTicks;
+    private boolean phaseAttacked;
+    private boolean phaseUsable;
+    private final double[] sorted = new double[PHASES];
+    private final double[] air = new double[PHASES];
+    private int airCount;
+    private int airNext;
+    private final double[] ground = new double[PHASES];
+    private int groundCount;
+    private int groundNext;
+    private long airPhases;
+    private double lastAirMedian = Double.NaN;
+    private double maxExcess = Double.NaN;
+    private boolean hasLastY;
+    private double lastY;
+    private long lastClock;
+    private long lastNanos;
+    private long fallStartNanos;
+    private long fallStartClock = NO_FALL;
+    private int fallTicks;
+    private double lastGroundMedian = Double.NaN;
+    /** The last tick intervals (ms), for {@link #frameExplains}. */
+    private final double[] steps = new double[FRAME_TICKS];
+    private int stepNext;
+    /** How late the fall's last tick came against the least late one before it, and the most it was (ms). */
+    private double fallLate;
+    private double fallRise;
+    private long frameFalls;
+
     private final SubCheck[] checks = SubCheck.of(TYPES);
 
     public CriticalsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
+        Arrays.fill(steps, TICK_MS);
     }
 
     @Override
@@ -185,6 +271,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             expireEvidence(player);
         }
         boolean attacked = player.attacksThisTick() > 0;
+        if (attacked) {
+            lastAttackTick = tick;
+        }
         boolean unsure = unsure(player);
         boolean skips = player.skipsTicks();
         if (!skips) {
@@ -195,6 +284,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             lag(player, nanos, unsure, gaps.adjacent());
         }
         packets(player, nanos, attacked, unsure, skips);
+        if (!Protocols.newerThan18(player.protocol())) {
+            timer(player, nanos, attacked);
+        }
     }
 
     @Override
@@ -387,7 +479,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
 
     /** Resolve old reports before this tick can refresh them or replace the preceding attack. */
     private void expireEvidence(PlayerContext player) {
-        for (int i = 0; i < evidence.length; i++) {
+        for (int i : EVIDENCE) {
             Evidence e = evidence[i];
             if (e.detail != null && tick - e.tick > ATTACK_WINDOW_TICKS) {
                 if (e.tick - lastJudgedAttack > ATTACK_WINDOW_TICKS) {
@@ -405,7 +497,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     /** Prefer the next attack. An attack can fail each check only once, including reports after it. */
     private void judgeEvidence(PlayerContext player) {
         lastJudgedAttack = tick;
-        for (int i = 0; i < evidence.length; i++) {
+        for (int i : EVIDENCE) {
             Evidence e = evidence[i];
             e.counted = e.detail != null;
             if (e.counted) {
@@ -420,6 +512,184 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
 
     private static double horizontal(double dx, double dz) {
         return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    // ---- C -----------------------------------------------------------------------------------------------------
+
+    private void timer(PlayerContext player, long nanos, boolean attacked) {
+        LatencyTracker latency = player.latency();
+        boolean onGround = player.self().onGround();
+        if (latency.ackedSequence() == 0) {
+            return;
+        }
+        long clock = latency.lastAckNanos() - latency.lastRttNanos();
+        boolean usable = player.pendingTeleports() == 0
+                && !player.riding().possiblyRiding(player.selfEntityId(), latency.ackedSequence());
+        SelfState self = player.self();
+        boolean descending = self.positionExact() && hasLastY && self.y() < lastY;
+        if (self.positionExact()) {
+            lastY = self.y();
+            hasLastY = true;
+        }
+        long previousClock = lastClock;
+        long previousNanos = lastNanos;
+        lastClock = clock;
+        lastNanos = nanos;
+        double step = clockStarted ? (nanos - previousNanos) / 1e6D : TICK_MS;
+        steps[stepNext] = step;
+        stepNext = (stepNext + 1) % FRAME_TICKS;
+        if (!clockStarted) {
+            clockStarted = true;
+            startPhase(clock, nanos, onGround);
+            return;
+        }
+        if (onGround != wasOnGround) {
+            late(step);
+            endPhase(player, clock, nanos);
+            startPhase(clock, nanos, onGround);
+            return;
+        }
+        if (!onGround && descending && fallTicks == 0) {
+            // The fall starts after the previous tick (the top of the jump): only the way down is measured.
+            fallStartClock = previousClock;
+            fallStartNanos = previousNanos;
+            fallLate = 0.0D;
+            fallRise = 0.0D;
+        }
+        if (!onGround && fallStartClock != NO_FALL) {
+            fallTicks++;
+            late(step);
+        }
+        phaseTicks++;
+        phaseAttacked |= attacked;
+        phaseUsable &= usable;
+        if (onGround && phaseTicks > MAX_GROUND_TICKS) {
+            // Keep only the ground ticks right before the next jump.
+            startPhase(clock, nanos, true);
+        }
+    }
+
+    /** A tick of the fall that came {@code step} ms after the one before it. */
+    private void late(double step) {
+        fallLate = Math.max(0.0D, fallLate + step - TICK_MS);
+        fallRise = Math.max(fallRise, fallLate);
+    }
+
+    private void startPhase(long clock, long nanos, boolean onGround) {
+        wasOnGround = onGround;
+        phaseStartClock = clock;
+        phaseStartNanos = nanos;
+        phaseTicks = 0;
+        phaseAttacked = false;
+        phaseUsable = true;
+        fallStartClock = NO_FALL;
+        fallTicks = 0;
+    }
+
+    private void endPhase(PlayerContext player, long clock, long nanos) {
+        // The phase ends with this tick: its ticks are the ones since the start, this one included.
+        int ticks = phaseTicks + 1;
+        boolean combat = phaseAttacked || tick - lastAttackTick <= COMBAT_TICKS;
+        if (!phaseUsable || !combat || ticks < MIN_PHASE_TICKS) {
+            return;
+        }
+        double ratio = slowness(clock - phaseStartClock, nanos - phaseStartNanos, ticks);
+        if (wasOnGround) {
+            ground[groundNext] = ratio;
+            groundNext = (groundNext + 1) % PHASES;
+            groundCount = Math.min(PHASES, groundCount + 1);
+            return;
+        }
+        // The way down: from the top of the jump to the landing tick, which is one more tick.
+        int falling = fallTicks + 1;
+        if (ticks > MAX_AIR_TICKS || !phaseAttacked || fallStartClock == NO_FALL || falling < MIN_FALL_TICKS) {
+            return;
+        }
+        ratio = slowness(clock - fallStartClock, nanos - fallStartNanos, falling);
+        if (ratio > 1.0D && frameExplains(fallRise)) {
+            // Ticks on time that waited for the client's next frame look like this too.
+            ratio = 1.0D;
+            frameFalls++;
+        }
+        air[airNext] = ratio;
+        airNext = (airNext + 1) % PHASES;
+        airCount = Math.min(PHASES, airCount + 1);
+        airPhases++;
+        if (airCount < PHASES) {
+            return;
+        }
+        double airMedian = median(air, airCount);
+        double groundMedian = groundCount >= MIN_GROUND_PHASES ? median(ground, groundCount) : 1.0D;
+        lastAirMedian = airMedian;
+        lastGroundMedian = groundMedian;
+        CheckSettings s = config.get().get(CheckType.CRITICALS_C);
+        double excess = Math.min(airMedian - 1.0D, airMedian - groundMedian);
+        maxExcess = Double.isNaN(maxExcess) ? excess : Math.max(maxExcess, excess);
+        if (excess >= s.margin) {
+            double weight = 1.0D + Math.min(1.0D, (excess - s.margin) / Math.max(0.05D, s.margin));
+            judge(player, C, weight, excess * 100.0D, String.format(
+                    "ticks on the way down %.0f%% slower (median of %d jumps), ground %.0f%%",
+                    (airMedian - 1.0D) * 100.0D, airCount, (groundMedian - 1.0D) * 100.0D));
+        } else {
+            decay(C);
+        }
+    }
+
+    /**
+     * Whether the frames of a client on time explain that a fall came {@code rise} ms late. A tick runs in the first
+     * frame after it is due, so it is late by less than a frame, and the tick intervals of a client whose frames do not
+     * divide 50 ms are {@code k} and {@code k + 1} frames: two heaps a frame apart, the lower one at a multiple of it.
+     * A slow timer comes later with every tick, whatever the frames: further than one.
+     */
+    private boolean frameExplains(double rise) {
+        double least = Double.POSITIVE_INFINITY;
+        double most = Double.NEGATIVE_INFINITY;
+        for (double step : steps) {
+            least = Math.min(least, step);
+            most = Math.max(most, step);
+        }
+        double middle = (least + most) / 2.0D;
+        double longSum = 0.0D;
+        double shortSum = 0.0D;
+        double squares = 0.0D;
+        int longs = 0;
+        for (double step : steps) {
+            squares += step * step;
+            if (step > middle) {
+                longSum += step;
+                longs++;
+            } else {
+                shortSum += step;
+            }
+        }
+        int shorts = FRAME_TICKS - longs;
+        if (longs == 0) {
+            return false;
+        }
+        double low = shortSum / shorts;
+        double frame = longSum / longs - low;
+        double jitter = Math.sqrt(Math.max(0.0D, squares - shortSum * low - longSum * (low + frame)) / FRAME_TICKS);
+        double multiple = low / frame;
+        return frame <= MAX_FRAME_MS && jitter <= frame * GRID_SPREAD
+                && Math.abs(multiple - Math.rint(multiple)) <= GRID_OFFSET
+                && rise <= frame + GRID_SIGMAS * jitter;
+    }
+
+    /**
+     * Arrival time, capped by the clock lower bound plus one transaction step. Arrival times are exact but follow
+     * uplink holds and clumps; the clock is not affected by those, but moves in steps of one transaction and jumps
+     * ahead when the server writes an extra transaction after a burst (a hit), which legit falls with attacks hit
+     * often. A slow timer stretches both, network effects rarely both at once.
+     */
+    private static double slowness(long clockNanos, long arrivalNanos, int ticks) {
+        double ms = Math.min(clockNanos + CLOCK_STEP_NANOS, arrivalNanos) / 1e6;
+        return Math.min(MAX_RATIO, Math.max(0.0D, ms / (ticks * TICK_MS)));
+    }
+
+    private double median(double[] values, int count) {
+        System.arraycopy(values, 0, sorted, 0, count);
+        Arrays.sort(sorted, 0, count);
+        return count % 2 == 1 ? sorted[count / 2] : (sorted[count / 2 - 1] + sorted[count / 2]) / 2.0D;
     }
 
     // ---- buffers -----------------------------------------------------------------------------------------------
@@ -465,7 +735,32 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
 
     /** CriticalsA/B/D evidence with no attack near it (not judged). */
     public long unattached(CheckType type) {
-        return evidence[index(type)].unattached;
+        int i = index(type);
+        return i == C ? 0 : evidence[i].unattached;
+    }
+
+    /** Air phases with an attack measured by CriticalsC. */
+    public long airPhases() {
+        return airPhases;
+    }
+
+    /** Falls slower than real time that the client's frame time explains. */
+    public long frameFalls() {
+        return frameFalls;
+    }
+
+    /** Latest median slowness of air phases (1.0 = real time), NaN before {@link #PHASES} were measured. */
+    public double airMedian() {
+        return lastAirMedian;
+    }
+
+    /** Largest CriticalsC excess judged (share slower than real time and the ground), NaN before the first. */
+    public double maxExcess() {
+        return maxExcess;
+    }
+
+    public double groundMedian() {
+        return lastGroundMedian;
     }
 
     /** Largest CriticalsD ratio of held ticks in the air to held ticks on the ground, NaN before the first. */

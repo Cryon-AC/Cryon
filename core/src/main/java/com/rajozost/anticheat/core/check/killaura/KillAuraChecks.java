@@ -123,6 +123,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final AimHeuristics aim = new AimHeuristics();
     private final SilentAimCheck silent = new SilentAimCheck();
     private final AimSpreadCheck spread = new AimSpreadCheck();
+    private final AimStatisticsCheck statistics = new AimStatisticsCheck();
     private final CorrectionCheck correction = new CorrectionCheck();
     private final ReflexCheck reflex = new ReflexCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
@@ -617,6 +618,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
         silent.onTick(player, cfg, firstPlayer, unknown, forced, gap, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
+        statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, gap, rotation.step(),
+                sink);
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, gap, sink);
         reflex.onTick(player, cfg.get(CheckType.AIM_P), firstPlayer, unknown || spectator, forced, gap,
                 rotation.step(), sink);
@@ -820,11 +823,15 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return spread.check();
             case AIM_M:
                 return correction.check();
+            case AIM_N:
+                return statistics.check();
             case AIM_P:
                 return reflex.check();
             case AIM_D:
             case AIM_H:
                 return aim.check(type);
+            case AIM_G:
+                return rotation.shiftCheck();
             case AIM_K:
                 return rotation.gcdFixCheck();
             case AIM_L:
@@ -890,12 +897,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return spread.judged();
             case AIM_M:
                 return correction.judged();
+            case AIM_N:
+                return statistics.judged();
             case AIM_P:
                 return reflex.judged();
             case AIM_D:
                 return aim.judged();
             case AIM_H:
                 return aim.judgedProportional();
+            case AIM_G:
+                return rotation.judgedShifts();
             case AIM_K:
                 return rotation.judgedGcdFix();
             case AIM_L:

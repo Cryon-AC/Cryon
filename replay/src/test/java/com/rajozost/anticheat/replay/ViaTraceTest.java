@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -99,6 +100,8 @@ class ViaTraceTest {
             ctx.clientVersion(0L, VIA_TRACE_PROTOCOL);
             TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> failed.merge(v.check, 1, Integer::sum));
             VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults,
+                    v -> failed.merge(v.check, 1, Integer::sum));
+            VelocityHitChecks hits = new VelocityHitChecks(CheckConfig::defaults,
                     v -> failed.merge(v.check, 1, Integer::sum));
             ctx.addTickListener(timer);
             ctx.addTeleportAnswerListener(timer);

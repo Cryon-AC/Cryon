@@ -26,8 +26,8 @@ class ViaAimSimulationTest {
     private static final int SEEDS = 5;
 
     static final CheckType[] AIM = {CheckType.KILLAURA_D, CheckType.KILLAURA_F, CheckType.KILLAURA_G,
-            CheckType.KILLAURA_M, CheckType.KILLAURA_N, CheckType.AIM_D, CheckType.AIM_H, CheckType.AIM_I,
-            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_P};
+            CheckType.KILLAURA_M, CheckType.KILLAURA_N, CheckType.AIM_D, CheckType.AIM_G, CheckType.AIM_H,
+            CheckType.AIM_I, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P};
 
     static Run run(Profile p, int protocol, long seed) {
         p.tickEnd = Protocols.sendsTickEnd(protocol);
@@ -71,7 +71,7 @@ class ViaAimSimulationTest {
      * seeds, give or take {@value #SLACK_RUNS} runs or a third (the runs diverge once a packet differs).
      */
     static final CheckType[] ZERO = {CheckType.KILLAURA_D, CheckType.KILLAURA_M, CheckType.KILLAURA_N,
-            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_P};
+            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_N, CheckType.AIM_P};
     private static final int SLACK_RUNS = 4;
 
     @Test

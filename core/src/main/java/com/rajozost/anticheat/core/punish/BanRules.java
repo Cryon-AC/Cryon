@@ -210,11 +210,13 @@ public final class BanRules {
             case AUTOFISH_B:
             case VELOCITY_E:
             case VELOCITY_F:
+            case VELOCITY_G:
             case VELOCITY_H:
             case VELOCITY_I:
             case VELOCITY_J:
             case KNOCKBACK_DELAY_C:
             case KNOCKBACK_DELAY_D:
+            case KNOCKBACK_DELAY_E:
             case ANTIFIREBALL_A:
             case ANTIFIREBALL_B:
             case HORSEJUMP_A:

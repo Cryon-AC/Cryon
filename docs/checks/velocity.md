@@ -1,4 +1,4 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityH, VelocityI, VelocityJ
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI, VelocityJ
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
@@ -274,6 +274,82 @@ floors): only the velocity cheat traces, KnockbackDelay cheat traces and two `mc
 (0 with their recorded blocks). `(LEGITCPS)034_Charli` (VelocityB 11, C 3, F 9 until 2026-12-09) was a replay
 artefact: the player stood against a wall at z = -88.7 the trace has no blocks for, so every knockback with a z part
 into it looked cut; with the inferred wall z is not judged and x alone fits a walk or sprint key exactly (0 flags).
+
+## VelocityG: hits timed into the knockback tick (attack-reduce, 2026-12-08)
+
+Code: `core/.../check/velocity/VelocityHitChecks`.
+
+A hit on a player in the tick the client applies its knockback multiplies the knockback's x/z by 0.6 (V5), so
+VelocityA, B, C and F accept 0.6 per attack in that tick, and so they must: a hand clicking in a fight lands in that
+tick now and then. Reduce modules (attack/hit "reduce" velocity modes) send the hit on purpose in exactly that tick:
+40 % less knockback, every coordinate vanilla. The jump-reset counterpart (a jump in the same tick) is VelocityE.
+
+What separates the module from a hand is the timing, as for VelocityE. The client applies `S12` at the start of a
+frame, and its clicks run in the next `runTick` before the hurt is drawn, so a hand cannot react inside that tick
+(reaction 3+ ticks). Whether a hand hits the knockback tick is its own hit rate at that moment, the same as in the
+ticks right around it. A module hits it far more often than its own rhythm allows.
+
+- **Placing the knockback**: as VelocityE (the transaction before `S12` not answered before the tick, the one after it
+  answered by its end). Only horizontal knockbacks (0.1+), only while fighting (a hit on a player in the 10 ticks
+  before), only when the 10 ticks before and 2 after are usable (position known, not riding, no camera, not dead, no
+  attack the client could not resolve).
+- **Hits**: attacks on players the client shows (`AttackResult` OK/degraded); a hit on a mob never slows on the
+  client and does not count.
+- **Baseline**: the player's own hit rate in the 2 ticks before and the 2 after each knockback tick, with a prior of
+  one hit in two ticks (from 2026-12-21: without it, no hit next to any knockback gave a rate of 0 and one hit in the
+  tick an infinite tail). The ticks after
+  are too soon for a reaction; ticks further away were dropped because a hand's rhythm locked to the previous hit (the
+  opponent hits every 10+ ticks) made them differ from the knockback tick in the simulator.
+- **Judged** at every knockback once 20 are recorded, over the last 40, and from 2026-12-22 (#248) also over the
+  last 120 and the last 300 once that many are recorded: the binomial tail P(hits in the knockback tick >= observed)
+  under the baseline raised by two standard errors (half of the baseline ticks counted as independent). The least
+  likely window counts. A hit in the knockback tick fails when the tail is below 10^-`margin` (6), weight 1; a
+  knockback tick without a hit takes `decay` (0.25) off. Threshold 2.5. Alerts only, ban-vl 0. O(1) per tick, fixed
+  arrays (one ring of 300 knockbacks, a sum per window); once per knockback the tails sum at most 40 + 120 + 300
+  terms (binomial coefficients from a table of ln i!), and a long window at or below its expected count is skipped:
+  0.2 µs per knockback for the 40 window alone, 1.1-1.8 µs when all three are judged.
+
+**Measured** on all 169 traces in `/mnt/project-files/traces` (`VelocityHitDumpTest`, 1233 knockbacks in fights):
+humans hit the knockback tick in 49.5 % of them against 50.4 % of the ticks around (no reaction spike, the model
+holds). Worst trace 10^-1.0 (Vape Chance 50 test 6: 66 of 106 against 50 %); 0 failures. `CorpusTest`: 0 on every
+trace.
+
+Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ticks): 
+
+| Module hits the knockback tick (when the hand would not) | 6 cps | 9 cps | 12 cps | 15 cps |
+|---|---|---|---|---|
+| 100 % | 178 / 177 | 172 / 171 | 144 / 143 | 0 (10^-5.3) |
+| 80 % | 114 / 113 | 96 / 95 | 13 / 12 | 0 |
+| 60 % | 17 / 15 | 19 / 18 | 0 | 0 |
+
+Hands (200 sessions, 5-17 cps, click jitter, burst or pause 3-9 ticks after each hit): 0 failures, worst 10^-3.2.
+
+**Longer windows (#248, 2026-12-22).** The red team of modern anti-knockback modes found the reduce module the one
+that still held: every coordinate is vanilla, so PredictionA and VelocityA-F accept it, and with 40 knockbacks a
+module that adds its hit to part of the knockback ticks, or over a fast hand, moves the rate too little. Fights caught
+out of 10 (`VelocityHitChecksTest` hand, module share of the knockback ticks the hand would miss):
+
+| cps, module share | 40 only, 2 min | 40/120/300, 2 min | 40 only, 5 min | 40/120/300, 5 min |
+|---|---|---|---|---|
+| 6, 30 % | 0 | 3 | 0 | 10 |
+| 9, 40 % | 1 | 6 | 1 | 10 |
+| 12, 50 % | 0 | 1 | 0 | 10 |
+| 12, 60 % | 0 | 6 | 0 | 10 |
+| 15, 60 % | 0 | 3 | 0 | 10 |
+| 15, 80 % | 0 | 10 | 0 | 10 |
+
+Hands over long fights (300 sessions of 10 min, about 1000 knockbacks each, 5-17 cps): 0 failures, worst 10^-3.55,
+the same as with 40 alone. `CorpusTest`, `SimulatorTest` and the packet fuzzer unchanged (see the PR). The traces in
+the repository hold few long fights (2 with 200+ placed knockbacks, worst 10^-1.0); the 169-trace set above is the
+one to rerun (`VelocityHitDumpTest -Dvgdump=<dirs>`) when it is at hand. Each window is the same test at the same
+margin, so three windows at most triple the chance of a false flag per knockback (10^-6 each).
+
+**Not caught**: a module over a clicker hitting 75 %+ of all ticks (the knockback tick is then hit anyway; the gain
+is small), and a module on a small share of the knockbacks, which needs a long fight to show.
+
+**Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within
+50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
+or "hit" velocity mode in a 2-minute duel) and a legit high-CPS duel.
 
 ## VelocityH: knockback shaved in the air ticks after (2026-12-19)
 

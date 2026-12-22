@@ -1629,6 +1629,8 @@ public final class CheckMenu implements Listener {
                 + "(jump reset module, e.g. Drip Legit).");
         CHECK_TEXT.put(CheckType.VELOCITY_F, "Takes slightly less knockback again and again and hides it in a key press "
                 + "no key gives (closet velocity, also in jump reset).");
+        CHECK_TEXT.put(CheckType.VELOCITY_G, "Hits exactly in the tick the knockback lands, far more often than the player's "
+                + "own click rate allows (the hit cuts 40 % of the knockback: attack-reduce velocity).");
         CHECK_TEXT.put(CheckType.VELOCITY_H, "Shaves a little off the knockback in the air ticks after it, again and "
                 + "again, in a way no key press explains (smooth/AAC-push anti-knockback).");
         CHECK_TEXT.put(CheckType.VELOCITY_J, "Cuts the knockback a tick later, where VelocityC does not look: lands "
@@ -1653,14 +1655,18 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
         CHECK_TEXT.put(CheckType.NOSLOW_B, "No 1.8.9 movement with the item use's x0.2 explains the tick (prediction; also at walls, ice, water and knockback).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Held back its own knockback.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_C, "Holds back its knockback now and then, far more often than its "
                 + "connection lags (rare long holds).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_D, "Slows its own ticks right after its knockback and catches up later "
                 + "(timer on the hit).");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_E, "Froze and held back its knockback far more often than its "
+                + "connection lags (holds hidden behind stopped ticks).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Kept yaw turned away until the hit.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_C, "Yaw turned away for the hit at an angle no mouse made.");
         CHECK_TEXT.put(CheckType.CRITICALS_A, "Position packet a 1.8.9 client does not send, at a hit.");
         CHECK_TEXT.put(CheckType.CRITICALS_B, "Back at ground height in the air without landing, at a hit.");
+        CHECK_TEXT.put(CheckType.CRITICALS_C, "The client ticks slower on the way down after a jump during combat.");
         CHECK_TEXT.put(CheckType.CRITICALS_D, "Hit sent while movement was held back in the air.");
         CHECK_TEXT.put(CheckType.CRITICALS_E, "Critical hit after a mini hop no 1.8.9 key gives (MiniJump, LowHop, packet hop).");
         CHECK_TEXT.put(CheckType.FASTBREAK_A, "Broke a block faster than hardness and tool allow.");
@@ -1783,11 +1789,13 @@ public final class CheckMenu implements Listener {
                 + "once per tick), not the one a mouse makes frame by frame. Catches auras that round their turns to the mouse step.");
         CHECK_TEXT.put(CheckType.AIM_L, "In fights a run of 300 turns (each turn off it takes 100 back) landed on the float of one frame of whole mouse steps (one turn per tick), "
                 + "while the player's calm turns are spread over several frames. Catches smoothing auras that turn by whole mouse steps without a GCD fix.");
+        CHECK_TEXT.put(CheckType.AIM_N, "Combat mouse acceleration is unusually repetitive compared with the player’s calm mouse movement.");
         CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
                 + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");
         CHECK_TEXT.put(CheckType.AIM_P, "The aim followed the target like no hand can: over 20+ seconds of fighting it answered the target's sudden "
                 + "moves within 100 ms of seeing them (a human needs 150-250 ms), or it tracked the target for 12+ ticks while the pitch did not "
                 + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own hand.");
+        CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");
         CHECK_TEXT.put(CheckType.ANTIFIREBALL_A, "Hit a fireball from beyond reach or without looking at it.");

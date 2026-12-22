@@ -67,7 +67,7 @@ import java.util.List;
  * <p>After every burst of entity packets it schedules one transaction on the connection's event loop, so updates are
  * bracketed tightly: the client can then only disagree with us about an update when a frame boundary falls between
  * the update and that transaction. The player's own velocity also gets one right before it, in the same flush: the
- * tick-start transaction can be milliseconds older on a busy server (KnockbackDelay).
+ * tick-start transaction can be milliseconds older on a busy server (KnockbackDelayB).
  *
  * <p>Chunks and block changes are recorded in the session's {@link BlockSync} for WallA, stamped with the
  * transaction sequence at the time they were written. So are camera packets onto another entity, in the session's

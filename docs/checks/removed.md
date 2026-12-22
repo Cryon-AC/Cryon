@@ -1,25 +1,33 @@
 # Removed checks
 
 Taken out on 2026-12-22 in the clean-up from 247 checks to fewer and stronger ones. Each was measured on every real
-trace and simulated cheat: nothing went uncaught without it, on the default settings. The ids are never used again; a
+trace and simulated cheat, and the attacks of its own unit tests were run against the rest: nothing went uncaught
+without it, on the default settings. The ids are never used again; a
 config or a violation history that still names one is read without an error. How each worked is in the git history.
 
 | Removed | What it looked at | What catches it now |
 |---|---|---|
-| AimA, AimB, AimC, AimE, AimF, AimG, AimN | rotation heuristics (easing, tracking, repeated turns, crossings, sensitivity, acceleration) | AimD, H, I, K, L, M, P, KillAuraD, KillAuraN |
+| AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimD, G, H, I, K, L, M, N, P, KillAuraD, KillAuraN |
 | AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
-| FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold only through its bunched clicks (AutoClickerD, I) |
+| FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
 | LagScoreA | the lag checks added up | the lag checks themselves |
-| KnockbackDelayB, KnockbackDelayE | short holds; holds behind a frozen client | KnockbackDelayA, C, D |
 | KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
-| CriticalsC | slow ticks on the way down | CriticalsD, TimerA-C |
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
-| VelocityG | hits timed into the knockback tick | VelocityC, H, KeepSprintA |
 | SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA, SpeedA, WTapC |
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
 | ShiftA | a cheat switched on mid-session | the checks on that cheat |
 
-BacktrackB was on the list too, but it is the only one that catches a Blink that holds just the server's packets for 2 s
-(`blink-slinky-in-2.0s`), so it stays.
+Seven more were on the list and stay, because each is the only one that catches an attack. The last six had no row in the
+simulator, so the measurement could not see them; they have one now.
+
+| Stays | The attack only it catches | Simulator row |
+|---|---|---|
+| BacktrackB | a Blink that holds just the server's packets for 2 s | `blink-slinky-in-2.0s` (corpus) |
+| AimG | an assist that rounds its turns to a sensitivity of its own | `sim-aim-other-sensitivity` |
+| AimN | a linear assist in whole mouse counts, spread over the frames | `sim-aim-linear-counts` |
+| CriticalsC | the game slowed on the way down and caught up on the ground (Slinky's Timer mode) | `sim-criticals-timer-0.8` |
+| KnockbackDelayB | every knockback held about 15 ms | `sim-kbdelay-15` |
+| KnockbackDelayE | knockbacks held behind a client that stops ticking | `sim-kbdelay-frozen-250` |
+| VelocityG | a hit added in every knockback tick | `sim-velocity-attack-reduce` |
