@@ -30,10 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>Aim: each legit trace's own fights are replayed through the hand fitted to it: the hand gets the target's
  *       direction as that player saw it, tick by tick, and plays at 120 fps (15 % frame jitter) with the player's
  *       sensitivity. Its per-tick turns, aim error and rests are compared with what the player did in the same
- *       ticks (two-sample Kolmogorov-Smirnov distance, rest share, direction changes).</li>
+ *       ticks (two-sample Kolmogorov-Smirnov distance, rest share, direction changes), and so is the way each turn
+ *       follows the last one and the error (AimM's controller fit, the timing a per-tick distribution does not
+ *       show).</li>
  *   <li>Clicks: each hand-click trace's click series (start and end as recorded) are clicked again by the clicker
- *       fitted to it; tick intervals within a series (total variation distance) and the rate per third of the trace
- *       (fatigue) are compared.</li>
+ *       fitted to it; tick intervals within a series (total variation distance), the rate per third of the trace
+ *       (fatigue) and AutoClickerG's steadiness over 100 intervals are compared.</li>
  * </ul>
  * Seeds differ from the fit's, so this is a hold-out replay. Report: {@code build/human-model.md}.
  */
@@ -55,6 +57,13 @@ class HumanModelTest {
     static final double MAX_REST_DIFF = 0.07D;
     static final double MAX_DIRECTION_DIFF = 0.06D;
     /**
+     * AimM's controller fit (share minus momentum, {@link #correction}): most the model's, averaged over
+     * {@link #CORRECTION_SEEDS} replays, may differ from the player's where both have 100 ticks to fit: this plus twice
+     * the difference's sampling noise (the spread of the replays: the player's value is one draw like each of them).
+     */
+    static final double MAX_CORRECTION_DIFF = 0.15D;
+    static final int CORRECTION_SEEDS = 8;
+    /**
      * Clicks: most the tick-interval histogram may differ (total variation, plus the sampling noise of
      * {@code n} intervals), the rate within series (relative) and the fatigue trend (last third's rate over the
      * first's).
@@ -63,6 +72,11 @@ class HumanModelTest {
     static final double CLICK_TVD_NOISE = 1.5D;
     static final double MAX_RATE_DIFF = 0.15D;
     static final double MAX_TREND_DIFF = 0.25D;
+    /**
+     * AutoClickerG's lowest excess ({@link #steadiness}): the model may be at most this much steadier than the player
+     * (or than 1.0, far above G's margin of 0.15).
+     */
+    static final double MAX_STEADIER = 0.25D;
 
     /** One trace's fight ticks and clicks as the server saw them. */
     static final class Recorded {
@@ -116,8 +130,11 @@ class HumanModelTest {
     @Test
     void handMatchesTheCorpusPlayers() throws IOException {
         StringBuilder report = new StringBuilder("# Human model against the legit corpus\n\n## Aim\n\n"
-                + "| Trace | Fight ticks | KS turn yaw | KS turn pitch | KS error yaw | KS error pitch | Rest (model/real)"
-                + " | Direction changes (model/real) |\n|---|---|---|---|---|---|---|---|\n");
+                + "| Trace | Fight ticks | KS turn yaw | KS turn pitch | KS error yaw | KS error pitch"
+                + " | Rest (model/real)"
+                + " | Direction changes (model/real) | AimM fit (model, mean of 8 / real)"
+                + " | AimM window max (model/real) |\n"
+                + "|---|---|---|---|---|---|---|---|---|---|\n");
         List<String> failures = new ArrayList<>();
         for (HumanHand.Skill skill : HumanHand.CORPUS) {
             Recorded real = record(skill.trace);
@@ -127,9 +144,32 @@ class HumanModelTest {
             double[] ks = {ks(r.turnYaw, m.turnYaw), ks(r.turnPitch, m.turnPitch), ks(r.errorYaw, m.errorYaw),
                     ks(r.errorPitch, m.errorPitch)};
             double mean = (ks[0] + ks[1] + ks[2] + ks[3]) / 4.0D;
-            report.append(String.format(Locale.ROOT, "| %s | %d | %.3f | %.3f | %.3f | %.3f | %.2f / %.2f | %.2f / %.2f |%n",
+            double[] cr = correction(real, real.yaw, real.pitch);
+            double[] cm = correction(real, model[0], model[1]);
+            double scoreSum = 0.0D;
+            double scoreSquares = 0.0D;
+            int scored = 0;
+            for (int k = 0; k < CORRECTION_SEEDS; k++) {
+                float[][] again = k == 0 ? model
+                        : playHand(real, skill, new Random(0x5EEDL + skill.trace.hashCode() + 7919L * k));
+                double[] c = correction(real, again[0], again[1]);
+                if (c[2] >= 100 && c[0] == c[0]) {
+                    scoreSum += c[0];
+                    scoreSquares += c[0] * c[0];
+                    scored++;
+                }
+            }
+            cm[0] = scored == 0 ? Double.NaN : scoreSum / scored;
+            double spread = scored < 2 ? 0.0D : Math.sqrt(Math.max(0.0D, (scoreSquares - scored * cm[0] * cm[0])
+                    / (scored - 1)));
+            double allowed = MAX_CORRECTION_DIFF + 2.0D * spread * Math.sqrt(1.0D + 1.0D / Math.max(1, scored));
+            if (cr[2] >= 100 && scored == CORRECTION_SEEDS && Math.abs(cm[0] - cr[0]) > allowed) {
+                failures.add(skill.trace + ": AimM fit " + cm[0] + " vs " + cr[0] + " (allowed " + allowed + ")");
+            }
+            report.append(String.format(Locale.ROOT, "| %s | %d | %.3f | %.3f | %.3f | %.3f | %.2f / %.2f | %.2f / %.2f"
+                            + " | %.2f / %.2f (%d / %d) | %.2f / %.2f |%n",
                     skill.trace, r.n, ks[0], ks[1], ks[2], ks[3], m.restYaw, r.restYaw, m.directionChanges,
-                    r.directionChanges));
+                    r.directionChanges, cm[0], cr[0], (int) cm[2], (int) cr[2], cm[1], cr[1]));
             double noise = KS_NOISE * Math.sqrt(2.0D / r.n);
             for (double k : ks) {
                 if (k > MAX_KS + noise) {
@@ -147,7 +187,8 @@ class HumanModelTest {
             }
         }
         report.append("\n## Clicks\n\n| Trace | Intervals | TVD | CPS in series (model / real) | Per third (model)"
-                + " | Per third (real) |\n|---|---|---|---|---|---|\n");
+                + " | Per third (real) | AutoClickerG lowest excess (model / real) | Longest steady run (model / real)"
+                + " |\n|---|---|---|---|---|---|---|---|\n");
         for (HumanClicks.Skill skill : HumanClicks.CORPUS) {
             Recorded real = record(skill.trace);
             int[] realTicks = Arrays.copyOf(real.clickTicks, real.clicks);
@@ -160,9 +201,12 @@ class HumanModelTest {
             }
             double[] tr = thirds(realTicks);
             double[] tm = thirds(modelTicks);
-            report.append(String.format(Locale.ROOT, "| %s | %d | %.3f | %.1f / %.1f | %.1f %.1f %.1f | %.1f %.1f %.1f |%n",
-                    skill.trace, intervals(realTicks), tvd, rate(modelTicks), rate(realTicks), tm[0], tm[1], tm[2], tr[0],
-                    tr[1], tr[2]));
+            double[] sr = steadiness(realTicks);
+            double[] sm = steadiness(modelTicks);
+            report.append(String.format(Locale.ROOT, "| %s | %d | %.3f | %.1f / %.1f | %.1f %.1f %.1f | %.1f %.1f %.1f"
+                            + " | %.2f / %.2f | %d / %d |%n",
+                    skill.trace, intervals(realTicks), tvd, rate(modelTicks), rate(realTicks), tm[0], tm[1], tm[2],
+                    tr[0], tr[1], tr[2], sm[0], sr[0], (int) sm[1], (int) sr[1]));
             if (tvd > MAX_CLICK_TVD + CLICK_TVD_NOISE / Math.sqrt(intervals(realTicks))) {
                 failures.add(skill.trace + ": click TVD " + tvd);
             }
@@ -170,6 +214,12 @@ class HumanModelTest {
             double rateModel = rate(modelTicks);
             if (Math.abs(rateModel - rateReal) / rateReal > MAX_RATE_DIFF) {
                 failures.add(skill.trace + ": click rate " + rateModel + " vs " + rateReal);
+            }
+            if (sr[0] == sr[0] && sm[0] == sm[0] && sm[0] < Math.min(sr[0], 1.0D) - MAX_STEADIER) {
+                failures.add(skill.trace + ": AutoClickerG excess " + sm[0] + " vs " + sr[0]);
+            }
+            if (sm[1] >= 8 && sr[1] < 8) {
+                failures.add(skill.trace + ": AutoClickerG run " + sm[1] + " where the player had " + sr[1]);
             }
             if (Math.abs(tm[2] / tm[0] - tr[2] / tr[0]) > MAX_TREND_DIFF) {
                 failures.add(skill.trace + ": fatigue trend " + tm[2] / tm[0] + " vs " + tr[2] / tr[0]);
@@ -401,6 +451,175 @@ class HumanModelTest {
         f.restYaw = n == 0 ? 0.0D : (double) rest / n;
         f.directionChanges = n == 0 ? 0.0D : (double) turns / n;
         return f;
+    }
+
+    /**
+     * AimM's controller fit ({@code CorrectionCheck}) on the given rotations: the yaw turn regressed on the error left
+     * at the tick before, the target's motion of the last three ticks, the last turn and a constant, over ticks between
+     * attacks (10 either way) whose turns into them and the two before were there. Returns share minus momentum over
+     * all such ticks, its largest value over windows of {@link #CORRECTION_WINDOW} of them, and the ticks.
+     */
+    static double[] correction(Recorded rec, float[] yaw, float[] pitch) {
+        int[] nextAttack = new int[rec.size];
+        int next = Integer.MAX_VALUE;
+        for (int i = rec.size - 1; i >= 0; i--) {
+            if (rec.since[i] == 0) {
+                next = rec.tick[i];
+            }
+            nextAttack[i] = next == Integer.MAX_VALUE ? Integer.MAX_VALUE : next - rec.tick[i];
+        }
+        double[] all = new double[CORRECTION_TERMS * (CORRECTION_TERMS + 1)];
+        double[] window = new double[all.length];
+        double[] row = new double[CORRECTION_TERMS];
+        int rows = 0;
+        int inWindow = 0;
+        double max = Double.NaN;
+        for (int j = 3; j < rec.size; j++) {
+            boolean usable = true;
+            for (int k = j - 3; k <= j && usable; k++) {
+                usable = rec.since[k] <= 10 && nextAttack[k] <= 10 && rec.distance[k] >= 1.0D
+                        && rec.distance[k] <= 6.0D && (k == j - 3 || rec.tick[k] == rec.tick[k - 1] + 1
+                        && (yaw[k] != yaw[k - 1] || pitch[k] != pitch[k - 1]));
+            }
+            if (!usable) {
+                continue;
+            }
+            int c = j - 1;
+            int b = j - 2;
+            int a = j - 3;
+            double error = wrap(rec.bearingYaw[c] - yaw[c]);
+            if (Math.abs(error) > 10.0D) {
+                continue;
+            }
+            row[0] = error;
+            row[1] = wrap(rec.bearingYaw[b] - rec.bearingYaw[a]);
+            row[2] = wrap(rec.bearingYaw[c] - rec.bearingYaw[b]);
+            row[3] = wrap(rec.bearingYaw[j] - rec.bearingYaw[c]);
+            row[4] = wrap((double) yaw[c] - yaw[b]);
+            row[5] = 1.0D;
+            double turn = wrap((double) yaw[j] - yaw[c]);
+            accumulate(all, row, turn);
+            accumulate(window, row, turn);
+            rows++;
+            if (++inWindow == CORRECTION_WINDOW) {
+                double score = shareMinusMomentum(window);
+                max = max != max || score > max ? score : max;
+                Arrays.fill(window, 0.0D);
+                inWindow = 0;
+            }
+        }
+        double[] beta = rows < 50 ? null : solve(all);
+        return new double[]{beta == null ? Double.NaN : beta[0] - beta[4], max, rows,
+                beta == null ? Double.NaN : beta[0], beta == null ? Double.NaN : beta[4]};
+    }
+
+    /**
+     * AutoClickerG's view of the clicks ({@code AutoClickerChecks.steady}): over the last 100 intervals within series
+     * (gaps up to 20 ticks; a pause up to 60 keeps the window, a longer one clears it), judged every 10 at 5-10.5 CPS,
+     * the variance over the least any whole-tick intervals with that mean can have. Returns its lowest value and the
+     * longest run of judgements at most {@link #STEADY_MARGIN} (8 fail G).
+     */
+    static double[] steadiness(int[] ticks) {
+        int[] window = new int[100];
+        int n = 0;
+        long sum = 0;
+        long squares = 0;
+        int run = 0;
+        int longest = 0;
+        double lowest = Double.NaN;
+        for (int i = 1; i < ticks.length; i++) {
+            int gap = ticks[i] - ticks[i - 1];
+            if (gap > 60) {
+                n = 0;
+                sum = 0;
+                squares = 0;
+                run = 0;
+                continue;
+            }
+            if (gap > 20) {
+                continue;
+            }
+            int slot = n % 100;
+            if (n >= 100) {
+                sum -= window[slot];
+                squares -= (long) window[slot] * window[slot];
+            }
+            window[slot] = gap;
+            sum += gap;
+            squares += (long) gap * gap;
+            n++;
+            if (n < 100 || n % 10 != 0) {
+                continue;
+            }
+            double mean = sum / 100.0D;
+            double cps = 20.0D / mean;
+            if (cps < 5.0D || cps > 10.5D) {
+                run = 0;
+                continue;
+            }
+            double f = mean - Math.floor(mean);
+            double excess = squares / 100.0D - mean * mean - f * (1.0D - f);
+            lowest = lowest != lowest || excess < lowest ? excess : lowest;
+            run = excess <= STEADY_MARGIN ? run + 1 : 0;
+            longest = Math.max(longest, run);
+        }
+        return new double[]{lowest, longest};
+    }
+
+    static final double STEADY_MARGIN = 0.15D;
+
+    static final int CORRECTION_TERMS = 6;
+    static final int CORRECTION_WINDOW = 300;
+
+    private static void accumulate(double[] m, double[] row, double y) {
+        int w = CORRECTION_TERMS + 1;
+        for (int r = 0; r < CORRECTION_TERMS; r++) {
+            for (int k = 0; k < CORRECTION_TERMS; k++) {
+                m[r * w + k] += row[r] * row[k];
+            }
+            m[r * w + CORRECTION_TERMS] += row[r] * y;
+        }
+    }
+
+    private static double shareMinusMomentum(double[] normal) {
+        double[] beta = solve(normal);
+        return beta == null ? Double.NaN : beta[0] - beta[4];
+    }
+
+    /** Solves the normal equations (Gauss-Jordan, partial pivoting), or null if singular. */
+    private static double[] solve(double[] normal) {
+        int n = CORRECTION_TERMS;
+        int w = n + 1;
+        double[] m = normal.clone();
+        for (int col = 0; col < n; col++) {
+            int pivot = col;
+            for (int r = col + 1; r < n; r++) {
+                if (Math.abs(m[r * w + col]) > Math.abs(m[pivot * w + col])) {
+                    pivot = r;
+                }
+            }
+            if (Math.abs(m[pivot * w + col]) < 1e-12) {
+                return null;
+            }
+            for (int k = 0; k < w; k++) {
+                double t = m[col * w + k];
+                m[col * w + k] = m[pivot * w + k];
+                m[pivot * w + k] = t;
+            }
+            for (int r = 0; r < n; r++) {
+                if (r != col) {
+                    double f = m[r * w + col] / m[col * w + col];
+                    for (int k = col; k < w; k++) {
+                        m[r * w + k] -= f * m[col * w + k];
+                    }
+                }
+            }
+        }
+        double[] beta = new double[n];
+        for (int r = 0; r < n; r++) {
+            beta[r] = m[r * w + n] / m[r * w + r];
+        }
+        return beta;
     }
 
     /** Two-sample Kolmogorov-Smirnov distance (ties stepped together). */
