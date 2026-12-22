@@ -97,6 +97,7 @@ must follow the project migration policy.
 | `mitigation.setback-loop.max-unanswered` | `3` | Setbacks the client has not processed (answered, or passed with the transaction after it) before more are held back until it processes one; 1–32, clamped. | `SetbackRules` |
 | `mitigation.setback-loop.window-seconds` | `5` | Only setbacks sent within this window count toward the limit; ≥0 seconds, 0 = all since the last processed one. | `SetbackRules` |
 | `mitigation.setback-resync-blocks` | `true` | Before each setback's `S08`, send the world's 3x3x3 around the target again (`S22`; settled blocks stay settled via `BlockSync.resent`; ghosts and moving pistons skipped); boolean. | `WallService` |
+| `mitigation.setback-keep-rotation` | `true` | Setbacks (safe position, PredictionA, Blink) send their `S08` with relative yaw/pitch 0, so the client keeps its own look instead of snapping to the server's last known rotation; not for 1.7 clients; boolean. | `WallService`, `OutboundBridge` |
 | `mitigation.timer-drop` | `true` | Drop proven excess TimerA ticks; boolean. | `CheckService` |
 | `mitigation.blink-setback` | `true` | Allow configured Blink setbacks; boolean. | `CheckService` |
 
@@ -244,7 +245,7 @@ must follow the project migration policy.
 | `punishment.memory-minutes` | `30` | Idle expiry of punishment counters; minimum 1 minute. | `BanRules` |
 | `punishment.ban-minutes` | `15` | Default ban length; nonnegative minutes, 0 permanent. | `CheckService` |
 | `punishment.escalation` | `[]` | Ordered list of ban durations (minutes); 0 permanent, empty uses ban-minutes. | `CheckService` |
-| `punishment.ban-command` | `"ban {player} [AntiCheat] Unfair advantage ({check})"` | Console command template for permanent ban; {player}, {check}, {vl}, {detail}, {reason} supported. | `CheckService` |
+| `punishment.ban-command` | `"ban {player} [Cryon] Unfair advantage ({check})"` | Console command template for permanent ban; {player}, {check}, {vl}, {detail}, {reason} supported. | `CheckService` |
 | `punishment.ban-wave.enabled` | `false` | Queue auto-bans for a wave; boolean. | `BanService` |
 | `punishment.ban-wave.interval-minutes` | `60` | Wave base spacing; minimum 1 minute. | `BanWave` |
 | `punishment.ban-wave.random-minutes` | `30` | Additional randomized spacing; nonnegative minutes. | `BanWave` |
@@ -256,7 +257,7 @@ must follow the project migration policy.
 | --- | --- | --- | --- |
 | `discord.enabled` | `false` | Enable webhook posting; boolean. | `DiscordWebhook` |
 | `discord.webhook-url` | `""` | Private HTTPS webhook URL; empty unconfigured. Secret. | `DiscordWebhook` |
-| `discord.username` | `"AntiCheat"` | Display label for webhook posts; text. | `DiscordWebhook` |
+| `discord.username` | `"Cryon"` | Display label for webhook posts; text. | `DiscordWebhook` |
 | `discord.alerts` | `true` | Include alerts in webhook posts; boolean. | `DiscordWebhook` |
 | `discord.confirmed-only` | `true` | Only include confirmed alerts; boolean. | `DiscordWebhook` |
 | `discord.min-player-percent` | `0` | Minimum staff rating for webhook alerts; 0–100 percent. | `DiscordWebhook` |

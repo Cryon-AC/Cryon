@@ -58,8 +58,9 @@ before the reel-in. Native 1.8 clients only (like AutoFishA).
 does not take the bait; AutoFishA can still catch it on the reaction time. A fishing "notifier" mod that reacts to the
 splash packet and shows a bite itself also bites, and the player clicks on it: that is a helper mod, not vanilla.
 
-**False positives.** None known; only simulated (`AutoFishChecksTest`). No trace contains a bait, so the corpus cannot
-measure it. On by default (the owner, 2026-12-20), alerts and ban-vl 0.
+**False positives.** None known; only simulated (`AutoFishChecksTest`, and `sim-legit-fish-baits` at 40 and 150 ms:
+0 of the baits taken by hand; `sim-autofish-baits`: every bait taken). No real trace contains a bait yet; a replay
+judges a recorded bait (`FISH_BAIT` record) as the plugin did. On by default (the owner, 2026-12-20), alerts and ban-vl 0.
 
 **Live test.** Fish with and without AutoFish. `/ac info <player>` shows
 `AutoFishB N baits sent, N judged, N taken`.

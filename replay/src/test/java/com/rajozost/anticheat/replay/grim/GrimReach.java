@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * GrimAC's {@code Reach} and {@code Hitboxes} for a 1.7/1.8 client on a 1.8.8 server, ported to the trace's events
- * (benchmark only, see {@code docs/GRIM-BENCHMARK.md} and {@code CREDITS.md}).
+ * (benchmark only, see {@code docs/GRIM-BENCHMARK.md}).
  * <ul>
  *   <li>An attack or entity interaction queues the attacker's position for its entity (one per entity, at most 10).</li>
  *   <li>The next flying packet or transaction answer measures it: rays from both 1.8 eye heights along the current

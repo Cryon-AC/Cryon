@@ -122,6 +122,8 @@ class LiveLagTest {
         int s08AtGo;
         int s08Settled;
         int s08End;
+        int keptLookAtGo;
+        int keptLookEnd;
         int setbacksSettled = -1;
         int setbacksEnd = -1;
         /** Setbacks before go (the setup: joining, the far teleport to the course). */
@@ -352,6 +354,7 @@ class LiveLagTest {
             int goLine = server.lines();
             for (Lagged role : roles) {
                 role.s08AtGo = role.bot.teleportsReceived;
+                role.keptLookAtGo = role.bot.lookKeepingTeleports;
                 role.bot.go = true;
             }
             Thread.sleep(seconds * 1000L);
@@ -382,6 +385,7 @@ class LiveLagTest {
             Thread.sleep(5000);
             for (Lagged role : roles) {
                 role.s08End = role.bot.teleportsReceived;
+                role.keptLookEnd = role.bot.lookKeepingTeleports;
                 String[] outcome = new String[1];
                 role.setbacksEnd = setbacks(server, role.name, outcome);
                 role.setbackOutcomes = outcome[0] == null ? "?" : outcome[0];
@@ -461,6 +465,10 @@ class LiveLagTest {
                     if (role.setbacksEnd <= 0) {
                         mine.add("cheat never set back");
                     }
+                    if (playSetbacks > 0 && role.keptLookEnd == role.keptLookAtGo) {
+                        // mitigation.setback-keep-rotation: a setback's S08 turns the view by relative 0.
+                        mine.add("set back " + playSetbacks + " times, none kept the client's look");
+                    }
                     measured = measure(role, byName.get(role.twin), mine);
                 }
                 List<String> knownHere = new ArrayList<>();
@@ -479,7 +487,8 @@ class LiveLagTest {
                         .append(" | ").append(role.profile.name).append(" | ").append(role.proxy.stalls())
                         .append(" | ").append(playSetbacks)
                         .append(role.setbacksAtGo > 0 ? " (+" + role.setbacksAtGo + " før start)" : "")
-                        .append(" | ").append(s08).append(" | ")
+                        .append(" | ").append(s08).append(" (").append(role.keptLookEnd - role.keptLookAtGo)
+                        .append(" uden drejning) | ")
                         .append(s == null ? "?" : String.format(Locale.ROOT, "%.1f %.2f %.1f (%.3f)", s[0], s[1], s[2],
                                 s[3]))
                         .append(" | ").append(measured.isEmpty() ? "-" : measured)

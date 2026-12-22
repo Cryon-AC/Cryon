@@ -119,6 +119,11 @@ public final class BridgeSimulation {
     public boolean towerMotion;
     /** Tower module: the jump again from the block just placed on this share of the placements. */
     public double towerMotionChance;
+    /**
+     * Tower module: on this share of the placements, the feet are moved straight up onto the level above the block just
+     * placed (clip/teleport tower: a one-tick rise of up to a block, then the next block at once).
+     */
+    public double towerClipChance;
 
     /** Research: one line per tick (null: none). */
     public java.io.PrintStream debug;
@@ -678,7 +683,7 @@ public final class BridgeSimulation {
                 case TOWER: {
                     hand(camYaw, 89.0D + r.nextDouble() * 2.0D, 0.5D, 0.1D);
                     jump = true;
-                    held = holdButton && !towerMotion && towerMotionChance <= 0.0D;
+                    held = holdButton && !towerMotion && towerMotionChance <= 0.0D && towerClipChance <= 0.0D;
                     break;
                 }
                 default: {
@@ -830,6 +835,12 @@ public final class BridgeSimulation {
                             && (towerMotion || towerMotionChance > 0.0D && mr.nextDouble() < towerMotionChance)) {
                         // Motion tower: up again at once from the block just placed.
                         p.motionY = 0.42D;
+                    }
+                    if (technique == Technique.TOWER && towerClipChance > 0.0D && mr.nextDouble() < towerClipChance) {
+                        // Clip tower: the feet onto the top of the next level at once, no motion left.
+                        p.y = Math.max(p.y, lastY + 2.0D);
+                        p.motionY = 0.0D;
+                        p.onGround = false;
                     }
                 }
             }

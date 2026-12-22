@@ -33,6 +33,7 @@ public final class ClientSpeed {
     /** The client called setSprinting after it processed the snapshot: its sprint modifier follows its sprint flag. */
     private boolean own;
     private boolean lastSprinting;
+    private boolean known;
 
     // Snapshots sent, not certainly processed, in order.
     private final long[] pSeq = new long[CAPACITY];
@@ -167,6 +168,7 @@ public final class ClientSpeed {
     }
 
     private void promoteFirst() {
+        known |= !pEntity[head];
         walk = pWalk[head];
         sprint = pSprint[head];
         serverSprint = pServerSprint[head];
@@ -228,6 +230,14 @@ public final class ClientSpeed {
             }
         }
         lastSprinting = sprinting;
+    }
+
+    /**
+     * The client has certainly processed an S20: from then on the values are its own. Before that they are the vanilla
+     * default (with the S1D effects as an upper bound), which a session recorded from its middle may exceed.
+     */
+    public boolean known() {
+        return known;
     }
 
     /** The attribute the client certainly holds, without and with its own sprint modifier. */

@@ -69,9 +69,9 @@ import java.util.function.Supplier;
  *
  * <h2>Clients that skip idle ticks (1.9-1.21.1 through ViaVersion)</h2>
  * A tick that neither moved past the move threshold, turned nor changed onGround sends nothing (and a 1.21.2+ client
- * the same without the tick end). The same engine judges them, as a version branch (Grim's Timer and NegativeTimer
- * do the same): a skipped tick only makes the client look slower, so TimerA (clamped to {@code clock}: idle time is
- * never banked beyond one catch-up frame, as after any stall) and TimerC (a skipped tick only raises the offset) need
+ * the same without the tick end). The same engine judges them, as a version branch: a skipped tick only makes the
+ * client look slower, so TimerA (clamped to {@code clock}: idle time is never banked beyond one catch-up frame, as
+ * after any stall) and TimerC (a skipped tick only raises the offset) need
  * nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
  * ({@link TickGaps#adjacent}: a fall); any other tick starts its balance again at no more than 0 with the clock as it
  * is, so time the client spent idle never counts as missing ticks, and its whole margin applies (not the calm share).
@@ -667,7 +667,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
         CheckSettings s = cfg.get(CheckType.TIMER_B);
         if (player.skipsTicks() && !gaps.adjacent()) {
-            // Ticks may have been skipped since the previous packet (idle: nothing to send). Grim's NegativeTimer:
+            // Ticks may have been skipped since the previous packet (idle: nothing to send):
             // forget the time before this tick, and judge again from here. The balance keeps a debt, never a lead.
             lastClock = clock;
             slowBalance = Math.max(SLOW_FLOOR_NANOS, Math.min(slowBalance, 0L) - SLOW_LEAK_NANOS);

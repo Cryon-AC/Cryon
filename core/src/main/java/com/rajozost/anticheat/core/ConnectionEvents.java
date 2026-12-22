@@ -267,6 +267,16 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Not a packet, traces only: entity {@code entityId} (a player or mob a trace or replay segment starts with, written
+     * as a spawn at its server position) is shown by the client somewhere in this box of positions: the live tracker's
+     * branches with their radius, their targets and every update the client had not yet applied (from 2026-12-22).
+     * Right after that spawn. Live connections never get it.
+     */
+    default void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
+                                 double maxY, double maxZ) {
+    }
+
+    /**
      * {@code S06 UpdateHealth}: the player's health (without absorption) and food level as the server sent them. The
      * 1.8 server sends it from its world tick whenever either changed.
      */
@@ -426,7 +436,9 @@ public interface ConnectionEvents {
      * packet right before that {@code C08} ({@code BlockItemPacketRewriter1_21}, {@code fix-1_21-placement-rotation}).
      * Told apart by the C08 that follows it at once (from 2026-12-20). Not a tick: the client's own flying packet
      * of that tick follows, unless the tick sent none, in which case ViaVersion counts this one as its movement and
-     * ends the tick without another.
+     * ends the tick without another. From 2026-12-22 also the {@code C06} a 1.17-1.20.6 client sends itself before
+     * each use-item packet ({@code MultiPlayerGameMode.useItem}: current position, within the move threshold of the
+     * last sent one), which never stands for its tick ({@code version.UseRotations}).
      */
     default void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
     }

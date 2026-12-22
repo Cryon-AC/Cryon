@@ -218,6 +218,20 @@ public final class MovementSimulation {
     public static final int BRANCH_ICE = 5;
     /** On the ground on slime. */
     public static final int BRANCH_SLIME = 6;
+    /** In lava ({@link #lavaPool}). */
+    public static final int BRANCH_LAVA = 7;
+    /** The pool is still lava instead of water (red team: lava branches). */
+    public boolean lavaPool;
+    /** The ladder up the plateau is vines instead (red team: FastLadder on vines). */
+    public boolean vines;
+    /** AntiHunger/NoGround: the share of on-ground ticks reported in the air, position as is (0: vanilla). */
+    public double noGroundChance;
+    /** Ticks noGroundChance reported in the air. */
+    public int noGroundTicks;
+    /** Jesus "Solid" on a share of the ticks at the water's surface: held on it, on-ground (0: vanilla). */
+    public double jesusChance;
+    /** Ticks jesusChance held the client on the water. */
+    public int jesusTicks;
     /** Omission cheat: every this many ticks a moved position is sent look-only (0: never). */
     public int omitEvery;
     /** Burst cheat: stops the keys for 4 ticks every this many (0: never), so that the client leaves positions out. */
@@ -281,7 +295,17 @@ public final class MovementSimulation {
     private boolean tapRelease;
     /** NoFall cheat: once per fall of over 3 blocks one tick is sent look-only with on-ground (a packet NoFall). */
     public boolean noFallOmit;
-    /** Spoofed falls (noFallOmit). */
+    /** NoFall "Packet": once per fall of over 3 blocks one tick claims on-ground with its position sent as is. */
+    public boolean noFallOnce;
+    /** The share of falls over 3 blocks noFallOmit/noFallOnce spoof (1: every fall). */
+    public double noFallChance = 1.0D;
+    /** noFallOmit/noFallOnce: ticks after a spoof before the next fall may be spoofed (0: none; a "smart" NoFall). */
+    public int noFallCooldown;
+    private int noFallClock;
+    private int lastNoFallSpoof = Integer.MIN_VALUE / 2;
+    /** Falls over 3 blocks seen by noFallOmit/noFallOnce, spoofed or not. */
+    public int noFallFalls;
+    /** Spoofed falls (noFallOmit, noFallOnce). */
     public int noFallSpoofs;
     private double fallFrom = Double.NaN;
     private boolean fallSpoofed;
@@ -311,6 +335,30 @@ public final class MovementSimulation {
     public double wallClimb;
     /** Jesus/Dolphin: added upwards to the motion in water each tick (0: vanilla). */
     public double waterLift;
+    /** Damage boost: added along the keys' direction in the {@link #hurtBoostTicks} ticks from a knockback (0: none). */
+    public double hurtBoost;
+    public int hurtBoostTicks = 10;
+    private int sinceKb = Integer.MAX_VALUE / 2;
+    /** Slime bounce: added upwards to the motion of a tick that starts bouncing off slime (0: vanilla). */
+    public double slimeBounce;
+    /** FastLadder down: added downwards to the motion on a ladder or vine while sliding down (0: vanilla). */
+    public double ladderDrop;
+    /** Jesus in lava: added upwards to the motion in lava each tick (0: vanilla). */
+    public double lavaLift;
+    /** Strafe: in the air with a key held, the motion turned towards the keys' direction by up to this many degrees. */
+    public double strafeDeg;
+    /** Ticks strafeDeg turned the motion in. */
+    public int strafeTicks;
+    /** LowHop: taken off the motion up of the jump tick (0: vanilla). */
+    public double jumpLow;
+    /** FastFall/ReverseStep: added downwards to the falling motion in the air each tick (0: vanilla). */
+    public double fallFast;
+    /** Step: the share of ticks pressed into a 1-block wall on the ground (room above) that step onto it (0: vanilla). */
+    public double stepChance;
+    /** Wall contacts stepChance could step (stepped or not) and the steps it made. */
+    public int stepContacts;
+    public int steps;
+    private final Random xr;
     /** Sprint while sneaking: the share of sneaking ticks with W held where the sprint stays on (0: vanilla). */
     public double sneakSprint;
     /** Sprint while using an item: the share of ticks with W held and the item in use where the sprint stays on. */
@@ -342,6 +390,7 @@ public final class MovementSimulation {
         this.r = new Random(seed);
         this.cr = new Random(seed * 31L + 17L);
         this.kr = new Random(seed * 13L + 5L);
+        this.xr = new Random(seed * 41L + 29L);
         build(new Random(seed * 7 + 3));
     }
 
@@ -524,10 +573,26 @@ public final class MovementSimulation {
         return true;
     }
 
+    /** Once per fall over 3 blocks: true if noFallChance spoofs this one. */
+    private boolean spoofThisFall() {
+        fallSpoofed = true;
+        noFallFalls++;
+        if (noFallChance < 1.0D && xr.nextDouble() >= noFallChance
+                || noFallClock - lastNoFallSpoof < noFallCooldown) {
+            return false;
+        }
+        lastNoFallSpoof = noFallClock;
+        noFallSpoofs++;
+        return true;
+    }
+
     /** Sets the motion cheats' change to the motion before the move ({@link PlayerPhysics#corrX}), from a dry run. */
     private void motionCheat(PlayerPhysics p, int forward, int strafe, boolean jump, boolean sneak, boolean slowed) {
         boolean h = motionBranch != 0 && motionScale != 1.0D;
-        if (!h && fallSlow == 0.0D && jumpExtra == 0.0D && wallClimb == 0.0D && waterLift == 0.0D) {
+        if (!h && fallSlow == 0.0D && jumpExtra == 0.0D && wallClimb == 0.0D && waterLift == 0.0D && strafeDeg == 0.0D
+                && jumpLow == 0.0D && fallFast == 0.0D && lavaLift == 0.0D
+                && slimeBounce == 0.0D && ladderDrop == 0.0D
+                && hurtBoost == 0.0D) {
             return;
         }
         boolean wasGround = p.onGround;
@@ -554,7 +619,43 @@ public final class MovementSimulation {
                 p.corrZ = wz * (motionScale - 1.0D);
             }
         }
+        if (strafeDeg > 0.0D && !wasGround && !dry.onGround && !liquid && !dry.inWater && !dry.onLadder
+                && (forward != 0 || strafe != 0)) {
+            // EntityLivingBase.moveFlying's direction for the keys, the move's length kept.
+            double a = Math.toRadians(p.yaw);
+            double kx = strafe * Math.cos(a) - forward * Math.sin(a);
+            double kz = forward * Math.cos(a) + strafe * Math.sin(a);
+            double len = Math.sqrt(wx * wx + wz * wz);
+            if (len > 0.01D) {
+                double turn = Math.atan2(kz, kx) - Math.atan2(wz, wx);
+                turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+                double max = Math.toRadians(strafeDeg);
+                turn = Math.max(-max, Math.min(max, turn));
+                if (turn != 0.0D) {
+                    double c = Math.cos(turn);
+                    double sn = Math.sin(turn);
+                    p.corrX += wx * c - wz * sn - wx;
+                    p.corrZ += wx * sn + wz * c - wz;
+                    strafeTicks++;
+                }
+            }
+        }
+        if (hurtBoost > 0.0D && sinceKb < hurtBoostTicks && (forward != 0 || strafe != 0)) {
+            double a = Math.toRadians(p.yaw);
+            double kx = strafe * Math.cos(a) - forward * Math.sin(a);
+            double kz = forward * Math.cos(a) + strafe * Math.sin(a);
+            double len = Math.sqrt(kx * kx + kz * kz);
+            p.corrX += kx / len * hurtBoost;
+            p.corrZ += kz / len * hurtBoost;
+            motionTicks++;
+        }
         double cy = 0.0D;
+        if (fallFast > 0.0D && !wasGround && !liquid && !dry.inWater && wy < 0.0D) {
+            cy = -fallFast;
+        }
+        if (jumpLow > 0.0D && jumped) {
+            cy = -jumpLow;
+        }
         if (fallSlow > 0.0D && !wasGround && !liquid && !dry.inWater && wy < 0.0D) {
             cy = -wy * fallSlow;
         }
@@ -566,6 +667,16 @@ public final class MovementSimulation {
         }
         if (waterLift > 0.0D && p.inWater) {
             cy = waterLift;
+        }
+        if (lavaLift > 0.0D && p.inLava) {
+            cy = lavaLift;
+        }
+        if (slimeBounce > 0.0D && p.motionY > 0.0D && !jumped && !liquid
+                && (world.state(fl(p.x), fl(p.y - 0.20000000298023224D), fl(p.z)) >>> 4) == 165) {
+            cy = slimeBounce;
+        }
+        if (ladderDrop > 0.0D && p.onLadder && dry.onLadder && wy < 0.0D) {
+            cy = -ladderDrop;
         }
         if (cy != 0.0D) {
             verticalTicks++;
@@ -605,6 +716,21 @@ public final class MovementSimulation {
         }
         if (thinWalls) {
             thinRow();
+        }
+        if (lavaPool) {
+            for (int x = -14; x <= -6; x++) {
+                for (int z = -14; z <= -6; z++) {
+                    for (int y = 61; y <= 63; y++) {
+                        set(x, y, z, 11 << 4);
+                    }
+                }
+            }
+        }
+        if (vines) {
+            // On the plateau's west face (x = 8): the vine's east side (meta 8).
+            for (int y = 64; y <= 66; y++) {
+                set(7, y, 10, 106 << 4 | 8);
+            }
         }
         if (vclip > 0.0D) {
             for (int x = -2; x <= 2; x++) {
@@ -990,6 +1116,7 @@ public final class MovementSimulation {
                     phantomRemoved += 1.0D - Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ) / h;
                 }
             }
+            sinceKb = sinceKnockback;
             motionCheat(p, keyForward, keyStrafe, keyJump, keySneak, slowed);
             if (noJumpDelay >= 0 && p.jumpTicks > jumpCap) {
                 p.jumpTicks = jumpCap;
@@ -1135,6 +1262,7 @@ public final class MovementSimulation {
                     case BRANCH_SOUL_SAND: in = on && under == 88; break;
                     case BRANCH_ICE: in = on && (under == 79 || under == 174); break;
                     case BRANCH_SLIME: in = on && under == 165; break;
+                    case BRANCH_LAVA: in = p.inLava; break;
                     default: in = false;
                 }
                 if (in) {
@@ -1187,6 +1315,29 @@ public final class MovementSimulation {
                 sentZ = p.z;
                 sinceSent = 0;
             }
+            if (jesusChance > 0.0D && world.state(fl(p.x), fl(p.y - 0.01), fl(p.z)) == WATER && p.y < 64.0D
+                    && p.y > 63.0D && xr.nextDouble() < jesusChance) {
+                // As Cheat.JESUS, on a share of the ticks at the surface.
+                jesusTicks++;
+                p.y = 64.0D;
+                p.motionY = 0.0D;
+                p.onGround = true;
+            }
+            if (stepChance > 0.0D && p.collidedHorizontally && p.onGround
+                    && (p.x != bx + p.wantedX || p.z != bz + p.wantedZ)) {
+                int sx = fl(p.x + Math.signum(p.wantedX) * 0.35D);
+                int sz = fl(p.z + Math.signum(p.wantedZ) * 0.35D);
+                if (world.state(sx, fl(p.y), sz) == STONE && world.state(sx, fl(p.y) + 1, sz) == 0
+                        && world.state(sx, fl(p.y) + 2, sz) == 0 && world.state(fl(p.x), fl(p.y) + 2, fl(p.z)) == 0) {
+                    stepContacts++;
+                    if (xr.nextDouble() < stepChance) {
+                        // Step 1.0 in one tick: onto the block, the motion up left at 0 (a Step module's setStepHeight).
+                        steps++;
+                        p.y = fl(p.y) + 1.0D;
+                        p.motionY = 0.0D;
+                    }
+                }
+            }
             omittedLast = !hasPos;
             wallLast = p.collidedHorizontally;
             if (p.inWater) {
@@ -1196,16 +1347,16 @@ public final class MovementSimulation {
                 ladderTicks++;
             }
             boolean ground = p.onGround;
-            if (noFallOmit) {
+            if (noFallOmit || noFallOnce) {
+                noFallClock++;
                 if (p.onGround) {
                     fallFrom = Double.NaN;
                     fallSpoofed = false;
                 } else if (Double.isNaN(fallFrom) || p.y > fallFrom) {
                     fallFrom = p.y;
-                } else if (!fallSpoofed && fallFrom - p.y > 3.0D && p.motionY < 0.0D) {
-                    fallSpoofed = true;
-                    noFallSpoofs++;
-                    if (hasPos) {
+                } else if (!fallSpoofed && fallFrom - p.y > 3.0D && p.motionY < 0.0D
+                        && spoofThisFall()) {
+                    if (noFallOmit && hasPos) {
                         // The position held back: the claim stays the last one sent.
                         sentX = prevX;
                         sentY = prevY;
@@ -1215,6 +1366,10 @@ public final class MovementSimulation {
                     }
                     ground = true;
                 }
+            }
+            if (noGroundChance > 0.0D && p.onGround && xr.nextDouble() < noGroundChance) {
+                noGroundTicks++;
+                ground = false;
             }
             if (cheat == Cheat.NOFALL && !p.onGround && p.motionY < 0) {
                 ground = true;
