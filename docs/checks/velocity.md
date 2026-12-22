@@ -677,9 +677,14 @@ Measured: `modernClientsAreJudgedOnTheirOwnRules` (1.12.2, 1.18.2, 1.21.5; 0/0, 
 legit clients let go of the keys a third of the time and hold the yaw half of it): 0 legit failures. 1.12.2 skipped
 35-46 of 2,400 ticks per run, 1.18.2/1.21.5 1-3. Confirmed at 1.12.2: 0/0 A 99 B 79, horizontal 50 % B 96, 80 % B 96,
 vertical 50 % A 104; at 1.18.2/1.21.5 B confirms less often (36-50 per run), not explained yet.
-The 1.8 baseline (`reducedKnockbackIsConfirmed`) is unchanged. The real 1.12.2 trace (`ViaTraceTest`): 0 failures over
-1,438 judgements; read as a 1.8 client it failed VelocityH 2 and VelocityJ 1, and a simulated legit 1.12.2 client read
+The 1.8 baseline (`reducedKnockbackIsConfirmed`) is unchanged. The real 1.21.9+ trace (`ViaTraceTest`): 0 failures over
+1,442 judgements; read as a 1.8 client it failed VelocityH 2 and VelocityJ 1, and a simulated legit 1.12.2 client read
 as 1.8 failed B/C/J 10 times in one seed.
+
+**1.21.9+ knockback (2026-12-22).** The client reads an entity velocity as an `LpVec3`: 15 bits of a scale shared by the
+vector, so 0.385 arrives as 0.38497 (up to 6E-5 off for a normal knockback, `docs/CLIENT-1.9.md`). VelocityA-J, PredictionA and
+VelocityD judge the rounded value (`LowPrecisionVelocity`; explosions stay exact). On the real 1.21.9+ trace VelocityD
+judged one knockback and failed it before, and now judges 9 with 0 failures.
 
 ## Still needed
 

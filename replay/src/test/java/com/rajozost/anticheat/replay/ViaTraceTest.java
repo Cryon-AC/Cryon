@@ -284,15 +284,15 @@ class ViaTraceTest {
     }
 
     /**
-     * The aim checks of KillAuraChecks judge 1.9+ clients as version branches: on the real 1.9+ trace (1.12.2, the mouse
-     * of 1.8.9, idle ticks skipped) no aim check fails more often than with the trace replayed as a 1.8.9 client. KillAura
+     * The aim checks of KillAuraChecks judge 1.9+ clients as version branches: on the real 1.9+ trace (1.21.9+, idle
+     * ticks skipped) no aim check fails more often than with the trace replayed as a 1.8.9 client. KillAura
      * A, B and I have their own 1.9+ rules (above), E and J are not judged for 1.9+.
      */
     @Test
     void viaTraceFailsTheAimChecksNoMoreThanAsOneEight() throws IOException {
         Map<CheckType, Integer> modern = aimFailures(VIA_TRACE_PROTOCOL);
         Map<CheckType, Integer> legacy = aimFailures(Protocols.V1_8);
-        System.out.printf("via reach-via-foxtrotplayer aim failures: as 1.12.2 %s, as 1.8.9 %s%n", modern, legacy);
+        System.out.printf("via reach-via-foxtrotplayer aim failures: as 1.21.9 %s, as 1.8.9 %s%n", modern, legacy);
         for (Map.Entry<CheckType, Integer> e : modern.entrySet()) {
             assertTrue(e.getValue() <= legacy.getOrDefault(e.getKey(), 0), e.getKey().id() + " " + modern + " vs "
                     + legacy);

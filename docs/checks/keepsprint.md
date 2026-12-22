@@ -191,12 +191,12 @@ possible, hotbar switches between two swords, an axe and an empty hand, misses, 
 KeepSprintB confirms x0.00 in each release; KeepSprintA confirms no stronger slowdown. With the charge ignored the same
 legit runs fail (the uncharged sprint hits do not slow), so the test needs the model.
 
-Real trace: `via/reach-via-foxtrotplayer` (a 1.12.2 reach client through ViaVersion, recorded before records 73 and 74:
+Real trace: `via/reach-via-foxtrotplayer` (a 1.21.9+ reach client through ViaVersion, recorded before records 76 and 77:
 judged with the speed-4 rule and an unknown hotbar): 528 attacks, 74 `FULL`, 2 `LOW`, 452 `UNKNOWN`; 6 sprint hits
 judged, all kept x1.00 of the motion (moved 0.35-0.39 blocks; slowed, the previous motion leaves 0.10-0.13 plus the
 input): KeepSprintA confirmed from the
 second (`ViaTraceTest`). Whether its reach sends attacks without the client's attack code or it has a KeepSprint module
-is not known; a 1.12.2 client slows on each of them. No legit 1.9+ PvP trace yet (wish list N1-N6).
+is not known; a vanilla client slows on each of them. No legit 1.9+ PvP trace yet (wish list N1-N6).
 
 ## Known false-positive risks
 
@@ -209,7 +209,7 @@ is not known; a 1.12.2 client slows on each of them. No legit 1.9+ PvP trace yet
 ## Still needed
 
 - Legit 1.9+ PvP traces through ViaVersion (1.21.x and 1.12.2/1.16.5), sprint key held and W-tap, with this build
-  (records 73 and 74).
+  (records 76 and 77).
 
 - Vape Reset sprint OFF with two hits in one tick (high CPS), and a Drip KeepSprint.
 - Slinky Retained 0-30 % in a longer fight, and legit fights along walls and in corners (for KeepSprintB).
