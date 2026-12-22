@@ -148,6 +148,19 @@ An operator uses `/tick rate`, `freeze` and `step` all along on a third of the l
 The client's position-and-look packets are compared by their order among the client's packets only: one is held until the
 client's next packet tells whether it was a use's, past what the server writes meanwhile.
 
+## Fights with crystals, anchors and totems (`PvpBridgeFuzzTest`)
+
+The three simulated fights of `CrystalAuraA`, `AnchorAuraA` and `AutoTotemA` as packets through the bridges, 1.16.5 to 26.4
+clients on a 1.21.11 server, hands at 7-14 clicks a second, with what `PvpEvents` adds: a respawn and teleport in the
+middle of the fight (the crystals gone, or sent again), crystals that leave the player's sight and come back, and crystals
+placed with the off hand. 12 seeds for each fight in `:platform-spigot18:test`; `-Dpvp.fuzz.seeds=1000` for a sweep.
+
+- **Legit**: 0 flags of the three in 3,000 fights (368,000 crystal hits and places, 359,000 anchors, 329,000 totems judged).
+- **Module**: still flagged in every fight.
+- **Broken**: one event in 100 lost, repeated or swapped: no exception, and four times the length does not grow the session.
+
+Jitter stays below 4 ms and anchors at 65 ms or more between clicks: a hand beyond that is the rules' own open question.
+
 ## Known false positives (`PacketFuzzTest.KNOWN`)
 
 Reported under the vanilla report, not failed, but capped: on CI's run (300 seeds) more flagged seeds than the cap

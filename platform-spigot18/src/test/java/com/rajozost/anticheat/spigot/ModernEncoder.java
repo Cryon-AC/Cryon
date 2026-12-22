@@ -273,6 +273,9 @@ final class ModernEncoder implements InvocationHandler {
                             ((int) a[3] & 0x10) != 0), t);
                 }
                 break;
+            case "serverTotemPop":
+                wire.send(new WrapperPlayServerEntityStatus(SimSelf.ID, 35), t);
+                break;
             case "serverTickRate":
                 wire.send(new WrapperPlayServerTickingState((float) a[1], (boolean) a[2]), t);
                 break;
