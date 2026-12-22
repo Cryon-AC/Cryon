@@ -931,9 +931,9 @@ public final class PlayerContext implements ConnectionEvents {
      * when their ground changed. ViaVersion on a proxy, or with {@code nms-player-ticking} off, writes it for ticks the
      * client skipped, but on a clock of its own (every 50 ms, when its count of flying packets is behind): it lands
      * between two packets of one tick, and while the client's packets are held up it keeps coming, so it says nothing
-     * about when the client's ticks ran. The checks never see it; every client that skips idle ticks is followed by its
-     * own packets alone ({@link SkippedTicks}), as with ViaVersion's defaults on the server, where no such packet
-     * comes. A client that writes it itself gets nothing for it.
+     * about when the client's ticks ran. Only {@link IdlePacketListener}s see it (TimerA judges when it comes); every
+     * client that skips idle ticks is followed by its own packets alone ({@link SkippedTicks}), as with ViaVersion's
+     * defaults on the server, where no such packet comes.
      *
      * <p>A 1.21.2+ client also sends one when it begins or stops to touch a wall: a tick like any other where the
      * translator's cannot come.
@@ -980,6 +980,11 @@ public final class PlayerContext implements ConnectionEvents {
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround)
                 || turns != null && turns.onFlying(latency.ackedSequence(), protocol, hasPos, hasLook, yaw, pitch,
                 onGround);
+        if (teleportAnswer && skipsTicks() && attacks.waiting()) {
+            // Their ticks were idle (no packet ended them) and over before the client handled the S08: aimed from where
+            // and as it last reported itself, not from where the S08 put it.
+            resolveBeforeTickEnd(nanos, self.yaw(), self.pitch());
+        }
         if (teleportAnswer) {
             skippedTicks.answered(nanos);
         }
@@ -1820,16 +1825,21 @@ public final class PlayerContext implements ConnectionEvents {
         viaSettingsReported = true;
     }
 
-    @Override
-    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
-        // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
-        // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
+    /** Resolves the attacks that wait, aimed with this look, at a packet that does not end their tick. */
+    private void resolveBeforeTickEnd(long nanos, float yaw, float pitch) {
         cameraAwayThisTick = cameraMayBeAway();
         if (skipsTicks()) {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
         attacks.resolve(yaw, pitch, false);
+    }
+
+    @Override
+    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
+        // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
+        resolveBeforeTickEnd(nanos, yaw, pitch);
         useLook = yaw != self.yaw() || pitch != self.pitch();
         useLookYaw = yaw;
         useLookPitch = pitch;

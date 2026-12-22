@@ -24,9 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The status-only packet that changes nothing, of a client that skips idle ticks ({@code PlayerContext.idlePacket}):
- * ViaVersion's on a proxy, or one the client wrote itself. No check sees it, so a client that writes them anywhere
- * between its packets is judged by Timer, Blink, TickBase and the packet checks exactly as if it had not. From any other
- * client the same packet is a tick.
+ * ViaVersion's on a proxy, or one the client wrote itself. TimerA judges when it comes
+ * ({@code PlayerContext.IdlePacketListener}); every other verdict of Timer, Blink, TickBase and the packet checks is the
+ * same with and without them, wherever they lie. From any other client the same packet is a tick.
  */
 class IdlePacketTest {
 

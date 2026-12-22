@@ -175,6 +175,11 @@ final class AttackQueue {
         return true;
     }
 
+    /** An attack or a right click's hit point waits for the look of its tick ({@link #resolve}). */
+    boolean waiting() {
+        return pendingCount > 0 || hitCount > 0;
+    }
+
     /** The swing a 1.9+ client sends after an attack arrived: it belongs to the attack queued last. */
     void markSwung() {
         if (pendingCount > 0) {
