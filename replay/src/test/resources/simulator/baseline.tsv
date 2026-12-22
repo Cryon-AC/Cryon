@@ -364,6 +364,24 @@ sim-disabler-abilities	cheat	BadPacketsO=1199
 sim-disabler-vehicle	cheat	BadPacketsR=1199
 sim-disabler-place	cheat	BadPacketsT=1199
 sim-disabler-dig	cheat	BadPacketsX=1198
+sim-disabler-not-accepted	cheat	BadPacketsQ=1199
+sim-disabler-spectate	cheat	BadPacketsW=1199
+sim-disabler-keepalive-fake	cheat	PingSpoofB=59
+sim-refill-fixed-action	cheat	BadPacketsS=94
+sim-aura-in-inventory	cheat	BadPacketsH=126
+sim-aura-while-dead	cheat	BadPacketsN=66
+sim-vehicle-boost	cheat	BadPacketsP=1199
+sim-autoblock-tick	cheat	AutoBlockB=1199
+sim-aura-no-swing	cheat	AimI=1 KillAuraA=500
+sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 HitboxC=6 KillAuraA=566
+sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
+sim-aura-multi	cheat	AutoClickerA=9 AutoClickerC=5 HitboxA=572 KillAuraB=525
+sim-aura-piercing	cheat	AimD=1 AimH=2 AimI=1 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
+sim-aura-visible	cheat	AimI=22 AimM=4 KillAuraD=15 KillAuraF=1
+sim-aura-silent	cheat	AimI=17 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
+sim-aura-gcd	cheat	AimI=23 AimM=3 KillAuraF=1
+sim-aura-switch-silent	cheat	AimI=21 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceA=2 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-gcd-60	cheat	AimI=24 AimM=1 HitboxC=2 KillAuraF=25 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-

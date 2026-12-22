@@ -148,6 +148,22 @@ public final class AutomationSimulation {
         ANTIFIREBALL,
         /** AntiFireball with rotations off: hits it as soon as its box is within range, whatever the look. */
         ANTIFIREBALL_NO_ROTATE,
+        /** Disabler, transaction mode: every transaction answer goes out as not accepted. */
+        DISABLER_NOT_ACCEPTED,
+        /** Disabler, spectate mode: a {@code C18} every tick outside spectator mode. */
+        DISABLER_SPECTATE,
+        /** Disabler, keep-alive mode: a made-up keep-alive answer every second beside the real ones. */
+        DISABLER_KEEPALIVE_FAKE,
+        /** Refill with clicks built by hand: every one carries action number 1. */
+        REFILL_FIXED_ACTION,
+        /** KillAura that goes on with the inventory open: swings and hits every other tick. */
+        AURA_IN_INVENTORY,
+        /** KillAura that goes on after death: swings and hits every other tick. */
+        AURA_WHILE_DEAD,
+        /** Vehicle speed: steers the horse with a forward value of 2. */
+        STEER_BOOST,
+        /** AutoBlock around every tick: {@code C07 RELEASE_USE_ITEM} and a sword {@code C08} in the same tick. */
+        AUTOBLOCK_TICK,
         /** PotionSaver: no flying packets for 15 s of every 30 s, everything else goes on. */
         POTION_SAVER,
         /** Freecam that cancels every movement packet: 45 s of every 90 s. */
@@ -217,6 +233,8 @@ public final class AutomationSimulation {
     private static final int UP_DIG_RAW = 20;
     private static final int UP_SWING = 21;
     private static final int UP_ATTACK = 22;
+    private static final int UP_SPECTATE = 23;
+    private static final int UP_SWORD_BLOCK = 24;
 
     // Packets to the client.
     private static final int DOWN_TX = 0;
@@ -660,7 +678,7 @@ public final class AutomationSimulation {
                 sink.clientFlying(nanos, true, p.x, 64.0D, 0.5D, true, p.yaw, p.pitch, false);
                 break;
             case UP_TX:
-                sink.clientTransaction(nanos, 0, (short) p.a, true);
+                sink.clientTransaction(nanos, 0, (short) p.a, cfg.module != Module.DISABLER_NOT_ACCEPTED);
                 break;
             case UP_KEEPALIVE:
                 sink.clientKeepAlive(nanos, p.a);
@@ -753,11 +771,19 @@ public final class AutomationSimulation {
                 sink.clientAttack(nanos, (int) p.a);
                 serverHit((int) p.a, t, nanos);
                 break;
+            case UP_SPECTATE:
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_SPECTATE, 0, 0, 0, 0, 0);
+                break;
+            case UP_SWORD_BLOCK:
+                sink.traceUsedItem(nanos, 276, 0);
+                sink.traceItemUse(nanos, ConnectionEvents.USE_BLOCK);
+                sink.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                break;
             case UP_RIDING_JUMP:
                 sink.clientRidingJump(nanos, (int) p.a);
                 break;
             case UP_STEER:
-                sink.clientSteerVehicle(nanos, 0.0F, 0.98F, p.a != 0, false);
+                sink.clientSteerVehicle(nanos, 0.0F, cfg.module == Module.STEER_BOOST ? 2.0F : 0.98F, p.a != 0, false);
                 break;
             default:
                 break;
@@ -936,6 +962,9 @@ public final class AutomationSimulation {
                 break;
             case REFILL:
                 refill(t);
+                if (cfg.module == Module.AURA_IN_INVENTORY && step > 0) {
+                    blindAura(t);
+                }
                 sendPitch = pitch;
                 break;
             case EAT:
@@ -1193,7 +1222,7 @@ public final class AutomationSimulation {
     }
 
     private void click(long t) {
-        out(t, UP_CLICK, clickAction++, 9 + hand.nextInt(27), POTION);
+        out(t, UP_CLICK, cfg.module == Module.REFILL_FIXED_ACTION ? 1 : clickAction++, 9 + hand.nextInt(27), POTION);
     }
 
     private void refill(long t) {
@@ -1645,6 +1674,18 @@ public final class AutomationSimulation {
             case DISABLER_DIG:
                 out(t, UP_DIG_RAW, 0, 0, 0);
                 break;
+            case DISABLER_SPECTATE:
+                out(t, UP_SPECTATE, 0, 0, 0);
+                break;
+            case DISABLER_KEEPALIVE_FAKE:
+                if (tick % 20 == 0) {
+                    out(t, UP_KEEPALIVE, 1_000_000_000L + tick, 0, 0);
+                }
+                break;
+            case AUTOBLOCK_TICK:
+                out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+                out(t, UP_SWORD_BLOCK, 0, 0, 0);
+                break;
             default:
                 break;
         }
@@ -1869,7 +1910,18 @@ public final class AutomationSimulation {
         }
     }
 
+    /** A KillAura's hit every other tick, whatever the client's state. */
+    private void blindAura(long t) {
+        if (tick % 2 == 0) {
+            out(t, UP_SWING, 0, 0, 0);
+            out(t, UP_ATTACK, 999, 0, 0);
+        }
+    }
+
     private void deathTick(long t) {
+        if (cfg.module == Module.AURA_WHILE_DEAD) {
+            blindAura(t);
+        }
         if (awaitingRespawn || awaitingTeleport) {
             return;
         }

@@ -844,6 +844,46 @@ final class SimScenarios {
                 Activity.IDLE, Module.DISABLER_PLACE, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-dig", "cheat", "BadPacketsX", "Disabler, digging mode: C07 ABORT every tick with no dig started", 346,
                 Activity.IDLE, Module.DISABLER_DIG, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-not-accepted", "cheat", "BadPacketsQ", "Disabler: transactions answered as not accepted", 351,
+                Activity.IDLE, Module.DISABLER_NOT_ACCEPTED, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-spectate", "cheat", "BadPacketsW", "Disabler: C18 every tick outside spectator mode", 352,
+                Activity.IDLE, Module.DISABLER_SPECTATE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-disabler-keepalive-fake", "cheat", "PingSpoofB", "Disabler: a made-up keep-alive answer every second", 353,
+                Activity.IDLE, Module.DISABLER_KEEPALIVE_FAKE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-refill-fixed-action", "cheat", "BadPacketsS", "Refill whose clicks all carry action number 1", 354,
+                Activity.REFILL, Module.REFILL_FIXED_ACTION, c -> { }));
+        s.add(automation("sim-aura-in-inventory", "cheat", "BadPacketsH", "KillAura that hits with the inventory open", 355,
+                Activity.REFILL, Module.AURA_IN_INVENTORY, c -> { }));
+        s.add(automation("sim-aura-while-dead", "cheat", "BadPacketsN", "KillAura that hits after its own death", 356,
+                Activity.DEATHS, Module.AURA_WHILE_DEAD, c -> { }));
+        s.add(automation("sim-vehicle-boost", "cheat", "BadPacketsP", "horse steered with a forward value of 2", 357,
+                Activity.HORSE, Module.STEER_BOOST, c -> c.durationMs = 60_000));
+        s.add(automation("sim-autoblock-tick", "cheat", "AutoBlockB", "AutoBlock: unblock and block in every tick", 358,
+                Activity.IDLE, Module.AUTOBLOCK_TICK, c -> c.durationMs = 60_000));
+        // Auras of KillAuraSimulation at their defaults, one per way to aim and to pick targets.
+        s.add(aura("sim-aura-no-swing", "KillAuraA", "attacks without the arm swing", 361, p -> p.aura = KillAuraSimulation.Aura.NO_SWING));
+        s.add(aura("sim-aura-post", "KillAuraA,BadPacketsK", "attacks after the flying packet", 362, p -> p.aura = KillAuraSimulation.Aura.POST));
+        s.add(aura("sim-aura-sprint-packets", "KillAuraA,BadPacketsF", "sprint stop and start before every hit", 363,
+                p -> p.aura = KillAuraSimulation.Aura.SPRINT_RESET));
+        s.add(aura("sim-aura-multi", "KillAuraB", "hits the players in front and behind in one tick", 364,
+                p -> p.aura = KillAuraSimulation.Aura.MULTI));
+        s.add(aura("sim-aura-piercing", "KillAuraB,WallB", "hits both players in one line", 365,
+                p -> p.aura = KillAuraSimulation.Aura.MULTI_ALIGNED));
+        s.add(aura("sim-aura-visible", "AimI,KillAuraD", "camera locked onto the target", 366,
+                p -> p.aura = KillAuraSimulation.Aura.ROTATE_VISIBLE));
+        s.add(aura("sim-aura-silent", "AimI,KillAuraD", "target rotation in the packets only", 367,
+                p -> p.aura = KillAuraSimulation.Aura.ROTATE_SILENT));
+        s.add(aura("sim-aura-gcd", "AimI,AimM", "locked onto the target in whole mouse steps", 368,
+                p -> p.aura = KillAuraSimulation.Aura.ROTATE_GCD));
+        s.add(aura("sim-aura-switch-silent", "KillAuraF,KnockbackDisplaceB", "silent switch aura, second player behind", 369,
+                p -> p.aura = KillAuraSimulation.Aura.SWITCH));
+        s.add(aura("sim-aura-switch-gcd-60", "KillAuraF", "visible switch aura in whole mouse steps, players 60 degrees apart", 370,
+                p -> {
+                    p.aura = KillAuraSimulation.Aura.SWITCH;
+                    p.switchVisible = true;
+                    p.switchGcd = true;
+                    p.secondYawDeg = 60;
+                }));
         s.add(automation("sim-potionsaver", "cheat", "BadPacketsY", "PotionSaver: no movement packets 15 s of every 30 s", 349,
                 Activity.IDLE, Module.POTION_SAVER, c -> c.durationMs = 120_000));
         s.add(automation("sim-freecam-cancel", "cheat", "BadPacketsY", "Freecam that cancels movement packets 45 s of every 90 s",
@@ -1151,6 +1191,20 @@ final class SimScenarios {
             default:
                 return "-";
         }
+    }
+
+    static final String[] AURA_SCOPE = {"Aim", "KillAura", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall",
+            "AutoClicker", "BadPacketsF", "BadPacketsK", "BadPacketsV"};
+
+    /** An aura of {@link KillAuraSimulation}, client defaults: silent or visible rotations, several targets, no swing. */
+    private static Scenario aura(String name, String expected, String notes, long seed,
+                                 Consumer<KillAuraSimulation.Profile> tweak) {
+        return new Scenario(name, "cheat", expected, "-", notes, AURA_SCOPE, sink -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+            p.name = name;
+            tweak.accept(p);
+            new KillAuraSimulation(p, seed).run(sink);
+        });
     }
 
     private static Scenario human(String name, String known, String notes, long seed,
