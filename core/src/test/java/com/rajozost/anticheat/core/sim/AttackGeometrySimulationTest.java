@@ -40,13 +40,7 @@ class AttackGeometrySimulationTest {
 
     private static void collect(Collected c, AttackResult attack) {
         AttackResult copy = new AttackResult();
-        copy.status = attack.status;
-        copy.minRayDistance = attack.minRayDistance;
-        copy.vanillaRayDistance = attack.vanillaRayDistance;
-        copy.minPointDistance = attack.minPointDistance;
-        copy.requiredExpansion = attack.requiredExpansion;
-        copy.targetCandidates = attack.targetCandidates;
-        copy.lowResolution = attack.lowResolution;
+        copy.copyFrom(attack);
         c.results.add(copy);
         if (attack.status == AttackResult.Status.OK) {
             c.ok++;
@@ -550,6 +544,95 @@ class AttackGeometrySimulationTest {
         }
         System.out.printf("long idle and stalls: %d of %d attacks judged%n", judged, attacks);
         assertTrue(judged > 0.9 * attacks, "judged " + judged + " of " + attacks);
+    }
+
+    /**
+     * A client that skips idle ticks, where its packets' timing proves a span of one tick: the eye is exactly where this
+     * client had it, not only within the move it leaves out (0.03 up to 1.18.1), and the rotation of that tick alone
+     * explains the hit. Moving, stopping and lagging fights on every network.
+     */
+    @Test
+    void provenSpansHaveTheClientsOwnEyeAndRotation() {
+        for (int protocol : new int[]{107, 340, 404, 477, 757, 758, 767}) {
+            int judged = 0;
+            int exact = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (long seed = 1; seed <= 2; seed++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.seed = 19 * protocol + (long) net[1] + 1000 * seed;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1500;
+                    cfg.aimNoiseDeg = 6;
+                    cfg.moveAccel = seed == 1 ? 0.098 : 0.02;
+                    cfg.idleChance = seed == 1 ? 0.01 : 0.03;
+                    cfg.idleTicksMax = seed == 1 ? 3 : 30;
+                    cfg.stallChance = seed == 1 ? 0 : 0.01;
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                    for (AttackResult r : runSim(sim, false).results) {
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        r.standUp();
+                        judged++;
+                        assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
+                        assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
+                        if (!r.attackerPositionApproximate) {
+                            VanillaCombatSimulation.TrueAttack truth = sim.attacks().get((int) r.serial - 1);
+                            assertEquals(truth.feetX, r.baseX, protocol + " eye x");
+                            assertEquals(truth.feetY, r.baseY, protocol + " eye y");
+                            assertEquals(truth.feetZ, r.baseZ, protocol + " eye z");
+                            exact++;
+                        }
+                    }
+                }
+            }
+            System.out.printf("protocol %d: %d of %d attacks on proven one-tick spans%n", protocol, exact, judged);
+            assertTrue(exact > judged / 10, protocol + ": " + exact + " of " + judged);
+        }
+    }
+
+    /**
+     * A swimmer (1.13+: sprinting, eyes 0.4 over its feet) fails nothing while the swimming pose is allowed, and
+     * {@link AttackResult#standUp} takes that pose away again: the same hits then miss from the standing eye.
+     */
+    @Test
+    void swimmersFailNothingUnlessTheyCannotHaveSwum() {
+        for (int protocol : new int[]{404, 477, 758, 767, 774}) {
+            int judged = 0;
+            int asked = 0;
+            int failed = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                cfg.protocol = protocol;
+                cfg.seed = 23 * protocol + (long) net[1];
+                cfg.baseLatencyMs = net[0];
+                cfg.jitterMs = net[1];
+                cfg.ticks = 1500;
+                cfg.swimming = true;
+                VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                for (AttackResult r : runSim(sim, false).results) {
+                    if (r.status != AttackResult.Status.OK) {
+                        continue;
+                    }
+                    judged++;
+                    assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
+                    assertTrue(r.minPointDistance <= 3.0, protocol + " legit point " + r.minPointDistance);
+                    assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
+                    if (r.swimEye) {
+                        asked++;
+                        r.standUp();
+                        if (r.requiredExpansion > 0.0 || r.minRayDistance > 3.0) {
+                            failed++;
+                        }
+                    }
+                }
+            }
+            System.out.printf("protocol %d swimmer: %d of %d hits need the swimming eye%n", protocol, asked, judged);
+            assertTrue(asked > judged / 4, protocol + ": " + asked + " of " + judged);
+            assertEquals(asked, failed, protocol + ": every hit that needs the swimming eye misses without it");
+        }
     }
 
     /**

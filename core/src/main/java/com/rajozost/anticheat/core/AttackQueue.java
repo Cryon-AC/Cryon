@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * Attacks of one {@link PlayerContext} waiting for the flying packet that ends their tick, with their packet order
@@ -56,6 +57,8 @@ final class AttackQueue {
     private final long[] pendingAcked = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingAnswers = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingSerials = new long[MAX_PENDING_ATTACKS];
+    /** The client's sneak state as it last sent it before the attack ({@link #sneakAtArrival}). */
+    private final boolean[] pendingSneaking = new boolean[MAX_PENDING_ATTACKS];
     // Fresh view per pending attack (see AttackResult.freshRayDistance): x, y, z, radius per point.
     private final long[] pendingHeld = new long[MAX_PENDING_ATTACKS];
     private final boolean[] pendingStalled = new boolean[MAX_PENDING_ATTACKS];
@@ -82,6 +85,13 @@ final class AttackQueue {
     private long attackSerial;
     /** {@link #attackSerial} when the pending attacks were last resolved or discarded. */
     private long attacksSettledThrough;
+    /**
+     * A 1.9+ client: its eye at an attack is the one of the sneak state it last sent. It sends every change in the tick
+     * that made it, after that tick's attacks (the pose follows in the same tick, docs/CLIENT-1.9.md), and picks the next
+     * tick's target with it. So the state when the attack arrived is certain, and a client that toggles sneaking between
+     * its hits does not get both heights (0.35 apart from 1.14).
+     */
+    private boolean sneakAtArrival;
 
     AttackQueue(PlayerContext owner, LatencyTracker latency, SelfState self, EntityTracker entities,
                 EntityTracker mobs, GameModeTracker gameMode, ContextListeners listeners) {
@@ -142,6 +152,7 @@ final class AttackQueue {
         pendingAcked[pendingCount] = latency.ackedSequence();
         pendingAnswers[pendingCount] = teleportAnswers;
         pendingSerials[pendingCount] = attackSerial;
+        pendingSneaking[pendingCount] = self.sneaking();
         // Only an attack on something the client was sent makes a second a fighting one: an attack on an id the server
         // never spawned for it (the server ignores it) would keep every second "fighting" and the calm jitter unknown.
         if (entities.get(entityId) != null || mobs.get(entityId) != null || owner.mobHulls().get(entityId) != null) {
@@ -236,6 +247,7 @@ final class AttackQueue {
     /** The client's release and whether each of its ticks ends with a flying packet ({@link AttackGeometry#setVersion}). */
     void setVersion(int protocol, boolean tickEnd) {
         geometry.setVersion(protocol, tickEnd);
+        sneakAtArrival = Protocols.newerThan18(protocol);
     }
 
     /**
@@ -243,20 +255,32 @@ final class AttackQueue {
      * the last tick began (the pose follows a tick later), and it may fly with the abilities.
      */
     private void pose() {
-        geometry.setPose(self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1),
-                owner.possiblyMayFly());
+        geometry.setPose(maySprint(), owner.possiblyMayFly());
     }
 
-    /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
-    void resolve(float curYaw, float curPitch) {
+    private boolean maySprint() {
+        return self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1);
+    }
+
+    /**
+     * Resolves every pending attack with the rotation of the flying packet that ended their tick. {@code oneTick}: the
+     * span since the previous flying packet was certainly one tick ({@link AttackGeometry#setSpan}).
+     */
+    void resolve(float curYaw, float curPitch, boolean oneTick) {
         boolean legacy = owner.legacyClient();
         pose();
+        geometry.setSpan(oneTick);
         // The last target evaluated in this tick and its status: the attacker, the rotations and the target's branches
         // do not change within the loop, and listeners change no field but the status, so a repeat keeps r's geometry.
         TrackedPlayer evaluated = null;
         AttackResult.Status evaluatedStatus = null;
+        boolean evaluatedSneaking = false;
+        boolean evaluatedSwimEye = false;
         for (int i = 0; i < pendingCount; i++) {
             AttackResult r = attackResult;
+            r.swimEye = false;
+            boolean sneaking = sneakAtArrival ? pendingSneaking[i] : self.sneaking();
+            boolean sneakUncertain = !sneakAtArrival && self.eyeHeightUncertain();
             long freshSeq = pendingFreshSeq[i];
             // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0. A game-mode change
             // a client answering within the window would have processed counts as processed (review 2026-12-21: one
@@ -302,7 +326,7 @@ final class AttackQueue {
                 r.status = AttackResult.Status.DEGRADED;
                 r.minPointDistance = owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() ? Double.NaN
                         : geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                        self.sneaking(), self.eyeHeightUncertain(), target);
+                        sneaking, sneakUncertain, target);
             } else if (owner.pendingTeleports() > 0 && freshSeq >= 0 && owner.oldestTeleportSeq() < freshSeq) {
                 // A client answers an S08 the moment it handles it, before any later attack (TCP order): an attack
                 // while one waits was aimed from where the client reported itself. One that waits longer than a client
@@ -314,14 +338,17 @@ final class AttackQueue {
                 r.minPointDistance = ridingReach.distance(pendingTargets[i], target);
             } else if (owner.cameraAwayThisTick()) {
                 r.status = AttackResult.Status.CAMERA;
-            } else if (target == evaluated) {
+            } else if (target == evaluated && sneaking == evaluatedSneaking) {
                 r.status = evaluatedStatus;
+                r.swimEye = evaluatedSwimEye;
             } else {
                 geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                        self.sneaking(), self.eyeHeightUncertain(),
+                        sneaking, sneakUncertain,
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
                 evaluated = target;
                 evaluatedStatus = r.status;
+                evaluatedSneaking = sneaking;
+                evaluatedSwimEye = r.swimEye;
                 r.targetId = pendingTargets[i];
                 r.serial = pendingSerials[i];
                 r.arrivalNanos = pendingNanos[i];
@@ -332,7 +359,7 @@ final class AttackQueue {
                 evaluated = null;
                 if (pendingFreshCount[i] == 0) {
                     geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                            self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch,
+                            sneaking, sneakUncertain, self.yaw(), self.pitch(), curYaw, curPitch,
                             self.tickYaw(), self.tickPitch(), target, reachLimit, r);
                     r.status = AttackResult.Status.HELD;
                     r.targetId = pendingTargets[i];
@@ -357,20 +384,11 @@ final class AttackQueue {
             int fresh = pendingFreshCount[i];
             if (r.status == AttackResult.Status.HELD && fresh == 0) {
                 // A client within the window shows what the branches show (evaluated above): the hit is judged on them.
-                r.freshRayDistance = r.minRayDistance;
-                r.freshPointDistance = r.minPointDistance;
+                r.freshAsShown();
             } else if (fresh > 0 && (r.status == AttackResult.Status.OK || r.status == AttackResult.Status.HELD)) {
-                int offset = i * MAX_FRESH_POINTS * 4;
                 // The eye evaluate() uses: after a teleport answer and a tick without position it is the reported one
                 // (review 2026-12-20: x()/y()/z() put it up to 0.03 outside the allowed ball).
-                r.freshRayDistance = geometry.rayDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(),
-                        self.positionExact(),
-                        self.sneaking(), self.eyeHeightUncertain(),
-                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
-                        pendingFresh, offset, fresh, target.halfWidth(), target.height());
-                r.freshPointDistance = geometry.pointDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(),
-                        self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), pendingFresh, offset, fresh,
-                        target.halfWidth(), target.height());
+                freshDistances(r, i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
             }
             dispatch(r);
         }
@@ -379,6 +397,38 @@ final class AttackQueue {
         if (hitCount > 0) {
             resolveHitPoints(curYaw, curPitch);
         }
+        geometry.setSpan(false);
+    }
+
+    /**
+     * Attack {@code i}'s distances to its {@code fresh} points of the fresh view: without the swimming eye, and with it
+     * only when the other eyes put the hit beyond reach there ({@link AttackResult#setFresh}).
+     */
+    private void freshDistances(AttackResult r, int i, int fresh, boolean sneaking, boolean sneakUncertain,
+                                float curYaw, float curPitch, TrackedPlayer target) {
+        boolean mayFly = owner.possiblyMayFly();
+        geometry.setPose(false, mayFly);
+        double ray = freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
+        double point = freshPoint(i, fresh, sneaking, sneakUncertain, target);
+        geometry.setPose(maySprint(), mayFly);
+        if (geometry.maySwim() && ray > r.reachLimit) {
+            r.setFresh(ray, point, freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target),
+                    freshPoint(i, fresh, sneaking, sneakUncertain, target));
+        } else {
+            r.setFresh(ray, point, ray, point);
+        }
+    }
+
+    private double freshRay(int i, int fresh, boolean sneaking, boolean sneakUncertain, float curYaw, float curPitch,
+                            TrackedPlayer target) {
+        return geometry.rayDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), sneaking,
+                sneakUncertain, self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
+                pendingFresh, i * MAX_FRESH_POINTS * 4, fresh, target.halfWidth(), target.height());
+    }
+
+    private double freshPoint(int i, int fresh, boolean sneaking, boolean sneakUncertain, TrackedPlayer target) {
+        return geometry.pointDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), sneaking,
+                sneakUncertain, pendingFresh, i * MAX_FRESH_POINTS * 4, fresh, target.halfWidth(), target.height());
     }
 
     /** True if the next attack would not fit the queue ({@link #MAX_PENDING_ATTACKS}). */

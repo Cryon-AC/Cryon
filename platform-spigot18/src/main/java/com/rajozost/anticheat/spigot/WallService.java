@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
@@ -307,6 +308,16 @@ final class WallService implements Listener {
             drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, speed, fly, sprint, now);
             if (perf != null) {
                 Perf.detail(perf, VelocityChecks.class, System.nanoTime() - p0);
+            }
+        }
+        CombatChecks modernCombat = session.modernCombat();
+        if (modernCombat != null && online != null && modernCombat.hasQueued()) {
+            // 1.13+ hits only a swimming client's eye explains: was there water?
+            long p0 = perf == null ? 0L : System.nanoTime();
+            lane.motionView.use(online, session.blockSync(), now, session.flightNanos());
+            modernCombat.drain(lane.motionView);
+            if (perf != null) {
+                Perf.detail(perf, CombatChecks.class, System.nanoTime() - p0);
             }
         }
         PhaseChecks phase = session.check(PhaseChecks.class);

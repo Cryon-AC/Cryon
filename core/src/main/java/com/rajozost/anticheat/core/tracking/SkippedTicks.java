@@ -64,6 +64,14 @@ public final class SkippedTicks {
     }
 
     /**
+     * True once the window is full of anchors. With fewer, every one of them may have come late, and a {@link #bound} of
+     * 0 then does not show that no tick was skipped.
+     */
+    public boolean anchored() {
+        return recorded >= WINDOW;
+    }
+
+    /**
      * The clock of a flying packet arriving at {@code nanos} that would be recorded next: its arrival less a tick for
      * every packet recorded before it. Equal for packets sent a tick apart with the same delay; it grows by a tick for
      * every tick run without a packet, and moves with the delay.
