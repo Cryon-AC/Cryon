@@ -111,6 +111,16 @@ public final class AttackGeometry {
      */
     public static final double ITEM_DEPTH = 0.3D;
 
+    /**
+     * How much nearer to the eye an item pick's hit point may be, along the unit look, than where the look enters the
+     * box grown by {@link #ITEM_BORDER}: a quarter of the way to the centre of a player's box ({@link #ITEM_DEPTH}), of
+     * which only the part back along the look counts.
+     */
+    public static double itemDepth(double lookX, double lookY, double lookZ) {
+        return 0.25D * ((Aabb.PLAYER_HALF_WIDTH + ITEM_BORDER) * (Math.abs(lookX) + Math.abs(lookZ))
+                + (0.5D * Aabb.PLAYER_HEIGHT + ITEM_BORDER) * Math.abs(lookY));
+    }
+
     // Facts of the client's release (setVersion); the defaults are 1.8's.
     private double border = Aabb.COLLISION_BORDER;
     private double sneakEye = SelfState.EYE_HEIGHT_SNEAKING;
@@ -213,6 +223,13 @@ public final class AttackGeometry {
         if (swimPossible) {
             eyeHeights[n++] = SWIM_EYE_HEIGHT;
         }
+        return n;
+    }
+
+    /** The eye heights the client may have now ({@link #setPose} first), into {@code out} (3 or longer); how many. */
+    public int eyeHeights(boolean sneaking, boolean sneakUncertain, double[] out) {
+        int n = eyes(sneaking, sneakUncertain);
+        System.arraycopy(eyeHeights, 0, out, 0, n);
         return n;
     }
 
@@ -650,6 +667,28 @@ public final class AttackGeometry {
     }
 
     /**
+     * Fills the eye and pick facts of {@code out} ({@link AttackResult#eyeX} and on), for proofs about a pick from this
+     * eye. Returns how many eye heights are possible.
+     */
+    public int eyeFacts(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact, boolean sneaking,
+                        boolean sneakUncertain, AttackResult out) {
+        int eyeCount = eyes(sneaking, sneakUncertain);
+        out.eyeX = eyeBaseX;
+        out.eyeY = eyeBaseY;
+        out.eyeZ = eyeBaseZ;
+        out.eyeSlack = omission(positionExact);
+        out.eyeLow = Math.min(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
+        // The swimming pose comes last, after one or two upright ones.
+        out.eyeLowUpright = Math.min(eyeHeights[0], eyeHeights[Math.max(0, swimPossible ? eyeCount - 2 : eyeCount - 1)]);
+        out.poseByWorld = swims;
+        out.pickBorder = border;
+        out.itemPick = itemPick;
+        out.lookFormula = lookFormula;
+        return eyeCount;
+    }
+
+    /**
      * Fills {@code out} for an attack on {@code target}.
      *
      * @param prevYaw   yaw reported at the end of the previous tick (vanilla interpretation)
@@ -683,19 +722,7 @@ public final class AttackGeometry {
         double positionSlack = omission(positionExact);
         double expansion = border + reachSlack;
 
-        int eyeCount = eyes(sneaking, sneakUncertain);
-        out.eyeX = eyeBaseX;
-        out.eyeY = eyeBaseY;
-        out.eyeZ = eyeBaseZ;
-        out.eyeSlack = positionSlack;
-        out.eyeLow = Math.min(eyeHeights[0], eyeHeights[eyeCount - 1]);
-        out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
-        // The swimming pose comes last, after one or two upright ones.
-        out.eyeLowUpright = Math.min(eyeHeights[0], eyeHeights[Math.max(0, swimPossible ? eyeCount - 2 : eyeCount - 1)]);
-        out.poseByWorld = swims;
-        out.pickBorder = border;
-        out.itemPick = itemPick;
-        out.lookFormula = lookFormula;
+        int eyeCount = eyeFacts(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, out);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
 
         int candidates = target.branchCount();

@@ -78,6 +78,8 @@ public final class PlayerContext implements ConnectionEvents {
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
+    /** Players shown only to this client ({@link #decoys}). */
+    private final EntityTracker decoys = new EntityTracker(branchScratch);
     /** Time of the last {@code traceSelfState}: spawns written with it start a trace or replay segment. */
     private long snapshotNanos = Long.MIN_VALUE;
     /**
@@ -900,10 +902,14 @@ public final class PlayerContext implements ConnectionEvents {
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
             mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
+            if (decoys.size() > 0) {
+                decoys.tick(latency.ackedSequence(), viewerX, viewerZ);
+            }
             ackedAtEntityTick = latency.ackedSequence();
             if (skipsTicks()) {
                 entities.settleClock(skippedTicks.now(), skippedTicks.floor());
                 mobs.settleClock(skippedTicks.now(), skippedTicks.floor());
+                decoys.settleClock(skippedTicks.now(), skippedTicks.floor());
             }
         }
         if (!teleportAnswer) {
@@ -1476,6 +1482,8 @@ public final class PlayerContext implements ConnectionEvents {
         entities.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
+        decoys.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
+        decoys.setVersion(protocol);
     }
 
     @Override
@@ -1544,9 +1552,11 @@ public final class PlayerContext implements ConnectionEvents {
                 double allowance = skippedTicks.allowance(nanos);
                 entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
                 mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
+                decoys.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
             } else {
                 entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
                 mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+                decoys.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
             }
         }
     }
@@ -1569,7 +1579,7 @@ public final class PlayerContext implements ConnectionEvents {
                 protocol >= Protocols.V1_14 ? POSE_HEIGHTS.length : 1);
         // Entities close enough to push the player: boxes overlapping, the client's view lagging the server's.
         int pushers = entities.near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG) + mobs.near(x, z, Aabb.PLAYER_HALF_WIDTH,
-                PUSH_LAG);
+                PUSH_LAG) + decoys.near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG);
         // The sprint action of a tick comes right before its flying packet: not sprinting now, the tick walked.
         boolean maySprint = !self.sprintKnown() || self.sprinting();
         double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
@@ -1599,6 +1609,39 @@ public final class PlayerContext implements ConnectionEvents {
         long from = Math.min(ackedAtEntityTick, acked);
         entities.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
         mobs.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
+        decoys.skippedTicks(from, acked, count, allowance, viewerX, viewerZ);
+    }
+
+    /**
+     * The most ticks this client may have run without a flying packet since its last one, for a packet arriving at
+     * {@code nanos} ({@link SkippedTicks#bound}); 0 for a client that ends every tick with one.
+     */
+    public int skippedSince(long nanos) {
+        return skipsTicks() ? skippedTicks.bound(nanos) : 0;
+    }
+
+    /**
+     * Fills {@code out} with what a click arriving at {@code nanos} may have been picked with: the eye and pick facts of
+     * the client's release ({@link AttackGeometry#eyeFacts}), its reach and the rotations before the click's tick. For
+     * checks that judge clicks on {@link #decoys}: the entities first take the ticks the client may have skipped, as for
+     * an attack judged at arrival. No allocation.
+     */
+    public void clickFacts(long nanos, AttackResult out) {
+        coverSkippedTicks(skippedSince(nanos), skipsTicks() ? skippedTicks.allowance(nanos) : 0.0D);
+        attacks.clickFacts(out);
+    }
+
+    /**
+     * How far {@code decoy} is beyond the client's reach from every eye it may have clicked from, in any direction
+     * ({@link AttackGeometry#minPointDistance}): positive values are impossible for a legitimate click.
+     */
+    public double clickExcess(TrackedPlayer decoy) {
+        return attacks.clickExcess(decoy);
+    }
+
+    /** The eye heights the client may have now by its release and pose, into {@code out} (3 or longer); how many. */
+    public int eyeHeights(double[] out) {
+        return attacks.eyeHeights(out);
     }
 
     /**
@@ -1923,6 +1966,7 @@ public final class PlayerContext implements ConnectionEvents {
         // against the entities as it saw them, and its own state stays until a later answer proves the new entity.
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
+        decoys.destroyAll(latency.sentSequence());
         mobHulls.destroyAll(latency.sentSequence());
         riding.clear();
         ridingResetSeq = latency.sentSequence();
@@ -2460,6 +2504,14 @@ public final class PlayerContext implements ConnectionEvents {
 
     public EntityTracker entities() {
         return entities;
+    }
+
+    /**
+     * Players the server shows only this client to see whether it attacks them (KillAuraK's bait, KillAuraL's clone):
+     * followed exactly like the real ones, tick for tick, but unknown to every check that reads {@link #entities}.
+     */
+    public EntityTracker decoys() {
+        return decoys;
     }
 
     /** Mobs beyond the full model's cap ({@link MobHulls}). */

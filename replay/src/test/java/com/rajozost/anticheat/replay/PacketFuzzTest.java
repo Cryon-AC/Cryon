@@ -155,7 +155,8 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
     static {
-        KNOWN_VERSIONS.put("BacktrackE", new Known(10, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
+        KNOWN_VERSIONS.put("BacktrackE", new Known(11, "#132, #261: a TCP stall in a fight, as on 1.8.9 (one "
+                + "seed of the 11 since an eye proven exact also decides hits a loose one left open)"));
         KNOWN_VERSIONS.put("InteractD", new Known(2, "#325: a coarse mouse comes back to the exact look of a dig by "
                 + "chance"));
     }

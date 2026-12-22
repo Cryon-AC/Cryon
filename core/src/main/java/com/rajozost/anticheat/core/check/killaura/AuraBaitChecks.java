@@ -35,6 +35,10 @@ import java.util.function.Supplier;
  * Threshold 2.5 (three behind, or five snaps); a bait not hit takes {@code decay} off. Baits attacked after a tick
  * with them in view are ignored.
  *
+ * <p>1.9+ clients: the same rules over every eye height their release and pose allow. A tick they send no flying packet
+ * for did not turn, so the last reported look still stands (behind); a snap counts only where no such tick can lie
+ * between the turn and the click ({@link PlayerContext#skippedSince}), or the view had the bait for longer.
+ *
  * <p>O(1) per tick while a bait is shown; nothing otherwise. Allocates only when it reports.
  */
 public final class AuraBaitChecks implements PlayerContext.TickListener {
@@ -63,7 +67,10 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     private long removedAt = Long.MIN_VALUE;
     /** Smallest angle on the ticks before the last, starting with the look at the spawn. */
     private double minBefore;
+    /** The angle on the last tick: the smallest and the largest over the eye heights the client may have. */
     private double lastAngle;
+    private double lastLargest;
+    private final double[] eyeHeights = new double[3];
     private boolean unknownView;
     private boolean judgedThisBait;
 
@@ -109,7 +116,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
         lastAngle = Double.NaN;
         SelfState self = player.self();
         unknownView = !self.hasPosition() || !self.hasLook();
-        minBefore = unknownView ? 0.0D : angle(self);
+        minBefore = unknownView ? 0.0D : angle(player);
         judgedThisBait = false;
         baits++;
     }
@@ -143,22 +150,30 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
         if (!Double.isNaN(lastAngle)) {
             minBefore = Math.min(minBefore, lastAngle);
         }
-        lastAngle = angle(self);
+        lastAngle = angle(player);
     }
 
-    /** Degrees between the look and the direction from the eye to the bait's middle. */
-    private double angle(SelfState self) {
-        double eye = self.y() + (self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
-        double dx = baitX - self.x();
-        double dy = baitY + BAIT_MID - eye;
-        double dz = baitZ - self.z();
-        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (len < 1.0E-6D) {
-            return 0.0D;
-        }
+    /**
+     * Degrees between the look and the direction from the eye to the bait's middle: the smallest over the eye heights
+     * the client may have, the largest in {@link #lastLargest}.
+     */
+    private double angle(PlayerContext player) {
+        SelfState self = player.self();
         LookVector.vanilla(self.yaw(), self.pitch(), look);
-        double cos = (look.x * dx + look.y * dy + look.z * dz) / len;
-        return Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, cos))));
+        double dx = baitX - self.x();
+        double dz = baitZ - self.z();
+        double smallest = 180.0D;
+        double largest = 0.0D;
+        for (int e = player.eyeHeights(eyeHeights) - 1; e >= 0; e--) {
+            double dy = baitY + BAIT_MID - self.y() - eyeHeights[e];
+            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            double cos = len < 1.0E-6D ? 1.0D : (look.x * dx + look.y * dy + look.z * dz) / len;
+            double angle = Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, cos))));
+            smallest = Math.min(smallest, angle);
+            largest = Math.max(largest, angle);
+        }
+        lastLargest = largest;
+        return smallest;
     }
 
     /** A forced bait for {@code entityId} that is still not hit: tell who forced it. */
@@ -183,12 +198,18 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
             return;
         }
         judgedThisBait = true;
+        if (Double.isNaN(lastAngle) && !unknownView && player.skipsTicks()) {
+            // No flying packet since the spawn: the client stood still and kept the look the bait was placed behind.
+            lastAngle = minBefore;
+        }
+        // The turn onto the bait was the tick right before the click, whatever the client's eye height.
+        boolean snap = lastLargest < HIDDEN_ANGLE && player.skippedSince(nanos) == 0;
         if (report != null) {
             if (unknownView || Double.isNaN(lastAngle)) {
                 tell("HIT, but the aim was unknown (not judged)");
             } else if (minBefore >= HIDDEN_ANGLE && lastAngle >= LAST_ANGLE) {
                 tell(String.format("HIT from behind: %.0f degrees off the aim in the tick before the hit, never in view", lastAngle));
-            } else if (minBefore >= HIDDEN_ANGLE && lastAngle < HIDDEN_ANGLE) {
+            } else if (minBefore >= HIDDEN_ANGLE && snap) {
                 tell(String.format("HIT with a snap: %.0f degrees away before, %.0f on it, hit in the next tick", minBefore,
                         lastAngle));
             } else {
@@ -197,11 +218,10 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
             }
         }
         CheckSettings s = config.get().get(CheckType.KILLAURA_K);
-        if (!s.enabled || unknownView || Double.isNaN(lastAngle) || minBefore < HIDDEN_ANGLE
-                || lastAngle >= HIDDEN_ANGLE && lastAngle < LAST_ANGLE) {
+        boolean behind = lastAngle >= LAST_ANGLE;
+        if (!s.enabled || unknownView || Double.isNaN(lastAngle) || minBefore < HIDDEN_ANGLE || !behind && !snap) {
             return;
         }
-        boolean behind = lastAngle >= LAST_ANGLE;
         String detail;
         if (behind) {
             behindFailures++;

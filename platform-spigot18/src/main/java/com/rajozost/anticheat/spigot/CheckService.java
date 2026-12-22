@@ -1486,7 +1486,12 @@ public final class CheckService implements ViolationSink {
             // WallA to WallE with the release's eye, look and pick border (AttackResult), its outlines of the blocks that
             // are not full cubes (RayShapes, by WallService's view) and its boxes of sneaking players. Only flags.
             session.register(new WallChecks(cfg, sink, session.camera()));
-            session.register(new EntityWallChecks(cfg, sink, session.camera(), obstacles.view(session)));
+            EntityWallChecks modernWalls = session.register(new EntityWallChecks(cfg, sink, session.camera(),
+                    obstacles.view(session)));
+            // KillAuraK and L: the bait and the guard clone, shown only to this client and judged with its release's
+            // eye heights, pick and sneaking boxes, over the ticks it may have skipped.
+            session.register(new AuraBaitChecks(cfg, sink));
+            session.register(new GuardCloneChecks(cfg, sink, modernWalls, obstacles.view(session)));
             session.register(new KnockbackDelayChecks(cfg, sink));
             // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
             // C on every release's mouse; holds counted in the ticks they may span.

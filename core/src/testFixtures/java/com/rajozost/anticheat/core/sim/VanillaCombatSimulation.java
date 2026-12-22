@@ -645,7 +645,7 @@ public final class VanillaCombatSimulation {
      * from its entry into the box grown by the margin towards the box's centre. An eye between the two boxes has no such
      * entry ({@code AABB.clip} finds only faces ahead). Null when it finds nothing.
      */
-    static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
+    public static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
         return itemPick(ex, ey, ez, look, real, length, null);
     }
 

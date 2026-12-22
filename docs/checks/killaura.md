@@ -519,6 +519,12 @@ a last tick only 100 degrees off, no tick since the spawn and a disabled check n
 late window and decay. No trace holds a bait (the packets are silent). Wanted: a live test with Vape/Drip/Raven
 KillAura (360 FOV) and a legit fight with the bait on.
 
+**1.9+ clients (2026-12-22, only flags).** The same two rules, over every eye height the release and pose allow (sneaking
+1.27 from 1.14, swimming 0.4 from 1.13 while it may sprint): behind and snap count only when all agree. Up to 1.21.1 a
+tick without a move or a turn sends no flying packet: the last reported look still stands then, also when none came since
+the bait appeared (behind is judged as usual), but a snap counts only if no such tick can lie between the turn and the
+click (`PlayerContext.skippedSince`), or the hand had the bait in view for longer.
+
 ## KillAuraL: the guard clone (2026-11-29)
 
 Built for Prison servers: prisoners gang up on a guard (often 30 players in one chunk), the last hit gives the guard
@@ -681,8 +687,22 @@ live pitch, 3.0 reach), the guard strafing 0.2 blocks/tick, the attacker strafin
 | Legit, attacker standing, RTT 0-200 ms | 0 hits on the clone with the move in the guard's flush, 94 without |
 | Lowest-health aura on the clone: RTT 20/100/250 ms, rotating to it or not, range 3.0/3.4/4.2, standing or strafing (36 runs, 600 ticks) | all 36 confirmed; per run 102-188 aimed through, 0-107 no look ray, 62-132 open (the look on a peeking clone) |
 
-Wanted: a with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a guard
-with the clone on.
+**1.9+ clients (2026-12-22, only flags).** The clone goes through the same tracker as every real player
+(`PlayerContext.decoys`), so it is ticked with the release's own interpolation, the ticks the client may have skipped
+and the lower box of a sneaking guard. A hit is judged with the release's pick (`PlayerContext.clickFacts`: no border
+around boxes from 1.9, its look formula, every eye height, an eye within the move threshold unless the tick is proven).
+A 1.21.11+ item picks 0.1 beside the box, so the clone's margin always peeks out beside the guard: no hit is dropped as
+hidden there, the look of the tick decides (`docs/CLIENT-1.9.md`, "The 1.21.11+ item pick"). The same simulation with
+each release's tick, pick, sneaking and idle ticks, attacker and guard sneaking now and then, on 1.9, 1.11, 1.12.2,
+1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11:
+
+| Run | Result |
+|---|---|
+| Legit, aiming at the guard or at the clone, RTT 0/100/300 ms, jitter 0/30 ms, 4 seeds, 1,200 ticks each | 287,280 clicks, 4,418 hits on a peeking clone, 3,331 of them judged, all open: 0 failures |
+| Lowest-health aura, RTT 20/100/250 ms, rotating to the clone or not, standing or strafing (12 runs a release, 600 ticks) | all 120 confirmed; failures per run 14-81 up to 1.21.1, 85-156 on 1.21.4, 33-134 on 1.21.11 |
+
+Wanted: a fight with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a
+guard with the clone on.
 
 ## Alerts, buffer and confirmation
 

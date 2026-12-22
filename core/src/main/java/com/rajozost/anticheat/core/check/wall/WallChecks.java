@@ -410,7 +410,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * (the release's eye heights and movement threshold), written into {@code out} (min x, y, z, max x, y, z).
      * {@code omission} is {@link AttackResult#eyeSlack}, or 0 to take the reported position as exact.
      */
-    static double[] eyeBox(AttackResult a, double omission, double[] out) {
+    public static double[] eyeBox(AttackResult a, double omission, double[] out) {
         double slack = omission + EYE_SLACK;
         out[0] = a.eyeX - slack;
         out[1] = a.eyeY + a.eyeLow - slack;
@@ -422,7 +422,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /** Each candidate box at which the client may have shown {@code target}, grown by its release's pick border. */
-    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border) {
+    public static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border) {
         int n = target.branchCount();
         double[][] targets = new double[n][];
         for (int c = 0; c < n; c++) {

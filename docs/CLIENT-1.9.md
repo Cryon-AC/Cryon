@@ -390,6 +390,9 @@ with ViaVersion on the proxy through `LateViaCombat`):
   E (no outlier allowed) and J are not judged while their window holds one. Leaving such intervals out instead biased
   H: dropped intervals are the long ones, and a 1.12.2 hand reached the same longest gap three blocks in a row. An idle
   packet is no tick: its clicks go with the next flying packet's span, which may then hold a skipped tick.
+- **KillAuraK** (bait) and **KillAuraL** (guard clone), from 2026-12-22: the players shown only to one client follow the
+  same tracker as the real ones (`PlayerContext.decoys`), hits on them are judged with the release's eye heights, pick and
+  sneaking boxes and over the ticks it may have skipped (`docs/checks/killaura.md`).
 - The aim checks of KillAuraChecks (KillAuraD, F, G, M, N, AimA-O): "Aim" below. KillAuraE and J (blocking and use)
   follow with the 1.9+ shield and off hand.
 
@@ -460,9 +463,10 @@ option off gets the lenient side of this.
   runs through the box's centre, so the entry into the grown box is known exactly from the hit point, and that entry
   must lie on the ray (`AttackGeometry.hitPointRayResidual`), to the same margin as a normal hit point.
 - **WallA to WallE**: the look only has to reach the target's margin before a block (`AttackResult.targetBorder`,
-  `lookLimit`). Another player covers the target with its real box only, and from 0.3 before the target's margin on:
-  the nearest hit point wins, and the target's may lie that much nearer than where the look entered its margin
-  (`PlayerCovers.setPick`).
+  `lookLimit`). Another player covers the target with its real box only, and only so far before the target's margin
+  that its hit point is surely the nearer one: the target's may lie up to a quarter of the way to its box's centre
+  nearer than where the look entered the margin (`AttackGeometry.itemDepth`, `PlayerCovers.setPick`: 0.195 along a
+  horizontal axis, 0.27 along the vertical one for any look, less along a known one).
 - **AimF, KillAuraG and AimO**: the crosshair half width is 0.4 again, as on 1.8 (`KillAuraChecks.crosshairHalfWidth`).
 
 ## 26.2 to 26.4.1 (from 2026-12-22, #270 G3)
