@@ -4,6 +4,8 @@ The server is 1.8.8. Newer clients join through ViaVersion, which translates the
 behaviour (hitbox, eye, aim, ticks) is still that of their release, so every check that judges them models that
 release. This file lists the facts per release that the checks use, where each one was read, and what ViaVersion
 changes on the way. Code: `core/.../version/Protocols.java` (one method per fact), `AttackGeometry.setVersion`.
+Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the open gaps:
+[`research/modern-clients.md`](research/modern-clients.md).
 
 ## Sources
 
