@@ -146,6 +146,14 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   dismount puts the rider on its vehicle's top (`Entity.mount(null)`), so the model's box of that rider is grown over
   it until its own updates catch up (`TrackedPlayer.seatWithin`). Vehicles whose position or seat the model does not
   have stay unjudged (NaN). `RidingReachTest` (11 cases), facts from the decompiled 1.8.8 server.
+- **The end of a ride (2026-12-22).** A ride also ends when the client removes the vehicle or the rider (`S13`,
+  `World.removeEntity`); before, the rider counted as riding until its next vehicle or world. A target put off a
+  vehicle the model does not have (a boat, a minecart, a seat of armor stands) is unjudged until the client may have
+  handled its next absolute position (`S18`); from there the model is a ball around that position that shrinks with the
+  interpolation (`TrackedPlayer.onPutOff`): before, hits on it in those ticks were judged at the place where it had
+  mounted. Against a simulated client (`PutOffTest`: 3,000 rides, 9 releases, up to 12 packets of backlog, the target
+  moving on at once) the ball always holds the shown place, and it is gone after 14 ticks in the median and 30 at most
+  on 1.8. The attacker's own eye is unknown until its first tick after the ride. `RideEndTest`.
 - **Game-mode windows.** Creative reach and the spectator exemption lasted until the client's answers proved the change
   processed, so a client that held its answers kept them for as long as it held. A change a client answering within
   the window (the fresh-view floor) would have processed now counts as processed (`GameModeTracker.possiblyAtPick`

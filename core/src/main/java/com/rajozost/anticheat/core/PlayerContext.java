@@ -1014,6 +1014,7 @@ public final class PlayerContext implements ConnectionEvents {
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
             mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
+            riding.onTick(latency.ackedSequence());
             ackedAtEntityTick = latency.ackedSequence();
             if (skipsTicks()) {
                 entities.settleClock(skippedTicks.now(), skippedTicks.floor());
@@ -1087,6 +1088,10 @@ public final class PlayerContext implements ConnectionEvents {
             unpickableHitThisTick = -1;
             window.endTick();
             inputKeysThroughout = inputKeys;
+        }
+        if (hasPos || !skipsTicks()) {
+            // The checks have seen this tick as part of the ride: its move led from before the ride to where it ended.
+            riding.onOwnTick(selfEntityId, latency.ackedSequence());
         }
     }
 
@@ -1683,7 +1688,7 @@ public final class PlayerContext implements ConnectionEvents {
      * explosion, teleport, death, respawn) processed before the last position it sent.
      */
     private boolean movedTooFarForSkip(double x, double y, double z) {
-        if (!self.hasPosition() || !selfCertainlyNotRiding() || possiblyMayFly()
+        if (!self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding() || possiblyMayFly()
                 || serverMotionSeq >= ackedAtLastPosition) {
             return false;
         }
@@ -1963,6 +1968,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (fireballs.any()) {
             fireballs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         }
+        riding.placed(entityId, latency.sentSequence());
         TrackedPlayer player = entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
@@ -1978,6 +1984,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         long seq = latency.sentSequence();
         for (int id : entityIds) {
+            endRides(nanos, id);
             TrackedPlayer player = entities.get(id);
             if (player != null) {
                 removed.add(id, seq);
@@ -2206,19 +2213,43 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
         int from = riding.vehicle(entityId);
+        riding.onAttach(entityId, vehicleId, latency.sentSequence(), pickAcked());
         if (vehicleId == -1 && from != -1) {
             // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
             // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
             // until its next updates are interpolated.
-            TrackedPlayer rider = entities.get(entityId);
-            if (rider == null) {
-                rider = mobs.get(entityId);
-            }
+            TrackedPlayer rider = trackedEntity(entityId);
             if (rider != null && attacks.dismountBox(from, dismountScratch)) {
                 rider.seatWithin(dismountScratch);
+            } else if (rider != null) {
+                // A boat, a minecart, a seat of armor stands: no model of where it is.
+                riding.unplace(entityId);
+                rider.onPutOff();
+            } else if (entityId == selfEntityId) {
+                // The player says where it is in its next tick; its last position is from before the ride.
+                riding.unplace(entityId);
             }
         }
-        riding.onAttach(entityId, vehicleId, latency.sentSequence());
+    }
+
+    /**
+     * The client takes {@code entityId} out of its world: {@code World.removeEntity} puts whoever rides it off it
+     * ({@code riddenByEntity.mountEntity(null)}, as an {@code S1B} without a vehicle does) and it rides nothing itself.
+     * A 1.8.8 server writes the rider nothing else when its vehicle dies or a plugin removes it: its
+     * {@code World.updateEntities} only forgets the vehicle, and {@code EntityPlayerMP.mountEntity}, which writes the
+     * {@code S1B}, never runs.
+     */
+    private void endRides(long nanos, int entityId) {
+        for (int rider = riding.riderOf(entityId); rider != -1; rider = riding.riderOf(entityId)) {
+            serverAttachEntity(nanos, rider, -1);
+        }
+        riding.onRemoved(entityId, latency.sentSequence(), pickAcked());
+    }
+
+    /** The full model of a player or mob, or null. */
+    private TrackedPlayer trackedEntity(int entityId) {
+        TrackedPlayer player = entities.get(entityId);
+        return player != null ? player : mobs.get(entityId);
     }
 
     @Override
@@ -2329,10 +2360,13 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean selfCertainlyNotRiding() {
         long acked = latency.ackedSequence();
-        return selfEntityId != -1 && acked > ridingResetSeq && !riding.possiblyRiding(selfEntityId, acked);
+        return selfEntityId != -1 && acked > ridingResetSeq && riding.certainlyOnFoot(selfEntityId, acked);
     }
 
-    /** True if the player may ride an entity on the client now (its eye is then not at its reported position). */
+    /**
+     * True if the player may ride an entity on the client now, or left one and has not ended a tick since: its eye and
+     * its last move are then not what its reported positions say.
+     */
     public boolean selfPossiblyRiding() {
         return selfEntityId != -1 && riding.possiblyRiding(selfEntityId, latency.ackedSequence());
     }
