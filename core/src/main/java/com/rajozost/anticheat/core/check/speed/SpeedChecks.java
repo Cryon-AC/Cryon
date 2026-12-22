@@ -610,12 +610,13 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 continue;
             }
             if (!view.calm(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
-                    || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
                     // Slime scales the motion of a move that ends on it (BlockSlime.onEntityCollidedWithBlock).
                     || (j.onGroundAtStart && !view.plainFloor(j.startX, j.startY, j.startZ, j.acked))
                     || view.stuck(j.startX, j.startY, j.startZ, j.acked)
-                    || (Protocols.newerThan18(j.protocol) && !modernCalm(view, j))) {
+                    || (Protocols.newerThan18(j.protocol) && !modernCalm(view, j))
+                    // Last and only where it can change a buffer: the entity scan costs more than all the rest.
+                    || (matters(j) && !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5]))) {
                 // Liquid, flight, a slippery floor or a push out of a block may explain it: neither pass nor fail.
                 continue;
             }
@@ -633,6 +634,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 b.judge(sb, j.excessB, j);
             }
         }
+    }
+
+    /** Not a plain pass of all three with nothing in their buffers to take away: judging that changes no verdict. */
+    private boolean matters(Judgement j) {
+        return j.excessA > 0.0D || j.excessB > 0.0D || j.excessC > 0.0D
+                || a.check.buffer() > 0.0D || b.check.buffer() > 0.0D || c.check.buffer() > 0.0D;
     }
 
     /**
