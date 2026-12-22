@@ -26,9 +26,9 @@ reach-vape-3.25-lag-180ms-short.actrace	cheat	HitboxA=3 ReachB=3
 backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 AutoClickerH=4 BacktrackA=102 BacktrackB=53 BacktrackE=8 BacktrackF=9 LagScoreA=18
 backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2 BacktrackA=8
 backtrack-drip-delay250.actrace	cheat	AutoClickerJ=7
-lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=17 CriticalsD=3 FakeLagB=9 LagScoreA=7
-fakelag-vape-latency300.actrace	pending	AutoClickerH=1 CriticalsD=1
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 BacktrackA=2 BacktrackE=8 CriticalsC=9 CriticalsD=20 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=4
+lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=17 CriticalsD=1 FakeLagB=9 LagScoreA=7
+fakelag-vape-latency300.actrace	pending	AutoClickerH=1
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 BacktrackA=2 BacktrackE=8 CriticalsC=9 CriticalsD=9 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=4
 fakelag-drip-static200.actrace	pending	AutoClickerH=1
 fakelag-drip-static200-legit-flush.actrace	cheat	CriticalsC=4 CriticalsD=1
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=194 TimerC=4
