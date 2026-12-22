@@ -86,6 +86,14 @@ answers, 0 failures**. `CorpusTest` asserts 0 failures on every corpus trace.
 Synthetic (`BadPacketsChecksTest`): skipped answers, a repeated answer and a made-up id fail; the second failure is
 confirmed.
 
+## Modern servers (from 2026-12-22)
+
+A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on
+the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. The other
+letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
+clients through teleports, a second configuration phase and `/tick`; a client that leaves every 20th ping out gives
+BadPacketsA, one that ignores a teleport BadPacketsM, and neither gives anything else.
+
 ## Known false positives and gaps
 
 - None measured. In theory: a proxy that reorders one connection, or a client mod that answers transactions off the

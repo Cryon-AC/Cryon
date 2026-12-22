@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -93,6 +94,16 @@ final class ResumedDig {
         if (!self.hasPosition() || player.selfPossiblyRiding()) {
             return true; // the eye is not known
         }
+        double scale = 1.0D;
+        double reach = REACH;
+        ModernSelf modern = player.modernSelf();
+        if (modern != null) {
+            scale = modern.eyeScale(player.latency().sentSequence());
+            if (scale != scale) {
+                return true;
+            }
+            reach = Double.MAX_VALUE; // the server sets it (block_interaction_range, not read)
+        }
         pick.follow(player);
         int eyeCount = pick.eyes(player, eyes, 0);
         int looks = pick.rotations(self.yaw(), self.pitch(), yaw, pitch, self.yaw(), self.pitch(), player.tickGap() > 0,
@@ -100,8 +111,8 @@ final class ResumedDig {
         for (int l = 0; l < looks; l++) {
             LookVector.variant(pick.lookFormula(), 0, yaws[l], pitches[l], look);
             for (int e = 0; e < eyeCount; e++) {
-                if (Intersections.rayEntryDistance(self.x(), self.y() + eyes[e], self.z(), look.x, look.y, look.z,
-                        block) <= REACH) {
+                if (Intersections.rayEntryDistance(self.x(), self.y() + eyes[e] * scale, self.z(), look.x, look.y,
+                        look.z, block) <= reach) {
                     return true;
                 }
             }

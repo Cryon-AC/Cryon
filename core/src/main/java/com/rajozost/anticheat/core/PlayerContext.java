@@ -6,12 +6,14 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
@@ -67,6 +69,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@code C0E} mode 2: swap the hovered slot with the hotbar slot {@code button} (number keys). */
     private static final int CLICK_MODE_SWAP = 2;
     private static final int HOTBAR_LAST_SLOT = 44;
+    /** The off hand in the player's own window (1.9+). */
+    private static final int OFFHAND_SLOT = 45;
     /** C08 face of an item use without a block; it does not swing. */
     private static final int USE_ITEM_FACE = 255;
     /** blockHitDelay (5) plus one tick of packet order slack. */
@@ -275,6 +279,8 @@ public final class PlayerContext implements ConnectionEvents {
     private long useSwingPacket = -1L;
     /** What the next C08 item use does ({@link #traceItemUse}), or {@link #USE_UNKNOWN}. */
     private int nextUseKind = USE_UNKNOWN;
+    /** The item last used is the off hand's ({@link #clientOffhand}). */
+    private boolean offhandUse;
     /** The held item of the next and of the current C08 item use ({@link #traceUsedItem}), -1 if not known. */
     private int nextUsedItem = -1;
     private int nextUsedData;
@@ -322,6 +328,11 @@ public final class PlayerContext implements ConnectionEvents {
     private volatile int protocol = 47;
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
+    private ModernSelf modernSelf;
+    /** A modern server's rotations without a teleport; null on a 1.8.8 server. */
+    private ServerTurns turns;
+    /** A modern server's tick rate as this client has it; null until the server sends one (1.8.8 never does). */
+    private TickRate tickRate;
     /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
     private int actionsThisTick;
     private long orderAcked;
@@ -812,6 +823,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         clientPackets++;
         orderAction(ORDER_INTERACT);
+        if (protocol >= Protocols.V1_15) {
+            useSwingPacket = clientPackets;
+        }
         if (deadActionThisTick < 0 && certainlyDead()) {
             deadActionThisTick = WORLD_INTERACT;
         }
@@ -957,7 +971,9 @@ public final class PlayerContext implements ConnectionEvents {
                 self.turned(useLookYaw, useLookPitch);
             }
         }
-        boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround)
+                || turns != null && turns.onFlying(latency.ackedSequence(), protocol, hasPos, hasLook, yaw, pitch,
+                onGround);
         if (teleportAnswer && skipsTicks() && attacks.waiting()) {
             // Their ticks were idle (no packet ended them) and over before the client handled the S08: aimed from where
             // and as it last reported itself, not from where the S08 put it.
@@ -1042,13 +1058,16 @@ public final class PlayerContext implements ConnectionEvents {
             swungInTick = swungThisTick;
             swingDropInTick = swingDropThisTick;
             swingDropThisTick = translatorWindowOpen;
+            if (digging && modernSelf != null && (attacksThisTick > 0 || !swungInTick)) {
+                endUnseenDig();
+            }
         }
         swungThisTick = false;
         if (!teleportAnswer) {
             // A transaction or teleport answer after an action of this span: the client handles server packets only
             // at the start of a frame, before its ticks, so the action came after the previous tick's flying packet.
             postActionThisTick = orderKind >= 0
-                    && (latency.ackedSequence() != orderAcked || teleports.answers() != orderAnswers) ? orderKind : -1;
+                    && (latency.ackedSequence() != orderAcked || packetAnswers() != orderAnswers) ? orderKind : -1;
             orderKind = -1;
             actionsThisTick = 0;
             charge.onTickEnd(latency.ackedSequence());
@@ -1056,7 +1075,13 @@ public final class PlayerContext implements ConnectionEvents {
             entityActionThisTick = false;
             serverRotations.endTick(latency.ackedSequence());
             gameMode.endTick();
+            if (modernSelf != null) {
+                modernSelf.endTick(latency.ackedSequence());
+            }
             answersAtTickEnd = teleports.answers();
+            if (tickRate != null) {
+                tickRate.onTick(latency.ackedSequence());
+            }
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();
             if (perf == null) {
@@ -1102,6 +1127,22 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    /**
+     * On a modern server, whose blocks are not read here: the block of the last START was gone at once ({@code
+     * MultiPlayerGameMode.startDestroyBlock} then does not set {@code isDestroying}), or something else broke it. A client
+     * that digs swings in every tick ({@code Minecraft.continueAttack}; it cannot use an item meanwhile), and it sends an
+     * ABORT in the tick it attacks an entity.
+     */
+    private void endUnseenDig() {
+        digging = false;
+        if (attacksThisTick > 0) {
+            resumedDig.ended();
+        } else {
+            // The button may be held down in the air next to the block (missTime): back on it, it goes on.
+            resumedDig.stopped();
+        }
+    }
+
     /** Kinds for {@link #postActionThisTick()}. */
     public static final int ORDER_SWING = 0;
     public static final int ORDER_DIG = 1;
@@ -1116,7 +1157,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (orderKind < 0) {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
-            orderAnswers = teleports.answers();
+            orderAnswers = packetAnswers();
         }
     }
 
@@ -1248,7 +1289,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
-        swingFollows();
+        boolean ofAttack = swingFollows();
         charge.onSwing();
         orderAction(ORDER_SWING);
         swingArmed = true;
@@ -1259,9 +1300,9 @@ public final class PlayerContext implements ConnectionEvents {
             // rightClickMouse() swings right after a successful C08 placement.
             placeSwingPending = false;
         } else if (useSwingPacket == clientPackets - 1L) {
-            // A 1.9+ item use that succeeded swings right after it.
+            // A 1.9+ item use, or a 1.15+ right click on an entity, that succeeded swings right after it.
             useSwingPacket = -1L;
-        } else if (!digging && ticksSinceDig > DIG_SWING_TICKS) {
+        } else if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
             clicksThisTick++;
         }
     }
@@ -1371,6 +1412,46 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+        clientPackets++;
+        swingArmed = false;
+        if (kind == OFFHAND_SWING) {
+            orderAction(ORDER_SWING);
+            worldAction(WORLD_SWING);
+            return;
+        }
+        if (kind == OFFHAND_SWAP) {
+            orderAction(ORDER_DIG);
+            worldAction(WORLD_DIG);
+            // The server stops the use as it swaps the hands (handlePlayerAction: stopUsingItem).
+            itemUseEnd(false);
+            return;
+        }
+        // The off hand's turn comes only when the main hand's use did nothing: no swing of that one follows.
+        placeSwingPending = false;
+        useSwingPacket = -1L;
+        if (kind == OFFHAND_INTERACT) {
+            orderAction(ORDER_INTERACT);
+            worldAction(WORLD_INTERACT);
+            return;
+        }
+        orderAction(ORDER_PLACE);
+        worldAction(WORLD_USE);
+        if (kind == OFFHAND_USE && use != USE_NONE) {
+            usedItem = item;
+            usedData = 0;
+            offhandUse = true;
+            for (ItemUseListener listener : listeners.itemUse) {
+                try {
+                    listener.onItemUse(this, use);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
+            }
+        }
+    }
+
+    @Override
     public void clientBlockPlace(long nanos, int face) {
         clientPackets++;
         charge.onPlace(face, nextUseKind);
@@ -1379,6 +1460,8 @@ public final class PlayerContext implements ConnectionEvents {
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
+            usedItem = nextUsedItem;
+            nextUsedItem = -1;
             for (PlaceListener listener : listeners.place) {
                 try {
                     listener.onBlockPlace(this, face, nanos);
@@ -1392,6 +1475,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             int kind = nextUseKind;
             nextUseKind = USE_UNKNOWN;
+            offhandUse = false;
             usedItem = nextUsedItem;
             usedData = nextUsedData;
             nextUsedItem = -1;
@@ -1418,6 +1502,9 @@ public final class PlayerContext implements ConnectionEvents {
         }
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (action == ACTION_START_GLIDING && modernSelf != null) {
+            modernSelf.onGlide(latency.sentSequence());
+        }
         if (action == ACTION_OPEN_HORSE_INVENTORY) {
             for (VehicleListener listener : listeners.vehicle) {
                 try {
@@ -1483,6 +1570,10 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
+            if (modernSelf != null) {
+                modernSelf.onAcked(latency.ackedSequence());
+                turns.onAcked(latency.ackedSequence(), protocol);
+            }
             teleports.onAcked(latency.ackedSequence(), anomaly > 0);
             if (respawnPending && latency.ackedSequence() > respawnSeq) {
                 respawnProcessed();
@@ -1577,9 +1668,69 @@ public final class PlayerContext implements ConnectionEvents {
         mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (nanos == snapshotNanos) {
-            snapshotView(entities.get(entityId), fixedX, fixedY, fixedZ);
+            snapshotView(entities.get(entityId));
         }
         entitySpawned(entityId, nanos);
+    }
+
+    @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        entitySpawned(entityId, nanos);
+        if (type != -1) {
+            // Only players so far: a modern server's mobs have other boxes than MobSizes.
+            return;
+        }
+        if (!removed.isEmpty()) {
+            removed.remove(entityId);
+        }
+        entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
+        if (nanos == snapshotNanos) {
+            snapshotView(entities.get(entityId));
+        }
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
+            entityMoved(entityId, nanos);
+        }
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        riding.placed(entityId, latency.sentSequence());
+        if (entities.onPosition(entityId, x, y, z, base, latency.sentSequence()) != null) {
+            entityMoved(entityId, nanos);
+        }
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        if (entityId == selfEntityId) {
+            if (modernSelf != null) {
+                modernSelf.onPose(pose, latency.sentSequence());
+            }
+            return;
+        }
+        TrackedPlayer player = entities.get(entityId);
+        if (player != null) {
+            player.onPose(pose, latency.sentSequence());
+        }
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        if (entityId == selfEntityId) {
+            if (modernSelf != null) {
+                modernSelf.onAttribute(attribute, value, latency.sentSequence());
+            }
+            return;
+        }
+        TrackedPlayer player = attribute == ATTRIBUTE_SCALE ? entities.get(entityId) : null;
+        if (player != null) {
+            player.onScale(value, latency.sentSequence());
+        }
     }
 
     /**
@@ -1588,13 +1739,13 @@ public final class PlayerContext implements ConnectionEvents {
      * 2026-12-22 on follow it with the box the live tracker knew ({@code traceEntityView}, which replaces this one);
      * older ones get {@link #SNAPSHOT_VIEW_HORIZONTAL} / {@link #SNAPSHOT_VIEW_VERTICAL} around it.
      */
-    private static void snapshotView(TrackedPlayer p, int fixedX, int fixedY, int fixedZ) {
+    private static void snapshotView(TrackedPlayer p) {
         if (p == null) {
             return;
         }
-        double x = fixedX / 32.0D;
-        double y = fixedY / 32.0D;
-        double z = fixedZ / 32.0D;
+        double x = p.serverX();
+        double y = p.serverY();
+        double z = p.serverZ();
         p.viewWithin(x - SNAPSHOT_VIEW_HORIZONTAL, y - SNAPSHOT_VIEW_VERTICAL, z - SNAPSHOT_VIEW_HORIZONTAL,
                 x + SNAPSHOT_VIEW_HORIZONTAL, y + SNAPSHOT_VIEW_VERTICAL, z + SNAPSHOT_VIEW_HORIZONTAL);
     }
@@ -1602,15 +1753,43 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverVersion(long nanos, int protocol) {
         this.serverProtocol = protocol;
+        modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
+        turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
+    }
+
+    /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
+    public ModernSelf modernSelf() {
+        return modernSelf;
+    }
+
+    @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        if (tickRate == null) {
+            tickRate = new TickRate();
+        }
+        tickRate.state(rate, frozen, latency.sentSequence());
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        if (tickRate != null) {
+            tickRate.step(steps, latency.sentSequence());
+        }
+    }
+
+    /** How long this client's ticks take under the server's {@code /tick}; null when it never sent a tick rate. */
+    public TickRate tickRate() {
+        return tickRate;
     }
 
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
-        attacks.setVersion(protocol, tickEnd);
+        attacks.setVersion(protocol, tickEnd, serverProtocol);
         charge.teleportAborts(Protocols.teleportAbortsDig(protocol));
-        entities.setPoses(Protocols.othersCrouch(protocol));
+        // A modern server sends the pose itself (serverEntityPose).
+        entities.setPoses(serverProtocol == Protocols.V1_8 && Protocols.othersCrouch(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
     }
@@ -1618,7 +1797,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientTickEnd(long nanos) {
         tickEnd = true;
-        attacks.setVersion(protocol, true);
+        attacks.setVersion(protocol, true, serverProtocol);
     }
 
     @Override
@@ -1697,10 +1876,12 @@ public final class PlayerContext implements ConnectionEvents {
      * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
      * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
-     * explosion, teleport, death, respawn) processed before the last position it sent.
+     * explosion, teleport, death, respawn) processed before the last position it sent. Never on a modern server, where
+     * more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
      */
     private boolean movedTooFarForSkip(double x, double y, double z) {
-        if (!self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding() || possiblyMayFly()
+        if (serverProtocol != Protocols.V1_8 || !self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding()
+                || possiblyMayFly()
                 || serverMotionSeq >= ackedAtLastPosition) {
             return false;
         }
@@ -1899,7 +2080,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (nanos == snapshotNanos) {
-            snapshotView(mobs.get(entityId), fixedX, fixedY, fixedZ);
+            snapshotView(mobs.get(entityId));
         }
     }
 
@@ -2040,6 +2221,32 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        serverMotionSeq = latency.sentSequence();
+        recordServerRotation();
+        if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
+            self.reset();
+        }
+        // Also a relative one: its id, not its position, tells the answer.
+        teleports.addWithId(latency.sentSequence(), id);
+    }
+
+    @Override
+    public void serverRotation(long nanos, float yaw, float pitch, int flags) {
+        recordServerRotation();
+        if (turns != null && (flags & ROTATION_LOOK_AT) == 0) {
+            turns.add(latency.sentSequence(), (flags & RELATIVE_YAW) != 0 ? Float.NaN : yaw,
+                    (flags & RELATIVE_PITCH) != 0 ? Float.NaN : pitch);
+        }
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        teleports.onConfirm(id);
+    }
+
+    @Override
     public void serverSelfDeath(long nanos) {
         // The first death packet counts (S19 or S1C, then S06); onDeath sets the motion.
         serverMotionSeq = latency.sentSequence();
@@ -2151,6 +2358,9 @@ public final class PlayerContext implements ConnectionEvents {
         mobHulls.destroyAll(latency.sentSequence());
         riding.clear();
         ridingResetSeq = latency.sentSequence();
+        if (tickRate != null) {
+            tickRate.newWorld(latency.sentSequence());
+        }
         respawnPending = true;
         respawnSeq = latency.sentSequence();
         teleports.markRespawn();
@@ -2241,6 +2451,10 @@ public final class PlayerContext implements ConnectionEvents {
                 // The player says where it is in its next tick; its last position is from before the ride.
                 riding.unplace(entityId);
             }
+        }
+        if (modernSelf != null && entityId == selfEntityId && vehicleId != -1) {
+            // Boarding a boat turns the player to its bow (ClientPacketListener.handleSetEntityPassengersPacket).
+            recordServerRotation();
         }
     }
 
@@ -2413,7 +2627,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         // Switching items stops an item use on the server.
         flagPacket(nanos, FlagCause.HELD_ITEM, -1);
-        if (changed) {
+        if (changed && !offhandUse) {
             itemUseEnd(false);
         }
     }
@@ -2569,7 +2783,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * During {@link ItemUseListener#onItemUse}: the 1.8 item id of the used item ({@link #traceUsedItem}), -1 if not
-     * known (traces before 2026-12-19).
+     * known (traces before 2026-12-19). On a modern server also during {@link PlaceListener#onBlockPlace}.
      */
     public int usedItemId() {
         return usedItem;
@@ -2589,7 +2803,8 @@ public final class PlayerContext implements ConnectionEvents {
         }
         // Another window holds the hotbar at other indices: any change may replace the stack in hand.
         boolean hand = windowId != 0 || (heldSlot < 0
-                ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot);
+                ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot)
+                || offhandUse && slot == OFFHAND_SLOT;
         if (hand) {
             itemUseEnd(true);
         }
@@ -2648,12 +2863,12 @@ public final class PlayerContext implements ConnectionEvents {
      * because a window the server opened was open in its view ({@link Protocols#swingDroppedInWindow}).
      */
     public boolean swingMayBeDroppedInTick() {
-        return swingDropInTick && Protocols.swingDroppedInWindow(protocol);
+        return swingDropInTick && modernSelf == null && Protocols.swingDroppedInWindow(protocol);
     }
 
     /** Between flying packets: ViaVersion may have dropped an arm swing since the last one ({@link #swingMayBeDroppedInTick}). */
     public boolean swingMayBeDropped() {
-        return swingDropThisTick && Protocols.swingDroppedInWindow(protocol);
+        return swingDropThisTick && modernSelf == null && Protocols.swingDroppedInWindow(protocol);
     }
 
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
@@ -3071,6 +3286,14 @@ public final class PlayerContext implements ConnectionEvents {
         return teleports.answers();
     }
 
+    /**
+     * Movement packets so far that the client sent from its packet handler instead of a tick: its answers to teleports
+     * and, on a modern server, to rotations ({@link #serverRotation}).
+     */
+    public long packetAnswers() {
+        return turns == null ? teleports.answers() : teleports.answers() + turns.answers();
+    }
+
     /** x of the last teleport answer; see {@link #teleportAnswers()}. */
     public double teleportAnswerX() {
         return teleports.answerX();
@@ -3279,7 +3502,12 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */
     public long unansweredTeleports() {
-        return teleports.unanswered();
+        return turns == null ? teleports.unanswered() : teleports.unanswered() + turns.unanswered();
+    }
+
+    /** Teleport ids the client confirmed that no pending teleport has (a vanilla client confirms each one once). */
+    public long unknownTeleportConfirms() {
+        return teleports.unknownConfirms();
     }
 
     /**

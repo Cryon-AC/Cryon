@@ -30,6 +30,7 @@ class PacketOrderVersionTest {
         ctx.addInteractListener(checks);
         ctx.addFlagListener(checks);
         ctx.addTickListener(checks);
+        ctx.addWindowListener(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverTransaction(1, 0, (short) -1, false);
         ctx.clientTransaction(2, 0, (short) -1, true); // it has processed the join
@@ -121,6 +122,52 @@ class PacketOrderVersionTest {
         dig(1, 63, 1);
         tick(1);
         assertEquals(1, checks.failures(CheckType.PACKETORDER_B));
+    }
+
+    private void close() {
+        ctx.clientCloseWindow(t, 0);
+    }
+
+    private void click() {
+        ctx.clientWindowClick(t, 0, 36, 40, 2);
+    }
+
+    @Test
+    void attackInTheTickAWindowClosedFailsUpToTwelve() {
+        start(340);
+        close();
+        attack(7);
+        tick(3); // the attack may be a later tick's
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_D));
+        oneSecond();
+        close();
+        attack(7);
+        tick(1);
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_D));
+        // 1.9+ reads the held use key again as the screen closes (KeyBinding.updateKeyBindState).
+        close();
+        place(0, 63, 0);
+        ctx.clientSwing(t);
+        tick(1);
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_D));
+    }
+
+    @Test
+    void attackBehindAClosedWindowNeedsAWindowClickFromThirteen() {
+        start(774); // 1.21.11: ends every tick with a packet
+        for (int i = 0; i < 20; i++) {
+            click();
+            tick(1);
+            close();
+            attack(7); // a mod without the click delay: the inventory key and a click between two ticks
+            tick(1);
+        }
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_D));
+        click();
+        close();
+        attack(7);
+        tick(1);
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_D));
     }
 
     /** ViaVersion's idle filler: a status-only packet with the ground last sent, between any two packets. */

@@ -76,7 +76,7 @@ class PacketOrderInventoryTest {
         ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
         tick();
         assertEquals(0, failures());
-        assertEquals(2, checks.judgedOrderTicks());
+        assertEquals(3, checks.judgedOrderTicks());
     }
 
     @Test
@@ -110,7 +110,10 @@ class PacketOrderInventoryTest {
         click();
         drop();
         tick();
-        assertEquals(3, failures());
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        drop();
+        tick();
+        assertEquals(4, failures());
     }
 
     @Test
@@ -123,6 +126,66 @@ class PacketOrderInventoryTest {
         tick();
         assertEquals(2, failures());
         assertEquals(2, checks.judgedOrderTicks());
+    }
+
+    @Test
+    void windowInputAfterTheTicksClicksFails() {
+        attack();
+        close();
+        tick();
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        click();
+        tick();
+        ctx.clientSwing(t);
+        click();
+        tick();
+        assertEquals(3, failures());
+    }
+
+    @Test
+    void clicksInTheTickAWindowClosedFail() {
+        close();
+        attack();
+        tick();
+        close();
+        ctx.clientSwing(t);
+        tick();
+        click();
+        close();
+        ctx.clientDigging(t, ConnectionEvents.DIG_START);
+        ctx.clientSwing(t);
+        tick();
+        close();
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        tick();
+        close();
+        ctx.clientInteractEntity(t, 7, false, 0, 0, 0);
+        tick();
+        assertEquals(5, failures());
+        assertEquals(4, checks.violations(CheckType.PACKETORDER_D));
+    }
+
+    @Test
+    void clicksInTheTickAfterAWindowClosedPass() {
+        for (int i = 0; i < 50; i++) {
+            open();
+            tick();
+            click();
+            close();
+            // runTick catches up on a release and an ABORT once the screen is gone.
+            ctx.clientDigging(t, i % 2 == 0 ? ConnectionEvents.DIG_RELEASE_USE_ITEM : ConnectionEvents.DIG_ABORT);
+            tick();
+            attack();
+            ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            tick();
+            // The server closes it: no C0D, and the clicks may come at once.
+            ctx.serverOpenWindow(t, 3);
+            ctx.serverCloseWindow(t, 3);
+            attack();
+            tick();
+        }
+        assertEquals(0, failures());
+        assertEquals(100, checks.judgedOrderTicks());
     }
 
     @Test

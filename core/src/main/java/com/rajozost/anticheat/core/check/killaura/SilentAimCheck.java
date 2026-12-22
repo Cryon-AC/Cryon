@@ -151,7 +151,7 @@ final class SilentAimCheck {
             }
             double towards = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
             double e1 = Math.abs(Math.IEEEremainder(yaw1 - towards, 360.0D));
-            if (e1 <= Math.toDegrees(Math.atan2(KillAuraChecks.crosshairHalfWidth(player, HALF_WIDTH), d))
+            if (e1 <= Math.toDegrees(Math.atan2(KillAuraChecks.crosshairHalfWidth(player, t, HALF_WIDTH), d))
                     && e1 < best) {
                 best = e1;
                 before = Math.abs(Math.IEEEremainder(yaw0 - towards, 360.0D));

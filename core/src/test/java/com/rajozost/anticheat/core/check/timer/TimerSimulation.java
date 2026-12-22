@@ -90,6 +90,13 @@ final class TimerSimulation {
          * read at its end.
          */
         double[][] serverPauses = new double[0][];
+        /**
+         * A modern client ({@code DeltaTracker.Timer}, 1.21.11): no clock sync, no 1 s limit, the frame's ticks counted
+         * before its packets are processed, and ticks as long as the server's {@code /tick} makes them.
+         */
+        boolean modern;
+        /** Modern server: {atMs, rate, frozen (1), steps}: {@code /tick rate}, {@code freeze} and {@code step}. */
+        double[][] tickRates = new double[0][];
         /** The timer runs only until this time (ms); after it the client keeps real time again. */
         double cheatUntilMs = Double.MAX_VALUE;
 
@@ -109,6 +116,7 @@ final class TimerSimulation {
     private static final int CLIENT_FLYING = 2;
     private static final int SERVER_CAMERA = 3;
     private static final int SERVER_JOIN = 4;
+    private static final int SERVER_TICK_RATE = 5;
     /** {@link #SERVER_CAMERA} ids: onto another entity, back onto the player. */
     private static final short CAMERA_AWAY = 1;
     private static final short CAMERA_BACK = 0;
@@ -167,6 +175,7 @@ final class TimerSimulation {
         double lastDown = 0;
         double s = 0;
         int k = 0;
+        int rates = 0;
         int camera = 0;
         boolean away = false;
         if (p.cameraAway.length > 0) {
@@ -195,14 +204,21 @@ final class TimerSimulation {
                 camera += away ? 1 : 0;
                 away = !away;
             }
+            if (rates < p.tickRates.length && write >= p.tickRates[rates][0]) {
+                add(write, SERVER_TICK_RATE, (short) rates);
+                downlink.add(new double[]{arrive, rates, SERVER_TICK_RATE});
+                rates++;
+            }
             k++;
-            s += 50 + (rnd.nextDouble() < p.serverLagPerTick ? rnd.nextDouble() * p.serverLagMaxMs : 0);
+            // The server's own ticks (and so its transactions) follow the rate too, also while the game is frozen.
+            s += (rates == 0 ? 50 : 1000.0D / p.tickRates[rates - 1][1]) + (rnd.nextDouble() < p.serverLagPerTick ? rnd.nextDouble() * p.serverLagMaxMs : 0);
         }
 
         // Client frames.
         long ticks = 0;
         double t = p.joinFreezeMs;
         double lastTimer = 0;
+        double lastFrame = t;
         double lastSyncSys = 0;
         double lastSyncHr = 0;
         double syncAccumulated = 0;
@@ -212,11 +228,21 @@ final class TimerSimulation {
         double pauseUntil = -1;
         double nextFrame = t;
         boolean silent = false;
+        double tickMs = 50;
+        boolean frozen = false;
+        boolean runs = true;
+        int steps = 0;
         while (t < durationMs) {
+            double targetMs = runs ? Math.max(50, tickMs) : 50;
             while (next < downlink.size() && downlink.get(next)[0] <= t) {
                 double[] in = downlink.get(next);
                 if (in[2] == SERVER_CAMERA) {
                     silent = in[1] == CAMERA_AWAY;
+                } else if (in[2] == SERVER_TICK_RATE) {
+                    double[] to = p.tickRates[(int) in[1]];
+                    tickMs = 1000.0D / to[1];
+                    frozen = to[2] != 0;
+                    steps = (int) to[3];
                 } else {
                     uplink(t, CLIENT_TX, (short) in[1]);
                 }
@@ -244,8 +270,13 @@ final class TimerSimulation {
             }
             lastSyncSys = t;
             double elapsed = Math.min(1.0D, Math.max(0.0D, (t - lastTimer) / 1000.0D * syncAdjustment));
+            if (p.modern) {
+                partial += (t - lastFrame) / targetMs * speed;
+            } else {
+                partial += elapsed * speed * 20.0D;
+            }
+            lastFrame = t;
             lastTimer = t;
-            partial += elapsed * speed * 20.0D;
             int n = (int) partial;
             partial -= n;
             n = Math.min(n, 10);
@@ -255,6 +286,9 @@ final class TimerSimulation {
                         uplink(t, CLIENT_FLYING, (short) 0);
                     }
                     ticks++;
+                    // TickRateManager.tick
+                    runs = !frozen || steps > 0;
+                    steps = Math.max(0, steps - 1);
                 }
             }
             double fps = p.fps;
@@ -293,6 +327,13 @@ final class TimerSimulation {
                     break;
                 case SERVER_JOIN:
                     sink.serverJoinGame(nanos, SELF);
+                    break;
+                case SERVER_TICK_RATE:
+                    double[] to = p.tickRates[e.id];
+                    sink.serverTickRate(nanos, (float) to[1], to[2] != 0);
+                    if (to[3] > 0) {
+                        sink.serverTickSteps(nanos, (int) to[3]);
+                    }
                     break;
                 case SERVER_CAMERA:
                     sink.serverCamera(nanos, e.id == CAMERA_AWAY ? SELF + 1 : SELF);

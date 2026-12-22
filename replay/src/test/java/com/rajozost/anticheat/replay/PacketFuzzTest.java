@@ -5,15 +5,21 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
@@ -54,6 +60,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #versions}, {@link #versionsChaos}, {@link #versionsMemory}: the same for 1.7.10 (ViaRewind) and the
  *       1.9-1.21 releases (ViaVersion, {@link #VERSIONS}), wired as the plugin wires each.</li>
  *   <li>{@link #filled}: the 1.9-1.21.1 releases with ViaVersion on the proxy, which fills their idle ticks.</li>
+ *   <li>{@link #modernServer}, {@link #modernServerChaos}, {@link #modernServerMemory}: the same for a modern server
+ *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckService.attachModern} registers.</li>
  * </ul>
  * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
  * its relatives, Phase, Inventory, AuraBait, GuardClone and Client.
@@ -110,14 +118,17 @@ class PacketFuzzTest {
     }
 
     /**
-     * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, and for one that skips idle
-     * ticks whether ViaVersion on the proxy fills them.
+     * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, for one that skips idle ticks
+     * whether ViaVersion on the proxy fills them, and the server it is on.
      */
     static final class Client {
         final int protocol;
         final boolean tickEnd;
         final boolean fills;
+        final int server;
         final String name;
+        /** {@link PacketFuzzer#tickCommands}. */
+        final boolean tickCommands;
 
         Client(int protocol, boolean tickEnd) {
             this(protocol, tickEnd, false);
@@ -127,8 +138,29 @@ class PacketFuzzTest {
             this.protocol = protocol;
             this.tickEnd = tickEnd;
             this.fills = fills;
+            this.server = Protocols.V1_8;
             this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
                     + (fills ? "+filled" : "");
+            this.tickCommands = false;
+        }
+
+        /** On a modern server, which sees the end of every 1.21.2+ tick itself. */
+        Client(int protocol, int server) {
+            this(protocol, server, false);
+        }
+
+        Client(int protocol, int server, boolean tickCommands) {
+            this.protocol = protocol;
+            this.tickEnd = Protocols.sendsTickEnd(protocol);
+            this.fills = false;
+            this.server = server;
+            this.name = Protocols.name(protocol).replace(' ', '_') + "-on-" + Protocols.name(server).replace(' ', '_')
+                    + (tickCommands ? "+tick" : "");
+            this.tickCommands = tickCommands;
+        }
+
+        boolean modernServer() {
+            return server != Protocols.V1_8;
         }
 
         boolean via() {
@@ -163,6 +195,28 @@ class PacketFuzzTest {
             return NEWEST[(int) (seed / 15 % NEWEST.length)];
         }
         return VERSIONS[(int) Math.floorMod(seed, (long) VERSIONS.length)];
+    }
+
+    /**
+     * Modern servers with their own release's client, and the newest clients on one (ViaVersion on the server): every
+     * release whose movement packets, ticks, keys, reach attributes, rotations or interpolation differ.
+     */
+    static final Client[] MODERN = {
+            new Client(Protocols.V1_20_5, Protocols.V1_20_5), new Client(Protocols.V1_21, Protocols.V1_21),
+            new Client(Protocols.V1_21_2, Protocols.V1_21_2), new Client(Protocols.V1_21_5, Protocols.V1_21_5),
+            new Client(Protocols.V1_21_6, Protocols.V1_21_6), new Client(Protocols.V1_21_9, Protocols.V1_21_9),
+            new Client(Protocols.V1_21_11, Protocols.V1_21_11), new Client(Protocols.V26_1, Protocols.V26_1),
+            new Client(Protocols.V26_3, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V1_21_11)};
+
+    static Client modern(long seed) {
+        return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
+    }
+
+    /** Open false positives of {@link #modernServer}, as {@link #KNOWN}. */
+    static final Map<String, Known> KNOWN_MODERN = new TreeMap<>();
+
+    static {
+        KNOWN_MODERN.put("BacktrackE", new Known(11, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
     }
 
     /** The releases {@link #filled} cycles through: those whose idle ticks ViaVersion on the proxy fills. */
@@ -215,7 +269,6 @@ class PacketFuzzTest {
         Throwable failure;
         boolean hung;
         double seconds;
-
         Run(long seed, PacketFuzzer.Mode mode) {
             this.seed = seed;
             this.mode = mode;
@@ -235,7 +288,9 @@ class PacketFuzzTest {
         String name = "fuzz-" + mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
-            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills);
+            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
+                    client.server);
+            f.tickCommands = client.tickCommands;
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
@@ -307,6 +362,11 @@ class PacketFuzzTest {
                     run.firstDetail.put(id, String.valueOf(v.detail));
                 }
             };
+            if (client.modernServer()) {
+                judgeModern(run, () -> cfg, record, clock, samples);
+                run.seconds = (System.nanoTime() - start) / 1e9;
+                return run;
+            }
             ViolationSink unregistered = v -> run.unregistered.merge(v.check.id(), 1, Integer::sum);
             Extra extra = new Extra(() -> cfg, v -> {
                 if (client.via() && !CorpusTest.registeredForVia(v.check)) {
@@ -360,17 +420,7 @@ class PacketFuzzTest {
                             if (samples == null) {
                                 return;
                             }
-                            int[] tick = new int[1];
-                            ctx.addTickListener((p, nanos) -> {
-                                tick[0]++;
-                                for (int s : samples) {
-                                    if (tick[0] == s) {
-                                        ReachableState st = ReachableState.measure(p);
-                                        run.memory.add(new long[]{s, st.total});
-                                        run.memoryTop.add(st.top(6));
-                                    }
-                                }
-                            });
+                            measure(ctx, run, samples);
                         }
 
                         @Override
@@ -382,6 +432,41 @@ class PacketFuzzTest {
         }
         run.seconds = (System.nanoTime() - start) / 1e9;
         return run;
+    }
+
+    private static void measure(PlayerContext ctx, Run run, int[] samples) {
+        int[] tick = new int[1];
+        ctx.addTickListener((p, nanos) -> {
+            tick[0]++;
+            for (int s : samples) {
+                if (tick[0] == s) {
+                    ReachableState st = ReachableState.measure(p);
+                    run.memory.add(new long[]{s, st.total});
+                    run.memoryTop.add(st.top(6));
+                }
+            }
+        });
+    }
+
+    /** The trace through the checks of a modern server, wired as {@code CheckService.attachModern} wires them. */
+    private static void judgeModern(Run run, java.util.function.Supplier<CheckConfig> cfg, ViolationSink sink,
+                                    long[] clock, int[] samples) throws IOException {
+        TraceReader reader = new TraceReader(new ByteArrayInputStream(run.trace));
+        PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+        ctx.setTrackMobs(false);
+        ctx.addTickListener((p, nanos) -> clock[0] = nanos);
+        ctx.addListeners(new TimerChecks(cfg, sink));
+        new BadPacketsChecks(cfg, sink).addAnswerListeners(ctx);
+        CombatChecks combat = new CombatChecks(cfg, sink, false);
+        ctx.addAttackListener(combat);
+        ctx.addTickListener(combat);
+        ctx.addListeners(new KillAuraChecks(cfg, sink));
+        ctx.addListeners(new AutoClickerChecks(cfg, sink));
+        ctx.addListeners(new PacketOrderChecks(cfg, sink));
+        if (samples != null) {
+            measure(ctx, run, samples);
+        }
+        reader.replay(ctx);
     }
 
     /**
@@ -547,6 +632,12 @@ class PacketFuzzTest {
         vanillaRuns("Versions", "versions", 3_000_001, PacketFuzzTest::version, KNOWN_VERSIONS);
     }
 
+    /** Vanilla 1.20.5+ clients on modern servers ({@link #MODERN}, one per seed): no check registered there may flag. */
+    @Test
+    void modernServer() {
+        vanillaRuns("Modern server", "modernServer", 9_000_001, PacketFuzzTest::modern, KNOWN_MODERN);
+    }
+
     /**
      * {@link #versions} with ViaVersion on the proxy: its status-only packet for each idle tick ({@code simulate-pt})
      * comes between any two of the client's packets and is none of its ticks.
@@ -555,6 +646,15 @@ class PacketFuzzTest {
     void filled() {
         vanillaRuns("Versions, idle ticks filled by the proxy", "filled", 6_000_001, PacketFuzzTest::filled,
                 KNOWN_FILLED);
+    }
+
+    /** {@link #modernServer} while an operator uses {@code /tick rate}, {@code freeze} and {@code step} all along. */
+    @Test
+    void modernServerTickCommands() {
+        vanillaRuns("Modern server, /tick", "modernServerTickCommands", 8_000_001, seed -> {
+            Client c = modern(seed);
+            return new Client(c.protocol, c.server, true);
+        }, KNOWN_MODERN);
     }
 
     private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,
@@ -628,6 +728,13 @@ class PacketFuzzTest {
                 assertTrue(total[k] > 0, "vanilla fuzz never sent " + PacketFuzzer.KINDS[k]);
             }
         }
+        if (System.getProperty("fuzz.seed") == null && test.equals("modernServer")) {
+            for (int k : new int[]{PacketFuzzer.K_ATTACK, PacketFuzzer.K_INTERACT, PacketFuzzer.K_USE, PacketFuzzer.K_DIG,
+                    PacketFuzzer.K_TELEPORT, PacketFuzzer.K_INPUT, PacketFuzzer.K_OFFHAND, PacketFuzzer.K_ROTATION,
+                    PacketFuzzer.K_SHAPE}) {
+                assertTrue(total[k] > 0, "modern server fuzz never sent " + PacketFuzzer.KINDS[k]);
+            }
+        }
         if (!problems.isEmpty()) {
             fail(test + " fuzz (reproduce one: ./gradlew :replay:fuzz --tests '*PacketFuzzTest." + test + "' "
                     + "-Dfuzz.seed=<n>):\n  " + String.join("\n  ", problems));
@@ -643,6 +750,12 @@ class PacketFuzzTest {
     @Test
     void versionsChaos() {
         chaosRuns("Versions chaos", "versionsChaos", 4_000_001, PacketFuzzTest::version);
+    }
+
+    /** {@link #chaos} on a modern server, with what only such a server sends. */
+    @Test
+    void modernServerChaos() {
+        chaosRuns("Modern server chaos", "modernServerChaos", 7_000_001, PacketFuzzTest::modern);
     }
 
     private static void chaosRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick) {
@@ -686,6 +799,13 @@ class PacketFuzzTest {
     void versionsMemory() {
         memoryRuns("Versions memory", new long[]{5_000_001, 5_000_002, 5_000_003}, seed ->
                 seed == 5_000_001 ? VERSIONS[0] : seed == 5_000_002 ? VERSIONS[2] : VERSIONS[VERSIONS.length - 1]);
+    }
+
+    /** {@link #memory} for 1.20.5 and 1.21.11 on servers of their own. */
+    @Test
+    void modernServerMemory() {
+        memoryRuns("Modern server memory", new long[]{8_000_001, 8_000_002}, seed ->
+                seed == 8_000_001 ? MODERN[0] : MODERN[6]);
     }
 
     private static void memoryRuns(String title, long[] ciSeeds, java.util.function.LongFunction<Client> pick) {
@@ -778,7 +898,7 @@ class PacketFuzzTest {
     @Test
     void deterministic() {
         for (PacketFuzzer.Mode m : PacketFuzzer.Mode.values()) {
-            for (Client c : new Client[]{V1_8, VERSIONS[0], VERSIONS[2], VERSIONS[VERSIONS.length - 1]}) {
+            for (Client c : new Client[]{V1_8, VERSIONS[0], VERSIONS[2], VERSIONS[VERSIONS.length - 1], MODERN[6]}) {
                 byte[] a = trace(42, m, c, 600, null);
                 byte[] b = trace(42, m, c, 600, null);
                 assertArrayEquals(sha(a), sha(b), m + " " + c + ": seed 42 wrote two different streams");

@@ -5,6 +5,7 @@ import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -45,6 +46,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
     /** Highest server-side y per player since the last {@code livepos reset}. Main thread. */
     private final Map<String, Double> maxY = new HashMap<>();
     private boolean tracking;
+    private boolean reconfigureListener;
     /** Knockback per player since the last {@code livepos reset}. Main thread. */
     private final Map<String, Took> took = new HashMap<>();
     /** Ticks after a hit its rise is measured over (a knockback arc of 0.4 is down after about 11). */
@@ -165,6 +167,10 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             getLogger().info("LIVEPIPE end");
             return true;
         }
+        if (command.getName().equalsIgnoreCase("livereconfigure")) {
+            reconfigure();
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("livekb")) {
             if (args.length >= 7 && args[0].equalsIgnoreCase("start")) {
                 String[] gaps = args[1].split(",");
@@ -209,6 +215,45 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         }
         getLogger().info("LIVEPOS end");
         return true;
+    }
+
+    /**
+     * Sends every player back to the configuration phase for two seconds (Paper 1.21.7+, by reflection: the helper
+     * compiles against the 1.8.8 API).
+     */
+    private void reconfigure() {
+        try {
+            if (!reconfigureListener) {
+                reconfigureListener = true;
+                Class<? extends Event> type = Class.forName(
+                        "io.papermc.paper.event.connection.configuration.PlayerConnectionReconfigureEvent")
+                        .asSubclass(Event.class);
+                java.lang.reflect.Method complete = Class.forName(
+                        "io.papermc.paper.connection.PlayerConfigurationConnection").getMethod("completeReconfiguration");
+                getServer().getPluginManager().registerEvent(type, this, EventPriority.MONITOR, (l, event) -> {
+                    try {
+                        Object connection = type.getMethod("getConnection").invoke(event);
+                        getServer().getScheduler().runTaskLater(this, () -> {
+                            try {
+                                complete.invoke(connection);
+                            } catch (ReflectiveOperationException e) {
+                                getLogger().severe("LIVERECONFIGURE " + e);
+                            }
+                        }, 40L);
+                    } catch (ReflectiveOperationException e) {
+                        getLogger().severe("LIVERECONFIGURE " + e);
+                    }
+                }, this);
+            }
+            java.lang.reflect.Method reenter = Class.forName("io.papermc.paper.connection.PlayerGameConnection")
+                    .getMethod("reenterConfiguration");
+            for (Player p : getServer().getOnlinePlayers()) {
+                reenter.invoke(Player.class.getMethod("getConnection").invoke(p));
+            }
+            getLogger().info("LIVERECONFIGURE sent");
+        } catch (ReflectiveOperationException e) {
+            getLogger().severe("LIVERECONFIGURE " + e);
+        }
     }
 
     /**

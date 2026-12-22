@@ -566,7 +566,7 @@ public enum CheckType {
     INVENTORY_WALK_D("InventoryWalk", "D", "clicked or closed a window while still sprinting"),
     CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field"),
     BADPACKETS_W("BadPackets", "W", "spectated (C18) outside spectator mode"),
-    PACKETORDER_D("PacketOrder", "D", "opened the inventory, dropped or clicked a window in an order no tick sends"),
+    PACKETORDER_D("PacketOrder", "D", "opened or closed a window, clicked in it or dropped in an order no tick sends"),
     PACKETORDER_E("PacketOrder", "E", "picked up and shift-clicked items in the same tick");
 
     private final String family;
