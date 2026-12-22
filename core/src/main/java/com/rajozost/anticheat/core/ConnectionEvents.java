@@ -267,6 +267,16 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Not a packet, traces only: entity {@code entityId} (a player or mob a trace or replay segment starts with, written
+     * as a spawn at its server position) is shown by the client somewhere in this box of positions: the live tracker's
+     * branches with their radius, their targets and every update the client had not yet applied (from 2026-12-22).
+     * Right after that spawn. Live connections never get it.
+     */
+    default void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
+                                 double maxY, double maxZ) {
+    }
+
+    /**
      * {@code S06 UpdateHealth}: the player's health (without absorption) and food level as the server sent them. The
      * 1.8 server sends it from its world tick whenever either changed.
      */
