@@ -1373,6 +1373,7 @@ public final class PlayerPhysics {
                     continue;
                 }
                 for (int j = y0; j < y1; j++) {
+                    boxes.nextShape();
                     BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
                 }
             }
@@ -1394,6 +1395,7 @@ public final class PlayerPhysics {
         }
         for (int j = y0; j < y1; j++) {
             if (j + 1 > minY && j < maxY) {
+                boxes.nextShape();
                 boxes.add(i, j, k, i + 1, j + 1, k + 1);
             }
         }
@@ -1612,25 +1614,33 @@ public final class PlayerPhysics {
     }
 
     /**
-     * 1.14+: a shape the query box reaches into by 1.0E-7 or less is not collided with ({@code Shapes.joinIsNotEmpty}
+     * 1.14+: a shape the query box reaches into by 1.0E-7 or less, with every box, is not collided with ({@code Shapes.joinIsNotEmpty}
      * takes edges that close as one), so a move may end that far inside it. 1.16+ asks a full cube exactly.
      */
     private void dropGrazed(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         boolean exactCubes = protocol >= Protocols.V1_16;
-        for (int i = boxes.size() - 1; i >= 0; i--) {
-            double over = Math.min(Math.min(Math.min(maxX - boxes.minX(i), boxes.maxX(i) - minX),
-                    Math.min(maxY - boxes.minY(i), boxes.maxY(i) - minY)),
-                    Math.min(maxZ - boxes.minZ(i), boxes.maxZ(i) - minZ));
-            if (over <= 1.0E-7D && !(exactCubes && boxes.cube(i))) {
-                boxes.remove(i);
+        int kept = 0;
+        for (int i = 0; i < boxes.size();) {
+            int end = boxes.shapeEnd(i);
+            boolean met = exactCubes && end == i + 1 && boxes.cube(i);
+            for (int j = i; j < end && !met; j++) {
+                double over = Math.min(Math.min(Math.min(maxX - boxes.minX(j), boxes.maxX(j) - minX),
+                        Math.min(maxY - boxes.minY(j), boxes.maxY(j) - minY)),
+                        Math.min(maxZ - boxes.minZ(j), boxes.maxZ(j) - minZ));
+                met = over > 1.0E-7D;
             }
+            if (met) {
+                kept = boxes.keep(i, end, kept);
+            }
+            i = end;
         }
+        boxes.truncate(kept);
     }
 
     /**
      * 1.14+ {@code Entity.collideWithShapes} against {@link #boxes}: y first, then z before x if {@code |x| < |z|}
      * (else x, then z); an axis of 0 is not collided, and {@code Shapes.collide} answers 0 for a move under 1.0E-7
-     * once a box is in the list.
+     * before each shape: a touching box of the last shape leaves the hair it reaches in as a move back.
      */
     private void collideBoxes(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                               double dx, double dy, double dz) {
@@ -1648,12 +1658,16 @@ public final class PlayerPhysics {
             }
         }
         if (dy != 0.0D) {
+            double from = dy;
             for (int i = 0; i < n; i++) {
-                if (Math.abs(dy) < 1.0E-7D) {
-                    dy = 0.0D;
-                    break;
+                if (boxes.startsShape(i)) {
+                    if (Math.abs(dy) < 1.0E-7D) {
+                        dy = 0.0D;
+                        break;
+                    }
+                    from = dy;
                 }
-                dy = yOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dy);
+                dy = nearer(from, dy, yOffset(i, minX, minY, minZ, maxX, maxY, maxZ, from));
             }
             if (dy != 0.0D) {
                 minY += dy;
@@ -1662,25 +1676,23 @@ public final class PlayerPhysics {
         }
         boolean zFirst = Math.abs(dx) < Math.abs(dz);
         if (zFirst && dz != 0.0D) {
-            for (int i = 0; i < n; i++) {
-                if (Math.abs(dz) < 1.0E-7D) {
-                    dz = 0.0D;
-                    break;
-                }
-                dz = zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dz);
-            }
+            dz = collideZ(n, minX, minY, minZ, maxX, maxY, maxZ, dz);
             if (dz != 0.0D) {
                 minZ += dz;
                 maxZ += dz;
             }
         }
         if (dx != 0.0D) {
+            double from = dx;
             for (int i = 0; i < n; i++) {
-                if (Math.abs(dx) < 1.0E-7D) {
-                    dx = 0.0D;
-                    break;
+                if (boxes.startsShape(i)) {
+                    if (Math.abs(dx) < 1.0E-7D) {
+                        dx = 0.0D;
+                        break;
+                    }
+                    from = dx;
                 }
-                dx = xOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dx);
+                dx = nearer(from, dx, xOffset(i, minX, minY, minZ, maxX, maxY, maxZ, from));
             }
             if (!zFirst && dx != 0.0D) {
                 minX += dx;
@@ -1688,17 +1700,31 @@ public final class PlayerPhysics {
             }
         }
         if (!zFirst && dz != 0.0D) {
-            for (int i = 0; i < n; i++) {
-                if (Math.abs(dz) < 1.0E-7D) {
-                    dz = 0.0D;
-                    break;
-                }
-                dz = zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dz);
-            }
+            dz = collideZ(n, minX, minY, minZ, maxX, maxY, maxZ, dz);
         }
         cX = dx;
         cY = dy;
         cZ = dz;
+    }
+
+    private double collideZ(int n, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                            double dz) {
+        double from = dz;
+        for (int i = 0; i < n; i++) {
+            if (boxes.startsShape(i)) {
+                if (Math.abs(dz) < 1.0E-7D) {
+                    return 0.0D;
+                }
+                from = dz;
+            }
+            dz = nearer(from, dz, zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, from));
+        }
+        return dz;
+    }
+
+    /** The shorter way of two along {@code from}: {@code VoxelShape.collide} stops at the nearest box of the shape. */
+    private static double nearer(double from, double a, double b) {
+        return from > 0.0D ? Math.min(a, b) : Math.max(a, b);
     }
 
     /** {@code Player.isAboveGround} (MC-2404, 1.16.2+): on the ground, or ground within the step height less the fall. */
