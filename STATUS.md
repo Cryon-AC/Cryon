@@ -304,6 +304,9 @@ caught (`docs/checks/jump.md`, `inventory.md`, `sprint.md`). Needs a real 1.21.x
 From 2026-12-22 (#265, G1 of #270) Reach/Hitbox and KillAuraI follow the item pick ViaVersion 5.7+ gives 1.21.11+
 clients on a 1.8 server (head yaw, box + 0.1F, hit point within 3.1F; before, such legit hits beyond 3.0 failed
 ReachA): simulated 1.21.11/26.4.1 0 of 52,733 legit hits fail (806 beyond 3.0), reach 3.4 over it 90 % of hits caught.
+From 2026-12-22 (#280) Reach, Hitbox and BacktrackE follow other players as a 26.3 viewer (updates queued) and a 26.4+
+viewer (stepped interpolation) shows them, and mobs have the box of the viewer's release: simulated viewers of 23 releases
+0 legit failures (26.3 with the 1.21.9+ rules: 163 of 21,534 hits beyond reach). Needs a real 26.3/26.4 trace.
 
 Not checks, but in `main`:
 
