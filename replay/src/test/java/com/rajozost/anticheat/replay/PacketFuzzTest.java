@@ -109,8 +109,8 @@ class PacketFuzzTest {
                 + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
                 + "from TCP retransmission (STATUS.md)"));
-        KNOWN.put("CriticalsC", new Known(3, "#82: low frame rates; flying packets on the frame grid stretch the "
-                + "median fall"));
+        KNOWN.put("CriticalsC", new Known(1, "#330: about 38 fps on a line with a few ms of jitter: the tick intervals "
+                + "form no two clear heaps, so the frame time is not read from them"));
     }
 
     /** A client version: its protocol, and for 1.21.2+ whether ViaVersion 5.13+ ends its ticks. */

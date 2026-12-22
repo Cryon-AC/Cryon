@@ -73,6 +73,10 @@ more). 1.7 clients (ViaRewind) are judged by PhaseA/B only.
 teleport answer (which always says false) it counts as on the ground. Before 2026-12-21 the step was tried in the air
 too: a jump next to a fence let a clip over its top pass.
 
+The step ends at most as low as it began, except on 1.14-1.20.6 clients: they come down by the lift plus the fall, so a
+step over a corner and off its edge ends lower. Both checks try it for a move down there (from 2026-12-22; PhaseD had
+failed 2 such steps on snow layers in 104 simulated runs).
+
 ## One cheat, one alert
 
 A move Phase fails is Phase's alert: PredictionA fails the same sent position quietly (`SubCheck.failQuietly`, the

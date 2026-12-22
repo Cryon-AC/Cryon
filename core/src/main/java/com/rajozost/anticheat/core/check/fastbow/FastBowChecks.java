@@ -49,7 +49,8 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
 
     private boolean drawing;
     private int ticks;
-    private int excess;
+    /** {@link TimerChecks#excessTicks()} when the draw began. */
+    private long excessBefore;
     private long judged;
 
     // FastBowB: rotations of the last two ticks and whether a bow release followed the last one.
@@ -74,18 +75,19 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
-        drawing = kind == ConnectionEvents.USE_BOW;
-        ticks = 0;
-        excess = 0;
+        boolean draws = kind == ConnectionEvents.USE_BOW;
+        if (!draws || !drawing) {
+            ticks = 0;
+            excessBefore = timer.excessTicks();
+        }
+        // Another use of the bow in use restarts nothing on the server (EntityHuman.a): the count goes on.
+        drawing = draws;
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (drawing) {
             ticks++;
-            if (timer.excessThisTick()) {
-                excess++;
-            }
         }
         judgeAim(player);
     }
@@ -141,6 +143,7 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
             return;
         }
         judged++;
+        long excess = timer.excessTicks() - excessBefore;
         if (excess > s.margin) {
             check.fail(player, s, sink, excess, String.format("%d of %d ticks while drawing beyond real time",
                     excess, ticks));

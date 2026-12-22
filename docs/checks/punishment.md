@@ -111,6 +111,18 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   same direction); the server takes the rotation from the answer, and `TeleportQueue` does not judge a relative
   rotation. Every other teleport keeps its rotation. 1.7 clients keep the absolute one (ViaRewind's handling of the
   relative flags not verified). `LiveLagTest` fails a cheat bot whose setbacks never kept its look.
+- Fall distance (#334): the 1.8.8 server counts a fall from the client's moves only, and `CraftPlayer.teleport` keeps
+  the distance. The way down by setbacks counted nothing (a hovering client brought down by PredictionA landed without
+  damage), and Blink's setback cleared it in mid-air. Every setback now leaves what a vanilla player would have there:
+  PredictionA's target adds the drop of the tick it ends (up: takes back the way fallen too far), Blink's the distance
+  at the stall's start, the safe position the whole fall down to it for a player already falling
+  (`SetbackRules.fallAt*`). Limits: a target run on along a knockback adds only its last tick, and a player launched up
+  from the safe position and set back before it has fallen a block takes nothing.
+  Real server (`LiveServerTest`, CheatHover, 14 blocks down by setbacks alone): 0 damage before, now at least 8 half
+  hearts, asserted.
+- TimerA, InventoryWalkA and NoSlowA judge the time, the window or the item, not the position: confirmed in a real fall,
+  they do not lift the player to a safe position above it (the ledge it was knocked off); "would lift out of a fall" in
+  `/ac info`. On the ground, or asked by a check that judges the position, the setback goes out as before.
 - One reused `Location` per tick; a setback allocates one.
 - `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
   1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure

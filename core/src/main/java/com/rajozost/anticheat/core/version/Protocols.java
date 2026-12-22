@@ -301,6 +301,15 @@ public final class Protocols {
         return protocol >= V1_14;
     }
 
+    /**
+     * 1.14-1.20.6: after a step the box goes down by its lift and by the move's own fall ({@code Entity.collide}:
+     * {@code -vec3.y + movement.y}), so a step across a corner and off the edge ends lower than it began. Before, it goes
+     * down by the lift alone; from 1.21 it does not go down again.
+     */
+    public static boolean stepFalls(int protocol) {
+        return protocol >= V1_14 && !candidateStep(protocol);
+    }
+
     /** 1.21+: the step tries the candidate heights of the boxes it meets, lowest first. */
     public static boolean candidateStep(int protocol) {
         return protocol >= V1_21;
@@ -352,6 +361,35 @@ public final class Protocols {
      */
     public static boolean skipsTicks(int protocol, boolean tickEnd) {
         return newerThan18(protocol) && !(tickEnd && sendsTickEnd(protocol));
+    }
+
+    /**
+     * Whether a double tap of the forward key starts the sprint only on the ground (from 1.13 also with the eyes in
+     * water). 1.21.5+ {@code LocalPlayer.aiStep} asks only {@code canStartSprinting}: in the air too.
+     */
+    public static boolean doubleTapNeedsGround(int protocol) {
+        return protocol < V1_21_5;
+    }
+
+    /**
+     * Whether a teleport while digging aborts the dig ({@code ABORT}) from the packet handler, before the clicks of its
+     * tick. 26.3+ {@code ClientPacketListener.handleMovePlayer}; before, only the click code aborts, after the attacks.
+     */
+    public static boolean teleportAbortsDig(int protocol) {
+        return protocol >= 777;
+    }
+
+    /**
+     * The most ticks a double tap of the forward key may take ({@code sprintTriggerTime}): 7, from 1.21.9 the
+     * {@code sprintWindow} option (0 to 10, default 7).
+     */
+    public static int doubleTapTicks(int protocol) {
+        return protocol >= V1_21_9 ? 10 : 7;
+    }
+
+    /** 1.21.9+: blindness stops a running sprint ({@code isMobilityRestricted}); before, it only kept one from starting. */
+    public static boolean blindnessStopsSprint(int protocol) {
+        return protocol >= V1_21_9;
     }
 
     /**

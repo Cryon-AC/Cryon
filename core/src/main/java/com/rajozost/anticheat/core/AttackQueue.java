@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -372,7 +373,7 @@ final class AttackQueue {
             r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy, freshSeq);
             r.swung = pendingSwung[i];
             r.afterEntityAction = pendingAfterAction[i];
-            r.charge = pendingCharge[i];
+            r.charge = AttackCharge.settle(pendingCharge[i], owner.tickGap());
             r.ackedSequenceAtArrival = pendingAcked[i];
             r.teleportAnswersAtArrival = pendingAnswers[i];
             r.heldNanos = pendingHeld[i];
@@ -489,7 +490,7 @@ final class AttackQueue {
         r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
         r.swung = swung;
         r.afterEntityAction = afterEntityAction;
-        r.charge = charge;
+        r.charge = AttackCharge.settle(charge, owner.tickGapAt(nanos));
         r.ackedSequenceAtArrival = latency.ackedSequence();
         r.teleportAnswersAtArrival = teleportAnswers;
         dispatch(r);

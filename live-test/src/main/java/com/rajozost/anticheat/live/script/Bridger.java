@@ -48,9 +48,17 @@ public final class Bridger implements Bot.Script {
     }
 
     private void newPitch(Bot b) {
-        // The eye is at most 0.3 past the edge (the edge rule) and 1.54 above the block's top: the ray meets the east
-        // face, not the top, only above about 79-83 degrees.
-        pitch = Math.min(88.0F, 82.4F + (float) (b.random.nextGaussian() * 0.8D));
+        lookAtFace(b, 0.29D);
+    }
+
+    /**
+     * Looks at the middle of the east face with the eye {@code past} the edge (at most 0.3, the edge rule). Too flat
+     * meets the block's top, too steep passes under it: 79-83 degrees with 1.8's sneaking eye (1.54), 77-82 with 1.14's
+     * (1.27).
+     */
+    private void lookAtFace(Bot b, double past) {
+        double down = b.sneakEye + 0.3D + b.random.nextDouble() * 0.4D;
+        pitch = (float) Math.toDegrees(Math.atan2(down, past));
     }
 
     @Override
@@ -91,7 +99,7 @@ public final class Bridger implements Bot.Script {
         boolean onFace = b.hitBlock[0] == edge && b.hitBlock[1] == blockY && b.hitBlock[2] == laneZ
                 && b.hitBlock[3] == 5;
         if (toEdge < -0.22D && !onFace && ++stuck > 8) {
-            pitch = Math.min(88.0F, pitch + 0.6F); // the ray keeps landing on the top: look a little steeper
+            lookAtFace(b, -toEdge); // the ray misses the face: aim again from where the player stands
             stuck = 0;
         }
         if (onFace && cooldown == 0 && b.countItem(DIRT) > 0 && b.onGround()) {

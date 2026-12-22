@@ -470,4 +470,100 @@ class FastBreakChecksTest {
         }
         assertEquals(10, checks.failures());
     }
+
+    private void dig(int action, int x, int block, int item) {
+        ctx.clientDigging(nanos, action);
+        if (action != ConnectionEvents.DIG_ABORT) {
+            ctx.digTarget(nanos, x, 64, 0, block, item, 0);
+        }
+    }
+
+    @Test
+    void finishAfterAnAbortIsTimedFromTheAbort() {
+        // The server breaks a block it aborted too (it only compares the position), so an ABORT must not hide the
+        // break: 8 ticks of iron pickaxe on stone, sent after 5, and at once (the server then finishes it alone).
+        for (int i = 0; i < 3; i++) {
+            ticks(DELAY);
+            dig(ConnectionEvents.DIG_START, i, STONE, IRON_PICKAXE);
+            ticks(5);
+            dig(ConnectionEvents.DIG_ABORT, i, STONE, IRON_PICKAXE);
+            dig(ConnectionEvents.DIG_FINISH, i, STONE, IRON_PICKAXE);
+            tick(true);
+        }
+        assertEquals(3, checks.judged());
+        assertEquals(3, checks.failures());
+    }
+
+    @Test
+    void lookingAwayAndBackWithTheButtonHeldFinishesWithoutAStart() {
+        // resetBlockRemoving clears the damage but keeps currentBlock: back on the block, onPlayerDamageBlock goes on
+        // from 0 without a START, and FINISH follows a full dig after the ABORT.
+        dig(ConnectionEvents.DIG_START, 0, STONE, IRON_PICKAXE);
+        ticks(5);
+        dig(ConnectionEvents.DIG_ABORT, 0, STONE, IRON_PICKAXE);
+        ticks(1);
+        ticks(7);
+        dig(ConnectionEvents.DIG_FINISH, 0, STONE, IRON_PICKAXE);
+        tick(true);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+
+        // One tick less than the full dig since the ABORT fails.
+        ticks(DELAY);
+        dig(ConnectionEvents.DIG_START, 1, STONE, IRON_PICKAXE);
+        ticks(5);
+        dig(ConnectionEvents.DIG_ABORT, 1, STONE, IRON_PICKAXE);
+        ticks(7);
+        dig(ConnectionEvents.DIG_FINISH, 1, STONE, IRON_PICKAXE);
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void aToolTakenOutLaterDoesNotCountForTheWholeDig() {
+        // Sword in hand while "digging", the pickaxe only for the FINISH: the client restarts a dig when the held item
+        // changes, so the hand's ticks stay the hand's.
+        for (int i = 0; i < 3; i++) {
+            ctx.clientHeldItemChange(nanos, 0);
+            ticks(DELAY);
+            dig(ConnectionEvents.DIG_START, i, STONE, HAND);
+            ticks(8);
+            ctx.clientHeldItemChange(nanos, 3);
+            dig(ConnectionEvents.DIG_FINISH, i, STONE, IRON_PICKAXE);
+            tick(true);
+        }
+        assertEquals(3, checks.failures());
+    }
+
+    @Test
+    void aToolSwitchedInTheStartTickCounts() {
+        // clickMouse sends START before onPlayerDamageBlock syncs the slot of the same tick.
+        ctx.clientHeldItemChange(nanos, 0);
+        ticks(1);
+        ctx.clientSwing(nanos);
+        dig(ConnectionEvents.DIG_START, 0, STONE, HAND);
+        ctx.clientHeldItemChange(nanos, 3);
+        ticks(7);
+        dig(ConnectionEvents.DIG_FINISH, 0, STONE, IRON_PICKAXE);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void anInstantStartElsewhereDoesNotHideTheBreakBeforeIt() {
+        // Packet mine: START stone, START grass (breaks at once, the server keeps the stone), FINISH stone.
+        for (int i = 0; i < 3; i++) {
+            ticks(DELAY);
+            dig(ConnectionEvents.DIG_START, i, STONE, IRON_PICKAXE);
+            dig(ConnectionEvents.DIG_START, 100 + i, 31, IRON_PICKAXE);
+            dig(ConnectionEvents.DIG_FINISH, i, STONE, IRON_PICKAXE);
+            tick(true);
+        }
+        assertEquals(3, checks.failures());
+        // Grass alone is never timed.
+        ticks(DELAY);
+        dig(ConnectionEvents.DIG_START, 50, 31, IRON_PICKAXE);
+        ticks(3);
+        dig(ConnectionEvents.DIG_START, 51, 31, IRON_PICKAXE);
+        assertEquals(3, checks.judged());
+    }
 }
