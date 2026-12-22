@@ -36,13 +36,21 @@ comparison per tick.
 `Entity.setPositionAndRotation2` lifts a fireball out of a block it was moved into (at most 2.5 blocks up). The blocks
 are not known on the netty thread, so after a move or teleport the box reaches 2.5 blocks higher.
 
+## 1.9+ clients (#363)
+
+Every release is judged, with its own flight and packet rules (`Fireballs.setVersion`; the table with all of them is in
+`docs/CLIENT-1.9.md`, "Fireballs"): up to 1.20.6 as 1.8, 1.21-1.21.1 with the spawn's speed as motion, 1.21.2+ also
+speeding up before it moves and stopping at blocks. A 1.9-1.21.1 client (and a 1.21.2+ one behind ViaVersion on a
+proxy) sends nothing for a tick it stood still in, so the box reaches from the fewest to the most ticks the fireball can
+have flown. A session whose release is only known later (ViaVersion on a proxy) has its violations held until then. Only
+flags.
+
 ## Not judged
 
 A hit is skipped while the view is uncertain: no position or look yet, a teleport in flight, riding, spectating through
-another entity, a client that holds its answers beyond the window, 1.9+ idle ticks. Also a 1.7 client (AntiFireballA
-only: its fireball positions are not modelled) and a fireball spawned without a shooter (no speed in `S0E`; the 1.8.9
-client gets NaN). Water (factor 0.8 and currents) is not modelled. 1.9+ clients (ViaVersion) are not judged yet: their
-fireball code differs by version and has not been read.
+another entity, a client that holds its answers beyond the window. Also a 1.7 client (AntiFireballA only: its fireball
+positions are not modelled) and, up to 1.15.2, a fireball spawned without a shooter (no speed in `S0E`: the client gets
+NaN). Water (factor 0.8 and currents) is not modelled.
 
 A failure adds 2 to a buffer with threshold 2.5 (decay 0.25 per legit hit): the second is confirmed.
 
@@ -61,7 +69,12 @@ A failure adds 2 to a buffer with threshold 2.5 (decay 0.25 per legit hit): the 
 | AntiFireball, range 3.0, rotations off | 2,343 | 1,474 |
 
 - Small fireballs by hand (swings at them): 0 failures. A module that hits them: every hit fails AntiFireballB.
-- Unit tests: `AntiFireballChecksTest`, `FireballsTest`.
+- 1.9+ clients: the flight against the decompiled clients' own vector code (1.21.1, 1.21.3, 1.21.4, 1.21.10, 1.21.11,
+  26.4.1), 32,000 ticks each: largest difference 1.4e-14. Simulator, 17 releases from 1.9 to 26.4, 135 runs of 5
+  minutes (the same pings and frame rates) for a player that stands still, turns half of the time and nearly always:
+  0 failures in 340,000 hits by hand.
+- `sim19-*` (4 legit, 4 modules) in the simulator baseline.
+- Unit tests: `AntiFireballChecksTest`, `AntiFireballVersionTest`, `FireballsTest`.
 - Corpus and archive: no trace has a fireball spawn record (traces before 2026-12-22 do not record `S0E`), so the checks
   judge nothing in them. **Wanted:** a legit trace of hitting ghast or Bedwars fireballs back, at normal and high ping,
   and one with an AntiFireball module.
