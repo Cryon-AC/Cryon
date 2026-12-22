@@ -135,10 +135,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   and which fields carry the client's version. Read from the source (2026-12-20), own parser; no code taken.
 - The protocol numbers and release names in `core/.../version/Protocols.java` are facts of the protocol, listed as
   ViaVersion's `ProtocolVersion` names them.
-- Fences, walls, panes and vines of 1.13+ clients (`BlockShapes.modernJoin`, `ModernBlocks`, `AntiCheatPlugin.viaBlocks`,
+- Fences, walls, panes and vines of 1.13+ clients (`BlockShapes.modernJoin`, `ModernBlocks`, `ViaBlockSettings`,
   from #263): how `v1_12_2to1_13/blockconnections` joins them (`AbstractFenceConnectionHandler`, `WallConnectionHandler`
   with its `up` rule, `GlassConnectionHandler`'s cross on a 1.8 server, `VineConnectionHandler`, `ConnectionData`'s
-  stored blocks) and the config keys that switch it. Its `blockConnections.nbt` table was read to check which 1.8 cubes
+  stored blocks) and the `ViaVersionConfig` settings that switch it. Its `blockConnections.nbt` table was read to check which 1.8 cubes
   every fence, wall and pane joins. Read from the source (2026-12-22); no code or data taken.
 
 ### Not used

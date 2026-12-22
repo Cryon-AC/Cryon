@@ -160,8 +160,9 @@ Fences, walls and panes join their neighbours by the release's rules: 1.9-1.12.2
 rule gives the same answer (`BlockShapes.modernJoin`): a fence of the same kind, a wall to a wall, a pane to a pane,
 iron bars or (not 1.12) glass, and the plain opaque cubes all of them join; nothing to blocks without a box, carpet or
 half slabs. For 1.13+ the joins follow this server's ViaVersion settings (`serverside-blockconnections`,
-`blockconnection-method`, read from its `config.yml` at enable, `AntiCheatPlugin.viaBlocks`); the same read tells
-whether `vine-climb-fix` may turn a free vine into air.
+`blockconnection-method`, read at enable from the configuration the running ViaVersion has loaded,
+`ViaBlockSettings`; settings that cannot be read count as not known); the same read tells whether `vine-climb-fix` may
+turn a free vine into air.
 
 World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
 uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
