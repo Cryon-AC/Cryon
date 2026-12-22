@@ -50,6 +50,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     private boolean pending;
     private int pendingTicks;
     private boolean pendingAttack;
+    /** The most ticks since the turn: {@link #pendingTicks} plus those a tick-skipping client may have run between. */
+    private long pendingMost;
     private double pendingTurn;
     private double pendingError;
     private int pendingTarget;
@@ -70,7 +72,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
 
     /** {@code targets[0..attacks)}: the entity ids attacked in this tick. */
     void onTick(PlayerContext player, CheckConfig cfg, int[] targets, int attacks, boolean unknown, boolean forced,
-                ViolationSink sink) {
+                int gap, ViolationSink sink) {
         boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown && !forced
                 && !player.selfPossiblyRiding();
         float yaw = player.self().yaw();
@@ -87,6 +89,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         CheckSettings s = cfg.get(CheckType.KILLAURA_F);
         if (pending) {
             pendingTicks++;
+            // A tick without a flying packet did not turn: the camera stayed on the player through it.
+            pendingMost += 1L + gap;
             double settle = Math.sqrt(dYaw * dYaw + dPitch * dPitch);
             boolean landed = s.enabled && pendingError <= LANDING - s.margin;
             boolean onIt = landed && (settle <= SETTLE || lands(player, yaw, x, z, LANDING - s.margin));
@@ -97,8 +101,14 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
                 return;
             }
             pending = false;
-            judged++;
-            if (s.enabled) {
+            // A tick-skipping client (pendingMost above pendingTicks): an attack while on the player is judged only if
+            // it surely came within MAX_WAIT ticks, and one with the camera off it not at all, since it may have come
+            // in a tick without a flying packet, still on the player.
+            boolean sure = !pendingAttack || (onIt ? pendingMost <= MAX_WAIT : pendingMost == pendingTicks);
+            if (sure) {
+                judged++;
+            }
+            if (s.enabled && sure) {
                 if (onIt && pendingAttack) {
                     check.fail(player, s, sink, 1.0D, String.format(
                             "turned %.1f deg in one tick onto #%d (%.3f deg off its centre at %.1f blocks), then stayed"
@@ -122,6 +132,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             if (bestTarget >= 0) {
                 pending = true;
                 pendingTicks = 0;
+                pendingMost = 0L;
                 pendingAttack = attacked(targets, attacks, bestTarget);
                 pendingTurn = dYaw;
                 pendingError = bestError;

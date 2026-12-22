@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * AimA-E: aim heuristics on combat rotations. A rotation is judged while the player attacked within the
@@ -118,9 +119,15 @@ final class AimHeuristics {
         target = targetId;
     }
 
-    void onTick(PlayerContext player, CheckConfig cfg, boolean attacked, boolean unknown, boolean forced,
+    /**
+     * {@code gap}: the most ticks beyond one since the last call ({@link PlayerContext#tickGap}). {@link #tick} counts
+     * the most ticks, so a turn is judged only while an attack surely lies within {@value #COMBAT_TICKS} ticks, and
+     * AimE's matches only count surely within {@value #HEIGHT_WINDOW}. A span that may hold more than one tick starts
+     * every run of consecutive ticks over; its turn is still one tick's (a tick without a flying packet did not turn).
+     */
+    void onTick(PlayerContext player, CheckConfig cfg, boolean attacked, boolean unknown, boolean forced, int gap,
                 double mouseStep, ViolationSink sink) {
-        tick++;
+        tick += 1L + gap;
         if (attacked) {
             lastAttackTick = tick;
         }
@@ -139,6 +146,9 @@ final class AimHeuristics {
         boolean pitchChanged = pitch != prevPitch;
         prevYaw = yaw;
         prevPitch = pitch;
+        if (gap > 0) {
+            reset();
+        }
         if (tick - lastAttackTick > COMBAT_TICKS) {
             reset();
             return;
@@ -156,7 +166,7 @@ final class AimHeuristics {
             propRun.clear();
             return;
         }
-        double eyeY = self.y() + (self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
+        double eyeY = self.y() + (self.sneaking() ? Protocols.sneakEyeHeight(player.protocol()) : SelfState.EYE_HEIGHT);
         double dx = t.branchX(0) - self.x();
         double dz = t.branchZ(0) - self.z();
         double distance = Math.sqrt(dx * dx + dz * dz);

@@ -1811,9 +1811,9 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura and AutoClicker on a 1.9+ client (ViaVersion, on this server or the proxy) only alert
-     * and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or
-     * ban comes from them.
+     * Timer, Velocity, KillAura, Aim and AutoClicker on a 1.9+ client (ViaVersion, on this server or the proxy) only
+     * alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel
+     * or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
@@ -1821,7 +1821,7 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker");
+                || family.equals("Aim") || family.equals("AutoClicker");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

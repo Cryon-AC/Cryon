@@ -53,9 +53,13 @@ final class SilentAimCheck {
     private double x1;
     private double z1;
     private int target1 = -1;
+    /** {@link PlayerContext#tickGap} of tick 1: the most ticks beyond one between ticks 0 and 1. */
+    private int gap1;
 
     // A judged jump waiting for the return: ticks since the jump (0: none), its rotations and the camera's turn.
     private int held;
+    /** The most ticks since the jump: {@link #held} plus those a tick-skipping client may have run between. */
+    private long heldMost;
     private float jumpYaw0;
     private float jumpPitch0;
     private float jumpYaw1;
@@ -71,7 +75,13 @@ final class SilentAimCheck {
 
     private long judged;
 
-    void onTick(PlayerContext player, CheckConfig cfg, int attackTarget, boolean unknown, boolean forced,
+    /**
+     * {@code gap}: the most ticks beyond one since the last call ({@link PlayerContext#tickGap}). A tick without a
+     * flying packet did not turn, so the jump is still one tick's turn and a skipped tick after it held the jumped
+     * rotation; an attack counts for the tick after the jump only if that span is one tick, the camera's path only
+     * over spans of one tick, and a return only within {@value #MAX_HOLD} held ticks for sure.
+     */
+    void onTick(PlayerContext player, CheckConfig cfg, int attackTarget, boolean unknown, boolean forced, int gap,
                 ViolationSink sink) {
         boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown && !forced
                 && !player.selfPossiblyRiding();
@@ -83,11 +93,11 @@ final class SilentAimCheck {
             return;
         }
         if (held > 0) {
-            back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, sink);
+            back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, gap, sink);
         } else if (have >= 2) {
-            int target = target1 >= 0 ? target1 : attackTarget;
+            int target = target1 >= 0 ? target1 : gap == 0 ? attackTarget : -1;
             if (target >= 0 && jump(player, cfg, target)) {
-                back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, sink);
+                back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, gap, sink);
             }
         }
         yawM = yaw0;
@@ -99,6 +109,7 @@ final class SilentAimCheck {
         x1 = player.self().x();
         z1 = player.self().z();
         target1 = attackTarget;
+        gap1 = gap;
         if (have < 3) {
             have++;
         }
@@ -130,7 +141,8 @@ final class SilentAimCheck {
             }
             double towards = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
             double e1 = Math.abs(Math.IEEEremainder(yaw1 - towards, 360.0D));
-            if (e1 <= Math.toDegrees(Math.atan2(HALF_WIDTH, d)) && e1 < best) {
+            if (e1 <= Math.toDegrees(Math.atan2(KillAuraChecks.crosshairHalfWidth(player, HALF_WIDTH), d))
+                    && e1 < best) {
                 best = e1;
                 before = Math.abs(Math.IEEEremainder(yaw0 - towards, 360.0D));
                 dist = d;
@@ -148,7 +160,7 @@ final class SilentAimCheck {
         turnPitch = (double) pitch0 - (double) pitchM;
         // The camera's own path only counts for a slow turn the jump left: a hand's fast flick through the target
         // carries on near its own extrapolation.
-        path = have >= 3 && (turnYaw != 0.0D || turnPitch != 0.0D) && Math.abs(turnYaw) <= MAX_PATH_TURN
+        path = have >= 3 && gap1 == 0 && (turnYaw != 0.0D || turnPitch != 0.0D) && Math.abs(turnYaw) <= MAX_PATH_TURN
                 && Math.abs(turnPitch) <= MAX_PATH_TURN && pathDistance(yaw1, pitch1, 1) >= MIN_JUMP;
         jumpTarget = target;
         jumpSize = jump;
@@ -156,16 +168,27 @@ final class SilentAimCheck {
         jumpBest = best;
         jumpDistance = dist;
         held = 0;
+        heldMost = 0L;
         return true;
     }
 
     /** The tick after the jump (or after a held tick): back where the camera was, still held, or gone elsewhere. */
-    private void back(PlayerContext player, CheckSettings s, float yaw, float pitch, ViolationSink sink) {
+    private void back(PlayerContext player, CheckSettings s, float yaw, float pitch, int gap, ViolationSink sink) {
         held++;
+        heldMost += 1L + gap;
+        if (gap > 0) {
+            // The path is followed tick by tick: not across ticks that may have been skipped.
+            path = false;
+        }
         double still = distance(yaw, pitch, jumpYaw0, jumpPitch0);
         double away = distance(yaw, pitch, jumpYaw1, jumpPitch1);
         double moving = path && away >= MIN_JUMP ? pathDistance(yaw, pitch, held + 1) : Double.POSITIVE_INFINITY;
         double back = Math.min(still, moving);
+        if (back <= s.margin && heldMost > MAX_HOLD + 1) {
+            // A tick-skipping client may have held the jumped rotation longer than the rule allows: not judged.
+            held = 0;
+            return;
+        }
         if (back <= s.margin) {
             int ticks = held;
             held = 0;
@@ -175,7 +198,7 @@ final class SilentAimCheck {
                     back, still <= moving ? "was" : "was turning to"));
             return;
         }
-        if (held <= MAX_HOLD && away <= HOLD) {
+        if (heldMost <= MAX_HOLD && away <= HOLD) {
             return;
         }
         held = 0;

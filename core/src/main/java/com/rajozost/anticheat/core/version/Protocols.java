@@ -22,6 +22,7 @@ public final class Protocols {
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18_2 = 758;
+    public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
     public static final int V1_21_5 = 770;
@@ -183,6 +184,39 @@ public final class Protocols {
      */
     public static boolean swingsAfterAttack(int protocol) {
         return newerThan18(protocol);
+    }
+
+    /**
+     * Up to 1.12.2 the camera turns once per frame by {@code (float) counts * f1} degrees times 0.15 in double, rounded
+     * to float ({@code EntityRenderer.updateCameraAndRender}, {@code Entity.turn}/{@code setAngles}), with
+     * {@code f1 = f * f * f * 8.0F} and {@code f = sensitivity * 0.6F + 0.2F} in float, as 1.8.9.
+     */
+    public static final int MOUSE_FRAME_FLOAT_F1 = 0;
+    /**
+     * 1.13-1.16.5: on every cursor event of GLFW ({@code MouseHandler.onMove} calls {@code turnPlayer}) and once per
+     * frame, by {@code counts * d1 * 0.15} in double, rounded to float on the sum ({@code Entity.turn(double, double)}),
+     * with {@code d1 = d * d * d * 8.0} and {@code d = sensitivity * 0.6F + 0.2F} in double; the counts are the
+     * cursor's double positions.
+     */
+    public static final int MOUSE_EVENT_DOUBLE = 1;
+    /** 1.17-1.20.4: on every cursor event, by {@code (float) (counts * d1) * 0.15F} added in float. */
+    public static final int MOUSE_EVENT_FLOAT = 2;
+    /** 1.20.5+: once per frame ({@code MouseHandler.handleAccumulatedMovement}), by the same float arithmetic. */
+    public static final int MOUSE_FRAME_FLOAT = 3;
+
+    /** How the release turns the camera with the mouse (decompiled clients, docs/CLIENT-1.9.md). */
+    public static int mouseTurn(int protocol) {
+        return protocol >= V1_20_5 ? MOUSE_FRAME_FLOAT : protocol >= V1_17 ? MOUSE_EVENT_FLOAT
+                : protocol >= V1_13 ? MOUSE_EVENT_DOUBLE : MOUSE_FRAME_FLOAT_F1;
+    }
+
+    /**
+     * Up to 1.12.2 the sensitivity is a float the options slider sets to {@code (float) k / 142.0F} (whole pixels of
+     * a 150-wide slider, {@code GuiOptionSlider}) and turns use 1.8.9's float arithmetic ({@link #MOUSE_FRAME_FLOAT_F1}).
+     * 1.13+ keep it as a double the slider sets from the scaled double cursor position, so it takes any value.
+     */
+    public static boolean sliderSensitivity(int protocol) {
+        return protocol < V1_13;
     }
 
     /** 1.21.11+: a spectator's attack comes without a swing (Grim {@code PacketOrderB}). */

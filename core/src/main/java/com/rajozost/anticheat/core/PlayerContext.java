@@ -186,6 +186,10 @@ public final class PlayerContext implements ConnectionEvents {
     private int noSwingTarget = -1;
     /** Ticks the client may have run without a flying packet before the last one (0: its span was one tick). */
     private int skippedBeforeTick;
+    /** {@link #tickGap}: set with every tick-ending flying packet. */
+    private int tickGap;
+    /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
+    private int sinceIdleFiller = SkippedTicks.WINDOW;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
@@ -771,6 +775,19 @@ public final class PlayerContext implements ConnectionEvents {
             // A 1.9+ client sends a status-only packet only when its ground changed; one that did not change it was
             // written by a translator for an idle tick (Protocols.skipsTicks).
             tickStatusOnly = !hasPos && !hasLook && onGround == self.onGround();
+            if (!skipsTicks()) {
+                tickGap = 0;
+            } else if (tickStatusOnly) {
+                // The translator's idle filler: no tick of the client's own, written on the translator's clock.
+                sinceIdleFiller = 0;
+                tickGap = UNBOUNDED_GAP;
+            } else if (sinceIdleFiller < SkippedTicks.WINDOW) {
+                // SkippedTicks takes the filler for a tick: its bounds for the next second are not sure.
+                sinceIdleFiller++;
+                tickGap = UNBOUNDED_GAP;
+            } else {
+                tickGap = skippedBeforeTick;
+            }
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
@@ -2281,6 +2298,21 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int skippedBeforeTick() {
         return skippedBeforeTick;
+    }
+
+    /** {@link #tickGap} when nothing bounds the ticks the span may hold. */
+    public static final int UNBOUNDED_GAP = 1 << 16;
+
+    /**
+     * Valid during {@link TickListener} callbacks: the most ticks beyond one that the span since the previous
+     * tick-ending flying packet may hold, for checks that count ticks; 0 when it is one tick. Always 0 for a client
+     * that ends every tick with a flying packet (1.8, 1.21.2+ with {@link #clientTickEnd}). For one that skips idle
+     * ticks, {@link #skippedBeforeTick}, or {@link #UNBOUNDED_GAP} for the translator's idle filler (no tick of the
+     * client's own: {@link #tickStatusOnly}) and for the {@link SkippedTicks#WINDOW} packets after it, whose bounds
+     * counted the filler as a tick.
+     */
+    public int tickGap() {
+        return tickGap;
     }
 
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
