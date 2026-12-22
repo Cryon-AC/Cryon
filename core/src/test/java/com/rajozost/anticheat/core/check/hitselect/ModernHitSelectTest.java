@@ -60,6 +60,34 @@ class ModernHitSelectTest {
         return checks;
     }
 
+    /** A module that holds back what it sends at a hit, as if ticks without a packet came before it. */
+    @Test
+    void modulesWithDelayedHitsFail() {
+        for (int protocol : new int[]{Protocols.V1_9, 340, Protocols.V1_16_2, Protocols.V1_21}) {
+            for (int delay : new int[]{0, 35, 60, 90}) {
+                HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, v -> { });
+                ModernClient c = new ModernClient(protocol, false, 20, 5, 1, checks);
+                int next = 0;
+                int since = 100;
+                for (int i = 0; i < 4000; i++) {
+                    c.delay(next <= 1 && since >= 9 ? delay : 0);
+                    c.begin();
+                    since++;
+                    if (--next <= 0) {
+                        next = interval(c, 12.0D);
+                        if (since >= 10) {
+                            since = 0;
+                            c.attack();
+                        }
+                    }
+                    c.end(0.2D, true);
+                }
+                assertTrue(checks.violations() > 0, Protocols.name(protocol) + " with hits " + delay + " ms late: "
+                        + checks.samples() + " samples, " + checks.inexactSamples() + " left out");
+            }
+        }
+    }
+
     @Test
     void modulesFailOnEveryRelease() {
         everywhere((protocol, tickEnd, network, where) -> {

@@ -204,6 +204,9 @@ public final class PlayerContext implements ConnectionEvents {
     private int skippedBeforeTick;
     /** {@link #tickGap}: set with every tick-ending flying packet. */
     private int tickGap;
+    /** {@link #likelyGap}: whether the last tick-ending flying packet moved the player too far for it to skip the next. */
+    private boolean sliding;
+    private boolean slidBefore;
     /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
     private int sinceIdleFiller = SkippedTicks.WINDOW;
     /** Swing packets ({@code C0A}) so far. */
@@ -883,6 +886,8 @@ public final class PlayerContext implements ConnectionEvents {
             }
             clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
                     hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            slidBefore = sliding;
+            sliding = hasPos && self.hasPosition() && slides(x - self.x(), z - self.z());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
@@ -1466,6 +1471,7 @@ public final class PlayerContext implements ConnectionEvents {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd);
+        charge.teleportAborts(Protocols.teleportAbortsDig(protocol));
         entities.setPoses(Protocols.othersCrouch(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
@@ -2702,6 +2708,34 @@ public final class PlayerContext implements ConnectionEvents {
         }
         return sinceIdleFiller < SkippedTicks.WINDOW ? UNBOUNDED_GAP : skippedTicks.bound(nanos);
     }
+
+    /**
+     * Valid during {@link TickListener} callbacks: {@link #tickGap}, but 0 instead of up to {@value #SLIDE_GAP} while the
+     * player slid on from its last sent move. A tick without a packet moves less than the threshold ({@code
+     * LocalPlayer.sendPosition}), and with the keys let go a tick keeps {@value #GROUND_FRICTION} of the last one's move
+     * on normal ground (more on ice and in the air). Only keys against the motion stop a player faster, so this is no
+     * proof for one tick: it is for checks that judge how a player's hits are timed over many of them, where a client
+     * that delays its packets at every hit would otherwise always seem to have skipped a tick there.
+     */
+    public int likelyGap() {
+        return slidBefore && tickGap <= SLIDE_GAP ? 0 : tickGap;
+    }
+
+    /** As {@link #likelyGap}, for a packet arriving at {@code nanos} ({@link #tickGapAt}). */
+    public int likelyGapAt(long nanos) {
+        int gap = tickGapAt(nanos);
+        return sliding && gap <= SLIDE_GAP ? 0 : gap;
+    }
+
+    private boolean slides(double dx, double dz) {
+        double most = Protocols.movementThreshold(protocol) / GROUND_FRICTION;
+        return dx * dx + dz * dz > most * most;
+    }
+
+    /** {@link #likelyGap}: more ticks than this are no delayed packet but a player who stopped. */
+    private static final int SLIDE_GAP = 2;
+    /** Share of a tick's move the next one keeps on normal ground: 0.6 (slipperiness) times 0.91. */
+    private static final double GROUND_FRICTION = 0.546D;
 
     /** The earliest {@link SkippedTicks#clock} of the last second's flying packets, for {@link #skippedSince}. */
     public double skipClockFloor() {

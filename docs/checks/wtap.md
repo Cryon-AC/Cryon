@@ -231,16 +231,22 @@ resets"). Only flags. The rules above stay; what differs:
 - **Double tap.** Seven ticks (1.21.9+: an option, 0-10, counted as 10). Up to 1.21.4 on the ground, 1.13+ also with the
   eyes in water; from 1.21.5 anywhere. WTapD takes a start a double tap may explain as the hand's.
 - **Crouched hits, 1.14+.** A crouched player keeps a sprint but cannot start one, so a crouched hit stops it until the
-  player stands: not judged by WTapD and WTapE.
+  player stands: not judged by WTapD and WTapE. The same goes for the server's echo of the hit (sprint bit off) when it
+  reaches a player who crouched since: the stop comes a round trip after the hit, every time. Measured with a hand that
+  crouches 2-4 ticks before most of its hits (speed 4, 90 ms): over 40 stops at one delay in a row before this rule
+  (a false WTapE flag), at most 7 with it.
 - **WTapC.** The same reasons as 1.8 without the 600-tick timer, which 1.9 dropped. 1.21.4 also stops for the crouching
   pose and an item in use, 1.21.9+ for blindness. A stop after a tick that may have been skipped is not judged.
 - **Skipped ticks.** WTapA leaves out a fast reset with room for a skipped tick; WTapD and WTapE judge a reset only when
-  every tick from the hit to the start is proven.
+  every tick from the hit to the start is proven or the player slid on through it (`PlayerContext.likelyGap`: a tick
+  without a packet moves less than the threshold, and a player who moved well over it slides on). A module that holds
+  its packets back at each hit so that ticks seem skipped is caught as without: 0, 35, 60 and 90 ms late on 1.9, 1.12.2,
+  1.16.2 and 1.21 (`modulesWithDelayedHitsFail`).
 
 Measured: `ModernWTapTest`, 9 releases from 1.9 to 1.21.11 (1.21.2+ with and without the tick end), ViaVersion's attack
 speed 20 and the default 4, pings of 20, 90 and 210 ms with a quarter of it as jitter, 5 minutes each. Hands (key held
-with W-taps, double tap, crouching through hits, W only): 0 failures on 80,366 resets judged by WTapA, 1,818 left out for
-skipped ticks. Caught everywhere: a one-tick reset (WTapA), 1-3 ticks at random (WTapD), a fixed delay (WTapE), repeated
+with W-taps, double tap, crouching through hits, W only): 0 failures on 77,049 resets judged by WTapA, 4,883 left out for
+skipped ticks; at most 6 of 16 fast (12 fail) and 13 of 20 locked (18 fail). Caught everywhere: a one-tick reset (WTapA), 1-3 ticks at random (WTapD), a fixed delay (WTapE), repeated
 starts (WTapB). WTapC in `ModernMovementChecksTest`: 0 failures for the legit client of 13 releases (4 seeds x 6,000
 ticks), the NoStop client flagged on every release. Five legit 1.8 traces replayed as 1.21 and 1.21.2+: 0 failures.
 

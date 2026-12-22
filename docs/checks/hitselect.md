@@ -71,14 +71,14 @@ The server is 1.8, so its hurt resistance and the module are the same. Only flag
 - **Reach.** Their pick ray hits the bare box, so "surely within 3 blocks" is measured to that, not to the box grown by
   0.1.
 - **Skipped ticks.** A 1.9-1.21.1 client (1.21.2+ before ViaVersion 5.13) sends nothing in an idle tick, so the age of a
-  click is a range (`PlayerContext.skippedSince`). HitSelectA counts a sample only if the age is exact, or early at its
-  most. HitSelectB takes a reaction as fast only at its most and as slow only at its least.
+  click is a range (`PlayerContext.skippedSince`). HitSelectA counts a sample only if all of its range is early, on time
+  or late; a player who slid on through a span skipped no tick in it (`PlayerContext.likelyGap`). HitSelectB takes a
+  reaction as fast only at its most and as slow only at its least. A module that holds its packets back at each hit is
+  caught at 0, 35, 60 and 90 ms on 1.9, 1.12.2, 1.16.2 and 1.21 (`modulesWithDelayedHitsFail`).
 
 Measured (`ModernHitSelectTest`, 9 releases, with and without the tick end, pings of 20, 90 and 210 ms with 5, 25 and 60 ms
 of jitter): hands (a clicker, one on the knockback's rhythm of 10.8 ticks, one on the sword's 12.5; walking and standing)
-0 failures on 42,533 samples, at most 16 of 20 on time, 4,276 left out for skipped ticks. A module over 12 CPS is flagged
+0 failures on 49,527 samples, at most 16 of 20 on time, 662 left out for skipped ticks. A module over 12 CPS is flagged
 within 80 seconds of fighting and one over 8 CPS within 5 minutes on every release and network. HitSelectB: 0 of 864
 hand engagements, the module flagged on every release while the player walks. Real traces (one 1.9+, five legit 1.8
 replayed as 1.21 and 1.21.2+): 0 failures.
-
-**Known gap.** A module user who stands still while the client skips idle ticks gives few exact samples.

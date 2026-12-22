@@ -361,6 +361,14 @@ public final class Protocols {
     }
 
     /**
+     * Whether a teleport while digging aborts the dig ({@code ABORT}) from the packet handler, before the clicks of its
+     * tick. 26.3+ {@code ClientPacketListener.handleMovePlayer}; before, only the click code aborts, after the attacks.
+     */
+    public static boolean teleportAbortsDig(int protocol) {
+        return protocol >= 777;
+    }
+
+    /**
      * The most ticks a double tap of the forward key may take ({@code sprintTriggerTime}): 7, from 1.21.9 the
      * {@code sprintWindow} option (0 to 10, default 7).
      */

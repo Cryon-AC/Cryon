@@ -181,7 +181,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         gapsBefore = gaps;
-        gaps += player.tickGap();
+        gaps += player.likelyGap();
         if (!player.skipsTicks() || !player.tickStatusOnly()) {
             // Not for the translator's idle packet, which is no tick of the client.
             tick++;
@@ -202,7 +202,9 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
                 sampleOpen = false;
             } else if (clicked && !fake) {
                 long most = age + player.skippedSince(gaps - sampleGaps, sampleFloor);
-                if (most == age || most < RESIST_TICKS) {
+                int late = RESIST_TICKS + slack(player);
+                // A range counts where all of it is early, on time or late.
+                if (most == age || most < RESIST_TICKS || age > late || age >= RESIST_TICKS && most <= late) {
                     record(player, age);
                 } else {
                     inexactSamples++;
@@ -408,9 +410,13 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         return true;
     }
 
+    private static int slack(PlayerContext player) {
+        return Protocols.newerThan18(player.protocol()) ? ON_TIME_SLACK_MODERN : ON_TIME_SLACK;
+    }
+
     private void record(PlayerContext player, long age) {
         boolean isEarly = age < RESIST_TICKS;
-        int slack = Protocols.newerThan18(player.protocol()) ? ON_TIME_SLACK_MODERN : ON_TIME_SLACK;
+        int slack = slack(player);
         boolean isOnTime = !isEarly && age <= RESIST_TICKS + slack;
         if (count == WINDOW) {
             if (early[next]) {

@@ -36,7 +36,7 @@ import java.util.function.Supplier;
  *
  * <p>It compares the player with itself, so the version does not matter. A 1.9+ client that skips idle ticks sends
  * fewer packets than it runs ticks: the click rate and the target's speed are measured only over spans proven to be one
- * tick ({@link PlayerContext#tickGap} 0), or a player who stands more would seem to click faster. Network thread,
+ * tick ({@link PlayerContext#likelyGap} 0), or a player who stands more would seem to click faster. Network thread,
  * O(1) per packet, fixed arrays, no allocation except the report.
  */
 public final class ShiftChecks implements AttackListener, PlayerContext.TickListener {
@@ -177,7 +177,7 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         now = nanos;
-        boolean oneTick = player.tickGap() == 0;
+        boolean oneTick = player.likelyGap() == 0;
         trackTarget(player, oneTick);
         if (ticksSinceHit <= FIGHT_WINDOW) {
             int attacks = player.attacksThisTick();

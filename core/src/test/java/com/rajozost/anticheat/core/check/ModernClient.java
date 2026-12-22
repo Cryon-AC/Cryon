@@ -37,6 +37,7 @@ public final class ModernClient {
     private short id = -1;
     private boolean hitNext;
     private boolean holding;
+    private int delayMs;
     private boolean ground = true;
     private double z = 0.5D;
     private double sentZ = 0.5D;
@@ -84,6 +85,11 @@ public final class ModernClient {
         hitNext = true;
     }
 
+    /** What the client sends from now on arrives {@code ms} later than its connection makes it (order kept); 0 ends it. */
+    public void delay(int ms) {
+        delayMs = ms;
+    }
+
     /** Holds everything the client sends (true), or lets it all out in one burst (false). */
     public void hold(boolean hold) {
         if (holding && !hold) {
@@ -114,7 +120,7 @@ public final class ModernClient {
         lastDown = Math.max(lastDown, server + pingMs * MS / 2 + r.nextInt(jitterMs + 1) * MS);
         down.add(new long[]{lastDown, id--, hitNext ? 1 : 0});
         hitNext = false;
-        lastUp = Math.max(lastUp, t + pingMs * MS / 2 + r.nextInt(jitterMs + 1) * MS);
+        lastUp = Math.max(lastUp, t + (pingMs / 2 + delayMs) * MS + r.nextInt(jitterMs + 1) * MS);
         while (!down.isEmpty() && down.peek()[0] <= t) {
             long[] p = down.poll();
             if (p[2] != 0) {

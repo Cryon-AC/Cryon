@@ -61,6 +61,12 @@ class ModernWTapTest {
      */
     private static Fight fight(int protocol, boolean tickEnd, float viaSpeed, Hand hand, int hitEvery, int pingMs,
                                int jitterMs, int ticks, long seed) {
+        return fight(protocol, tickEnd, viaSpeed, hand, hitEvery, pingMs, jitterMs, ticks, seed, 0);
+    }
+
+    /** {@code delayMs}: what the client sends in the tick after each hit arrives that much later. */
+    private static Fight fight(int protocol, boolean tickEnd, float viaSpeed, Hand hand, int hitEvery, int pingMs,
+                               int jitterMs, int ticks, long seed, int delayMs) {
         Fight f = new Fight();
         PlayerContext ctx = f.ctx;
         Random r = new Random(seed * 31L + protocol + hand.ordinal());
@@ -110,6 +116,8 @@ class ModernWTapTest {
         int reminder = 0;
         int release = -1;
         int hold = 0;
+        int crouchLead = 0;
+        int nextHit = hitEvery;
         int tapPhase = 0;
         int uncrouch = 0;
         int stand = 0;
@@ -157,7 +165,8 @@ class ModernWTapTest {
                 down.add(new long[]{lastDown, 0, id--});
             }
             // The client's frame: server packets, then the tick.
-            lastUp = Math.max(lastUp, t + pingMs * MS / 2 + r.nextInt(jitterMs + 1) * MS);
+            lastUp = Math.max(lastUp, t + (pingMs / 2 + (i % hitEvery == 1 ? delayMs : 0)) * MS
+                    + r.nextInt(jitterMs + 1) * MS);
             while (!down.isEmpty() && down.get(0)[0] <= t) {
                 long[] e = down.remove(0);
                 if (e[1] == 0) {
@@ -172,9 +181,18 @@ class ModernWTapTest {
             } else if (r.nextInt(400) == 0 && release < 0 && hand != Hand.MODULE && hand != Hand.MODULE_RANDOM) {
                 stand = 20 + r.nextInt(40);
             }
-            boolean hit = stand == 0 && i % hitEvery == 0 && i > 60;
-            if (hand == Hand.CROUCHED && stand == 0) {
-                if ((i + 2) % hitEvery == 0 && r.nextInt(10) != 0) {
+            // A crouching hand times its hits itself: a fixed rhythm would fix the crouch after one hit, too.
+            boolean beat = hand == Hand.CROUCHED ? i == nextHit : i % hitEvery == 0;
+            boolean hit = stand == 0 && beat && i > 60;
+            if (hand == Hand.CROUCHED && stand > 0 && beat) {
+                nextHit = i + hitEvery;
+            } else if (hand == Hand.CROUCHED && stand == 0) {
+                if (beat) {
+                    nextHit = i + hitEvery + r.nextInt(3);
+                    // How long before the next hit it crouches, if it does at all.
+                    crouchLead = r.nextInt(10) == 0 ? 0 : 2 + r.nextInt(3);
+                }
+                if (crouchLead > 0 && i + crouchLead == nextHit) {
                     sneak = true;
                     uncrouch = 3 + r.nextInt(3);
                 } else if (sneak && --uncrouch <= 0) {
@@ -313,6 +331,7 @@ class ModernWTapTest {
 
     @Test
     void handsOfEveryReleasePass() {
+        int[][] most = new int[Hand.values().length][3];
         long judged = 0;
         long excused = 0;
         for (int protocol : RELEASES) {
@@ -332,13 +351,39 @@ class ModernWTapTest {
                             }
                             judged += f.checks.judged();
                             excused += f.checks.gapExcused();
+                            int[] m = most[hand.ordinal()];
+                            m[0] = Math.max(m[0], f.checks.bestFast());
+                            m[1] = Math.max(m[1], f.checks.bestLocked());
+                            m[2] = Math.max(m[2], f.checks.bestDelayRun());
                         }
                     }
                 }
             }
         }
+        for (Hand hand : new Hand[]{Hand.KEY, Hand.DOUBLE_TAP, Hand.CROUCHED, Hand.FORWARD_ONLY}) {
+            int[] m = most[hand.ordinal()];
+            System.out.printf("1.9+ WTap legit %s: at most %d of 16 fast, %d of 20 locked, %d the same delay in a row%n",
+                    hand, m[0], m[1], m[2]);
+        }
         System.out.printf("1.9+ WTap legit: %d resets judged by WTapA, %d excused%n", judged, excused);
         assertTrue(judged > 5000);
+    }
+
+    /** Modules that hold back what they send at a hit, as if ticks without a packet came before it. */
+    @Test
+    void modulesWithDelayedHitsFail() {
+        for (int protocol : new int[]{Protocols.V1_9, 340, Protocols.V1_16_2, Protocols.V1_21}) {
+            for (int delay : new int[]{0, 35, 60, 90}) {
+                for (Object[] module : new Object[][]{{Hand.MODULE, CheckType.WTAP_A},
+                        {Hand.MODULE_RANDOM, CheckType.WTAP_D}, {Hand.MODULE_DELAY, CheckType.WTAP_E}}) {
+                    Fight f = fight(protocol, false, 20.0F, (Hand) module[0], 11, 20, 5, 6000, 1, delay);
+                    CheckType type = (CheckType) module[1];
+                    assertTrue(f.checks.violations(type) > 0, type.id() + " on " + Protocols.name(protocol)
+                            + " with hits " + delay + " ms late: " + f.checks.judged() + " judged, "
+                            + f.checks.gapExcused() + " excused, " + f.checks.lockJudged() + " in the lock");
+                }
+            }
+        }
     }
 
     @Test
