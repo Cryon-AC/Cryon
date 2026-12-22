@@ -150,7 +150,7 @@ public final class ModernBot extends Bot {
         lookFormula = Protocols.lookFormula(protocol);
         swingAfterAttack = Protocols.swingsAfterAttack(protocol);
         sneakEye = (float) Protocols.sneakEyeHeight(protocol);
-        p.motionCutoff = Protocols.motionCutoff(protocol);
+        world.protocol = protocol; // PlayerPhysics plays the release's movement code
     }
 
     /** The release's name. */

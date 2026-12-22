@@ -148,6 +148,13 @@ public final class TraceFormat {
      */
     public static final byte TRACE_CHUNK = 71;
 
+    /**
+     * Trace-only record (not a packet): {@code int entityId, double minX, minY, minZ, maxX, maxY, maxZ}, the box the
+     * client may show an entity in that a trace or replay segment starts with, right after its spawn (from 2026-12-22).
+     * See {@code ConnectionEvents.traceEntityView}.
+     */
+    public static final byte TRACE_ENTITY_VIEW = 72;
+
     private TraceFormat() {
     }
 }

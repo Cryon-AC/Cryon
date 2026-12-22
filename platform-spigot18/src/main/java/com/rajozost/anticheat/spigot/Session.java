@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.punish.SetbackFlight;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
+import com.rajozost.anticheat.core.punish.SetbackRotation;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
@@ -209,6 +210,8 @@ public final class Session {
     long setbackStallLogged = Long.MIN_VALUE;
     /** Our setbacks to the safe position and Blink's, until the client processed them ({@link #setbackOnItsWay}). */
     final SetbackFlight setbackFlight = new SetbackFlight();
+    /** Our setback teleports whose {@code S08} keeps the client's look ({@code OutboundBridge}). */
+    final SetbackRotation setbackRotation = new SetbackRotation();
     /**
      * Main thread: {@link #setbackFlight} in flight, read before this tick's drains ({@code WallService.prepare}), so a
      * setback counted as processed had its answer in the ticks those drains saw.
@@ -406,8 +409,8 @@ public final class Session {
 
     /**
      * True for the clients every check is built for: 1.8.x, and 1.7 through ViaRewind (the checks follow 1.7.10 where
-     * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get only Reach/Hitbox, Timer and
-     * Velocity, as version branches (CheckService.attach).
+     * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get only Reach/Hitbox, Timer,
+     * Velocity, KillAura, AutoClicker and PredictionA, as version branches (CheckService.attach).
      */
     public boolean fullChecks() {
         return fullChecks;

@@ -127,6 +127,21 @@ class ClientChecksTest {
     }
 
     @Test
+    void secondBrandThatIsNoStringFlagsInsteadOfThrowing() {
+        brand("vanilla");
+        // Declares 5 bytes and carries 1: readString gives null.
+        checks.onPluginMessage(ctx, "MC|Brand", new byte[]{5, 'a'});
+        assertEquals(1, count(CheckType.CLIENT_D), raised.toString());
+    }
+
+    @Test
+    void malformedBrandResentIsOneFlag() {
+        checks.onPluginMessage(ctx, "MC|Brand", new byte[]{5, 'a'});
+        checks.onPluginMessage(ctx, "MC|Brand", new byte[]{5, 'a'});
+        assertEquals(1, count(CheckType.CLIENT_D), raised.toString());
+    }
+
+    @Test
     void cheatBrand() {
         brand("LiquidBounce b73");
         assertEquals(1, count(CheckType.CLIENT_A));

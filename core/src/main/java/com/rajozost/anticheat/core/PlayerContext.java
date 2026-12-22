@@ -73,6 +73,15 @@ public final class PlayerContext implements ConnectionEvents {
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
+    /** Time of the last {@code traceSelfState}: spawns written with it start a trace or replay segment. */
+    private long snapshotNanos = Long.MIN_VALUE;
+    /**
+     * Traces before {@code traceEntityView}: how far the client may show an entity the trace starts with from its
+     * server position, in blocks (half the box). About the lag of a moving player's view: 3 interpolation ticks and a
+     * few in flight at a sprint-jump.
+     */
+    static final double SNAPSHOT_VIEW_HORIZONTAL = 1.5D;
+    static final double SNAPSHOT_VIEW_VERTICAL = 1.0D;
     /** Mobs of a tracked type beyond {@link #MAX_MOBS}: the box of their server positions only (ReachB). */
     private final MobHulls mobHulls = new MobHulls(MAX_MOB_HULLS);
     /** Most mobs given the full model at once per viewer; spawns beyond it are kept as a box ({@link MobHulls}). */
@@ -1178,7 +1187,7 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
-            teleports.onAcked(latency.ackedSequence());
+            teleports.onAcked(latency.ackedSequence(), anomaly > 0);
             if (respawnPending && latency.ackedSequence() > respawnSeq) {
                 respawnProcessed();
             }
@@ -1264,6 +1273,26 @@ public final class PlayerContext implements ConnectionEvents {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        if (nanos == snapshotNanos) {
+            snapshotView(entities.get(entityId), fixedX, fixedY, fixedZ);
+        }
+    }
+
+    /**
+     * A spawn written with the start of a trace or replay segment (same time as its {@code traceSelfState}) is the
+     * server position; the client may still be interpolating towards it or not have the latest moves. Traces from
+     * 2026-12-22 on follow it with the box the live tracker knew ({@code traceEntityView}, which replaces this one);
+     * older ones get {@link #SNAPSHOT_VIEW_HORIZONTAL} / {@link #SNAPSHOT_VIEW_VERTICAL} around it.
+     */
+    private static void snapshotView(TrackedPlayer p, int fixedX, int fixedY, int fixedZ) {
+        if (p == null) {
+            return;
+        }
+        double x = fixedX / 32.0D;
+        double y = fixedY / 32.0D;
+        double z = fixedZ / 32.0D;
+        p.viewWithin(x - SNAPSHOT_VIEW_HORIZONTAL, y - SNAPSHOT_VIEW_VERTICAL, z - SNAPSHOT_VIEW_HORIZONTAL,
+                x + SNAPSHOT_VIEW_HORIZONTAL, y + SNAPSHOT_VIEW_VERTICAL, z + SNAPSHOT_VIEW_HORIZONTAL);
     }
 
     @Override
@@ -1432,6 +1461,9 @@ public final class PlayerContext implements ConnectionEvents {
             return;
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
+        if (nanos == snapshotNanos) {
+            snapshotView(mobs.get(entityId), fixedX, fixedY, fixedZ);
+        }
     }
 
     @Override
@@ -1634,6 +1666,19 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         self.restore(x, y, z, yaw, pitch, onGround);
+        snapshotNanos = nanos;
+    }
+
+    @Override
+    public void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
+                                double maxY, double maxZ) {
+        TrackedPlayer p = entities.get(entityId);
+        if (p == null) {
+            p = mobs.get(entityId);
+        }
+        if (p != null) {
+            p.viewWithin(minX, minY, minZ, maxX, maxY, maxZ);
+        }
     }
 
     @Override
@@ -2446,6 +2491,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */
     public long unansweredTeleports() {
         return teleports.unanswered();
+    }
+
+    /**
+     * Of {@link #unansweredTeleports()}: those proven only by a transaction answer that skipped older ones. The inbound
+     * stream lost a stretch of packets there (a vanilla client never skips; BadPacketsA judges that), and the teleport
+     * answers may have been in it.
+     */
+    public long unansweredTeleportsAfterSkip() {
+        return teleports.unansweredAfterSkip();
     }
 
     /**

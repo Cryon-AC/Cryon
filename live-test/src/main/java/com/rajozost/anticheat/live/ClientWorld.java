@@ -13,6 +13,14 @@ import java.util.Map;
  */
 public final class ClientWorld implements BlockStates {
 
+    /** The client's protocol ({@link BlockStates#protocol}). */
+    int protocol = 47;
+
+    @Override
+    public int protocol() {
+        return protocol;
+    }
+
     private static final int SECTION = 4096;
 
     private final Map<Long, char[][]> chunks = new HashMap<>();

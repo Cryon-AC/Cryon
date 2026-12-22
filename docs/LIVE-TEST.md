@@ -182,8 +182,8 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   a rotation when it changed, a status-only packet only when onGround (1.21.4: or the horizontal collision) changed,
   otherwise nothing; 1.21.4 ends every tick with `CLIENT_TICK_END` and sends `PLAYER_INPUT` when the keys change,
   before the sprint/sneak commands.
-- Physics: the core's `PlayerPhysics` with `motionCutoff` 0.003 (1.9+). On flat ground nothing else differs (the
-  1.14+ axis order and the 1.16.2+ sneak edge need walls and edges).
+- Physics: the core's `PlayerPhysics` with the release's own movement branches (`ClientWorld.protocol`), so PredictionA
+  and VelocityD judge these bots too.
 - Combat: attack, then swing; the sprint hit's slowdown only with the attack charged above 0.9 (ViaVersion gives the
   attack speed 20, so it always is); the pick without the 0.1 border, with the current yaw, 1.21.4 with the 1.13+ look
   formula.

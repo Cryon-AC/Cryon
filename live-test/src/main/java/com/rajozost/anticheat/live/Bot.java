@@ -129,6 +129,8 @@ public class Bot {
     public int swings;
     public int placesSent;
     public int teleportsReceived;
+    /** Teleports that turned the view by relative 0 (yaw and pitch): the plugin's setbacks keep the client's look. */
+    public int lookKeepingTeleports;
     /** Respawn packets ({@code S07}) received. */
     public volatile int respawns;
     public float health = 20.0F;
@@ -1000,6 +1002,7 @@ public class Bot {
         p.sprinting = sprinting;
         p.moveSpeed = moveSpeed();
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+        p.crouched = keySneak; // 1.14+ Player.updatePlayerPose at the end of the tick; not read before 1.14
         if (!world.loaded(floor(p.x), floor(p.z))) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
             // of gravity, then the drag.
@@ -1444,6 +1447,9 @@ public class Bot {
             z += p.z;
         } else {
             p.motionZ = 0.0D;
+        }
+        if ((flags & 0x18) == 0x18 && tyaw == 0.0F && tpitch == 0.0F) {
+            lookKeepingTeleports++;
         }
         if ((flags & 0x10) != 0) { // X_ROT
             tpitch += pitch;

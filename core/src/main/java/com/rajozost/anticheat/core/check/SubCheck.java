@@ -38,10 +38,11 @@ public final class SubCheck {
     /**
      * Adds a failure's weight, capped at twice the threshold. A NaN weight (a NaN magnitude, or 0/0 in a check's own
      * math) counts as a full failure (2, the most {@link #fail} gives): added as is it would make the buffer NaN for the
-     * rest of the session, and a NaN buffer never reaches the threshold.
+     * rest of the session, and a NaN buffer never reaches the threshold. A negative weight counts as 0: a failure never
+     * lowers the buffer (minus infinity would leave it there for the rest of the session).
      */
     private void add(CheckSettings s, double weight) {
-        buffer = Math.min(2.0D * s.threshold, buffer + (weight == weight ? weight : 2.0D));
+        buffer = Math.min(2.0D * s.threshold, buffer + (weight == weight ? Math.max(0.0D, weight) : 2.0D));
     }
 
     public void pass(CheckSettings s) {
