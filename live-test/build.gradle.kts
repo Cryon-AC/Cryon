@@ -115,7 +115,7 @@ tasks.register<Test>("oracleTest") {
     workingDir = layout.buildDirectory.dir("oracle").get().asFile.also { it.mkdirs() }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-report.md").get().asFile.absolutePath)
-    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
@@ -129,7 +129,7 @@ tasks.register<Test>("oracle17Test") {
     workingDir = layout.buildDirectory.dir("oracle17").get().asFile.also { it.mkdirs() }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-1.7-report.md").get().asFile.absolutePath)
     systemProperty("oracle.pistonReport", layout.buildDirectory.file("oracle/piston-oracle-1.7-report.md").get().asFile.absolutePath)
-    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug", "oracle.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
