@@ -50,6 +50,8 @@ public final class PutBacks {
     private final double[] atY = new double[SIZE];
     private final double[] atZ = new double[SIZE];
     private final long[] sent = new long[SIZE];
+    /** Changed since the last flying packet: from where that one left the client, or from where it was put back since. */
+    private final boolean[] fresh = new boolean[SIZE];
     private int size;
 
     private double lastX;
@@ -105,6 +107,7 @@ public final class PutBacks {
         this.reach[size] = reach;
         this.height[size] = height;
         this.dug[size] = dug;
+        fresh[size] = true;
         atX[size] = self.x();
         atY[size] = self.y();
         atZ[size] = self.z();
@@ -120,6 +123,7 @@ public final class PutBacks {
             reach[k] = reach[k + 1];
             height[k] = height[k + 1];
             dug[k] = dug[k + 1];
+            fresh[k] = fresh[k + 1];
             atX[k] = atX[k + 1];
             atY[k] = atY[k + 1];
             atZ[k] = atZ[k + 1];
@@ -135,6 +139,21 @@ public final class PutBacks {
     public void beforeTick(SelfState self, boolean hasPos, double px, double py, double pz, long acked,
             boolean answered, boolean hit, boolean loose) {
         possible = false;
+        closer = false;
+        judge(self, hasPos, px, py, pz, acked, answered, hit, loose);
+        for (int i = 0; i < size; i++) {
+            if (fresh[i] && closer) {
+                // Put back first, then the next change: it stood there already.
+                atX[i] = x;
+                atY[i] = y;
+                atZ[i] = z;
+            }
+            fresh[i] = false;
+        }
+    }
+
+    private void judge(SelfState self, boolean hasPos, double px, double py, double pz, long acked, boolean answered,
+            boolean hit, boolean loose) {
         for (int i = size - 1; i >= 0; i--) {
             if (acked > sent[i] + WINDOW) {
                 remove(i);

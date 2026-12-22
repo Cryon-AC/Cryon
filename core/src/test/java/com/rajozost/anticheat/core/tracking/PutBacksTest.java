@@ -146,4 +146,22 @@ class PutBacksTest {
         tick(player, 0.7D, 4.0D);
         assertEquals(Double.NaN, backY);
     }
+
+    /** Put back, and in the same tick it digs the next block: that one puts it back to the same place. */
+    @Test
+    void twiceInARow() {
+        PlayerContext player = client(Protocols.V1_21);
+        tick(player, 0.7D, 4.0D);
+        dig(player, 0, 3, 0, STONE);
+        for (double y : FALL) {
+            tick(player, 0.7D, y);
+        }
+        dig(player, 1, 4, 0, STONE);
+        tick(player, 0.78D, 4.0D);
+        assertEquals(1L, player.placements());
+        tick(player, 0.86D, 4.0D);
+        tick(player, 0.7D, 4.0D);
+        assertEquals(4.0D, backY);
+        assertEquals(2L, player.placements());
+    }
 }
