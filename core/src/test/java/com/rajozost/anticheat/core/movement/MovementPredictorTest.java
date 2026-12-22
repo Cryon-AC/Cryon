@@ -146,12 +146,7 @@ class MovementPredictorTest {
         /** Legit, with the inventory opened now and then (no keys, no jump while it is open). */
         INV_LEGIT,
         /** InvMove: keeps walking and jumping with the inventory open. */
-        INV_MOVE,
-        /**
-         * Lifts itself 0.006 in each tick after one that ended alike with inputs leaving different states (a jump and
-         * a step onto a slab, keys against a wall in water), where the predictor learned the motion again.
-         */
-        TIE_LIFT
+        INV_MOVE
     }
 
     static final class Outcome {
@@ -393,12 +388,8 @@ class MovementPredictorTest {
                     return s0 >>> 4 == 30 ? 0 : s0;
                 };
             }
-            boolean afterTie = predictor.keptStarts() > 0;
             client.tick(cw, keyForward, keyStrafe, jump, item);
             client.sneaking = clientSneak;
-            if (cheat == Cheat.TIE_LIFT && afterTie) {
-                client.y += 0.006;
-            }
             if (client.uncertain) {
                 t.noJudge = true;
             }
@@ -579,7 +570,7 @@ class MovementPredictorTest {
             }
             // The ticks a cheat that acts only now and then changes: in a web, the knockback's first ticks.
             boolean exposedNow = cheat == Cheat.NOWEB ? client.webAt(w) == 1
-                    : cheat == Cheat.TIE_LIFT ? afterTie : cheat == Cheat.KB_BOOST && applyNow;
+                    : cheat == Cheat.KB_BOOST && applyNow;
             if (applyNow) {
                 kbAge = 0;
             } else if (kbAge >= 0) {
@@ -1046,26 +1037,68 @@ class MovementPredictorTest {
     }
 
     /**
-     * Two inputs that end in the same place and leave different states (a jump and a step onto a slab, keys against a
-     * wall in water): the next tick starts from each of them and is judged as strictly as any (before 2026-12-20 the
-     * motion was learned again over three ticks, at 0.01 + the difference, or not judged when the on-ground differed).
-     * A cheat that lifts itself 0.006 in exactly those ticks fails in each.
+     * Two inputs that end in the same place and leave different states (keys against a wall at the water's
+     * surface, which lift the player out, or none): the next tick starts from each of them and is judged as strictly
+     * as any (before 2026-12-20 the motion was learned again over three ticks, at 0.01 + the difference, or not judged
+     * when the on-ground differed). A cheat that lifts itself 0.006 in exactly those ticks fails in each.
      */
     @Test
     void ticksAfterATieAreJudged() {
-        long exposed = 0;
-        long judged = 0;
-        long failed = 0;
-        for (long seed = 1; seed <= 40; seed++) {
-            Outcome o = run(seed, 3000, Cheat.TIE_LIFT);
-            exposed += o.exposed;
-            judged += o.exposedJudged;
-            failed += o.exposedFailed;
+        BlockStates pool = (x, y, z) -> y < 1 || y < 6 && (Math.abs(x) > 2 || Math.abs(z) > 2) ? 1 << 4
+                : y < 3 ? 9 << 4 : 0;
+        for (boolean cheat : new boolean[] {false, true}) {
+            long exposed = 0;
+            long judged = 0;
+            long failed = 0;
+            long others = 0;
+            for (long seed = 1; seed <= 12; seed++) {
+                Random random = new Random(seed);
+                PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 1, 0.5);
+                client.trig = (int) (seed % 3);
+                client.moveSpeed = 0.1F;
+                MovementPredictor predictor = new MovementPredictor();
+                MovementPredictor.Tick t = new MovementPredictor.Tick();
+                t.exact = true;
+                t.depthStrider = 0;
+                t.walkSpeed = 0.1F;
+                t.sprintSpeed = 0.13F;
+                int forward = 0;
+                int strafe = 0;
+                for (int i = 0; i < 400; i++) {
+                    if (i % 80 == 0) {
+                        client.yaw = 90.0F * random.nextInt(4);
+                    }
+                    if (random.nextInt(4) == 0) {
+                        forward = random.nextInt(4) == 0 ? 0 : 1;
+                    }
+                    boolean afterTie = predictor.keptStarts() > 0;
+                    client.tick(pool, forward, strafe, random.nextInt(4) != 0, false);
+                    if (cheat && afterTie) {
+                        client.y += 0.006D;
+                    }
+                    t.yaw = client.yaw;
+                    t.x = client.x;
+                    t.y = client.y;
+                    t.z = client.z;
+                    t.onGround = client.onGround;
+                    predictor.tick(pool, t);
+                    boolean fails = predictor.judged() && predictor.offset() > predictor.tolerance();
+                    if (afterTie) {
+                        exposed++;
+                        judged += predictor.judged() ? 1 : 0;
+                        failed += fails ? 1 : 0;
+                    } else if (!cheat && fails) {
+                        others++;
+                    }
+                }
+            }
+            String text = "after a tie: " + exposed + " ticks, judged " + judged + ", failed " + failed;
+            System.out.println(text);
+            assertTrue(exposed >= 100, text);
+            assertEquals(exposed, judged, text);
+            assertEquals(0L, others, text);
+            assertEquals(cheat ? exposed : 0L, failed, text);
         }
-        System.out.println("after a tie: " + exposed + " ticks, judged " + judged + ", lift failed " + failed);
-        assertTrue(exposed >= 30, "ticks after a tie " + exposed);
-        assertEquals(exposed, judged, "judged");
-        assertTrue(failed >= exposed * 3 / 4, "failed " + failed + " of " + exposed);
     }
 
     /**

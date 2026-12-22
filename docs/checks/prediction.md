@@ -402,8 +402,9 @@ Measured (simulated 1.8.9 client, setbacks off):
   0-5 ticks of delay, jitter 0 or 2: 0 failures, 595 of 595 ticks judged (before 586-590). `highJumpWhileBothChange
   Fails`: a client that jumps with 5 more levels of Jump Boost exactly in that window, 1-5 ticks of delay: every such
   jump fails (before 0 of 4).
-- `MovementPredictorTest.ticksAfterATieAreJudged` (40 seeds x 3,000 ticks): 44 ticks after a tie, all judged at 1E-5;
-  a lift of 0.006 in exactly those ticks fails in 39 (before: 27 judged loosely, 0 failed).
+- `MovementPredictorTest.ticksAfterATieAreJudged`: 227 ticks after a tie (keys against a wall at the water's surface),
+  all judged at 1E-5; a lift of 0.006 in exactly those ticks fails in every one. Until 2026-12-22 the test's 44 ties
+  were a client's sine table not learned yet, not two inputs.
 - `CorpusTest`, `SimulatorTest` (baseline unchanged), `PredictionTraceTest`, `MovementSimulationTest`, all core
   prediction and movement tests: no new failure.
 
@@ -661,7 +662,10 @@ Starts and packets:
     (`knockbackMayTie`, `KnockbackTieTest`), and an explosion after one an earlier tick may have taken adds its push alone.
 11. **Sprint and Blindness**: the server's metadata can start a sprint the client's own rules refuse while blind.
 12. **Idle ticks** (1.9-1.21.1) are tried with the other sine tables too, one that touched an unknown block leaves the
-    motion unknown, and the keys may change between them (`IdleKeysTest`).
+    motion unknown, and the keys may change between them (`IdleKeysTest`). Both only for a tick that would fail, and
+    the runs try the likeliest table first: 151 simulations a packet for the worst client on 1.12.2, 235 before.
+13. **The sine table** is learned from ticks that land, not from the closest input of a tick judged within a slack
+    (`SineTableTest`, #379).
 
 0 PredictionA failures and 0 flags: `VanillaClientTest` seeds 0-127 (13 scenarios x 11 mixes of events, and every
 scenario without), `ServerEvents17Test` seeds 0-127 but one run, `BlockChangesTest` seeds 0-63. The runs that failed

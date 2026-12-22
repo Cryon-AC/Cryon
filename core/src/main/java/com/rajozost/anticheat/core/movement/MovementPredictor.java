@@ -1009,9 +1009,9 @@ public final class MovementPredictor {
         lastKeys = bestKeys;
         lastItem = bestItem && bestKeys != 0 || lastItem && bestKeys == 0;
         trigBefore = preferTrig;
-        if (t.exact && this.bestScore <= LANDED) {
-            // Only a tick that lands exactly shows the sine table: within a slack, and in a cheat's move no input
-            // explains, the closest input may be any table's.
+        if (t.exact && this.bestScore <= (fuzzy ? LANDED : EPSILON)) {
+            // Only a tick that lands shows the sine table: within a slack, and in a cheat's move no input explains,
+            // the closest input may be any table's.
             preferTrig = best.trig;
         }
         predictedX = best.x;

@@ -7,7 +7,7 @@ import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
-/** Which sine table the client uses is learned from ticks that land exactly, not from one judged within a slack (#379). */
+/** Which sine table the client uses is learned from ticks that land, not from one judged within a slack. */
 class SineTableTest {
 
     private static final BlockStates FLOOR = (x, y, z) -> y < 1 ? 1 << 4 : 0;
@@ -52,9 +52,10 @@ class SineTableTest {
     }
 
     @Test
-    void ticksThatLandExactlyDecideIt() {
+    void ticksThatLandDecideIt() {
         for (long seed = 0; seed < 50; seed++) {
             assertEquals(PlayerPhysics.TRIG_FAST, tableAfter(seed, PlayerPhysics.TRIG_FAST, 20), "seed " + seed);
+            assertEquals(PlayerPhysics.TRIG_MODERN, tableAfter(seed, PlayerPhysics.TRIG_MODERN, 60), "seed " + seed);
         }
     }
 }
