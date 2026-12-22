@@ -3,6 +3,9 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
+import com.rajozost.anticheat.core.sim.AutomationSimulation;
+import com.rajozost.anticheat.core.sim.AutomationSimulation.Activity;
+import com.rajozost.anticheat.core.sim.AutomationSimulation.Module;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
@@ -650,6 +653,124 @@ final class SimScenarios {
         s.add(bridge("sim-tower-motion", "cheat", "TowerA", "-", "motion tower: jumps again from the block just placed",
                 6, BridgeSimulation.Technique.TOWER, sim -> sim.towerMotion = true));
 
+        // Player automation (AutomationSimulation): items, inventory, fishing, the death screen and a horse, by hand and
+        // with the modules public cheat clients ship (docs/research/cheat-modules.md).
+        s.add(automation("sim-legit-pots", "legit", "-", "kit PvP, pots by hand: switch, turn down, throw, back", 301,
+                Activity.POTS, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-pots-150ms", "legit", "-", "the same on a 150 ms line, jitter 60, 30 fps", 302,
+                Activity.POTS, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 60;
+                    c.fps = 30;
+                }));
+        s.add(automation("sim-autopot", "cheat", "AutoPotA,AutoPotB,AutoPotC,BadPacketsK,PacketOrderC", "AutoPot: below 15, switch, one silent tick looking down, throw"
+                + " and switch back", 303, Activity.POTS, Module.AUTOPOT, c -> c.durationMs = 300_000));
+        s.add(automation("sim-autopot-spread", "cheat", "AutoPotC", "AutoPot over three ticks, visible look down, on the"
+                + " first low tick", 304, Activity.POTS, Module.AUTOPOT_SPREAD, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-soup", "legit", "-", "kit PvP, soup by hand: switch, eat, drop the bowl, back", 305,
+                Activity.SOUP, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-autosoup", "cheat", "AutoPotA,PacketOrderC", "AutoSoup: switch, eat, drop and switch back in one tick", 306,
+                Activity.SOUP, Module.AUTOSOUP, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-refill", "legit", "-", "potions shift-clicked to the hotbar by hand", 307,
+                Activity.REFILL, Module.NONE, c -> { }));
+        s.add(automation("sim-refill-no-open", "cheat", "RefillA", "Refill/AutoArmor without opening the inventory, a click"
+                + " every 100 ms", 308, Activity.REFILL, Module.REFILL_NO_OPEN, c -> { }));
+        s.add(automation("sim-refill-simulated", "cheat", "RefillB", "Refill/AutoArmor with simulated inventory: open, click"
+                + " and close in one tick, every 150 ms", 309, Activity.REFILL, Module.REFILL_SIMULATED, c -> { }));
+        s.add(automation("sim-legit-eat", "legit", "-", "golden apples eaten by hand", 310, Activity.EAT, Module.NONE,
+                c -> { }));
+        s.add(automation("sim-legit-eat-300ms", "legit", "-", "the same on a 300 ms line, jitter 100, 30 fps", 326,
+                Activity.EAT, Module.NONE, c -> {
+                    c.pingMs = 300;
+                    c.jitterMs = 100;
+                    c.fps = 30;
+                }));
+        s.add(automation("sim-fastuse-instant", "cheat", "FastEatA,TimerA,BadPacketsE", "FastUse Instant: 35 flying packets and the release in"
+                + " the use tick", 311, Activity.EAT, Module.FASTUSE_INSTANT, c -> { }));
+        s.add(automation("sim-fastuse-ncp", "cheat", "FastEatA,TimerA,BadPacketsE", "FastUse NCP: 20 flying packets and the release after 14"
+                + " ticks", 312, Activity.EAT, Module.FASTUSE_NCP, c -> { }));
+        s.add(automation("sim-fastuse-timer", "cheat", "FastEatA,TimerA", "FastUse with the game timer at 1.22x while eating", 313,
+                Activity.EAT, Module.FASTUSE_TIMER, c -> { }));
+        s.add(automation("sim-legit-regen", "legit", "-", "hurt now and then, natural regeneration", 314, Activity.REGEN,
+                Module.NONE, c -> { }));
+        s.add(automation("sim-regen-100", "cheat", "RegenA,TimerA,BadPacketsE", "Regen: 100 extra flying packets per tick while hurt", 315,
+                Activity.REGEN, Module.REGEN, c -> { }));
+        s.add(automation("sim-regen-10", "cheat", "RegenA,TimerA,BadPacketsE", "Regen: 10 extra flying packets per tick while hurt", 316,
+                Activity.REGEN, Module.REGEN, c -> c.packets = 10));
+        s.add(automation("sim-legit-bow", "legit", "-", "bow drawn 0.8-1.8 s by hand", 317, Activity.BOW, Module.NONE,
+                c -> { }));
+        s.add(automation("sim-fastbow", "cheat", "FastBowA,TimerA,BadPacketsD,BadPacketsI", "FastBow: use, 20 look packets and release every tick held",
+                318, Activity.BOW, Module.FASTBOW, c -> { }));
+        s.add(automation("sim-bowaimbot-silent", "cheat", "FastBowB", "BowAimbot, silent: the tick before the release looks"
+                + " 30-60 deg away", 319, Activity.BOW, Module.BOWAIMBOT_SILENT, c -> { }));
+        s.add(automation("sim-legit-fish", "legit", "-", "fishing by hand, reacts in 300-700 ms", 320, Activity.FISH,
+                Module.NONE, c -> c.durationMs = 600_000));
+        s.add(automation("sim-legit-fish-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 328,
+                Activity.FISH, Module.NONE, c -> {
+                    c.durationMs = 600_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-autofish", "cheat", "AutoFishA", "AutoFish: reels in the tick after the bite, casts again"
+                + " 500 ms later", 321, Activity.FISH, Module.AUTOFISH, c -> c.durationMs = 600_000));
+        s.add(automation("sim-legit-fish-baits", "legit", "-", "fishing by hand with the plugin's silent baits (AutoFishB),"
+                + " 2-5 s after a cast, at most every 20-40 s", 333, Activity.FISH, Module.NONE, c -> {
+                    c.durationMs = 600_000;
+                    c.baits = true;
+                }));
+        s.add(automation("sim-legit-fish-baits-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 334,
+                Activity.FISH, Module.NONE, c -> {
+                    c.durationMs = 600_000;
+                    c.baits = true;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-autofish-baits", "cheat", "AutoFishA,AutoFishB", "AutoFish against the silent baits: the"
+                + " one-tick dip reads as a bite", 335, Activity.FISH, Module.AUTOFISH, c -> {
+                    c.durationMs = 600_000;
+                    c.baits = true;
+                }));
+        s.add(automation("sim-legit-chest", "legit", "-", "opens a chest every 4-10 s, first click 250-600 ms after it"
+                + " appears, then a shift-click every 120-350 ms", 336, Activity.CHEST, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-chest-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 337,
+                Activity.CHEST, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-cheststealer", "cheat", "ChestStealerA", "ChestStealer (LiquidBounce defaults): first click in"
+                + " the first tick the window is seen, then every 150-200 ms", 338, Activity.CHEST, Module.CHESTSTEALER,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-cheststealer-instant", "cheat", "ChestStealerA,ChestStealerB,ChestStealerC", "ChestStealer"
+                + " with delay 0: every item in the first tick", 339, Activity.CHEST, Module.CHESTSTEALER_INSTANT,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
+                Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
+                Activity.DEATHS, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 300;
+                    c.jitterMs = 100;
+                }));
+        s.add(automation("sim-autorespawn", "cheat", "AutoRespawnA", "AutoRespawn: respawns in the first tick after the death",
+                323, Activity.DEATHS, Module.AUTORESPAWN, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-horse", "legit", "-", "riding a horse, jump key held 1-25 ticks", 324,
+                Activity.HORSE, Module.NONE, c -> { }));
+        s.add(automation("sim-legit-idle", "legit", "-", "standing on a stone floor, looking around", 329,
+                Activity.IDLE, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-teleports", "legit", "-", "teleported by the server every 8-28 s with a new"
+                + " rotation", 330, Activity.TELEPORTS, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-norotate", "cheat", "BadPacketsJ", "NoRotate: teleports answered with the own rotation", 331,
+                Activity.TELEPORTS, Module.NO_ROTATE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-derp", "cheat", "BadPacketsC", "Derp: headless (pitch 180) and spinning, toggled on 20 s"
+                + " of every 60 s", 332, Activity.IDLE, Module.DERP, c -> c.durationMs = 300_000));
+        s.add(automation("sim-perfect-horse-jump", "cheat", "HorseJumpA", "PerfectHorseJump: full power whatever the key", 325,
+                Activity.HORSE, Module.PERFECT_HORSE_JUMP, c -> { }));
+
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
         List<Scenario> legacy = new ArrayList<>();
         for (Scenario base : s) {
@@ -896,6 +1017,27 @@ final class SimScenarios {
             BridgeSimulation sim = new BridgeSimulation(seed, 6_000, technique, sink);
             tweak.accept(sim);
             sim.run();
+        });
+    }
+
+    /**
+     * {@link AutomationSimulation}: the player stands still, so only the families of the item, inventory, fishing,
+     * respawn and horse rules it models, the packet content and order (its flying packets follow
+     * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
+     */
+    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "FastEat", "Regen", "FastBow", "AutoFish",
+            "AutoRespawn", "HorseJump", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
+            "PingSpoof", "FakeLag", "LagScore"};
+
+    private static Scenario automation(String name, String label, String expected, String notes, long seed,
+                                       Activity activity, Module module, Consumer<AutomationSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, AUTOMATION_SCOPE, sink -> {
+            AutomationSimulation.Config c = new AutomationSimulation.Config();
+            c.seed = seed;
+            c.activity = activity;
+            c.module = module;
+            tweak.accept(c);
+            new AutomationSimulation(c, sink).run();
         });
     }
 

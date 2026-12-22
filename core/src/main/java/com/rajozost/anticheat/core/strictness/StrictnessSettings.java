@@ -36,9 +36,10 @@ public final class StrictnessSettings {
     public StrictnessSettings(boolean enabled, double start, double full, double cleanBonus, int cleanSessions,
                               double threshold, double decay, double historyCap, double historyHalfLifeDays,
                               double shiftBoost) {
-        if (!(start >= 0.0D && full > start && full <= 1.0D) || cleanBonus < 0.0D || cleanSessions < 0
-                || threshold < 0.0D || threshold > 1.0D || decay < 0.0D || decay > 1.0D || historyCap < 0.0D
-                || historyCap > 1.0D || !(historyHalfLifeDays > 0.0D) || shiftBoost < 0.0D || shiftBoost > 1.0D) {
+        // Written so NaN fails too: a NaN share would make every tightened check's settings NaN.
+        if (!(start >= 0.0D && full > start && full <= 1.0D) || !(cleanBonus >= 0.0D) || cleanSessions < 0
+                || !share(threshold) || !share(decay) || !share(historyCap) || !(historyHalfLifeDays > 0.0D)
+                || !share(shiftBoost)) {
             throw new IllegalArgumentException("adaptive: need 0 <= start < full <= 1, shares 0-1, half-life > 0");
         }
         this.enabled = enabled;
@@ -51,6 +52,10 @@ public final class StrictnessSettings {
         this.historyCap = historyCap;
         this.historyHalfLifeDays = historyHalfLifeDays;
         this.shiftBoost = shiftBoost;
+    }
+
+    private static boolean share(double v) {
+        return v >= 0.0D && v <= 1.0D;
     }
 
     @Override

@@ -113,8 +113,11 @@ can go down; a legit flag decides whether it must go up.
 **Fixed 2026-12-21:** ChestStealerB (and C) on the vanilla shift double-click with a stack on the cursor (see B).
 **Known risk:** ChestStealerC on 16+ cps sweeps over a full chest (log only). ChestStealerB on a client frame hitch:
 the presses of a frozen frame all arrive in one tick, so 4+ presses on different slots during a freeze of 200 ms or
-more fail (unchanged, no trace yet). None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is only unit tested
-(`ChestStealerChecksTest`: reactions 3-6 ticks, double-click burst, butterfly). ChestStealerB: 0 failures on 135 clicks
+more fail (unchanged, no trace yet). None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is unit tested
+(`ChestStealerChecksTest`: reactions 3-6 ticks, double-click burst, butterfly) and simulated: `sim-legit-chest` (first
+click 250-600 ms after the window, then 120-350 ms apart; 40 and 150 ms) is clean, also over 18 more runs at
+20-300 ms and 30-144 fps; `sim-cheststealer` (LiquidBounce defaults) fails A in every window, `sim-cheststealer-instant`
+fails A, B and C. ChestStealerB: 0 failures on 135 clicks
 in the own inventory in traces. Alerts only (ban-vl 0).
 
 **Missing:** a legit trace of fast chest emptying (shift-click as fast as possible, also shift double click) and

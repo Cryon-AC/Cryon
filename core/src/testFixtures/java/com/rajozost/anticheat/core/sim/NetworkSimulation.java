@@ -64,7 +64,7 @@ public final class NetworkSimulation {
         NONE,
         /** Holds every incoming packet for {@code cheatMs} while fighting (Drip/Vape Backtrack). */
         BACKTRACK,
-        /** Holds incoming packets from a hit until the next hit, at most {@code cheatMs} (PeterPleb's Backtrack). */
+        /** Holds incoming packets from a hit until the next hit, at most {@code cheatMs} (india's Backtrack). */
         BACKTRACK_ON_HIT,
         /** Holds its own packets while fighting and flushes them every {@code cheatMs} (FakeLag, LagRange). */
         FAKELAG,

@@ -534,6 +534,11 @@ public final class PistonMotion implements BlockStates {
     }
 
     @Override
+    public int protocol() {
+        return world.protocol();
+    }
+
+    @Override
     public int sharedBounds(int id) {
         return world.sharedBounds(id);
     }

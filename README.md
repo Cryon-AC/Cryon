@@ -47,28 +47,33 @@ Cryon is not yet proven on a live server with real players. Read this before you
   false-positive risks and the legit traces it has been run on (ping, jitter, packet loss). [`STATUS.md`](STATUS.md)
   has one row per check.
 
-If a legit player flags, record a trace (`/ac trace <player>`) and open an issue with it
-([`docs/TRACING.md`](docs/TRACING.md)).
+If a legit player flags: with `cryon.report` (default: op; give it to trusted testers) the player runs
+`/cryon report <reason>` right after the false flag, which saves their own last minutes pseudonymized in
+`plugins/Cryon/reports/` ([`docs/REPORT.md`](docs/REPORT.md)); staff can instead record `/ac trace <player>`
+([`docs/TRACING.md`](docs/TRACING.md)). Open a **False flag** issue with the trace. Bypasses go privately through [SECURITY.md](SECURITY.md), never into a public issue.
 
 ## Requirements
 
 | | |
 |---|---|
 | Server | PaperSpigot/Spigot 1.8.8, Java 8 or newer |
-| Clients | 1.8.9 (protocol 47). 1.7.10 through ViaRewind gets every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9+ through ViaVersion is kicked by default (`client-version.kick`); let in, it only gets Reach and Hitbox |
+| Clients | 1.8.9 (protocol 47): every check. 1.7.10 through ViaRewind: every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9+ through ViaVersion: kicked by default (`client-version.kick`); let in, they get Reach, Hitbox, Timer, Velocity, KillAura (A, B, I) and AutoClicker with their own version's geometry ([`docs/CLIENT-1.9.md`](docs/CLIENT-1.9.md)) |
 | Dependency | None: [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 is shaded and relocated into the jar |
 | Proxy (optional) | BungeeCord/Waterfall (Java 8) or Velocity (Java 11+), only for BlinkG |
 | ViaVersion/ViaRewind | On the 1.8.8 server itself, never only on the proxy: with Via on BungeeCord/Velocity every client arrives as 1.8.9, so 1.9+ and 1.7 clients get every 1.8.9 check and `client-version.kick` cannot see them (the plugin warns at startup) |
 
 ## Download
 
-Every push and pull request is built by GitHub Actions. Open the repository's **Actions** tab, pick the newest green
-**build** run on `main`, and download the artifact `Cryon-build<run>-<sha>`. The zip contains:
+**Releases** (recommended): the repository's [Releases](https://github.com/Cryon-AC/Cryon/releases) page has
+`Cryon-<version>.jar` (the server plugin), `Cryon-Proxy-<version>.jar` (the optional proxy plugin), their SHA-256 sums
+and a changelog. Every release is built from a commit on `main` whose full test suite passed
+([`docs/RELEASING.md`](docs/RELEASING.md)).
 
-- `Cryon-0.1.0-build<run>-<sha>.jar`: the server plugin.
-- `Cryon-Proxy-0.1.0-build<run>-<sha>.jar`: the optional proxy plugin.
+**Test builds:** every push and pull request is built by GitHub Actions. Open the repository's **Actions** tab, pick
+the newest green **build** run on `main`, and download the artifact `Cryon-build<run>-<sha>`. The zip contains
+`Cryon-0.1.0-build<run>-<sha>.jar` and `Cryon-Proxy-0.1.0-build<run>-<sha>.jar`.
 
-The build number is shown in the startup log (`Build: ...`), by `/ac version` and in `/ac menu`.
+The version is shown in the startup log (`Build: ...`), by `/ac version` and in `/ac menu`.
 
 ## Modules
 
@@ -153,6 +158,7 @@ Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
 | `cryon.admin` | op | All `/ac` commands. |
 | `cryon.alerts` | op | Receive alerts in chat. |
 | `cryon.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
+| `cryon.report` | op | `/cryon report [reason]`: sends the last minutes of one's own trace, pseudonymized ([`docs/REPORT.md`](docs/REPORT.md)). |
 | `cryon.lasthit` | false | Marks a guard for KillAuraL's clone (`guard-clone.guard-permissions`). |
 
 ## Configuration
@@ -203,6 +209,7 @@ privately, as described in [SECURITY.md](SECURITY.md).
 ## License and credits
 
 Cryon is free software under the [GNU General Public License v3.0](LICENSE). Code and ideas taken from other
-projects (mainly [GrimAC](https://github.com/GrimAnticheat/Grim), GPL-3.0) are listed in [CREDITS.md](CREDITS.md).
+projects (mainly [GrimAC](https://github.com/GrimAnticheat/Grim), GPL-3.0), and the licenses of every bundled or build
+library, are listed in [CREDITS.md](CREDITS.md).
 
 Minecraft is a trademark of Mojang/Microsoft. This project is not affiliated with Mojang or Microsoft.

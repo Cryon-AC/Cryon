@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -643,6 +644,16 @@ class CorpusTest {
                 }
 
                 @Override
+                public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
+                    super.serverFishSignal(nanos, kind, hookId, b, c, d);
+                    // FishBaitService calls baitSent right after this record; it judges the invisible variants only
+                    // (silent = 0, move = 1).
+                    if (kind == ConnectionEvents.FISH_BAIT) {
+                        autoFish.baitSent(ctx, null, b == 0 || b == 1);
+                    }
+                }
+
+                @Override
                 public void clientAttack(long nanos, int entityId) {
                     super.clientAttack(nanos, entityId);
                     // Runs right after the context saw the attack: would the plugin have cancelled it?
@@ -963,7 +974,7 @@ class CorpusTest {
         assertEquals(0, fastBow.failures(CheckType.FASTBOW_B), "FastBowB failed a trace");
         assertEquals(0, refill.failures(CheckType.REFILL_A), "RefillA failed a trace");
         if (!label.equals("cheat")) {
-            // The live PeterPleb cheater shift-clicks consecutive slots 50 ms after opening (refill-like), unconfirmed.
+            // The live india cheater shift-clicks consecutive slots 50 ms after opening (refill-like), unconfirmed.
             assertEquals(0, refill.failures(CheckType.REFILL_B), "RefillB failed a trace without a cheat client");
         }
         assertEquals(0, tower.failures(), "TowerA failed a trace");
