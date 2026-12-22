@@ -718,6 +718,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         } else if (effectUnsure || speedUnsure) {
             flags |= EFFECT_ALT;
         }
+        if (self.keysUnsure()) {
+            flags |= EFFECT_UNSURE;
+        }
         // After an S20 or a new entity the client holds that sprint modifier until it sets its own sprint state.
         if (speed.sprintEither(sprint)) {
             flags |= SPEED_EITHER;

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -50,6 +51,35 @@ class MissingChunkTest {
         p.motionY = 0.0;
         p.tick(WORLD, 0, 0, false, false);
         assertEquals(-0.08 * DRAG, p.motionY, 1e-12);
+    }
+
+    /** 1.16.4+: {@code ClientLevel.hasChunk} is always true, so the player falls; 1.13-1.16.3 is not judged. */
+    @Test
+    void aNewClientFallsInAMissingColumn() {
+        for (int protocol : new int[] {340, 393, Protocols.V1_16, Protocols.V1_16_4, Protocols.V1_21_5}) {
+            PlayerPhysics p = new PlayerPhysics();
+            p.x = 20.5;
+            p.y = 80.0;
+            p.z = 0.5;
+            p.tick(new BlockStates() {
+                @Override
+                public int state(int x, int y, int z) {
+                    return 0;
+                }
+
+                @Override
+                public boolean columnLoaded(int x, int z) {
+                    return false;
+                }
+
+                @Override
+                public int protocol() {
+                    return protocol;
+                }
+            }, 0, 0, false, false);
+            assertEquals((protocol >= Protocols.V1_16_4 ? -0.08 : -0.1) * DRAG, p.motionY, 1e-12, "" + protocol);
+            assertEquals(protocol >= Protocols.V1_13 && protocol < Protocols.V1_16_4, p.uncertain, "" + protocol);
+        }
     }
 
     @Test

@@ -92,8 +92,13 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   tick with the new player's onGround (false). `PlayerContext.loadingWorld` lasts from the respawn to the first
   position of its own, which a new player always sends. A camera on another entity (`isControlledCamera`) and a dead
   player send no movement either. 1.8.9 sends no flying packet in any of these ticks, and 1.21.2-1.21.3 always tick:
-  their `LocalPlayer.tick` has no chunk check (up to 1.21.1 `hasChunkAt`), so a teleport into a missing chunk of the
+  their `LocalPlayer.tick` has no chunk check (up to 1.21.1 `hasChunkAt`, always true on the client: decompiled
+  1.16.5 `ClientLevel.hasChunk`), so a teleport into a missing chunk of the
   same world stops no 1.21.2+ client.
+- **Respawn** (decompiled 1.16.5): `handleRespawn` hands the old player's sneak key and sprint flag to the new one as
+  `wasShiftKeyDown`/`wasSprinting`, so a held key is not sent again and one let go ends with its first tick
+  (`Protocols.respawnKeepsKeys`, taken as 1.16+; 1.8-1.15 start with neither). In a column it has not got, the player
+  falls with gravity (`travel`: `!hasChunkAt` never holds); up to 1.12.2 it sinks at 0.1; 1.13-1.16.3 not read.
 - **1.21+ use-item rotation**: 1.21's `USE_ITEM` carries the rotation and 1.20.5 has none, so with
   `fix-1_21-placement-rotation` (default on, `BlockItemPacketRewriter1_21`) ViaVersion writes a position-and-look packet
   before every one: its stored last position and onGround, the use's rotation. It marks the tick's movement, so it is

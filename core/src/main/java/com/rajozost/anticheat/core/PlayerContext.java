@@ -2126,7 +2126,11 @@ public final class PlayerContext implements ConnectionEvents {
         respawnPending = false;
         loadingTicks = 0;
         teleports.respawnProcessed();
-        self.reset();
+        if (Protocols.respawnKeepsKeys(protocol())) {
+            self.resetKeepingKeys();
+        } else {
+            self.newEntity();
+        }
     }
 
     @Override
@@ -2145,6 +2149,7 @@ public final class PlayerContext implements ConnectionEvents {
         mobHulls.destroyAll(latency.sentSequence());
         riding.clear();
         ridingResetSeq = latency.sentSequence();
+        self.respawnWritten();
         respawnPending = true;
         respawnSeq = latency.sentSequence();
         teleports.markRespawn();
