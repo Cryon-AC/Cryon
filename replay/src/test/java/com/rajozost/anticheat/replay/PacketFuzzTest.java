@@ -105,8 +105,6 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN = new TreeMap<>();
 
     static {
-        KNOWN.put("BacktrackA", new Known(4, "#131: a steady 10-20 fps in a fight with jitter; answers wait up to a "
-                + "frame while the ticks still look smooth"));
         KNOWN.put("BacktrackE", new Known(8, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
                 + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "

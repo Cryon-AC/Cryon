@@ -123,6 +123,11 @@ final class AttackQueue {
         uplink.onAnswer(nanos, nanos - rttNanos, latency.floorNanos(nanos));
     }
 
+    /** {@link CalmJitter#allowanceNanos}. */
+    long calmAllowanceNanos(long nanos, long floor) {
+        return calmJitter.allowanceNanos(nanos, floor);
+    }
+
     /** A flying packet ended a client tick. */
     void onTick(long nanos) {
         uplink.onTick(nanos);

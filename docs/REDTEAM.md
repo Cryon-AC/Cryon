@@ -29,7 +29,9 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   `hitboxTop` with `aimHeight` (a box grown upwards only) and `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
-  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
+  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
+  `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` (a client whose frame rate falls, or that stutters, in fights) and
+  `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), `MovementSimulation.velocityHorizontal`
   / `velocityVertical`, and for the velocity duel (2026-12-20) `velocityChance` / `velocityGroundOnly` /
   `velocitySneakTap`, `kbHoldMs` / `kbHoldChance`, `jumpResetChance` / `jumpNoise`, `kbTimerSpeed` / `kbTimerTicks` /
   `kbTimerCatchUp`, `hitMin` / `hitRange` and `bracketKnockback` (a transaction right before and after each `S12`, as
@@ -90,7 +92,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
 | Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
-| Smart Backtrack, 80 ms line | **39 ms** per hit (51 before G judged floors over 80 ms) | hold 16-63 ms, 99 % of hits | BacktrackG |
+| Smart Backtrack, 80 ms line | **47 ms** per hit (39 until 2026-12-22: the search had missed this setting, the checks before #131 pass it too; 51 before G judged floors over 80 ms) | hold 63 ms, 75 % of hits | BacktrackF |
+| Smart Backtrack, released in the client's tick, 80 / 20 ms line (2026-12-22, #131) | **42 ms** per hit / **closed** | | BacktrackE / BacktrackA |
 | Smart Backtrack, 150 ms line | **42 ms** per hit | hold 26-69 ms, 89 % of hits | BacktrackF |
 | Smart Backtrack, 150 ms line, two opponents hit in turn | **45 ms** per hit (138 before F kept a chain per target) | | BacktrackF |
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
@@ -333,6 +336,16 @@ under server lag, even at 5 s stalls every 10 s. The one false flag was AutoClic
 and jumps on the client, and the clicks around it lined up the bounds of a few 50-interval blocks. Since #333 a block
 during which the server paused (own transactions 150+ ms apart) is not judged. KnockbackDelayB, the case #328 fixed on a busy server, is outside this
 generator's scope (its player ignores knockback); the live test is the place to run lag against it.
+
+## False flags of slow clients
+
+`slowframes-*` do the same with the client's frames (2026-12-22, #131): it answers at the start of a frame, so a slow
+frame delays the answers as a held packet does.
+
+| Slow frames, only in fights (20 ms line, 60 fps between them) | Tolerated without a false flag | First false flag |
+|---|---|---|
+| A lower frame rate | down to **7.6 fps** (22 before #131, BacktrackA) | FakeLagA |
+| Six long frames a second | up to **155 ms** each | FakeLagA |
 
 ## Limits
 

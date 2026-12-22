@@ -2908,6 +2908,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
+     * How far beyond {@code floor} this player's answers come while not fighting ({@link CalmJitter#allowanceNanos}), or
+     * -1 while fewer than 10 of the last 60 seconds were calm. Network thread.
+     */
+    public long calmAllowanceNanos(long nanos, long floor) {
+        return attacks.calmAllowanceNanos(nanos, floor);
+    }
+
+    /**
      * How far the latest right click on an entity lay beyond the entity reach when it arrived (positive = impossible),
      * or NaN when it could not be judged. Set before the interact listeners run.
      */
