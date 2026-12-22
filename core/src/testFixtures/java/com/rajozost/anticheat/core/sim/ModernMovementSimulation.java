@@ -117,8 +117,9 @@ public final class ModernMovementSimulation {
      */
     public int velocityDelayTicks;
     public int velocityCutTicks = 1;
-    /** The cut above applies to explosions too (their share of what they add). */
+    /** The cut above applies to explosions (their share of what they add), and to knockbacks ({@code S12}). */
     public boolean velocityExplosions;
+    public boolean velocityKnockbacks = true;
     /** Knockback Delay: the velocity and every packet after it (transactions too) held this long, on this share. */
     public double kbHoldMs;
     public double kbHoldChance = 1.0D;
@@ -186,8 +187,17 @@ public final class ModernMovementSimulation {
         this.arena = new Arena(seed, features);
     }
 
-    public void run() {
-        // Head hitters: two blocks of room under a ceiling over one side (or all of it), where the jump delay matters.
+    /**
+     * The blocks a run plays in: the {@link Arena} of the seed and features, with the run's head hitters (two blocks of
+     * room under a ceiling over one side, or all of it with {@code ceilingAll}). A replay of a run's trace judges in it.
+     */
+    public static Arena arena(long seed, int features, boolean ceilingAll) {
+        Arena arena = new Arena(seed, features);
+        headHitters(arena, ceilingAll);
+        return arena;
+    }
+
+    private static void headHitters(Arena arena, boolean ceilingAll) {
         for (int x = 1; x <= 22; x++) {
             for (int z = 1; z <= 22; z++) {
                 if ((ceilingAll || x >= 2 && x <= 8 && z >= 2 && z <= 21) && arena.state(x, 1, z) == 0
@@ -196,6 +206,11 @@ public final class ModernMovementSimulation {
                 }
             }
         }
+    }
+
+    public void run() {
+        // Head hitters: two blocks of room under a ceiling over one side (or all of it), where the jump delay matters.
+        headHitters(arena, ceilingAll);
         long nanos = 1_000_000_000L;
         sink.clientVersion(nanos, protocol);
         if (tickEnd) {
@@ -300,7 +315,8 @@ public final class ModernMovementSimulation {
                         vy = LowPrecisionVelocity.component(vy, scale);
                         vz = LowPrecisionVelocity.component(vz, scale);
                     }
-                    boolean cut = cheatsVelocity && (velocityChance >= 1.0D || vr.nextDouble() < velocityChance)
+                    boolean cut = cheatsVelocity && velocityKnockbacks
+                            && (velocityChance >= 1.0D || vr.nextDouble() < velocityChance)
                             && (!velocityGroundOnly || client.onGround);
                     if (txHoldMs > 0.0D && (txHoldChance >= 1.0D || vr.nextDouble() < txHoldChance)) {
                         txHoldUntil = clientT + (long) (txHoldMs * 1_000_000.0D);
@@ -393,6 +409,7 @@ public final class ModernMovementSimulation {
             int keptForward = forward;
             int keptStrafe = strafe;
             boolean keptJump = jump;
+            boolean keptSprintKey = sprintKey;
             if (resetNow) {
                 forward = 1;
                 strafe = 0;
@@ -516,6 +533,7 @@ public final class ModernMovementSimulation {
                 forward = keptForward;
                 strafe = keptStrafe;
                 jump = keptJump;
+                sprintKey = keptSprintKey;
             }
             if (cheat == Cheat.STEP && grounded && client.collidedHorizontally) {
                 step(client, bx, bz);
@@ -768,23 +786,28 @@ public final class ModernMovementSimulation {
         velocity(t, vx, vy, vz);
     }
 
-    /** An {@code S12} for the client, between its transactions when {@link #bracketKnockback}. */
+    /**
+     * An {@code S12} for the client, between its transactions when {@link #bracketKnockback}: one flush, so they arrive
+     * together (as {@code MovementSimulation} delivers them).
+     */
     private void velocity(long t, int vx, int vy, int vz) {
-        if (bracketKnockback) {
-            bracket(t);
+        if (!bracketKnockback) {
+            sink.serverEntityVelocity(t, SELF, vx, vy, vz);
+            deliver(t, KIND_VELOCITY, vx, vy, vz);
+            return;
         }
+        long when = arrival(t);
+        bracket(t, when);
         sink.serverEntityVelocity(t, SELF, vx, vy, vz);
-        deliver(t, KIND_VELOCITY, vx, vy, vz);
-        if (bracketKnockback) {
-            bracket(t);
-        }
+        toClient.add(new long[] {when, KIND_VELOCITY, vx, vy, vz});
+        bracket(t, when);
     }
 
-    private void bracket(long t) {
+    private void bracket(long t, long when) {
         short id = tx;
         tx = (short) (tx == Short.MIN_VALUE ? -1 : tx - 1);
         sink.serverTransaction(t, 0, id, false);
-        deliver(t, KIND_TX, id, 0, 0);
+        toClient.add(new long[] {when, KIND_TX, id, 0, 0});
     }
 
     /** An explosion's push on the player (TNT or a fireball a few blocks away): up and away, as floats. */
@@ -793,16 +816,23 @@ public final class ModernMovementSimulation {
         float ey = (float) (0.1D + pr.nextDouble() * 0.6D);
         float ez = (float) (pr.nextGaussian() * 0.5D);
         sink.serverExplosion(t, ex, ey, ez);
-        deliver(t, KIND_EXPLOSION, Float.floatToIntBits(ex), Float.floatToIntBits(ey), Float.floatToIntBits(ez));
+        long when = arrival(t);
+        toClient.add(new long[] {when, KIND_EXPLOSION, Float.floatToIntBits(ex), Float.floatToIntBits(ey),
+            Float.floatToIntBits(ez)});
         if (bracketKnockback) {
             // OutboundBridge: a transaction after the explosion.
-            bracket(t);
+            bracket(t, when);
         }
     }
 
     private void deliver(long sent, int kind, long a, long b, long c) {
+        toClient.add(new long[] {arrival(sent), kind, a, b, c});
+    }
+
+    /** When a packet written at {@code sent} reaches the client: after the ping and some jitter, in order. */
+    private long arrival(long sent) {
         long when = Math.max(lastDelivery, sent + half + JITTER_STEP * r.nextInt(3));
         lastDelivery = when;
-        toClient.add(new long[] {when, kind, a, b, c});
+        return when;
     }
 }

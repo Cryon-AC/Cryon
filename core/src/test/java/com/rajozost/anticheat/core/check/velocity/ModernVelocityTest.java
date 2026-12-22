@@ -111,4 +111,65 @@ class ModernVelocityTest {
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
+
+    /** A cheat of {@link ModernMovementSimulation} and the family that must flag it on every release. */
+    private static void expect(String family, Consumer<ModernMovementSimulation> cheat, String what) {
+        List<String> missed = new ArrayList<>();
+        for (int protocol : CHEAT_RELEASES) {
+            boolean tickEnd = Protocols.sendsTickEnd(protocol);
+            Outcome o = run(protocol, 1, tickEnd, sim -> {
+                legit(sim, 3);
+                cheat.accept(sim);
+            });
+            if (o.family(family) == 0) {
+                missed.add(protocol + (tickEnd ? "+end" : "") + " " + o.flags);
+            }
+        }
+        assertTrue(missed.isEmpty(), what + " not flagged by " + family + " on " + missed);
+    }
+
+    static final int[] CHEAT_RELEASES = {Protocols.V1_9, 340, 754, 767, Protocols.V1_21_5, 773, Protocols.V1_21_11};
+
+    @Test
+    void refusedKnockbackIsFlaggedOnEveryRelease() {
+        expect("Velocity", sim -> {
+            sim.velocityHorizontal = 0.0D;
+            sim.velocityVertical = 0.0D;
+        }, "refused");
+    }
+
+    @Test
+    void partialKnockbackIsFlaggedOnEveryRelease() {
+        expect("Velocity", sim -> sim.velocityHorizontal = 0.8D, "80 % horizontal");
+        expect("Velocity", sim -> sim.velocityVertical = 0.8D, "80 % vertical");
+    }
+
+    /** VelocityD (the movement engine's share search) on the explosion's push alone. */
+    @Test
+    void cutExplosionsAreFlaggedOnEveryRelease() {
+        expect("Velocity", sim -> {
+            sim.velocityHorizontal = 0.5D;
+            sim.velocityVertical = 0.5D;
+            sim.velocityExplosions = true;
+            sim.velocityKnockbacks = false;
+        }, "explosions 50 %");
+    }
+
+    @Test
+    void delayedCutsAreFlaggedOnEveryRelease() {
+        expect("Velocity", sim -> {
+            sim.velocityHorizontal = 0.8D;
+            sim.velocityDelayTicks = 1;
+        }, "80 % a tick late");
+    }
+
+    /** Knockback Delay was judged for 1.8.9 only before 2026-12-22: every hold passed on 1.9+. */
+    @Test
+    void heldKnockbackIsFlaggedOnEveryRelease() {
+        expect("KnockbackDelay", sim -> sim.kbHoldMs = 300.0D, "300 ms on every knockback");
+        expect("KnockbackDelay", sim -> {
+            sim.kbHoldMs = 300.0D;
+            sim.kbHoldChance = 0.1D;
+        }, "300 ms on one in ten");
+    }
 }

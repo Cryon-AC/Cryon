@@ -138,6 +138,27 @@ v+1 was written) against flyings' read times. It therefore also holds up to a ro
 before it saw the knockback. Those can only add gaps, so the mix errs towards "not smooth" (frozen), never towards
 held. The onset and the gaps are durations on the same clock, so they compare directly.
 
+## 1.9+ clients (ViaVersion, 2026-12-22)
+
+Registered for 1.9+ clients too (before: only Velocity judged them, so a held knockback passed on every release), as a
+version branch and flag only (`CheckService.viaFlagOnly`). A-C and E need only the answers around the `S12` and the
+times of the client's own packets, which Via forwards in order (1.17+ answers a ping instead of a transaction, on the
+same thread and at the same point of the frame). Two branches:
+
+- A packet the translator writes for a tick the client skipped (`PlayerContext.tickIdlePacket`, on its own 50 ms clock)
+  is no tick of the client: it neither makes a freeze look smooth nor counts for D.
+- A client that skips idle ticks (1.9-1.21.1, `PlayerContext.skipsTicks`): a skipped tick moves D's schedule, so a D
+  window (reference or knockback) is counted only if every tick in it after the first is one the client's motion
+  proves came right after the one before (`PlayerContext.movedEveryTick`). Idle gaps make a hold look frozen (E, with
+  its own rate on the other answer pairs), never smooth. 1.21.2+ with the tick end sends every tick: D as for 1.8.9.
+
+Measured (`ModernVelocityTest`, a fight: a knockback about every second, explosions, two pushes in a tick, the
+plugin's transaction brackets; 6,000 ticks): legit 0 flags on 12 releases with and without the tick end. A 300 ms hold
+on every knockback: A, B, C on 1.12.2, 1.16.5, 1.21.1 and 1.21.9+; on one in ten: C (and A). 30 ms on every knockback:
+A and B. D judged about 250 knockback windows on 1.21.9+ with the tick end, none on clients that skip ticks in this
+simulator (the walker's moves rarely prove every tick). Red team per release: `via-velocity-kbdelay-*`
+(`docs/REDTEAM.md`).
+
 ## Buffer
 
 A failure adds `1 + min(1, onset / 200 ms)`, a knockback that was not held removes `decay`. Defaults: threshold 2.5,
