@@ -914,7 +914,7 @@ public final class PlayerContext implements ConnectionEvents {
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             attacks.onTick(nanos);
-            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick && tickGap == 0);
+            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick && skippedBeforeTick == 0);
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);

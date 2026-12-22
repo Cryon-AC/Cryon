@@ -35,6 +35,8 @@ class ModernInteractTest {
     private double pz = 0.5;
     private float yaw = -90F;
     private float pitch;
+    private float sentYaw = -90F;
+    private float sentPitch;
     private short nextTransaction = -1;
 
     private void start(int protocol) {
@@ -59,8 +61,12 @@ class ModernInteractTest {
         ctx.clientTransaction(now += MS, 0, id, true);
     }
 
+    /** As every client, a look only when it turned (from 1.17 an equal one may belong to a cancelled use). */
     private void tick() {
-        ctx.clientFlying(now += 50 * MS, true, px, 64, pz, true, yaw, pitch, true);
+        boolean turned = yaw != sentYaw || pitch != sentPitch;
+        ctx.clientFlying(now += 50 * MS, true, px, 64, pz, turned, yaw, pitch, true);
+        sentYaw = yaw;
+        sentPitch = pitch;
     }
 
     private void sneak() {
