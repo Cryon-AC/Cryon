@@ -1722,7 +1722,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOBLOCK_B, "Released (C07) and blocked (C08) in the same tick (vanilla only does one per tick). AutoBlock around the hit, NoSlow switch.");
         CHECK_TEXT.put(CheckType.PACKETORDER_A, "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.");
         CHECK_TEXT.put(CheckType.PACKETORDER_C, "Switched hotbar slot where a 1.8.9 client never sends it (only at the tick start or right before an attack, dig or use). NoSlow and AutoBlock switch modes.");
-        CHECK_TEXT.put(CheckType.PACKETORDER_D, "Opened the inventory, dropped an item or clicked a window in an order no tick sends (AutoArmor, InventoryCleaner, AutoPot).");
+        CHECK_TEXT.put(CheckType.PACKETORDER_D, "Opened the inventory, dropped an item or clicked a window in an order no tick sends, or fought in the tick a window closed (AutoArmor, InventoryCleaner, AutoPot, ChestStealer).");
         CHECK_TEXT.put(CheckType.PACKETORDER_E, "Picked up and shift-clicked items in the same tick (vanilla: all clicks of a tick see the same shift key). AutoArmor, InventoryCleaner, Refill.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
@@ -1815,7 +1815,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_F, "The aim slid onto the target and almost never went past its middle (at most 4 of 150); humans overshoot (AimAssist).");
         CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), or most turns onto a player were at full speed from their first tick.");
         CHECK_TEXT.put(CheckType.AIM_I, "Hit the same point on the target in 20 hits in a row while the target moved around the player.");
-        CHECK_TEXT.put(CheckType.AIM_J, "The aim followed the target's movements without human reaction time (0-1 tick instead of 2-6) over 20 seconds of combat (AimAssist).");
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
         CHECK_TEXT.put(CheckType.AIM_K, "In fights the aim kept landing on the exact float a GCD fix computes (whole mouse steps added "
                 + "once per tick), not the one a mouse makes frame by frame. Catches auras that round their turns to the mouse step.");
@@ -1824,8 +1823,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_N, "Combat mouse acceleration is unusually repetitive compared with the player’s calm mouse movement.");
         CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
                 + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");
-        CHECK_TEXT.put(CheckType.AIM_O, "In one fight the yaw followed the target for 12+ ticks while the pitch did not move at all "
-                + "(not even one mouse step). A hand tracking a player also moves the mouse up and down; catches aim assists that only turn the yaw.");
+        CHECK_TEXT.put(CheckType.AIM_P, "The aim followed the target like no hand can: over 20+ seconds of fighting it answered the target's sudden "
+                + "moves within 100 ms of seeing them (a human needs 150-250 ms), or it tracked the target for 12+ ticks while the pitch did not "
+                + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own hand.");
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");

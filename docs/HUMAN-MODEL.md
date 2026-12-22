@@ -109,10 +109,28 @@ for 17+ s, `docs/checks/autoclicker.md`). A long legit trace of a fast, steady c
 fitted hand or a legit trace fails; `HumanSessionsTest` (`-Dhumanclicks=true`) plays hours of every clicker through the
 AutoClicker checks. Results and the defaults they moved: `docs/research/margin-audit-2026-12-22.md`.
 
+## Moving opponents
+
+`KillAuraSimulation.Profile.track` plays a fight in which both players move: a `Track` holds, per client tick, where the
+player stands and where the client should show the opponent. The server sends the moves that lead there every other tick,
+each between two transactions (the exact position is known, as from the plugin's `Pinger`), and the client interpolates
+them over three ticks; the hand sees the frames' positions.
+
+- `FightTracks` (replay tests) cuts the tracks from the legit corpus: every run of ticks on one opponent, back to back
+  with a short walk between; 20 minutes over the 14 traces. `AimReflexTest.strafes` draws random ones for `core`.
+- `Profile.assistShare` puts an aim assist on top of the hand: a share of the angle left per tick, spread over the
+  frames in whole mouse counts, for the yaw and with `assistPitch` the pitch.
+- `SimScenarios` `sim-legit-fight-*`: every hand in 10 minutes of these fights, judged by
+  the Aim, KillAura, Reach, Hitbox and Misplace families. The red team's
+  `aim-assist-hand` searches the assist's strength on them, `clicker-human-model` the clicks' rate, spread, double
+  clicks and hesitation without fatigue.
+
+A hand keeps its crosshair on the opponent 40 % of the fight time here (it hits standing opponents almost always).
+
 ## Limits
 
-- `KillAuraSimulation`'s opponents stand still, so the target's direction changes only by the own strafe: slower than
-  in the fights the hands were fitted on. A moving opponent is the next step for the aim red team (#243).
+- The scenarios of "In the simulator" have opponents that stand still, so the target's direction changes only by the own
+  strafe: slower than in the fights the hands were fitted on.
 - Short traces fit loosest: `keepsprint-slinky-trace6` (293 fight ticks) and `legit-highping-200ms-25min` (69 ticks
   for AimM's fit).
 - Seven clickers and fourteen hands from a handful of players; more legit traces (`/cryon trace`, any skill) widen it.

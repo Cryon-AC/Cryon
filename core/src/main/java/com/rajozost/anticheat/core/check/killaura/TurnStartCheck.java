@@ -46,6 +46,8 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     static final int ATTACK_WINDOW = 20;
     static final int WINDOW = 12;
     static final int LIMIT = 7;
+    /** What a failure adds: at a threshold of 3.5 to 4 the second one confirms. */
+    static final double WEIGHT = 2.25D;
     static final int MIN_GAP_MILLIS = 35;
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
@@ -219,7 +221,7 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
         int full = Integer.bitCount(window);
         mostFull = Math.max(mostFull, full);
         if (full >= LIMIT && waitingFull) {
-            check.fail(player, s, sink, 1.0D, String.format(
+            check.failWeighted(player, s, sink, WEIGHT, 1.0D, String.format(
                     "%d of the last %d turns onto a player were at full speed from their first tick (last: %.1f of %.1f"
                             + " deg in it, then #%d attacked)", full, WINDOW, waitingFirst, waitingTotal, waitingFor));
         } else {

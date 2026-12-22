@@ -1,4 +1,4 @@
-# Margin audit, 2026-12-20 (ai:claude-2, #44)
+# Margin audit, 2026-12-20 (team-3, #44)
 
 `MarginAuditTest` (`./gradlew :replay:test --tests '*MarginAuditTest*' -Dmargins.audit=true`, opt-in, not in CI) on
 `main` at `d5e0489`: 270 traces (corpus, archive, simulator patterns). For each of the 37 enabled checks with a

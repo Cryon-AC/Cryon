@@ -853,6 +853,35 @@ fighting.
   judged). E and J follow with the 1.9+ shield. Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and
   AutoClicker" and "Aim".
 
+## Modern servers (from 2026-12-22)
+
+On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) A, B, D, F, G,
+I, M and N and every Aim check judge 1.20.5+ clients by the same version branches, on what that server itself says:
+
+- **Turns by the server.** `ClientboundPlayerRotationPacket` (1.21.2+) turns the player without a teleport id and is
+  answered at once with a look packet; `ServerTurns` matches the answer by the transactions around it, so neither the
+  turn nor the answer is the player's hand. `ClientboundPlayerLookAtPacket` has no answer: the next turn is unknown.
+- **Size.** Aim, snaps and the triggerbot look from the eye and at the box as the server's pose, `scale` and
+  `entity_interaction_range` make them, for the player and for the target.
+- **KillAuraI counts a click on a block.** A 1.9+ client sends the START of a dig before its swing, and a block that
+  breaks at once gives no ABORT. Such a click missed the player next to it, as a click into the air does. Without it
+  the packet fuzzer's legit clients were flagged (they click on blocks around their target); also right for 1.9+
+  clients on a 1.8 server.
+
+E and J need the modern shield and item uses (phase 5).
+
+Measured:
+
+- `PacketFuzzTest.modernServer`, 2,000 connections of 1.20.5-26.4 clients (about 66 hours of play, with `/rotate`, look-at,
+  scale and reach changes): 0 flags of KillAuraA, B, D, I, M and N. The fuzzer's mouse is no hand, so it says nothing
+  about F, G and Aim.
+- `ModernServerAuraTest` (simulated hands and auras, 1.20.5 and 1.21.11): every legit profile and mouse x 3 seeds without
+  a failure; every aura of the 1.9+ aim simulation, no swing (A) and two players a tick (B) confirmed. It does not turn
+  or resize the player.
+- Paper 1.21.11 (`LiveModernServerTest`): no swing gives KillAuraA, everyone near in one tick KillAuraB, a look at the
+  target only for the tick of the hit KillAuraG; no flag on the two legit clients, which the server turns 5 times in the
+  fight. One single AimD failure by chance was seen in a run (equal small turns, not confirmed).
+
 ## Ideas from other anticheats
 
 Studied for ideas only, no code copied. NoCheatPlus (GPLv3): `NoSwing`, the multi-target `Angle` heuristic, `Visible`

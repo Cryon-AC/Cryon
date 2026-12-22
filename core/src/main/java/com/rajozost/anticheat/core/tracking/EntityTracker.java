@@ -38,10 +38,13 @@ public final class EntityTracker {
     }
 
     public void onSpawn(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
-        TrackedPlayer p = new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore);
+        track(new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore));
+    }
+
+    private void track(TrackedPlayer p) {
         p.setPoses(poses);
         p.setVersion(protocol);
-        players.put(entityId, p);
+        players.put(p.entityId(), p);
     }
 
     /** The viewer's release: how its client applies every tracked entity's updates from now on. */
@@ -73,6 +76,11 @@ public final class EntityTracker {
         players.put(entityId, mob);
     }
 
+    /** A player from a modern server's spawn packet, whose position is in blocks. */
+    public void onSpawnAt(int entityId, double x, double y, double z, long seqBefore) {
+        track(TrackedPlayer.spawnedAt(entityId, -1, x, y, z, seqBefore));
+    }
+
     /** Forgets an entity at once (its id was taken by another spawn). */
     public void forget(int entityId) {
         players.remove(entityId);
@@ -101,6 +109,31 @@ public final class EntityTracker {
         TrackedPlayer p = players.get(entityId);
         if (p != null) {
             p.onTeleport(fixedX, fixedY, fixedZ, seqBefore);
+        }
+        return p;
+    }
+
+    /** A modern server's relative move ({@link TrackedPlayer#onDelta}). Returns the entity, or null if not tracked. */
+    public TrackedPlayer onDelta(int entityId, int dx, int dy, int dz, long seqBefore) {
+        TrackedPlayer p = players.get(entityId);
+        if (p != null) {
+            p.onDelta(dx, dy, dz, seqBefore);
+        }
+        return p;
+    }
+
+    /**
+     * A modern server's absolute position ({@link TrackedPlayer#onPosition}, or {@link TrackedPlayer#onTarget} when
+     * later relative moves do not add to it). Returns the entity, or null if not tracked.
+     */
+    public TrackedPlayer onPosition(int entityId, double x, double y, double z, boolean base, long seqBefore) {
+        TrackedPlayer p = players.get(entityId);
+        if (p != null) {
+            if (base) {
+                p.onPosition(x, y, z, seqBefore);
+            } else {
+                p.onTarget(x, y, z, seqBefore);
+            }
         }
         return p;
     }

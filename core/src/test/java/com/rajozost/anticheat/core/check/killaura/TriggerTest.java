@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -27,6 +28,9 @@ class TriggerTest {
     private long t = 10;
 
     TriggerTest() {
+        if (server() != 47) {
+            ctx.serverVersion(0, server());
+        }
         if (protocol() != 47) {
             ctx.clientVersion(0, protocol());
         }
@@ -37,7 +41,11 @@ class TriggerTest {
         ctx.addPlaceListener(checks);
         ctx.addDigListener(checks);
         ctx.serverJoinGame(0, 1);
-        ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
+        if (server() != 47) {
+            ctx.serverEntitySpawn(2, TARGET, -1, 2.5, 64, 0.5);
+        } else {
+            ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
+        }
         ctx.serverTransaction(2, 0, (short) -1, false);
         ctx.clientTransaction(3, 0, (short) -1, true);
         tick(0.0F);
@@ -46,6 +54,11 @@ class TriggerTest {
 
     /** The client's protocol: 1.8.9 here, a 1.9+ release in {@link ViaTriggerTest}. */
     int protocol() {
+        return 47;
+    }
+
+    /** The server's protocol: 1.8.8 here, a modern one in {@link ViaTriggerTest}. */
+    int server() {
         return 47;
     }
 
@@ -93,6 +106,32 @@ class TriggerTest {
         for (int i = 0; i < 240; i++) {
             float yaw = (i / 4) % 2 == 0 ? ON : OFF;
             tick(yaw, i % 2 == 0, last == ON);
+            last = yaw;
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
+
+    /** As {@link #humanWhoClicksThroughMissesPasses}, with a block behind the target: the misses click on that. */
+    @Test
+    void humanWhoseMissesClickOnABlockPasses() {
+        boolean modern = Protocols.swingsAfterAttack(protocol());
+        ctx.serverGameMode(t++, ConnectionEvents.GAME_MODE_SURVIVAL);
+        float last = 0.0F;
+        for (int i = 0; i < 480; i++) {
+            float yaw = (i / 4) % 2 == 0 ? ON : OFF;
+            if (i % 2 == 0 && last == OFF) {
+                if (!modern) {
+                    ctx.clientSwing(t++);
+                }
+                ctx.clientDigging(t++, ConnectionEvents.DIG_START);
+                if (modern) {
+                    ctx.clientSwing(t++);
+                }
+                ctx.clientDigging(t++, ConnectionEvents.DIG_ABORT);
+                tick(yaw);
+            } else {
+                tick(yaw, i % 2 == 0, last == ON);
+            }
             last = yaw;
         }
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());

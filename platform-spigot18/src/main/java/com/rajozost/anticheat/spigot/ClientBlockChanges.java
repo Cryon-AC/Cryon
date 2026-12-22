@@ -3,8 +3,6 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
-import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
 /**
  * Blocks a 1.8.9 client changes in its own world before the server answers, marked on {@link BlockSync} the moment
@@ -41,14 +39,14 @@ final class ClientBlockChanges {
 
     /**
      * A {@code C08}: {@code face} 0-5 for a block click, {@link ConnectionEvents#PLACE_FACE_USE_ITEM} in the air;
-     * {@code cursor} the cursor bytes {@code cx << 16 | cy << 8 | cz}.
+     * {@code cursor} the cursor bytes {@code cx << 16 | cy << 8 | cz}; {@code held} the held item's id in the server's
+     * inventory ({@code ServerEngine.heldItemId}, -1 if not known).
      */
-    static void placed(Session session, Object bukkitPlayer, int x, int y, int z, int face, int cursor,
+    static void placed(Session session, int held, int x, int y, int z, int face, int cursor,
             int packetItem, long now) {
         BlockSync sync = session.blockSync();
         long sent = session.context().latency().sentSequence();
         long acked = session.context().latency().ackedSequence();
-        int held = heldId(bukkitPlayer, session.heldSlot());
         if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
             if (face < 0 || face > 5) {
                 return;
@@ -148,21 +146,6 @@ final class ClientBlockChanges {
                 lastY = cy;
                 lastZ = cz;
             }
-        }
-    }
-
-    /** The held item's id from the server's inventory (network thread: a racing change gives a wrong id at worst). */
-    @SuppressWarnings("deprecation") // 1.8 item ids
-    private static int heldId(Object bukkitPlayer, int heldSlot) {
-        if (!(bukkitPlayer instanceof Player)) {
-            return -1;
-        }
-        try {
-            Player player = (Player) bukkitPlayer;
-            ItemStack item = player.getInventory().getItem(heldSlot >= 0 ? heldSlot : player.getInventory().getHeldItemSlot());
-            return item == null ? 0 : item.getTypeId();
-        } catch (RuntimeException e) {
-            return -1;
         }
     }
 
