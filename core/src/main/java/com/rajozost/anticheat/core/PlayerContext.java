@@ -777,6 +777,24 @@ public final class PlayerContext implements ConnectionEvents {
         /** {@code C0B OPEN_INVENTORY}: the inventory key while riding a horse. */
         default void onHorseInventory(PlayerContext player, long nanos) {
         }
+
+        /** {@link ConnectionEvents#serverVehicle}. */
+        default void onServerVehicle(PlayerContext player, int entityId, int kind, float width, float height,
+                                     float speed, double gravity) {
+        }
+
+        /** {@link ConnectionEvents#clientVehicleMove}. */
+        default void onVehicleMove(PlayerContext player, long nanos, double x, double y, double z, float yaw,
+                                   float pitch) {
+        }
+
+        /** {@link ConnectionEvents#serverVehicleMove}. */
+        default void onServerVehicleMove(PlayerContext player, double x, double y, double z) {
+        }
+
+        /** {@link ConnectionEvents#serverVehicleMotion}. */
+        default void onServerVehicleMotion(PlayerContext player, int entityId, double x, double y, double z) {
+        }
     }
 
     public void addVehicleListener(VehicleListener listener) {
@@ -789,6 +807,52 @@ public final class PlayerContext implements ConnectionEvents {
         for (VehicleListener listener : listeners.vehicle) {
             try {
                 listener.onRidingJump(this, nanos, boost);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    @Override
+    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                              double gravity) {
+        for (VehicleListener listener : listeners.vehicle) {
+            try {
+                listener.onServerVehicle(this, entityId, kind, width, height, speed, gravity);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    @Override
+    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        clientPackets++;
+        for (VehicleListener listener : listeners.vehicle) {
+            try {
+                listener.onVehicleMove(this, nanos, x, y, z, yaw, pitch);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    @Override
+    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        for (VehicleListener listener : listeners.vehicle) {
+            try {
+                listener.onServerVehicleMove(this, x, y, z);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    @Override
+    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+        for (VehicleListener listener : listeners.vehicle) {
+            try {
+                listener.onServerVehicleMotion(this, entityId, x, y, z);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }

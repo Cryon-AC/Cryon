@@ -556,7 +556,13 @@ public enum CheckType {
     CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field"),
     BADPACKETS_W("BadPackets", "W", "spectated (C18) outside spectator mode"),
     PACKETORDER_D("PacketOrder", "D", "opened the inventory, dropped or clicked a window in an order no tick sends"),
-    PACKETORDER_E("PacketOrder", "E", "picked up and shift-clicked items in the same tick");
+    PACKETORDER_E("PacketOrder", "E", "picked up and shift-clicked items in the same tick"),
+    /** Modern servers: the client moves its vehicle itself; one that climbs, hovers or drops as no vehicle does. */
+    VEHICLE_A("Vehicle", "A", "flew a boat or mount (BoatFly)"),
+    /** Modern servers: more speed than the last tick's motion, the ground and the keys give. */
+    VEHICLE_B("Vehicle", "B", "moved a boat or mount faster than it can go"),
+    /** Modern servers: vehicle moves no client tick sends, or a move the server took back and the client ignored. */
+    VEHICLE_C("Vehicle", "C", "sent vehicle moves no client sends");
 
     private final String family;
     private final String letter;

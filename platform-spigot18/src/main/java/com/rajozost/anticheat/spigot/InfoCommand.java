@@ -30,6 +30,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
@@ -213,7 +214,7 @@ final class InfoCommand {
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
-                    || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
+                    || VehicleChecks.judges(type) || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
@@ -872,6 +873,14 @@ final class InfoCommand {
         if (horseJump != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " HorseJumpA %d horse jumps judged, %d failed / %d flags"
                     + " (buffer %.2f)", horseJump.judged(), horseJump.failures(), horseJump.violations(), horseJump.buffer()));
+        }
+        VehicleChecks vehicle = session.check(VehicleChecks.class);
+        if (vehicle != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Vehicle %d moves judged (%d in free air):"
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d", vehicle.judged(), vehicle.judgedAir(),
+                    vehicle.failures(CheckType.VEHICLE_A), vehicle.violations(CheckType.VEHICLE_A),
+                    vehicle.failures(CheckType.VEHICLE_B), vehicle.violations(CheckType.VEHICLE_B),
+                    vehicle.failures(CheckType.VEHICLE_C), vehicle.violations(CheckType.VEHICLE_C)));
         }
         AutoRespawnChecks autoRespawn = session.check(AutoRespawnChecks.class);
         if (autoRespawn != null) {

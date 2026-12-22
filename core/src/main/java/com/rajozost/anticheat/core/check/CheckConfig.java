@@ -441,6 +441,10 @@ public final class CheckConfig {
     public static final CheckSettings TIMER_EXPLOIT_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
     /** HorseJumpA: exact client counter; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings HORSEJUMP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+    /** VehicleA-B: exact physics; a failure weighs 2, the third within seconds is confirmed. margin = blocks per tick. */
+    public static final CheckSettings VEHICLE_SETTINGS = new CheckSettings(true, true, 5.0D, 0.02D, 0.001D);
+    /** VehicleC: exact packet rules; a failure weighs 2, the second is confirmed. */
+    public static final CheckSettings VEHICLE_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.01D, 0.0D);
     /** AutoRespawnA: exact button delay; margin = ticks of slack below 20; the second early respawn is confirmed. */
     public static final CheckSettings AUTORESPAWN_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** ScaffoldD: +1 per snapped click, decay per click with a calm look; margin = degrees added to the snap. */
@@ -774,6 +778,11 @@ public final class CheckConfig {
                 return SCAFFOLD_I_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
+            case VEHICLE_A:
+            case VEHICLE_B:
+                return VEHICLE_SETTINGS;
+            case VEHICLE_C:
+                return VEHICLE_C_SETTINGS;
             case AUTORESPAWN_A:
                 return AUTORESPAWN_A_SETTINGS;
             case TICKBASE_A:
