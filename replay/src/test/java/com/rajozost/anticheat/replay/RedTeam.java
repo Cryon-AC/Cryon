@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
+import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
@@ -102,6 +103,11 @@ final class RedTeam {
          * ({@link ModernClientReplay}), with its release's geometry, instead of a 1.8.9 client's.
          */
         boolean modern;
+        /**
+         * A 1.9+ client's movement and knockback ({@link ModernMovementSimulation}): its trace goes into the movement
+         * checks the plugin registers for one, against the arena its seed rebuilds ({@link ModernMovementReplay}).
+         */
+        boolean modernMovement;
 
         Attack(String id, String cheat, String unit, Param[] params, double[] vanilla, double[] resolution,
                ToDoubleFunction<double[]> advantage, String[] scope, long[] seeds, Generator generator) {
@@ -481,6 +487,8 @@ final class RedTeam {
             Map<String, Integer> counts;
             if (judge != null) {
                 counts = judge.flags(a, trace);
+            } else if (a.modernMovement) {
+                counts = ModernMovementReplay.flags(cfg, a.scope, trace, seed);
             } else if (a.modern) {
                 counts = ModernClientReplay.flags(cfg, a.scope, trace);
             } else {
@@ -661,6 +669,12 @@ final class RedTeam {
     static final String[] VELOCITY_TX_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay",
             "PingSpoof", "Blink", "FakeLag", "BadPackets", "PacketOrder"};
     /**
+     * {@link #VELOCITY_TX_SCOPE} as far as the plugin registers it for a 1.9+ client: PingSpoof, Blink and FakeLag judge
+     * 1.8.9 clients only.
+     */
+    static final String[] VIA_VELOCITY_TX_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay",
+            "BadPackets", "PacketOrder"};
+    /**
      * An aim smoothing attack of one {@link KillAuraSimulation.SmoothShape}, played out over the frames. Parameters in
      * order: the strength (share or degrees per tick), then any of momentum, noiseDeg, noiseCorr, noiseCounts by name.
      */
@@ -751,9 +765,143 @@ final class RedTeam {
         }
     }
 
+    /** {@link #busy} as the 1.9+ clients of {@link #modernReach}: ViaVersion's hand state follows the server's flag byte. */
+    private static void modernBusy(List<Attack> list) {
+        String[] names = {"1.12.2", "1.21.1", "1.21.11"};
+        int[] protocols = {340, 767, 774};
+        for (int i = 0; i < names.length; i++) {
+            int protocol = protocols[i];
+            for (double ping : new double[]{40.0D, 250.0D}) {
+                String on = names[i] + "-" + (int) ping + "ms";
+                String who = " på " + names[i] + ", " + (int) ping + " ms";
+                list.add(modern(busy("via-aura-eating-" + on, "Aura mens der spises" + who, protocol,
+                        KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.NONE, ping)));
+                list.add(modern(busy("via-aura-blocking-" + on, "Aura mens sværdet blokerer uden at blive sluppet" + who,
+                        protocol, KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.NONE, ping)));
+                list.add(modern(busy("via-aura-digging-" + on, "Aura mens en blok graves (nuker/bed breaker)" + who,
+                        protocol, KillAuraSimulation.Busy.DIG, KillAuraSimulation.Hide.NONE, ping)));
+            }
+            // A middle click on the stack in hand: it does nothing outside creative.
+            list.add(modern(busy("via-aura-blocking-click-" + names[i] + "-40ms",
+                    "Aura mens sværdet blokerer, skjult af et inventory-klik på " + names[i] + ", 40 ms", protocol,
+                    KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.CLICK, 40.0D)));
+        }
+    }
+
     private static Attack modern(Attack a) {
         a.modern = true;
         return a;
+    }
+
+    /**
+     * Knockback cheats on 1.9+ clients through ViaVersion, per release: 1.12.2 and 1.21.1 (they skip idle ticks; 1.12.2
+     * the old sprint and sneak rules, 1.21.1 the new ones) and 1.21.11 (every tick ends with a tick end, the low
+     * precision knockback of 1.21.9+). A fight ({@link #modernFight}) with every push a 1.8.8 server sends; the same
+     * cheats and units as the 1.8.9 rows.
+     */
+    private static void modernVelocity(List<Attack> list) {
+        String[] names = {"1.12.2", "1.21.1", "1.21.11"};
+        int[] protocols = {340, 767, 774};
+        for (int i = 0; i < names.length; i++) {
+            int protocol = protocols[i];
+            String on = names[i];
+            String who = " på " + names[i];
+            list.add(modernVelocity("via-velocity-" + on, protocol, "Velocity, vandret og lodret skåret lige meget"
+                    + who, "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
+                    new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                        sim.velocityHorizontal = x[0];
+                        sim.velocityVertical = x[0];
+                    }, null));
+            list.add(modernVelocity("via-velocity-horizontal-" + on, protocol, "Velocity, kun vandret knockback skåret"
+                    + who, "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
+                    new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE,
+                    (sim, x) -> sim.velocityHorizontal = x[0], null));
+            list.add(modernVelocity("via-velocity-chance-" + on, protocol,
+                    "Velocity: vandret skåret på en del af slagene (Chance)" + who, "% knockback fjernet i snit",
+                    new Param[]{new Param("kept", 0.0, 1.0, false), new Param("chance", 0.0, 1.0, false)},
+                    new double[]{1.0, 0.0}, new double[]{0.005, 0.01}, x -> (1.0 - x[0]) * x[1] * 100.0,
+                    MOVEMENT_SCOPE, (sim, x) -> {
+                        sim.velocityHorizontal = x[0];
+                        sim.velocityChance = x[1];
+                    }, null));
+            list.add(modernVelocity("via-velocity-explosion-" + on, protocol,
+                    "Velocity: eksplosioners skub skåret (TNT, ildkugler)" + who, "% af skubbet fjernet",
+                    new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0}, new double[]{0.005},
+                    x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                        sim.velocityHorizontal = x[0];
+                        sim.velocityVertical = x[0];
+                        sim.velocityExplosions = true;
+                        sim.velocityKnockbacks = false;
+                    }, null));
+            list.add(modernVelocity("via-velocity-delay-" + on, protocol,
+                    "Velocity: vandret skåret i ticket efter knockback-ticket (Delay 1)" + who,
+                    "% af bevægelsen fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
+                    new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                        sim.velocityHorizontal = x[0];
+                        sim.velocityDelayTicks = 1;
+                    }, null));
+            list.add(modernVelocity("via-velocity-kbdelay-" + on, protocol,
+                    "Knockback Delay: S12 og alt efter den holdt (forsinket transaction)" + who,
+                    "ms holdt i snit pr. knockback", new Param[]{new Param("holdMs", 0, 1000, true),
+                        new Param("chance", 0.0, 1.0, false)}, new double[]{0, 0.0}, new double[]{2, 0.01},
+                    x -> x[0] * x[1], VELOCITY_DELAY_SCOPE, (sim, x) -> {
+                        sim.kbHoldMs = x[0];
+                        sim.kbHoldChance = x[1];
+                    }, null));
+            list.add(modernVelocity("via-velocity-txhold-" + on, protocol,
+                    "Velocity bag tilbageholdte transaction-svar (transaction-mode)" + who, "% knockback fjernet",
+                    new Param[]{new Param("kept", 0.0, 1.0, false), new Param("holdMs", 0, 1000, true)},
+                    new double[]{1.0, 0}, new double[]{0.005, 2}, x -> (1.0 - x[0]) * 100.0, VIA_VELOCITY_TX_SCOPE,
+                    (sim, x) -> {
+                        sim.velocityHorizontal = x[0];
+                        sim.txHoldMs = x[1];
+                    }, null));
+            Attack jumpReset = modernVelocity("via-velocity-jumpreset-" + on, protocol,
+                    "Jump reset-modul i kamp" + who, "% af knockbacks nulstillet",
+                    new Param[]{new Param("chance", 0.0, 1.0, false)}, new double[]{0.0}, new double[]{0.01},
+                    x -> x[0] * 100.0, MOVEMENT_SCOPE, (sim, x) -> sim.jumpResetChance = x[0],
+                    sim -> 100.0D * sim.jumpResets / Math.max(1, sim.knockbacksTaken - sim.explosionsTaken));
+            jumpReset.effectUnit = "%";
+            list.add(measured(jumpReset));
+        }
+    }
+
+    /**
+     * A fight on a 1.9+ client of {@code protocol}: a knockback about every second, explosions, two pushes in one tick
+     * now and then, each S12 between the plugin's transactions; the setting's vanilla run is the floor, as for the
+     * 1.8.9 velocity rows.
+     */
+    private static Attack modernVelocity(String id, int protocol, String cheat, String unit, Param[] params,
+                                         double[] vanilla, double[] resolution, ToDoubleFunction<double[]> advantage,
+                                         String[] scope, BiConsumer<ModernMovementSimulation, double[]> tweak,
+                                         ToDoubleFunction<ModernMovementSimulation> measure) {
+        boolean tickEnd = Protocols.sendsTickEnd(protocol);
+        Attack a = new Attack(id, cheat, unit, params, vanilla, resolution, advantage, scope, SEEDS,
+                (x, seed, sink) -> {
+                    ModernMovementSimulation sim = new ModernMovementSimulation(protocol, seed, 6_000,
+                            ModernMovementSimulation.Cheat.NONE, tickEnd, 0, 0, sink);
+                    modernFight(sim);
+                    tweak.accept(sim, x);
+                    sim.run();
+                    if (measure == null) {
+                        return null;
+                    }
+                    double m = measure.applyAsDouble(sim);
+                    return new double[]{m, m, 0.0D};
+                });
+        a.floor = true;
+        a.floorSlack = 0;
+        a.modern = true;
+        a.modernMovement = true;
+        return a;
+    }
+
+    /** As {@code ModernVelocityTest.legit} in a fight. */
+    static void modernFight(ModernMovementSimulation sim) {
+        sim.bracketKnockback = true;
+        sim.velocityEvery = 20;
+        sim.explosionEvery = 60;
+        sim.pairShare = 0.3D;
     }
 
     static List<Attack> all() {
@@ -841,6 +989,8 @@ final class RedTeam {
                     c.moveAccel = 0.1;
                 })));
         modernReach(list);
+        modernVelocity(list);
+        modernBusy(list);
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
@@ -883,6 +1033,21 @@ final class RedTeam {
                         c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : tb;
                         c.tickShift = (int) x[0];
                         c.tickShiftCooldownMs = (long) x[1];
+                        c.strafeHalfWidth = 3.0D;
+                    }));
+        }
+        // TickBase Past at a distance, with some of the skipped ticks lost (LiquidBounce PauseAfterTick) and the rest made
+        // up over several frames (catchUp: the game speed, 6 = all in one frame).
+        for (int ping : new int[]{20, 150}) {
+            list.add(network("tickbase-part-" + ping + "ms", "TickBase Past, kun en del af pausen hentet ind",
+                    "ms forskudt", ping, new Param[]{new Param("ticks", 0, 8, true), new Param("lost", 0, 8, true),
+                            new Param("catchUp", 1.2, 6.0, false), new Param("cooldownMs", 300, 5000, true)},
+                    new double[]{0, 0, 6.0, 500}, new double[]{1, 1, 0.1, 50}, x -> x[0] * 50.0 + 1.0 / x[3], (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.TICKBASE_PAST;
+                        c.tickShift = (int) x[0];
+                        c.tickShiftLost = (int) x[1];
+                        c.tickShiftCatchUp = x[2] >= 6.0 ? 0.0 : x[2];
+                        c.tickShiftCooldownMs = (long) x[3];
                         c.strafeHalfWidth = 3.0D;
                     }));
         }
@@ -1635,7 +1800,8 @@ final class RedTeam {
                     KillAuraSimulation.Busy.BLOCK, ping));
             list.add(busy("aura-digging-" + ms, "Aura mens en blok graves (nuker/bed breaker)" + at,
                     KillAuraSimulation.Busy.DIG, ping));
-            // The use made to look over on the client while the server goes on with it.
+            // The use made to look over on the client while the server goes on with it. What is left of the meals only
+            // passes the checks: mitigation.item-use-fix ends the server's meal at the first hit (LiveServerTest).
             list.add(busy("aura-blocking-click-" + ms, "Aura mens sværdet blokerer, skjult af et inventory-klik" + at,
                     KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.CLICK, ping));
             list.add(busy("aura-eating-click-" + ms, "Aura mens der spises, skjult af et inventory-klik" + at,
@@ -1832,6 +1998,11 @@ final class RedTeam {
 
     private static Attack busy(String id, String cheat, KillAuraSimulation.Busy busy, KillAuraSimulation.Hide hide,
                                double pingMs) {
+        return busy(id, cheat, Protocols.V1_8, busy, hide, pingMs);
+    }
+
+    private static Attack busy(String id, String cheat, int protocol, KillAuraSimulation.Busy busy,
+                               KillAuraSimulation.Hide hide, double pingMs) {
         Attack a = new Attack(id, cheat, "slag/min", new Param[]{new Param("chance", 0.0, 1.0, false)},
                 new double[]{0.0}, new double[]{0.005}, x -> x[0] * 100.0, BUSY_SCOPE, SEEDS, (x, seed, sink) -> {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
@@ -1842,6 +2013,8 @@ final class RedTeam {
             p.busy = busy;
             p.busyHide = hide;
             p.busyAttackChance = x[0];
+            p.protocol = protocol;
+            p.tickEnd = Protocols.sendsTickEnd(protocol);
             KillAuraSimulation sim = new KillAuraSimulation(p, seed);
             sim.run(sink);
             double perMinute = sim.stats().busyAttacks / 5.0D;

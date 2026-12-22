@@ -202,7 +202,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             inboundBridge.setStatusProbe(statusProbe);
         }
 
-        getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
+        getServer().getPluginManager().registerEvents(new ItemUseFix(checks, sessions), this);
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
         AuraBaitService auraBaits = new AuraBaitService(this, sessions, checks);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
@@ -256,7 +256,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getLogger().info("Checks active: " + active + ". Off: " + (off.length() == 0 ? "none" : off.toString()) + ". "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
-                + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+                + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ", item use fix: "
+                + checks.itemUseFix() + ".");
     }
 
     /**

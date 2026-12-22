@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.tracking.SkipClock;
 
 import java.util.function.Supplier;
 
@@ -43,9 +44,11 @@ import java.util.function.Supplier;
  * {@code startUseItem()} call, the held repeat after 4 ticks, the flying packet after the clicks. ViaVersion turns the
  * main hand's {@code USE_ITEM_ON} into the block {@code C08}, drops the off hand's, and turns every {@code USE_ITEM}
  * into a face-255 {@code C08}. A client that skips idle ticks ({@link PlayerContext#tickGap}) may send the clicks of
- * several ticks between two flying packets: FastPlaceB judges only spans that are certainly one tick, and a cadence
- * is measured only between clicks whose ticks are certain (a span that may hold more ticks ends the run). O(1) per
- * packet, no allocation until a report.
+ * several ticks between two flying packets: another target in the same span must come from another tick, so it uses one
+ * of the ticks the client can have skipped ({@link SkipClock}), and fails FastPlaceB when none is left. Such a tick
+ * counts for the cadence like any other. An interval that may hold another skipped tick uses that tick and does not
+ * count; it ends the run unless it may have FastPlaceC's length. Judged as the clicks arrive, so a client that sends no
+ * flying packets is judged too. O(1) per packet, no allocation until a report.
  */
 public final class FastPlaceChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener,
         PlayerContext.ItemUseListener {
@@ -77,8 +80,12 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private int clickCount;
     private long interval;
     private int run;
-    /** A span since the last click tick may have held more ticks than its flying packet: the interval is not known. */
-    private boolean gapSinceClick;
+    /** {@link #clickCount} before the last press. */
+    private int clicksBefore;
+    private long clickNanos;
+    /** A client that skips ticks: those its clicks used, and how many were left at the tick's first press. */
+    private final SkipClock skips = new SkipClock();
+    private int skipsAtClick;
     private final int[] longestRuns = new int[4];
     private long judged;
 
@@ -91,13 +98,6 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private int targetFace;
     private int targetCursor;
     private long targets;
-    /** A client that skips ticks: this span's same-target clicks, and its first other target (judged at the tick end). */
-    private int spanSame;
-    private boolean spanOther;
-    private int otherX;
-    private int otherY;
-    private int otherZ;
-    private int otherFace;
 
     private final SubCheck[] checks = SubCheck.of(TYPES);
 
@@ -108,35 +108,32 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        int gap = player.tickGap();
+        boolean skipping = player.skipsTicks();
         if (player.cameraAwayThisTick()) {
             // Clicks of many ticks may have arrived without flying packets between them.
             endRun();
             lastClickTick = Long.MIN_VALUE;
             targetTick = Long.MIN_VALUE;
-        } else {
-            if (spanSame > 0 || spanOther) {
-                judgeSpan(player, gap);
-            }
-            if (clickCount > 1) {
-                endRun();
-                lastClickTick = Long.MIN_VALUE;
-            } else if (clickCount == 1) {
-                if (gap > 0 || gapSinceClick) {
-                    // The span may hold more ticks than one: the click's tick, or the ticks since the last, unknown.
-                    endRun();
-                    lastClickTick = gap > 0 ? Long.MIN_VALUE : ticks;
-                } else {
-                    // A second press of this tick may invalidate the evidence, so judge only the complete tick.
-                    click(player);
-                }
-                gapSinceClick = false;
-            } else if (gap > 0) {
-                gapSinceClick = true;
-            }
+            clickCount = 0;
         }
-        spanSame = 0;
-        spanOther = false;
+        endTick(player, skipping ? skips.most(player, nanos) : 0);
+        if (skipping) {
+            skips.settle(player);
+        }
+    }
+
+    /**
+     * A tick is over: at its flying packet, or at a click that must come from a later one. The client can have skipped
+     * {@code left} more ticks by then.
+     */
+    private void endTick(PlayerContext player, int left) {
+        if (clickCount > 1) {
+            endRun();
+            lastClickTick = Long.MIN_VALUE;
+        } else if (clickCount == 1) {
+            // A second press of this tick may invalidate the evidence, so judge only the complete tick.
+            click(player, Math.min(left, skipsAtClick));
+        }
         ticks++;
         clickCount = 0;
         blockClickLast = false;
@@ -145,6 +142,10 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         pendingFace = face;
+        clickNanos = nanos;
+        if (clickCount == 0 && player.skipsTicks()) {
+            skipsAtClick = skips.mostAt(player, nanos);
+        }
         recordClick();
         blockClickLast = true;
     }
@@ -162,6 +163,10 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
             blockClickLast = false;
             return;
         }
+        if (clickCount == 0) {
+            // Its time is not known: every skipped tick up to the end of its tick may lie before it.
+            skipsAtClick = Integer.MAX_VALUE;
+        }
         recordClick();
         blockClickLast = false;
     }
@@ -172,18 +177,30 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
 
     private void recordClick() {
         judged++;
+        clicksBefore = clickCount;
         if (clickCount < 2) {
             clickCount++;
         }
     }
 
-    private void click(PlayerContext player) {
+    private void click(PlayerContext player, int left) {
         if (lastClickTick == Long.MIN_VALUE) {
             lastClickTick = ticks;
             return;
         }
         long gap = ticks - lastClickTick;
         lastClickTick = ticks;
+        if (gap <= 3 && left > 0) {
+            // The client may have skipped a tick since the last click: the interval is not known and uses that tick up.
+            if (interval >= 2 && gap <= interval && interval <= gap + left) {
+                // It may fit FastPlaceC's run: that goes on, without counting it.
+                skips.take(Math.max(1, (int) (interval - gap)));
+            } else {
+                skips.take(1);
+                endRun();
+            }
+            return;
+        }
         if (gap > 3) {
             // A gap a held vanilla button gives too: the run ends.
             endRun();
@@ -240,17 +257,20 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
         }
         targets++;
         boolean same = x == targetX && y == targetY && z == targetZ && face == targetFace && cursor == targetCursor;
-        if (player.skipsTicks()) {
-            // The span may hold clicks of several ticks: judged when it ends.
-            if (same) {
-                spanSame++;
-            } else if (!spanOther) {
-                spanOther = true;
-                otherX = x;
-                otherY = y;
-                otherZ = z;
-                otherFace = face;
-            }
+        if (!same && player.skipsTicks() && skips.mostAt(player, clickNanos) > 0) {
+            // Another pick: the click of a later tick, the ones before it had no flying packet.
+            skips.take(1);
+            clickCount = clicksBefore;
+            endTick(player, skips.mostAt(player, clickNanos));
+            clickCount = 1;
+            blockClickLast = true;
+            skipsAtClick = skips.mostAt(player, clickNanos);
+            targetTick = ticks;
+            targetX = x;
+            targetY = y;
+            targetZ = z;
+            targetFace = face;
+            targetCursor = cursor;
             return;
         }
         CheckSettings s = config.get().get(CheckType.FASTPLACE_B);
@@ -263,22 +283,6 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
         }
         fail(player, B, s, FULL_WEIGHT_AT, String.format("clicked %d,%d,%d face %d after %d,%d,%d face %d in one tick",
                 x, y, z, face, targetX, targetY, targetZ, targetFace));
-    }
-
-    /** FastPlaceB for a client that skips ticks: this span's clicks, if it was certainly one tick. */
-    private void judgeSpan(PlayerContext player, int gap) {
-        if (gap > 0) {
-            return;
-        }
-        CheckSettings s = config.get().get(CheckType.FASTPLACE_B);
-        if (!spanOther) {
-            for (int i = 0; i < spanSame; i++) {
-                pass(B, s);
-            }
-        } else if (s.enabled) {
-            fail(player, B, s, FULL_WEIGHT_AT, String.format("clicked %d,%d,%d face %d after %d,%d,%d face %d in one tick",
-                    otherX, otherY, otherZ, otherFace, targetX, targetY, targetZ, targetFace));
-        }
     }
 
     private void pass(int i, CheckSettings s) {

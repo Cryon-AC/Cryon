@@ -414,6 +414,25 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void aTurnMadeWhileTheGameHungPassesV() {
+        long[] at = {1, 51, 101, 400, 400, 400, 451, 501};
+        float[] yaw = {487.0F, 488.0F, 487.6F, 488.0F, 488.0F, 488.0F, 122.4F, 122.6F};
+        for (int i = 0; i < at.length; i++) {
+            // The ticks a hung frame owes come at once, all before its mouse movement: the next one gets a whole turn.
+            boolean look = i < 4 || i > 5;
+            player.clientFlying(at[i] * MS, true, 1 + 0.1D * i, 70, 1, look, yaw[i], 5.0F, true);
+        }
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_V));
+        player.clientFlying(551 * MS, true, 2, 70, 1, true, 123.0F, 5.0F, true);
+        player.clientFlying(601 * MS, true, 2.1D, 70, 1, true, 482.5F, 5.0F, true);
+        player.clientFlying(651 * MS, true, 2.2D, 70, 1, true, 122.6F, 5.0F, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_V)); // out of a fast tick
+        player.clientFlying(701 * MS, true, 2.3D, 70, 1, true, 122.9F, 5.0F, true);
+        player.clientFlying(751 * MS, true, 2.4D, 70, 1, true, -237.0F, 5.0F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_V));
+    }
+
+    @Test
     void teleportRotationPassesV() {
         tick(true, true, 900.0F, 5.0F);
         tick(true, true, 901.0F, 5.0F);

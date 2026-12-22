@@ -8,6 +8,8 @@ final class WindowState {
 
     /** Window the client has open (0 = its own inventory), or -1. */
     private int openWindow = -1;
+    /** The last window the server opened, until the client closed it ({@code C0D}), or -1. */
+    private int serverWindow = -1;
     /** The open window is proven open on the client: it sent C16 for it or clicked in it. */
     private boolean proven;
     private int clicksThisTick;
@@ -79,12 +81,14 @@ final class WindowState {
     /** {@code C0D}. */
     void clientClose() {
         openWindow = -1;
+        serverWindow = -1;
         proven = false;
     }
 
     /** {@code S2D}: open on the client only once it processed the packet, proven by the first click. */
     void serverOpen(int windowId) {
         openWindow = windowId;
+        serverWindow = windowId;
         proven = false;
     }
 
@@ -118,6 +122,10 @@ final class WindowState {
 
     int openWindow() {
         return openWindow;
+    }
+
+    int serverWindow() {
+        return serverWindow;
     }
 
     boolean proven() {

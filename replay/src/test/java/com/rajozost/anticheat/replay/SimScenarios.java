@@ -434,6 +434,29 @@ final class SimScenarios {
                         c.strafeHalfWidth = 3.0D;
                     }));
         }
+        s.add(network("sim-bypass-tickbase-past-150ms", "cheat", "TickBaseB",
+                "TickBase Past, 3 ticks, on a 150 ms line", 65, c -> {
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.cheat = NetworkSimulation.Cheat.TICKBASE_PAST;
+                    c.tickShift = 3;
+                    c.strafeHalfWidth = 3.0D;
+                }));
+        s.add(network("sim-bypass-tickbase-part", "cheat", "TickBaseA",
+                "TickBase Past, 7 ticks skipped and 3 made up (LiquidBounce PauseAfterTick), on an 80 ms line", 66, c -> {
+                    c.down.baseMs = c.up.baseMs = 40;
+                    c.cheat = NetworkSimulation.Cheat.TICKBASE_PAST;
+                    c.tickShift = 3;
+                    c.tickShiftLost = 4;
+                    c.strafeHalfWidth = 3.0D;
+                }));
+        s.add(network("sim-bypass-tickbase-spread", "cheat", "TickBaseB",
+                "TickBase Past, 3 ticks made up at 3x over several frames, on a 150 ms line", 67, c -> {
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.cheat = NetworkSimulation.Cheat.TICKBASE_PAST;
+                    c.tickShift = 3;
+                    c.tickShiftCatchUp = 3.0D;
+                    c.strafeHalfWidth = 3.0D;
+                }));
         s.add(network("sim-bypass-timerrange", "cheat", "TimerB",
                 "TimerRange: every 30-60 ticks in reach 2 normal, 3 at 0.45x, 5 at 1.5x", 51, c -> {
                     c.cheat = NetworkSimulation.Cheat.TIMER_RANGE;

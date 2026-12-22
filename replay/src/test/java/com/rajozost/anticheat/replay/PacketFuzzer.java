@@ -155,6 +155,11 @@ final class PacketFuzzer {
     private static final int D_DESTROY = 5;
     private static final int D_POSLOOK = 6;
     private static final int D_VELOCITY = 7;
+    private static final int D_NEW_WORLD = 8;
+    private static final int D_CHUNKS = 9;
+    private static final int D_BLOCK = 10;
+    private static final int D_DEATH = 11;
+    private static final int D_SLOT = 12;
     private long upBase;
     private long upJitter;
     private long downBase;
@@ -194,6 +199,27 @@ final class PacketFuzzer {
     private int sy;
     private int sz;
     private boolean targetSpawned;
+    /**
+     * Deaths, respawns, world changes, chunks sent again and blocks another player changes, set before {@link #run}. Not
+     * for 1.21.2-1.21.3, which tick (and sink) in a world without chunks.
+     */
+    boolean worldEvents;
+    /** Choices of the world events only, so the streams without them stay as they are. */
+    private final Random w;
+    private boolean serverDead;
+    private boolean respawnAsked;
+    /** The server tick that sends the chunks of the client's new world, or 0. */
+    private int chunksAt;
+    private double spawnX;
+    private double spawnZ;
+    private float spawnYaw;
+    /** The slot the server knows: the last one the client sent. */
+    private int serverSlot;
+    private final java.util.ArrayDeque<int[]> othersBlocks = new java.util.ArrayDeque<>();
+    int respawns;
+    int deaths;
+    int blockChanges;
+
     private double wantAngle;
     private double wantDistance = 2.2D;
 
@@ -226,6 +252,13 @@ final class PacketFuzzer {
     /** The squared move the client reports ({@link Protocols#movementThresholdSquared}). */
     private double moveThreshold = 9.0E-4D;
     private boolean sentSneak;
+    /** False from a new world until its chunks came: up to 1.21.1 the player does not tick (hasChunkAt). */
+    private boolean chunksHere = true;
+    /** Ticks since the client's death, -1 while it lives. */
+    private int deadTicks = -1;
+    private int respawnClickIn;
+    /** The world screen let go of the keys: a block being dug is let go at the next tick. */
+    private boolean keysUp;
     private float mouseStep;
     /** The other player as the client's release shows it. */
     private boolean cTarget;
@@ -324,6 +357,7 @@ final class PacketFuzzer {
         this.world.protocol = protocol;
         this.moveThreshold = Protocols.movementThresholdSquared(protocol);
         this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
+        this.w = new Random(seed * 0xD1B54A32D192ED03L ^ mode.ordinal());
         this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.keys = tickEnd && namedAfter == 0L && Protocols.playerInputPacketId(protocol) >= 0;
     }
@@ -515,17 +549,20 @@ final class PacketFuzzer {
             sink.serverKeepAlive(t + 1, keepAliveId);
             down(t + 1, D_KEEPALIVE, keepAliveId, 0, 0, 0, 0);
         }
+        if (worldEvents) {
+            worldTick(t + 2);
+        }
         if (targetSpawned && r.nextInt(3000) == 0) {
             // Out of tracking range and back (EntityTracker): destroyed, spawned again later.
             sink.serverDestroyEntities(t + 2, new int[]{TARGET});
             targetSpawned = false;
             down(t + 2, D_DESTROY, 0, 0, 0, 0, 0);
-        } else if (!targetSpawned && r.nextInt(60) == 0) {
+        } else if (!targetSpawned && r.nextInt(60) == 0 && chunksAt == 0) {
             spawnTarget(t + 2);
         } else if (targetSpawned) {
             moveTarget(t + 2);
         }
-        if (mode == Mode.VANILLA && r.nextInt(2500) == 0) {
+        if (mode == Mode.VANILLA && r.nextInt(2500) == 0 && !serverDead && chunksAt == 0) {
             // A plugin's teleport (/spawn, a warp): a few blocks away, absolute.
             double nx = Math.floor(p.x) + 0.5D + r.nextInt(5) - 2;
             double nz = Math.floor(p.z) + 0.5D + r.nextInt(5) - 2;
@@ -536,7 +573,7 @@ final class PacketFuzzer {
                 down(t + 3, D_POSLOOK, 0, nx, 64.0D, nz, ny);
             }
         }
-        if (mode == Mode.VANILLA && r.nextInt(400) == 0) {
+        if (mode == Mode.VANILLA && r.nextInt(400) == 0 && !serverDead && chunksAt == 0) {
             // The other player hits us: an S12 (the client takes it as it comes, V1), bracketed by transactions as the
             // plugin's OutboundBridge writes them.
             double a = r.nextDouble() * Math.PI * 2.0D;
@@ -555,6 +592,188 @@ final class PacketFuzzer {
         }
         if (mode == Mode.CHAOS && r.nextInt(4) == 0) {
             chaosServer(t + 5);
+        }
+    }
+
+    /** {@link #worldEvents}: one server tick. */
+    private void worldTick(long t) {
+        if (respawnAsked) {
+            respawnAsked = false;
+            serverDead = false;
+            newWorld(t);
+            sink.serverHealth(t, 20.0F, 20);
+            return;
+        }
+        if (chunksAt != 0 && serverTicks >= chunksAt) {
+            // PlayerChunkMap: the columns come a tick or more after the S07 and the S08, later on a busy server.
+            chunksAt = 0;
+            chunks(t, ConnectionEvents.CHUNK_LOAD);
+            down(t, D_CHUNKS, 0, 0, 0, 0, 0);
+            // The player sank into the floor meanwhile: "moved wrongly", back to where it was.
+            sink.serverPlayerPosLook(t, spawnX, 64.0D, spawnZ, spawnYaw, 0.0F, 0);
+            count(K_TELEPORT);
+            down(t, D_POSLOOK, 0, spawnX, 64.0D, spawnZ, spawnYaw);
+        }
+        if (serverDead || chunksAt != 0) {
+            return;
+        }
+        int k = w.nextInt(1600);
+        if ((Integer.getInteger("fuzz.world", 15) >> (k < 3 ? k : 3) & 1) == 0) {
+            return;
+        }
+        if (k == 0) {
+            serverDead = true;
+            deaths++;
+            sink.serverHealth(t, 0.0F, 20);
+            sink.serverSelfDeath(t);
+            down(t, D_DEATH, 0, 0, 0, 0, 0);
+            sink.serverTransaction(t, 0, tx, false);
+            down(t, D_TX, tx, 0, 0, 0, 0);
+            tx = (short) (tx == -30_000 ? -1 : tx - 1);
+        } else if (k == 1) {
+            newWorld(t); // a plugin's world change
+        } else if (k == 2) {
+            // Out of view distance and back, or a plugin that sends the columns again (/chunk refresh): S21 and S26.
+            if (w.nextBoolean()) {
+                chunks(t, ConnectionEvents.CHUNK_UPDATE);
+            } else {
+                chunks(t, ConnectionEvents.CHUNK_LOAD);
+            }
+        } else if (k < 60) {
+            changeBlock(t);
+        }
+    }
+
+    /** {@code PlayerList.moveToWorld}: S07, the abilities, the S08, the slot; the entities and columns come later. */
+    private void newWorld(long t) {
+        respawns++;
+        sink.serverRespawn(t);
+        sink.serverGameMode(t, ConnectionEvents.GAME_MODE_SURVIVAL);
+        sink.traceChunk(t, ConnectionEvents.CHUNK_NEW_WORLD, 0, 0);
+        down(t, D_NEW_WORLD, 0, 0, 0, 0, 0);
+        targetSpawned = false;
+        double x;
+        double z;
+        do {
+            x = w.nextInt(17) - 8 + 0.5D;
+            z = w.nextInt(17) - 8 + 0.5D;
+        } while (!world.free(x, 64.0D, z));
+        float toYaw = w.nextFloat() * 360.0F - 180.0F;
+        sink.serverPlayerPosLook(t, x, 64.0D, z, toYaw, 0.0F, 0);
+        count(K_TELEPORT);
+        down(t, D_POSLOOK, 0, x, 64.0D, z, toYaw);
+        spawnX = x;
+        spawnZ = z;
+        spawnYaw = toYaw;
+        if (allowFlying) {
+            sink.serverAbilities(t, ALLOW, 0.05F, 0.1F);
+        }
+        sink.serverHeldItemChange(t, serverSlot);
+        down(t, D_SLOT, serverSlot, 0, 0, 0, 0);
+        chunksAt = serverTicks + 1 + (w.nextInt(3) == 0 ? w.nextInt(40) : w.nextInt(3));
+    }
+
+    private void chunks(long t, int kind) {
+        for (int x = -R - 2 >> 4; x <= R + 1 >> 4; x++) {
+            for (int z = -R - 2 >> 4; z <= R + 1 >> 4; z++) {
+                sink.traceChunk(t, kind, x, z);
+            }
+        }
+    }
+
+    /** Another player builds or breaks a block a few blocks from ours (S23). */
+    private void changeBlock(long t) {
+        int state = STONE;
+        int[] at;
+        if (othersBlocks.size() > 12 || !othersBlocks.isEmpty() && w.nextBoolean()) {
+            at = othersBlocks.peekFirst();
+            if (Math.abs(at[0] + 0.5D - p.x) < 3.0D && Math.abs(at[2] + 0.5D - p.z) < 3.0D) {
+                return;
+            }
+            othersBlocks.removeFirst();
+            state = 0;
+        } else {
+            double a = w.nextDouble() * Math.PI * 2.0D;
+            double far = 4.5D + w.nextDouble() * 5.0D;
+            at = new int[]{(int) Math.floor(p.x + Math.sin(a) * far), 64 + w.nextInt(2),
+                    (int) Math.floor(p.z + Math.cos(a) * far)};
+            if (world.sent(at[0], at[1], at[2]) != 0) {
+                return;
+            }
+            othersBlocks.addLast(at);
+        }
+        blockChanges++;
+        sink.traceBlock(t, at[0], at[1], at[2], state);
+        down(t, D_BLOCK, state, at[0], at[1], at[2], 0);
+    }
+
+    /** {@code handleRespawn}: a new world and a new player, which knows nothing of the old one. */
+    private void clientNewWorld() {
+        chunksHere = false;
+        world.missing = true; // the player ticks on, in air (chunkExists/hasChunk are always true on the client)
+        waited = 0;
+        deadTicks = -1;
+        cTarget = false;
+        screen = false;
+        using = false;
+        keysUp = true;
+        clickAction = 0; // a new inventory container
+        intent = I_WALK;
+        intentLeft = 0;
+        slot = 0;
+        p.motionX = 0.0D;
+        p.motionY = 0.0D;
+        p.motionZ = 0.0D;
+        p.onGround = false;
+        // 1.16+ createPlayer(..., wasShiftKeyDown, wasSprinting): the new player ends the old one's with its first tick.
+        sentSprint = Protocols.respawnKeepsKeys(protocol) && p.sprinting;
+        sentSneak = Protocols.respawnKeepsKeys(protocol) && p.sneaking;
+        p.sprinting = false;
+        p.airSprinting = false;
+        p.sneaking = false;
+        p.crouched = false;
+        p.flying = false;
+        p.collidedHorizontally = false;
+        p.fallDistance = 0.0F;
+        crouchedPose = false;
+        sentX = Double.NaN;
+        sentYaw = 0.0F;
+        sentPitch = 0.0F;
+        sinceSent = 0;
+        sentOnGround = false;
+        sentCollided = false;
+        hitStopped = false;
+        if (tickEnd && Protocols.worldLoadTicks(protocol) > 0) {
+            loading = 1 + w.nextInt(Math.min(100, Protocols.worldLoadTicks(protocol) - 1));
+        }
+    }
+
+    /**
+     * A tick of a dead player: the death screen has the keys, the body falls and slides for 20 ticks more, then it is
+     * gone and sends nothing. Then the click on Respawn (C16).
+     */
+    private void deadTick(long at) {
+        if (screen) {
+            // GuiContainer.updateScreen: a dead player's window closes itself.
+            screen = false;
+            send(at, Pk.close(0));
+        }
+        using = false;
+        forward = 0;
+        strafe = 0;
+        wTap = 0;
+        jumpKey = false;
+        sneakKey = false;
+        intent = I_WALK;
+        intentLeft = 1;
+        if (digKey) {
+            releaseDigKey(at);
+        }
+        if (++deadTicks <= 20) {
+            move(at);
+        }
+        if (--respawnClickIn == 0) {
+            send(at, Pk.status(ConnectionEvents.STATUS_PERFORM_RESPAWN));
         }
     }
 
@@ -674,6 +893,23 @@ final class PacketFuzzer {
                         p.ySize = 0.0F; // 1.7.10 setPositionAndRotation
                     }
                     break;
+                case D_NEW_WORLD:
+                    clientNewWorld();
+                    break;
+                case D_CHUNKS:
+                    chunksHere = true;
+                    world.missing = false;
+                    break;
+                case D_BLOCK:
+                    world.set((int) b, (int) c, (int) d, (int) a);
+                    break;
+                case D_DEATH:
+                    deadTicks = 0;
+                    respawnClickIn = 22 + w.nextInt(80); // GuiGameOver: its buttons work after 20 ticks
+                    break;
+                case D_SLOT:
+                    slot = (int) a;
+                    break;
                 case D_VELOCITY:
                     p.motionX = b / 8000.0D;
                     p.motionY = c / 8000.0D;
@@ -697,13 +933,21 @@ final class PacketFuzzer {
 
     /** 1.21.4+ with {@link #tickEnd}: ticks until the world is loaded ({@code LocalPlayer.tick}: hasClientLoaded). */
     private int loading;
+    private int waited;
 
     private void clientTick(long ct, int index) {
         long at = ct;
         if (loading > 0) {
             // The player does not tick, but the tick end still becomes a flying packet (the new player's ground: false).
-            loading--;
-            if (!teleportAnswered) {
+            // It starts once the chunk is there, and is counted from the respawn, chunk or not.
+            if (chunksHere) {
+                loading--;
+            }
+            if (++waited >= Protocols.worldLoadTicks(protocol) - 1) {
+                loading = 0;
+            }
+            target.tick();
+            if (tickEnd && !teleportAnswered) {
                 send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, false));
             }
             teleportAnswered = false;
@@ -724,6 +968,11 @@ final class PacketFuzzer {
             if (r.nextInt(4) > 0) {
                 send(at, Pk.use(r.nextInt(400), ConnectionEvents.USE_BLOCK));
             }
+        }
+        if (deadTicks >= 0) {
+            deadTick(at);
+            target.tick();
+            return;
         }
         chooseIntent(at);
         // PlayerControllerMP.updateController: the slot chosen last tick goes out now.
@@ -769,7 +1018,7 @@ final class PacketFuzzer {
                     }
                 }
             }
-            if (intent == I_DIG) {
+            if (intent == I_DIG && !keysUp) {
                 distractDig();
                 regrow(at);
                 digTick(at);
@@ -782,6 +1031,7 @@ final class PacketFuzzer {
         } else if (digKey) {
             releaseDigKey(at);
         }
+        keysUp = false;
         if (screen) {
             windowTick(at);
         }
@@ -2198,6 +2448,7 @@ final class PacketFuzzer {
                 count(K_DIG);
                 break;
             case Pk.HELD:
+                serverSlot = k.b;
                 sink.clientHeldItemChange(t, k.b);
                 count(K_HELD);
                 break;
@@ -2230,6 +2481,9 @@ final class PacketFuzzer {
                 break;
             case Pk.STATUS:
                 sink.clientStatus(t, k.b);
+                if (k.b == ConnectionEvents.STATUS_PERFORM_RESPAWN && serverDead) {
+                    respawnAsked = true;
+                }
                 count(K_STATUS);
                 break;
             case Pk.STEER:
@@ -2327,6 +2581,19 @@ final class PacketFuzzer {
 
         @Override
         public int state(int x, int y, int z) {
+            return missing ? 0 : sent(x, y, z);
+        }
+
+        /** The client has no chunk of its new world yet. */
+        boolean missing;
+
+        @Override
+        public boolean columnLoaded(int x, int z) {
+            return !missing;
+        }
+
+        /** The server's block. */
+        int sent(int x, int y, int z) {
             Integer c = changed.get(key(x, y, z));
             if (c != null) {
                 return c;
@@ -2345,7 +2612,7 @@ final class PacketFuzzer {
             for (int i = -1; i <= 1; i++) {
                 for (int k = -1; k <= 1; k++) {
                     for (int j = 0; j <= 1; j++) {
-                        if (state(bx + i, by + j, bz + k) != 0) {
+                        if (sent(bx + i, by + j, bz + k) != 0) {
                             return false;
                         }
                     }

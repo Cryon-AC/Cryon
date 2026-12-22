@@ -356,6 +356,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
     private long smoothSince = Long.MIN_VALUE;
+    /** V: a gap ended at most {@link #SMOOTH_GAP_MS} ago. */
+    private boolean afterGap;
     /** Acked sequence when BadPacketsB last failed: one failure per unanswered transaction. */
     private long failedAtAcked = -1;
     /** B: ticks since a keep-alive answer overtook the oldest unanswered transaction ({@link #judgeOvertaken}). */
@@ -527,6 +529,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (maybeUse) {
             ticksSinceMaybeUse = 0;
         }
+        boolean gap = lastTick != Long.MIN_VALUE && nanos - lastTick > SMOOTH_GAP_MS * MS;
+        if (gap || lastTick == Long.MIN_VALUE) {
+            smoothSince = nanos;
+        }
+        afterGap = gap || afterGap && nanos - smoothSince <= SMOOTH_GAP_MS * MS;
+        lastTick = nanos;
         judgePackets(player, oneTick, maybeUse);
         endSilence(player);
         int dead = player.deadActionThisTick();
@@ -552,10 +560,6 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 judge(player, M, "ignored a teleport (answered a later transaction without answering the S08)");
             }
         }
-        if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
-            smoothSince = nanos;
-        }
-        lastTick = nanos;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
         checks[1].pass(s);
         LatencyTracker latency = player.latency();
@@ -807,10 +811,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             }
         }
         // BadPacketsV: the mouse adds to rotationYaw without bound and nothing in 1.8.9 wraps it outside a teleport,
-        // so a whole-turn jump from a quiet tick is a rotation computed in [-180, 180] (atan2) and sent as is.
+        // so a whole-turn jump from a quiet tick is a rotation computed in [-180, 180] (atan2) and sent as is. A frame
+        // that hangs is the exception: MouseHelper adds up the mouse meanwhile and one tick gets all of it.
         double turn = (double) yaw - lastYaw;
         if (rotationKnown && !forced && !riding && !player.cameraAwayThisTick()) {
-            if (turnKnown) {
+            if (turnKnown && !afterGap) {
                 judgedTurns++;
                 double turns = Math.rint(turn / 360.0D);
                 double residue = turn - turns * 360.0D;

@@ -125,6 +125,8 @@ class PacketFuzzTest {
         /** {@link PacketFuzzer#namedAfter}: above 0 for a client whose version the proxy names after the join. */
         final long namedAfter;
         final String name;
+        /** {@link PacketFuzzer#worldEvents}. */
+        boolean worldEvents;
 
         Client(int protocol, boolean tickEnd) {
             this(protocol, tickEnd, false);
@@ -145,6 +147,12 @@ class PacketFuzzTest {
 
         boolean counts(CheckType t) {
             return namedAfter > 0L ? LateVersion.judged(t) : !via() || CorpusTest.registeredForVia(t);
+        }
+
+        Client withWorldEvents() {
+            Client c = new Client(protocol, tickEnd, fills);
+            c.worldEvents = true;
+            return c;
         }
 
         boolean via() {
@@ -216,6 +224,16 @@ class PacketFuzzTest {
         KNOWN_PROXIED.put("BlinkA", KNOWN.get("BlinkA"));
     }
 
+    /** Those of {@link #worlds}: {@link #KNOWN_VERSIONS}' and its own. */
+    static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
+
+    static {
+        KNOWN_WORLDS.put("BacktrackE", new Known(11, "#132, #261: a TCP stall in a fight; 14 of 300 on the same seeds "
+                + "without the world events"));
+        KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
+                + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
+    }
+
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
      * 1.12.2 through ViaVersion").
@@ -266,6 +284,7 @@ class PacketFuzzTest {
                 name)) {
             PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
                     client.namedAfter);
+            f.worldEvents = client.worldEvents;
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
@@ -611,6 +630,16 @@ class PacketFuzzTest {
         }, KNOWN_PROXIED);
     }
 
+    /**
+     * Every kind of client through deaths, respawns, world changes, chunks sent again and blocks others change, mixed
+     * with the lag of the other runs.
+     */
+    @Test
+    void worlds() {
+        vanillaRuns("World changes", "worlds", 9_000_001, seed -> (seed % 5 == 0 ? V1_8 : seed % 5 == 1 ? filled(seed / 5)
+                : version(seed)).withWorldEvents(), KNOWN_WORLDS);
+    }
+
     private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,
                                     Map<String, Known> knownChecks) {
         List<String> problems = new ArrayList<>();
@@ -699,6 +728,13 @@ class PacketFuzzTest {
         chaosRuns("Versions chaos", "versionsChaos", 4_000_001, PacketFuzzTest::version);
     }
 
+    /** As {@link #versionsChaos} through deaths, world changes, columns sent again and other players' blocks. */
+    @Test
+    void worldsChaos() {
+        chaosRuns("Worlds chaos", "worldsChaos", 10_000_001, seed -> (seed % 5 == 0 ? V1_8 : version(seed))
+                .withWorldEvents());
+    }
+
     private static void chaosRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick) {
         List<String> problems = new ArrayList<>();
         List<Run> runs = new ArrayList<>();
@@ -740,6 +776,14 @@ class PacketFuzzTest {
     void versionsMemory() {
         memoryRuns("Versions memory", new long[]{5_000_001, 5_000_002, 5_000_003}, seed ->
                 seed == 5_000_001 ? VERSIONS[0] : seed == 5_000_002 ? VERSIONS[2] : VERSIONS[VERSIONS.length - 1]);
+    }
+
+    /** World changes must not leave anything behind either: entities, blocks, columns, window and key state. */
+    @Test
+    void worldsMemory() {
+        memoryRuns("Worlds memory", new long[]{11_000_001, 11_000_002, 11_000_003}, seed ->
+                (seed == 11_000_001 ? V1_8 : seed == 11_000_002 ? VERSIONS[0] : VERSIONS[VERSIONS.length - 1])
+                        .withWorldEvents());
     }
 
     private static void memoryRuns(String title, long[] ciSeeds, java.util.function.LongFunction<Client> pick) {

@@ -78,7 +78,8 @@ import java.util.function.Supplier;
  * client may have followed skipped ones: its arrival time cannot tell, and a proof from it would keep the late windows
  * out of the reference, not the knockbacks. So a window counts (as a reference or a knockback alike) only when each of
  * its ticks after the first one after the answer came one tick after the previous by its move alone
- * ({@link TickGaps#exactFall}: free flight, which a knockback starts; {@link TickGaps#adjacent}: a fall), and its
+ * ({@link TickGaps#exactFall}: free flight, which a knockback starts; {@link TickGaps#adjacent}: a fall; {@code
+ * PlayerContext.movedEveryTick}: farther than a tick after a skipped one can move), and its
  * lateness is measured from that first tick: the first tick's own lateness (a knockback processed after idle ticks
  * may follow them) is left out.
  */
@@ -254,7 +255,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             gapAnswers = player.teleportAnswers();
             gapRespawns = player.respawns();
             gaps.onTick(true, player.protocol(), player.self(), 0, reset);
-            proven = gaps.exactFall() || gaps.adjacent();
+            proven = player.movedEveryTick() || gaps.exactFall() || gaps.adjacent();
         }
         lateProven[(int) (lateTick & (LATE_RING - 1))] = proven;
         if (player.possiblyDead(player.latency().ackedSequence())) {

@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.LateViaCombat;
+import com.rajozost.anticheat.core.check.LateViaKillAura;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -176,6 +177,7 @@ public final class CheckService implements ViolationSink {
     private volatile boolean blinkSetback = true;
     private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
+    private volatile boolean itemUseFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     private volatile long banMinutes = DEFAULT_BAN_MINUTES;
     private volatile BanRules banRules = BanRules.DEFAULT;
@@ -379,6 +381,9 @@ public final class CheckService implements ViolationSink {
             {CheckType.BADPACKETS_V, "decay", 0.05D},
             // Margin audit 2026-12-22 (docs/research/margin-audit-2026-12-22.md), human model included.
             {CheckType.AUTOCLICKER_C, "margin", 40.0D},
+            // TickBase 2026-12-22: a skipped tick is proven with the line's own allowance, a failure is remembered longer.
+            {CheckType.TICKBASE_A, "decay", 0.002D},
+            {CheckType.TICKBASE_B, "decay", 0.002D},
     };
 
     /**
@@ -431,7 +436,7 @@ public final class CheckService implements ViolationSink {
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
             CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
-            CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
+            CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E);
@@ -463,7 +468,7 @@ public final class CheckService implements ViolationSink {
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.AUTOTOOL_A, CheckType.AUTOTOOL_B, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
-            CheckType.WALL_E, CheckType.INTERACT_E, CheckType.INVENTORY_WALK_D, CheckType.CRASHER_F,
+            CheckType.WALL_E, CheckType.INTERACT_E, CheckType.INVENTORY_WALK_D, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C,
             // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
             CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D, CheckType.AIM_E, CheckType.AIM_F,
             CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.KILLAURA_F,
@@ -729,6 +734,7 @@ public final class CheckService implements ViolationSink {
         validateHits = file.getBoolean("mitigation.validate-hits", true);
         cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", true);
         swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
+        itemUseFix = file.getBoolean("mitigation.item-use-fix", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
         banMinutes = Math.max(0L, file.getLong("punishment.ban-minutes", DEFAULT_BAN_MINUTES));
@@ -968,6 +974,11 @@ public final class CheckService implements ViolationSink {
     /** End a sword block the server still holds when the player attacks, or opens or closes a window. */
     public boolean swordBlockFix() {
         return swordBlockFix;
+    }
+
+    /** End a meal, drink or bow draw the server goes on with when the player attacks in it. */
+    public boolean itemUseFix() {
+        return itemUseFix;
     }
 
     public boolean cancelImpossibleHits() {
@@ -1476,6 +1487,9 @@ public final class CheckService implements ViolationSink {
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
+            // Held knockbacks by the answers around the S12, as for 1.8; KnockbackDelayD only over ticks the client's
+            // motion proves it sent (every tick with the 1.21.2+ tick end).
+            session.register(new KnockbackDelayChecks(cfg, sink));
             // PredictionA and VelocityD with the release's movement code (PlayerPhysics version branches, the blocks it
             // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with them
             // JumpA, GroundSpoofA/B, SprintA-C and FastLadderA by the release's rules. Only flags (no NoFall debt).
@@ -1510,7 +1524,8 @@ public final class CheckService implements ViolationSink {
             session.register(new HitSelectChecks(cfg, sink));
             session.register(new ShiftChecks(cfg, sink));
             session.context().addAttackListener(checks);
-            session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like NoSlowA.
+            session.register(new KillAuraChecks(cfg, sink, session.camera(), via));
             session.register(new LagChecks(cfg, sink));
             // WallA to WallE with the release's eye, look and pick border (AttackResult), its outlines of the blocks that
             // are not full cubes (RayShapes, by WallService's view) and its boxes of sneaking players. Only flags.
@@ -1521,7 +1536,6 @@ public final class CheckService implements ViolationSink {
             // eye heights, pick and sneaking boxes, over the ticks it may have skipped.
             session.register(new AuraBaitChecks(cfg, sink));
             session.register(new GuardCloneChecks(cfg, sink, modernWalls, obstacles.view(session)));
-            session.register(new KnockbackDelayChecks(cfg, sink));
             // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
             // C on every release's mouse; holds counted in the ticks they may span.
             session.register(new KnockbackDisplaceChecks(cfg, sink));
@@ -1580,7 +1594,7 @@ public final class CheckService implements ViolationSink {
         session.register(new CombatProfile());
         // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
         TimerChecks timer = session.register(new TimerChecks(cfg, sink));
-        // TickBase: ticks paused while frames ran (answers), then a full burst and a hit; O(1) per packet.
+        // TickBase: a frame skipped a due tick (answers), then the skipped ticks were made up and a hit; O(1) per packet.
         session.register(new TickBaseChecks(cfg, sink));
         // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping); O(1) per packet.
         session.register(new BacktrackWaitChecks(cfg, sink));
@@ -1741,10 +1755,8 @@ public final class CheckService implements ViolationSink {
         session.context().addInteractListener(route);
         // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
         // only once the client is named 1.9+.
-        LateViaCombat aura = LateViaCombat.lazy(session::versionMisjudged,
-                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera()));
-        session.context().addAttackListener(aura);
-        session.context().addTickListener(aura);
+        session.context().addListeners(new LateViaKillAura(session::versionMisjudged,
+                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera())));
         session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
                 () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
         // Refill of a 1.12+ client, whose own inventory opens without a packet; idle for every other.

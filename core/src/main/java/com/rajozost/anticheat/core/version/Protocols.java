@@ -24,6 +24,8 @@ public final class Protocols {
     public static final int V1_14 = 477;
     public static final int V1_15 = 573;
     public static final int V1_16 = 735;
+    /** 1.16.4 and 1.16.5. */
+    public static final int V1_16_4 = 754;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18 = 757;
@@ -449,6 +451,16 @@ public final class Protocols {
      */
     public static int doubleTapTicks(int protocol) {
         return protocol >= V1_21_9 ? 10 : 7;
+    }
+
+    /**
+     * 1.16+: {@code handleRespawn} gives the new {@code LocalPlayer} the old one's sneak key and sprint flag as
+     * {@code wasShiftKeyDown}/{@code wasSprinting} ({@code MultiPlayerGameMode.createPlayer(..., boolean, boolean)}): a
+     * key held through a world change is not sent again, and one let go is ended with the new player's first tick.
+     * Older clients start with both off.
+     */
+    public static boolean respawnKeepsKeys(int protocol) {
+        return protocol >= V1_16;
     }
 
     /** 1.21.9+: blindness stops a running sprint ({@code isMobilityRestricted}); before, it only kept one from starting. */

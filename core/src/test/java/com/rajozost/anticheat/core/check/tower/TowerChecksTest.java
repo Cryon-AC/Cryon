@@ -299,6 +299,10 @@ class TowerChecksTest {
     @Test
     void skippingClientFastTowerFails() {
         ctx.clientVersion(t, 107);
+        // A steady second of flying packets: before it no packet shows how late the others came.
+        for (int i = 0; i < 20; i++) {
+            flying(true);
+        }
         for (int i = 0; i < 20; i++) {
             flying(true); // named after its first packet: no span is proven one tick before a second of them
         }

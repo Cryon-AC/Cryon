@@ -537,12 +537,14 @@ whole turns. Same idea as Grim's AimModulo360 (idea only, own code), here with t
 **The proof.** `EntityPlayerSP.setAngles` adds the mouse's turn to `rotationYaw` without a limit, and only a teleport
 (`S08`) sets it to `yaw % 360`. The check fails when one tick-ending rotation turns more than 320° and at most 30° from a
 whole number of turns (e.g. 179 to -179, or 3,000 to 120), the tick before turned under 30°, and the new yaw lies within
-±360. Not judged while riding, in a teleport or respawn tick or while the camera may be elsewhere.
+±360. Not judged while riding, in a teleport or respawn tick, while the camera may be elsewhere, or in the 110 ms after a
+gap of over 110 ms between ticks: a game that hung gives one tick the whole turn the mouse made meanwhile.
 
-**Buffer.** Weight 2, threshold 2.5, decay 0.05: the second failure confirms. Alerts only, ban-vl 0.
+**Buffer.** Weight 2, threshold 2.5, decay 0.0005: the second failure within about 150 s confirms. Alerts only, ban-vl 0.
 
 **Known false positives.** None. A hand can turn 320°+ in one tick with very high sensitivity, but not from a calm tick
-and exactly to a whole turn.
+and exactly to a whole turn. With hung frames the simulated legit fighters did (4 of 210 two-minute fights, one of them
+twice within 7 s; 0 since 2026-12-22, when turns after a gap were left out).
 
 **Measured (2026-11-28).** 266 traces (121 corpus, 145 project traces, legit and cheat): 0 failures. The largest turn in
 one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces (Vape, Drip, alfa) wrap

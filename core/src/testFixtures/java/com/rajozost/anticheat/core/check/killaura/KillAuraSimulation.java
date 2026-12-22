@@ -1162,9 +1162,14 @@ public final class KillAuraSimulation {
                 return false;
             case SWAP:
                 up(t, (s, n) -> s.clientHeldItemChange(n, 1));
-                swing();
+                if (!modern()) {
+                    swing();
+                }
                 up(t, (s, n) -> s.clientHeldItemChange(n, 0));
                 attack(hit);
+                if (modern()) {
+                    swing();
+                }
                 stats.busyAttacks++;
                 hiddenAt = t + 1.0D;
                 return false;

@@ -443,6 +443,10 @@ public final class CheckConfig {
     public static final CheckSettings ANTIFIREBALL_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
     /** HorseJumpA: exact client counter; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings HORSEJUMP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+    /** VehicleA-B: exact physics; a failure weighs 2, the third within seconds is confirmed. margin = blocks per tick. */
+    public static final CheckSettings VEHICLE_SETTINGS = new CheckSettings(true, true, 5.0D, 0.02D, 0.001D);
+    /** VehicleC: exact packet rules; a failure weighs 2, the second is confirmed. */
+    public static final CheckSettings VEHICLE_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.01D, 0.0D);
     /** AutoRespawnA: exact button delay; margin = ticks of slack below 20; the second early respawn is confirmed. */
     public static final CheckSettings AUTORESPAWN_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** ScaffoldD: +1 per snapped click, decay per click with a calm look; margin = degrees added to the snap. */
@@ -462,9 +466,13 @@ public final class CheckConfig {
     public static final CheckSettings SCAFFOLD_I_SETTINGS = new CheckSettings(true, true, 4.5D, 0.25D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
-    /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
-    public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
-    public static final CheckSettings TICKBASE_B_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
+    /**
+     * TickBaseA, TickBaseB: a failure weighs 1.4-2 (a frame proven 100-250 ms after the last tick), so two or three
+     * confirm; the decay is per tick (0.6 a minute, vanilla fails once in ~1,000 h of constant fighting with hitches).
+     * margin = ms added to A's lead, and to every allowance of the proof (B).
+     */
+    public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.0005D, 0.0D);
+    public static final CheckSettings TICKBASE_B_SETTINGS = new CheckSettings(true, true, 3.0D, 0.0005D, 0.0D);
     public static final CheckSettings BACKTRACK_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** KillAuraH: a failure is already 11 of 16 fitting key changes; the third in a row confirms. */
@@ -784,6 +792,11 @@ public final class CheckConfig {
                 return ANTIFIREBALL_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
+            case VEHICLE_A:
+            case VEHICLE_B:
+                return VEHICLE_SETTINGS;
+            case VEHICLE_C:
+                return VEHICLE_C_SETTINGS;
             case AUTORESPAWN_A:
                 return AUTORESPAWN_A_SETTINGS;
             case TICKBASE_A:

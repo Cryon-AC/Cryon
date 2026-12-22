@@ -13,6 +13,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,29 @@ class VelocityWindowTest {
             failures.add(this.tick + ": " + v.detail);
         }
     });
+    /** The Velocity family on the same client (open flat ground, as {@link #world}). */
+    final List<String> velocityFailures = new ArrayList<>();
+    private final VelocityChecks velocityChecks = new VelocityChecks(CheckConfig::defaults, v -> {
+        if (v.check.family().equals("Velocity")) {
+            velocityFailures.add(this.tick + ": " + v.check + " " + v.detail);
+        }
+    });
+    private static final MotionView OPEN = new MotionView() {
+        @Override
+        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+            return b >= 0.0D;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double feetY, long acked) {
+            return true;
+        }
+    };
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final PlayerPhysics client = new PlayerPhysics();
     private final ArrayDeque<Object[]> inFlight = new ArrayDeque<>();
@@ -63,6 +88,8 @@ class VelocityWindowTest {
         ctx.addItemUseListener(checks);
         ctx.addHealthListener(checks);
         ctx.addTickListener((pc, n) -> checks.drain(world));
+        ctx.addListeners(velocityChecks);
+        ctx.addTickListener((pc, n) -> velocityChecks.drain(OPEN));
         ctx.serverJoinGame(0L, 1);
         client.x = 0.5;
         client.y = 0.0;
@@ -175,6 +202,22 @@ class VelocityWindowTest {
         }
     };
 
+    /**
+     * A knockback, then two explosions' pushes in consecutive server ticks while the client still flies from it (TNT
+     * going off around a fighter): jitter can hand the client the first push a tick before the transaction written
+     * after it, when the second one is already written.
+     */
+    static final Script TNT = (t, i) -> {
+        int phase = i % 60;
+        if (phase == 30) {
+            t.velocity(0.4D, 0.36D, 0.1D);
+        } else if (phase == 33) {
+            t.explosion(0.3F, 0.5F, 0.2F);
+        } else if (phase == 34) {
+            t.explosion(-0.2F, 0.35F, 0.25F);
+        }
+    };
+
     static VelocityWindowTest play(int delay, int jitter, boolean antiKb, long seed, Script script) {
         VelocityWindowTest t = new VelocityWindowTest();
         t.jitterRandom = new Random(seed * 31L + 7L);
@@ -208,6 +251,19 @@ class VelocityWindowTest {
             for (int j = 0; j <= 2; j += 2) {
                 VelocityWindowTest t = play(d, j, false, 2000 + d * 7 + j, BURST);
                 assertEquals(0, t.failures.size(), "delay " + d + " jitter " + j + ": " + t.failures);
+            }
+        }
+    }
+
+    /** Before 2026-12-22 the second explosion's transaction replaced the first's: VelocityC/J followed the first push. */
+    @Test
+    void legitPassesTntAfterAKnockback() {
+        for (int d = 0; d <= 6; d++) {
+            for (int j = 0; j <= 2; j++) {
+                VelocityWindowTest t = play(d, j, false, 6000 + d * 7 + j, TNT);
+                String what = "delay " + d + " jitter " + j;
+                assertEquals(0, t.failures.size(), what + ": " + t.failures);
+                assertEquals(0, t.velocityFailures.size(), what + ": " + t.velocityFailures);
             }
         }
     }

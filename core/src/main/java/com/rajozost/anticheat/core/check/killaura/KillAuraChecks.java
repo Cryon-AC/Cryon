@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -177,6 +178,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * sword made the next attacks within one round trip unjudged.
      */
     private long useEndSeq = Long.MAX_VALUE;
+    /** The item a 1.9+ client surely uses: ViaVersion's hand state and shields start and stop it too. */
+    private final SureUse modernUse;
+    /** What the player was using at the last attack or right click made meanwhile (the alert's text). */
+    private int usingKind;
     private boolean releaseThisTick;
     private boolean useThisTick;
     private int eCount;
@@ -209,6 +214,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** KillAuraI: the attack key met a block since the last tick it was given (C07 START). */
     private boolean digStarted;
     private int digAttacks;
+    /** 1.17-1.20.6: attacks of the last span, held until the next one shows whether its ABORT belongs to them. */
+    private int digHeld;
     private int digTarget;
 
     // KillAuraJ: the right clicks of the current tick; the INTERACT_AT still waiting for its INTERACT.
@@ -227,9 +234,15 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera) {
+        this(config, sink, camera, 0);
+    }
+
+    /** {@code via}: the {@code SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
+    public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera, int via) {
         this.config = config;
         this.sink = sink;
         this.camera = camera;
+        this.modernUse = new SureUse(via);
     }
 
     @Override
@@ -303,6 +316,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** A use (sword block, bow draw, eating) started in an earlier tick surely still goes on (KillAuraE, KillAuraJ). */
     private boolean surelyUsing(PlayerContext player) {
         long acked = player.latency().ackedSequence();
+        if (Protocols.newerThan18(player.protocol())) {
+            // Uses come after a tick's attacks and drop those of every later tick, so its own tick needs no exception.
+            usingKind = modernUse.sureKind();
+            return modernUse.goesOn(player, acked) && !player.gameMode().possibly(GameModeTracker.CREATIVE);
+        }
+        usingKind = useKind;
         return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.handClicksThisTick() == 0
                 && acked < useEndSeq
                 && (useKind != ConnectionEvents.USE_CONSUME || acked <= useSeq + CONSUME_TRANSACTIONS)
@@ -365,9 +384,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         int i = jCount++;
         TrackedPlayer target = player.entities().get(entityId);
         boolean playerTarget = target != null;
-        // 1.7 sends no INTERACT_AT (ViaRewind passes its INTERACT on as it is).
-        int flags = at || player.legacyClient() ? 0 : J_NO_AT;
-        if (at && playerTarget && InteractVector.madeUp(x, y, z, !player.self().hasPosition()
+        // 1.7 sends no INTERACT_AT (ViaRewind passes its INTERACT on as it is); 26.1+ sends one packet for both, which
+        // ViaVersion splits.
+        boolean pairs = !player.legacyClient() && player.protocol() < Protocols.V26_1;
+        int flags = at || !pairs ? 0 : J_NO_AT;
+        if (at && playerTarget && InteractVector.madeUp(player.protocol(), x, y, z, !player.self().hasPosition()
                 || AttackGeometry.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target))) {
             flags |= J_POINT;
         }
@@ -385,7 +406,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (at) {
             openAt = entityId;
             openAtPacket = packet;
-            openAtPlayer = playerTarget;
+            openAtPlayer = playerTarget && pairs;
         }
     }
 
@@ -405,6 +426,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     @Override
     public void onItemUse(PlayerContext player, int kind) {
         useThisTick = true;
+        modernUse.start(player, kind);
         boolean judged = kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW
                 || kind == ConnectionEvents.USE_CONSUME;
         // Sent before the client processed a server packet that ends the use: that packet ends this one.
@@ -424,6 +446,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        modernUse.end(player, fromServer);
         if (!fromServer) {
             mealEnded(player);
             useKind = ConnectionEvents.USE_NONE;
@@ -433,6 +456,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
             useEndSeq = serverEndSeq;
         }
+    }
+
+    @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        modernUse.flag(player, using);
+    }
+
+    @Override
+    public void onOwnStackChange(PlayerContext player) {
+        modernUse.end(player, false);
     }
 
     @Override
@@ -464,16 +497,31 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
         digThisTick = true;
         digAttacks = 0;
+        digHeld = 0;
     }
 
     @Override
     public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
     }
 
-    /** The tick's attacks came in the middle of a dig: judged once its ABORT or FINISH shows that it was open. */
+    /**
+     * The tick's attacks came in the middle of a dig: judged once its ABORT or FINISH shows that it was open. A 1.9+
+     * client sends its ABORT in the attack's own tick too ({@code continueAttack}, {@code stopDestroyBlock}), however
+     * many ticks the span holds.
+     */
     private void openDig(PlayerContext player, boolean unknown) {
+        if (!useThisTick) {
+            digAttacks += digHeld;
+        }
+        digHeld = 0;
         if (digOpen && !digThisTick && count > 0 && !unknown && !useThisTick && !player.legacyClient()) {
-            digAttacks++;
+            if (Protocols.useSendsPosition(player.protocol())) {
+                // A right click that ViaVersion cancels leaves its flying packet between the attack and the ABORT (or
+                // the use, by the off hand, that leaves it out).
+                digHeld = 1;
+            } else {
+                digAttacks++;
+            }
             digTarget = targets[0];
         }
         digThisTick = false;
@@ -499,6 +547,27 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
         openDig(player, unknown);
+        judgeUses(player, cfg, unknown, spectator, true);
+        aimTick(player, cfg, unknown, spectator, forced, 0, unknown || spectator);
+        count = 0;
+        knownAttack = false;
+        firstPlayer = -1;
+    }
+
+    /**
+     * KillAuraE and KillAuraJ for the span that ends. {@code oneTick}: it was surely one tick, so what a release or use
+     * forbids in its own tick holds for all of it.
+     */
+    private void judgeUses(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator,
+                           boolean oneTick) {
+        if (!oneTick) {
+            for (int i = 0; i < eCount; i++) {
+                eFlags[i] &= ~(E_RELEASE | E_AFTER_USE);
+            }
+            for (int i = 0; i < jCount; i++) {
+                jFlags[i] &= ~J_RELEASE;
+            }
+        }
         if (eCount > 0 && !unknown) {
             judgeBlocking(player, cfg.get(CheckType.KILLAURA_E));
         }
@@ -518,10 +587,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         releaseThisTick = false;
         useThisTick = false;
         tickIndex++;
-        aimTick(player, cfg, unknown, spectator, forced, 0, unknown || spectator);
-        count = 0;
-        knownAttack = false;
-        firstPlayer = -1;
     }
 
     /**
@@ -570,7 +635,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * its swing, {@link PlayerContext#attacksWithoutSwing}), KillAuraB on a span proven to be one tick
      * ({@link PlayerContext#skippedBeforeTick}: several ticks without a flying packet may each pick another player),
      * KillAuraI with the release's pick on such spans, and the aim checks with the span's tick gap ({@link #aimTick}).
-     * KillAuraE, J and the rest of A are 1.8.9's use and packet-order model (docs/research/1.9-combat.md).
+     * KillAuraA's open dig, KillAuraE and KillAuraJ as for 1.8.9, with the use a 1.9+ client surely goes on with
+     * ({@link SureUse}); what a release or use forbids in its own tick needs a span of one tick.
      */
     private void modernTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator,
                             boolean forced, int noSwing) {
@@ -588,15 +654,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
         crystals.onTick(player, cfg.get(CheckType.KILLAURA_I), targets, count, oneTick, unknown || spectator,
                 trigger.check(), sink);
+        openDig(player, unknown);
+        judgeUses(player, cfg, unknown, spectator, oneTick);
         aimTick(player, cfg, unknown, spectator, forced, player.tickGap(), unknown || spectator || !oneTick);
-        jCount = 0;
-        eCount = 0;
-        openAt = -1;
-        useKind = ConnectionEvents.USE_NONE;
-        releaseThisTick = false;
-        useThisTick = false;
-        digOpen = false;
-        tickIndex++;
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
@@ -668,8 +728,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     private String usingText() {
-        return useKind == ConnectionEvents.USE_BOW ? " while drawing a bow"
-                : useKind == ConnectionEvents.USE_CONSUME ? " while eating or drinking" : " while blocking with a sword";
+        int kind = usingKind;
+        return kind == ConnectionEvents.USE_BOW ? " while drawing a bow"
+                : kind == ConnectionEvents.USE_CONSUME ? " while eating or drinking" : " while blocking with a sword";
     }
 
     private void judgeInteracts(PlayerContext player, CheckSettings s, boolean unknown) {

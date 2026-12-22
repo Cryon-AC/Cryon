@@ -225,11 +225,8 @@ public final class EntityTracker {
 
     /** After the real tick of a flying packet from such a client: {@link TrackedPlayer#settleClock} for every entity. */
     public void settleClock(double now, double floor) {
-        for (int slot = 0; slot < players.capacity(); slot++) {
-            TrackedPlayer p = players.valueAt(slot);
-            if (p != null) {
-                p.settleClock(now, floor);
-            }
+        for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+            players.valueAt(slot).settleClock(now, floor);
         }
     }
 
@@ -280,11 +277,8 @@ public final class EntityTracker {
 
     /** Visits every tracked player, including ones whose removal the client has not acknowledged yet. */
     public void forEach(java.util.function.Consumer<TrackedPlayer> action) {
-        for (int slot = 0; slot < players.capacity(); slot++) {
-            TrackedPlayer p = players.valueAt(slot);
-            if (p != null) {
-                action.accept(p);
-            }
+        for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+            action.accept(players.valueAt(slot));
         }
     }
 

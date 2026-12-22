@@ -9,13 +9,13 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
- * Reach/Hitbox, KillAura and AutoClicker for a client whose version is named after it joined (ViaVersion on the
- * proxy): it was attached as 1.8, so this stays idle until {@code active} says it is a 1.9+ client, and then passes its
- * attacks and ticks to the delegate as for a client the server's own ViaVersion translates. The geometry follows the
- * version by itself ({@code PlayerContext.clientVersion}), and so do the ticks it may skip
+ * Reach/Hitbox and AutoClicker (KillAura: {@link LateViaKillAura}) for a client whose version is named after it joined
+ * (ViaVersion on the proxy): it was attached as 1.8, so this stays idle until {@code active} says it is a 1.9+ client,
+ * and then passes its attacks and ticks to the delegate as for a client the server's own ViaVersion translates. The
+ * geometry follows the version by itself ({@code PlayerContext.clientVersion}), and so do the ticks it may skip
  * ({@code PlayerContext.coverSkippedTicks}: the proxy's ViaVersion is not known to end 1.21.2+ ticks with a flying
  * packet, so those count as skipping too). Mob attacks reach it as unknown targets (1.9+ mobs have other boxes). A
- * {@link #lazy} delegate is made when the client turns out to be 1.9+, so a 1.8 client behind the proxy carries none.
+ * {@link #lazyTicks} delegate is made when the client turns out to be 1.9+, so a 1.8 client behind the proxy carries none.
  * No allocation per packet.
  */
 public final class LateViaCombat implements AttackListener, PlayerContext.TickListener, PlayerContext.InteractListener {
@@ -42,18 +42,6 @@ public final class LateViaCombat implements AttackListener, PlayerContext.TickLi
 
     private LateViaCombat(BooleanSupplier active) {
         this.active = active;
-    }
-
-    /** Checks that listen to attacks and ticks (KillAura's), made by {@code factory} once the client is 1.9+. */
-    public static <T extends AttackListener & PlayerContext.TickListener> LateViaCombat lazy(BooleanSupplier active,
-                                                                                            Supplier<T> factory) {
-        LateViaCombat route = new LateViaCombat(active);
-        route.factory = () -> {
-            T made = factory.get();
-            route.attacks = made;
-            route.ticks = made;
-        };
-        return route;
     }
 
     /** Checks that listen to ticks only (AutoClicker's), made by {@code factory} once the client is 1.9+. */
