@@ -132,6 +132,81 @@ class BlockOracleTest {
         assertEquals(0, failures.size(), "joined shapes that differ from vanilla (first 40 above)");
     }
 
+    /**
+     * Stairs next to stairs on every side, every facing and half of each (and air): the step's shape comes from the
+     * stairs in front and behind, so every combination is tried.
+     */
+    @Test
+    void everyStairNeighbourhoodIsVanillas() {
+        VanillaWorld w = new VanillaWorld();
+        View view = new View(w);
+        BlockPosition pos = new BlockPosition(X, Y, Z);
+        List<AxisAlignedBB> vanilla = new ArrayList<>();
+        BoxList core = new BoxList();
+        List<String> failures = new ArrayList<>();
+        int compared = 0;
+        int[] around = new int[17];
+        for (int i = 0; i < 8; i++) {
+            around[1 + i] = 53 << 4 | i;
+            around[9 + i] = 67 << 4 | i;
+        }
+        Block block = Block.getById(53);
+        AxisAlignedBB all = new AxisAlignedBB(X - 2, Y - 2, Z - 2, X + 3, Y + 3, Z + 3);
+        for (int meta = 0; meta < 8; meta++) {
+            for (int n = 0; n < around.length; n++) {
+                for (int s = 0; s < around.length; s++) {
+                    for (int we = 0; we < around.length; we++) {
+                        for (int e = 0; e < around.length; e++) {
+                            w.set(X, Y, Z - 1, around[n] >>> 4, around[n] & 15);
+                            w.set(X, Y, Z + 1, around[s] >>> 4, around[s] & 15);
+                            w.set(X - 1, Y, Z, around[we] >>> 4, around[we] & 15);
+                            w.set(X + 1, Y, Z, around[e] >>> 4, around[e] & 15);
+                            w.set(X, Y, Z, 53, meta);
+                            vanilla.clear();
+                            block.a(w, pos, w.getType(pos), all, vanilla, null);
+                            core.clear();
+                            BlockShapes.collect(view, X, Y, Z, X - 2, Y - 2, Z - 2, X + 3, Y + 3, Z + 3, core);
+                            double[] v = sorted(vanilla);
+                            double[] c = sorted(core, 0.0D);
+                            compared++;
+                            if ((core.uncertain() || !Arrays.equals(v, c)) && failures.size() < 200) {
+                                failures.add(String.format("53:%d N %d S %d W %d E %d: vanilla %s, model %s", meta,
+                                        around[n], around[s], around[we], around[e], fmt(v), fmt(c)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        System.out.println("Stair neighbourhoods: " + compared + ", " + failures.size() + " failures");
+        failures.stream().limit(40).forEach(System.out::println);
+        assertEquals(0, failures.size(), "stair shapes that differ from vanilla (first 40 above)");
+    }
+
+    /** {@link States18} is the list of 1.8 states the 1.7 oracle reads. */
+    @Test
+    void statesListIsCurrent() {
+        VanillaWorld w = new VanillaWorld();
+        int[] masks = new int[198];
+        for (int id = 0; id < masks.length; id++) {
+            Block b = Block.getById(id);
+            if (id != 0 && (b == null || Block.getId(b) != id)) {
+                continue;
+            }
+            for (int data = 0; data < 16; data++) {
+                int st = w.set(X, Y, Z, id, data);
+                if (st >= 0 && (st & 15) == data && (id != 0 || data == 0)) {
+                    masks[id] |= 1 << data;
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < masks.length; i++) {
+            sb.append(i % 12 == 0 ? "\n            " : " ").append(String.format("0x%04x,", masks[i]));
+        }
+        assertTrue(Arrays.equals(masks, States18.VALID_DATA), "States18.VALID_DATA should be:" + sb);
+    }
+
     /** What the movement code reads from a block id, for every block 1.8 has. */
     @Test
     void everyBlockHasVanillasProperties() {
