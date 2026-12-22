@@ -101,8 +101,6 @@ final class ModernOutboundBridge implements PacketListener {
         if (session == null) {
             return;
         }
-        // A held flying packet came first on the wire (Session.offerUse).
-        session.flushUse();
         ConnectionEvents sink = session.sink();
         switch (type) {
             case PING: {

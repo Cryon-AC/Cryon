@@ -165,14 +165,14 @@ class PacketFuzzTest {
                     + (teleports == null ? "" : "+teleports-" + teleports.name().toLowerCase(Locale.ROOT));
         }
 
-        /** On a modern server, which sees the end of every 1.21.2+ tick itself. */
+        /** On a modern server: a 1.21.2+ one sees each tick end of a 1.21.2+ client. */
         Client(int protocol, int server) {
             this(protocol, server, false);
         }
 
         Client(int protocol, int server, boolean tickCommands) {
             this.protocol = protocol;
-            this.tickEnd = Protocols.sendsTickEnd(protocol);
+            this.tickEnd = Protocols.sendsTickEnd(protocol) && Protocols.sendsTickEnd(server);
             this.fills = false;
             this.namedAfter = 0L;
             this.teleports = null;
@@ -244,7 +244,10 @@ class PacketFuzzTest {
             new Client(Protocols.V1_21_2, Protocols.V1_21_2), new Client(Protocols.V1_21_5, Protocols.V1_21_5),
             new Client(Protocols.V1_21_6, Protocols.V1_21_6), new Client(Protocols.V1_21_9, Protocols.V1_21_9),
             new Client(Protocols.V1_21_11, Protocols.V1_21_11), new Client(Protocols.V26_1, Protocols.V26_1),
-            new Client(Protocols.V26_3, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V1_21_11)};
+            new Client(Protocols.V26_3, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V1_21_11),
+            new Client(Protocols.V1_21, Protocols.V1_20_5), new Client(Protocols.V1_21_11, Protocols.V1_20_5),
+            new Client(Protocols.V26_4, Protocols.V1_21), new Client(Protocols.V1_21_6, Protocols.V1_21_5),
+            new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1)};
 
     static Client modern(long seed) {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
@@ -286,12 +289,18 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
 
     static {
+        KNOWN_WORLDS.put("BlinkA", new Known(1, KNOWN.get("BlinkA").why));
         KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
                 + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
     }
 
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+
+    static {
+        KNOWN_TELEPORTS.put("PredictionA", new Known(1, "1.12.2: six S08s to one place answered within a frame, then a "
+                + "jump; one failure, nothing confirmed (#391 follows teleports exactly)"));
+    }
 
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
