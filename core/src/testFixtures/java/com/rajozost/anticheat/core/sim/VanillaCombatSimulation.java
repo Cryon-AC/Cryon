@@ -33,6 +33,11 @@ public final class VanillaCombatSimulation {
     public static final class Config {
         public long seed = 1;
         public int ticks = 2000;
+        /**
+         * Where in the server's tick the client's ticks run, as a share of it; below 0: the seed's first draw (seeds
+         * close to each other give nearly the same one).
+         */
+        public double tickPhase = -1.0D;
         public double reach = 3.0;
         public double baseLatencyMs = 40;
         public double jitterMs = 15;
@@ -76,6 +81,11 @@ public final class VanillaCombatSimulation {
          */
         public long ackHoldMs;
         public long ackHoldFromTick = 600;
+        /**
+         * With a hold: only the answers to transactions written right after a target update are held (and what must
+         * follow them in order), so every other round trip stays the connection's own.
+         */
+        public boolean ackHoldAfterMoves;
         /**
          * With a hold: a hit farther than 3.0 is only taken when the same ray also enters, within 3.0, the box this
          * client showed {@link #ackHoldMs} earlier (where the server thinks it is shown), as a cheat that knows its
@@ -262,9 +272,9 @@ public final class VanillaCombatSimulation {
     }
 
     /** The client writes an answer now, or later while it withholds them (in order). */
-    private void answer(WireEvent e) {
+    private void answer(WireEvent e, boolean afterMove) {
         long release = currentFrameTime;
-        if (cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick) {
+        if (cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick && (afterMove || !cfg.ackHoldAfterMoves)) {
             release += cfg.ackHoldMs * 1_000_000L;
         }
         if (currentFrameTime < eventHoldUntil) {
@@ -300,7 +310,8 @@ public final class VanillaCombatSimulation {
     /** Runs the simulation and replays the server-side wire log into {@code sink}. */
     public void run(ConnectionEvents sink) {
         long serverTime = 0;
-        long clientTime = 1_000_000L + (long) (random.nextDouble() * TICK); // client tick phase offset
+        double phase = random.nextDouble();
+        long clientTime = 1_000_000L + (long) ((cfg.tickPhase >= 0.0D ? cfg.tickPhase : phase) * TICK);
         long nextClientTick = clientTime;
 
         if (cfg.protocol != 47) {
@@ -399,17 +410,21 @@ public final class VanillaCombatSimulation {
             lastSentPitch = 0F;
             positionTicks = 0;
             startEventHold();
-            answer((s, n) -> s.clientFlying(n, true, x, y, z, true, 0F, 0F, false));
+            answer((s, n) -> s.clientFlying(n, true, x, y, z, true, 0F, 0F, false), false);
         });
     }
 
     private short nextTxId = -1;
 
     private void sendTransaction(long now) {
+        sendTransaction(now, false);
+    }
+
+    private void sendTransaction(long now, boolean afterMove) {
         final short id = nextTxId;
         nextTxId = nextTxId == Short.MIN_VALUE ? -1 : (short) (nextTxId - 1);
         toClient(now, (s, n) -> s.serverTransaction(n, 0, id, false), () -> answer(
-                (s, n) -> s.clientTransaction(n, 0, id, true)));
+                (s, n) -> s.clientTransaction(n, 0, id, true), afterMove));
     }
 
     private void serverTick(int tick, long now, short unused) {
@@ -461,7 +476,7 @@ public final class VanillaCombatSimulation {
             sentFy = fy;
             sentFz = fz;
             if (cfg.postTransaction) {
-                sendTransaction(now);
+                sendTransaction(now, true);
             }
         } else if (cfg.rotationChance > 0 && random.nextDouble() < cfg.rotationChance) {
             toClient(now, (s, n) -> s.serverEntityRotation(n, TARGET_ID, true), view::rotation);

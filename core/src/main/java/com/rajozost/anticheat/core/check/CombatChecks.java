@@ -96,6 +96,8 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private long lastMissAttack = Long.MIN_VALUE / 2;
     /** The acknowledged sequence at BacktrackE's last failure ({@link #sameHeldView}). */
     private long heldViewAcked = Long.MIN_VALUE;
+    /** {@link AttackResult#heldSerial} at BacktrackE's last failure. */
+    private long heldViewSerial = -1L;
 
     /** Hits within reach per interpretation block of HitboxC (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
@@ -256,10 +258,11 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         if (!(held > cfg.get(CheckType.BACKTRACK_E).margin)) {
             return false;
         }
-        if (a.ackedSequenceAtArrival == heldViewAcked) {
+        if (a.ackedSequenceAtArrival == heldViewAcked || !a.heldNow && a.heldSerial == heldViewSerial) {
             return true;
         }
         heldViewAcked = a.ackedSequenceAtArrival;
+        heldViewSerial = a.heldSerial;
         return false;
     }
 

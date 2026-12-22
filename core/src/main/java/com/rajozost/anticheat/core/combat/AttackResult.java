@@ -155,6 +155,10 @@ public final class AttackResult {
     public double freshRayDistance = Double.NaN;
     /** Nearest point of the target in the fresh view (see {@link #freshRayDistance}), NaN likewise. */
     public double freshPointDistance = Double.NaN;
+    /** Which stretch of ticks held beyond the window came last, counted from 1 (0: none yet). */
+    public long heldSerial;
+    /** Whether the tick before the attack's was one of them; false: it has caught up since. */
+    public boolean heldNow;
     /** The connection's floor round trip when the attack arrived, -1 without one. */
     public long floorNanos = -1;
     /**

@@ -42,6 +42,7 @@ final class AttackQueue {
     private final double[] eyeScratch = new double[2];
     private final double[] eyeBoxScratch = new double[6];
     private final AttackResult attackResult = new AttackResult();
+    private final AttackResult freshResult = new AttackResult();
     private final CalmJitter calmJitter = new CalmJitter();
     private final UplinkClock uplink = new UplinkClock();
     /** The attack that just arrived ({@link #onArrival}), dated by {@link #uplink}. */
@@ -111,7 +112,53 @@ final class AttackQueue {
 
     /** A flying packet ended a client tick. */
     void onTick(long nanos) {
-        uplink.onTick(nanos);
+        tickDated = uplink.onTick(nanos);
+    }
+
+    /** {@link #uplink}'s date of the latest flying packet. */
+    private long tickDated;
+    /** Ticks on which an answer began to be held beyond the window ({@link AttackResult#heldSerial}). */
+    private long heldSerial;
+    private boolean heldTick;
+
+    /**
+     * The newest own transaction a client that answers within its window had answered by the tick whose flying packet
+     * just arrived ({@link #onTick}): at least the acknowledged one.
+     */
+    long freshSeqAtTick(long nanos) {
+        long acked = latency.ackedSequence();
+        long fresh = acked;
+        long floor = latency.floorNanos(nanos);
+        // Most ticks end here: nothing has waited longer than the smallest window.
+        if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + PlayerContext.freshToleranceNanos) {
+            long window = window(nanos, floor);
+            long dated = tickDated;
+            if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
+                dated = nanos;
+            }
+            fresh = Math.max(acked, latency.sequenceSentBy(dated - floor - window));
+        }
+        boolean held = fresh > acked;
+        if (held && !heldTick) {
+            heldSerial++;
+        }
+        heldTick = held;
+        return fresh;
+    }
+
+    /** How far beyond its floor round trip this client may answer now (see {@link #freshView}). */
+    private long window(long nanos, long floor) {
+        long calm = calmJitter.allowanceNanos(nanos, floor);
+        long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
+                ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
+        if (floor > PlayerContext.highFloorNanos) {
+            // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
+            window = Math.max(window, calm < 0 ? Math.min(PlayerContext.maxCalmAllowanceNanos,
+                    PlayerContext.unknownWindowNanos + (long) ((floor - PlayerContext.highFloorNanos)
+                            * PlayerContext.highFloorUnknownWindowPerFloor))
+                    : (long) (floor * PlayerContext.highFloorWindowPerFloor));
+        }
+        return window;
     }
 
     /** A keep-alive answer arrived: the uplink is not silent. */
@@ -198,16 +245,7 @@ final class AttackQueue {
             pendingHeld[slot] = -1;
             return nanos;
         }
-        long calm = calmJitter.allowanceNanos(nanos, floor);
-        long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
-                ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
-        if (floor > PlayerContext.highFloorNanos) {
-            // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
-            window = Math.max(window, calm < 0 ? Math.min(PlayerContext.maxCalmAllowanceNanos,
-                    PlayerContext.unknownWindowNanos + (long) ((floor - PlayerContext.highFloorNanos)
-                            * PlayerContext.highFloorUnknownWindowPerFloor))
-                    : (long) (floor * PlayerContext.highFloorWindowPerFloor));
-        }
+        long window = window(nanos, floor);
         if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
             dated = nanos;
         }
@@ -355,7 +393,19 @@ final class AttackQueue {
             r.freshRayDistance = Double.NaN;
             r.freshPointDistance = Double.NaN;
             int fresh = pendingFreshCount[i];
-            if (r.status == AttackResult.Status.HELD && fresh == 0) {
+            r.heldSerial = heldSerial;
+            r.heldNow = heldTick;
+            TrackedPlayer within = r.status == AttackResult.Status.OK ? target.fresh() : null;
+            if (r.status == AttackResult.Status.OK && followsFresh(target)) {
+                if (within != null) {
+                    // The hit on what a client that answers within its window shows (BacktrackE).
+                    geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                            self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch,
+                            self.tickYaw(), self.tickPitch(), within, reachLimit, freshResult);
+                    r.freshRayDistance = freshResult.minRayDistance;
+                    r.freshPointDistance = freshResult.minPointDistance;
+                }
+            } else if (r.status == AttackResult.Status.HELD && fresh == 0) {
                 // A client within the window shows what the branches show (evaluated above): the hit is judged on them.
                 r.freshRayDistance = r.minRayDistance;
                 r.freshPointDistance = r.minPointDistance;
@@ -379,6 +429,11 @@ final class AttackQueue {
         if (hitCount > 0) {
             resolveHitPoints(curYaw, curPitch);
         }
+    }
+
+    /** Whether {@link TrackedPlayer#fresh} is followed for this client's ticks and this target. */
+    private boolean followsFresh(TrackedPlayer target) {
+        return !owner.skipsTicks() && !target.queued();
     }
 
     /** True if the next attack would not fit the queue ({@link #MAX_PENDING_ATTACKS}). */

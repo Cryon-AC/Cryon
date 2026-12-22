@@ -229,6 +229,52 @@ public final class EntityTracker {
         tick(ackedSeq, ackedSeq, viewerX, viewerZ, optional, Double.POSITIVE_INFINITY, 0.0D);
     }
 
+    /** Horizontal distance, squared, within which a held client's fresh view is followed: any hit's, and room to turn. */
+    private static final double FRESH_DISTANCE_SQUARED = 8.0D * 8.0D;
+    /** The entities whose fresh view is followed ({@link TrackedPlayer#fresh}): the nearest first come, bounded. */
+    private static final int MAX_FRESH = 8;
+    private int freshViews;
+
+    /**
+     * As {@link #tick(long, double, double)} for a client that ends every tick with a flying packet, where one that
+     * answers within its window would have answered through {@code freshSeq} (at least {@code ackedSeq}) by this tick:
+     * while that is more, the entities near the viewer also follow what such a client shows.
+     */
+    public void tick(long ackedSeq, double viewerX, double viewerZ, long freshSeq) {
+        boolean held = freshSeq > ackedSeq;
+        if (held) {
+            startFresh(viewerX, viewerZ);
+        }
+        tick(ackedSeq, viewerX, viewerZ, false);
+        if (freshViews == 0) {
+            return;
+        }
+        freshViews = 0;
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null && p.fresh() != null) {
+                p.tickFresh(freshSeq, held, generation);
+                if (p.fresh() != null) {
+                    freshViews++;
+                }
+            }
+        }
+    }
+
+    private void startFresh(double viewerX, double viewerZ) {
+        for (int slot = 0; slot < players.capacity() && freshViews < MAX_FRESH; slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p == null || p.fresh() != null) {
+                continue;
+            }
+            double dx = p.serverX() - viewerX;
+            double dz = p.serverZ() - viewerZ;
+            if (dx * dx + dz * dz <= FRESH_DISTANCE_SQUARED && p.startFresh()) {
+                freshViews++;
+            }
+        }
+    }
+
     private void tick(long ackedLo, long ackedHi, double viewerX, double viewerZ, boolean optional, double allowance,
                       double cost) {
         double coarseSquared = COARSE_DISTANCE * COARSE_DISTANCE;

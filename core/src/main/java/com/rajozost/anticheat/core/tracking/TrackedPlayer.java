@@ -193,6 +193,12 @@ public final class TrackedPlayer {
 
     /** Transaction sequence before the destroy packet, or -1 while alive in the client's world. */
     private long destroySeq = -1;
+    /**
+     * The view of a client that answers within its window, from the first tick on which this one held an answer beyond
+     * it ({@link #startFresh}) until both show the same again. Kept for the next time.
+     */
+    private TrackedPlayer fresh;
+    private boolean freshActive;
 
     /**
      * Creates the entity from a spawn packet. {@code spawnSeqBefore} is the last own transaction written before the
@@ -313,6 +319,11 @@ public final class TrackedPlayer {
     /** Ticks of steps a queue that was not followed may have left: more than any burst that is not degraded. */
     private static final double UNKNOWN_WORK = 3.0D * StepRows.MAX_STEPS;
 
+    /** Whether the viewer walks a queue of steps (26.3), whose fresh view is not followed ({@link #startFresh}). */
+    public boolean queued() {
+        return steps != null;
+    }
+
     /** {@code S0F} type if this is a mob, -1 for a player. */
     public int mobType() {
         return mobType;
@@ -328,6 +339,7 @@ public final class TrackedPlayer {
         serverY += dy;
         serverZ += dz;
         enqueue(KIND_MOVE, seq);
+        mirror(KIND_MOVE, seq);
     }
 
     /**
@@ -337,6 +349,7 @@ public final class TrackedPlayer {
      */
     public void onRotation(long seq) {
         enqueue(KIND_ROTATION, seq);
+        mirror(KIND_ROTATION, seq);
     }
 
     public void onTeleport(int fixedX, int fixedY, int fixedZ, long seq) {
@@ -344,6 +357,7 @@ public final class TrackedPlayer {
         serverY = fixedY;
         serverZ = fixedZ;
         enqueue(KIND_TELEPORT, seq);
+        mirror(KIND_TELEPORT, seq);
         if (rules.teleportSnapsFar && mayBeFarFrom(fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D)) {
             // The client puts it there at once when it handles the update, not over 3 ticks: until the box of where
             // it can be is resolved again, hits are judged on that box.
@@ -351,6 +365,7 @@ public final class TrackedPlayer {
         }
         if (rules.teleportMayAddRotation) {
             enqueue(KIND_MAYBE_ROTATION, seq);
+            mirror(KIND_MAYBE_ROTATION, seq);
         }
     }
 
@@ -441,6 +456,116 @@ public final class TrackedPlayer {
             hullWork += 3.0D;
             include(serverX / 32.0D, clientTargetY(slot), serverZ / 32.0D, 0.0D);
         }
+    }
+
+    /**
+     * From now on also follows the view of a client that answers within its window ({@link #tickFresh}), starting from
+     * what this one shows: called before the first tick on which it holds an answer beyond the window. False when that
+     * cannot be followed (lost updates; a 26.3 viewer's queue of steps).
+     */
+    boolean startFresh() {
+        if (degraded || hullActive || steps != null) {
+            return false;
+        }
+        if (fresh == null) {
+            fresh = new TrackedPlayer(entityId, mobType, serverX, serverY, serverZ, spawnSeq);
+        }
+        fresh.copyFrom(this);
+        freshActive = true;
+        return true;
+    }
+
+    private void copyFrom(TrackedPlayer from) {
+        rules = from.rules;
+        halfWidth = from.halfWidth;
+        standingHeight = from.standingHeight;
+        height = from.height;
+        flags = from.flags;
+        flagsSeq = from.flagsSeq;
+        flagsAcked = from.flagsAcked;
+        poses = from.poses;
+        serverX = from.serverX;
+        serverY = from.serverY;
+        serverZ = from.serverZ;
+        if (kinds.length != from.kinds.length) {
+            kinds = new byte[from.kinds.length];
+            targetX = new int[from.kinds.length];
+            targetY = new int[from.kinds.length];
+            targetZ = new int[from.kinds.length];
+            seqBefore = new long[from.kinds.length];
+            queueMask = from.queueMask;
+        }
+        queueHead = from.queueHead;
+        queueTail = from.queueTail;
+        for (long u = queueHead; u < queueTail; u++) {
+            int slot = (int) u & queueMask;
+            kinds[slot] = from.kinds[slot];
+            targetX[slot] = from.targetX[slot];
+            targetY[slot] = from.targetY[slot];
+            targetZ[slot] = from.targetZ[slot];
+            seqBefore[slot] = from.seqBefore[slot];
+        }
+        if (key.length < from.branchCount) {
+            growBranches(from.branchCount);
+        }
+        branchCount = from.branchCount;
+        System.arraycopy(from.state, 0, state, 0, branchCount * STRIDE);
+        System.arraycopy(from.key, 0, key, 0, branchCount);
+        maxRadius = from.maxRadius;
+        degraded = false;
+        hullActive = false;
+        cleanTicks = 0;
+        offPath = false;
+    }
+
+    /** The update just queued, for {@link #fresh}. */
+    private void mirror(byte kind, long seq) {
+        if (freshActive) {
+            fresh.serverX = serverX;
+            fresh.serverY = serverY;
+            fresh.serverZ = serverZ;
+            fresh.enqueue(kind, seq);
+        }
+    }
+
+    /**
+     * After this entity's own tick: the same tick for a client that had answered through {@code freshSeq} by then;
+     * {@code held}: this one had not. Ends once both show the same.
+     */
+    void tickFresh(long freshSeq, boolean held, Generation next) {
+        fresh.tick(freshSeq, false, next, false);
+        if (degraded || fresh.degraded || !held && fresh.shows(this)) {
+            freshActive = false;
+        }
+    }
+
+    /** Whether every branch here stands within {@link #MERGE_DISTANCE} of one of {@code other}'s on the same step. */
+    private boolean shows(TrackedPlayer other) {
+        if (branchCount != other.branchCount) {
+            return false;
+        }
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            boolean found = false;
+            for (int c = 0; c < other.branchCount && !found; c++) {
+                int p = c * STRIDE;
+                found = key[b] == other.key[c] && state[o + TX] == other.state[p + TX]
+                        && state[o + TY] == other.state[p + TY] && state[o + TZ] == other.state[p + TZ]
+                        && squared(state[o + X] - other.state[p + X], state[o + Y] - other.state[p + Y],
+                        state[o + Z] - other.state[p + Z]) <= MERGE_DISTANCE * MERGE_DISTANCE;
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What a client that answers within its window would show now, or null when this client's own view is no older.
+     */
+    public TrackedPlayer fresh() {
+        return freshActive ? fresh : null;
     }
 
     /**

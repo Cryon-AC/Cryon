@@ -61,9 +61,10 @@ public final class UplinkClock {
         arrive(nanos);
     }
 
-    /** A flying packet that ends a client tick arrived. */
-    public void onTick(long nanos) {
+    /** A flying packet that ends a client tick arrived: when it is dated. */
+    public long onTick(long nanos) {
         tickDate = arrive(nanos) ? date(nanos) : nanos;
+        return tickDate;
     }
 
     /**

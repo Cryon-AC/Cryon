@@ -121,7 +121,26 @@ public final class NetworkSimulation {
          * attack, a target update that would show the target farther than it is shown is held (the first held one at
          * most {@code cheatMs}); one that would show it closer flushes the held ones.
          */
-        SELECTIVE_BACKTRACK
+        SELECTIVE_BACKTRACK,
+        /**
+         * Backtrack that starts every hold with a target update and lets everything through {@code cheatMs} after it:
+         * the update and the transaction behind it are held together, so the answers fit the view, while the
+         * transactions written before an update keep the connection's own round trip (below 100 ms at least every
+         * other tick's). Within 1 s of an own attack.
+         */
+        SPLIT_BACKTRACK,
+        /**
+         * Backtrack that lets everything through once every {@code pulseEveryMs} while fighting, so the fastest answer
+         * of every second is the connection's own.
+         */
+        PULSE_BACKTRACK,
+        /**
+         * Backtrack that catches up right before its own hits: every incoming packet is held at most {@code cheatMs}
+         * while fighting, and all of them are handled (and answered) in the tick of an attack just before it is sent.
+         * The hit is still aimed at the old view, which only moves on at the end of the tick, while no answer is
+         * outstanding any more.
+         */
+        FLUSH_ON_HIT
     }
 
     /** How the client decides to attack while fighting and in reach. */
@@ -233,6 +252,11 @@ public final class NetworkSimulation {
          * only attacks while that is within reach. Off: the target stands still and the client looks straight ahead.
          */
         public boolean movingTarget;
+        /** PULSE_BACKTRACK: how often, and for how long, everything passes at once. */
+        public long pulseEveryMs = 1_000;
+        public long pulseOpenMs = 50;
+        /** movingTarget: a transaction right after every target update, as the platform writes one. */
+        public boolean postTransaction;
         /** movingTarget: distance from the player's feet to the target's feet along z. */
         public double targetDistance = 2.6;
         /** movingTarget: blocks per tick (sprinting 0.28). */
@@ -445,6 +469,9 @@ public final class NetworkSimulation {
             case BACKTRACK_ON_HIT:
             case SMART_BACKTRACK:
             case SELECTIVE_BACKTRACK:
+            case SPLIT_BACKTRACK:
+            case PULSE_BACKTRACK:
+            case FLUSH_ON_HIT:
                 if (kind == MOVE) {
                     holds.add(ms);
                 }
@@ -629,7 +656,9 @@ public final class NetworkSimulation {
     private double lastDrop = -1.0E9D;
 
     private boolean gatesIncoming() {
-        return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF
+        return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK
+                || cfg.cheat == Cheat.SPLIT_BACKTRACK || cfg.cheat == Cheat.FLUSH_ON_HIT
+                || cfg.cheat == Cheat.PINGSPOOF
                 || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE || cfg.cheat == Cheat.TRANSACTION_DELAY;
     }
 
@@ -665,6 +694,25 @@ public final class NetworkSimulation {
 
     /** A packet reached the client at {@code t} while a cheat that holds incoming packets is on. */
     private void gateIn(long[] p, long t) {
+        if (cfg.cheat == Cheat.FLUSH_ON_HIT) {
+            if (fighting(t)) {
+                p[0] = t;
+                inGate.add(p);
+            } else {
+                flushIn(t);
+                deliver(p, t);
+            }
+            return;
+        }
+        if (cfg.cheat == Cheat.SPLIT_BACKTRACK) {
+            if (inGate.isEmpty() && (p[1] != MOVE || !fighting(t) || t - lastAttack >= 1_000)) {
+                deliver(p, t);
+            } else {
+                p[0] = t;
+                inGate.add(p);
+            }
+            return;
+        }
         if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK) {
             if (p[1] != MOVE) {
                 deliver(p, t);
@@ -709,7 +757,7 @@ public final class NetworkSimulation {
 
     /** Lets held incoming packets through as the cheat's rule allows at {@code t}. */
     private void gateRelease(long t) {
-        if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK) {
+        if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.SPLIT_BACKTRACK) {
             if (!inGate.isEmpty() && t - inGate.peek()[0] >= cfg.cheatMs) {
                 flushIn(t);
             }
@@ -734,6 +782,10 @@ public final class NetworkSimulation {
         switch (cfg.cheat) {
             case BACKTRACK:
                 return fighting(t) ? t + cfg.cheatMs : t;
+            case PULSE_BACKTRACK:
+                // Held until the pulse at the latest: the pulse's own packets pass at once.
+                return !fighting(t) ? t : Math.min(t + cfg.cheatMs, t % cfg.pulseEveryMs < cfg.pulseOpenMs ? t
+                        : t - t % cfg.pulseEveryMs + cfg.pulseEveryMs);
             case BACKTRACK_ON_HIT:
                 return t < holdUntil ? holdUntil : t;
             default:
@@ -808,6 +860,11 @@ public final class NetworkSimulation {
                         }
                         serverTargetX = fixed;
                         downQueue.add(new long[]{downArrival(t), MOVE, fixed});
+                        if (cfg.postTransaction) {
+                            sink.serverTransaction(nanos, 0, txId, false);
+                            downQueue.add(new long[]{downArrival(t), TX, txId});
+                            txId = (short) (txId == -30_000 ? -1 : txId - 1);
+                        }
                     }
                 }
                 if (fighting(t) && random.nextDouble() < cfg.knockbackPerSecond / 20.0) {
@@ -897,20 +954,7 @@ public final class NetworkSimulation {
                 if (cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick && t - tickBase >= tickMs) {
                     gateRelease(t);
                 }
-                while (!received.isEmpty() && received.peek()[0] <= t) {
-                    long[] p = received.poll();
-                    if (p[1] == TX) {
-                        send(t, TX_ANSWER, p[2]);
-                    } else if (p[1] == KEEPALIVE) {
-                        send(t, KEEPALIVE_ANSWER, p[2]);
-                    } else if (p[1] == MOVE) {
-                        clientTargetX = p[2] / 32.0D;
-                        increments = 3;
-                    } else if (p[1] == OTHER && cfg.knockbackMoves) {
-                        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
-                        clientMotionY = 3000 / 8000.0D;
-                    }
-                }
+                handleReceived(t);
                 if (shiftsTicks()) {
                     shiftedFrame(t);
                     continue;
@@ -924,6 +968,24 @@ public final class NetworkSimulation {
                     tickBase += tickMs;
                     tick(t);
                 }
+            }
+        }
+    }
+
+    /** The client's main thread handles what it has received by {@code t}: answers go out, updates set the target. */
+    private void handleReceived(long t) {
+        while (!received.isEmpty() && received.peek()[0] <= t) {
+            long[] p = received.poll();
+            if (p[1] == TX) {
+                send(t, TX_ANSWER, p[2]);
+            } else if (p[1] == KEEPALIVE) {
+                send(t, KEEPALIVE_ANSWER, p[2]);
+            } else if (p[1] == MOVE) {
+                clientTargetX = p[2] / 32.0D;
+                increments = 3;
+            } else if (p[1] == OTHER && cfg.knockbackMoves) {
+                // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+                clientMotionY = 3000 / 8000.0D;
             }
         }
     }
@@ -983,6 +1045,10 @@ public final class NetworkSimulation {
         if (cfg.fillerAttackMs > 0 && attacks == 0 && t - lastSent >= cfg.fillerAttackMs) {
             send(t, FILLER_ATTACK, 0);
             lastSent = t;
+        }
+        if (attacks > 0 && cfg.cheat == Cheat.FLUSH_ON_HIT) {
+            flushIn(t);
+            handleReceived(t);
         }
         for (int i = 0; i < attacks; i++) {
             send(t, ATTACK, 0);
