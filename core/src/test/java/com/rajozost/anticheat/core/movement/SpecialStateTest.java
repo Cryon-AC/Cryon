@@ -14,14 +14,17 @@ class SpecialStateTest {
     @Test
     void effectIsUncertainUntilAnswered() {
         s.effect(SpecialState.LEVITATION, 1, 10L, 9L);
+        assertTrue(s.certain(SpecialState.LEVITATION_LEVEL, 9L), "not processed before its transaction is answered");
+        assertEquals(0, s.high(SpecialState.LEVITATION_LEVEL, 9L));
         assertEquals(0, s.low(SpecialState.LEVITATION_LEVEL, 10L));
         assertEquals(2, s.high(SpecialState.LEVITATION_LEVEL, 10L));
         assertFalse(s.certain(SpecialState.LEVITATION_LEVEL, 10L));
         assertEquals(2, s.low(SpecialState.LEVITATION_LEVEL, 11L));
         assertTrue(s.certain(SpecialState.LEVITATION_LEVEL, 11L));
         s.effect(SpecialState.LEVITATION, -1, 20L, 11L);
-        assertEquals(0, s.low(SpecialState.LEVITATION_LEVEL, 12L));
-        assertEquals(2, s.high(SpecialState.LEVITATION_LEVEL, 12L));
+        assertEquals(2, s.low(SpecialState.LEVITATION_LEVEL, 12L));
+        assertEquals(0, s.low(SpecialState.LEVITATION_LEVEL, 20L));
+        assertEquals(2, s.high(SpecialState.LEVITATION_LEVEL, 20L));
         assertEquals(0, s.high(SpecialState.LEVITATION_LEVEL, 21L));
         s.effect(7, 3, 30L, 21L);
         assertTrue(s.certain(SpecialState.SLOW_FALLING_LEVEL, 21L), "other effects are not tracked here");

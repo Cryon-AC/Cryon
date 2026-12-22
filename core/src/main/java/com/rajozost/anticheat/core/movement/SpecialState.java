@@ -4,9 +4,9 @@ import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * What a 1.9+ client's movement this tick may depend on beyond 1.8.9: Levitation, Slow Falling and elytra gliding,
- * each as the client may hold it now. A server change reaches the client's movement once a transaction sent after it
- * is answered ({@code acked > seq}); until then the client may hold the old or the new value, so every value is a
- * range ({@link #low}/{@link #high}). Single writer (the connection's netty thread); allocation-free.
+ * each as the client may hold it now. A change written after transaction {@code seq} is processed once the client
+ * answered a later one ({@code acked > seq}), may be when it answered that one ({@code acked == seq}), and is not
+ * before, as {@code ClientJumpBoost} counts Jump Boost; so every value is a range ({@link #low}/{@link #high}). Single writer (the connection's netty thread); allocation-free.
  */
 public final class SpecialState {
 
@@ -31,6 +31,8 @@ public final class SpecialState {
     private final int[] hi = new int[VALUES];
     private final int[] latest = new int[VALUES];
     private final long[] seq = {-1L, -1L, -1L};
+    /** Transaction before the oldest change still on its way. */
+    private final long[] first = new long[VALUES];
 
     /** {@code S1D}/{@code S1E} for this player; {@code amplifier} -1 when removed. */
     public void effect(int effectId, int amplifier, long sentSeq, long acked) {
@@ -74,13 +76,13 @@ public final class SpecialState {
     /** Lowest value the client may hold at the given acked sequence. */
     public int low(int value, long acked) {
         settle(value, acked);
-        return seq[value] >= 0 ? Math.min(held[value], lo[value]) : held[value];
+        return maybe(value, acked) ? Math.min(held[value], lo[value]) : held[value];
     }
 
     /** Highest value the client may hold at the given acked sequence. */
     public int high(int value, long acked) {
         settle(value, acked);
-        return seq[value] >= 0 ? Math.max(held[value], hi[value]) : held[value];
+        return maybe(value, acked) ? Math.max(held[value], hi[value]) : held[value];
     }
 
     /** Whether the value is known exactly at the given acked sequence. */
@@ -88,11 +90,17 @@ public final class SpecialState {
         return low(value, acked) == high(value, acked);
     }
 
+    /** A change is on its way and the client may already have processed it (the last one at least was answered). */
+    private boolean maybe(int value, long acked) {
+        return seq[value] >= 0 && first[value] <= acked;
+    }
+
     private void send(int value, int v, long sentSeq, long acked) {
         settle(value, acked);
         if (seq[value] < 0) {
             lo[value] = v;
             hi[value] = v;
+            first[value] = sentSeq;
         } else {
             // Several in flight: the client holds the settled one or any of them until the last is answered.
             lo[value] = Math.min(lo[value], v);
