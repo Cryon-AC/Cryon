@@ -29,6 +29,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
+| `filled` | 6000001, ... | As `versions` for the releases that skip idle ticks (1.9-1.21.1), with ViaVersion on the proxy: its status-only packet for each idle tick (`simulate-pt`). |
 | `versionsChaos` | 4000001, ... | As `chaos`, one version per seed. |
 | `versionsMemory` | 5000001-5000003 | As `memory`, for 1.7.10, 1.12.2 (skipping idle ticks) and 1.21.11 (tick end). |
 | `deterministic` | 42 | Both modes, 1.8.9, 1.7.10, 1.12.2 and 1.21.11: same seed, same bytes. |
@@ -73,7 +74,7 @@ hand moves a mouse; the fuzzer's mouse is a controller (vanilla-valid steps, no 
 
 ## Client versions
 
-`PacketFuzzer(seed, mode, ticks, protocol, tickEnd)`; the 1.8.9 streams are byte for byte what they were before the
+`PacketFuzzer(seed, mode, ticks, protocol, tickEnd, fills)`; the 1.8.9 streams are byte for byte what they were before the
 versions came. `versions` cycles through 1.7.10, 1.9, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.20.1, 1.21,
 1.21.2 with and without the tick end, 1.21.5 (tick end) and 1.21.11 (tick end): one per step in the facts of
 `docs/CLIENT-1.9.md`.
@@ -83,6 +84,7 @@ versions came. `versions` cycles through 1.7.10, 1.9, 1.12.2, 1.13.2, 1.14.4, 1.
 | 1.7.10 (ViaRewind) | 1.7.10 movement (`World.legacy`: step 0.5, the `ySize` gate); the pick along the current look from the `ySize` eye; a right click on a player sends only `INTERACT`. |
 | 1.9+ (ViaVersion) | The release's pick: border 0, look formula (1.13+), current yaw (1.11+), crouching eye 1.27 (1.14+). Attack, block click or miss first, the swing after. No sword block. No `C16` when the inventory opens (1.12+). The movement by `PlayerPhysics`' version branches (`World.protocol`), the sneak slowdown by the last tick's pose (1.14+, `crouched`). |
 | 1.9-1.21.1, and 1.21.2+ without ViaVersion 5.13 | A tick sends a flying packet only when it moved past the release's threshold (0.03, 0.0002 from 1.18.2) or 20 ticks passed, turned, or changed onGround (1.21.2+: or its wall contact). |
+| 1.9-1.21.1 with ViaVersion on the proxy (`filled`) | As above, and between the client's packets ViaVersion's idle task (`PacketFuzzer.fill`): every 50 ms, a status-only packet with the client's last ground, unless the connection's flying packets, each worth 50 ms and at most 20 behind, are ahead of the time. |
 | 1.21.2+ with the tick end | `clientTickEnd` at the join; a tick that sent no movement ends with a status-only flying packet, unless a teleport answer since the last tick end counted as its movement. |
 | 1.21+ (chaos) | ViaVersion's use-item rotation (`clientUseRotation`) with any values, mostly followed by a use. |
 
@@ -114,7 +116,6 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 |---|---|---|---|---|
 | BacktrackA | A steady 10-20 fps in a fight with jitter: answers wait up to a frame (P1) while about one tick per frame still looks smooth. | 2 | 8 | #131 |
 | BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 6 | 31 | #132 |
-| CriticalsC | Low frame rates (mostly 25-35 fps): flying packets on the frame grid stretch the median fall past the margin. | 2 | 9 | #82 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
@@ -130,6 +131,7 @@ Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and
 
 | Finding | Where | Proof |
 |---|---|---|
+| 1.9-1.21.1 behind a proxy with ViaVersion: its idle filler ended the client's tick for every check, also between an attack or a dig and its swing (PacketOrderB, PredictionA, HitboxA/B, BadPacketsK/T, FlyA, ScaffoldB: 26 flags in 300 seeds) | Dropped in `PlayerContext.clientFlying` | `IdleFillerTest`, `AttackGeometrySimulationTest.translatorsIdlePacketsFailNothing`; `filled` 300 seeds after: one PredictionA failure of a rounding (`KNOWN_FILLED`) |
 | BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |

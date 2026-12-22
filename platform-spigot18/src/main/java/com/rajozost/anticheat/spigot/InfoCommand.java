@@ -480,8 +480,12 @@ final class InfoCommand {
         AutoToolChecks autoTool = session.check(AutoToolChecks.class);
         if (autoTool != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoToolA %d switched digs judged, longest same-tick "
-                            + "streak %d; %d failed / %d flags (buffer %.2f)", autoTool.judged(),
-                    autoTool.longestStreak(), autoTool.failures(), autoTool.violations(), autoTool.buffer()));
+                            + "streak %d; %d failed / %d flags (buffer %.2f). AutoToolB %d hits, at most %d of %d in a "
+                            + "switch's tick; %d failed / %d flags (buffer %.2f)", autoTool.judged(),
+                    autoTool.longestStreak(), autoTool.failures(), autoTool.violations(), autoTool.buffer(),
+                    autoTool.hits(), autoTool.mostSwaps(), AutoToolChecks.HIT_WINDOW,
+                    autoTool.failures(CheckType.AUTOTOOL_B), autoTool.violations(CheckType.AUTOTOOL_B),
+                    autoTool.buffer(CheckType.AUTOTOOL_B)));
         }
         FastPlaceChecks fastPlace = session.check(FastPlaceChecks.class);
         if (fastPlace != null) {
@@ -748,8 +752,8 @@ final class InfoCommand {
         WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " WTapA %d sprint resets after hits, %d fast of the last 16"
-                    + " (%d left to the server's echo), %d failed / %d flags (buffer %.2f)", wtap.judged(),
-                    wtap.fastInWindow(), wtap.echoExcused(), wtap.failures(), wtap.violations(), wtap.buffer()));
+                    + " (%d left to the server's echo, %d to skipped ticks), %d failed / %d flags (buffer %.2f)", wtap.judged(),
+                    wtap.fastInWindow(), wtap.echoExcused(), wtap.gapExcused(), wtap.failures(), wtap.violations(), wtap.buffer()));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " WTapB %d sprint actions judged, %d repeated / %d flags"
                     + " (NoStop)", wtap.judgedActions(), wtap.noStopFailures(), wtap.noStopViolations()));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " WTapD/E %d resets after hits on players, best %d locked of"

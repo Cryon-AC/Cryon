@@ -374,7 +374,7 @@ public final class ModernBot extends Bot {
     /**
      * 1.21.4 Update Attributes: registry ids and resource-location modifier ids. The movement speed is the attribute
      * with a player's base 0.1, the attack speed the one {@link #ATTACK_SPEED_ID} names; the sprint modifier is
-     * {@code minecraft:sprinting}. Written into the 1.8 layout for the bot.
+     * {@code minecraft:sprinting}, which ViaVersion sends without the namespace. Written into the 1.8 layout for the bot.
      */
     private void attributes21(Buf in) {
         int eid = in.readVarInt();
@@ -402,7 +402,7 @@ public final class ModernBot extends Bot {
                 double amount = in.readDouble();
                 int op = in.readByte();
                 if (speed) {
-                    UUID u = mid.equals("minecraft:sprinting") ? SPRINT_UUID
+                    UUID u = mid.equals("sprinting") || mid.equals("minecraft:sprinting") ? SPRINT_MODIFIER
                             : UUID.nameUUIDFromBytes(mid.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     body.writeUuid(u).writeDouble(amount).writeByte(op);
                 }
@@ -415,14 +415,10 @@ public final class ModernBot extends Bot {
 
     /** 1.21.4's attack speed in the attribute registry (logged per run in {@link #attributeBases}). */
     static final int ATTACK_SPEED_ID = 4;
-    private static final UUID SPRINT_UUID = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96A4A62F2B9F");
 
-    /** Entity metadata: only the own entity's flags (index 0, a byte), which carry the server's sprint flag. */
+    /** Entity metadata: only the flags (index 0, a byte): the server's sprint flag, other players' sneak flag. */
     private void metadata(Buf in) {
         int eid = in.readVarInt();
-        if (eid != entityId) {
-            return;
-        }
         int index = in.readUnsignedByte();
         if (index != 0) {
             return;

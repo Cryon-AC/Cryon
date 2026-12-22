@@ -6,7 +6,9 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
@@ -65,7 +67,8 @@ import java.util.function.Supplier;
  * a tick that sent no movement, and a teleport answer counts as that tick's movement: the tick after an answer may
  * have no flying packet of its own (a teleport to the last sent position). Each answer therefore gives TimerB back one
  * tick. The same for each flying packet ViaVersion writes before a 1.21+ use-item packet
- * ({@code PlayerContext.clientUseRotation}), which is not counted as a tick. See {@code docs/checks/timer.md}.
+ * ({@code PlayerContext.clientUseRotation}), which is not counted as a tick, unless the span's movement shows that
+ * every tick sent a packet of its own. See {@code docs/checks/timer.md}.
  *
  * <h2>Clients that skip idle ticks (1.9-1.21.1 through ViaVersion)</h2>
  * A tick that neither moved past the move threshold, turned nor changed onGround sends nothing (and a 1.21.2+ client
@@ -74,12 +77,22 @@ import java.util.function.Supplier;
  * after any stall) and TimerC (a skipped tick only raises the offset) need
  * nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
  * ({@link TickGaps#adjacentInFreeFall}: a fall, proven free by the two moves before it, since a hover in flight or a
- * 1.13+ sink in water moves less than the threshold and may skip ticks); any other tick starts its balance again at no
- * more than 0 with the clock as it is, so time the client spent idle never counts as missing ticks, and its whole margin applies (not the calm share).
+ * 1.13+ sink in water moves less than the threshold and may skip ticks; {@code PlayerContext.movedEveryTick}: a move
+ * no tick after a skipped one can make). Any other tick keeps the balance and moves its clock up to the present, so time
+ * the client spent idle never counts as missing ticks and a slow walk adds up across the stops in between.
  * The status-only packets a translator writes for skipped ticks ({@code PlayerContext.tickStatusOnly}: ViaVersion on a
  * proxy, or with {@code nms-player-ticking: false}, on its own 50 ms clock) are not the client's ticks and are left out.
+ *
+ * <h2>1.9+ clients</h2>
+ * From 1.12.2 the client's timer has no clock sync, so nothing slows it after a freeze: no freeze allowance, and
+ * {@link #NO_DIP_MARGIN_SHARE} of the margin where a 1.8.9 client gets all of it. The gaps between the client's answers
+ * bound its longest frame ({@link #longestFrame}) and with it TimerA's catch-up time, since silence alone may be idling.
+ * The server ticks the player for every flying packet, so one that is no tick of the client and that neither the client
+ * nor its translator sends ({@link #onIdlePacket}, {@link #onUseRotation}) is an extra tick for TimerA.
  */
-public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener {
+public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener,
+        PlayerContext.TransactionListener, PlayerContext.UseRotationListener, PlayerContext.IdlePacketListener,
+        PlayerContext.ItemUseListener {
 
     static final long TICK_NANOS = 50_000_000L;
     /** Ten catch-up ticks plus the fraction the vanilla timer carries over. */
@@ -138,6 +151,13 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * simulator down to 15 ms.
      */
     static final double CALM_MARGIN_SHARE = 0.1D;
+    /**
+     * The same while a gap is that recent, and always for a client that skips idle ticks (it is judged in stretches, and
+     * each may start late by the frame its tick ran in), if its timer does not dip ({@link #NO_DIP}): 100 ms by default.
+     * The largest balance of a legitimate one over 38,400 simulated sessions of 200 s was 93 ms (up to 300 ms ping with
+     * 200 ms of jitter, freezes, stalls, teleports, uses, 5 to 240 fps).
+     */
+    static final double NO_DIP_MARGIN_SHARE = 1.0D / 3.0D;
     /** The adjustment recovers 20% per second; after 30 s less than 0.2% of the dip is left. */
     static final long FREEZE_ALLOWANCE_TTL_NANOS = 30_000_000_000L;
     /**
@@ -189,6 +209,25 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private static final int WINDOW_SIZE = 256;
     /** Catch-up grants kept apart; more within one window merge into the newest. */
     private static final int GRANTS = 32;
+    /**
+     * 1.9+: ViaVersion's idle filler comes when no flying packet came for its 50 ms, counted from at most this long ago
+     * ({@code MovementTracker}: 20 packets behind).
+     */
+    static final long FILLER_LIMIT_NANOS = 1_000_000_000L;
+    /** How far the filler's count may run ahead of its arrival: the steps of the clocks ({@code currentTimeMillis}). */
+    static final long FILLER_SLACK_NANOS = 50_000_000L;
+    /**
+     * 1.17+: use rotations ({@code PlayerContext.clientUseRotation}) are extra player ticks on the server, one per right
+     * click of a hand: at most 50 per second over {@link #USE_BANK_NANOS} (drag clicking).
+     */
+    static final long USE_COST_NANOS = 20_000_000L;
+    static final long USE_BANK_NANOS = 1_000_000_000L;
+    /** Use rotations while the client certainly uses an item already: a use of each hand may still have been its start. */
+    private static final int USES_AT_START = 2;
+    /** Answers looked back for the frame that catches up ({@link #longestFrame}). */
+    private static final int ANSWERS = 64;
+    /** From 1.12.2 {@code Timer.updateTimer} counts plain elapsed time: no {@code timeSyncAdjustment}, no dip. */
+    private static final int NO_DIP = 340;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT_MS = 50.0D;
 
@@ -213,7 +252,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private long grantClock;
     private long minRttNanos;
     private long lastClock;
-    /** {@code PlayerContext.useTicks} already given back to TimerB. */
+    /** {@code PlayerContext.stillUseRotations} already given back to TimerB. */
     private long seenUseTicks;
     private long slowBalance;
     /** Sliding minimum of {@code slowBalance} over {@link #SLOW_WINDOW_NANOS} (monotonic queue, ring buffer). */
@@ -275,6 +314,26 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private final TickGaps gaps = new TickGaps();
     private long gapAnswers;
     private int gapRespawns;
+    /** 1.9+: how much later than the clock it proves a tick arrives, lowest over 8 s (TimerB). */
+    private final MinWindow lags = new MinWindow(SKEW_ANCHOR_NANOS);
+
+    /** Arrival gap before each of the last answers, as a bound of the frame it may have ended (ring). */
+    private final long[] frames = new long[ANSWERS];
+    private long answers;
+    private long answerNanos;
+    private long answerRtt;
+    /** The longest gap over a second, and the answer after it. */
+    private long longFrame;
+    private long longFrameAnswer;
+
+    /** When ViaVersion's idle filler may come next, as far as this server saw the flying packets. */
+    private long fillerNext;
+    private boolean fillerCounted;
+    /** Schedule of the use rotations, {@link #USE_COST_NANOS} each. */
+    private long useTime = Long.MIN_VALUE;
+    private boolean using;
+    private long usingSince;
+    private int usesWhileUsing;
 
     private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B, CheckType.TIMER_C);
     private long evaluatedTicks;
@@ -292,7 +351,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     @Override
     public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
                                  float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
-        if (player.tickEndReported() && !player.skipsTicks()) {
+        if (player.skipsTicks()) {
+            flyingSeen(player.latency());
+        } else if (player.tickEndReported()) {
             slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - TICK_NANOS);
         }
     }
@@ -300,20 +361,22 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         boolean skips = player.skipsTicks();
-        if (skips && player.tickStatusOnly()) {
-            // The translator's packet for a tick the client skipped, on the translator's clock: not a client tick.
-            return;
+        boolean via = Protocols.newerThan18(player.protocol());
+        excessTick = false;
+        if (skips) {
+            flyingSeen(player.latency());
         }
         boolean reset = player.teleportAnswers() != gapAnswers || player.respawns() != gapRespawns;
         gapAnswers = player.teleportAnswers();
         gapRespawns = player.respawns();
         gaps.onTick(skips, player.protocol(), player.self(), 0, reset);
-        long uses = player.useTicks();
+        long uses = player.stillUseRotations();
         if (uses != seenUseTicks) {
-            slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - (uses - seenUseTicks) * TICK_NANOS);
+            if (!skips && !player.movedEveryTick()) {
+                slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - (uses - seenUseTicks) * TICK_NANOS);
+            }
             seenUseTicks = uses;
         }
-        excessTick = false;
         long gap = nanos - lastTickNanos;
         lastTickNanos = nanos;
         LatencyTracker latency = player.latency();
@@ -338,14 +401,17 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             grant(nanos, CATCH_UP_NANOS);
             grantSequence = latency.ackedSequence();
             grantClock = clock;
-            grantFreezeAllowance(nanos);
+            grantFreezeAllowance(player, nanos);
             skewEpoch(nanos);
             return;
         }
         evaluatedTicks++;
         CheckConfig cfg = config.get();
+        if (via) {
+            lags.add(nanos, nanos - clock);
+        }
         if (gap > FREEZE_GAP_NANOS) {
-            grantFreezeAllowance(nanos);
+            grantFreezeAllowance(player, nanos);
         }
         fast(player, cfg, nanos, clock, latency.ackedSequence());
         slow(player, cfg, nanos, gap, clock);
@@ -565,9 +631,135 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         // the 8 s floor can only hold an anchor back. The continuous anchor needs them.
     }
 
-    private void grantFreezeAllowance(long nanos) {
-        freezeAllowance = Math.min(MAX_FREEZE_ALLOWANCE_NANOS, freezeAllowance + FREEZE_ALLOWANCE_NANOS);
+    /**
+     * A flying packet passed ViaVersion ({@code MovementTracker.incrementIdlePacket}): the client's, a use rotation or
+     * the filler itself. It counts from ViaVersion's clock at the packet, which is no earlier than the write of the
+     * transaction the client answered last: {@link #fillerNext} is never later than ViaVersion's own, however the path
+     * between ViaVersion and this server delays or clumps the packets.
+     */
+    private void flyingSeen(LatencyTracker latency) {
+        if (latency.ackedSequence() == 0) {
+            return;
+        }
+        long least = latency.lastAckNanos() - latency.lastRttNanos() - FILLER_LIMIT_NANOS;
+        fillerNext = fillerCounted ? Math.max(fillerNext + TICK_NANOS, least) : least;
+        fillerCounted = true;
+    }
+
+    /**
+     * A status-only packet that left onGround as it was, from a client that skips idle ticks. The client sends none
+     * (1.9-1.21.1: only when its ground changed), and ViaVersion's filler only comes when no flying packet came for its
+     * 50 ms: any other is one more player tick on the server, as TimerA's extra ticks are.
+     */
+    @Override
+    public void onIdlePacket(PlayerContext player, long nanos) {
+        boolean hidden = player.idleFillerHidden();
+        long ahead = fillerCounted ? fillerNext - nanos : 0L;
+        if (!hidden && ahead <= FILLER_SLACK_NANOS) {
+            flyingSeen(player.latency());
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.TIMER_A);
+        if (!s.enabled) {
+            return;
+        }
+        excessTicks++;
+        judge(player, s, 0, FULL_WEIGHT_AT_MS, hidden ? "a status-only packet that changes nothing"
+                : String.format("a status-only packet that changes nothing, %.0fms before the translator's",
+                        ahead / 1e6));
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        boolean now = kind == ConnectionEvents.USE_CONSUME || kind == ConnectionEvents.USE_BOW;
+        if (now && !using) {
+            usingSince = player.latency().sentSequence();
+            usesWhileUsing = 0;
+        }
+        using = now;
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        using = false;
+    }
+
+    /**
+     * 1.17+: the position-and-look packet of a use, not one of the client's ticks but a player tick on the server. A
+     * client that is using an item (it has processed everything the server wrote before that use began) starts no other
+     * use, and no one clicks more often than {@link #USE_COST_NANOS} allows for long.
+     */
+    @Override
+    public void onUseRotation(PlayerContext player, long nanos, float yaw, float pitch) {
+        LatencyTracker latency = player.latency();
+        flyingSeen(latency);
+        long acked = latency.ackedSequence();
+        if (acked == 0) {
+            return;
+        }
+        long next = Math.max(useTime + USE_COST_NANOS,
+                latency.lastAckNanos() - latency.lastRttNanos() - USE_BANK_NANOS);
+        boolean busy = using && acked > usingSince && ++usesWhileUsing > USES_AT_START;
+        if (!busy && next <= nanos) {
+            useTime = next;
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.TIMER_A);
+        if (!s.enabled) {
+            return;
+        }
+        excessTicks++;
+        judge(player, s, 0, 0.0D, busy ? "a use while it is using an item"
+                : String.format("uses %.0fms ahead of 50 per second", (next - nanos) / 1e6));
+    }
+
+    /**
+     * How far apart the client's frames were, from the arrival gap before each answer: a frame answers everything that
+     * waited, and the answer before the gap may have come late by as much as its round trip was above the lowest.
+     */
+    @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        if (!Protocols.newerThan18(player.protocol())) {
+            return;
+        }
+        long bound = answers == 0 ? CATCH_UP_NANOS : nanos - answerNanos + Math.max(0L, answerRtt - minRttNanos);
+        answers++;
+        frames[(int) (answers % ANSWERS)] = bound;
+        if (bound > 1_000_000_000L) {
+            longFrame = bound;
+            longFrameAnswer = answers;
+        }
+        answerNanos = nanos;
+        answerRtt = rttNanos;
+    }
+
+    /**
+     * 1.9+: the longest frame that may have ended with the current ticks. Idle ticks send nothing, so a pause between
+     * flying packets is no stall for such a client; its answers show the frames that ran meanwhile. After a frame of
+     * {@code n} transactions the next one catches up, and answers the {@code n} that arrived during it first.
+     */
+    private long longestFrame() {
+        if (answers == 0) {
+            return CATCH_UP_NANOS;
+        }
+        long longest = longFrameAnswer > 0 && answers - longFrameAnswer <= 2L * longFrame / TICK_NANOS + 4L
+                ? CATCH_UP_NANOS : 0L;
+        int count = (int) Math.min(answers, ANSWERS);
+        for (int back = 0; back < count && longest < CATCH_UP_NANOS; back++) {
+            long bound = frames[(int) ((answers - back) % ANSWERS)];
+            if (bound > longest && back <= 2L * bound / TICK_NANOS + 4L) {
+                longest = bound;
+            }
+        }
+        return longest;
+    }
+
+    private void grantFreezeAllowance(PlayerContext player, long nanos) {
         freezeAllowanceUntil = nanos + FREEZE_ALLOWANCE_TTL_NANOS;
+        if (player.protocol() >= NO_DIP) {
+            return;
+        }
+        freezeAllowance = Math.min(MAX_FREEZE_ALLOWANCE_NANOS, freezeAllowance + FREEZE_ALLOWANCE_NANOS);
         // Each sync across a freeze moves timeSyncAdjustment at most a fifth of the way towards zero.
         dip = DIP_STEP + (1.0D - DIP_STEP) * dipNow(nanos);
         dipAt = nanos;
@@ -600,7 +792,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (clock > next) {
             // The client is behind what its transactions prove: forget the lost time, but let the vanilla catch-up
             // ticks that may follow spend it.
-            grant(nanos, Math.min(CATCH_UP_NANOS - catchUpNanos, clock - next));
+            long most = Protocols.newerThan18(player.protocol()) ? longestFrame() : CATCH_UP_NANOS;
+            grant(nanos, Math.min(most - catchUpNanos, clock - next));
             grantSequence = sequence;
             grantClock = clock;
             ticksSinceGrant = 0;
@@ -667,11 +860,12 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
     private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
         CheckSettings s = cfg.get(CheckType.TIMER_B);
-        if (player.skipsTicks() && !gaps.adjacentInFreeFall()) {
-            // Ticks may have been skipped since the previous packet (idle: nothing to send):
-            // forget the time before this tick, and judge again from here. The balance keeps a debt, never a lead.
-            lastClock = clock;
-            slowBalance = Math.max(SLOW_FLOOR_NANOS, Math.min(slowBalance, 0L) - SLOW_LEAK_NANOS);
+        if (player.skipsTicks() && !player.movedEveryTick() && !gaps.adjacentInFreeFall()) {
+            // Ticks may have been skipped since the previous packet (idle: nothing to send): the time before this tick
+            // proves nothing. What the proven stretches before it lost stays, and the next one starts from the latest
+            // the client's clock can have been here, so a stretch never counts time from before it.
+            lastClock = Math.max(lastClock, Math.max(clock, nanos - lags.min(nanos)));
+            slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - SLOW_LEAK_NANOS);
             windowMin(nanos, slowBalance);
             if (s.enabled) {
                 decay(s, 1);
@@ -684,16 +878,16 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             // ticks without sending them (client reference M1): only this tick is proven, not the time before it.
             progress = Math.min(progress, TICK_NANOS);
         }
-        lastClock = clock;
+        lastClock = player.skipsTicks() ? Math.max(lastClock, clock) : clock;
         slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance + progress - TICK_NANOS - SLOW_LEAK_NANOS);
         long marginNanos = Math.round(s.margin * 1e6);
         if (freezeAllowance > 0 && nanos - freezeAllowanceUntil > 0) {
             freezeAllowance = 0;
         }
-        // A client that skips idle ticks is judged over short stretches from a fresh start, where the clock's
-        // lag behind the arrival time moves the balance by up to its jitter: the whole margin.
         if (nanos - freezeAllowanceUntil > 0 && !player.skipsTicks()) {
             marginNanos = Math.round(marginNanos * CALM_MARGIN_SHARE);
+        } else if (player.protocol() >= NO_DIP) {
+            marginNanos = Math.round(marginNanos * NO_DIP_MARGIN_SHARE);
         }
         if (slowBalance > 0 && freezeAllowance > 0 && gap < DIP_TICK_GAP_NANOS) {
             // Time a vanilla timer may lose after a long freeze; see the class comment. Absorbed down to zero, not
@@ -804,7 +998,12 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         return excessTick;
     }
 
-    /** Ticks that failed TimerA since the session started (each one a tick timer mitigation may drop). */
+
+    /**
+     * Player ticks beyond real time since the session started: each one failed TimerA. Mostly client ticks (which timer
+     * mitigation may drop); from a 1.9+ client also packets that are no ticks of its own but tick the player on the
+     * server ({@link #onIdlePacket}, {@link #onUseRotation}).
+     */
     public long excessTicks() {
         return excessTicks;
     }

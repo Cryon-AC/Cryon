@@ -219,8 +219,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
     private int rotations;
     /** Network thread: the rays of one dig before they are copied into its query. */
-    private final double[] rayScratch =
-            new double[BlockPick.MAX_EYES * BlockPick.MAX_ROTATIONS * LookVector.TRIG_VARIANTS * RAY];
+    private double[] rayScratch = new double[0];
     /** Main thread: a wall cell, shrunk. */
     private final Aabb wall = new Aabb();
     private final double[][] oneTarget = new double[1][];
@@ -691,6 +690,12 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * are shrunk by it: the ray from the real eye is this one shifted by at most the slack.
      */
     private double[] lookRays(int i) {
+        // Sized by the candidates seen so far: most digs have one eye and a few rotations, and a player who never digs
+        // needs none (MAX_EYES x MAX_ROTATIONS would be 7 KB for every player).
+        int most = eyeCount[i] * rotations * LookVector.TRIG_VARIANTS * RAY;
+        if (rayScratch.length < most) {
+            rayScratch = new double[most];
+        }
         double[] out = rayScratch;
         int n = 0;
         reachCell.set(cell.minX - slack[i], cell.minY - slack[i], cell.minZ - slack[i], cell.maxX + slack[i],

@@ -23,9 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The status-only packet that changes nothing, of a client that skips idle ticks ({@code PlayerContext.idlePacket}):
- * ViaVersion's on a proxy, or one the client wrote itself. No check sees it, so a client that writes them anywhere
- * between its packets is judged by Timer, Blink, TickBase and the packet checks exactly as if it had not. From any other
+ * The status-only packet that changes nothing, of a client that skips idle ticks: ViaVersion's on a proxy, or one the
+ * client wrote itself. TimerA judges when it comes ({@code PlayerContext.IdlePacketListener}); every other verdict of
+ * Timer, Blink, TickBase and the packet checks is the same with and without them, wherever they lie. From any other
  * client the same packet is a tick.
  */
 class IdlePacketTest {
@@ -168,17 +168,25 @@ class IdlePacketTest {
     }
 
     @Test
-    void writingThemGivesACheatNothing() {
+    void theyChangeNoVerdictButTimerAs() {
         for (int protocol : new int[]{Protocols.V1_9, Protocols.V1_12, Protocols.V1_16_2, Protocols.V1_21}) {
             for (Cheat cheat : Cheat.values()) {
                 List<String> without = play(protocol, cheat, false);
                 int own = ticks;
-                assertEquals(without, play(protocol, cheat, true), protocol + " " + cheat);
+                List<String> with = play(protocol, cheat, true);
+                assertEquals(others(without), others(with), protocol + " " + cheat);
                 assertEquals(own, ticks);
+                assertTrue(with.size() > without.size(), protocol + " " + cheat + ": TimerA sees none of them");
                 assertTrue(without.stream().anyMatch(v -> v.startsWith(cheat.check)), protocol + " " + cheat + " is not"
                         + " judged at all: " + without);
             }
         }
+    }
+
+    private static List<String> others(List<String> violations) {
+        List<String> others = new ArrayList<>(violations);
+        others.removeIf(v -> v.startsWith("TIMER_A"));
+        return others;
     }
 
     /** A 1.8.9 client sends one in every tick in which it stands still. */

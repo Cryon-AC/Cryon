@@ -437,7 +437,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (maybeUse) {
             ticksSinceMaybeUse = 0;
         }
-        judgePackets(player, oneTick, maybeUse);
+        // A 1.21.2+ client that waits for the chunk under it ends its ticks without ticking the player: no position is due.
+        judgePackets(player, oneTick, !player.playerTicked(), maybeUse);
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
@@ -593,7 +594,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
     }
 
-    private void judgePackets(PlayerContext player, boolean oneTick, boolean maybeUse) {
+    private void judgePackets(PlayerContext player, boolean oneTick, boolean unmoved, boolean maybeUse) {
         judgedTicks++;
         judgeSprintBlock(player);
         judgeWindowActions(player);
@@ -639,6 +640,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
         if (player.self().positionExact() || riding || forced) {
             noPositionRun = 0;
+        } else if (unmoved) {
+            // The client did not tick its player: its position refresh counts the ticks that did.
         } else if (++noPositionRun >= MAX_NO_POSITION_TICKS) {
             noPositionRun = 0;
             judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
@@ -646,6 +649,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsL: a position sent without moving 0.03 (1.18.2+: 2.0E-4) before positionUpdateTicks reached 20.
         if (riding || forced) {
             sentKnown = false;
+        } else if (unmoved) {
+            sentExact = false;
         } else {
             ticksSinceSent++;
             if (!oneTick) {

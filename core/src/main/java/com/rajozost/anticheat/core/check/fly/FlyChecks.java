@@ -325,7 +325,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                         Math.min(self.z() - slack, prevZ - prevSlack) - HALF_WIDTH,
                         Math.max(self.x() + slack, prevX + prevSlack) + HALF_WIDTH, self.y() + slack,
                         Math.max(self.z() + slack, prevZ + prevSlack) + HALF_WIDTH).noFloor();
-                enqueue(player, j, CheckType.FLY_B, true, 0.0D, null, acked);
+                enqueue(player, j, CheckType.FLY_B, true, 0.0D, acked);
             }
         } else {
             groundRun = 0;
@@ -558,7 +558,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
             } else {
                 double miss = rising > 0.0D || toLo > target ? IMPOSSIBLE : Math.max(IMPOSSIBLE, target - toHi);
                 fail(player, self, acked, miss, fromGround, Math.min(fromLo, toLo), Math.max(fromHi, toHi),
-                        String.format("landed at %+.4f where the motion was %+.4f", target - fromLo, toLo - fromLo));
+                        Judgement.LANDED, target - fromLo, toLo - fromLo);
             }
             return;
         }
@@ -573,8 +573,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                     // Only a stop explains this move up: a ceiling, or the drag of a liquid at the previous tick's
                     // start (0.8 per tick, not 0.98: knockback in water). After a liquid the next motion follows
                     // from this move.
-                    double dy = target - (fromLo + fromHi) / 2.0D;
-                    add(target, target, (dy - GRAVITY) * DRAG);
+                    observed(target, fromLo, fromHi);
                     if (overflow) {
                         count = 0;
                         return;
@@ -585,21 +584,30 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         double miss = Math.max(EPSILON, Math.max(toLo - target, target - toHi) - (reach - EPSILON));
-        String detail = exact
-                ? String.format("moved %+.4f in the air where gravity gives %+.4f", target - fromLo, toLo - fromLo)
-                : String.format("sent no position, but its motion %+.4f puts it %.4f from the last one",
-                toLo - fromLo, Math.min(Math.abs(toLo - target), Math.abs(toHi - target)));
-        fail(player, self, acked, miss, fromGround, Math.min(fromLo, toLo), Math.max(fromHi, toHi), detail);
+        fail(player, self, acked, miss, fromGround, Math.min(fromLo, toLo), Math.max(fromHi, toHi),
+                exact ? Judgement.MOVED : Judgement.OMITTED, exact ? target - fromLo : toLo - fromLo,
+                exact ? toLo - fromLo : Math.min(Math.abs(toLo - target), Math.abs(toHi - target)));
         // Follow on from where it is: as observed, or, without a position, as if it had been stopped there.
         if (exact) {
-            double dy = target - (fromLo + fromHi) / 2.0D;
-            add(target, target, (dy - GRAVITY) * DRAG);
-            if (dy >= -EPSILON) {
+            if (observed(target, fromLo, fromHi) >= -EPSILON) {
                 add(target, target, RESET_MOTION);
             }
         } else {
             add(target - omitted, target + omitted, RESET_MOTION);
         }
+    }
+
+    /**
+     * The motion that follows from an exact move to {@code target} as observed; returns the move. After idle ticks that
+     * may have run (1.9+) the start is a range: also from the last sent height, in case none did.
+     */
+    private double observed(double target, double fromLo, double fromHi) {
+        double dy = target - (fromLo + fromHi) / 2.0D;
+        add(target, target, (dy - GRAVITY) * DRAG);
+        if (ghosts > 0 && prevExact) {
+            add(target, target, (target - prevY - GRAVITY) * DRAG);
+        }
+        return dy;
     }
 
     /** Adds the hypothesis clipped to what the packet allows: the exact height, or the 0.03 around the last one. */
@@ -633,7 +641,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     private void pass(PlayerContext player, long acked) {
-        enqueue(player, obtain().noBox().noFloor(), CheckType.FLY_A, true, 0.0D, null, acked);
+        enqueue(player, obtain().noBox().noFloor(), CheckType.FLY_A, true, 0.0D, acked);
     }
 
     /**
@@ -642,7 +650,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
      * not count (it would have landed on it), a ceiling it touches does.
      */
     private void fail(PlayerContext player, SelfState self, long acked, double miss, boolean floor, double from,
-                      double to, String detail) {
+                      double to, byte what, double first, double second) {
         double omitted = (prevExact ? 0.0D : this.omitted) + (self.positionExact() ? 0.0D : this.omitted)
                 + (ghosts > 0 ? this.omitted : 0.0D);
         double side = HALF_WIDTH + omitted + 0.05D;
@@ -661,7 +669,10 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         } else {
             j.noFloor();
         }
-        enqueue(player, j, CheckType.FLY_A, false, miss, detail, acked);
+        j.what = what;
+        j.first = first;
+        j.second = second;
+        enqueue(player, j, CheckType.FLY_A, false, miss, acked);
     }
 
     /** A judgement to fill: a drained one when there is one, so a steady flight allocates none. */
@@ -673,8 +684,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     private void enqueue(PlayerContext player, Judgement j, CheckType type, boolean passed, double magnitude,
-                         String detail, long acked) {
-        j.set(type, passed, magnitude, detail, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
+                         long acked) {
+        j.set(type, passed, magnitude, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
         j.modern = Protocols.newerThan18(protocol);
         synchronized (queue) {
             if (queue.size() == MAX_QUEUED) {
@@ -739,7 +750,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 passes++;
                 b.pass(s);
             } else {
-                b.fail(j, j.magnitude, s, sink, j.detail);
+                b.fail(j, j.magnitude, s, sink, j.detail());
             }
         }
     }
@@ -781,10 +792,17 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
 
     /** Mutable and pooled: filled on the network thread, judged on the main thread, then reused. */
     private static final class Judgement {
+        static final byte LANDED = 0;
+        static final byte MOVED = 1;
+        static final byte OMITTED = 2;
+
         CheckType type;
         boolean passed;
         double magnitude;
-        String detail;
+        /** What {@link #detail} names: written as text only for a failure (a flying player misses gravity every tick). */
+        byte what;
+        double first;
+        double second;
         /** FlyA: the space both moves swept. FlyB: the feet, {minX, minY, minZ, maxX, maxY, maxZ}. Null: none. */
         double[] box;
         /** FlyA takeoffs: the position the move started from, whose floor must be plain. Null: none. */
@@ -823,17 +841,21 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
             return this;
         }
 
+        String detail() {
+            return String.format(what == LANDED ? "landed at %+.4f where the motion was %+.4f"
+                    : what == MOVED ? "moved %+.4f in the air where gravity gives %+.4f"
+                    : "sent no position, but its motion %+.4f puts it %.4f from the last one", first, second);
+        }
+
         Judgement noFloor() {
             floor = null;
             return this;
         }
 
-        void set(CheckType type, boolean passed, double magnitude, String detail, long acked, UUID player,
-                 String name, long pingNanos) {
+        void set(CheckType type, boolean passed, double magnitude, long acked, UUID player, String name, long pingNanos) {
             this.type = type;
             this.passed = passed;
             this.magnitude = magnitude;
-            this.detail = detail;
             this.acked = acked;
             this.player = player;
             this.name = name;

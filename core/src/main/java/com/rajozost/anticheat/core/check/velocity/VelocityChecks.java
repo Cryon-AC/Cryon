@@ -132,6 +132,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final double STEP_HEIGHT = 0.5D;
     /** Shrinks the player's own box so blocks it only touches are not counted. */
     static final double INSET = 0.001D;
+    /**
+     * The same for its sides: {@code Entity.moveEntity} collides on any overlap, so a ceiling 0.0006 in over the box
+     * still stops a knockback. Only the rounding of a player standing against a wall is taken off.
+     */
+    static final double SIDE_INSET = 1.0E-6D;
     /** Ticks after a knockback in which VelocityC follows the air motion. */
     static final int AFTER_TICKS = 10;
     /** {@code Entity.moveEntityWithHeading}: air friction applied after every airborne move. */
@@ -614,6 +619,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         c.d1 = expected;
         c.i0 = ticksAfter;
         c.i1 = attacks;
+        carriedFrom(c);
         offer(c);
         if (unreported > 0.0D) {
             return;
@@ -687,7 +693,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * motion), so then the layer under the feet must be full wherever the box went (no edge).
      */
     private void groundFloor(Judgement j, double[] box) {
-        j.floor(ppX, ppY, ppZ, ppExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS);
+        j.floor(ppX, ppY, ppZ, (ppExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + prevDrift());
         j.sneakFloor = prevSneaking;
         if (prevSneaking) {
             j.sneakMinX = box[0];
@@ -741,7 +747,17 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         h.d2 = exact;
         h.i0 = ticksAfter;
         h.i1 = attacks;
+        carriedFrom(h);
         offer(h);
+    }
+
+    /** 1.15+: the motion this tick carries was slowed by soul sand under the last sent position, if any was there. */
+    private void carriedFrom(Judgement j) {
+        if (protocol >= Protocols.V1_15) {
+            j.carriedX = prevX;
+            j.carriedY = prevY;
+            j.carriedZ = prevZ;
+        }
     }
 
     /**
@@ -825,6 +841,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         j.i0 = ticksAfter;
         j.i1 = attacks;
+        carriedFrom(j);
         offer(j);
     }
 
@@ -1128,24 +1145,24 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 double y1 = prevY + PLAYER_HEIGHT + Math.max(0.0D, dy) + unreported
                         + (prevOnGround ? STEP_HEIGHT : 0.0D);
                 double[] boxX = sweepBoxX;
-                boxX[0] = prevX - HALF_WIDTH + Math.min(0.0D, sweepLow(p.vx, attacks) - r) + INSET;
+                boxX[0] = prevX - HALF_WIDTH + Math.min(0.0D, sweepLow(p.vx, attacks) - r) + SIDE_INSET;
                 boxX[1] = y0;
                 // 1.14+ moves the larger of x and z first: x may then sweep over the z already moved. Before, x sweeps
                 // at the start's z, which may be off the last sent one by what the client left unreported there (a
                 // block beside the sent box stopped x while the x axis counted as clear, packet fuzzer, #252).
                 boxX[2] = prevZ - HALF_WIDTH + (axesByMagnitude ? Math.min(0.0D, dz) - unreported : -startUnreported)
-                        + INSET;
-                boxX[3] = prevX + HALF_WIDTH + Math.max(0.0D, sweepHigh(p.vx, attacks) + r) - INSET;
+                        + SIDE_INSET;
+                boxX[3] = prevX + HALF_WIDTH + Math.max(0.0D, sweepHigh(p.vx, attacks) + r) - SIDE_INSET;
                 boxX[4] = y1;
                 boxX[5] = prevZ + HALF_WIDTH + (axesByMagnitude ? Math.max(0.0D, dz) + unreported : startUnreported)
-                        - INSET;
+                        - SIDE_INSET;
                 double[] boxZ = sweepBoxZ;
-                boxZ[0] = prevX - HALF_WIDTH + Math.min(0.0D, dx) - unreported + INSET;
+                boxZ[0] = prevX - HALF_WIDTH + Math.min(0.0D, dx) - unreported + SIDE_INSET;
                 boxZ[1] = y0;
-                boxZ[2] = prevZ - HALF_WIDTH + Math.min(0.0D, sweepLow(p.vz, attacks) - r) + INSET;
-                boxZ[3] = prevX + HALF_WIDTH + Math.max(0.0D, dx) + unreported - INSET;
+                boxZ[2] = prevZ - HALF_WIDTH + Math.min(0.0D, sweepLow(p.vz, attacks) - r) + SIDE_INSET;
+                boxZ[3] = prevX + HALF_WIDTH + Math.max(0.0D, dx) + unreported - SIDE_INSET;
                 boxZ[4] = y1;
-                boxZ[5] = prevZ + HALF_WIDTH + Math.max(0.0D, sweepHigh(p.vz, attacks) + r) - INSET;
+                boxZ[5] = prevZ + HALF_WIDTH + Math.max(0.0D, sweepHigh(p.vz, attacks) + r) - SIDE_INSET;
                 if (miss < p.horizontalMiss) {
                     p.horizontalMiss = miss;
                     p.taken = taken / h;
@@ -1403,12 +1420,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         // Down: the space the fall goes through, so a floor (or the block stood on) that stopped it is in the box.
         double bottom = prevY + (p.vy < 0.0D ? p.vy - slack : INSET);
         if (reach < 0.0D) {
-            out[0] = prevX - HALF_WIDTH - start + INSET;
+            out[0] = prevX - HALF_WIDTH - start + SIDE_INSET;
             out[1] = bottom;
-            out[2] = prevZ - HALF_WIDTH - start + INSET;
-            out[3] = prevX + HALF_WIDTH + start - INSET;
+            out[2] = prevZ - HALF_WIDTH - start + SIDE_INSET;
+            out[3] = prevX + HALF_WIDTH + start - SIDE_INSET;
             out[4] = prevY + PLAYER_HEIGHT + up;
-            out[5] = prevZ + HALF_WIDTH + start - INSET;
+            out[5] = prevZ + HALF_WIDTH + start - SIDE_INSET;
             return;
         }
         out[0] = prevX - HALF_WIDTH + Math.min(0.0D, p.vx) - reach - start;
@@ -1494,6 +1511,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         j.hMiss = Double.NaN;
         j.vMiss = Double.NaN;
         j.floorX = Double.NaN;
+        j.carriedX = Double.NaN;
         j.sneakFloor = false;
         j.stepFloor = false;
         return j;
@@ -1628,7 +1646,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 return;
             }
             miss = m;
-        } else if (!clearBox(view, j) || j.type == CheckType.VELOCITY_A && j.d1 < 0.0D
+        } else if (!clearBox(view, j) || j.slowed(view) || j.type == CheckType.VELOCITY_A && j.d1 < 0.0D
                 && !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])) {
             // A block may explain it, or a boat or minecart under a fall: neither pass nor fail.
             return;
@@ -1734,7 +1752,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             afterKbJudged = false;
             afterKbDone = false;
         }
-        if (afterKbDone || !clearBox(view, j)
+        if (afterKbDone || !clearBox(view, j) || j.slowed(view)
                 || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5]) || !j.plainFloor(view)) {
             return;
         }
@@ -1763,7 +1781,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])) {
             return;
         }
-        if (!Double.isNaN(j.hMiss) && !j.plainFloor(view)) {
+        if (!Double.isNaN(j.hMiss) && (!j.plainFloor(view) || j.slowed(view))) {
             j.hMiss = Double.NaN;
         }
         if (!Double.isNaN(j.vMiss) && j.stepFloor
@@ -2143,6 +2161,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double floorZ;
         /** VelocityJ: how far the real position may lie from {@code floorX, floorZ} (a left-out position). */
         double floorSlack;
+        /** VelocityC/H/J on 1.15+: where the move this tick follows from ended (NaN: nothing below slows it). */
+        double carriedX;
+        double carriedY;
+        double carriedZ;
         /** VelocityH/J: the move from the floor was sneaking, so no edge may lie under where the box went. */
         boolean sneakFloor;
         /** VelocityJ: a rise from the ground that was not a launch, followed only over a proven full floor. */
@@ -2178,6 +2200,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 return false;
             }
             return !sneakFloor || view.solidFloor(sneakMinX, sneakMinZ, sneakMaxX, sneakMaxZ, floorY, acked);
+        }
+
+        /** Soul sand below the end of the move before may have slowed the motion this tick carries (1.15+). */
+        boolean slowed(MotionView view) {
+            return !Double.isNaN(carriedX) && view.soulSandUnder(carriedX, carriedY, carriedZ, acked);
         }
 
         String detail() {

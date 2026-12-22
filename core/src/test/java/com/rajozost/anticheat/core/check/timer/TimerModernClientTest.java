@@ -1,0 +1,272 @@
+package com.rajozost.anticheat.core.check.timer;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
+import com.rajozost.anticheat.core.check.regen.RegenChecks;
+import com.rajozost.anticheat.core.check.timer.ModernTimerSimulation.Config;
+import com.rajozost.anticheat.core.check.timer.ModernTimerSimulation.Mode;
+import com.rajozost.anticheat.core.check.timer.ModernTimerSimulation.Result;
+import com.rajozost.anticheat.core.version.ViaSettings;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * TimerA-C against 1.9-1.21 clients ({@link ModernTimerSimulation}): legitimate ones of every kind fail nothing, and
+ * each way to run fewer, more or bundled ticks is confirmed for each of them.
+ */
+class TimerModernClientTest {
+
+    private static final long MS = 1_000_000L;
+
+    /** Protocol, ViaVersion's idle filler seen, 1.21.2+ tick end. */
+    private static final int[][] CLIENTS = {
+            {110, 0, 0}, {340, 0, 0}, {340, 1, 0}, {765, 0, 0}, {767, 0, 0}, {767, 1, 0}, {774, 0, 0}, {774, 0, 1}};
+
+    private static Config client(int[] kind) {
+        Config c = new Config();
+        c.protocol = kind[0];
+        c.filler = kind[1] == 1;
+        c.tickEnd = kind[2] == 1;
+        return c;
+    }
+
+    @Test
+    void legitClientsFailNothing() {
+        double[][] nets = {{2, 0}, {40, 10}, {80, 40}, {150, 80}};
+        double[] frames = {240, 60, 12, 5};
+        long seed = 1;
+        for (int[] kind : CLIENTS) {
+            for (double[] net : nets) {
+                for (double fps : frames) {
+                    Config c = client(kind);
+                    c.pingMs = net[0];
+                    c.jitterMs = net[1];
+                    c.fps = fps;
+                    c.usesPerSecond = 3;
+                    c.teleportPerSecond = 0.2D;
+                    // By turns: freezes, uplink stalls, and a stalled path or main thread behind ViaVersion.
+                    c.freezePerSecond = seed % 2 == 0 ? 0.1D : 0.0D;
+                    c.stallPerSecond = seed % 3 == 0 ? 0.05D : 0.0D;
+                    c.serverStallPerSecond = seed % 5 < 2 ? 0.1D : 0.0D;
+                    c.fillerLate = seed % 5 == 0;
+                    Result r = ModernTimerSimulation.run(c, seed++);
+                    assertEquals(0L, r.failed(), c + ": " + r);
+                }
+            }
+        }
+    }
+
+    private static void caught(String cheat, double withinSeconds, Consumer<Config> with) {
+        for (int[] kind : CLIENTS) {
+            Config c = client(kind);
+            with.accept(c);
+            for (long seed = 1; seed <= 2; seed++) {
+                Result r = ModernTimerSimulation.run(c, seed);
+                assertTrue(r.caughtAfter >= 0 && r.caughtAfter <= withinSeconds, cheat + ", " + c + ": " + r);
+            }
+        }
+    }
+
+    @Test
+    void slowTimerIsCaught() {
+        caught("timer 0.9 sprinting", 20, c -> {
+            c.timer = 0.9D;
+            c.modes = new Mode[]{Mode.SPRINT};
+        });
+        caught("timer 0.8 sprint jumping", 25, c -> {
+            c.timer = 0.8D;
+            c.modes = new Mode[]{Mode.SPRINT_JUMP};
+        });
+        caught("timer 0.8", 60, c -> c.timer = 0.8D);
+    }
+
+    /** A right click gives TimerB a tick back only when nothing shows that its tick sent a packet of its own. */
+    @Test
+    void usesDoNotHideASlowTimer() {
+        caught("timer 0.8 with 10 uses a second", 60, c -> {
+            c.timer = 0.8D;
+            c.usesPerSecond = 10;
+        });
+    }
+
+    @Test
+    void fastTimerIsCaught() {
+        caught("timer 1.05", 20, c -> c.timer = 1.05D);
+    }
+
+    /** Slow ticks paid back by fast ones (TickBase charge, balance abuse): the balance never grows, the bursts do. */
+    @Test
+    void balancedTimersAreCaught() {
+        Mode[] fight = {Mode.SPRINT, Mode.SPRINT_JUMP, Mode.WALK, Mode.TURN};
+        caught("6 ticks at 0.67x, 10 at 1.43x", 20, c -> {
+            c.modes = fight;
+            c.pattern = new double[][]{{20, 1.0D}, {6, 0.67D}, {10, 1.43D}};
+        });
+        caught("27 ticks at 0.9x, 3 at 5x", 20, c -> {
+            c.modes = fight;
+            c.pattern = new double[][]{{27, 0.9D}, {3, 5.0D}};
+        });
+    }
+
+    /** Ticks held back while standing still are no lag: the answers show that the frames ran. */
+    @Test
+    void ticksBankedWhileIdleAreCaught() {
+        caught("10 ticks at once after standing still", 60, c -> {
+            c.burst = 10;
+            c.modes = new Mode[]{Mode.IDLE, Mode.SPRINT, Mode.SPRINT_JUMP};
+        });
+    }
+
+    /** Packets that are no tick of the client still tick the player on the server. */
+    @Test
+    void extraPlayerTicksAreCaught() {
+        caught("one status-only packet more per tick", 5, c -> c.statusSpam = 1.0D);
+        caught("4 status-only packets more a second", 10, c -> c.statusSpam = 0.2D);
+        for (int[] kind : CLIENTS) {
+            if (kind[0] < 756) {
+                continue;
+            }
+            for (boolean uses : new boolean[]{true, false}) {
+                Config c = client(kind);
+                c.useSpam = 3.0D;
+                c.useSpamUses = uses;
+                Result r = ModernTimerSimulation.run(c, 1);
+                assertTrue(r.caughtAfter >= 0 && r.caughtAfter <= 10, c + ": " + r);
+            }
+        }
+    }
+
+    // ---- FastEatA and RegenA see them too ------------------------------------------------------------------------
+
+    private final List<Violation> raised = new ArrayList<>();
+    private final TimerChecks timer = new TimerChecks(CheckConfig::defaults, raised::add);
+    private final FastEatChecks eat = new FastEatChecks(CheckConfig::defaults, raised::add, timer);
+    private final RegenChecks regen = new RegenChecks(CheckConfig::defaults, raised::add, timer);
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private long t = 1000 * MS;
+    private short tx;
+
+    private void join(int protocol) {
+        ctx.addListeners(timer);
+        ctx.addListeners(eat);
+        ctx.addListeners(regen);
+        ctx.clientVersion(0, protocol);
+        ctx.clientViaSettings(0, ViaSettings.DEFAULTS);
+        ctx.serverJoinGame(0, 1);
+        ctx.serverHealth(0, 10.0F, 20);
+        ctx.clientFlying(t, true, 0.5D, 64.0D, 0.5D, true, 0F, 0F, true);
+        frames(20);
+    }
+
+    /** The client stands still: it answers, and sends no flying packet. */
+    private void frames(int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            ctx.serverTransaction(t, 0, --tx, false);
+            ctx.clientTransaction(t + 20 * MS, 0, tx, true);
+            t += 50 * MS;
+        }
+    }
+
+    private void use() {
+        ctx.clientUseRotation(t, 0.5D, 64.0D, 0.5D, 0F, 0F, true);
+        ctx.traceItemUse(t, ConnectionEvents.USE_CONSUME);
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    private long failed(CheckType type) {
+        return raised.stream().filter(v -> v.check == type).count();
+    }
+
+    @Test
+    void eatingWithStatusOnlyPacketsFailsFastEat() {
+        join(340);
+        use();
+        frames(4);
+        for (int i = 0; i < 28; i++) {
+            ctx.clientFlying(t, false, 0, 0, 0, false, 0F, 0F, true);
+        }
+        ctx.serverSetSlot(t, 0, 36);
+        assertEquals(1, eat.failures());
+        assertEquals(28, timer.excessTicks());
+        ctx.serverHealth(t, 11.0F, 20);
+        assertEquals(1, regen.failures());
+    }
+
+    @Test
+    void eatingWithMoreUsesFailsFastEat() {
+        join(765);
+        use();
+        frames(4);
+        for (int i = 0; i < 28; i++) {
+            use();
+        }
+        ctx.serverSetSlot(t, 0, 36);
+        assertEquals(1, eat.failures(), raised.toString());
+        assertTrue(timer.excessTicks() >= 25, "extra player ticks: " + timer.excessTicks());
+    }
+
+    /**
+     * Legit: the client did not know yet that it may eat (its food was full in its view), so the held key started the
+     * use on the server first and the client's own a round trip later. Nor does an eater who starts again fail.
+     */
+    @Test
+    void aUseTheClientStartsLaterIsNoFastEat() {
+        join(765);
+        for (int meal = 0; meal < 5; meal++) {
+            use();
+            ctx.serverTransaction(t, 0, --tx, false);
+            use();
+            ctx.clientTransaction(t + 100 * MS, 0, tx, true);
+            t += 150 * MS;
+            use();
+            frames(28);
+            ctx.serverSetSlot(t, 0, 36);
+        }
+        assertEquals(5, eat.judged());
+        assertEquals(0, raised.size(), raised.toString());
+    }
+
+    /**
+     * A 1.9+ client answers a teleport with onGround false and keeps its own: the next idle packet is still idle, with
+     * either (ViaVersion up to 5.13.0 repeats the answer's).
+     */
+    @Test
+    void anIdlePacketAfterATeleportIsNoTick() {
+        PlayerContext proxied = new PlayerContext(UUID.randomUUID(), "t");
+        long[] idle = {0};
+        proxied.addListeners((PlayerContext.IdlePacketListener) (player, nanos) -> idle[0]++);
+        proxied.clientVersion(0, 340);
+        proxied.serverJoinGame(0, 1);
+        proxied.clientFlying(MS, true, 0.5D, 64.0D, 0.5D, true, 0F, 0F, true);
+        proxied.clientFlying(50 * MS, false, 0, 0, 0, false, 0F, 0F, true);
+        assertEquals(1, idle[0]);
+        proxied.serverPlayerPosLook(60 * MS, 0.5D, 64.0D, 0.5D, 0F, 0F, 0);
+        proxied.clientFlying(90 * MS, true, 0.5D, 64.0D, 0.5D, true, 0F, 0F, false);
+        assertEquals(1, proxied.teleportAnswers());
+        proxied.clientFlying(100 * MS, false, 0, 0, 0, false, 0F, 0F, true);
+        assertEquals(2, idle[0]);
+        proxied.clientFlying(110 * MS, false, 0, 0, 0, false, 0F, 0F, false);
+        assertEquals(3, idle[0]);
+        // Its ground changed: a tick of its own.
+        proxied.clientFlying(140 * MS, true, 0.6D, 64.0D, 0.5D, false, 0F, 0F, true);
+        proxied.clientFlying(190 * MS, false, 0, 0, 0, false, 0F, 0F, false);
+        assertEquals(3, idle[0]);
+        // 1.8 sends one in every idle tick.
+        PlayerContext old = new PlayerContext(UUID.randomUUID(), "t");
+        old.addListeners((PlayerContext.IdlePacketListener) (player, nanos) -> idle[0]++);
+        old.clientFlying(MS, false, 0, 0, 0, false, 0F, 0F, false);
+        old.clientFlying(50 * MS, false, 0, 0, 0, false, 0F, 0F, false);
+        assertEquals(3, idle[0]);
+    }
+}

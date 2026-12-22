@@ -81,6 +81,10 @@ use is vanilla and passes. Not judged in a tick where a teleport or respawn may 
 away: those can join two ticks into one span. `slotChangeBetweenTwoClicksOfATickFails`,
 `pickBlockBetweenAttackAndHeldUsePasses`.
 
+**2026-12-22:** the mining exception no longer covers a `C09` after a FINISH in the same tick: `onPlayerDamageBlock` syncs
+the slot before it digs, and nothing after it in the tick syncs. An AutoTool that takes the tool for the FINISH and
+switches back in that tick fails (`switchingBackInTheTickOfTheBreakFails`).
+
 ## PacketOrderD: inventory key, drop key and clicks (2026-12-22, #268)
 
 Read from the decompiled 1.8.9 client (`Minecraft.runTick`, Mojang's jar) and the same method of 1.7.10, which has the

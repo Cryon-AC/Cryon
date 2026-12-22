@@ -1,4 +1,4 @@
-# AutoToolA (switching to the tool in the tick digging starts)
+# AutoToolA (switching to the tool in the tick digging starts) and AutoToolB (switching in the tick of the hit)
 
 Code: `core/.../check/autotool/AutoToolChecks.java`. Ported from PR #138 (2026-11-19, never merged) on 2026-12-16.
 
@@ -44,3 +44,25 @@ tick sends its `C09` after START, and a switch while the button holds sends `C09
 as the start's switch. A client that skips idle ticks may send a switch and a later tick's START
 between two flying packets: a switch is taken as the START's own only where the span is certainly one tick
 (`PlayerContext.tickGapAt`), otherwise the start is not judged.
+
+## AutoToolB (2026-12-22, #265)
+
+AutoWeapon and attribute or axe swap macros change the slot for the hit itself: `C09` and `C02` in one tick, hit after
+hit. The hit takes the enchantments of the item it names and the attack damage of the item the server ticked with, so
+two items work as one. For a 1.9+ client the switch also resets the attack charge.
+
+**Rule.** The first hit of a tick on a player counts as switched when a `C09` to another slot came before it in its
+tick, and no item of the slot it left was used, placed or dug with since the last hit (a rod, food or a block between
+two hits is a reason to switch). `margin` (14) or more switched hits of the last 16 fail every further one; threshold
+2.5, decay 0.25 per hit without a switch: the third failure is confirmed. Alerts and log only (`NO_BAN`,
+`NO_MITIGATE`). A 1.9+ client that skips idle ticks: a switch counts only where the span to the hit is one tick
+(`PlayerContext.likelyGap`), otherwise the hit is left out. O(1) per packet, 16 booleans per player.
+
+| Measured | Hits on players | In a switch's tick | Most of 16 |
+|---|---|---|---|
+| Every bundled and archived trace (372) | 53,232 | 21 | 3 |
+| Simulated hand, 10 clicks and 7 random wheel notches a second for half an hour | 18,000 | 35 % | 13 |
+| Module, every hit (weapon in, other item back in the same tick or the next) | - | all | 16 |
+
+The hand on the wheel sets the margin: at 12 it was confirmed 6 times in that half hour. **Wanted:** a legit fight with
+many quick weapon switches, and an AutoWeapon or attribute swap trace.
