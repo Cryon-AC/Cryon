@@ -20,6 +20,9 @@ attack (TCP order), so an attack while the answer is still on its way was aimed 
 When the client holds its answers longer than its window allows (the spawn or the teleport was sent before what a
 client answering within the BacktrackE window had answered), the attack is `HELD`: only BacktrackE judges it, on the
 fresh view (what a client within the window shows), and hit validation refuses it when it lands only beyond that.
+From 2026-12-22 (#336) that view is a second copy of the target's model, stepped with the answers such a client would
+have given by each tick (`TrackedPlayer.fresh`, `docs/checks/backtrack-fakelag.md`), not a set of points around its
+positions; the branches Reach and Hitbox judge are untouched.
 Before, holding the spawn's transaction (`NOT_ON_CLIENT`) or the teleport's `C06` (`NO_ATTACKER_STATE`) kept every
 such hit unjudged.
 ReachA only judges attacks where some ray hits; a full miss is HitboxA evidence. ReachB is weaker but independent of

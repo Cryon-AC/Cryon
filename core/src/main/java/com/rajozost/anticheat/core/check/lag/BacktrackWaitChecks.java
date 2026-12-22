@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions and {@value #TARGETS} targets.
  */
 public final class BacktrackWaitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
-        AttackListener {
+        PlayerContext.TickListener, AttackListener {
 
     static final int WINDOW = 600;
     static final double Z_LIMIT = 4.0D;
@@ -75,6 +75,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     // and the stratum once its next move is known.
     private final long[] slotSeq = new long[RING];
     private final double[] slotExcess = new double[RING];
+    private final double[] slotSkipped = new double[RING];
     private final byte[] slotPrev = new byte[RING];
     private final byte[] slotNext = new byte[RING];
     /** The answer cluster of the slot's answer ({@link #cluster} when it arrived). */
@@ -95,6 +96,8 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     // and the cluster-robust sum of squares (per closed cluster the squared sum of its deviations from the mean).
     private final double[][] n = new double[2][2];
     private final double[][] sum = new double[2][2];
+    private final double[][] skipped = new double[2][2];
+    private long lastTick = Long.MIN_VALUE / 2;
     private final double[][] clusterSq = new double[2][2];
     // The open cluster: answers since the last gap over CLUSTER_NANOS; its pairs' count and sum per stratum.
     private long cluster;
@@ -197,7 +200,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         for (long seq = Math.max(from + 1, seqBefore - RING + 1); seq <= seqBefore; seq++) {
             int i = (int) (seq & (RING - 1));
             if (slotSeq[i] == seq && slotNext[i] == NONE && slotExcess[i] >= 0.0D) {
-                add(player, prev, dir, slotExcess[i], slotCluster[i] == cluster);
+                add(player, prev, dir, slotExcess[i], slotSkipped[i], slotCluster[i] == cluster);
                 slotNext[i] = dir; // counted
             } else if (slotSeq[i] != seq) {
                 slotSeq[i] = seq;
@@ -215,6 +218,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
             return;
         }
         double excess = Math.max(0L, Math.min(CAP_NANOS, rttNanos - floor)) / (double) MS;
+        double skip = Math.max(0L, Math.min(CAP_NANOS, lastTick - (nanos - rttNanos + floor))) / (double) MS;
         if (nanos - lastAnswerNanos > CLUSTER_NANOS) {
             closeCluster();
         }
@@ -223,10 +227,12 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         if (slotSeq[i] == sequence && slotExcess[i] < 0.0D && slotNext[i] != NONE) {
             slotExcess[i] = excess;
             slotCluster[i] = cluster;
-            add(player, slotPrev[i], slotNext[i], excess, true);
+            slotSkipped[i] = skip;
+            add(player, slotPrev[i], slotNext[i], excess, skip, true);
         } else if (slotSeq[i] != sequence) {
             slotSeq[i] = sequence;
             slotExcess[i] = excess;
+            slotSkipped[i] = skip;
             slotCluster[i] = cluster;
             slotNext[i] = NONE;
         }
@@ -251,16 +257,18 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
      * Adds a pair; {@code open}: its answer belongs to the open cluster (else it counts as a cluster of its own: the
      * cluster it arrived in is closed).
      */
-    private void add(PlayerContext player, int prev, int next, double x, boolean open) {
+    private void add(PlayerContext player, int prev, int next, double x, double skip, boolean open) {
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
                 n[a][b] *= LAMBDA;
                 sum[a][b] *= LAMBDA;
+                skipped[a][b] *= LAMBDA;
                 clusterSq[a][b] *= LAMBDA;
             }
         }
         n[prev][next] += 1.0D;
         sum[prev][next] += x;
+        skipped[prev][next] += skip;
         if (open) {
             openN[prev][next] += 1.0D;
             openSum[prev][next] += x;
@@ -272,6 +280,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         CheckSettings s = config.get().get(CheckType.BACKTRACK_F);
         double tSum = 0.0D;
         double diffSum = 0.0D;
+        double skippedSum = 0.0D;
         int strata = 0;
         for (int a = 0; a < 2; a++) {
             double n0 = n[a][0];
@@ -288,6 +297,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
                     + 1.0D);
             tSum += (m0 - m1) / se;
             diffSum += m0 - m1;
+            skippedSum += skipped[a][0] / n0 - skipped[a][1] / n1;
             strata++;
         }
         if (strata == 0) {
@@ -303,10 +313,15 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
             lastFailPair = pairs;
             check.fail(player, s, sink, z, String.format(
                     "answers waited for the target's next move: %.0f ms later when it moved away next than when it"
-                            + " came closer (t %.1f, %d pairs)", diff, z, pairs));
+                            + " came closer (t %.1f, %d pairs) SKIP %.1f", diff, z, pairs, skippedSum / strata));
         } else {
             check.pass(s);
         }
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        lastTick = nanos;
     }
 
     public long pairs() {

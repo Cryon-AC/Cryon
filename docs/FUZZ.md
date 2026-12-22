@@ -52,7 +52,8 @@ Everything follows `docs/reference/client-1.8.9.md`:
   What varies is what TCP allows: the interleaving of the two directions, keep-alive answers from the netty thread
   overtaking the main thread's packets, and 1 in 20,000 packets per direction a lost segment, after which everything
   behind it arrives together 200-800 ms late (the resend), which is also where bursts come from.
-- **Server:** a transaction every tick, a keep-alive every 40 ticks, a second player moving 1.5-3.5 blocks around
+- **Server:** a transaction every tick and one more after the entity moves of a tick that has any (0.2-12 ms later, as
+  the entity tracker writes it), a keep-alive every 40 ticks, a second player moving 1.5-3.5 blocks around
   (≤ 0.28 per tick, sometimes S18, destroy/respawn), rare S08 teleports and S12 knockback bracketed by transactions. 1
   in 6,000 ticks takes 100-1500 ms (a lag spike: nothing is written, the client's packets keep arriving), then Spigot's
   catch-up runs the missed ticks back to back 1-5 ms apart, never ahead of the schedule.
