@@ -181,11 +181,11 @@ public final class ModernClient implements Connection.Listener {
     private float pitch;
     private float sentYaw;
     private float sentPitch;
-    /** The last position a player that moves by itself sent, and its flags. */
-    private double[] sent = new double[3];
+    /** {@code LocalPlayer.xLast}, {@code yLast} and {@code zLast}: the last position a tick sent. */
+    private double[] sentPosition = new double[3];
+    /** Ticks since then. */
+    private int positionReminder;
     private int sentFlags;
-    /** Ticks since the last position was sent. */
-    private int still;
     /** The tick {@link #work} started in, -1 when it is not at it. */
     private volatile int working = -1;
     private int sequence;
@@ -391,6 +391,12 @@ public final class ModernClient implements Connection.Listener {
             selfId = in.readInt();
             range = 3.0D;
             scale = nextScale = 1.0F;
+            // A new LocalPlayer, which has sent nothing.
+            sentPosition = new double[3];
+            sentYaw = 0.0F;
+            sentPitch = 0.0F;
+            positionReminder = 0;
+            sentFlags = 0;
         } else if (id == S_ADD_ENTITY) {
             int entity = in.readVarInt();
             UUID uuid = in.readUuid();
@@ -686,44 +692,44 @@ public final class ModernClient implements Connection.Listener {
             Move move = script.move(t);
             position = c;
             yaw = script.yaw(t);
-            still++;
             if (move != null) {
-                moved(move);
+                position = move.feet;
+                sendPosition((move.onGround ? 1 : 0) | (move.wall ? 2 : 0));
                 connection.send(C_TICK_END, new Buf());
                 sentTicks++;
                 return;
             }
         } else if (t % 200 < 150) {
-            // A fighter runs, 0.2 blocks a tick.
+            // A fighter runs, 0.2 blocks a tick, and stands 50 of 200 ticks.
             boolean fighting = opponent != null;
             double a = fighting ? t / 5.0 : t / 20.0;
             position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
             if (!fighting) {
                 yaw += hand.wander();
             }
-            still = 20;
-        } else {
-            still++;
         }
-        still = sendPosition(still);
+        sendPosition(1);
         connection.send(C_TICK_END, new Buf());
         sentTicks++;
     }
 
-    /** {@code LocalPlayer.sendPosition} with a player that moves by itself. */
-    private void moved(Move move) throws IOException {
-        position = move.feet;
-        double dx = position[0] - sent[0];
-        double dy = position[1] - sent[1];
-        double dz = position[2] - sent[2];
-        boolean moved = dx * dx + dy * dy + dz * dz > MOVED * MOVED || still >= 20;
+    /**
+     * {@code LocalPlayer.sendPosition}: the position when it is more than 2.0E-4 from the last one a tick sent (the
+     * answer to a teleport is none of those) or after 20 ticks without one, the rotation when it changed.
+     *
+     * @param flags 1 on the ground, 2 against a wall
+     */
+    private void sendPosition(int flags) throws IOException {
+        double dx = position[0] - sentPosition[0];
+        double dy = position[1] - sentPosition[1];
+        double dz = position[2] - sentPosition[2];
+        boolean moved = ++positionReminder >= 20 || dx * dx + dy * dy + dz * dz > MOVED * MOVED;
         boolean turned = yaw != sentYaw || pitch != sentPitch;
-        int flags = (move.onGround ? 1 : 0) | (move.wall ? 2 : 0);
         if (moved) {
             connection.send(turned ? C_POSITION_LOOK : C_POSITION, (turned ? feet(position).writeFloat(yaw).writeFloat(pitch)
                     : feet(position)).writeByte(flags));
-            sent = position;
-            still = 0;
+            sentPosition = position;
+            positionReminder = 0;
         } else if (turned) {
             connection.send(C_LOOK, new Buf().writeFloat(yaw).writeFloat(pitch).writeByte(flags));
         } else if (flags != sentFlags) {
@@ -732,23 +738,6 @@ public final class ModernClient implements Connection.Listener {
         sentFlags = flags;
         sentYaw = yaw;
         sentPitch = pitch;
-    }
-
-    /**
-     * {@code LocalPlayer.sendPosition}: the position when it changed or after 20 ticks without one, the rotation when it
-     * changed. Returns the ticks since the last position.
-     */
-    private int sendPosition(int still) throws IOException {
-        boolean turned = yaw != sentYaw || pitch != sentPitch;
-        if (still >= 20) {
-            connection.send(turned ? C_POSITION_LOOK : C_POSITION, (turned ? feet(position).writeFloat(yaw).writeFloat(pitch)
-                    : feet(position)).writeByte(1));
-        } else if (turned) {
-            connection.send(C_LOOK, new Buf().writeFloat(yaw).writeFloat(pitch).writeByte(1));
-        }
-        sentYaw = yaw;
-        sentPitch = pitch;
-        return still >= 20 ? 0 : still;
     }
 
     private static Buf feet(double[] p) {

@@ -177,6 +177,18 @@ public final class Session {
     private volatile long serverNewWorldNanos = WallChecks.NEVER;
     private final AtomicLong marks = new AtomicLong();
     private volatile long markDone;
+    /** {@link #queueMark} and {@link #markDone()} for the Phase drain. */
+    final PhaseChecks.Marks phaseMarks = new PhaseChecks.Marks() {
+        @Override
+        public long queue() {
+            return queueMark();
+        }
+
+        @Override
+        public long done() {
+            return markDone;
+        }
+    };
     private final PlayerEntities playerEntities = new PlayerEntities();
     private final NameTags nameTags = new NameTags();
     private volatile boolean spoofNames;

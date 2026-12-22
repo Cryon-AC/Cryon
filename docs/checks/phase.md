@@ -136,6 +136,27 @@ stairs, head hitters, knockback into corners and skipped idle ticks): 0 PhaseA-D
 the walls it hits on the ground (40 times a run) is flagged by PhaseA on every release (276-3,348 failures, PhaseC on
 the slabs and stairs).
 
+## When a failure counts
+
+A plugin or a command that sets blocks without a Bukkit event (`/fill`, a cage, a rescue platform, an arena reset) has
+them in the server's world at once, but the server writes them to the client only in its next world tick, and the
+anticheat's drain can come in between. `BlockSync` has no record of the change yet, so the block looks like an old one
+the client has. Until 2026-12-22 a failure counted at once (weight 2.5 = the threshold): a player teleported onto a
+platform set in the same tick fell 0.0784 into it and was flagged and set back, on the ground below if that was the last
+safe position (#422; three red live tests).
+
+Now a failure counts only on a later drain, once a mark queued on the network thread behind the packets of that world
+tick has run, and only if the same rule still fails on the same block: WallA's rule. With a normal tick that is two
+drains (100 ms) after the first look. The moves after it wait in order with it (at most 64, the rest stays queued), so a
+move that turns out clean is the reference of the next one. Meanwhile the safe position is held, so the setback still
+reaches the near side, and PredictionA leaves the move to Phase from the first look on. Nothing a cheat does is lost:
+the same moves give the same flags in the same order (`PhaseChecksTest.aPhaseFailsAsBeforeTwoDrainsLater`: 200 random
+worlds with NoClip, HClip and VClip, more than 1,000 flags).
+
+Real server (`LiveServerTest` LegitPlatform: a teleport and the platform under it in one tick, every 6 s, a bot at
+19 fps so its ticks sweep through the server's; for this measurement the server was also kept busy by a large `/fill` in
+that tick): 32, 8 and 32 PhaseA flags in three runs of 45 s before, 0 in four runs after.
+
 ## Known false positives
 
 None known. Possible in theory:
