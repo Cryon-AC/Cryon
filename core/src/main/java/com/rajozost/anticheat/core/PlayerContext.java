@@ -134,7 +134,17 @@ public final class PlayerContext implements ConnectionEvents {
     private long ridingResetSeq = -1;
     /** An S07 the client has not certainly processed yet, written after transaction {@code respawnSeq}. */
     private boolean respawnPending;
+    private int respawnsPending;
     private long respawnSeq = -1;
+    /** {@link #serverRespawnKeeps} for the next S07, and what every S07 not certainly processed keeps. */
+    private int nextRespawnKeeps = RESPAWN_KEEPS_ALL;
+    private int respawnKeeps = RESPAWN_KEEPS_ALL;
+    private static final int RESPAWN_KEEPS_ALL = -1;
+    /** Whose keys the last {@link #clientInput} since that S07 shows: none came, one of the two players', the new one's. */
+    private byte respawnInput;
+    private static final byte INPUT_NONE = 0;
+    private static final byte INPUT_EITHER = 1;
+    private static final byte INPUT_NEW = 2;
     /** Ticks since the client made its player entity (join, respawn) that showed no movement of it; -1 after the first. */
     private int loadingTicks = -1;
 
@@ -261,6 +271,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link #inputKeysThroughout}: the keys of every input state since the last tick-ending flying packet (AND). */
     private int inputKeysThroughout;
     private boolean inputReported;
+    /** The keys came from the player before or after a respawn that keeps none: known again with the next input. */
+    private boolean inputUnsure;
     private long inputPackets;
     /** {@link #clientViaSettings}: ViaVersion on this server's options ({@code ViaSettings} bits). */
     private int viaSettings = ViaSettings.DEFAULTS;
@@ -1199,7 +1211,7 @@ public final class PlayerContext implements ConnectionEvents {
             entityActionThisTick = false;
             serverRotations.endTick(latency.ackedSequence());
             gameMode.endTick();
-            if (modernSelf != null) {
+            if (modernSelf != null && (hasPos || hasLook || !loadingWorld())) {
                 modernSelf.endTick(latency.ackedSequence());
             }
             answersAtTickEnd = teleports.answers();
@@ -1953,7 +1965,18 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientInput(long nanos, int flags) {
         inputReported = true;
+        inputUnsure = false;
+        if ((flags & InputKeys.STATE) == 0 && respawnPending && respawnInput != INPUT_NEW) {
+            // A client sends its keys only when they change: the same ones again are a new player's first. With two
+            // respawns on the way they may be the first one's.
+            respawnInput = respawnsPending == 1 && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW : INPUT_EITHER;
+        }
         inputKeys = flags & InputKeys.ALL;
+        if ((flags & InputKeys.STATE) == 0 && protocol >= Protocols.V1_21_6) {
+            // ViaVersion makes a sneak action of the key only where it differs from what it holds, and it forgets that
+            // with every respawn packet (SneakStorage).
+            self.onShiftKey((flags & InputKeys.SHIFT) != 0);
+        }
         if ((flags & InputKeys.STATE) == 0) {
             inputPackets++;
             inputKeysThroughout &= inputKeys;
@@ -2160,9 +2183,12 @@ public final class PlayerContext implements ConnectionEvents {
         return Protocols.skipsTicks(protocol, tickEnd);
     }
 
-    /** The translator reports this 1.21.2+ client's keys ({@link #clientInput}): {@link #inputKeys} are exact. */
+    /**
+     * The translator reports this 1.21.2+ client's keys ({@link #clientInput}): {@link #inputKeys} are exact. False
+     * while it is open whether the last ones were the player's before a respawn that kept none.
+     */
     public boolean inputReported() {
-        return inputReported;
+        return inputReported && !inputUnsure;
     }
 
     /**
@@ -2524,14 +2550,44 @@ public final class PlayerContext implements ConnectionEvents {
     /** The client processed the last S07: what follows comes from its new player entity. */
     private void respawnProcessed() {
         respawnPending = false;
+        boolean unmoved = loadingTicks >= 0 || respawnsPending > 1;
+        respawnsPending = 0;
         newEntities++;
         loadingTicks = 0;
         teleports.respawnProcessed();
-        if (Protocols.respawnKeepsKeys(protocol())) {
+        if (modernSelf != null) {
+            modernSelf.newPlayer();
+        }
+        int protocol = this.protocol;
+        boolean keepsKeys = Protocols.respawnKeepsKeys(protocol, respawnKeeps);
+        if (keepsKeys) {
             self.resetKeepingKeys();
+            if (protocol < Protocols.V1_21_6 ? unmoved : !inputReported) {
+                // isShiftKeyDown() of a player that never ticked is false; and ViaVersion's SneakStorage forgot the key
+                // when the server wrote the packet.
+                self.newEntityMayStand(protocol >= Protocols.V1_21_6);
+            }
         } else {
             self.newEntity();
         }
+        if (!inputReported || Protocols.respawnKeepsInput(protocol, respawnKeeps)) {
+            return;
+        }
+        // The new player has sent no keys (LocalPlayer.lastSentInput): none are held until it sends some.
+        if (respawnInput == INPUT_NONE) {
+            inputKeys = 0;
+            inputKeysThroughout = 0;
+        } else {
+            inputUnsure = respawnInput == INPUT_EITHER && inputKeys != 0;
+        }
+        if (!keepsKeys && protocol >= Protocols.V1_21_6) {
+            self.newEntitySneaks((inputKeys & InputKeys.SHIFT) != 0, inputUnsure);
+        }
+    }
+
+    @Override
+    public void serverRespawnKeeps(long nanos, int kept) {
+        nextRespawnKeeps = kept;
     }
 
     @Override
@@ -2558,7 +2614,16 @@ public final class PlayerContext implements ConnectionEvents {
         if (modernSelf != null) {
             modernSelf.onRespawn(latency.sentSequence());
         }
+        if (!respawnPending) {
+            respawnKeeps = RESPAWN_KEEPS_ALL;
+            respawnInput = INPUT_NONE;
+        } else if (respawnInput == INPUT_NEW) {
+            respawnInput = INPUT_EITHER; // the keys of a player that this packet replaces
+        }
+        respawnKeeps &= nextRespawnKeeps;
+        nextRespawnKeeps = RESPAWN_KEEPS_ALL;
         respawnPending = true;
+        respawnsPending++;
         respawnSeq = latency.sentSequence();
         teleports.markRespawn();
         recordServerRotation();

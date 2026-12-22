@@ -267,6 +267,36 @@ public final class SelfState {
         sprintKnown = sprint;
     }
 
+    /**
+     * Right after {@link #newEntity}, for a client whose keys say that it sneaks (1.21.6+): the new entity sent the
+     * shift key as {@code shift}, or with {@code unsure} the old one did.
+     */
+    public void newEntitySneaks(boolean shift, boolean unsure) {
+        sneaking = shift;
+        unsureUntil = shift && unsure ? tick + UNSURE_TICKS : unsureUntil;
+    }
+
+    /**
+     * Right after {@link #resetKeepingKeys}, where the client may no longer count as sneaking without a stop: its next
+     * start or stop tells. {@code unlessStarted}: a start since the S07 was written stands.
+     */
+    public void newEntityMayStand(boolean unlessStarted) {
+        if (sneaking && !(unlessStarted && sneakStarted)) {
+            sneaking = false;
+            unsureUntil = tick + UNSURE_TICKS;
+        }
+    }
+
+    /** The shift key of a client that sneaks by nothing else (1.21.6+ {@code PLAYER_INPUT}). */
+    public void onShiftKey(boolean down) {
+        unsureUntil = Long.MIN_VALUE;
+        if (down != sneaking) {
+            sneaking = down;
+            sneakChangedTick = tick;
+            sneakChanges++;
+        }
+    }
+
     public void reset() {
         resetKeepingKeys();
         sneakAgain = false;

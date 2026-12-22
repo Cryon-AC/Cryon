@@ -324,9 +324,6 @@ public final class Session {
     /** Modern servers: which blocks the client sees, or null if they are not followed. */
     private final BlockFeed blocks;
 
-    /** Modern servers: the client's own attributes without their modifiers, by {@code ConnectionEvents.ATTRIBUTE_}. */
-    final double[] attributeBase = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
-
     BlockFeed blocks() {
         return blocks;
     }
@@ -345,6 +342,8 @@ public final class Session {
 
     /** Modern servers: who rides what for this client. Network thread only. */
     private final Riders riders = new Riders();
+    /** A modern server's: the client's own scale, reach and step height. Network thread. */
+    final OwnAttributes ownAttributes = new OwnAttributes();
 
     Riders riders() {
         return riders;
