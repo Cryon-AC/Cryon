@@ -15,7 +15,7 @@ import com.rajozost.anticheat.geometry.Intersections;
 import java.util.function.Supplier;
 
 /**
- * KnockbackDisplaceA: the yaw the server knocks the target back with was turned away for just the hit. See
+ * KnockbackDisplaceB and C: the yaw the server knocks the target back with was turned away for just the hit. See
  * {@code docs/checks/knockback-displace.md}.
  *
  * <h2>Model</h2>
@@ -37,12 +37,12 @@ import java.util.function.Supplier;
  * <h2>KnockbackDisplaceB: a held flick</h2>
  * Vape HitFlick turns the yaw 2-3 ticks before the hit (with a sprint reset in between), holds it and returns in the
  * hit's tick. The yaw before the flick is then the first one further back that is more than
- * {@value #HOLD_TOLERANCE} deg from the hit's yaw, at most {@value #MAX_HOLD_TICKS} ticks back. The same three
- * conditions apply; a flick held for 2+ ticks fails KnockbackDisplaceB, one held for 1 tick KnockbackDisplaceA.
+ * {@value #HOLD_TOLERANCE} deg from the hit's yaw, at most {@value #MAX_HOLD_TICKS} ticks back. The three
+ * conditions above apply to a flick held for 2+ ticks.
  *
  * <h2>KnockbackDisplaceC: a flick no mouse made</h2>
  * A legit hitflick (looking away, snapping onto the target and clicking in one tick with a mouse delay fix) sends the
- * same yaws as a displacing client, so A and B cannot tell them apart. A mouse can only turn by whole steps of the
+ * same yaws as a displacing client, so B cannot tell them apart. A mouse can only turn by whole steps of the
  * player's sensitivity ({@link MouseStep}); a client that adds its angle to the real yaw and takes it off again turns
  * by the angle plus mouse movement. KnockbackDisplaceC fails a returned flick (held up to {@value #MAX_HOLD_TICKS_C}
  * ticks, at least {@code margin} degrees, the flicked ray missing) whose jump away or jump back is not whole steps.
@@ -55,9 +55,9 @@ import java.util.function.Supplier;
  *
  * <h2>1.9+ clients</h2>
  * The server knocks back with the yaw of the last flying packet before the attack for every client. Up to 1.10 the
- * client also aims with it (the head yaw, MC-67665), so A-C judge as for 1.8.9. From 1.11 it aims with the yaw it sends
+ * client also aims with it (the head yaw, MC-67665), so B and C judge as for 1.8.9. From 1.11 it aims with the yaw it sends
  * after the attack ({@code Protocols.picksWithHeadYaw}): a hand that looks away for a tick and snaps back to hit sends
- * the yaws of a displacing client, so A and B (the flicked ray missing) do not judge it, and C judges the added angle
+ * the yaws of a displacing client, so B (the flicked ray missing) does not judge it, and C judges the added angle
  * without them when the attack's tick is proven to be the one that sent the yaw after it ({@link PlayerContext#oneTick}). C
  * needs whole mouse steps, which every release turns by. 1.13-1.20.4 round once per cursor event and, at one count per
  * event, always the same way: every event a mouse can have sent in the time of the turn may be off by half an ulp
@@ -99,8 +99,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     private static final long ARM_MASK = (1L << ARM_TICKS) - 1L;
     /** Calm pitch samples on the step before its least-squares refinement is used. */
     static final int MIN_REFINED = 16;
-    private static final CheckType[] TYPES = {CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
-            CheckType.KNOCKBACK_DISPLACE_C};
+    private static final CheckType[] TYPES = {CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C};
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -332,7 +331,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         int protocol = player.protocol();
         // Up to 1.10 the client aims with the yaw of the tick before (the head yaw), the one the server knocks back
         // with; from 1.11 with the yaw sent after the attack, so a hand that looks away for a tick and snaps back to
-        // hit sends the same yaws as a displacing client (A and B need the flicked ray to be the aim).
+        // hit sends the same yaws as a displacing client (B needs the flicked ray to be the aim).
         boolean headYaw = Protocols.picksWithHeadYaw(protocol);
         // C: from 1.11 the flicked yaw is not the aim when the attack's tick is the one that sent the yaw after it
         // (proven one tick).
@@ -394,7 +393,6 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
             addedAngles++;
         }
 
-        CheckType failedAB = hold == 1 ? CheckType.KNOCKBACK_DISPLACE_A : CheckType.KNOCKBACK_DISPLACE_B;
         for (CheckType type : TYPES) {
             CheckSettings s = config.get().get(type);
             int i = index(type);
@@ -406,7 +404,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 continue;
             }
             boolean fails = c ? addedAngle && flickC >= s.margin
-                    : type == failedAB && returned && flickedMissed && flick >= s.margin;
+                    : hold > 1 && returned && flickedMissed && flick >= s.margin;
             if (!fails) {
                 checks[i].pass(s);
                 continue;
@@ -423,14 +421,11 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     }
 
     private static int index(CheckType type) {
-        if (type == CheckType.KNOCKBACK_DISPLACE_A) {
+        if (type == CheckType.KNOCKBACK_DISPLACE_B) {
             return 0;
         }
-        if (type == CheckType.KNOCKBACK_DISPLACE_B) {
-            return 1;
-        }
         if (type == CheckType.KNOCKBACK_DISPLACE_C) {
-            return 2;
+            return 1;
         }
         throw new IllegalArgumentException(type.id() + " is not a knockback displace check");
     }
@@ -448,21 +443,20 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DISPLACE_A || type == CheckType.KNOCKBACK_DISPLACE_B
-                || type == CheckType.KNOCKBACK_DISPLACE_C;
+        return type == CheckType.KNOCKBACK_DISPLACE_B || type == CheckType.KNOCKBACK_DISPLACE_C;
     }
 
-    /** KnockbackDisplaceA. */
+    /** KnockbackDisplaceB. */
     public double buffer() {
         return checks[0].buffer();
     }
 
-    /** KnockbackDisplaceA. */
+    /** KnockbackDisplaceB. */
     public int violations() {
         return checks[0].violations();
     }
 
-    /** KnockbackDisplaceA. */
+    /** KnockbackDisplaceB. */
     public long failures() {
         return checks[0].failures();
     }

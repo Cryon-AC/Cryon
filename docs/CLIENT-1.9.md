@@ -230,8 +230,8 @@ never assumed: those sessions get no KeepSprint.
 | Blindness stops a running sprint | 1.21.9+ |
 | The sprint runs out after 600 ticks | 1.8 only |
 
-BlockHitA, HitSelectA, B and ShiftA have no rule of the client's to follow, only its packets (skipped ticks) and its pick
-border: `docs/checks/blockhit.md`, `hitselect.md`, `shift.md`.
+BlockHitA and HitSelectA, B have no rule of the client's to follow, only its packets (skipped ticks) and its pick
+border: `docs/checks/blockhit.md`, `hitselect.md`.
 
 ## Timer and Velocity (from 2026-12-21)
 
@@ -429,10 +429,9 @@ PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6
 horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
 the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
 
-## Speed, Fly and Step (from 2026-12-22)
+## Speed and Fly (from 2026-12-22)
 
-SpeedA-C, FlyA/B and StepA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`,
-`step.md`) and these branches; flag only.
+SpeedA and FlyA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`) and these branches; flag only.
 
 | Rule | 1.8.9 | 1.9+ |
 |---|---|---|

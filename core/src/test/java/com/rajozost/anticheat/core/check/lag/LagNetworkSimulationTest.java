@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -304,18 +305,19 @@ class LagNetworkSimulationTest {
     }
 
     /**
-     * FakeLagB on a frame-locked client below ~16 fps: its answers pulse like a FakeLag, but its keep-alives are
-     * answered at once and it skips no frame. A FakeLag that lets the keep-alives through still fails on the frames it
-     * skips.
+     * A frame-locked client below ~16 fps answers in pulses like a FakeLag; a FakeLag that lets the keep-alives through
+     * fails.
      */
     @Test
-    void fakeLagBTellsLowFpsFromHeldPackets() {
+    void fakeLagIsToldFromLowFps() {
         for (int fps : new int[]{2, 4}) {
             for (int seed = 1; seed <= SEEDS; seed++) {
                 Config c = new Config();
                 c.seed = seed;
                 lanTabbedOut(c, fps);
-                assertNull(run(c).get(CheckType.FAKELAG_B), fps + " fps, seed " + seed);
+                Map<CheckType, Integer> failed = run(c);
+                assertNull(failed.get(CheckType.FAKELAG_A), fps + " fps, seed " + seed);
+                assertNull(failed.get(CheckType.FAKELAG_C), fps + " fps, seed " + seed);
             }
         }
         for (int seed = 1; seed <= SEEDS; seed++) {
@@ -324,7 +326,7 @@ class LagNetworkSimulationTest {
             fakeLagPassingKeepAlives(c, 300);
             Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
             run(c, confirmed);
-            assertNotNull(confirmed.get(CheckType.FAKELAG_B), "FakeLag 300 ms passing keep-alives, seed " + seed);
+            assertFalse(confirmed.isEmpty(), "FakeLag 300 ms passing keep-alives, seed " + seed);
         }
     }
 

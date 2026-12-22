@@ -42,7 +42,6 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
-import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -54,8 +53,6 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
-import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
@@ -151,9 +148,6 @@ public final class Session {
     /** The latest client settings ({@code C15}) for alt linking: locale, then view, chat and skin packed; null until sent. */
     private volatile String settingsLocale;
     private volatile int settingsPacked = -1;
-    /** AutoClickerF: fast and near-tight click windows of earlier sessions, from the long-term profile. */
-    private volatile long priorFastClickWindows;
-    private volatile long priorNearTightClickWindows;
     private volatile long priorHeals;
     private volatile long priorReflexHeals;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
@@ -825,14 +819,6 @@ public final class Session {
         return settingsPacked;
     }
 
-    long priorFastClickWindows() {
-        return priorFastClickWindows;
-    }
-
-    long priorNearTightClickWindows() {
-        return priorNearTightClickWindows;
-    }
-
     /** Any thread: earlier sessions' heals; handed to AutoPotC now or when it is attached. */
     void setLongTermHeals(long heals, long reflex) {
         priorHeals = heals;
@@ -848,16 +834,6 @@ public final class Session {
         register(checks);
         checks.setLongTermHeals(priorHeals, priorReflexHeals);
         return checks;
-    }
-
-    /** Any thread: earlier sessions' click windows; handed to AutoClickerF now or when it is attached. */
-    void setLongTermClicks(long fast, long nearTight) {
-        priorFastClickWindows = fast;
-        priorNearTightClickWindows = nearTight;
-        AutoClickerChecks clicker = check(AutoClickerChecks.class);
-        if (clicker != null) {
-            clicker.setLongTermClicks(fast, nearTight);
-        }
     }
 
     long entitiesClearUntil() {
@@ -921,14 +897,6 @@ public final class Session {
 
     long flightNanos() {
         return flightNanos;
-    }
-
-    /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */
-    /** Registers AutoClicker like {@link #register} and hands it the click windows of earlier sessions. */
-    AutoClickerChecks registerAutoClicker(AutoClickerChecks checks) {
-        register(checks);
-        checks.setLongTermClicks(priorFastClickWindows, priorNearTightClickWindows);
-        return checks;
     }
 
     /**

@@ -348,7 +348,7 @@ check code changed (corpus, simulator and live test as before).
 
 - `ReplayBench`: the corpus's legit traces (69,252 client ticks; `-p set=all` adds the cheat traces) replayed through
   `BenchSession`, which wires every check `CheckService.attach` registers for a native 1.8 client in its order (as
-  `ServerLoadTest` does, plus ShiftA) and runs the main-thread drains after every client tick against the trace's
+  `ServerLoadTest` does) and runs the main-thread drains after every client tick against the trace's
   blocks. `-p family=<X>` registers only one check class (simple name without `Checks`: `Wall`, `Prediction`,
   `Combat`, `HitValidator`, ...); `none` is the context alone (trace decoding, `PlayerContext`, entity tracking, the
   test's block world) and `all` everything. A family's cost is its row minus `none`.

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KnockbackDisplaceA with a player standing 2 blocks in front (+z, yaw 0) of an attacker that hits every third tick.
+ * KnockbackDisplaceB and C with a player standing 2 blocks in front (+z, yaw 0) of an attacker that hits every third tick.
  * A displacing client sends a yaw turned by the configured angle in the packet before the hit and the real yaw after.
  */
 class KnockbackDisplaceChecksTest {
@@ -29,18 +29,16 @@ class KnockbackDisplaceChecksTest {
 
     private static CheckConfig enabled() {
         CheckConfig c = CheckConfig.defaults();
-        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
-                CheckType.KNOCKBACK_DISPLACE_C}) {
+        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
         return c;
     }
 
     @Test
-    void aAndBOffByDefaultCOn() {
-        // A and B judge hitflick statistics (legit hitflicks flagged live); C only turns no mouse made (2026-12-19).
-        assertTrue(!CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_A).enabled
-                && !CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_B).enabled
+    void bOffByDefaultCOn() {
+        // B judges hitflick statistics (legit hitflicks flagged live); C only turns no mouse made (2026-12-19).
+        assertTrue(!CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_B).enabled
                 && CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_C).enabled);
     }
 
@@ -94,23 +92,6 @@ class KnockbackDisplaceChecksTest {
     }
 
     @Test
-    void displacedHitsAreConfirmed() {
-        for (float angle : new float[]{45.0F, 90.0F, 180.0F, -60.0F}) {
-            Client c = new Client();
-            Random rnd = new Random(1);
-            for (int i = 0; i < 60; i++) {
-                float aim = (float) (rnd.nextGaussian() * 3.0D);
-                c.tick(aim);
-                c.tick(aim + angle);
-                c.attack();
-                c.tick(aim);
-            }
-            assertTrue(c.checks.violations() > 0, angle + ": " + c.failures);
-            assertEquals(60, c.checks.failures(), angle + " deg");
-        }
-    }
-
-    @Test
     void heldFlickFailsKnockbackDisplaceB() {
         // Vape HitFlick: the turned yaw (pitch 0) is sent 2-3 ticks before the hit and the real one in the hit's tick.
         for (int hold : new int[]{2, 3, 5}) {
@@ -125,7 +106,6 @@ class KnockbackDisplaceChecksTest {
                 c.attack();
                 c.tick(aim);
             }
-            assertEquals(0, c.checks.failures(), hold + " ticks: KnockbackDisplaceA");
             assertTrue(c.checks.violations(CheckType.KNOCKBACK_DISPLACE_B) > 0, hold + " ticks: " + c.failures);
             assertEquals(40, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), hold + " ticks");
         }
@@ -144,19 +124,6 @@ class KnockbackDisplaceChecksTest {
             c.tick(0.0F);
         }
         assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), c.failures.toString());
-    }
-
-    @Test
-    void displaceWithCooldownIsConfirmed() {
-        Client c = new Client();
-        for (int i = 0; i < 100; i++) {
-            c.tick(0.0F);
-            // Every fourth hit (a cooldown of about 600 ms) is displaced to the right.
-            c.tick(i % 4 == 0 ? 70.0F : 0.0F);
-            c.attack();
-            c.tick(0.0F);
-        }
-        assertTrue(c.checks.violations() > 0, c.failures.toString());
     }
 
     @Test
@@ -438,14 +405,15 @@ class KnockbackDisplaceChecksTest {
 
     /**
      * From 1.11 the client aims with the yaw it sends after the attack: a hand that looks away and snaps back to hit sends
-     * a displacing client's yaws, so A and B do not judge it (1.8.9 and 1.9-1.10 aim with the flicked yaw: they do).
+     * a displacing client's yaws, so B does not judge it (1.8.9 and 1.9-1.10 aim with the flicked yaw: it does).
      */
     @Test
-    void aAndBJudgeOnlyClientsThatAimWithTheHeadYaw() {
+    void bJudgesOnlyClientsThatAimWithTheHeadYaw() {
         for (int protocol : new int[]{Protocols.V1_8, 107, 316, 340, 754}) {
             Client c = new Client(protocol);
             for (int i = 0; i < 30; i++) {
                 c.tick(0.0F);
+                c.tick(60.0F);
                 c.tick(60.0F);
                 c.attack();
                 c.tick(0.0F);

@@ -70,7 +70,6 @@ class GrimBenchmarkTest {
         FAMILIES.put("Lag", new String[]{"Backtrack", "FakeLag", "Blink"});
         FAMILIES.put("PingSpoof", new String[]{"PingSpoof"});
         FAMILIES.put("AutoClicker", new String[]{"AutoClicker"});
-        FAMILIES.put("Shift", new String[]{"Shift"});
     }
 
     /** Our check family's benchmark family, null when Grim's port has nothing comparable. */

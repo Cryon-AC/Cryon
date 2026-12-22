@@ -27,7 +27,7 @@ analysing whole traces from scratch in every thread costs far more.
    own velocity, `TP(...)` server teleport, `ea3` sprint start, ...). `FLAG <ID>` stands on the tick the check flagged.
 
 ## Limits
-- The replay is the corpus replay: checks that need the server's world (InteractA, SpeedB) are not judged. WallA, WallC
+- The replay is the corpus replay: checks that need the server's world (InteractA) are not judged. WallA, WallC
   and hit validation's wall rule are only judged on traces with blocks (`walls (blocks recorded): ...` in the stats
   line).
 - There is no client version/brand in traces; it is in the file name/comment.
