@@ -1,0 +1,595 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.protocol.attribute.Attribute;
+import com.github.retrooper.packetevents.protocol.attribute.Attributes;
+import com.github.retrooper.packetevents.protocol.entity.EntityPositionData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
+import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.protocol.util.LpVector3d;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.*;
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.Protocols;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.LongConsumer;
+
+/**
+ * The events of a simulated connection as the packets a client and a server of that release send for them
+ * ({@link ModernWire}), each noted, and what the bridges make of the packets noted too. The client's packets are
+ * written byte by byte from the vanilla codecs, the server's by PacketEvents.
+ */
+final class ModernEncoder implements InvocationHandler {
+
+    /** Facts of the connection and events that no packet the bridges read carries. */
+    private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
+            "clientTickEnd", "serverJoinGame", "serverSelfFlags", "traceBlock", "traceChunk", "serverHealth",
+            "serverSelfDeath", "serverEntityVelocity", "serverExplosion", "serverEntityEffect",
+            "serverRemoveEntityEffect", "clientAbilities", "clientSteerVehicle", "clientRidingJump", "clientRawFields",
+            "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject", "serverEntityRelativeMove",
+            "serverEntityTeleport", "serverPlayerPosLook", "serverFishSignal", "serverSlotItem"));
+
+    private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
+            "clientBlockPlace", "clientUseRotation"));
+
+    /** What the simulation sent and what the core got, in order, with their times. */
+    final List<String> sent = new ArrayList<>();
+    final List<String> got = new ArrayList<>();
+    private final boolean record;
+    private final ModernWire wire;
+    private final Random r;
+    private final long offset;
+    /** Whether the client ends each tick with a packet the server has. */
+    private final boolean tickEnds;
+    private int stateId;
+    private boolean diggingPending;
+    private int digAction;
+    private int placeFace = Integer.MIN_VALUE;
+    long packets;
+    /** Runs between two packets, never inside a pair that belongs together; null = nothing. */
+    LongConsumer between;
+
+    ModernEncoder(ModernWire wire, int clientProtocol, long seed, boolean record) {
+        this.wire = wire;
+        this.r = new Random(seed);
+        this.record = record;
+        // The checks read the system clock when a session begins; the simulation's starts at 0.
+        this.offset = System.nanoTime();
+        this.tickEnds = clientProtocol >= Protocols.V1_21_2 && wire.serverProtocol >= Protocols.V1_21_2;
+        if (record) {
+            wire.session.setTraceSink(events((proxy, method, args) -> {
+                note(got, method, args, 0L);
+                return null;
+            }));
+        }
+    }
+
+    ConnectionEvents events() {
+        return events(this);
+    }
+
+    private static ConnectionEvents events(InvocationHandler h) {
+        return (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, h);
+    }
+
+    private static void note(List<String> list, Method method, Object[] args, long offset) {
+        if (method.getDeclaringClass() == Object.class) {
+            return;
+        }
+        StringBuilder b = new StringBuilder(64).append(method.getName());
+        for (int i = 0; i < args.length; i++) {
+            Object a = i == 0 ? (Object) ((Long) args[0] + offset) : args[i];
+            b.append(' ').append(a instanceof int[] ? Arrays.toString((int[]) a) : String.valueOf(a));
+        }
+        list.add(b.toString());
+    }
+
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] a) {
+        String name = method.getName();
+        if (NOT_ON_THE_WIRE.contains(name) || name.equals("clientInput") && (int) a[1] > 0x7F) {
+            return null;
+        }
+        long t = (Long) a[0] + offset;
+        if (diggingPending && !name.equals("digTarget")) {
+            // No block looked up: still a START or FINISH on the wire.
+            dig(t, digAction, 0, 0, 0);
+        }
+        if (wire.serverProtocol >= Protocols.V26_1 && name.equals("clientInteractEntity")) {
+            if (!(boolean) a[2]) {
+                return null; // one packet a click there, with the point
+            }
+            Vector3d at = packed(new Vector3d((float) a[3], (float) a[4], (float) a[5]));
+            a = new Object[]{a[0], a[1], true, (float) at.x, (float) at.y, (float) at.z};
+        }
+        if (record) {
+            note(sent, method, a, offset);
+        }
+        packets++;
+        encode(name, t, a);
+        if (between != null && !diggingPending && !WAITS_FOR_THE_NEXT.contains(name)) {
+            between.accept(t);
+        }
+        return null;
+    }
+
+    /** The packets still waiting for the rest of their event. */
+    void finish() {
+        if (diggingPending) {
+            dig(System.nanoTime(), digAction, 0, 0, 0);
+        }
+        wire.session.flushUse();
+    }
+
+    private void encode(String name, long t, Object[] a) {
+        switch (name) {
+            case "clientFlying":
+                flying(t, (boolean) a[1], (double) a[2], (double) a[3], (double) a[4], (boolean) a[5], (float) a[6],
+                        (float) a[7], (boolean) a[8]);
+                break;
+            case "clientUseRotation":
+                position(PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION, t, true, (double) a[1], (double) a[2],
+                        (double) a[3], true, (float) a[4], (float) a[5], (boolean) a[6]);
+                break;
+            case "clientAttack":
+                if (wire.serverProtocol >= Protocols.V26_1) {
+                    in(PacketType.Play.Client.ATTACK, t, b -> varInt(b, (int) a[1]));
+                } else {
+                    in(PacketType.Play.Client.INTERACT_ENTITY, t, b -> {
+                        varInt(b, (int) a[1]);
+                        varInt(b, 1);
+                        b.writeBoolean(false);
+                    });
+                }
+                break;
+            case "clientInteractEntity":
+                interact(t, (int) a[1], (boolean) a[2], (float) a[3], (float) a[4], (float) a[5], 0);
+                break;
+            case "clientSwing":
+                in(PacketType.Play.Client.ANIMATION, t, b -> varInt(b, 0));
+                break;
+            case "clientOffhand":
+                offhand(t, (int) a[1], (int) a[2], (int) a[3], (int) a[4], (int) a[5], (int) a[6], (int) a[7]);
+                break;
+            case "clientDigging":
+                digAction = (int) a[1];
+                if (digAction == ConnectionEvents.DIG_START || digAction == ConnectionEvents.DIG_FINISH) {
+                    diggingPending = true;
+                } else {
+                    dig(t, digAction, 0, 0, 0);
+                }
+                break;
+            case "digTarget":
+                wire.engine.mainHand = (int) a[5];
+                dig(t, digAction, (int) a[1], (int) a[2], (int) a[3]);
+                break;
+            case "traceUsedItem":
+                wire.engine.mainHand = (int) a[1];
+                break;
+            case "traceItemUse":
+                wire.engine.use = (int) a[1];
+                break;
+            case "clientBlockPlace":
+                placeFace = (int) a[1];
+                if (placeFace == ConnectionEvents.PLACE_FACE_USE_ITEM) {
+                    use(t, 0);
+                }
+                break;
+            case "placeTarget":
+                useOn(t, 0, (int) a[1], (int) a[2], (int) a[3], placeFace, (int) a[4] / 16.0F, (int) a[5] / 16.0F,
+                        (int) a[6] / 16.0F);
+                break;
+            case "clientTransaction":
+                in(PacketType.Play.Client.PONG, t, b -> b.writeInt((short) a[2]));
+                break;
+            case "clientKeepAlive":
+                in(PacketType.Play.Client.KEEP_ALIVE, t, b -> b.writeLong((long) a[1]));
+                break;
+            case "clientTeleportConfirm":
+                in(PacketType.Play.Client.TELEPORT_CONFIRM, t, b -> varInt(b, (int) a[1]));
+                break;
+            case "clientHeldItemChange":
+                in(PacketType.Play.Client.HELD_ITEM_CHANGE, t, b -> b.writeShort((int) a[1]));
+                break;
+            case "clientEntityAction":
+                action(t, (int) a[1]);
+                break;
+            case "clientInput":
+                in(PacketType.Play.Client.PLAYER_INPUT, t, b -> b.writeByte((int) a[1]));
+                break;
+            case "clientWindowClick":
+                in(PacketType.Play.Client.CLICK_WINDOW, t, b -> {
+                    window(b, (int) a[1]);
+                    varInt(b, stateId++);
+                    b.writeShort((int) a[2]);
+                    b.writeByte((int) a[3]);
+                    varInt(b, (int) a[4]);
+                    varInt(b, 0);
+                    varInt(b, 0);
+                });
+                break;
+            case "clientCloseWindow":
+                in(PacketType.Play.Client.CLOSE_WINDOW, t, b -> window(b, (int) a[1]));
+                break;
+            case "clientStatus":
+                in(PacketType.Play.Client.CLIENT_STATUS, t, b -> varInt(b, (int) a[1] == 0 ? 0 : 1));
+                break;
+            default:
+                server(name, t, a);
+        }
+    }
+
+    private void server(String name, long t, Object[] a) {
+        switch (name) {
+            case "serverTransaction":
+                wire.send(new WrapperPlayServerPing((short) a[2]), t);
+                break;
+            case "serverKeepAlive":
+                wire.send(new WrapperPlayServerKeepAlive((long) a[1]), t);
+                break;
+            case "serverTeleport":
+                wire.send(new WrapperPlayServerPlayerPositionAndLook((int) a[1],
+                        new Vector3d((double) a[2], (double) a[3], (double) a[4]),
+                        new Vector3d((double) a[5], (double) a[6], (double) a[7]), (float) a[8], (float) a[9],
+                        new RelativeFlag((int) a[10])), t);
+                break;
+            case "serverRotation":
+                if (((int) a[3] & ConnectionEvents.ROTATION_LOOK_AT) != 0) {
+                    wire.send(new WrapperPlayServerFacePlayer(WrapperPlayServerFacePlayer.EntitySection.EYES,
+                            new Vector3d(1.0D, 2.0D, 3.0D), null), t);
+                } else if (wire.has(PacketType.Play.Server.PLAYER_ROTATION)) {
+                    wire.send(new WrapperPlayServerPlayerRotation((float) a[1], ((int) a[3] & 0x08) != 0, (float) a[2],
+                            ((int) a[3] & 0x10) != 0), t);
+                }
+                break;
+            case "serverTickRate":
+                wire.send(new WrapperPlayServerTickingState((float) a[1], (boolean) a[2]), t);
+                break;
+            case "serverTickSteps":
+                wire.send(new WrapperPlayServerTickingStep((int) a[1]), t);
+                break;
+            case "serverGameMode":
+                wire.send(new WrapperPlayServerChangeGameState(
+                        WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE, (int) a[1]), t);
+                break;
+            case "serverRespawn":
+                respawn(t, 0);
+                break;
+            case "serverAbilities": {
+                int f = (int) a[1];
+                wire.send(new WrapperPlayServerPlayerAbilities((f & 1) != 0, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0,
+                        (float) a[2], (float) a[3]), t);
+                break;
+            }
+            case "serverCamera":
+                wire.send(new WrapperPlayServerCamera((int) a[1]), t);
+                break;
+            case "serverOpenWindow":
+                wire.send(PacketType.Play.Server.OPEN_WINDOW, t, b -> {
+                    varInt(b, (int) a[1]);
+                    varInt(b, 2);
+                    b.writeByte(8); // the title: an NBT string
+                    byte[] title = "Chest".getBytes(StandardCharsets.UTF_8);
+                    b.writeShort(title.length);
+                    b.writeBytes(title);
+                }, null);
+                break;
+            case "serverCloseWindow":
+                wire.send(new WrapperPlayServerCloseWindow((int) a[1]), t);
+                break;
+            case "serverHeldItemChange":
+                wire.send(new WrapperPlayServerHeldItemChange((int) a[1]), t);
+                break;
+            case "serverSetSlot":
+                wire.send(PacketType.Play.Server.SET_SLOT, t, b -> {
+                    window(b, (int) a[1]);
+                    varInt(b, stateId++);
+                    b.writeShort((int) a[2]);
+                    varInt(b, 0);
+                }, null);
+                break;
+            case "serverWindowItems":
+                wire.send(PacketType.Play.Server.WINDOW_ITEMS, t, b -> {
+                    window(b, (int) a[1]);
+                    varInt(b, stateId++);
+                    varInt(b, 0);
+                    varInt(b, 0);
+                }, null);
+                break;
+            case "serverEntitySpawn":
+                wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(3L, (int) a[1]),
+                        (int) a[2] == -1 ? EntityTypes.PLAYER : (int) a[2] == ConnectionEvents.SPAWN_END_CRYSTAL
+                                ? EntityTypes.END_CRYSTAL : EntityTypes.ZOMBIE,
+                        new Location((double) a[3], (double) a[4], (double) a[5], 0.0F, 0.0F), 0.0F, 0,
+                        Vector3d.zero()), t);
+                break;
+            case "serverEntityDelta":
+                delta(t, (int) a[1], (int) a[2], (int) a[3], (int) a[4], (boolean) a[5]);
+                break;
+            case "serverEntityRotation":
+                wire.send(new WrapperPlayServerEntityRotation((int) a[1], 10.0F, 20.0F, (boolean) a[2]), t);
+                break;
+            case "serverEntityPosition":
+                entityPosition(t, (int) a[1], new Vector3d((double) a[2], (double) a[3], (double) a[4]), (boolean) a[5],
+                        (boolean) a[6]);
+                break;
+            case "serverEntityPose": {
+                EntityPose pose = EntityPose.getById(ClientVersion.V_1_20_5, Math.floorMod((int) a[2], 16));
+                wire.send(new WrapperPlayServerEntityMetadata((int) a[1], Collections.singletonList(
+                        new EntityData<>(6, EntityDataTypes.ENTITY_POSE, pose))), t);
+                break;
+            }
+            case "serverEntityAttribute": {
+                Attribute attribute = (int) a[2] == ConnectionEvents.ATTRIBUTE_SCALE ? Attributes.SCALE
+                        : Attributes.ENTITY_INTERACTION_RANGE;
+                wire.send(new WrapperPlayServerUpdateAttributes((int) a[1], Collections.singletonList(
+                        new WrapperPlayServerUpdateAttributes.Property(attribute, (double) a[3],
+                                new ArrayList<>()))), t);
+                break;
+            }
+            case "serverDestroyEntities":
+                wire.send(new WrapperPlayServerDestroyEntities((int[]) a[1]), t);
+                break;
+            case "serverAttachEntity":
+                wire.send(new WrapperPlayServerSetPassengers((int) a[2], new int[]{(int) a[1]}), t);
+                break;
+            default:
+                throw new IllegalStateException("no packet for " + name);
+        }
+    }
+
+    private void flying(long t, boolean pos, double x, double y, double z, boolean look, float yaw, float pitch,
+                        boolean ground) {
+        boolean idle = tickEnds && !pos && !look && ground == wire.session.context().self().onGround();
+        if (!idle || r.nextInt(4) == 0) {
+            position(pos ? look ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION
+                    : PacketType.Play.Client.PLAYER_POSITION : look ? PacketType.Play.Client.PLAYER_ROTATION
+                    : PacketType.Play.Client.PLAYER_FLYING, t, pos, x, y, z, look, yaw, pitch, ground);
+            idle = false;
+        }
+        if (tickEnds && (idle || wire.session.tickMoved())) {
+            in(PacketType.Play.Client.CLIENT_TICK_END, t, b -> {
+            });
+        }
+    }
+
+    private void position(PacketTypeCommon type, long t, boolean pos, double x, double y, double z, boolean look,
+                          float yaw, float pitch, boolean ground) {
+        in(type, t, b -> {
+            if (pos) {
+                b.writeDouble(x);
+                b.writeDouble(y);
+                b.writeDouble(z);
+            }
+            if (look) {
+                b.writeFloat(yaw);
+                b.writeFloat(pitch);
+            }
+            b.writeByte((ground ? 1 : 0) | (wire.serverProtocol >= Protocols.V1_21_2 && r.nextBoolean() ? 2 : 0));
+        });
+    }
+
+    private void interact(long t, int id, boolean at, float x, float y, float z, int hand) {
+        in(PacketType.Play.Client.INTERACT_ENTITY, t, b -> {
+            varInt(b, id);
+            if (wire.serverProtocol >= Protocols.V26_1) {
+                varInt(b, hand);
+                pack(b, x, y, z);
+            } else if (at) {
+                varInt(b, 2);
+                b.writeFloat(x);
+                b.writeFloat(y);
+                b.writeFloat(z);
+                varInt(b, hand);
+            } else {
+                varInt(b, 0);
+                varInt(b, hand);
+            }
+            b.writeBoolean(r.nextBoolean());
+        });
+    }
+
+    /** What is left of a vector after 26.1's packed form of it (15 bits an axis), read as the client packed it. */
+    private static Vector3d packed(Vector3d v) {
+        ByteBuf b = Unpooled.buffer();
+        pack(b, v.x, v.y, v.z);
+        return LpVector3d.read(PacketWrapper.createUniversalPacketWrapper(b));
+    }
+
+    /** {@code LpVec3.write} for a point on an entity (PacketEvents' own needs a newer Netty than a 1.8 server's). */
+    private static void pack(ByteBuf b, double x, double y, double z) {
+        double max = Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z)));
+        if (max < 3.051944088384301E-5D) {
+            b.writeByte(0);
+            return;
+        }
+        long scale = (long) Math.ceil(max);
+        boolean more = scale > 3L;
+        long bits = (more ? scale & 3L | 4L : scale) | axis(x / scale) << 3 | axis(y / scale) << 18
+                | axis(z / scale) << 33;
+        b.writeByte((int) bits);
+        b.writeByte((int) (bits >> 8));
+        b.writeInt((int) (bits >> 16));
+        if (more) {
+            varInt(b, (int) (scale >> 2));
+        }
+    }
+
+    private static long axis(double v) {
+        return Math.round((v * 0.5D + 0.5D) * 32766.0D);
+    }
+
+    private void offhand(long t, int kind, int item, int use, int x, int y, int z, int face) {
+        wire.engine.offHand = item;
+        wire.engine.use = use;
+        switch (kind) {
+            case ConnectionEvents.OFFHAND_SWING:
+                in(PacketType.Play.Client.ANIMATION, t, b -> varInt(b, 1));
+                break;
+            case ConnectionEvents.OFFHAND_USE:
+                use(t, 1);
+                break;
+            case ConnectionEvents.OFFHAND_USE_ON:
+                useOn(t, 1, x, y, z, face, 0.5F, 1.0F, 0.5F);
+                break;
+            case ConnectionEvents.OFFHAND_INTERACT:
+                interact(t, x, false, 0.0F, 0.0F, 0.0F, 1);
+                break;
+            default:
+                dig(t, 6, 0, 0, 0);
+        }
+    }
+
+    private void use(long t, int hand) {
+        in(PacketType.Play.Client.USE_ITEM, t, b -> {
+            varInt(b, hand);
+            varInt(b, stateId++);
+            if (wire.serverProtocol >= Protocols.V1_21) {
+                b.writeFloat(1.0F);
+                b.writeFloat(2.0F);
+            }
+        });
+    }
+
+    private void useOn(long t, int hand, int x, int y, int z, int face, float cx, float cy, float cz) {
+        in(PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT, t, b -> {
+            varInt(b, hand);
+            block(b, x, y, z);
+            varInt(b, face);
+            b.writeFloat(cx);
+            b.writeFloat(cy);
+            b.writeFloat(cz);
+            b.writeBoolean(false);
+            if (wire.serverProtocol >= Protocols.V1_21_2) {
+                b.writeBoolean(false);
+            }
+            varInt(b, stateId++);
+        });
+    }
+
+    private void dig(long t, int action, int x, int y, int z) {
+        diggingPending = false;
+        in(PacketType.Play.Client.PLAYER_DIGGING, t, b -> {
+            varInt(b, action);
+            block(b, x, y, z);
+            b.writeByte(1);
+            varInt(b, stateId++);
+        });
+    }
+
+    private void action(long t, int action) {
+        boolean keysSneak = wire.serverProtocol >= Protocols.V1_21_6;
+        if (keysSneak && action < 2) {
+            return; // the keys of PLAYER_INPUT say it
+        }
+        int id = action == ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY ? 7 : action;
+        in(PacketType.Play.Client.ENTITY_ACTION, t, b -> {
+            varInt(b, SimSelf.ID);
+            varInt(b, keysSneak ? id - 2 : id);
+            varInt(b, 0);
+        });
+    }
+
+    /** The player's entity id of the simulation. */
+    private static final class SimSelf {
+        static final int ID = com.rajozost.anticheat.replay.SimulatedClient.SELF;
+    }
+
+    private void respawn(long t, int mode) {
+        wire.send(PacketType.Play.Server.RESPAWN, t, b -> {
+            varInt(b, 0);
+            byte[] world = "minecraft:overworld".getBytes(StandardCharsets.UTF_8);
+            varInt(b, world.length);
+            b.writeBytes(world);
+            b.writeLong(5L);
+            b.writeByte(mode);
+            b.writeByte(-1);
+            b.writeBoolean(false);
+            b.writeBoolean(false);
+            b.writeBoolean(false);
+            varInt(b, 0);
+            if (wire.serverProtocol >= Protocols.V1_21_2) {
+                varInt(b, 63);
+            }
+            b.writeByte(0);
+        }, null);
+    }
+
+    private void delta(long t, int id, int dx, int dy, int dz, boolean ground) {
+        boolean rotates = r.nextBoolean();
+        // Half of them have been read by another plugin's listener first.
+        boolean read = r.nextBoolean();
+        wire.send(rotates ? PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION
+                : PacketType.Play.Server.ENTITY_RELATIVE_MOVE, t, b -> {
+            varInt(b, id);
+            b.writeShort(dx);
+            b.writeShort(dy);
+            b.writeShort(dz);
+            if (rotates) {
+                b.writeShort(r.nextInt());
+            }
+            b.writeBoolean(ground);
+        }, !read ? null : event -> {
+            if (rotates) {
+                new WrapperPlayServerEntityRelativeMoveAndRotation(event);
+            } else {
+                new WrapperPlayServerEntityRelativeMove(event);
+            }
+        });
+    }
+
+    private void entityPosition(long t, int id, Vector3d at, boolean base, boolean ground) {
+        if (wire.serverProtocol < Protocols.V1_21_2) {
+            wire.send(new WrapperPlayServerEntityTeleport(id, at, 10.0F, 20.0F, ground), t);
+        } else if (base) {
+            wire.send(new WrapperPlayServerEntityPositionSync(id, new EntityPositionData(at, Vector3d.zero(), 10.0F,
+                    20.0F), ground), t);
+        } else {
+            wire.send(new WrapperPlayServerEntityTeleport(id, new EntityPositionData(at, Vector3d.zero(), 10.0F, 20.0F),
+                    new RelativeFlag(0), ground), t);
+        }
+    }
+
+    private void in(PacketTypeCommon type, long t, ModernWire.Body body) {
+        wire.receive(type, t, body);
+    }
+
+    /** A container id: a VarInt from 1.21.2, a byte before. */
+    private void window(ByteBuf b, int id) {
+        if (wire.serverProtocol >= Protocols.V1_21_2) {
+            varInt(b, id);
+        } else {
+            b.writeByte(id);
+        }
+    }
+
+    private static void block(ByteBuf b, int x, int y, int z) {
+        b.writeLong((x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL);
+    }
+
+    private static void varInt(ByteBuf b, int v) {
+        ByteBufHelper.writeVarInt(b, v);
+    }
+}

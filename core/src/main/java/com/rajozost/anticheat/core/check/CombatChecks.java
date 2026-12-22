@@ -175,7 +175,8 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
         judgeAnswered(player);
-        if (a.swimEye && !a.spectatorPossible) {
+        // A modern server's blocks are not looked up (yet): a hit there is judged with the swimming eye at once.
+        if (a.swimEye && !a.spectatorPossible && player.modernSelf() == null) {
             SwimHits hits = swimHits;
             if (hits == null) {
                 swimHits = hits = new SwimHits();

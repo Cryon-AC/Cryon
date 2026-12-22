@@ -1434,6 +1434,10 @@ public final class CheckService implements ViolationSink {
                 }
             }
         });
+        if (!session.engine().fullPlatform()) {
+            attachModern(session, cfg, sink);
+            return;
+        }
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names());
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
@@ -1713,6 +1717,37 @@ public final class CheckService implements ViolationSink {
         // ShiftA: aim, accuracy, clicks and ping floor against the player's own earlier minutes (CUSUM);
         // O(1) per packet.
         session.register(new ShiftChecks(cfg, sink));
+    }
+
+    /** What {@link #attachModern} registers, for the server log. */
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, AimA-I, K-N and P,"
+            + " AutoClicker, PacketOrderA-C, TimerA-C and BadPacketsA, B and M";
+
+    /**
+     * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
+     * far. They only flag ({@link #viaFlagOnly}).
+     */
+    private static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink) {
+        // Every tick of a 1.21.2+ client is seen (CLIENT_TICK_END), and as long as the server's /tick makes it.
+        session.register(new TimerChecks(cfg, sink));
+        // A, B and M: pings and teleports answered as every vanilla client answers them.
+        session.keep(new BadPacketsChecks(cfg, sink)).addAnswerListeners(session.context());
+        if (ModernOutboundBridge.tracksEntities(session.engine().protocol())
+                && session.protocol() >= Protocols.V1_20_5 && !session.startedLate()) {
+            // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
+            // scale, on positions as exact as the server sends them. Clients before 1.20.5 (ViaBackwards) know neither
+            // attribute: not judged yet, and neither are hits on mobs. A session that began after its player joined
+            // (/reload) never saw the reach and scale the server had told the client: not until the next join.
+            CombatChecks combat = session.keep(new CombatChecks(cfg, sink));
+            session.context().addAttackListener(combat);
+            session.context().addTickListener(combat); // releases held reports (CombatChecks.hold)
+            // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
+            session.register(new KillAuraChecks(cfg, sink, session.camera()));
+        }
+        // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
+        session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+        // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
+        session.register(new PacketOrderChecks(cfg, sink));
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------
@@ -2008,9 +2043,12 @@ public final class CheckService implements ViolationSink {
     /**
      * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and
      * log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban
-     * comes from them.
+     * comes from them. Neither from any check on a modern server.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
+        if (!session.engine().fullPlatform()) {
+            return true;
+        }
         if (!Protocols.newerThan18(session.protocol())) {
             return false;
         }

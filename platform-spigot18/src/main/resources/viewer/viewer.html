@@ -150,7 +150,9 @@ const REC = {
   TRACE_FLAG: 64, TRACE_USED_ITEM: 65, SERVER_SELF_FLAGS: 66, SERVER_ENTITY_FLAGS: 67, CLIENT_TICK_END: 68, CLIENT_USE_ROTATION: 69,
   SERVER_WORLD_BORDER: 70, TRACE_CHUNK: 71, TRACE_ENTITY_VIEW: 72, CLIENT_INPUT: 73, CLIENT_VIA_SETTINGS: 74,
   SERVER_ENTITY_ROTATION: 75, SERVER_VERSION: 76, TRACE_SCAN: 77, SERVER_VIA_ATTACK_SPEED: 78, SERVER_SLOT_ITEM: 79,
-  SERVER_SPAWN_OBJECT: 84,
+  SERVER_TELEPORT: 80, CLIENT_TELEPORT_CONFIRM: 81, SERVER_TICK_RATE: 82, SERVER_TICK_STEPS: 83, SERVER_SPAWN_OBJECT: 84,
+  SERVER_ENTITY_SPAWN: 85, SERVER_ENTITY_DELTA: 86, SERVER_ENTITY_POSITION: 87, SERVER_ENTITY_POSE: 88,
+  SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90, SERVER_ROTATION: 91,
   SERVER_VEHICLE: 100, CLIENT_VEHICLE_MOVE: 101, SERVER_VEHICLE_MOVE: 102, SERVER_VEHICLE_MOTION: 103
 };
 const MAGIC = 0x41435452;
@@ -356,6 +358,30 @@ function parseTrace(buf, fileName) {
           if (e && e.s.length && !e.s[e.s.length - 1].gone) sample(e, t, fx, fy, fz, false);
           break;
         }
+        // A modern server's entities: blocks, and relative moves in 1/4096 (entity samples are in 1/32).
+        case REC.SERVER_ENTITY_SPAWN: {
+          const id = r.i32(), type = r.i32(), ex = r.f64(), ey = r.f64(), ez = r.f64();
+          if (type === -1) sample(entity(id, false, 0, t), t, ex * 32, ey * 32, ez * 32, false);
+          break;
+        }
+        case REC.SERVER_ENTITY_DELTA: {
+          const id = r.i32(), dx = r.i16(), dy = r.i16(), dz = r.i16(); r.bool();
+          const e = m.entities.get(id);
+          if (e && e.s.length) { const p = e.s[e.s.length - 1]; if (!p.gone) sample(e, t, p.fx + dx / 128, p.fy + dy / 128, p.fz + dz / 128, false); }
+          break;
+        }
+        case REC.SERVER_ENTITY_POSITION: {
+          const id = r.i32(), ex = r.f64(), ey = r.f64(), ez = r.f64(); r.bool(); r.bool();
+          const e = m.entities.get(id);
+          if (e && e.s.length && !e.s[e.s.length - 1].gone) sample(e, t, ex * 32, ey * 32, ez * 32, false);
+          break;
+        }
+        case REC.SERVER_ENTITY_POSE: r.i32(); r.u8(); break;
+        case REC.SERVER_ENTITY_ATTRIBUTE: {
+          const id = r.i32(), a = r.u8(), v = r.f64();
+          if (id === m.selfId) ev(t, "mode", (a === 0 ? "entity reach " : "scale ") + v.toFixed(2));
+          break;
+        }
         case REC.SERVER_DESTROY_ENTITIES: {
           const n = r.i32();
           for (let i = 0; i < n; i++) {
@@ -371,6 +397,24 @@ function parseTrace(buf, fileName) {
           void pyaw; void ppitch;
           break;
         }
+        case REC.SERVER_TELEPORT: {
+          r.i32();
+          const px = r.f64(), py = r.f64(), pz = r.f64();
+          for (let i = 0; i < 3; i++) r.f64(); // the motion it sets
+          r.f32(); r.f32();
+          const rel = r.i32();
+          ev(t, "tp", "server teleport to " + [rel & 1 ? x + px : px, rel & 2 ? y + py : py, rel & 4 ? z + pz : pz].map(v => v.toFixed(2)).join(" "),
+             { to: [rel & 1 ? x + px : px, rel & 2 ? y + py : py, rel & 4 ? z + pz : pz] });
+          break;
+        }
+        case REC.SERVER_ROTATION: {
+          const ry = r.f32(), rp = r.f32(), f = r.u8();
+          ev(t, "tp", f & 1 ? "server turned the player to a point" : "server rotation " + (f & 8 ? "+" : "") + ry.toFixed(1) + " / " + (f & 16 ? "+" : "") + rp.toFixed(1));
+          break;
+        }
+        case REC.CLIENT_TELEPORT_CONFIRM: r.i32(); break;
+        case REC.SERVER_TICK_RATE: { const rate = r.f32(); ev(t, "mode", "tick rate " + rate + (r.u8() ? ", frozen" : "")); break; }
+        case REC.SERVER_TICK_STEPS: r.i32(); break;
         case REC.SERVER_RESPAWN: ev(t, "respawn", "respawn / world change"); break;
         case REC.SERVER_GAME_MODE: ev(t, "mode", "game mode " + (MODES[r.u8()] || "?")); break;
         case REC.SERVER_JOIN_GAME: m.selfId = r.i32(); break;
@@ -417,6 +461,13 @@ function parseTrace(buf, fileName) {
         case REC.CLIENT_VERSION: m.protocol = r.i16(); break;
         case REC.SERVER_VERSION: m.serverProtocol = r.i32(); break;
         case REC.TRACE_USED_ITEM: r.i16(); r.i16(); break;
+        case REC.CLIENT_OFFHAND: {
+          const k = r.u8(); r.i16();
+          const use = r.i8(), bx = r.i32(), by = r.i32(), bz = r.i32(), f = r.u8();
+          ev(t, k === 4 ? "slot" : "use", "off hand: " + ["swing", USES[use] || "use item", "clicked block " + bx + " " + by + " " + bz + " on face " + f,
+             "clicked entity " + bx, "swapped with the main hand"][k]);
+          break;
+        }
         case REC.SERVER_SELF_FLAGS: r.i16(); break;
         case REC.SERVER_ENTITY_FLAGS: r.i32(); r.i16(); break;
         case REC.CLIENT_TICK_END: break;

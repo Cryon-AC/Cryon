@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.tracking;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
@@ -118,6 +119,8 @@ public final class TrackedPlayer implements PickTarget {
     private static final double PLAYER_D = (double) ((1.0F * 4.0F / 3.0F) / 2.0F);
     private static final double MOB_B = (double) ((1.0F * 6.0F / 3.0F) / 3.0F);
     private static final double MOB_D = (double) ((1.0F * 5.0F / 3.0F) / 2.0F);
+    /** Steps per block of a modern server's relative move ({@code VecDeltaCodec}). */
+    private static final double DELTA_STEPS = 4096.0D;
     /** 1.21.2+ snap a position sync farther than this from the shown position ({@code distanceToSqr > 4096}). */
     private static final double SNAP_DISTANCE_SQUARED = 4096.0D;
 
@@ -145,17 +148,25 @@ public final class TrackedPlayer implements PickTarget {
     /** The viewer's client shrinks sneaking players (1.9-1.13.2), and whether this one was ever shown sneaking. */
     private boolean shrinks;
     private boolean sneaked;
+    /** A modern server's pose and scale of this entity ({@link #onPose}, {@link #onScale}), as last sent. */
+    private int shownPose;
+    private float scale = 1.0F;
+    /** While {@link #sizeSeq} is not negative: a pose or scale sent after that transaction may not be processed yet. */
+    private long sizeSeq = -1L;
+    /** The lowest height the client may show with those, 0 before any. */
+    private double lowHeight;
 
-    // Server-side fixed-point position in outbound order (the client's serverPosX/Y/Z after processing everything).
-    private int serverX;
-    private int serverY;
-    private int serverZ;
+    // Server-side position in outbound order, in blocks (what the client's next move adds to, after processing
+    // everything). A 1.8 server's is a multiple of 1/32, which a double holds exactly.
+    private double serverX;
+    private double serverY;
+    private double serverZ;
 
     // Update queue, indexed by absolute update number modulo its (power of two) length.
     private byte[] kinds = new byte[INITIAL_QUEUE];
-    private int[] targetX = new int[INITIAL_QUEUE];
-    private int[] targetY = new int[INITIAL_QUEUE];
-    private int[] targetZ = new int[INITIAL_QUEUE];
+    private double[] targetX = new double[INITIAL_QUEUE];
+    private double[] targetY = new double[INITIAL_QUEUE];
+    private double[] targetZ = new double[INITIAL_QUEUE];
     private long[] seqBefore = new long[INITIAL_QUEUE];
     private int queueMask = INITIAL_QUEUE - 1;
     private long queueHead; // lowest retained absolute index
@@ -227,17 +238,23 @@ public final class TrackedPlayer implements PickTarget {
 
     /** A mob of {@link MobSizes} type {@code mobType} (-1: a player), from its spawn packet. */
     public TrackedPlayer(int entityId, int mobType, int fixedX, int fixedY, int fixedZ, long spawnSeqBefore) {
+        this(entityId, mobType, fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D, spawnSeqBefore);
+    }
+
+    /** As above from a modern server's spawn packet, whose position is in blocks. */
+    static TrackedPlayer spawnedAt(int entityId, int mobType, double x, double y, double z, long spawnSeqBefore) {
+        return new TrackedPlayer(entityId, mobType, x, y, z, spawnSeqBefore);
+    }
+
+    private TrackedPlayer(int entityId, int mobType, double x, double y, double z, long spawnSeqBefore) {
         this.entityId = entityId;
         this.mobType = mobType;
         this.halfWidth = mobType < 0 ? Aabb.PLAYER_HALF_WIDTH : MobSizes.halfWidth(mobType);
         this.standingHeight = mobType < 0 ? Aabb.PLAYER_HEIGHT : MobSizes.height(mobType);
         this.height = standingHeight;
-        this.serverX = fixedX;
-        this.serverY = fixedY;
-        this.serverZ = fixedZ;
-        double x = fixedX / 32.0D;
-        double y = fixedY / 32.0D;
-        double z = fixedZ / 32.0D;
+        this.serverX = x;
+        this.serverY = y;
+        this.serverZ = z;
         branchCount = 1;
         state[X] = x;
         state[Y] = y;
@@ -290,6 +307,91 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /**
+     * The pose from a modern server's metadata ({@link ConnectionEvents#serverEntityPose}), written after transaction
+     * {@code seqBefore}. Until the client has certainly processed it, the box is the larger of both.
+     */
+    public void onPose(int pose, long seqBefore) {
+        this.shownPose = pose;
+        resize(seqBefore);
+        if (freshActive) {
+            fresh.onPose(pose, seqBefore);
+        }
+    }
+
+    /** The {@code scale} attribute ({@link ConnectionEvents#ATTRIBUTE_SCALE}), as {@link #onPose}. */
+    public void onScale(double scale, long seqBefore) {
+        this.scale = (float) scale;
+        resize(seqBefore);
+        if (freshActive) {
+            fresh.onScale(scale, seqBefore);
+        }
+    }
+
+    private void resize(long seqBefore) {
+        if (mobType >= 0) {
+            return;
+        }
+        double low = sizeSeq < 0L ? height : lowHeight;
+        halfWidth = Math.max(halfWidth, posedHalfWidth());
+        height = Math.max(height, posedHeight());
+        lowHeight = Math.min(low, posedHeight());
+        sizeSeq = Math.max(seqBefore, 0L);
+    }
+
+    /** The client shows the last pose and scale: exactly their box. */
+    private void settleSize() {
+        sizeSeq = -1L;
+        halfWidth = posedHalfWidth();
+        height = posedHeight();
+        lowHeight = height;
+    }
+
+    /** {@code EntityDimensions} of {@code Avatar.POSES}, scaled as {@code LivingEntity.getDimensions} does. */
+    private double posedHalfWidth() {
+        return (double) ((fixedBox() ? 0.2F : 0.6F * scale) / 2.0F);
+    }
+
+    private double posedHeight() {
+        if (fixedBox()) {
+            return (double) 0.2F;
+        }
+        boolean low = shownPose == ConnectionEvents.POSE_FALL_FLYING || shownPose == ConnectionEvents.POSE_SWIMMING
+                || shownPose == ConnectionEvents.POSE_SPIN_ATTACK;
+        return (double) ((low ? 0.6F : shownPose == ConnectionEvents.POSE_CROUCHING ? 1.5F : 1.8F) * scale);
+    }
+
+    private boolean fixedBox() {
+        return shownPose == ConnectionEvents.POSE_SLEEPING || shownPose == ConnectionEvents.POSE_DYING;
+    }
+
+    /**
+     * Writes the start of this entity in a trace or replay segment: its spawn at the server position. {@code blocks}: the
+     * server sends positions in blocks ({@link ConnectionEvents#serverEntitySpawn}).
+     */
+    public void writeSpawn(ConnectionEvents out, long nanos, boolean blocks) {
+        if (blocks) {
+            out.serverEntitySpawn(nanos, entityId, mobType, serverX, serverY, serverZ);
+        } else if (mobType < 0) {
+            out.serverSpawnPlayer(nanos, entityId, serverFixedX(), serverFixedY(), serverFixedZ());
+        } else {
+            out.serverSpawnMob(nanos, entityId, mobType, serverFixedX(), serverFixedY(), serverFixedZ());
+        }
+    }
+
+    /** Writes what decides its box after {@link #writeSpawn}: the flags or the pose and scale last sent. */
+    public void writeSize(ConnectionEvents out, long nanos) {
+        if (flags != 0) {
+            out.serverEntityFlags(nanos, entityId, flags);
+        }
+        if (shownPose != ConnectionEvents.POSE_STANDING) {
+            out.serverEntityPose(nanos, entityId, shownPose);
+        }
+        if (scale != 1.0F) {
+            out.serverEntityAttribute(nanos, entityId, ConnectionEvents.ATTRIBUTE_SCALE, scale);
+        }
+    }
+
+    /**
      * The least height the client may show the box with now, for proofs that the box is in the way ({@link #height} is
      * the greatest, for proofs that a ray missed it). 1.14+: the crouching one from the sneak flag until the client has
      * certainly processed its end. 1.9-1.13.2 grow the box back only once it is free of blocks
@@ -297,6 +399,9 @@ public final class TrackedPlayer implements PickTarget {
      * first sneak on.
      */
     public double certainHeight() {
+        if (lowHeight != 0.0D) {
+            return lowHeight; // a modern server's pose and scale
+        }
         if (poses) {
             return (flags & SNEAKING) != 0 || !flagsAcked ? CROUCHING_HEIGHT : standingHeight;
         }
@@ -379,12 +484,29 @@ public final class TrackedPlayer implements PickTarget {
         return ackedSeq > spawnSeq && (destroySeq < 0L || ackedSeq < destroySeq);
     }
 
+    /** A 1.8 server's relative move, in 1/32 blocks. */
     public void onRelativeMove(int dx, int dy, int dz, long seq) {
-        serverX += dx;
-        serverY += dy;
-        serverZ += dz;
+        serverX += dx / 32.0D;
+        serverY += dy / 32.0D;
+        serverZ += dz / 32.0D;
         enqueue(KIND_MOVE, seq);
         mirror(KIND_MOVE, seq);
+    }
+
+    /**
+     * A modern server's relative move, in 1/4096 blocks. An axis that moves is rounded to 1/4096 first, one that does
+     * not keeps its exact position ({@code VecDeltaCodec.decode}).
+     */
+    void onDelta(int dx, int dy, int dz, long seq) {
+        serverX = decode(serverX, dx);
+        serverY = decode(serverY, dy);
+        serverZ = decode(serverZ, dz);
+        enqueue(KIND_MOVE, seq);
+        mirror(KIND_MOVE, seq);
+    }
+
+    private static double decode(double base, int delta) {
+        return delta == 0 ? base : (Math.round(base * DELTA_STEPS) + delta) / DELTA_STEPS;
     }
 
     /**
@@ -407,16 +529,31 @@ public final class TrackedPlayer implements PickTarget {
         putOff = true;
     }
 
+    /** A 1.8 server's teleport, in 1/32 blocks. */
     public void onTeleport(int fixedX, int fixedY, int fixedZ, long seq) {
-        serverX = fixedX;
-        serverY = fixedY;
-        serverZ = fixedZ;
+        onPosition(fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D, seq);
+    }
+
+    /** An absolute position in blocks that the following relative moves add to. */
+    void onPosition(double x, double y, double z, long seq) {
+        serverX = x;
+        serverY = y;
+        serverZ = z;
+        onTarget(x, y, z, seq);
+    }
+
+    /**
+     * An absolute position in blocks that the entity goes to, but that relative moves do not add to: a 1.21.2+
+     * server's teleport of a vehicle, for its riders ({@code handleTeleportEntity} leaves the position codec alone).
+     */
+    void onTarget(double x, double y, double z, long seq) {
         boolean placed = putOff;
         putOff = false;
-        enqueue(placed ? KIND_PLACED : KIND_TELEPORT, seq);
-        mirror(placed ? KIND_PLACED : KIND_TELEPORT, seq);
+        byte kind = placed ? KIND_PLACED : KIND_TELEPORT;
+        enqueue(kind, x, y, z, seq);
+        mirror(kind, x, y, z, seq);
         // (A snap to the first place after a vehicle is in the ball of its steps.)
-        if (!placed && rules.teleportSnapsFar && mayBeFarFrom(fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D)) {
+        if (!placed && rules.teleportSnapsFar && mayBeFarFrom(x, y, z)) {
             // The client puts it there at once when it handles the update, not over 3 ticks: until the box of where
             // it can be is resolved again, hits are judged on that box.
             markDegraded();
@@ -451,8 +588,8 @@ public final class TrackedPlayer implements PickTarget {
         for (long u = queueHead; u < queueTail && far <= SNAP_DISTANCE_SQUARED; u++) {
             int slot = (int) u & queueMask;
             double r = slotRadius(slot);
-            far = Math.max(far, r * r + squared(targetX[slot] / 32.0D - x, clientTargetY(slot) - y,
-                    targetZ[slot] / 32.0D - z));
+            far = Math.max(far, r * r + squared(targetX[slot] - x, clientTargetY(slot) - y,
+                    targetZ[slot] - z));
         }
         return far > SNAP_DISTANCE_SQUARED;
     }
@@ -468,11 +605,11 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /**
-     * The height the client moves towards for queued update {@code slot}: the server's {@code y / 32}, plus a 1.7.10
+     * The height the client moves towards for queued update {@code slot}: the server's, plus a 1.7.10
      * client's 1/64 on a teleport ({@link UpdateRules#teleportLift}).
      */
     private double clientTargetY(int slot) {
-        double y = targetY[slot] / 32.0D;
+        double y = targetY[slot];
         return kinds[slot] == KIND_TELEPORT || kinds[slot] == KIND_PLACED ? y + rules.teleportLift : y;
     }
 
@@ -506,6 +643,10 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     private void enqueue(byte kind, long seq) {
+        enqueue(kind, serverX, serverY, serverZ, seq);
+    }
+
+    private void enqueue(byte kind, double x, double y, double z, long seq) {
         if (queueTail - queueHead == kinds.length && kinds.length < QUEUE_CAPACITY) {
             growQueue();
         }
@@ -521,14 +662,14 @@ public final class TrackedPlayer implements PickTarget {
         }
         int slot = (int) queueTail & queueMask;
         kinds[slot] = kind;
-        targetX[slot] = serverX;
-        targetY[slot] = serverY;
-        targetZ[slot] = serverZ;
+        targetX[slot] = x;
+        targetY[slot] = y;
+        targetZ[slot] = z;
         seqBefore[slot] = seq;
         queueTail++;
         if (hullActive) {
             hullWork += 3.0D;
-            include(serverX / 32.0D, clientTargetY(slot), serverZ / 32.0D, slotRadius(slot));
+            include(x, clientTargetY(slot), z, slotRadius(slot));
         }
     }
 
@@ -560,14 +701,18 @@ public final class TrackedPlayer implements PickTarget {
         poses = from.poses;
         shrinks = from.shrinks;
         sneaked = from.sneaked;
+        shownPose = from.shownPose;
+        scale = from.scale;
+        sizeSeq = from.sizeSeq;
+        lowHeight = from.lowHeight;
         serverX = from.serverX;
         serverY = from.serverY;
         serverZ = from.serverZ;
         if (kinds.length != from.kinds.length) {
             kinds = new byte[from.kinds.length];
-            targetX = new int[from.kinds.length];
-            targetY = new int[from.kinds.length];
-            targetZ = new int[from.kinds.length];
+            targetX = new double[from.kinds.length];
+            targetY = new double[from.kinds.length];
+            targetZ = new double[from.kinds.length];
             seqBefore = new long[from.kinds.length];
             queueMask = from.queueMask;
         }
@@ -596,11 +741,15 @@ public final class TrackedPlayer implements PickTarget {
 
     /** The update just queued, for {@link #fresh}. */
     private void mirror(byte kind, long seq) {
+        mirror(kind, serverX, serverY, serverZ, seq);
+    }
+
+    private void mirror(byte kind, double x, double y, double z, long seq) {
         if (freshActive) {
             fresh.serverX = serverX;
             fresh.serverY = serverY;
             fresh.serverZ = serverZ;
-            fresh.enqueue(kind, seq);
+            fresh.enqueue(kind, x, y, z, seq);
         }
     }
 
@@ -694,6 +843,9 @@ public final class TrackedPlayer implements PickTarget {
      */
     void tick(long ackedLo, long ackedHi, boolean coarse, Generation next, boolean optional, double allowance,
               double cost) {
+        if (sizeSeq >= 0L && sizeSeq < ackedLo) {
+            settleSize();
+        }
         if (!flagsAcked && flagsSeq < ackedLo) {
             flagsAcked = true;
             height = pose();
@@ -877,9 +1029,9 @@ public final class TrackedPlayer implements PickTarget {
         boolean queued = false;
         for (long u = queueHead; u < queueTail && seqBefore[(int) u & queueMask] <= ackedHi; u++) {
             int slot = (int) u & queueMask;
-            double x = targetX[slot] / 32.0D;
+            double x = targetX[slot];
             double y = clientTargetY(slot);
-            double z = targetZ[slot] / 32.0D;
+            double z = targetZ[slot];
             if (queued) {
                 hold(updates, 0, x, y, z, 0.0D);
             } else {
@@ -952,7 +1104,7 @@ public final class TrackedPlayer implements PickTarget {
         hullWork += left;
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
-            include(targetX[slot] / 32.0D, clientTargetY(slot), targetZ[slot] / 32.0D, slotRadius(slot));
+            include(targetX[slot], clientTargetY(slot), targetZ[slot], slotRadius(slot));
         }
     }
 
@@ -997,9 +1149,9 @@ public final class TrackedPlayer implements PickTarget {
         }
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
-            double x = targetX[slot] / 32.0D;
+            double x = targetX[slot];
             double y = clientTargetY(slot);
-            double z = targetZ[slot] / 32.0D;
+            double z = targetZ[slot];
             double r = slotRadius(slot);
             minX = Math.min(minX, x - r);
             minY = Math.min(minY, y - r);
@@ -1025,9 +1177,9 @@ public final class TrackedPlayer implements PickTarget {
      * so a later box replaces an earlier one. No allocation.
      */
     public void viewWithin(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        double sx = serverX / 32.0D;
-        double sy = serverY / 32.0D;
-        double sz = serverZ / 32.0D;
+        double sx = serverX;
+        double sy = serverY;
+        double sz = serverZ;
         double x0 = Math.min(minX, sx);
         double y0 = Math.min(minY, sy);
         double z0 = Math.min(minZ, sz);
@@ -1098,9 +1250,9 @@ public final class TrackedPlayer implements PickTarget {
         for (long u = from; u < count; u++) {
             int slot = (int) u & queueMask;
             byte kind = kinds[slot];
-            double ux = targetX[slot] / 32.0D;
+            double ux = targetX[slot];
             double uy = clientTargetY(slot);
-            double uz = targetZ[slot] / 32.0D;
+            double uz = targetZ[slot];
             if (kind == KIND_PLACED) {
                 // From wherever its vehicle was: the ball around the new place holds it, there or on its way there.
                 if (rules.nearTeleportStays) {
@@ -1509,7 +1661,7 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     double updateX(long u) {
-        return targetX[(int) u & queueMask] / 32.0D;
+        return targetX[(int) u & queueMask];
     }
 
     double updateY(long u) {
@@ -1517,7 +1669,7 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     double updateZ(long u) {
-        return targetZ[(int) u & queueMask] / 32.0D;
+        return targetZ[(int) u & queueMask];
     }
 
     /** Branch {@code b}'s position and radius into {@code out} from {@code at}. */
@@ -1542,9 +1694,9 @@ public final class TrackedPlayer implements PickTarget {
         int capacity = kinds.length * 2;
         int mask = capacity - 1;
         byte[] k = new byte[capacity];
-        int[] x = new int[capacity];
-        int[] y = new int[capacity];
-        int[] z = new int[capacity];
+        double[] x = new double[capacity];
+        double[] y = new double[capacity];
+        double[] z = new double[capacity];
         long[] q = new long[capacity];
         for (long u = queueHead; u < queueTail; u++) {
             int from = (int) u & queueMask;
@@ -1770,9 +1922,9 @@ public final class TrackedPlayer implements PickTarget {
                 carry = reach;
                 continue;
             }
-            double x = targetX[slot] / 32.0D;
+            double x = targetX[slot];
             double y = clientTargetY(slot);
-            double z = targetZ[slot] / 32.0D;
+            double z = targetZ[slot];
             if (lx == lx) {
                 double length = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz));
                 reach = length + spread + carry;
@@ -1823,9 +1975,9 @@ public final class TrackedPlayer implements PickTarget {
         }
         for (long i = start; i < end; i++) {
             int slot = (int) i & queueMask;
-            double x = targetX[slot] / 32.0D;
+            double x = targetX[slot];
             double y = clientTargetY(slot);
-            double z = targetZ[slot] / 32.0D;
+            double z = targetZ[slot];
             double r = slotRadius(slot);
             minX = Math.min(minX, x - r);
             minY = Math.min(minY, y - r);
@@ -1910,9 +2062,9 @@ public final class TrackedPlayer implements PickTarget {
         if (queued) {
             for (long u = queueHead; u < queueTail; u++) {
                 int slot = (int) u & queueMask;
-                double x = targetX[slot] / 32.0D;
+                double x = targetX[slot];
                 double y = clientTargetY(slot);
-                double z = targetZ[slot] / 32.0D;
+                double z = targetZ[slot];
                 double r = slotRadius(slot);
                 minX = Math.min(minX, x - r);
                 minY = Math.min(minY, y - r);
@@ -2008,28 +2160,28 @@ public final class TrackedPlayer implements PickTarget {
         return (int) (queueTail - queueHead);
     }
 
-    /** Server-side fixed-point (1/32 block) position, in outbound order. */
+    /** Server-side position in 1/32 blocks as a 1.8 server sends it, in outbound order. */
     public int serverFixedX() {
-        return serverX;
+        return (int) Math.floor(serverX * 32.0D);
     }
 
     public int serverFixedY() {
-        return serverY;
+        return (int) Math.floor(serverY * 32.0D);
     }
 
     public int serverFixedZ() {
-        return serverZ;
+        return (int) Math.floor(serverZ * 32.0D);
     }
 
     public double serverX() {
-        return serverX / 32.0D;
+        return serverX;
     }
 
     public double serverY() {
-        return serverY / 32.0D;
+        return serverY;
     }
 
     public double serverZ() {
-        return serverZ / 32.0D;
+        return serverZ;
     }
 }

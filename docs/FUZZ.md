@@ -97,6 +97,19 @@ one per step in the facts of `docs/CLIENT-1.9.md`. Every 15th seed is a 26.3 or 
 | 1.21.4+ with the tick end | After the join up to 59 ticks (from 1.21.9: 199) that only end, half of them with the player hanging in the air: the world loads (`hasClientLoaded`), the player does not tick. |
 | 1.21+ (chaos) | ViaVersion's use-item rotation (`clientUseRotation`) with any values, mostly followed by a use. |
 
+## Modern servers
+
+`PacketFuzzer(..., server)` with the server's protocol plays a 1.20.5+ client on that server (`PacketFuzzTest.MODERN`:
+client and server from 1.20.5 to 26.4) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
+the version's client: teleports with ids, confirmation and answer in one flush; `/rotate` and look-at; poses, `scale` and
+`entity_interaction_range` of both players; shields and swords in either hand; drops; blocks that break at once; double
+clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any
+value, also teleport, rotation and attribute ones) and `modernServerMemory` run in `:replay:test` and `:replay:fuzz`. Only
+the checks `CheckService.attachModern` registers count.
+
+2,000 seeds (2026-12-22, about 66 hours of play): BacktrackE on 40 (TCP stalls, #132 and #261; capped at 11 of 300),
+nothing else.
+
 **Wiring.** A 1.9+ stream is replayed as `CheckService.attach` wires such a client: `CorpusTest.Probe.protocol()`
 makes `CorpusTest.run` build CombatChecks without the edge interpretations and stop tracking mobs, and only checks
 in `CorpusTest.registeredForVia` (keep it in step with `CheckService.attach`, #261) count. The other checks still run
@@ -114,6 +127,27 @@ does: 1 in 300 client packets is dropped, sent twice, or swapped with the one qu
 any channel with any bytes and any settings now and then (traces carry no plugin messages; `Extra` feeds it). A
 flying packet the plugin's `InboundBridge` stops before the context (CrasherD's numbers: outside the world, a
 rotation that is not a number) is counted as sent and not written, as no plugin trace can carry one.
+
+## The modern bridges (`ModernBridgeFuzzTest`)
+
+On a modern server the bridges themselves decide much of what the core gets, so the client of the modern server runs is
+also written as packets: `ModernEncoder` turns each event into the bytes a vanilla client or server of that release sends
+(the client's by hand from its codecs, the server's by PacketEvents), `ModernWire` hands them to `ModernInboundBridge` and
+`ModernOutboundBridge`, and the core's events are compared with the sent ones, times included. Runs in
+`:platform-spigot18:test` (5 seeds for each of the 10 client and server pairs); `-Dbridge.fuzz.seeds=60` for a sweep.
+
+- **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`).
+- **Hostile**: between a chaos client's packets, one packet in eight is of edge numbers (NaN, infinite, any id or slot),
+  cut short, or random bytes. PacketEvents may throw while it reads one (vanilla kicks for it); the bridges and the core
+  never do, and no position outside the world and no slot outside the hotbar reaches the core.
+- **Memory**: 10,000 new ids in every client packet, twice: the session does not grow in the second half.
+
+An operator uses `/tick rate`, `freeze` and `step` all along on a third of the legit connections, and on every one of
+`PacketFuzzTest.modernServerTickCommands`.
+
+Known, in a sweep of 600 connections: a 1.20.5-1.20.6 client's rotation for a use counts as its movement when the server
+writes a packet before the use-item packet arrives (5 connections, one TimerC failure, not confirmed); ReachA and ReachB
+once with BacktrackE's cause (#132, #261).
 
 ## Known false positives (`PacketFuzzTest.KNOWN`)
 
@@ -155,7 +189,12 @@ None (2026-12-22, CI's 300 version seeds).
 | BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |
-| A 26.4 client was judged as 26.3 (false HitboxA/B on legit hits): PacketEvents names every release newer than it knows as its newest | `Session.clientProtocol`: ViaVersion's own number | `ClientProtocolTest` |
+| A 26.4 client was judged as 26.3 (false HitboxA/B on legit hits): PacketEvents names every release newer than it knows as its newest | `Session.clientProtocol`: ViaVersion's own number | `ClientProtocolTest`, `ModernBridgeFuzzTest` |
+| KillAuraI flagged legit 1.9+ clients that click on blocks around their target: the START comes before the swing and was no missed click | `KillAuraChecks.digStarted`, `TriggerCheck` | `TriggerTest.humanWhoseMissesClickOnABlockPasses`; 0 of 2,000 modern-server seeds after |
+| AutoClickerI flagged a legit player whose `scale` the server had changed: the held dig was looked for from the unscaled eye | `ResumedDig` | `ModernDigTest`; 0 of 2,000 seeds after |
+| Modern servers: NaN, infinite and out-of-world positions, and slots outside the hotbar, reached the checks | `ModernInboundBridge`: dropped, as on 1.8.8 (CrasherD's rule) | `ModernBridgeFuzzTest` |
+| Modern servers: TimerB (up to 26 confirmed in a connection) after `/tick step` followed by `/tick rate`: the steps left run at the new rate | `TickRate.state` | `TickRateTest.stepsLeftRunAtARateSetDuringThem`, `PacketFuzzTest.modernServerTickCommands` |
+| 1.21.2+ servers: extra ticks and guessed keys for clients older than 1.21.2, from ViaBackwards' own 50 ms timer (120 ticks a minute for a 1.8.9 client on a jittery line) | `ModernInboundBridge`: tick ends and keys only from 1.21.2+ clients | `ViaBackwardsTicksTest` |
 | PredictionA hung on a 1.14+ client's move of millions of blocks (a server velocity or a far claimed position): every block on the way was read | `PlayerPhysics.moveModern`: not simulated above `MAX_MOVE`, as in `move` (#257) | `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay` (1.8 and 1.21.11) |
 | WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |
 | Harness: PredictionA failed on 8 of 28 vanilla seeds while building, and on 6 of 300 while digging out the block it stood on | `PacketFuzzTest.Extra`: the client's own placements and digs reach the world as the plugin's `BlockSync.clientState` has them (`TraceWorld.placement`, new `TraceWorld.dig`), not as plain changes a tick judged later already sees | 0 of 300 seeds after |

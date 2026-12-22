@@ -22,6 +22,7 @@ public final class Protocols {
     public static final int V1_12 = 335;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
+    public static final int V1_14_4 = 498;
     public static final int V1_15 = 573;
     public static final int V1_16 = 735;
     /** 1.16.4 and 1.16.5. */
@@ -39,6 +40,8 @@ public final class Protocols {
     public static final int V1_21_2 = 768;
     public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
+    /** 1.21.6: sneaking is reported by {@code PLAYER_INPUT} alone. */
+    public static final int V1_21_6 = 771;
     /** 1.21.9/1.21.10: a screen also lets go of toggled sprint and sneak ({@code ToggleKeyMapping.release}). */
     public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
@@ -379,6 +382,15 @@ public final class Protocols {
     /** 1.15+: the server can have the client respawn at once, without the death screen. */
     public static boolean respawnsAtOnce(int protocol) {
         return protocol >= V1_15;
+    }
+
+    /**
+     * 1.12.2+ (1.12.2, 1.14.4, 1.20.5 and 1.21.11 read): the client's timer only divides elapsed time by the tick length
+     * ({@code Timer.updateTimer}, later {@code advanceTime}), without 1.8's {@code timeSyncAdjustment}, so no freeze makes
+     * it run slow afterwards.
+     */
+    public static boolean steadyTimer(int protocol) {
+        return protocol >= 340;
     }
 
     /**

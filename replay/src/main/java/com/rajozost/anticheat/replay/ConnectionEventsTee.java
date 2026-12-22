@@ -99,6 +99,37 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        first.serverEntitySpawn(nanos, entityId, type, x, y, z);
+        second.serverEntitySpawn(nanos, entityId, type, x, y, z);
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        first.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        second.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        first.serverEntityPosition(nanos, entityId, x, y, z, base, onGround);
+        second.serverEntityPosition(nanos, entityId, x, y, z, base, onGround);
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        first.serverEntityPose(nanos, entityId, pose);
+        second.serverEntityPose(nanos, entityId, pose);
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        first.serverEntityAttribute(nanos, entityId, attribute, value);
+        second.serverEntityAttribute(nanos, entityId, attribute, value);
+    }
+
+    @Override
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         first.serverDestroyEntities(nanos, entityIds);
         second.serverDestroyEntities(nanos, entityIds);
@@ -108,6 +139,37 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
         first.serverPlayerPosLook(nanos, x, y, z, yaw, pitch, relativeFlags);
         second.serverPlayerPosLook(nanos, x, y, z, yaw, pitch, relativeFlags);
+    }
+
+    @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        first.serverTeleport(nanos, id, x, y, z, vx, vy, vz, yaw, pitch, relativeFlags);
+        second.serverTeleport(nanos, id, x, y, z, vx, vy, vz, yaw, pitch, relativeFlags);
+    }
+
+    @Override
+    public void serverRotation(long nanos, float yaw, float pitch, int flags) {
+        first.serverRotation(nanos, yaw, pitch, flags);
+        second.serverRotation(nanos, yaw, pitch, flags);
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        first.clientTeleportConfirm(nanos, id);
+        second.clientTeleportConfirm(nanos, id);
+    }
+
+    @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        first.serverTickRate(nanos, rate, frozen);
+        second.serverTickRate(nanos, rate, frozen);
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        first.serverTickSteps(nanos, steps);
+        second.serverTickSteps(nanos, steps);
     }
 
     @Override
@@ -201,6 +263,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
                           String detail) {
         first.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
         second.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
+    }
+
+    @Override
+    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+        first.clientOffhand(nanos, kind, item, use, x, y, z, face);
+        second.clientOffhand(nanos, kind, item, use, x, y, z, face);
     }
 
     @Override
