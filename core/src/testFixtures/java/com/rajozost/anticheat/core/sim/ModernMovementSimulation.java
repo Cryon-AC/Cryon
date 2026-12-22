@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
@@ -195,6 +196,12 @@ public final class ModernMovementSimulation {
                     client.motionX = p[2] / 8000.0D;
                     client.motionY = p[3] / 8000.0D;
                     client.motionZ = p[4] / 8000.0D;
+                    if (Protocols.lowPrecisionVelocity(protocol)) {
+                        double scale = LowPrecisionVelocity.scale(client.motionX, client.motionY, client.motionZ);
+                        client.motionX = LowPrecisionVelocity.component(client.motionX, scale);
+                        client.motionY = LowPrecisionVelocity.component(client.motionY, scale);
+                        client.motionZ = LowPrecisionVelocity.component(client.motionZ, scale);
+                    }
                     knockbacks++;
                 } else {
                     food = (int) p[2];

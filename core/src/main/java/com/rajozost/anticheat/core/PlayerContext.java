@@ -2703,6 +2703,25 @@ public final class PlayerContext implements ConnectionEvents {
         return sinceIdleFiller < SkippedTicks.WINDOW ? UNBOUNDED_GAP : skippedTicks.bound(nanos);
     }
 
+    /** The earliest {@link SkippedTicks#clock} of the last second's flying packets, for {@link #skippedSince}. */
+    public double skipClockFloor() {
+        return skippedTicks.floor();
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the most ticks the client may have run without a flying packet
+     * between an earlier one and this one. {@code gaps} is the sum of {@link #tickGap} from that packet to this one, both
+     * counted, {@code floor} the {@link #skipClockFloor} at that packet. The sum counts a delay again in every span it
+     * reaches into; the clock counts it once.
+     */
+    public long skippedSince(long gaps, double floor) {
+        if (gaps == 0L || gaps >= UNBOUNDED_GAP) {
+            return gaps;
+        }
+        double ticks = (skippedTicks.now() - floor + SkippedTicks.SLACK_NANOS) / SkippedTicks.TICK_NANOS;
+        return Math.max(0L, Math.min(gaps, (long) ticks));
+    }
+
     /** Swing packets ({@code C0A}) received so far: a 1.9+ client swings once in every tick it digs. */
     public long swings() {
         return swings;
