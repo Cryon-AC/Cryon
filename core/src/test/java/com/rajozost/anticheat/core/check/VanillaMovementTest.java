@@ -501,6 +501,13 @@ class VanillaMovementTest {
                 w.set(4, FLOOR + 1, z, STONE, 0);
             }
         }, 0.5, FLOOR, 0.5, s -> blocking(wander(1.0, 1.0, 3.5, 0.15, 0.01, 0.0))));
+        // Sneaking on and off at the edges of a platform one block up: Entity.moveEntity holds the move, not the motion.
+        tests.add(scenario("sword blocks sneaking at block edges", w -> w.fill(-3, FLOOR, -3, 2, FLOOR, 2, STONE, 0),
+                0.5, FLOOR + 1, 0.5, s -> blocking(wander(0.0, 0.0, 4.5, 0.15, 0.1, 0.0))));
+        tests.add(scenario("sword blocks sneaking on a one block path", w -> {
+            w.fill(-8, FLOOR, 0, 8, FLOOR, 0, STONE, 0);
+            w.fill(0, FLOOR, -8, 0, FLOOR, 8, STONE, 0);
+        }, 0.5, FLOOR + 1, 0.5, s -> blocking(wander(0.5, 0.5, 6.0, 0.1, 0.1, 0.0))));
         return tests;
     }
 

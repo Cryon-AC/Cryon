@@ -333,7 +333,7 @@ public final class Protocols {
         return protocol < V1_13;
     }
 
-    /** 1.21.11+: a spectator's attack comes without a swing (Grim {@code PacketOrderB}). */
+    /** 1.21.11+: a spectator's attack comes without a swing. */
     public static boolean spectatorAttacksWithoutSwing(int protocol) {
         return protocol >= V1_21_11;
     }
