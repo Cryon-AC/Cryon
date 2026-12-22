@@ -778,6 +778,25 @@ class BadPacketsChecksTest {
         assertTrue(checks.violations(CheckType.BADPACKETS_K) > 0);
     }
 
+    /** The client's own answers, written on its network thread, land inside a tick only now and then. */
+    @Test
+    void oneAnswerInsideATickEveryFiveSecondsConfirmsK() {
+        send(-1, -300);
+        for (int i = 1; i <= 300; i++) {
+            boolean inside = i % 100 == 0;
+            if (!inside) {
+                answer(-i);
+            }
+            player.clientSwing(i * 50 * MS + 31 * MS);
+            if (inside) {
+                answer(-i);
+            }
+            tickAt(i * 50 + 40);
+        }
+        assertEquals(3, postFailures());
+        assertEquals(2, checks.violations(CheckType.BADPACKETS_K));
+    }
+
     @Test
     void severalTicksInOneFrameWithoutAnswersPass() {
         send(-1, -10);

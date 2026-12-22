@@ -30,10 +30,10 @@ public final class CheckConfig {
      */
     public static final CheckSettings LAG_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
     /**
-     * BadPacketsA passes about 20 times a second (every transaction answer). A failure is an exact protocol fact, so it
-     * is remembered: two within ~150 s confirm (0.05 forgot one after 1.5 s).
+     * Exact protocol facts that pass about 20 times a second (BadPacketsA every transaction answer, C, E, F and K every
+     * tick, V every look). A failure is remembered: two within ~150 s confirm (0.05 forgot one after 1.5 s).
      */
-    public static final CheckSettings BADPACKETS_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0005D, 0.0D);
+    public static final CheckSettings EXACT_TICK_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0005D, 0.0D);
     /**
      * BlinkA: log only (no alert). A 1 s+ stall of the uplink with every tick and answer in the burst is also what TCP
      * retransmission on a lossy connection gives; BlinkB (proven silence) and BlinkC (repeated length) catch the cheats.
@@ -573,7 +573,12 @@ public final class CheckConfig {
             case BADPACKETS_B:
                 return LAG_SETTINGS;
             case BADPACKETS_A:
-                return BADPACKETS_A_SETTINGS;
+            case BADPACKETS_C:
+            case BADPACKETS_E:
+            case BADPACKETS_F:
+            case BADPACKETS_K:
+            case BADPACKETS_V:
+                return EXACT_TICK_SETTINGS;
             case PHASE_A:
             case PHASE_B:
             case PHASE_C:

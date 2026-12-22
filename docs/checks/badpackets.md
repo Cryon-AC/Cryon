@@ -217,6 +217,12 @@ Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one fr
 answer falls between them.
 
 
+**Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
+that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
+click and its flying packet is about a millisecond of every 50). `decay` is now 0.0005: two within about 150 s confirm.
+C, E, F and V passed on every tick or look the same way and got the same value. Corpus, archive and simulator: no flag
+moved, 0 legit. D and L keep 0.05: a trace that starts in the middle of a session fails them at its start.
+
 ## BadPacketsL: a position the client would have left out (2026-11-22)
 
 `EntityPlayerSP.onUpdateWalkingPlayer` sends the position only when
