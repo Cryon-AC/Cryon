@@ -102,6 +102,14 @@ public final class SelfState {
     }
 
     /**
+     * The last flying packet ended a tick (no teleport answer) in this rotation: the next tick sends a rotation only if
+     * it is another one ({@code lastReportedYaw}), whatever the client version.
+     */
+    public boolean reported(float yaw, float pitch) {
+        return hasLook && !answered && yaw == tickYaw && pitch == tickPitch;
+    }
+
+    /**
      * A new player entity (after a respawn) answered its first teleport: it starts with this onGround
      * ({@link #tickGround}), as ViaVersion's idle filler does.
      */

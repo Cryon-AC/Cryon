@@ -486,8 +486,9 @@ final class TeleportQueue {
     }
 
     /**
-     * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it, before the
-     * transaction written after that teleport: the real answer to it, late. The C06 matched before was the client's
+     * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it or in the
+     * rotation its last tick reported (a tick sends one only when it turned since), before the transaction written
+     * after that teleport: the real answer to it, late. The C06 matched before was the client's
      * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
      * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test). An axis
      * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick.
@@ -497,7 +498,7 @@ final class TeleportQueue {
                 && yaw == ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
                 && pitch == ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)
                 && latency.ackedSequence() <= answeredSeq
-                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z);
+                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z || self.reported(yaw, pitch));
     }
 
     /** True if the first pending teleport cannot be judged by rotation, or this rotation is one it set. */
