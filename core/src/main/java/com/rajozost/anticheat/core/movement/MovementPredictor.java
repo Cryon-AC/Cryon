@@ -562,7 +562,7 @@ public final class MovementPredictor {
 
     /** Two states a teleport that cleared the motion leaves alike. */
     private static boolean sameKept(PlayerPhysics a, PlayerPhysics b) {
-        return a.onGround == b.onGround && a.inWeb == b.inWeb && a.body == b.body;
+        return a.onGround == b.onGround && a.inWeb == b.inWeb && PlayerPhysics.sameBody(a.body, b.body);
     }
 
     private static void place(PlayerPhysics s, Tick t) {
@@ -790,9 +790,9 @@ public final class MovementPredictor {
             }
             start.inWeb = web;
         }
-        if (!landed && PlayerPhysics.otherSwim(start.body) != start.body) {
+        if (!landed && PlayerPhysics.otherBody(start.body) != start.body) {
             int body = start.body;
-            start.body = PlayerPhysics.otherSwim(body);
+            start.body = PlayerPhysics.otherBody(body);
             landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
             start.body = body;
         }
@@ -1899,7 +1899,7 @@ public final class MovementPredictor {
 
     /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */
     private static double divergence(PlayerPhysics a, PlayerPhysics b) {
-        if (a.onGround != b.onGround || a.inWeb != b.inWeb || a.body != b.body) {
+        if (a.onGround != b.onGround || a.inWeb != b.inWeb || !PlayerPhysics.sameBody(a.body, b.body)) {
             return MAX_SLACK;
         }
         double dx = a.motionX - b.motionX;

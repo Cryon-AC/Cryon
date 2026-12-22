@@ -193,6 +193,8 @@ public final class PlayerPhysics {
     static final int BODY_UNSURE = 32;
     /** {@link #body}: a swim may have begun in a tick that was not played ({@link #skipped}). */
     static final int SWIM_UNSEEN = 64;
+    /** {@link #body}: 1.9-1.13, an ulp of the client's box against a wall decided whether it took the new pose. */
+    static final int POSE_EITHER = 128;
     private static final int SOUL_SAND = 88;
     private static final int SLIME = 165;
     /** 1.14+: no liquid within a block of the box where the tick starts (known by the caller; the scans are skipped). */
@@ -2154,14 +2156,22 @@ public final class PlayerPhysics {
         }
     }
 
-    /** The other swim {@link #body} may begin a tick with, itself if there is none. */
-    static int otherSwim(int body) {
+    /** The other pose or swim {@link #body} may begin a tick with, itself if there is none. */
+    static int otherBody(int body) {
+        if ((body & POSE_EITHER) != 0) {
+            return body ^ CROUCHING;
+        }
         if ((body & SWIMS) != 0) {
             // The server's own flags (sent back to the player after a sprint or a sneak, without the swimming bit) stop
             // a swim, which only shows where the eyes are over the water.
             return body & ~SWIMS;
         }
         return (body & SWIM_UNSEEN) != 0 ? body & ~(POSE | SWIM_UNSEEN) | SWIMMING | SWIMS | EYES_WET : body;
+    }
+
+    /** Whether two ticks leave the same body: with {@link #POSE_EITHER} both poses stay open whichever explained it. */
+    static boolean sameBody(int a, int b) {
+        return a == b || (a & b & POSE_EITHER) != 0 && ((a ^ b) & ~POSE) == 0;
     }
 
     /** Whether the pose of {@link #body} is not standing (crouching, swimming or crawling). */
@@ -2286,11 +2296,16 @@ public final class PlayerPhysics {
             int pose = sneaking ? CROUCHING : STANDING;
             if (body != pose && Protocols.lowestBox(protocol) < HEIGHT) {
                 // 1.9-1.13 EntityPlayer.updateSize: 1.65F while sneaking; the box stays as it is while blocks are in
-                // the new one.
+                // the new one, a wall beside it too that an ulp of the client's box reaches.
                 boolean wasUncertain = uncertain;
                 uncertain = false;
-                if (fits(headroom(w), pose == CROUCHING ? (double) 1.65F : HEIGHT)) {
-                    body = body & ~POSE | pose;
+                double height = pose == CROUCHING ? (double) 1.65F : HEIGHT;
+                if (fits(headroom(w), height)) {
+                    body = body & ~(POSE | POSE_EITHER) | pose;
+                    double side = HALF_WIDTH + 3.0D * TOUCH;
+                    if (!empty(w, x - side, y + TOUCH, z - side, x + side, y + height - TOUCH, z + side)) {
+                        body |= POSE_EITHER;
+                    }
                 }
                 body = uncertain ? body | BODY_UNSURE : body & ~BODY_UNSURE;
                 uncertain = wasUncertain;
