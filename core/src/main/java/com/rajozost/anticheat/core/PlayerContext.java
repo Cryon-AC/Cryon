@@ -995,17 +995,16 @@ public final class PlayerContext implements ConnectionEvents {
             if (skipsTicks()) {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
-                int skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
                 long answered = latency.answeredNanos(nanos);
-                int most = movedEveryTick ? 0 : skippedTicks.most(skipped, nanos, answered);
-                oneTick = movedEveryTick || skippedTicks.anchored() && most == 0;
-                coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
+                int skipped = movedEveryTick ? 0 : tickGapAt(nanos);
+                oneTick = movedEveryTick || skippedTicks.anchored() && skipped == 0;
+                coverSkippedTicks(skipped, skippedTicks.allowance(nanos, answered));
                 if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
                     skippedTicks.record(nanos, answered);
                 }
                 // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
                 // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
-                skippedBeforeTick = most;
+                skippedBeforeTick = skipped;
             } else {
                 skippedBeforeTick = 0;
             }
@@ -1230,7 +1229,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (skipsTicks() && attacks.full()) {
             // Judged now, beyond what the span holds (AttackQueue.judgeUnaimed): the entities first take the ticks the
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
-            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+            coverSkippedTicks(tickGapAt(nanos), skippedTicks.allowance(nanos, latency.answeredNanos(nanos)));
         }
         boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers(),
                 attackCharge);
@@ -1824,7 +1823,7 @@ public final class PlayerContext implements ConnectionEvents {
         cameraAwayThisTick = cameraMayBeAway();
         if (skipsTicks()) {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
-            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+            coverSkippedTicks(tickGapAt(nanos), skippedTicks.allowance(nanos, latency.answeredNanos(nanos)));
         }
         attacks.resolve(yaw, pitch, false);
     }
@@ -1858,7 +1857,7 @@ public final class PlayerContext implements ConnectionEvents {
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             if (skipsTicks()) {
                 // A tick without a flying packet of its own if it is one: it counts against the skip clocks.
-                double allowance = skippedTicks.allowance(nanos);
+                double allowance = skippedTicks.allowance(nanos, latency.answeredNanos(nanos));
                 entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
                 mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
             } else {

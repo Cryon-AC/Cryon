@@ -587,8 +587,20 @@ and 1.16.5, each 12 runs of 5 minutes per stall length; `ModernMovementSimulatio
 
 They judge 0-1.5 % fewer ticks for it.
 
-`SkippedTicksSimulationTest` holds the model to this (15 networks), `ModernAuraTest` and
-`ModernMovementLegitTest.legitClientAfterLongUplinkStallsFailsNothing` a burst after a stall of two seconds.
+The entity model behind Reach and Hitbox takes the same bound for the ticks the client's view of an entity may have
+advanced unseen, and where no packet came in time no skip clock limits them (`SkippedTicks.allowance`). A legit fighter
+who stood still for some ticks in such a stall was otherwise judged against a view the client had left (12 fights of
+5 minutes per release, 8 % idle, 1.12.2 / 1.16.5 / 1.21.1):
+
+| Stall | Before | Now |
+|---|---|---|
+| 0.6 s | 0 | 0 |
+| 1.2 s | 0 / 0 / HitboxB 1 | 0 |
+| 2.5 s | ReachA 33 / 31 / 46, ReachB 29 / 31 / 40, HitboxB 11 / 6 / 6, in 33 of the 36 fights | 0 |
+
+`SkippedTicksSimulationTest` holds the model to this (15 networks), `ModernAuraTest`,
+`ModernMovementLegitTest.legitClientAfterLongUplinkStallsFailsNothing` and
+`AttackGeometrySimulationTest.longUplinkStallsFailNothing` a burst after a stall of 1.5-2.5 seconds.
 
 ## The 1.21.11+ item pick (from 2026-12-22)
 

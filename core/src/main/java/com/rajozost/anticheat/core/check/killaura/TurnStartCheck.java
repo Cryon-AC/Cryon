@@ -93,7 +93,7 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     private double scanX;
     private double scanZ;
     private float scanYaw;
-    private double scanHalfWidth;
+    private PlayerContext scanFor;
     private long scanAcked;
     private int landedOn;
     private double landedError;
@@ -179,7 +179,7 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
             scanX = player.self().x();
             scanZ = player.self().z();
             scanYaw = prevYaw;
-            scanHalfWidth = KillAuraChecks.crosshairHalfWidth(player, HALF_WIDTH);
+            scanFor = player;
             scanAcked = player.latency().ackedSequence();
             player.entities().forEach(this);
             if (landedOn >= 0) {
@@ -209,7 +209,8 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
             return;
         }
         double error = Math.abs(Math.IEEEremainder(Math.toDegrees(Math.atan2(dz, dx)) - 90.0D - scanYaw, 360.0D));
-        if (error <= Math.toDegrees(Math.atan2(scanHalfWidth, distance)) + LANDING && error < landedError) {
+        double halfWidth = KillAuraChecks.crosshairHalfWidth(scanFor, target, HALF_WIDTH);
+        if (error <= Math.toDegrees(Math.atan2(halfWidth, distance)) + LANDING && error < landedError) {
             landedError = error;
             landedOn = target.entityId();
         }

@@ -553,6 +553,42 @@ class AttackGeometrySimulationTest {
     }
 
     /**
+     * The uplink stands still for longer than the second of packets that bounds the skipped ticks, then all of it arrives
+     * at once: by arrival times every span of that burst is one tick, so until 2026-12-22 the target was kept as many
+     * ticks behind as the client had skipped, and 52 of these 15,881 legitimate hits looked 3.0-3.5 blocks away.
+     */
+    @Test
+    void longUplinkStallsFailNothing() {
+        for (int protocol : new int[]{340, 758, 767}) {
+            int judged = 0;
+            int attacks = 0;
+            for (long seed = 1; seed <= 6; seed++) {
+                VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                cfg.protocol = protocol;
+                cfg.seed = seed;
+                cfg.ticks = 6000;
+                cfg.minHitDistance = 2.0;
+                cfg.idleChance = 0.08;
+                cfg.idleTicksMax = 4;
+                cfg.uplinkStallMs = seed % 2 == 0 ? 1500 : 2500;
+                Collected c = runSim(new VanillaCombatSimulation(cfg), false);
+                for (AttackResult r : c.results) {
+                    if (r.status != AttackResult.Status.OK) {
+                        continue;
+                    }
+                    assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
+                    assertTrue(r.minPointDistance <= 3.0, protocol + " legit point " + r.minPointDistance);
+                    assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
+                }
+                judged += c.ok;
+                attacks += c.results.size();
+            }
+            System.out.printf("protocol %d: %d of %d attacks judged over uplink stalls%n", protocol, judged, attacks);
+            assertTrue(judged > 0.9 * attacks, protocol + ": judged " + judged + " of " + attacks);
+        }
+    }
+
+    /**
      * A client that skips idle ticks, where its packets' timing proves a span of one tick: the eye is exactly where this
      * client had it, not only within the move it leaves out (0.03 up to 1.18.1), and the rotation of that tick alone
      * explains the hit. Moving, stopping and lagging fights on every network.

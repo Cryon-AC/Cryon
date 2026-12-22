@@ -130,9 +130,13 @@ public final class SkippedTicks {
         return recorded == 0 ? 0.0D : (double) (nanos - origin - TICK_NANOS * recorded);
     }
 
-    /** The latest skip clock ({@link TrackedPlayer}) at which a branch may still take a skipped tick before {@code nanos}. */
-    public double allowance(long nanos) {
-        return clock(nanos) + SLACK_NANOS;
+    /**
+     * The latest skip clock ({@link TrackedPlayer}) at which a branch may still take a skipped tick before a packet
+     * arriving at {@code nanos}, with the client's answers up to {@code answered}: infinite where no anchor holds
+     * ({@link #sure}), as the clocks count from those.
+     */
+    public double allowance(long nanos, long answered) {
+        return sure(nanos, answered) ? clock(nanos) + SLACK_NANOS : Double.POSITIVE_INFINITY;
     }
 
     /**
