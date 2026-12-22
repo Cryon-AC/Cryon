@@ -653,15 +653,21 @@ public final class MovementPredictor {
         }
         boolean ghostUsed = false;
         ghostSeen = false;
-        if (t.ghosts > 0 && t.exact && starts == 0 && pistonVariants == 0 && this.bestScore <= LANDED) {
+        if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore <= LANDED) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
             // too small to move it past the threshold), leaving another motion than the one followed.
-            ghostSeen = ghostPossible(w, t, mayFly);
+            for (int si = 0; si <= starts && !ghostSeen; si++) {
+                ghostSeen = ghostPossible(si == 0 ? state : altStarts[si - 1], w, t, mayFly);
+            }
         }
-        if (t.ghosts > 0 && t.exact && starts == 0 && pistonVariants == 0 && this.bestScore > LANDED) {
+        if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore > LANDED) {
             // A client that skips idle ticks may have run some since its last flying packet: the tick from each idle
-            // run that stays as the client would have to (ghostSearch). Without one the tick is judged as it is.
-            ghostUsed = ghostSearch(w, t, flyFirst, airSetback, groundSetback, mayFly);
+            // run that stays as the client would have to (ghostSearch), from each start (after a tie, each state it
+            // left). Without one the tick is judged as it is.
+            for (int si = 0; si <= starts && this.bestScore > LANDED; si++) {
+                ghostUsed |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, airSetback,
+                        groundSetback, mayFly);
+            }
             if (ghostUsed) {
                 curStart = GHOST_START;
                 prepareStart(ghostBest, t, flyFirst);
@@ -696,7 +702,7 @@ public final class MovementPredictor {
             striderTo = anyStrider ? 3 : striderFrom;
             dig.unpack(bestShared);
         }
-        if (starts > 0) {
+        if (starts > 0 && !ghostUsed) {
             // Continue from the start the chosen tick came from.
             curStart = bestStartIdx;
             prepareStart(bestStartIdx == 0 ? state : altStarts[bestStartIdx - 1], t, flyFirst);
@@ -1144,8 +1150,8 @@ public final class MovementPredictor {
      * run stops at a fixed point (longer runs end there too). A velocity always comes with the tick itself: a
      * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position.
      */
-    private boolean ghostSearch(BlockStates w, Tick t, boolean flyFirst, boolean airSetback, boolean groundSetback,
-                                boolean mayFly) {
+    private boolean ghostSearch(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, boolean airSetback,
+                                boolean groundSetback, boolean mayFly) {
         if (mayFly) {
             return false;
         }
@@ -1167,7 +1173,7 @@ public final class MovementPredictor {
                             // An item in use only scales the keys: without keys the run is the one without the item.
                             continue;
                         }
-                        ghost.copyFrom(state);
+                        ghost.copyFrom(from);
                         ghost.sprinting = sprint;
                         ghost.airSprinting = lastSprinting;
                         ghost.sneaking = sneak;
@@ -1228,7 +1234,7 @@ public final class MovementPredictor {
      * jump) stays within the movement threshold of the last sent position with the last sent on-ground: the client
      * may have run it without a packet. One tick per input, no search.
      */
-    private boolean ghostPossible(BlockStates w, Tick t, boolean mayFly) {
+    private boolean ghostPossible(PlayerPhysics from, BlockStates w, Tick t, boolean mayFly) {
         if (mayFly) {
             return false;
         }
@@ -1243,11 +1249,11 @@ public final class MovementPredictor {
                         if (sprint && FORWARD[keys] != 1 || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
                             continue;
                         }
-                        ghost.copyFrom(state);
+                        ghost.copyFrom(from);
                         ghost.sprinting = sprint;
                         ghost.airSprinting = lastSprinting;
                         ghost.sneaking = sneak;
-                        ghost.crouched = state.sneaking;
+                        ghost.crouched = from.sneaking;
                         ghost.flying = false;
                         ghost.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
                         ghost.jumpBoost = t.jumpBoost;
@@ -2538,6 +2544,11 @@ public final class MovementPredictor {
         @Override
         public int protocol() {
             return world.protocol();
+        }
+
+        @Override
+        public boolean viaJoins() {
+            return world.viaJoins();
         }
 
         @Override

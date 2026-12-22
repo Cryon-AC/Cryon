@@ -539,6 +539,11 @@ public final class PistonMotion implements BlockStates {
     }
 
     @Override
+    public boolean viaJoins() {
+        return world.viaJoins();
+    }
+
+    @Override
     public int sharedBounds(int id) {
         return world.sharedBounds(id);
     }

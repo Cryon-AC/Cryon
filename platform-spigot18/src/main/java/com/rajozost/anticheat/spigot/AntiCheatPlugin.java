@@ -6,9 +6,11 @@ import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.util.TimeStampMode;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -121,6 +123,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         Plugin via = getServer().getPluginManager().getPlugin("ViaVersion");
         boolean tickEnd = viaTickEnd(via);
         sessions.viaTickEnd(tickEnd);
+        checks.viaBlocks(viaBlocks(via));
         if (via != null) {
             getLogger().info(tickEnd
                     ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
@@ -251,6 +254,27 @@ public final class AntiCheatPlugin extends JavaPlugin {
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
             return false;
+        }
+    }
+
+    /**
+     * What this server's ViaVersion does to the blocks of 1.13+ clients, from its {@code config.yml} (its defaults if
+     * a key or the file is missing), as {@code ModernBlocks} flags: {@code VIA_JOINS} if it joins fences, walls and
+     * panes itself ({@code serverside-blockconnections}, {@code blockconnection-method: packet}, not
+     * {@code reduce-blockstorage-memory} of older versions); {@code VIA_VINES} if it never turns a vine into air
+     * ({@code vine-climb-fix} off, or no joins). Read once at enable.
+     */
+    static int viaBlocks(Plugin via) {
+        if (via == null) {
+            return 0;
+        }
+        try {
+            YamlConfiguration c = YamlConfiguration.loadConfiguration(new File(via.getDataFolder(), "config.yml"));
+            return ModernBlocks.viaFlags(c.getBoolean("serverside-blockconnections", true),
+                    c.getString("blockconnection-method", "packet"), c.getBoolean("reduce-blockstorage-memory", false),
+                    c.getBoolean("vine-climb-fix", false));
+        } catch (RuntimeException | LinkageError e) {
+            return 0;
         }
     }
 

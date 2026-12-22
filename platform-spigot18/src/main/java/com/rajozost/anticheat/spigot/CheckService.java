@@ -1377,6 +1377,13 @@ public final class CheckService implements ViolationSink {
         return strictness.settings();
     }
 
+    /** What this server's ViaVersion does to 1.13+ clients' blocks ({@code ModernBlocks} flags; set once at enable). */
+    private volatile int viaBlocks;
+
+    void viaBlocks(int flags) {
+        viaBlocks = flags;
+    }
+
     void attach(Session session) {
         // Per session, so a violation reaches its session without a lookup (punish).
         ViolationSink sink = v -> onViolation(session, v);
@@ -1426,8 +1433,11 @@ public final class CheckService implements ViolationSink {
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
             // PredictionA and VelocityD with the release's movement code (PlayerPhysics version branches, the blocks it
-            // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService. Only flags.
-            session.register(new PredictionChecks(cfg, sink));
+            // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService. Only flags. The
+            // version is the login's here, so this server's ViaVersion translates: its block settings apply.
+            PredictionChecks modernPrediction = new PredictionChecks(cfg, sink);
+            modernPrediction.setVia(viaBlocks);
+            session.register(modernPrediction);
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));

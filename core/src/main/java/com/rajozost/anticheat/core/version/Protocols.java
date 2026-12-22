@@ -17,6 +17,7 @@ public final class Protocols {
     public static final int V1_8 = 47;
     public static final int V1_9 = 107;
     public static final int V1_11 = 315;
+    public static final int V1_12 = 335;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
     public static final int V1_15 = 573;

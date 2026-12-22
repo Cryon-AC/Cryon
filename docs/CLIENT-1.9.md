@@ -149,6 +149,19 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Climbing (ladder, vine) | x/z clamped to `0.15F`, y to `-0.15D`, sneak holds; lift 0.2 after a move against a wall | the same up to 1.13; 1.14+ y to `(double) -0.15F` and the lift also with the jump key (`(horizontalCollision \|\| jumping) && onClimbable()`), in the air too; the fall distance is cleared |
 | Soul sand | 7/8 high, x0.4 per block the box touches after the move | the same up to 1.14; 1.15+ x`(double) 0.4F` once, the speed factor of the block at the feet or else the one at the friction height (1.20+: under the supporting block; a box over cells that differ is not judged) |
 | Snow layer | (layers - 1) / 8 high | the same; 1.13+ one layer has no box (ViaVersion may show it as two, so one layer is not judged for 1.13+) |
+| Fence | a post and an arm to each joined side, 1.5 high | the same shape (1.9-1.12 pillar and side boxes, 1.13+ `FenceBlock`); joins: see below (from #263) |
+| Wall | one box over the joined sides, 1.5 high (a straight wall narrowed to 6/16) | the same up to 1.12.2; 1.13+ arms 6/16 wide and a post 8/16 wide, all 1.5 high, the post left out only on a straight wall with air above (ViaVersion's `WallConnectionHandler`) |
+| Pane, iron bars | 2/16 thick; joined to nothing: a cross | 1.9+ a post and an arm to each joined side, 1 high; joined to nothing: the post alone up to 1.12.2, the cross for 1.13+ (ViaVersion's `GlassConnectionHandler` on a 1.8 server) |
+| Vine | climbable wherever it is | the same; a 1.13+ vine with no cube beside it may be air when ViaVersion's `vine-climb-fix` is on |
+
+Fences, walls and panes join their neighbours by the release's rules: 1.9-1.12.2 clients join them themselves
+(`canConnectTo`; 1.12 by block face shapes), 1.13+ clients show the block states ViaVersion computes for them
+(`serverside-blockconnections`, its connection table) and do not join them again. A join is used only where every
+rule gives the same answer (`BlockShapes.modernJoin`): a fence of the same kind, a wall to a wall, a pane to a pane,
+iron bars or (not 1.12) glass, and the plain opaque cubes all of them join; nothing to blocks without a box, carpet or
+half slabs. For 1.13+ the joins follow this server's ViaVersion settings (`serverside-blockconnections`,
+`blockconnection-method`, read from its `config.yml` at enable, `AntiCheatPlugin.viaBlocks`); the same read tells
+whether `vine-climb-fix` may turn a free vine into air.
 
 World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
 uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
@@ -161,7 +174,8 @@ as ticks (`tickStatusOnly`); the most ticks that can have run before a packet (`
 last tick plus `PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
 the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
 or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
-stops at a fixed point. The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
+stops at a fixed point. After a tie (inputs that ended alike and left different states) the runs start from each of
+the states kept (from #263; before, a tick after a tie was not tried after skipped ticks). The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
 flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
 after a run takes the run's sprint as the one before it (the air speed reads it up to 1.18.1). On a ladder or vine the
 lift after each skipped tick depends on a wall or the jump key, so the motion after such a tick is followed loosely. A tick the search explained directly is followed loosely when one idle tick could have run
@@ -180,7 +194,11 @@ VelocityD failures, 43-66 % of the ticks strict. Refused knockback (all, or 40 %
 and sprint air acceleration without sprinting are each caught on 1.12.2, 1.14, 1.18.2, 1.21 and 1.21.5 (100+ failures
 per 4 seeds). `ViaTraceTest.viaTraceMovesAsItsRelease` replays the real 1.12.2 trace; it has no blocks recorded (the
 floor is inferred) and is a cheat that sends its own sprint packets around hits, so its failures are no legit
-measure. No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
+measure. From #263 the arena also has fences, walls, panes and iron bars (a pen, a wall with a corner and blocks above,
+a pane line meeting bars, single pieces, random pieces): 0 failures on all 13 releases with ViaVersion's joins known and
+unknown, 856-1,389 judged ticks touching them per release, and a client that
+walks through them is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5 (18-65 failures per 4 seeds). The joins and
+shapes per release are in `ModernJoinsTest`. No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
 
 ## KillAura and AutoClicker (from 2026-12-21)
