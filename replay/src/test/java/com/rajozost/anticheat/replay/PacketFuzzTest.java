@@ -189,6 +189,8 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
 
     static {
+        KNOWN_FILLED.put("BacktrackE", new Known(13, "#132, #261: a TCP stall in a fight, not the filler: the "
+                + "version run flags 11 of 300 on these seeds"));
         KNOWN_FILLED.put("PredictionA", new Known(1, "1.14.4: a jump lands 0.00002 beside the prediction (tolerance "
                 + "0.00001), one failure, nothing confirmed; not from the filler, PredictionA's own"));
     }
