@@ -130,11 +130,14 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private int ticksSinceDig = Integer.MAX_VALUE;
     /** onPlayerDamageBlock's blockHitDelay after a break is 5 ticks; one more for the tick of the break. */
     private static final int DIG_HOLD_TICKS = 6;
+    /** {@code blockHitDelay} after a break. */
+    private static final int BLOCK_HIT_DELAY = 5;
     /**
-     * The client broke a block, so {@code blockHitDelay} may still run: it counts down only in the ticks the held button
-     * is on a block ({@code onPlayerDamageBlock}), each of which syncs the slot and swings, however long ago the break.
+     * The most {@code blockHitDelay} may still be: it counts down only in the ticks the held button is on a block
+     * ({@code onPlayerDamageBlock}), each of which syncs the slot and swings, however long ago the break. Every slot
+     * change let through for it takes one.
      */
-    private boolean brokeBlock;
+    private int hitDelayLeft;
 
     // A: the first entity and block of the tick, and the first conflict found.
     private int entityKind;
@@ -219,7 +222,12 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
 
     /** The held button back on a block with {@code blockHitDelay} left: the sync, its swing, no dig, no click before. */
     private boolean delayedDig(PlayerContext player) {
-        return brokeBlock && !attackedThisTick && !usedThisTick && player.lastSwingPacket() == loneSlotPacket + 1L;
+        if (hitDelayLeft == 0 || attackedThisTick || usedThisTick
+                || player.lastSwingPacket() != loneSlotPacket + 1L) {
+            return false;
+        }
+        hitDelayLeft--;
+        return true;
     }
 
     @Override
@@ -249,7 +257,9 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             afterClose(player, "a dig", false);
             finishedThisTick |= action == ConnectionEvents.DIG_FINISH;
             // (In creative the START breaks it and sets the delay.)
-            brokeBlock |= action == ConnectionEvents.DIG_FINISH || !player.digging();
+            if (action == ConnectionEvents.DIG_FINISH || !player.digging()) {
+                hitDelayLeft = BLOCK_HIT_DELAY;
+            }
             digs++;
             lastDig = action;
             pendingDig = action;

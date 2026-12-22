@@ -305,7 +305,7 @@ class PacketOrderChecksTest {
         for (int i = 0; i < 20; i++) {
             tick();
         }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             // The wheel: one notch synced at the tick start, the next by onPlayerDamageBlock, which then swings.
             slot(i);
             slot(i + 1);
@@ -329,6 +329,17 @@ class PacketOrderChecksTest {
         slot(5);
         tick();
         assertEquals(3, checks.failures(CheckType.PACKETORDER_C));
+        // The delay's fifth and last tick, then none is left.
+        slot(1);
+        slot(2);
+        swing();
+        tick();
+        assertEquals(3, checks.failures(CheckType.PACKETORDER_C));
+        slot(3);
+        slot(4);
+        swing();
+        tick();
+        assertEquals(4, checks.failures(CheckType.PACKETORDER_C));
     }
 
     @Test

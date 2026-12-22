@@ -81,7 +81,8 @@ switches back in that tick fails (`switchingBackInTheTickOfTheBreakFails`).
 a block. A player who breaks a block, looks away with the button down and comes back on a block a second later sends a
 slot sync and a swing there, without a dig, and that failed when the wheel had turned in two ticks in a row (packet
 fuzzer, 1 of 300 modern-server seeds). After a break, a `C09` directly followed by the swing passes, unless the tick
-holds an attack or use, which would have synced the slot before (`heldButtonBackOnABlockLongAfterABreakPasses`).
+holds an attack or use, which would have synced the slot before; at most 5 pass per break, as many as the delay has
+(`heldButtonBackOnABlockLongAfterABreakPasses`).
 
 **Slot changes between clicks on 1.8.9 and 1.7.10 (2026-12-22).** The 1.9+ rule below holds there too: `runTick` reads
 the wheel and the hotbar keys, then every attack click, every use click (`rightClickMouse` sets `rightClickDelayTimer`
