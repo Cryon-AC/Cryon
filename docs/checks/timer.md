@@ -448,10 +448,6 @@ margin, although the client had not lost a tick. Now:
 - Ticks held up on the uplink come in one read with their answers between them. They get the rest of their gap back;
   before, every retransmission took it from the balance, and a slow timer on a lossy line stayed hidden.
 - Behind a queue of more than 150 ms the freeze allowance pays for the loss at once, not when the queue empties.
-- When the balance has stayed under −150 ms for 10 s, the wait counts as the line itself: `lowestLag` rises, so that the
-  balance is back at −150 ms. Otherwise a slow timer that also answers late would first have to lose the whole delay
-  again. If it was a queue after all, `lowestLag` falls with it, and the balance gets nothing for that part. With 5 s
-  one of 64 legit sessions behind 5 % loss and 1-4 s queues failed once; with 10 s none of 720 lossy sessions.
 
 A fixed floor of −100 ms was measured too: clients at 5 to 7 fps fail, since one of their frames moves the balance by
 150 ms.
@@ -470,8 +466,7 @@ runs no ticks to catch up (it failed before as well). Slow timer, first alert / 
 
 On the profiles of `slowTimerIsDetected` (worst of 5 seeds) the first alert comes at the same time or sooner, at most
 0.6 s later on long freezes; at 8 fps with freezes one of five sessions at −10% is confirmed after 77 s instead of 18.
-Corpus and simulator baseline are unchanged. A slow timer whose answers also come 0.2-3 s late, all the time or every
-other second, is confirmed after 13-38 s at −3% and 3-19 s at −10% (`heldAnswersDoNotHideASlowTimer`).
+Corpus and simulator baseline are unchanged.
 
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 

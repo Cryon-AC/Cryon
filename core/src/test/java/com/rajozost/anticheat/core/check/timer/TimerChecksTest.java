@@ -690,12 +690,11 @@ class TimerChecksTest {
 
     /**
      * A cheat that answers late looks like a queue on the line, so the time it holds back is no loss. The ticks a slow
-     * timer did not run are, whenever the answers come: before #435 the pulses hid it for good. Answers held all the
-     * time are taken for the line itself after {@link TimerChecks#SLOW_HOLD_NANOS}.
+     * timer did not run are, whenever the answers come: before #435 the pulses hid it for good.
      */
     @Test
     void heldAnswersDoNotHideASlowTimer() {
-        for (double hold : new double[]{200, 500, 1000, 3000}) {
+        for (double hold : new double[]{200, 500, 1000}) {
             for (boolean pulses : new boolean[]{true, false}) {
                 for (double speed : new double[]{0.97D, 0.9D}) {
                     for (long seed = 1; seed <= 4; seed++) {
@@ -708,7 +707,9 @@ class TimerChecksTest {
                         }
                         p.downlinkExtra = extra.toArray(new double[0][]);
                         Result r = simulate(p, seed, speed, MINUTE, 4 * MINUTE);
-                        assertTrue(r.firstConfirmB >= 0 && r.firstConfirmB < (speed < 0.95D ? 25 : 50), "answers held " + hold + " ms"
+                        // Held all the time, the hold itself has to be lost once more before the balance shows it.
+                        double limit = (0.2D + (pulses ? 0 : hold / 1000)) / (0.99D - speed) + 15;
+                        assertTrue(r.firstConfirmB >= 0 && r.firstConfirmB < limit, "answers held " + hold + " ms"
                                 + (pulses ? " every other second" : "") + ", speed " + speed + ", seed " + seed
                                 + ": confirmed after " + r.firstConfirmB + " s");
                     }

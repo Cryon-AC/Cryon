@@ -144,11 +144,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * the balance by 150 ms: with a floor of 100 ms it failed the calm margin.
      */
     static final long SLOW_FLOOR_NANOS = -150_000_000L;
-    /**
-     * When the balance has been under {@link #SLOW_FLOOR_NANOS} for this long, the wait on the line is taken for the
-     * line itself: a client that answers late from the moment its timer is slowed has nothing coming back.
-     */
-    static final long SLOW_HOLD_NANOS = 10_000_000_000L;
     /** Tick gap (arrival time) treated as a possible client freeze over 1 s; lower than 1 s for uplink jitter. */
     static final long FREEZE_GAP_NANOS = 800_000_000L;
     /** Upper bound of the time a vanilla client loses to timeSyncAdjustment after one freeze. */
@@ -299,9 +294,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * from {@code slowBalance}, and what it gets back when they come.
      */
     private long waiting;
-    /** The highest {@code slowBalance} since {@link #highFrom}. */
-    private long highBalance;
-    private long highFrom;
     /** Time before the last read's first tick that was over the credit and may still prove to be an uplink stall. */
     private long uncredited;
     /** Sliding minimum of {@code slowBalance} over {@link #SLOW_WINDOW_NANOS} (monotonic queue, ring buffer). */
@@ -455,8 +447,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             lastClock = clock;
             lowestLag = nanos - clock;
             slowBalance = slowFloor();
-            highBalance = slowBalance;
-            highFrom = nanos;
             // Joining is a stall like any other; the first frame may catch up, and the freeze may slow the timer.
             grant(nanos, ticks(CATCH_UP_NANOS));
             grantSequence = latency.ackedSequence();
@@ -1008,19 +998,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
         slowBalance = Math.max(slowFloor(),
                 slowBalance + credit + waited - waiting - tickLong - ticks(SLOW_LEAK_NANOS));
-        highBalance = Math.max(highBalance, slowBalance);
-        if (nanos - highFrom > SLOW_HOLD_NANOS) {
-            // If a queue empties after all, the ticks come sooner after the clock than lowestLag again, and that much
-            // gives nothing back.
-            long old = Math.min(waiting, ticks(SLOW_FLOOR_NANOS) - highBalance);
-            if (old > 0) {
-                lowestLag += old;
-                waiting -= old;
-                slowBalance += old;
-            }
-            highBalance = slowBalance;
-            highFrom = nanos;
-        }
         long marginNanos = Math.round(s.margin * 1e6);
         if (freezeAllowance > 0 && nanos - freezeAllowanceUntil > 0) {
             freezeAllowance = 0;
