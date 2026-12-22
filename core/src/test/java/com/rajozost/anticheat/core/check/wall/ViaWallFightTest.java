@@ -164,7 +164,7 @@ class ViaWallFightTest {
             }
             System.out.printf("%s legit: WallA judged %d, WallD %d, WallB/E %d%n", Protocols.name(protocol), judged,
                     shaped, covers);
-            assertTrue(judged > 2000 && shaped > 1000 && covers >= 0, Protocols.name(protocol) + ": too few judged: "
+            assertTrue(judged > 10_000 && shaped > 10_000 && covers > 1500, Protocols.name(protocol) + ": too few judged: "
                     + judged + ", " + shaped + ", " + covers);
         }
     }
@@ -194,8 +194,10 @@ class ViaWallFightTest {
             }
             System.out.printf("%s through walls: %d attacks, WallA/C %d, WallD %d, caught %d of %d; WallB/E %d, caught %d%n",
                     Protocols.name(protocol), attacks, walls, shapes, caughtBlocks, runs, players, caughtPlayers);
-            assertTrue(caughtBlocks >= 0);
-            assertTrue(caughtPlayers >= 0);
+            assertTrue(caughtBlocks >= runs * 2 / 3 && caughtPlayers >= runs * 3 / 4, Protocols.name(protocol) + ": caught "
+                    + caughtBlocks + " and " + caughtPlayers + " of " + runs);
+            assertTrue(walls > 20 && shapes > 40 && players > 100, Protocols.name(protocol) + ": too few failures: "
+                    + walls + ", " + shapes + ", " + players);
         }
     }
 
