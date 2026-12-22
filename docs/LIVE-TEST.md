@@ -272,7 +272,8 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   9 clicks a second with human gaps) and hit only what their own pick finds within their reach. Meanwhile `/rotate` turns
   them, absolutely, relatively and to face the other; every such rotation the client answered must be in its session.
   After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least 90 % of their hits must
-  be judged, some from beyond 3 blocks, and none flagged (a single unconfirmed AimD, equal turns by chance, is no flag).
+  be judged, some from beyond 3 blocks, and none flagged (one unconfirmed failure of a check in
+  `CHANCE` in the test, such as AimD on equal turns by chance, is no flag).
 - Ten clients cheat. Each must be flagged by its own check (first in `CHEATS`), and by no check that its cheat does not
   explain:
 
