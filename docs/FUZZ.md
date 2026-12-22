@@ -31,6 +31,8 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
 | `filled` | 6000001, ... | As `versions` for the releases that skip idle ticks (1.9-1.21.1), with ViaVersion on the proxy: its status-only packet for each idle tick (`simulate-pt`). |
+| `techniques` | 7000001, ... | Players who fight with the techniques of 1.9+ PvP (see "Techniques"), one technique and one of seven clients per seed, 3,600 ticks: no confirmed flag except the capped `KNOWN_TECHNIQUES`; single violations a buffer still holds are listed. |
+| `swapMacro` | 7100001 | The same player with a swap macro (in with every timed hit, back one tick later) is confirmed by AutoToolB on all five clients of a 1.8.8 server. |
 | `versionsChaos` | 4000001, ... | As `chaos`, one version per seed. |
 | `versionsMemory` | 5000001-5000003 | As `memory`, for 1.7.10, 1.12.2 (skipping idle ticks) and 1.21.11 (tick end). |
 | `deterministic` | 42 | Both modes, 1.8.9, 1.7.10, 1.12.2 and 1.21.11: same seed, same bytes. |
@@ -110,6 +112,28 @@ in `CorpusTest.registeredForVia` (keep it in step with `CheckService.attach`, #2
 on the stream (they must not throw or grow) and their flags are listed under the version report as "Not registered
 for 1.9+ yet", for each family's version branch to start from.
 
+## Techniques
+
+`Technique` is a practised player's two hands over the vanilla client: every key and click has a time in ms with a spread, and
+the client turns what is due into packets at its next tick, in its own order (1.9+ `Minecraft.handleKeybinds`: hotbar
+keys, attacks, uses). The other player hits back in the same rhythm, so there is a knockback about every half second.
+Clients: 1.8.9, 1.12.2, 1.20.1, 1.21 and 1.21.11 with tick end on a 1.8.8 server, 1.20.5 and 1.21.11 on
+their own (with the checks registered there).
+
+| Technique | What the hands do |
+|---|---|
+| full charge, half swing | A hit every 12.5 or 10.6 ticks (100 % and 84.8 % charge), spread 35 ms |
+| attribute swap (8, 14, 25 ms) | The other weapon's key pressed with the click, 15 ms before it on average with that spread, and the first weapon's back after about 110 ms |
+| attribute swap, spam clicks | The same between 8 clicks a second |
+| stun slam | Falling: axe with its key, then the third weapon's key and click about 150 ms later |
+| W-tap, S-tap, sneak tap | The key let go or pressed about 80 ms after the click, for about 130 ms |
+| jump reset | A jump timed on the next received hit |
+| falling hits, hit select | A jump so that the hit comes while falling; a hit 190 ms after a received one, otherwise waiting |
+| throws with a look down | Down to the feet in about 120 ms, a throw, back up on the opponent |
+
+Not modelled: how the mouse moves (as in every fuzz run). HitSelectA and HitSelectB flag a 1.8.9 client that keeps the rhythm of a
+1.9+ sword: 1.8.9 has no attack charge, so nobody has a reason for it there (`KNOWN_TECHNIQUES`, capped).
+
 ## Chaos
 
 The same client with random but well-formed packets in any order: every field any value the 1.8 wire can carry
@@ -166,6 +190,8 @@ Measured 2026-12-22 on CI's 300 version seeds, every one right after a TCP stall
 
 | Finding | Where | Proof |
 |---|---|---|
+| AutoToolB flagged attribute swaps and stun slams by hand: a key up to a tick before the click gives the same packets as one in its tick (40 of 50 swap sessions, 1.8.9 to 1.21.11) | `AutoToolChecks`: a switch fails only faster or steadier than a hand | `AutoToolChecksTest.swappingByHandAtEveryHitPasses`; `techniques` 0 of 300 seeds, `swapMacro` confirmed on every client |
+| KnockbackDelayD flagged fights at a low or changing frame rate with a knockback every half second (about a quarter of the 5-minute fights on 1.8.9) | `KnockbackDelayChecks`: the ticks before the same knockbacks are a second reference, and a frozen frame is counted once and apart | `techniques`: 0 of 360 fights of 5 minutes after; the timers of `KnockbackDelayChecksTest` still fail |
 | 1.9-1.21.1 behind a proxy with ViaVersion: its idle filler ended the client's tick for every check, also between an attack or a dig and its swing (PacketOrderB, PredictionA, HitboxA/B, BadPacketsK/T, FlyA, ScaffoldB: 26 flags in 300 seeds) | Dropped in `PlayerContext.clientFlying` | `IdleFillerTest`, `AttackGeometrySimulationTest.translatorsIdlePacketsFailNothing`; `filled` 300 seeds after: one PredictionA failure of a rounding (`KNOWN_FILLED`) |
 | InteractD: a coarse mouse (steps of 0.20-0.44 degrees) came back to the exact look of a dig by chance (4 of 1,200 seeds, one failure each, 0 confirmed); ScaffoldI has the same rule for block clicks | `MouseStep.returnWeight` (#325): such a return counts only with another one within a minute | `MouseStepTest`, `InteractReturnTest`, `ScaffoldChecksTest`; 0 of 600 seeds after |
 | BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323) | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |

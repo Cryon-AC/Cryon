@@ -60,6 +60,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #versions}, {@link #versionsChaos}, {@link #versionsMemory}: the same for 1.7.10 (ViaRewind) and the
  *       1.9-1.21 releases (ViaVersion, {@link #VERSIONS}), wired as the plugin wires each.</li>
  *   <li>{@link #filled}: the 1.9-1.21.1 releases with ViaVersion on the proxy, which fills their idle ticks.</li>
+ *   <li>{@link #techniques}: players who fight with the techniques of 1.9+ ({@link Technique}) are never flagged, and
+ *       {@link #swapMacro}: a macro for one of them is.</li>
  *   <li>{@link #modernServer}, {@link #modernServerChaos}, {@link #modernServerMemory}: the same for a modern server
  *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckService.attachModern} registers.</li>
  * </ul>
@@ -261,6 +263,11 @@ class PacketFuzzTest {
         final long seed;
         final PacketFuzzer.Mode mode;
         Client client = V1_8;
+        /** How the player fights, or null for the fuzzer's own fights. */
+        Technique technique;
+        int hits;
+        int planned;
+        int inTick;
         /** Violations of checks the plugin does not register for this client's version (1.9+), by check id. */
         final TreeMap<String, Integer> unregistered = new TreeMap<>();
         final TreeMap<String, Integer> flags = new TreeMap<>();
@@ -283,7 +290,8 @@ class PacketFuzzTest {
         }
 
         String id() {
-            return mode.name().toLowerCase(Locale.ROOT) + "-" + seed + (client == V1_8 ? "" : "-" + client);
+            return mode.name().toLowerCase(Locale.ROOT) + "-" + seed + (client == V1_8 ? "" : "-" + client)
+                    + (technique == null ? "" : "-" + technique.name.replace(' ', '_').replace(",", ""));
         }
     }
 
@@ -299,8 +307,14 @@ class PacketFuzzTest {
             PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
                     client.server);
             f.tickCommands = client.tickCommands;
+            if (into != null && into.technique != null) {
+                f.technique(into.technique);
+            }
             f.run(w);
             if (into != null) {
+                into.hits = f.hits;
+                into.planned = f.planned;
+                into.inTick = f.inTick;
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
                 into.frameRateChanges = f.frameRateChanges;
                 into.serverLagSpikes = f.serverLagSpikes;
@@ -324,8 +338,13 @@ class PacketFuzzTest {
     }
 
     static Run run(long seed, PacketFuzzer.Mode mode, Client client, int ticks, int[] samples) {
+        return run(seed, mode, client, null, ticks, samples);
+    }
+
+    static Run run(long seed, PacketFuzzer.Mode mode, Client client, Technique technique, int ticks, int[] samples) {
         Run[] out = new Run[1];
-        Thread worker = new Thread(() -> out[0] = runInline(seed, mode, client, ticks, samples), "fuzz-" + seed);
+        Thread worker = new Thread(() -> out[0] = runInline(seed, mode, client, technique, ticks, samples),
+                "fuzz-" + seed);
         worker.setDaemon(true);
         worker.start();
         try {
@@ -343,14 +362,21 @@ class PacketFuzzTest {
         where.setStackTrace(worker.getStackTrace());
         hung.failure = where;
         hung.hung = true;
-        hung.trace = trace(seed, mode, client, ticks, null);
+        hung.technique = technique;
+        hung.trace = trace(seed, mode, client, ticks, technique == null ? null : hung);
         hung.seconds = BUDGET_SECONDS;
         return hung;
     }
 
     /** One seed through every check; {@code samples}: client ticks at which the reachable state is measured. */
     static Run runInline(long seed, PacketFuzzer.Mode mode, Client client, int ticks, int[] samples) {
+        return runInline(seed, mode, client, null, ticks, samples);
+    }
+
+    static Run runInline(long seed, PacketFuzzer.Mode mode, Client client, Technique technique, int ticks,
+                         int[] samples) {
         Run run = new Run(seed, mode);
+        run.technique = technique;
         run.client = client;
         long start = System.nanoTime();
         run.counts = new int[PacketFuzzer.KINDS.length];
@@ -621,13 +647,28 @@ class PacketFuzzTest {
         return s;
     }
 
+    /** The clients {@link #techniques} cycles through, one per kind of tick and attack charge. */
+    static final Client[] TECHNIQUE_CLIENTS = {V1_8, new Client(340, false), new Client(763, false),
+            new Client(Protocols.V1_21, false), new Client(Protocols.V1_21_11, true),
+            new Client(Protocols.V1_20_5, Protocols.V1_20_5), new Client(Protocols.V1_21_11, Protocols.V1_21_11)};
+
+    /** The flags {@link #techniques} may raise, as {@link #KNOWN}. */
+    static final Map<String, Known> KNOWN_TECHNIQUES = new TreeMap<>();
+
+    static {
+        KNOWN_TECHNIQUES.put("BacktrackE", new Known(2, "#132, #261: a TCP stall in a fight"));
+        KNOWN_TECHNIQUES.put("HitSelectA", new Known(8, "a 1.8.9 client that hits in the rhythm of a 1.9+ sword: 1.8.9 "
+                + "has no attack charge, so nobody but a cheat has that rhythm there"));
+        KNOWN_TECHNIQUES.put("HitSelectB", new Known(8, "as HitSelectA"));
+    }
+
     static int ticks(int def) {
         return Integer.getInteger("fuzz.ticks", def);
     }
 
     @Test
     void vanilla() {
-        vanillaRuns("Vanilla", "vanilla", 1, seed -> V1_8, KNOWN);
+        vanillaRuns("Vanilla", "vanilla", 1, seed -> V1_8, null, KNOWN);
     }
 
     /**
@@ -637,13 +678,14 @@ class PacketFuzzTest {
      */
     @Test
     void versions() {
-        vanillaRuns("Versions", "versions", 3_000_001, PacketFuzzTest::version, KNOWN_VERSIONS);
+        vanillaRuns("Versions", "versions", 3_000_001, PacketFuzzTest::version, null,
+                KNOWN_VERSIONS);
     }
 
     /** Vanilla 1.20.5+ clients on modern servers ({@link #MODERN}, one per seed): no check registered there may flag. */
     @Test
     void modernServer() {
-        vanillaRuns("Modern server", "modernServer", 9_000_001, PacketFuzzTest::modern, KNOWN_MODERN);
+        vanillaRuns("Modern server", "modernServer", 9_000_001, PacketFuzzTest::modern, null, KNOWN_MODERN);
     }
 
     /**
@@ -653,7 +695,33 @@ class PacketFuzzTest {
     @Test
     void filled() {
         vanillaRuns("Versions, idle ticks filled by the proxy", "filled", 6_000_001, PacketFuzzTest::filled,
-                KNOWN_FILLED);
+                null, KNOWN_FILLED);
+    }
+
+    /**
+     * Players who fight with a technique of 1.9+ ({@link Technique}: attribute swaps, stun slams, sprint and jump resets,
+     * falling and timed hits, throws between them) at the speed and spread of fingers, on {@link #TECHNIQUE_CLIENTS}:
+     * no check may flag one. A single violation the check's buffer still holds is noted, not failed.
+     */
+    @Test
+    void techniques() {
+        Technique[] all = Technique.all();
+        vanillaRuns("Techniques", "techniques", 7_000_001,
+                seed -> TECHNIQUE_CLIENTS[(int) ((seed + 2 * (seed / all.length)) % TECHNIQUE_CLIENTS.length)],
+                seed -> all[(int) (seed % all.length)], KNOWN_TECHNIQUES);
+    }
+
+    /** A macro that swaps with every timed hit and back a fixed tick later is caught on every client of a 1.8.8 server. */
+    @Test
+    void swapMacro() {
+        for (Client c : TECHNIQUE_CLIENTS) {
+            if (c.server != Protocols.V1_8) {
+                continue; // AutoTool is not registered on a modern server yet
+            }
+            Run r = run(7_100_001, PacketFuzzer.Mode.VANILLA, c, Technique.swapMacro(), 6000, null);
+            assertTrue(r.failure == null, () -> r.id() + " threw " + stack(r.failure));
+            assertTrue(r.confirmed.containsKey("AutoToolB"), c + ": " + r.hits + " hits, " + r.confirmed);
+        }
     }
 
     /** {@link #modernServer} while an operator uses {@code /tick rate}, {@code freeze} and {@code step} all along. */
@@ -662,10 +730,11 @@ class PacketFuzzTest {
         vanillaRuns("Modern server, /tick", "modernServerTickCommands", 8_000_001, seed -> {
             Client c = modern(seed);
             return new Client(c.protocol, c.server, true);
-        }, KNOWN_MODERN);
+        }, null, KNOWN_MODERN);
     }
 
     private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,
+                                    java.util.function.LongFunction<Technique> technique,
                                     Map<String, Known> knownChecks) {
         List<String> problems = new ArrayList<>();
         List<String> known = new ArrayList<>();
@@ -673,7 +742,8 @@ class PacketFuzzTest {
         List<Run> runs = new ArrayList<>();
         int[] total = new int[PacketFuzzer.KINDS.length];
         for (long seed : seeds(base)) {
-            Run r = run(seed, PacketFuzzer.Mode.VANILLA, pick.apply(seed), ticks(2400), null);
+            Technique hands = technique == null ? null : technique.apply(seed);
+            Run r = run(seed, PacketFuzzer.Mode.VANILLA, pick.apply(seed), hands, ticks(hands == null ? 2400 : 3600), null);
             progress(r);
             runs.add(r);
             for (int i = 0; i < total.length; i++) {
@@ -697,6 +767,10 @@ class PacketFuzzTest {
                 String line = String.format(Locale.ROOT, "%s: %s %d (%d confirmed; first at %.2f s during %s: %s)",
                         r.id(), e.getKey(), e.getValue(), r.confirmed.getOrDefault(e.getKey(), 0), at / 1e9,
                         during(r, at), r.firstDetail.get(e.getKey()));
+                if (hands != null && !r.confirmed.containsKey(e.getKey())) {
+                    known.add(line);
+                    continue;
+                }
                 if (knownChecks.containsKey(e.getKey())) {
                     dump(r);
                     known.add(line);

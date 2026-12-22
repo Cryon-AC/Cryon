@@ -47,9 +47,9 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "HitboxB", "ReachB", "KillAuraI"));
         CHEATS.put(ModernClient.Cheat.NO_SWING, Arrays.asList("KillAuraA"));
         // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click are more
-        // clicks than a hand makes, and several in one tick.
+        // clicks than a hand makes, several in one tick and with gaps between the same bounds.
         CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraB", "KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
-                "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerJ"));
+                "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
         CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimP"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
     }

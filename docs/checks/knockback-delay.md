@@ -103,6 +103,21 @@ this late, 10^-6.5") and now stays above 10^-4.5. Detection: the three timer set
 legit duels stay above 10^-4. Red team `velocity-timer`: 7.8 → 9.7 ms stretched without a flag (speed 0.838 for one
 tick, caught from 10.1 ms); the setting is seed luck at the edge both before and after (0 of 5 new seeds clean).
 
+**The ticks before, and frozen frames (2026-12-22).** The packet fuzzer's techniques (`docs/FUZZ.md`) take a knockback
+every half second for five minutes at changing frame rates: D flagged about a quarter of those fights on 1.8.9. Two causes:
+
+- A frame rate that drops for ten seconds makes many knockbacks in a row late, while the references remember the
+  minutes before. So the up to 10 ticks right before each knockback are a second reference (from 6 ticks after the
+  previous one, starting at an answer as every window does), over the same 100 knockbacks: `(late + 1/2 + 1/2 sqrt(late)) /
+  (ticks / 10 + 1)`. The higher rate counts. A timer around the knockback leaves them alone.
+- A frozen frame of 100-500 ms makes a window late in one step, and one hitch lies in the windows of two knockbacks 5-9
+  ticks apart. A late window with a gap above 110 ms now has its own count, once per hitch, and its own rate, which is weighed
+  with what so few hitches can say about it (beta-binomial). Windows with slowed ticks are judged as before.
+
+Fights that flagged D: 0 of 360 (15 techniques, 24 seeds, 5 minutes each). Timers around the knockback, 24 duels each:
+0.73/5 ticks and 0.8/2 confirmed in 24 (as before), 0.9/2 in 19 (23 before), 0.85/2 in 18 (24 before). Red team
+`velocity-timer`: hole unchanged at 9.7 ms.
+
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
 A hold that also stops the client's flying packets (onset above A's limit, tick gap as long) looked like a frame hitch
@@ -234,6 +249,7 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
   fight, before the references have seen one. The prior per independent window covers three in a few knockbacks.
 - KnockbackDelayD: a client whose frame rate drops on every hit it takes (a hit sound or particle effect that stalls a
   weak PC) while it does not drop on its own hits. The references come from the same fights; no legit trace has it.
+- KnockbackDelayD at 10-20 fps in a long fight: the ticks before the knockbacks cover a drop, not its first seconds.
 
 ## Not detected
 

@@ -96,6 +96,9 @@ final class PacketFuzzer {
     private static final int SWORD = 267;
     private static final int SHIELD = ConnectionEvents.ITEM_MODERN;
     private static final int COBBLE = 4;
+    /** A technique's hotbar: sword, dirt, nothing, the swap weapon (axe), the second one, pearls and food. */
+    private static final int[] TECH_ITEMS = {276, 3, 0, 279, 258, 368, 322, 30, 346};
+    private static final int PEARL_SLOT = 5;
     private static final int FLYING = 2;
     private static final int ALLOW = 4;
     /** The recorded world: a stone floor (top at y 64) over x, z in [-R, R), air above up to y 70. */
@@ -343,6 +346,51 @@ final class PacketFuzzer {
     private final Aabb box = new Aabb();
     private final Hit hit = new Hit();
 
+    // ---- a technique's hands (Technique); its own choices, so the streams without one stay as they are ----
+    private Technique tech;
+    private Random hand;
+    private static final int HAND = 32;
+    private static final int H_NONE = 0;
+    private static final int H_KEY = 1;
+    private static final int H_CLICK = 2;
+    private static final int H_USE = 3;
+    private static final int H_JUMP = 4;
+    private static final int H_LOOK_DOWN = 5;
+    private static final int H_LOOK_UP = 6;
+    private static final int H_TAP = 7;
+    /** What the fingers do at which ms: key (slot), click, use, jump (ms held), look down, look up. */
+    private final double[] handAt = new double[HAND];
+    private final int[] handWhat = new int[HAND];
+    private final int[] handValue = new int[HAND];
+    private double lastHit = -1.0E9D;
+    private double nextSpam;
+    private double lastKnock = -1.0E9D;
+    private double jumpUntil;
+    private double lookFrom = -1.0E9D;
+    private long steerAt;
+    private boolean lookDown;
+    private double tapUntil;
+    private boolean toSword;
+    /** A macro's ticks until its switch back. */
+    private int macroLeft;
+    /** 1.9+ attackStrengthTicker, and the item the last player tick saw (Player.tick). */
+    private int charge = 100;
+    private int chargeSlot;
+    /** The other player's next hit on ours (server ticks), and the ticks its knockback carries it away. */
+    private int enemyNext = 240;
+    private int pushed;
+    /** Hits of ours, those with a key planned for them, and those whose key fell into the click's tick. */
+    int hits;
+    int planned;
+    int inTick;
+
+    /** Fights as {@code t} does. */
+    PacketFuzzer technique(Technique t) {
+        tech = t;
+        hand = new Random(seed * 0x9E3779B97F4A7C15L ^ t.name.hashCode());
+        return this;
+    }
+
     PacketFuzzer(long seed, Mode mode, int ticks) {
         this(seed, mode, ticks, Protocols.V1_8, false, false);
     }
@@ -484,6 +532,18 @@ final class PacketFuzzer {
         if (!onModern) {
             sink.serverHealth(t, 20.0F, 20);
         }
+        if (tech != null) {
+            allowFlying = false;
+        }
+        if (tech != null && !onModern) {
+            if (modern) {
+                sink.serverViaAttackSpeed(t, 20.0F);
+            }
+            sink.serverMovementSpeed(t, 0.10000000149011612D, new long[0], new long[0], new double[0], new int[0]);
+            for (int i = 0; i < 9; i++) {
+                sink.serverSlotItem(t, 0, 36 + i, TECH_ITEMS[i] << 16);
+            }
+        }
         if (allowFlying) {
             sink.serverAbilities(t, ALLOW, 0.05F, 0.1F);
         }
@@ -622,6 +682,26 @@ final class PacketFuzzer {
             // A plugin that does so all the time, on a third of the seeds.
             if (n.nextInt(seed % 3 == 0 ? 40 : 900) == 0) {
                 shape(t + 3);
+            }
+        }
+        if (tech != null && targetSpawned && --enemyNext <= 0) {
+            double kx = p.x - sx / 32.0D;
+            double kz = p.z - sz / 32.0D;
+            double far = Math.sqrt(kx * kx + kz * kz);
+            boolean outward = p.x * p.x + p.z * p.z > ROAM * ROAM && kx * p.x + kz * p.z > 0.0D;
+            if (far < 3.1D && far > 0.1D && !outward) {
+                // Never out of the recorded world. Hit in the other player's rhythm: EntityLivingBase.knockBack, now and then from a sprint.
+                double h = 0.4D + (hand.nextInt(3) == 0 ? 0.5D : 0.0D);
+                enemyVelocity(t, (int) (kx / far * h * 8000.0D), p.onGround ? 2886 : hand.nextInt(2887),
+                        (int) (kz / far * h * 8000.0D));
+                enemyNext = 11 + hand.nextInt(4);
+                if (hand.nextDouble() < tech.jumpReset) {
+                    // Timed on the next hit, which comes in that rhythm.
+                    double next = (t + downBase) / 1e6D + enemyNext * 50.0D;
+                    schedule(next + 10.0D + hand.nextGaussian() * 35.0D, H_JUMP, 60 + hand.nextInt(60));
+                }
+            } else {
+                enemyNext = 2;
             }
         }
         if (mode == Mode.VANILLA && r.nextInt(400) == 0) {
@@ -785,6 +865,21 @@ final class PacketFuzzer {
         }
     }
 
+    /** The other player's hit on ours: an S12 bracketed by transactions, as the plugin's OutboundBridge writes them. */
+    private void enemyVelocity(long t, int vx, int vy, int vz) {
+        sink.serverTransaction(t + 4, 0, tx, false);
+        down(t + 4, D_TX, tx, 0, 0, 0, 0);
+        tx = (short) (tx == -30_000 ? -1 : tx - 1);
+        if (!onModern) {
+            sink.serverEntityVelocity(t + 4, SELF, vx, vy, vz);
+        }
+        count(K_VELOCITY);
+        down(t + 4, D_VELOCITY, 0, vx, vy, vz, 0);
+        sink.serverTransaction(t + 4, 0, tx, false);
+        down(t + 4, D_TX, tx, 0, 0, 0, 0);
+        tx = (short) (tx == -30_000 ? -1 : tx - 1);
+    }
+
     /** The other player walks around ours at 1.5-3.5 blocks, at most a sprint per tick (relative moves). */
     private void moveTarget(long t) {
         if (r.nextInt(40) == 0) {
@@ -792,8 +887,17 @@ final class PacketFuzzer {
             wantDistance = 1.5D + r.nextDouble() * 2.0D;
         }
         wantAngle += r.nextGaussian() * 0.05D;
-        double gx = p.x + Math.sin(wantAngle) * wantDistance;
-        double gz = p.z + Math.cos(wantAngle) * wantDistance;
+        double away = wantDistance;
+        if (tech != null && p.x * p.x + p.z * p.z > 49.0D) {
+            // On the outside, so that its hits push ours back to the middle of the recorded world.
+            wantAngle = Math.atan2(p.x, p.z);
+        }
+        if (pushed > 0) {
+            pushed--;
+            away += 1.0D;
+        }
+        double gx = p.x + Math.sin(wantAngle) * away;
+        double gz = p.z + Math.cos(wantAngle) * away;
         if (onModern) {
             moveModernTarget(t, gx, gz);
             return;
@@ -996,6 +1100,7 @@ final class PacketFuzzer {
                     }
                     break;
                 case D_VELOCITY:
+                    lastKnock = frame / 1e6D;
                     p.motionX = b / 8000.0D;
                     p.motionY = c / 8000.0D;
                     p.motionZ = d / 8000.0D;
@@ -1047,8 +1152,14 @@ final class PacketFuzzer {
             }
         }
         chooseIntent(at);
+        steerAt = at;
         // PlayerControllerMP.updateController: the slot chosen last tick goes out now.
         sync(at);
+        if (toSword) {
+            // The sword's key, read after it.
+            toSword = false;
+            slot = 0;
+        }
         steer();
         boolean sneakBefore = p.sneaking;
         // 1.7.10: posY is the eye, minY + 1.62 - ySize (1.54 while sneaking, rising back over a few ticks after).
@@ -1070,7 +1181,9 @@ final class PacketFuzzer {
         if (!screen && !using && !releasedUse) {
             // 1.7 and 1.11+ pick along the current look; 1.8-1.10 with the head yaw of the tick before (MC-67665).
             mouseOver(ex, ey, ez, legacy || !Protocols.picksWithHeadYaw(protocol) ? yaw : headYaw, pitch);
-            if (intent == I_FIGHT && slot == 0 && --nextClick <= 0) {
+            if (tech != null && intent == I_FIGHT) {
+                hands(at);
+            } else if (intent == I_FIGHT && slot == 0 && --nextClick <= 0) {
                 nextClick = Math.max(1, Math.round(clickMean + (float) r.nextGaussian() * clickMean * 0.35F));
                 if (leftLock <= 0) {
                     // clickMouse: the swing, then the attack (T4) after the slot sync. 1.9+ (startAttack): the
@@ -1129,6 +1242,206 @@ final class PacketFuzzer {
         headYaw = yaw;
     }
 
+    /** The hands' keys and clicks that are due: hotbar keys, attacks, uses, as the client's tick takes them. */
+    private void hands(long at) {
+        double now = at / 1e6D;
+        plan(now);
+        int key = -1;
+        int clicks = 0;
+        int uses = 0;
+        boolean keyForClick = false;
+        for (int i = 0; i < HAND; i++) {
+            if (handWhat[i] == H_NONE || handAt[i] > now) {
+                continue;
+            }
+            switch (handWhat[i]) {
+                case H_KEY:
+                    // Each hotbar key counts once a tick, in slot order: the last one stays.
+                    key = Math.max(key, handValue[i]);
+                    keyForClick |= handValue[i] == tech.swap || handValue[i] == tech.second;
+                    break;
+                case H_CLICK:
+                    clicks++;
+                    break;
+                case H_USE:
+                    uses++;
+                    break;
+                case H_TAP:
+                    tapUntil = handAt[i] + handValue[i];
+                    break;
+                case H_JUMP:
+                    jumpUntil = handAt[i] + handValue[i];
+                    break;
+                case H_LOOK_DOWN:
+                    lookDown = true;
+                    lookFrom = now;
+                    break;
+                case H_LOOK_UP:
+                    lookDown = false;
+                    lookFrom = now;
+                    break;
+                default:
+                    break;
+            }
+            handWhat[i] = H_NONE;
+        }
+        if (key >= 0) {
+            slot = key;
+        } else if (macroLeft > 0 && --macroLeft == 0) {
+            slot = 0;
+        }
+        if (clicks > 0 && tech.macroTicks > 0) {
+            slot = tech.swap;
+            macroLeft = tech.macroTicks;
+            keyForClick = true;
+        }
+        while (clicks-- > 0) {
+            if (leftLock > 0) {
+                continue;
+            }
+            if (!modern) {
+                send(at, Pk.swing());
+            }
+            if (hit.type == Hit.ENTITY) {
+                hits++;
+                inTick += keyForClick ? 1 : 0;
+                attackTarget(at);
+                pushed = 8;
+                if (tech.reset != Technique.RESET_NONE) {
+                    // The finger lets go (or presses) some 80 ms after the click, for about 130 ms.
+                    schedule(now + 80.0D + hand.nextGaussian() * 30.0D, H_TAP,
+                            (int) Math.max(50.0D, 130.0D + hand.nextGaussian() * 40.0D));
+                }
+            } else if (hit.type == Hit.BLOCK) {
+                clickBlock(at);
+                resetBlockRemoving(at);
+            } else {
+                leftLock = 10;
+                charge = 0;
+            }
+            if (modern) {
+                send(at, Pk.swing());
+            }
+        }
+        if (uses > 0 && slot == PEARL_SLOT) {
+            sync(at);
+            if (Protocols.useSendsPosition(protocol)) {
+                // Its own position-and-look packet, which the bridge tells from a tick's (UseRotations).
+                send(at, Pk.useRotation(p.x, p.y, p.z, yaw, pitch, p.onGround));
+            } else if (Protocols.useCarriesRotation(protocol)) {
+                send(at, Pk.useRotation(sentX, sentY, sentZ, yaw, pitch, sentOnGround));
+            }
+            send(at, Pk.use(TECH_ITEMS[PEARL_SLOT], ConnectionEvents.USE_NONE));
+            if (modern) {
+                send(at, Pk.swing());
+            }
+        }
+    }
+
+    private void schedule(double at, int what, int value) {
+        for (int i = 0; i < HAND; i++) {
+            if (handWhat[i] == H_NONE) {
+                handWhat[i] = what;
+                handAt[i] = at;
+                handValue[i] = value;
+                return;
+            }
+        }
+    }
+
+    private boolean due(int what) {
+        for (int i = 0; i < HAND; i++) {
+            if (handWhat[i] == what) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** What the hands decide in this tick, from what the screen shows. */
+    private void plan(double now) {
+        if (!cTarget || lookDown) {
+            return;
+        }
+        double dx = target.x - p.x;
+        double dz = target.z - p.z;
+        double far = Math.sqrt(dx * dx + dz * dz);
+        float off = targetYaw() - yaw;
+        off -= 360.0F * Math.round(off / 360.0F);
+        double ready = lastHit + tech.rhythm * 50.0D;
+        if (tech.spamCps > 0.0D && far < 4.0D && now >= nextSpam) {
+            schedule(now + hand.nextInt(30), H_CLICK, 0);
+            nextSpam = now + 1000.0D / tech.spamCps * (1.0D + hand.nextGaussian() * 0.2D);
+        }
+        if (due(H_CLICK) && tech.spamCps == 0.0D || due(H_USE) || due(H_LOOK_DOWN)) {
+            return;
+        }
+        if (tech.falling && p.onGround && now > ready - 480.0D && far < 4.5D && !due(H_JUMP) && now > jumpUntil) {
+            schedule(now + hand.nextInt(30), H_JUMP, 60 + hand.nextInt(60));
+        }
+        if (far > 3.3D || Math.abs(off) > 25.0F || now < ready - 60.0D) {
+            return;
+        }
+        if (tech.falling && (p.onGround || p.motionY > 0.0D)) {
+            return;
+        }
+        if (tech.select && now - lastKnock > 300.0D && now < ready + 1500.0D) {
+            return;
+        }
+        double click = tech.select && now - lastKnock <= 300.0D
+                ? Math.max(now, lastKnock + 190.0D + hand.nextGaussian() * 30.0D)
+                : Math.max(now + hand.nextInt(40), ready + hand.nextGaussian() * tech.spreadMs);
+        lastHit = click;
+        schedule(click, H_CLICK, 0);
+        if (tech.swap >= 0 && tech.macroTicks == 0) {
+            planned++;
+            double key = click + tech.keyOffset(hand);
+            schedule(key, H_KEY, tech.swap);
+            double end = Math.max(click, key);
+            if (tech.second >= 0) {
+                planned++;
+                double again = end + tech.secondMs * (1.0D + hand.nextGaussian() * 0.15D);
+                double key2 = again + tech.keyOffset(hand);
+                schedule(again, H_CLICK, 0);
+                schedule(key2, H_KEY, tech.second);
+                end = Math.max(again, key2);
+            }
+            schedule(end + tech.backMs * Math.max(0.4D, 1.0D + hand.nextGaussian() * 0.25D), H_KEY, 0);
+        }
+        if (tech.flick > 0.0D && hand.nextDouble() < tech.flick) {
+            // Down in about 120 ms, throw, and back up on the other player.
+            double from = click + 60.0D + hand.nextInt(120);
+            schedule(from, H_LOOK_DOWN, 0);
+            schedule(from + 30.0D + hand.nextInt(60), H_KEY, PEARL_SLOT);
+            double use = from + 150.0D + hand.nextInt(80);
+            schedule(use, H_USE, 0);
+            schedule(use + 20.0D + hand.nextInt(60), H_LOOK_UP, 0);
+            schedule(use + 60.0D + hand.nextInt(80), H_KEY, 0);
+        }
+    }
+
+    /** The movement keys of a technique, over the fuzzer's own. */
+    private void handKeys(long at) {
+        double now = at / 1e6D;
+        sneakKey = false;
+        wTap = 0;
+        jumpKey = now < jumpUntil;
+        double dx = target.x - p.x;
+        double dz = target.z - p.z;
+        forward = 1;
+        if (now < tapUntil) {
+            if (tech.reset == Technique.RESET_W) {
+                forward = 0;
+            } else if (tech.reset == Technique.RESET_S) {
+                forward = -1;
+            } else {
+                sneakKey = true;
+            }
+        } else if (dx * dx + dz * dz < 2.0D) {
+            forward = 0;
+        }
+    }
+
     /** The keys only a modern client has a use for here: swap with the off hand (F), and dropping an item (Q). */
     private void modernKeys(long at) {
         if (n.nextInt(4) == 0) {
@@ -1179,6 +1492,15 @@ final class PacketFuzzer {
             return;
         }
         if (--intentLeft > 0) {
+            return;
+        }
+        if (tech != null) {
+            // Fights nearly all the time, and walks a little in between.
+            intent = cTarget && hand.nextInt(8) > 0 ? I_FIGHT : I_WALK;
+            intentLeft = intent == I_FIGHT ? 200 + hand.nextInt(400) : 20 + hand.nextInt(60);
+            toSword = true;
+            lookDown = false;
+            java.util.Arrays.fill(handWhat, H_NONE);
             return;
         }
         int pick = r.nextInt(100);
@@ -1359,6 +1681,21 @@ final class PacketFuzzer {
             wantYaw = (float) Math.toDegrees(Math.atan2(-gx, gz));
             forward = 1;
         }
+        if (tech != null && intent == I_FIGHT && cTarget && !goal) {
+            handKeys(steerAt);
+            if (lookDown || steerAt / 1e6D - lookFrom < 160.0D) {
+                // A flick: most of the way in two or three ticks, with a hand's error.
+                float up = lookDown ? 82.0F + aimNoisePitch : wantPitch;
+                float d = up - pitch;
+                float wy = wantYaw - yaw;
+                wy -= 360.0F * Math.round(wy / 360.0F);
+                float count = mouseStep * 0.15F;
+                double share = 0.45D + hand.nextDouble() * 0.25D;
+                turn((int) Math.round((lookDown ? wy * 0.2D : wy * share) / count + hand.nextGaussian() * 2.0D),
+                        (int) Math.round(d * share / count + hand.nextGaussian() * 2.0D));
+                return;
+            }
+        }
         // M5: whole mouse counts per tick, a share of the way with a cap.
         float stepDeg = mouseStep * 0.15F;
         float dyaw = wantYaw - yaw;
@@ -1513,7 +1850,10 @@ final class PacketFuzzer {
     private void attackTarget(long at) {
         sync(at);
         send(at, Pk.attack(TARGET));
-        if (p.sprinting) {
+        // 1.9+: only a charge above 0.9 slows (attack speed 20 from ViaVersion: a tick after the last reset).
+        boolean charged = tech == null || !modern || charge >= 1;
+        charge = 0;
+        if (p.sprinting && charged) {
             // V5: a knockback hit slows and stops the sprint; with the sprint key down it starts again in the same tick
             // (no C0B).
             p.motionX *= 0.6D;
@@ -1806,6 +2146,12 @@ final class PacketFuzzer {
         }
         p.moveSpeed = (float) (0.10000000149011612D * (sprint ? 1.3000000119209290D : 1.0D));
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+        // Player.tick, 1.9+: one more, and none when the hand holds another item than a tick ago.
+        charge++;
+        if (slot != chargeSlot) {
+            chargeSlot = slot;
+            charge = 0;
+        }
         crouchedPose = keySneak && !(p.flying && Protocols.flyingShiftStands(protocol));
         if (p.flying && p.onGround) {
             // Landing stops the flight (onLivingUpdate after the move).

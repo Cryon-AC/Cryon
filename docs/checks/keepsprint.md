@@ -205,7 +205,7 @@ in front of a hit resets nothing, and the hit is judged as the client's own char
 |---|---|
 | an arm swing, an aborted dig, the packets 40 ms late, or an axe "used" every tick | 75 and more |
 | an arm swing and 40 ms late | 11-24 (1.9-1.21.1), 75 (1.21.5+) |
-| another hotbar slot (a new item does reset the charge) | 278 by AutoToolB (`autotool.md`) |
+| another hotbar slot (a new item does reset the charge) | 26 by AutoToolB (`autotool.md`) |
 
 KeepSprintB confirms x0.00 in each release; KeepSprintA confirms no stronger slowdown. With the charge ignored the same
 legit runs fail (the uncharged sprint hits do not slow), so the test needs the model.

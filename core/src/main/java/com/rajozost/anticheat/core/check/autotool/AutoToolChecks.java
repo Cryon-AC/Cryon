@@ -33,15 +33,23 @@ import java.util.function.Supplier;
  * packets: a switch is taken as the START's own only where the span is certainly one tick ({@link
  * PlayerContext#tickGapAt}); otherwise the start is not judged. O(1) per packet, no allocation unless it reports.
  *
- * <p>AutoToolB: the hotbar switched to another slot in the very tick of a hit on a player, hit after hit (AutoWeapon,
- * attribute and axe swap macros: the server takes the enchantments of the item in hand at the hit and the damage of the
- * one it ticked with; and a switch at every hit keeps a 1.9+ client's attack charge unknown, {@code AttackCharge}). A
- * hand switches to its weapon once and then hits, and it switched away to use something: a hit after another slot's
- * item was used since the last hit (a rod, food, a block) does not count. {@code margin} (14) or more of the last
- * {@value #HIT_WINDOW} hits fail each further one. Every bundled and archived trace: 21 of 53,232 hits came in a
- * switch's tick, at most 3 of 16; the rest of the margin is for a hand that plays with the wheel while it clicks (7
- * notches and 10 clicks a second reach 13). A 1.9+ client's switch is the hit's own where the span is one tick ({@link
- * PlayerContext#likelyGap}); otherwise the hit is not counted.
+ * <p>AutoToolB: the hotbar switched to another slot in the very tick of a hit on a player, hit after hit, faster or
+ * steadier than a hand (AutoWeapon, attribute and axe swap macros: the server takes the enchantments of the item in hand
+ * at the hit and the damage of the one it ticked with; and a switch at every hit keeps a 1.9+ client's attack charge
+ * unknown, {@code AttackCharge}). A hit after another slot's item was used since the last hit (a rod, food, a block) does
+ * not count. The switch alone is no proof: a practised hand presses the key with the click at every timed hit (attribute
+ * swapping), and a key up to a tick early sends its {@code C09} in the click's tick too. What no hand does:
+ * <ul>
+ *   <li><b>Fast</b>: {@code margin} (14) or more of the last {@value #HIT_WINDOW} hits switched, all within
+ *       {@value #FAST_TICKS} ticks (over 6 hits a second, each with its key). A hand that plays with the wheel while it
+ *       clicks (7 notches and 10 clicks a second) reaches 13.</li>
+ *   <li><b>Steady</b>: the switch away again comes the same number of ticks after the hit, hit after hit. Two presses
+ *       {@code x} ms apart are always {@code floor} or {@code ceil} of {@code x / 50} ticks apart, whichever the ticks'
+ *       phase says, so a hand whose gap spreads by only 5 ms still leaves its usual count at one hit in thirteen
+ *       ({@link #HAND_SAME}). A run is weighed against that hand; about {@value #STEADY_HITS} hits with one count fail.</li>
+ * </ul>
+ * Every bundled and archived trace: 21 of 53,232 hits came in a switch's tick. A 1.9+ client's switch is the hit's own
+ * where the span is one tick ({@link PlayerContext#likelyGap}); otherwise the hit is not counted.
  */
 public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerContext.DigListener,
         PlayerContext.PlaceListener, PlayerContext.TickListener {
@@ -52,6 +60,16 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     static final int RECENT_TICKS = 20;
     /** AutoToolB: hits on players looked at. */
     public static final int HIT_WINDOW = 16;
+    /** AutoToolB: the most ticks the last {@value #HIT_WINDOW} hits may take for each to be too fast for a key of its own. */
+    static final int FAST_TICKS = 48;
+    /** AutoToolB: the largest share of its switches back a hand can make after its usual number of ticks. */
+    static final double HAND_SAME = 0.92D;
+    /** AutoToolB: hits in a row with one count that fail: {@link #HAND_SAME} to the power of it is about 1 in 9,000. */
+    public static final int STEADY_HITS = 110;
+    /** What a hit with another count takes from the run: a module misses its own count at most once in 50 hits. */
+    private static final double STEADY_MISS = Math.log((1.0D - HAND_SAME) / 0.02D) / Math.log(0.98D / HAND_SAME);
+    /** A switch back later than this is not the hit's. */
+    private static final int MAX_BACK_TICKS = 40;
     private static final long NEVER = Long.MIN_VALUE / 2;
 
     private final Supplier<CheckConfig> config;
@@ -95,6 +113,16 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     private int swapCount;
     private int mostSwaps;
     private long hits;
+    /** The tick each of the last hits came in. */
+    private final long[] hitTicks = new long[HIT_WINDOW];
+    /** The tick of the last switched hit while its switch back is awaited, else {@link #NEVER}. */
+    private long swapHit = NEVER;
+    /** The slot changed again in this tick, after the tick of the switched hit. */
+    private boolean backThisTick;
+    /** The run's number of ticks from the hit to the switch back, and its hits (less what others took). */
+    private int steadyTicks;
+    private double steady;
+    private double mostSteady;
 
     public AutoToolChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -126,6 +154,7 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         usedInSlot = false;
         switchedThisTick = true;
         switchTick = tick;
+        backThisTick |= !hitThisTick && swapHit != NEVER;
     }
 
     /** AutoToolB at the end of a tick with a hit on a player. */
@@ -137,22 +166,51 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         boolean swap = hitAfterSwitch && !usedOtherSlot;
         usedOtherSlot = false;
         if (swap && player.likelyGap() != 0) {
+            swapHit = NEVER;
             return;
         }
         hits++;
+        long span = tick - hitTicks[swapNext];
+        hitTicks[swapNext] = tick;
         if (swapped[swapNext]) {
             swapCount--;
         }
         swapped[swapNext] = swap;
         swapNext = (swapNext + 1) % HIT_WINDOW;
         if (!swap) {
+            swapHit = NEVER;
             swaps.pass(s);
             return;
         }
+        swapHit = tick;
         mostSwaps = Math.max(mostSwaps, ++swapCount);
-        if (swapCount >= s.margin) {
+        if (swapCount >= s.margin && span <= FAST_TICKS) {
             swaps.fail(player, s, sink, 0.0D, String.format("switched to slot %d in the tick of the hit, %d of the last"
-                    + " %d hits like that", slot, swapCount, HIT_WINDOW));
+                    + " %d hits like that, in %d ticks", slot, swapCount, HIT_WINDOW, span));
+        }
+    }
+
+    /** AutoToolB at the end of the tick in which the weapon of the last switched hit was put away. */
+    private void judgeBack(PlayerContext player) {
+        int back = (int) (tick - swapHit);
+        swapHit = NEVER;
+        CheckSettings s = config.get().get(CheckType.AUTOTOOL_B);
+        if (!s.enabled) {
+            return;
+        }
+        if (back != steadyTicks) {
+            steady -= STEADY_MISS;
+            if (steady <= 0.0D) {
+                steady = 1.0D;
+                steadyTicks = back;
+            }
+            return;
+        }
+        steady = Math.min(STEADY_HITS, steady + 1.0D);
+        mostSteady = Math.max(mostSteady, steady);
+        if (steady >= STEADY_HITS) {
+            swaps.fail(player, s, sink, 0.0D, String.format("switched to another slot in the tick of the hit and away"
+                    + " again exactly %d ticks after it, %d hits like that", back, STEADY_HITS));
         }
     }
 
@@ -258,6 +316,13 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
             heldExact = player.tickGap() == 0;
         }
         tick++;
+        if (swapHit != NEVER && (player.likelyGap() != 0 || tick - swapHit > MAX_BACK_TICKS)) {
+            // Ticks may be missing between the hit and the switch back, or it is none.
+            swapHit = NEVER;
+        } else if (backThisTick) {
+            judgeBack(player);
+        }
+        backThisTick = false;
         if (hitThisTick) {
             hitThisTick = false;
             judgeHit(player);
@@ -289,6 +354,11 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
 
     public int mostSwaps() {
         return mostSwaps;
+    }
+
+    /** AutoToolB: the longest run of switches back with one number of ticks (fails at {@value #STEADY_HITS}). */
+    public double mostSteady() {
+        return mostSteady;
     }
 
     public long failures() {
