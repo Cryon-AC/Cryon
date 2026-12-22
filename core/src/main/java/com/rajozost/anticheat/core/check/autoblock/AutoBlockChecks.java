@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 
 import java.util.function.Supplier;
 
@@ -33,20 +34,39 @@ import java.util.function.Supplier;
  * Exact: no margin. Not judged in a tick the camera may have been on another entity (several client ticks between
  * two flying packets) or spectator mode is possible; A not in creative (the client swaps the stack in hand itself).
  * O(1) per packet, no allocation unless it reports.
+ *
+ * <p>1.9+ clients (ViaVersion), as a version branch: the key handling is the same ({@code Minecraft.handleKeybinds}:
+ * no click while an item is in use, the held-key repeat only while none is), but the sword block is what ViaVersion
+ * gives the client ({@link SwordBlocking}). With the shield patch the client blocks with a shield ViaVersion takes away
+ * at every release, drop and other use and gives back with the next block, through packets of its own: until the
+ * client answered a transaction written after such a moment ({@link #VIA_MARGIN}), its block may end without a
+ * packet, or (no-delay mode) not have started. With the shield patch off a sword {@code C08} starts nothing, and is
+ * not tracked. A 1.9+ client predicts drops and window clicks itself, so either may end its use. Spans that may hold
+ * skipped ticks are not one tick for B, and the translator's idle packet is no tick for either.
  */
 public final class AutoBlockChecks implements PlayerContext.FlagListener, PlayerContext.ItemUseListener,
-        PlayerContext.PlaceListener, PlayerContext.TickListener {
+        PlayerContext.PlaceListener, PlayerContext.TickListener, PlayerContext.DigListener,
+        PlayerContext.WindowListener, PlayerContext.DeathListener {
 
     private static final int USE_THEN_RELEASE = 1;
     private static final int RELEASE_THEN_USE = 2;
+    /**
+     * Transactions that may be written between ViaVersion's handling of a client packet and the shield packet it
+     * sends for it: ViaVersion queues that packet on the connection's event loop ({@code scheduleSend}), behind
+     * transaction writes already queued there (one per server tick, {@code Pinger}). The client has processed it once
+     * it answered the {@code VIA_MARGIN}th transaction written after the moment: 3 covers two queued writes (100 ms
+     * of backlog on the event loop). {@code ModernAutoBlockTest} fails with 1 when a write is queued.
+     */
+    static final int VIA_MARGIN = 3;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
+    /** {@link SwordBlocking} feature bits of this server's ViaVersion (0: none or unknown). */
+    private final int via;
     private final SubCheck reblock = new SubCheck(CheckType.AUTOBLOCK_A);
     private final SubCheck sameTick = new SubCheck(CheckType.AUTOBLOCK_B);
 
     // The use the client surely still holds (sword block or bow draw), and the tick it started in.
-    private long tickIndex;
     private int useKind = ConnectionEvents.USE_NONE;
     private long useTick;
     /** Transaction written before the last server packet that may end the client's item use. */
@@ -59,6 +79,17 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
      * sword made the next attacks within one round trip unjudged.
      */
     private long useEndSeq = Long.MAX_VALUE;
+    /** Flying packets that may end a client tick (not the translator's idle packet): the tick clock. */
+    private long tickIndex;
+    /** 1.9+: the last flying packet was the translator's idle packet. */
+    private boolean afterIdlePacket;
+    /**
+     * {@link SwordBlocking#VIA_SHIELD}: ViaVersion's {@code blocking} flag as far as the packets show (set by every
+     * sword {@code C08}, cleared by a release, drop or other use), and the last transaction that may have been
+     * written before ViaVersion's shield packet for the last such moment (taken away, given back, or synced).
+     */
+    private boolean viaBlocking;
+    private long viaShieldSeq = Long.MIN_VALUE;
 
     // A: C08s of this tick sent while the earlier use surely still went on.
     private int reblocks;
@@ -74,8 +105,14 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
     private long judgedTicks;
 
     public AutoBlockChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, 0);
+    }
+
+    /** {@code via}: the {@link SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
+    public AutoBlockChecks(Supplier<CheckConfig> config, ViolationSink sink, int via) {
         this.config = config;
         this.sink = sink;
+        this.via = via;
     }
 
     // ---- packets ---------------------------------------------------------------------------------------------------
@@ -93,9 +130,23 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
     @Override
     public void onItemUse(PlayerContext player, int kind) {
         click(player);
-        boolean held = kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW;
+        int sword = SwordBlocking.of(player.protocol(), via);
+        boolean held = kind == ConnectionEvents.USE_BOW
+                || kind == ConnectionEvents.USE_BLOCK && sword != SwordBlocking.NONE;
+        long acked = player.latency().ackedSequence();
+        if (sword == SwordBlocking.VIA_SHIELD) {
+            if (kind != ConnectionEvents.USE_BLOCK) {
+                // Another item: ViaVersion takes its shield away (and its blocking flag).
+                viaShield(player, false);
+            } else if (!viaBlocking) {
+                // The first block since: ViaVersion gives the shield back (with no-delay-shield-blocking this C08 is
+                // the main hand's, sent whether or not the client already had a shield to block with).
+                viaShield(player, true);
+            }
+            held &= kind != ConnectionEvents.USE_BLOCK || acked > viaShieldSeq;
+        }
         // Sent before the client processed a server packet that ends the use: that packet ends this one.
-        boolean tracked = held && player.latency().ackedSequence() > serverEndSeq;
+        boolean tracked = held && acked > serverEndSeq;
         if (!tracked && surelyUsing(player)) {
             return; // a C08 while an earlier use surely goes on (A) does not end that use
         }
@@ -106,6 +157,11 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        if (SwordBlocking.of(player.protocol(), via) == SwordBlocking.VIA_SHIELD) {
+            // A release takes ViaVersion's shield away; a slot change, or a server packet for the slot in hand, may
+            // sync it (show-shield-when-sword-in-hand): sent after the moment it answers.
+            viaShield(player, viaBlocking && fromServer);
+        }
         if (!fromServer) {
             useKind = ConnectionEvents.USE_NONE;
             return;
@@ -114,6 +170,56 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
         if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
             useEndSeq = serverEndSeq;
         }
+    }
+
+    @Override
+    public void onDig(PlayerContext player, int action, long nanos) {
+        if ((action == ConnectionEvents.DIG_DROP_STACK || action == ConnectionEvents.DIG_DROP_ITEM)
+                && SwordBlocking.of(player.protocol(), via) != SwordBlocking.VANILLA) {
+            // 1.9+ drops the stack in hand itself (1.8.9 waits for the server's S2F); ViaVersion takes its shield away.
+            if (SwordBlocking.of(player.protocol(), via) == SwordBlocking.VIA_SHIELD) {
+                viaShield(player, false);
+            }
+            useKind = ConnectionEvents.USE_NONE;
+        }
+    }
+
+    @Override
+    public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
+    }
+
+    @Override
+    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
+    }
+
+    @Override
+    public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
+        int sword = SwordBlocking.of(player.protocol(), via);
+        if (sword != SwordBlocking.VANILLA) {
+            // A 1.9+ client moves the stacks itself; a click on its off hand slot reaches the server as a throw
+            // (ViaVersion), and may take the shield it blocks with. ViaVersion may sync the shield after any click.
+            if (sword == SwordBlocking.VIA_SHIELD) {
+                viaShield(player, viaBlocking);
+            }
+            useKind = ConnectionEvents.USE_NONE;
+        }
+    }
+
+    @Override
+    public void onWindowClose(PlayerContext player, boolean fromServer) {
+    }
+
+    @Override
+    public void onSelfDeath(PlayerContext player, long nanos) {
+        if (SwordBlocking.of(player.protocol(), via) == SwordBlocking.VIA_SHIELD) {
+            viaShield(player, false); // ViaVersion clears its blocking flag (and shield) at the respawn
+        }
+    }
+
+    /** A moment ViaVersion may send the client a shield packet of its own; {@code blocking}: its flag after it. */
+    private void viaShield(PlayerContext player, boolean blocking) {
+        viaBlocking = blocking;
+        viaShieldSeq = player.latency().sentSequence() + VIA_MARGIN - 1;
     }
 
     @Override
@@ -166,7 +272,19 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
             // server packet that replaced it once the client may have processed it.
             useKind = ConnectionEvents.USE_NONE;
         }
-        tickIndex++;
+        // 1.9+: the translator's idle packet comes on its own clock, so it may split one client tick; a span that may
+        // hold skipped ticks may hold a release and a later tick's use.
+        boolean oneTick = true;
+        if (player.skipsTicks()) {
+            boolean idle = player.tickStatusOnly();
+            oneTick = !idle && !afterIdlePacket && player.skippedBeforeTick() == 0;
+            afterIdlePacket = idle;
+            if (!idle) {
+                tickIndex++;
+            }
+        } else {
+            tickIndex++;
+        }
         if ((clicks == 0 && !released) || player.cameraAwayThisTick()
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
@@ -185,7 +303,7 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
             }
         }
         CheckSettings b = cfg.get(CheckType.AUTOBLOCK_B);
-        if (b.enabled && released) {
+        if (b.enabled && released && oneTick) {
             judgedTicks++;
             if (order != 0) {
                 sameTick.fail(player, b, sink, 1.0D, order == RELEASE_THEN_USE
