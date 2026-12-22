@@ -441,7 +441,7 @@ public enum CheckType {
     // AimJ (the turn's correlation with the target's moves peaked at 0-1 ticks) and AimO (the yaw tracked with a frozen
     // pitch) went into AimP on 2026-12-22. The IDs are never reused.
     /**
-     * GCD fix: in fights, 28 of 32 turns whose float tells land on the float of a turn applied once per tick by whole
+     * GCD fix: in fights, 21 of 24 turns whose float tells land on the float of a turn applied once per tick by whole
      * mouse steps, not on the one a mouse makes frame by frame.
      */
     AIM_K("Aim", "K", "aim turned by whole mouse steps once per tick, not frame by frame like a mouse (GCD fix)"),

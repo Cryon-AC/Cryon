@@ -2,25 +2,44 @@
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
-Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
+Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.leftClicksThisTick()`
+(`LeftClicks`).
 
 ## What counts as a click
 
-A 1.8.9 client sends one `C0A` swing per left click (`clickMouse`), also when it misses. Swings that are not clicks:
+A 1.8.9 client sends one `C0A` swing per left click (`clickMouse`), also when it misses. Two other things swing:
 
-| Swing | Excluded by |
-|-------|-------------|
-| Holding the button on a block: one swing per tick while breaking, through the 5-tick `blockHitDelay` after a break, and per tick when instant-breaking (a new `C07 START` each tick) | any `C07` in the last 6 client ticks, or a dig still running (`PlayerControllerMP.isHittingBlock`: START without ABORT/FINISH) |
+- **A placed block**: the first swing after a `C08` with a block face (not 255) in the same tick.
+- **The button held on a block** (`sendClickBlockToController`), the last thing of a tick (`runTick`) and at most one
+  swing in it.
+
+So of a tick's swings all but the last are clicks, and `LeftClicks` decides the last one by the client's own state:
+
+| At the end of the tick | The last swing is |
+|---|---|
+| A `C07` ABORT was the tick's last dig packet: the button is up, or the click hit something else | a click |
+| Swings after the tick's START or FINISH | the held button (a START's own swing comes before it) |
+| An attack in the tick: the crosshair is on an entity | a click |
+| A dig runs (START without ABORT or FINISH, no attack since) | the held button |
+| Up to 5 swings after a FINISH or a START in creative (`blockHitDelay`, counted down only while the button is held on a block) | the held button |
+| The button held after an ABORT: back on the block `onPlayerDamageBlock` digs on without a new START (from 1.14 also when a broken block comes back): a swing per tick with the look on the last started block, until a START, the FINISH or two swings in one tick. An attack or a miss in between does not end it (#323): the button held on after a hit digs on once the opponent is out of the crosshair (`ResumedDig`) | the held button |
+| Anything else, also right after a release (`C07` 5) | a click |
+
+From 1.15 a drop (Q) swings right after its `C07`; that swing is left out too. A swing that may be the held button's is
+never counted, so digging cannot look like clicking; a click may be missed in the 5 swings after a broken block and
+while a dig seems to run.
+
+Until 2026-12-22 every swing in the 6 ticks after any `C07` was left out, also after a sword block let go or a click on
+the ground (START, ABORT). A clicker that hit the ground with every fourth click had 2 of its 700 clicks counted, one
+that let go of a sword block before every fifth click 1 of 700 (tests `clicksOnTheGroundAreJudged`,
+`clicksRightAfterAReleaseAreJudged`). `PlayerContext.clicksThisTick()` still counts that way for the other checks that
+use it, for AutoClickerI's runs (a click in every tick at a block is what a held button looks like) and for every
+AutoClicker check on a modern server, which only infers when a dig ends ("Modern servers" below).
 
 A START that breaks at once (hardness 0: grass, flowers, torches; any block in creative) leaves `isHittingBlock` as it
-was, and no ABORT follows. Before 2026-12-20 such a START counted as a running dig until the next slow dig ended, so
-after one blade of grass no click counted for the rest of the session (AutoClicker blind, CombatScoreA accuracy 100 %;
-archive trace `mc-test-prediction-0021`: two more AutoClickerD/I flags on the same 1-tick clicking after the grass).
-A 1.7 client digs the block ViaRewind shows it (slime is glass there). Left open: instamine of a block with hardness
-(Efficiency, Haste) still counts as a running dig until the next ABORT/FINISH, since effects, water and ground can make
-the same dig slow (`DigClickTest`).
-| Holding the button after an ABORT: when the crosshair leaves the block, `resetBlockRemoving` aborts but keeps the block; back on it, `onPlayerDamageBlock` digs on and swings every tick without a new START (from 1.14 also when a broken block comes back) | a swing per tick with the look on the last started block and no attack in the tick, until a START, the FINISH or two swings in one tick (`ResumedDig`; a new click on the block would send a START). An attack or a miss in between does not end it (2026-12-22, #323): the button held on after a hit digs on once the opponent is out of the crosshair (`sendClickBlockToController`) |
-| A successful block placement swings right after its `C08` | the first swing after a `C08` with a block face (not 255) in the same tick |
+was, and no ABORT follows. A 1.7 client digs the block ViaRewind shows it (slime is glass there). Left open: instamine
+of a block with hardness (Efficiency, Haste) still counts as a running dig until the next ABORT, FINISH or attack, since
+effects, water and ground can make the same dig slow (`DigClickTest`).
 
 Clicks are counted per client tick (flying packet), not per arrival time, so ping, packet bursts and freezes never
 change the rate. Teleport answers are not ticks.
@@ -28,7 +47,8 @@ change the rate. Teleport answers are not ticks.
 1.9+ clients (ViaVersion, from 2026-12-21): the swing after an attack is the click, and the swing after a successful
 item use (`C08` face 255) is not one. 1.9-1.21.1 send no flying packet in an idle tick, so a span may hold skipped
 ticks: its clicks are spread over them for A and C, and B, D, E/G, H, I and J judge only intervals of known length
-(`docs/CLIENT-1.9.md`, "KillAura and AutoClicker").
+(`docs/CLIENT-1.9.md`, "KillAura and AutoClicker"). Their held button swings once in each skipped tick, so a span of
+theirs counts no click while a dig runs or in the 6 spans after one.
 
 ## AutoClickerA
 
@@ -142,7 +162,8 @@ KillAura traces; a few failures fewer each), legit 0. Trace: `legit-alfa-after-a
 **Pauses and attacks (2026-12-06, external review).** The 3 s clear let a clicker that is only on in fights of fewer
 than 100 clicks (D) or 300 (B) with 3 s+ breaks never be judged. Now a 3 s pause only clears E (its run of tight
 judgements stays a run of continuous clicking) and makes D wait for 10 new intervals before it judges again (the newest
-10 are then all after the pause); B and D keep their windows until a pause of 30 s (600 ticks). Every tick also counts
+10 are then all after the pause); B and D keep their windows until a pause of 30 s (600 ticks; since 2026-12-22 also over
+that, see "Short fights with long breaks"). Every tick also counts
 at least as many clicks as attacks (a 1.8.9 attack is always a click): a dig that is never finished or a `C08` before
 every swing no longer hides the clicks from A-F. AutoClickerF judges every 50 fast windows of all sessions together, so
 sessions shorter than 50 windows are judged too. Corpus 0 legit failures; tests `shortFightsWithPausesAreJudgedTogether`,
@@ -169,8 +190,8 @@ Every 10 intervals the last 100 (within series, as for B and D) are judged. With
 outlier when it is neither `floor(m)` nor `floor(m) + 1` ticks (at 13 clicks/s: a double click in one tick, or a gap of
 3+ ticks). A judgement is **tight** at 12.5+ clicks/s with at most `margin` (0) outliers. 5 tight judgements in a row
 (140 intervals) fail, every further one too: weight 1, threshold 2.5 (confirmed at 7 in a row), a passed judgement
-removes 0.5. Window and run outlast pauses up to 30 s while the window's mean gap is 1+ tick (20 clicks/s or less);
-a 3 s pause only restarts the judgement step, so the clicking after it is judged at the same steps as before
+removes 0.5. Window and run outlast pauses while the window's mean gap is 1+ tick (20 clicks/s or less; over a break of
+30 s+ see "Short fights with long breaks"); a 3 s pause only restarts the judgement step, so the clicking after it is judged at the same steps as before
 (2026-12-20, issue #37). A faster window (band 0-1, drag and butterfly) still starts over after a 3 s pause. O(1) per interval (a histogram of the window). Log and alert only.
 
 Why: a hand at 12.5+ clicks/s puts a double click or a longer pause in every ~100 clicks; a clicker that randomises a
@@ -275,7 +296,7 @@ series, gaps up to 20 ticks, 0 for several clicks in one tick) H keeps the short
 at least 2 ticks between them and the same pair as the block before extends the run; `margin` (5) blocks in a row
 (250 intervals) fail, and every further block too: weight 1, threshold 2.5, a passed block removes 0.5. A spread of
 0-1 (only 1- and 2-tick gaps) is D and E's case and resets the run. Until 2026-12-20 the 3 s pause reset it like E; now
-blocks and run outlast pauses up to 30 s, and a longest gap above 4 ticks counts only when the block reaches it 3+ times
+blocks and run outlast pauses, and a longest gap above 4 ticks counts only when the block reaches it 3+ times
 (see "Red team: clickers built to look human"). O(1) per interval.
 
 | Traces | Most equal-bound blocks in a row | AutoClickerH |
@@ -353,8 +374,7 @@ check. Log and alert only (ban-vl 0). The human model's fastest hand (18 CPS, `l
 Vape Extra/Extra+ draw a fast delay and add a "drop" to some clicks. At tick resolution that is one or two common
 gaps (1-2 ticks at 12-20 CPS) plus a shelf at 3-4 ticks that stops dead: Vape Extra+ 004 has 26 gaps of 3 ticks, 20
 of 4 and none of 5-20 in 415. A hand's slow gaps are hesitations that thin out tick by tick (delta002: 71, 38, 12, 17,
-8, 18 gaps of 3-8 ticks). Every 10 intervals the last 200 (within series, as for B and D; cleared after a 30 s pause)
-are judged at 10+ CPS: a gap `g` of 3-6 ticks, at least 2 above the most common gap, with at least 8 intervals and at
+8, 18 gaps of 3-8 ticks). Every 10 intervals the last 200 (within series, as for B and D) are judged at 10+ CPS: a gap `g` of 3-6 ticks, at least 2 above the most common gap, with at least 8 intervals and at
 least half the count of `g - 1` (the shelf), and not one interval of `g + 1` to `g + 3` ticks (the cliff). `margin` (4)
 such judgements in a row fail, and every further one: weight 1, threshold 2.5, a passed judgement removes 0.5. O(1) per
 interval (a histogram of the window), O(21) per judgement, no allocation. Log and alert only (ban-vl 0, no
@@ -471,6 +491,76 @@ not on the spoof; it is 94 ms (next step HitboxB/MisplaceB), see `docs/REDTEAM.m
   `TRACE-LISTE` A5).
 - *Tight clicking in combos* (`clicker-burst`): 12.5 CPS since E keeps its window (issue #37); below that E does not
   judge and G only from 10.5 CPS down.
+
+## Red team: short fights with long breaks, clicks hidden by digs (2026-12-22, #326)
+
+Three more attacks on a bounded clicker (delay drawn from the mean ± a spread), 60 s of clicking, on main and after this
+change (`RedTeam.java`, `docs/REDTEAM.md`):
+
+| Attack | What it does | Hole on main | Now | Next step caught by |
+|---|---|---|---|---|
+| `clicker-ground` | part of the clicks hit the ground (`C0A`, START, ABORT) | 14.1 CPS on the target (35 % on the ground) | **12.3** (none on the ground: `clicker-fixed`) | E |
+| `clicker-blockhit` | a tick of sword block after part of the clicks | 8.0 (every click hits, and an attack always counted) | 8.0 | H |
+| `clicker-fights` | fights of 3-8 s with 35 s between them | 17.3 | **16.0** (closes with time, see below) | H |
+
+**Closed: clicks around a dig.** Every swing within 6 ticks of any `C07` was left out, so a click on the ground or a sword
+block let go now and then hid the clicks around it, and the gaps that were left looked like a hand's. A-H and J now count
+every left click (see "What counts as a click"). On the legit corpus that alone made two failures: H saw
+`keepsprint-slinky-trace6` reach both its bounds in 5 blocks in a row (all 284 gaps are 1-3 ticks), and I took the held
+button around a sword release in `legit-staircase-stack-1` for a run (13 and 14 clicks in consecutive ticks). H therefore
+asks for twice the blocks where a block has such a click, and I does not count them. G counts such a click as one left
+out, a gap twice as long, which is what main did: a steady hand clicks on whether it hits a player or the ground, and G
+confirmed 7 of the 16 legit crystal fights of `CrystalPvpTest` that a 1.21.2+ client plays.
+
+**Closed: short fights with long breaks.** A pause of 30 s cleared every window, so a clicker used for less than 100-300
+clicks per fight, 30 s+ apart, was never judged by B, D, E, G, H and J. Keeping the windows over such a break is not enough:
+a hand is rested in every fight, and the steadiest corpus hands kept that way for a whole evening
+(`HumanClicks`, 60 fights 31-60 s apart) fail E's 5 judgements in 11 of 40 sessions. So a window over a break counts, but a
+failure needs a run several times as long; a shorter one neither fails nor passes:
+
+| Check | Run within a fight | Over a break of 30 s+ | Longest run of a simulated hand over breaks |
+|---|---|---|---|
+| B | 1 judgement (300 clicks) | 30 (880) | 23 |
+| D | 1 (100) | 10 (190) | 3 |
+| E | 5 (140) | 40 (490) | 26 |
+| G | 8 (170) | 24 (330) | 18 |
+| H | 3 blocks (150; 6 with clicks around a dig) | 9 (450) | 8 |
+| J | 4 (230) | 25 (440) | 11 |
+
+The last column is the longest run in 5,040 sessions of 60 fights (seven fitted hands, fights of 2-6, 4-15 and 5-9 s,
+breaks of 31-60 s, frames of 16.7 ms): no confirmed flag from any of these checks. AutoClickerI flags the model of
+`legit-highping-200ms-25min` (69 clicks, the loosest fit) as it did before.
+
+Clickers in fights of 3.5 s, 36 s apart, 10 sessions of 15 minutes (24 fights) per cell, main → now:
+
+| | ± 10 % | ± 17 % | ± 25 % |
+|---|---|---|---|
+| 13 CPS | 1 → 10 | 4 → 10 | 2 → 7 |
+| 14 CPS | 3 → 10 | 1 → 10 | 2 → 5 |
+| 15 CPS | 1 → 10 | 2 → 9 | 0 → 2 |
+| 16 CPS | 4 → 10 | 1 → 10 | 0 → 5 |
+| 17 CPS | 2 → 10 | 1 → 10 | 4 → 10 |
+
+**Corpus, archive and simulator.** No legit failure. The legit click series cut into fights of 20-180 clicks with 31 s+
+between them (20 traces, 40 ways each) give one failure, unconfirmed, and main gives the same one. Crystal fights with
+the seven corpus hands on both buttons (735 of 5 minutes, seven releases): no failure of any AutoClicker check. More on
+real clickers:
+`backtrack-drip-delay100-alfa-03` J 0 → 9 (no AutoClicker flag before), `autoclicker-drip-002` E 13 → 31, `-004` 10 → 25,
+`-007` 4 → 7, `lagrange-drip-delay100-alfa` D 54 → 74, `velocity-test3022` H 2 → 4. Less: `autoclicker-drip-011` B 6 → 2
+and E 14 → 7 (its sword blocks swallow clicks, and the gaps they leave now count), `backtrack-vape-latency100` H 4 → 3.
+
+`clicker-fights` in the hole map is what 60 s of clicking leaves; the hole closes with time.
+
+**Known false-positive risk, not new.** The same model says E and F flag the two steadiest hands when fights are short and
+less than 30 s apart, on main as here: `velocity-LEGITCPS029` (14.7 CPS rested) in 2-6 s fights with 3-25 s between them
+is confirmed by E in 19 of 40 sessions, and 57 % of its fast windows are near-tight (F's margin is 12 %);
+`keepsprint-slinky-trace6` 18 %. No real trace has that many fights. A long legit trace of a fast, steady clicker in short
+fights decides whether E and F need more evidence there too.
+
+New with the clicks on the ground: the hand of `CrystalPvpTest` keeps one rate to 8-26 ms for minutes, without the
+hesitations every corpus hand has. As a 1.21.2+ client on obsidian, where main saw next to none of its clicks, E confirms
+it in 2 and H in 9 of 120 fights of 5 minutes (the test itself, 3 minutes and 8 seeds, stays at 0). With three times the
+blocks H still confirms 3, and `clicker-ground` rises to 15.4 CPS, above main's 14.1.
 
 ## External review (2026-12-20)
 

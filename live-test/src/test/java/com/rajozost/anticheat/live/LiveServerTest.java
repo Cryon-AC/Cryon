@@ -39,6 +39,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveServerTest {
 
     /** One bot: where it starts, what it holds, what it does and which checks must (or must not) flag it. */
+    /** {@link Role#rounds}: seconds from one to the next. */
+    static final int ROUND_SECONDS = 2;
+
     static final class Role {
         final String name;
         final boolean legit;
@@ -49,6 +52,9 @@ class LiveServerTest {
         final Bot.Script script;
         final Set<String> expected = new LinkedHashSet<>();
         final List<String> setup = new ArrayList<>();
+        /** Commands sent while the bots play, one entry (its lines in one server tick) every {@link #ROUND_SECONDS}. */
+        final List<String> rounds = new ArrayList<>();
+        int round;
         /** Frame rate (0: {@code live.fps}), on a fixed schedule; transaction answers delayed (ms, a cheat). */
         int fps;
         boolean steadyFrames;
@@ -225,6 +231,18 @@ class LiveServerTest {
         late.never = "setbacks out of its fall";
         late.neverCount = () -> lateHover.lifts;
         r.add(late);
+        // Blocks a command sets are in the server's world before the client is sent them: a teleport and the platform under
+        // it in one server tick (a rescue platform). The bot falls into it for a tick (#422). 19 fps, so its ticks sweep
+        // through the server's. Taken down again before the platform goes.
+        Role platform = new Role("LegitPlatform", true, 460.5, GROUND, 400.5, -90.0F, idle()).frameCap(19);
+        String floor = "fill 459 " + (GROUND + 9) + " 399 461 " + (GROUND + 9) + " 401 ";
+        platform.rounds.add("tp LegitPlatform 460.5 " + (GROUND + 10) + " 400.5 -90 0\n" + floor + "stone");
+        platform.rounds.add("tp LegitPlatform 460.5 " + GROUND + " 400.5 -90 0");
+        platform.rounds.add(floor + "air");
+        platform.activity = "teleports and platforms";
+        platform.activityCount = () -> platform.round;
+        platform.activityMin = 12;
+        r.add(platform);
         Role phase = new Role("CheatPhase", false, 500.5, GROUND, 0.5, -90.0F, Cheats.phase(503, 0.5),
                 "PhaseA", "PhaseB", "PredictionA");
         phase.setup.add("fill 503 " + GROUND + " -3 503 " + (GROUND + 2) + " 4 stone");
@@ -349,8 +367,9 @@ class LiveServerTest {
                         role.z, role.yaw));
                 server.command("effect " + role.name + " 11 100000 255 true");
             }
-            // Arenas are built once a bot stands in them (the chunks are loaded).
-            Thread.sleep(3000);
+            // Arenas are built once a bot stands in them (the chunks are loaded), and later than BlockSync's 3 s window
+            // after the chunks: only a settled chunk shows a check that is a tick ahead of the client.
+            Thread.sleep(3500);
             for (Role role : roles) {
                 for (String cmd : role.setup) {
                     server.command(cmd);
@@ -369,6 +388,13 @@ class LiveServerTest {
             while (System.nanoTime() < end) {
                 Thread.sleep(250);
                 long at = (System.nanoTime() - begin) / 1_000_000_000L;
+                for (Role role : roles) {
+                    if (!role.rounds.isEmpty() && at >= (long) ROUND_SECONDS * (role.round + 1)) {
+                        for (String cmd : role.rounds.get(role.round++ % role.rounds.size()).split("\n")) {
+                            server.command(cmd);
+                        }
+                    }
+                }
                 if (next < events.length && at >= 10L * (next + 1) && at + 8 < seconds) {
                     if (events[next].equals("kill")) {
                         if (find(roles, "LegitRespawn") != null) {

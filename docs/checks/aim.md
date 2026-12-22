@@ -136,6 +136,8 @@ Smoothing cheats make 4-34 runs per 1,000 at 100 %. So every judged turn that do
 run weighs 2 up to a step of 0.155 degree (about 102 %) and `2 x (0.155 / step)^2` above it, and the threshold is 4:
 three runs within about 200 judged turns confirm. The cost, in 432 short simulated smoothing sessions of all
 kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red team hole grew. `AimSensitivityTest`.
+A wider scan since (420 such fights over 140 sensitivities from 28 to 200 %): 4 confirmed, all of one hand
+(`legit-player-lag75-190ms`) at 100-139 %.
 
 **Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
 speed (exact repeats of that speed are AimD).
@@ -229,14 +231,14 @@ options.txt whose single frame of whole counts misses a change by more than 40 u
 one left is locked (0 % and 200 % have `f1` exactly 64 apart: the larger is kept). 3 misses in the last 8 start over.
 Every corpus player sits exactly on a slider position (alfa 30/142 and 20/142, delta002 20, Charli 62, Bravo1 30).
 
-**Rule.** Per formula, telling turns in fights (an attack within 20 ticks) fill windows of 32; a window fails when
-`margin` (0.875, 28 of 32) landed on the formula's float. A formula is judged only once the player's own calm turns
+**Rule.** Per formula, telling turns in fights (an attack within 20 ticks) fill windows of 24; a window fails when
+`margin` (0.875, 21 of 24) landed on the formula's float. A formula is judged only once the player's own calm turns
 missed its float 4 times by a few ulps (any calm turn) and at most 75 % of the last 16 telling calm turns landed on
 it: a client that itself turns once per tick in that arithmetic never misses and is never judged. A failure weighs 2,
 threshold 3.5, decay 0.01: a second failed window within 50 passes confirms. Alerts only, ban-vl 0, no mitigation.
 Cost: up to 6 float formulas per axis per tick, no allocation.
 
-**Measured (2026-12-19, corpus + archive, 178 traces):**
+**Measured (2026-12-19, corpus + archive, 178 traces, windows of 32; today's numbers below):**
 
 | Run | AimK |
 |---|---|
@@ -248,10 +250,23 @@ The 4-6 traces not confirmed have under ~10 s of calm (the formula is never arme
 that differs from vanilla at that sensitivity fails and confirms; a client turning once per tick by a formula is never
 judged; a sensitivity change is found again.
 
-**Margin tried at 25 of 32 (2026-12-22), kept at 28.** Legit windows of the corpus hold at most 18, but the simulated
-hand reaches 21-28 at some sensitivities (106 %, 150-200 %): there a turn spread over a few frames often rounds to the
-float of the fix. Since then a window must also lie four standard deviations over the share of the player's own calm
-turns on that float (`byChance`); at most sensitivities that stays under 28.
+**Turns the mouse makes itself (2026-12-22).** A hand that keeps to a strafing player turns by the same few counts tick
+after tick, and every frame rounds the same count the same way. At some sensitivities three or four single counts add up
+to exactly the fix's float, so the same turn "matched" every time: up to 32 of 32 at 150 %, more than the player's calm
+turns (60 %) allow for. A turn now tells only if fewer than half of the ways to spread its counts evenly over 2 to 8 frames
+land on the fix's float (`framesMakeIt`). About a tenth of the telling turns go, so the window shrank from 32 to 24 turns
+at the same share. A window must still lie four standard deviations over the share of the player's own calm turns on that
+float (`byChance`).
+
+| | 32 turns, before | 24 turns, now |
+|---|---|---|
+| Legit: 14 fitted hands against a strafing player, 140 sensitivities (28-200 %), 60-240 FPS, 420 fights of 10 minutes | 50 failures in 23 fights, 12 confirmed | 0 failures |
+| Every trace as recorded (corpus + archive, 187) | 0 of 2,143 windows failed | 0 of 2,616 windows failed, most 13 of 24 |
+| Legit: the fitted and the default hand at every slider position (1,144 fights, 89,000 windows) | | 4 windows of 20 or more, none over that player's own limit |
+| GCD fix on the recorded fights, float formulas (149 runs each) | 37-39 confirmed, median 41-45 s | 38-40 confirmed, median 39-40 s |
+| Same, `(float) (a ± k * f1 * 0.15D)` | 32, 61 s | 32, 57 s |
+| Same, double sensitivity | 45-46, 20-21 s | 45-46, 18-19 s |
+| GCD fix at 27 sensitivities, 5 minutes of fighting, every formula: turns of up to 40 counts a tick | 131 of 139 confirmed | 132 |
 
 **Sensitivity search (2026-12-20).** A calm pitch change that no candidate makes at all (no whole count of any
 sensitivity) is skipped: it neither misses nor rules anything out. Before, tiny pitch nudges (0.0055 degrees every 4th
@@ -522,6 +537,17 @@ with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
 | share 0.88, smooth noise, 4 counts | 2 | 19 (AimM) |
 
 **Open:** AimM: a smoothed assist towards a wandering aim point is not yet separated from a hand; research notes are private.
+
+**AimD from 130 % up, against a strafing player (2026-12-22, open).** The fitted hands turn more evenly there than the
+default hand: 6 of 112 ten-minute fights at 130-200 % end with a confirmed AimD (three of them one hand; every player
+in the corpus is at 87 % or lower). A higher limit costs auras of a fixed speed (3-20 degrees a tick, 360 fights of 3 minutes):
+
+| Equal turns of 20 | 9 (now) | 10 | 11 | 12 |
+|---|---|---|---|---|
+| Hands, confirmed of 112 | 6 | 2 | 1 | 0 |
+| Auras, confirmed of 360 | 230 | 212 | 196 | 187 |
+
+The limit stays until a legit trace at 150-200 % shows whether a real hand does it.
 
 **AimD at high sensitivity (false flag, fixed).** At 150-200 % sensitivity one mouse step is 0.33-0.61 degree, so
 AimD's "turns of half a degree" are one or two counts, and a hand tracking a target turns by the same few counts tick

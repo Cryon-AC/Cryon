@@ -356,9 +356,10 @@ public final class CheckConfig {
      */
     public static final CheckSettings AIM_H_SETTINGS = new CheckSettings(true, true, 4.0D, 0.01D, 0.0D);
     /**
-     * AimK judges windows of 32 telling fight turns: a failure weighs 2, a passed window takes 0.01, so a second failed
-     * window within 50 passed ones is confirmed (each of the six fixes fills its own windows). Margin is the share of the window on a GCD fix's float that fails (28 of 32; a
-     * mouse lands on it at most 42 % of the time in the corpus, but up to 27 of 32 at slider 106, 187 and 200 %).
+     * AimK judges windows of 24 telling fight turns: a failure weighs 2, a passed window takes 0.01, so a second failed
+     * window within 50 passed ones is confirmed (each of the six fixes fills its own windows). Margin is the share of
+     * the window on a GCD fix's float that fails (21 of 24; a mouse reaches 13 of 24 in the corpus, and in simulated
+     * fights at every slider position more only where its calm turns land there as often and raise the limit).
      */
     public static final CheckSettings AIM_K_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 0.875D);
     /**

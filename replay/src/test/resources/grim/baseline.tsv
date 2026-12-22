@@ -92,6 +92,9 @@ attack	clicker-burst	AutoClicker	12.500000	24.000000	open	cheat
 attack	clicker-ticks	AutoClicker	15.558320	33.333333	open	cheat
 attack	clicker-ticks-capped	AutoClicker	15.669020	21.000000	open	cheat
 attack	clicker-human-model	AutoClicker	13.230987	25.751073	open	cheat
+attack	clicker-fights	AutoClicker	15.986094	24.000000	open	cheat
+attack	clicker-ground	AutoClicker	12.339469	24.000000	open	cheat
+attack	clicker-blockhit	AutoClicker	8.044255	24.000000	open	cheat
 attack	serverlag-stall	Timer	5000.000000	5000.000000	open	fp
 attack	serverlag-stall-catchup	Timer	5000.000000	5000.000000	open	fp
 attack	serverlag-tps	Timer	15.000000	15.000000	open	fp
