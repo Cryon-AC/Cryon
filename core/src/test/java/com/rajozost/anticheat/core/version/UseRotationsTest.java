@@ -79,6 +79,18 @@ class UseRotationsTest {
     }
 
     @Test
+    void aReleasedPacketIsMovementAlsoWithTheRotationLastSent() {
+        PlayerContext ctx = player(V1_20_4);
+        StringBuilder kinds = new StringBuilder();
+        ConnectionEvents log = log(ctx, kinds);
+        UseRotations uses = new UseRotations();
+        assertTrue(uses.offer(V1_20_4, ctx.self(), 0, 2, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
+        uses.release(log);
+        assertEquals("F", kinds.toString());
+        assertEquals(0, uses.held());
+    }
+
+    @Test
     void aHeldPacketWithoutAUseIsJudgedByItsRotation() {
         PlayerContext ctx = player(V1_20_4);
         StringBuilder kinds = new StringBuilder();
