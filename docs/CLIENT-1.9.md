@@ -37,6 +37,9 @@ changes on the way. Code: `core/.../version/Protocols.java` (one method per fact
 | Collision axis order | ≤1.13.2 / 1.14+ | y, x, z / y, then the larger of x and z first | 1.14 `Entity.collideBoundingBox` (Grim) |
 | Sneak edge rule | ≤1.16.1 / 1.16.2+ | on the ground / also in the air above ground (`isAboveGround`, MC-2404) | 1.16.2 `maybeBackOffFromEdge` (Grim) |
 | Status-only flying | 1.9-1.21.1 | only when onGround changes (1.21.2+: also horizontal collision) | `sendPosition` |
+| Block reach | all | 4.5 survival, 5.0 creative, to the hit point | ≤1.20.4 the pick ray's length; 1.20.5+ `blockInteractionRange()`, a hit farther than it is a miss |
+| Eye inside the clicked block | ≤1.12.2 / 1.13.2 / 1.14+ | exit face / no hit / hit at the eye, opposite face | 1.14 `VoxelShape.clip`: `start + 0.001 · ray`, `Direction.getNearest(-ray)`, `inside` set |
+| Fire under the crosshair | ≤1.15.2 / 1.16+ | not picked / picked (1/16 high floor) | 1.16 `BaseFireBlock` shape `box(0, 0, 0, 16, 1, 16)` |
 
 Facts that cannot happen on a 1.8.8 server and are not modelled: elytra (no item), riptide (no trident), crawling in
 a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
@@ -246,6 +249,57 @@ Measured:
   interval not judged) the every-tick clicker under jitter was caught once in 6 runs.
 - Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
   it).
+
+## Scaffold, Tower and FastPlace (from 2026-12-22, #303)
+
+Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
+
+- One block pick per tick, at its start (`gameRenderer.pick(1.0F)` before the key handling), from the eye at the
+  position the last tick ended with, along the release's look (formula and pick yaw above): the same instant as
+  1.8.9's `getMouseOver`. Every press calls `startUseItem` once, a held button again when `rightClickDelay` (4) ran
+  out, and all of it comes before the tick's movement packet.
+- `startUseItem` tries the main hand, then the off hand: a `USE_ITEM_ON` on the picked block, then a `USE_ITEM` if it
+  did not succeed. ViaVersion makes the main hand's `USE_ITEM_ON` a `C08` with face and cursor, cancels the off hand's
+  (an off-hand block is a ghost on the client until the server corrects it), and makes every `USE_ITEM` a `C08` with
+  face 255 and the main-hand item (`shield-blocking` drops the main hand's while it fakes sword blocking).
+- Cursor: 1.9-1.10 send 1.8's bytes, `(int) (f * 16)`; 1.11+ send floats, which ViaVersion turns back into
+  `(short) (f * 16)`: the same 1/16 cells as a 1.8.9 click (FastPlaceB, ScaffoldA/B/E/H).
+- ViaVersion drops 1.14's `inside` flag (no check reads it). 1.19+ number their block actions, which
+  ViaVersion acknowledges itself (on a Bukkit server two ticks later): the client holds the server's block updates for
+  the blocks it predicted until then, within `BlockSync`'s 3 s window for its own placements.
+- A 1.9+ jump rises 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522 (the 0.003 cutoff keeps the apex tick's 0.003 rise
+  that 1.8.9 zeroes), then falls 1.1767, 1.0247 and lands: the arc TowerA already counts. Jump Boost adds 0.1 a level
+  in every release (1.20.5+ as the `JUMP_STRENGTH` attribute).
+
+Checks (version branches; only flags, also with ViaVersion on the proxy, where the instances attached as 1.8 follow
+the release by themselves, `VersionHold.versionFree`):
+
+- **ScaffoldA-I**: `version.BlockPick` holds the release's pick: eye heights (sneaking 1.27 from 1.14, swimming 0.4 from
+  1.13 while sprint is possible, a flying 1.14+ player with shift standing), look formula and pick yaw (≤1.10 the head
+  yaw: 1.8.9's combinations of previous, current and tick-end rotation; 1.11+ the current rotation, and the previous one
+  as well when the tick may have been skipped), and the eye grown by the move threshold whenever the position may lie
+  behind (a skipping client never has an exact eye). A, B and C take every eye and rotation; E only clicks with one
+  certain eye; D and G do not compare turns across a span that may hold skipped ticks; chains count every tick a span
+  may hold. H accepts the 1.14+ hit at the eye inside the block; F accepts fire from 1.16.
+- **FastPlaceA-C**: B judges only spans that are certainly one tick (the clicks of a skipped tick arrive with the next
+  tick's); A and C measure an interval only between clicks whose ticks are certain, a span that may hold more ends the
+  run (a held button standing still sends no flying packet between its clicks).
+- **TowerA**: every tick a span may hold is counted, and a placement is judged when its span ends with the most ticks
+  it may have taken.
+
+Measured:
+
+- `ViaBridgeSimulationTest`: the bridging simulator as a vanilla client of 13 releases (1.9, 1.10, 1.11, 1.12.2,
+  1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.20.1, 1.21.1, 1.21.4, 1.21.11; 1.21.2+ with and without tick end; the
+  releases that skip idle ticks do so, 27,784 ticks without a flying packet): ninja, speed, telly and tower bridging,
+  3 seeds each, 0 failures of Scaffold, Tower and FastPlace. A scaffold module (silent rotations) is confirmed on every
+  release (ScaffoldD and I). A 1.14.4 ninja bridge judged as a 1.8.9 client fails ScaffoldB about 130 times a run
+  (the 1.27 crouching eye): the version branch is needed.
+- Packet fuzzer (#298), 140 vanilla seeds over 13 version configurations with Scaffold, Tower and FastPlace counted:
+  0 flags of the three (before the branches: ScaffoldB on 1.14+ and ScaffoldC flagged vanilla seeds).
+- Unit tests: a 1.9 client's held button standing still (no flying packet between two clicks) and two targets in a
+  span that may hold three ticks pass FastPlace (both failed FastPlaceB/C before); two targets in a proven tick and a
+  click every tick still fail; a skipping vanilla tower passes TowerA, a fast one fails.
 
 ## Known gaps
 

@@ -32,6 +32,16 @@ Slack: 0.03 when the last flying packet omitted the position (`OMITTED_POSITION_
 Every rotation candidate is tried with the vanilla table, OptiFine Fast Math (up to 3.2e-3 rad off, Lunar/Badlion) and
 accurate sine, each exactly (since 2026-11-19; before, Fast Math could fail ScaffoldB at 4+ blocks). `margin` (blocks) adds to it.
 
+## 1.9+ clients (2026-12-22, #303)
+
+Judged as version branches of the same model, only flags (`docs/CLIENT-1.9.md`, Scaffold, Tower and FastPlace):
+`version.BlockPick` gives the release's eye heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula,
+pick yaw (head yaw up to 1.10, the current yaw from 1.11) and move threshold; a client that skips idle ticks never has
+an exact eye and may have picked with the previous tick's rotation. E needs one certain eye, D and G do not compare
+turns across a span that may hold skipped ticks, H accepts the 1.14+ hit at the eye inside the clicked block, F
+accepts fire from 1.16. The bridging simulator as a vanilla client of 13 releases: 0 failures; a scaffold module is
+confirmed on every release; a 1.14.4 ninja bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
+
 ## Skipped (honest limits)
 
 - ScaffoldA is skipped while the eye (with slack) may be inside the clicked block: the ray then starts inside it (tall

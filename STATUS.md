@@ -260,8 +260,11 @@ entities may be a tick on). From 2026-12-21 also KillAuraA (the swing directly a
 proven one tick) and AutoClickerA-J (only intervals of known length; skipped ticks shadow a second of spans but are
 counted once; D and G count intervals of unknown length with the window's tick budget), only flags: legit
 1.12.2/1.21.1 in 23 simulated profiles x 20 seeds 0 failures; every-tick, bounded and tight clickers caught as on 1.8.9
-at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). Version branches for the
-other checks follow in phases (aim, movement, live test per version); 1.21.x first.
+at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). From
+2026-12-22 (#303) also ScaffoldA-I, TowerA and FastPlaceA-C with the release's block pick (`version.BlockPick`: eye
+heights, look, pick yaw, 1.14+ hits inside a block, fire from 1.16) and every tick a span may hold, only flags: the
+bridging simulator as 13 releases 0 failures, a scaffold module confirmed on each, 140 vanilla fuzz seeds 0 flags.
+Version branches for the other checks follow in phases (aim, movement, live test per version); 1.21.x first.
 
 Not checks, but in `main`:
 
