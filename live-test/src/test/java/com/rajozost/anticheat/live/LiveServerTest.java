@@ -4,7 +4,9 @@ import com.rajozost.anticheat.live.script.Builder;
 import com.rajozost.anticheat.live.script.ChestUser;
 import com.rajozost.anticheat.live.script.Cheats;
 import com.rajozost.anticheat.live.script.Dummy;
+import com.rajozost.anticheat.live.script.Eater;
 import com.rajozost.anticheat.live.script.Fighter;
+import com.rajozost.anticheat.live.script.GhostEater;
 import com.rajozost.anticheat.live.script.Walker;
 import org.junit.jupiter.api.Test;
 
@@ -56,6 +58,9 @@ class LiveServerTest {
         String activity;
         java.util.function.IntSupplier activityCount;
         int activityMin;
+        /** What must not happen to the bot, or null. */
+        String never;
+        java.util.function.IntSupplier neverCount;
         int rejoins;
 
         Role(String name, boolean legit, double x, double y, double z, float yaw, Bot.Script script, String... checks) {
@@ -163,6 +168,22 @@ class LiveServerTest {
                 "KillAuraB", "HitboxA", "KillAuraA"));
         r.add(new Role("AuraDummyA", true, 302.0, GROUND, 300.5, 90.0F, new Dummy()));
         r.add(new Role("AuraDummyB", true, 300.5, GROUND, 302.0, 180.0F, new Dummy()));
+        // ItemUseFix: a meal the client left is over on the server at the first hit, an honest one is not.
+        GhostEater ghost = new GhostEater("GhostDummy");
+        Role ghostEater = new Role("CheatGhostEater", false, 700.5, GROUND, 0.5, -90.0F, ghost, "KillAuraE")
+                .give("golden_apple", 40);
+        ghostEater.activity = "meals ended at a hit (0 if one was finished)";
+        ghostEater.activityCount = ghost::ended;
+        ghostEater.activityMin = 5;
+        r.add(ghostEater);
+        r.add(new Role("GhostDummy", true, 702.5, GROUND, 0.5, 90.0F, new Dummy()));
+        Eater eater = new Eater("EaterDummy");
+        Role legitEater = new Role("LegitEater", true, 700.5, GROUND, 100.5, -90.0F, eater).give("golden_apple", 20);
+        legitEater.activity = "golden apples eaten";
+        legitEater.activityCount = () -> eater.eaten;
+        legitEater.activityMin = 4;
+        r.add(legitEater);
+        r.add(new Role("EaterDummy", true, 703.5, GROUND, 100.5, 90.0F, target(703.5, 100.5)));
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
                 "TimerA", "TimerB", "TimerC"));
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
@@ -172,14 +193,28 @@ class LiveServerTest {
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
                 "FlyA", "FlyB", "PredictionA", "GroundSpoofA", "GroundSpoofB"));
         // Brought down 14 blocks by setbacks alone: they must count as its fall (11 half hearts, #334).
-        Role hover = new Role("CheatHover", false, 400.5, GROUND, 400.5, -90.0F, Cheats.hover(402.0), "PredictionA");
+        Role hover = new Role("CheatHover", false, 400.5, GROUND, 400.5, -90.0F, Cheats.hover(402.0), "PredictionA",
+                "FlyA");
         hover.setup.add("fill 399 " + (GROUND + 13) + " 399 401 " + (GROUND + 13) + " 401 stone");
         hover.setup.add("tp CheatHover 400.5 " + (GROUND + 14) + " 400.5 -90 0");
         hover.setup.add("effect CheatHover clear");
-        hover.activity = "half hearts of fall damage";
-        hover.activityCount = () -> (int) hover.bot.healthLost;
-        hover.activityMin = 8;
+        // Whether FlyA (back on the platform, nothing gained) or PredictionA (down, a tick's fall at a time) comes first
+        // depends on where in the server's tick the bot ticks: it may stay up there, but not get down unhurt.
+        hover.never = "landings with less than 8 half hearts of fall damage";
+        hover.neverCount = () -> hover.bot.p.y < GROUND + 1 && hover.bot.healthLost < 8 ? 1 : 0;
         r.add(hover);
+        // Falls 11 of the 14 blocks for real and only then hovers: no setback may put it back on the platform.
+        Cheats.Hover lateHover = Cheats.hover(422.0, GROUND + 3);
+        Role late = new Role("CheatLateHover", false, 420.5, GROUND, 400.5, -90.0F, lateHover, "PredictionA");
+        late.setup.add("fill 419 " + (GROUND + 13) + " 399 421 " + (GROUND + 13) + " 401 stone");
+        late.setup.add("tp CheatLateHover 420.5 " + (GROUND + 14) + " 400.5 -90 0");
+        late.setup.add("effect CheatLateHover clear");
+        late.activity = "half hearts of fall damage";
+        late.activityCount = () -> (int) late.bot.healthLost;
+        late.activityMin = 8;
+        late.never = "setbacks out of its fall";
+        late.neverCount = () -> lateHover.lifts;
+        r.add(late);
         Role phase = new Role("CheatPhase", false, 500.5, GROUND, 0.5, -90.0F, Cheats.phase(503, 0.5),
                 "PhaseA", "PhaseB", "PredictionA");
         phase.setup.add("fill 503 " + GROUND + " -3 503 " + (GROUND + 2) + " 4 stone");
@@ -389,6 +424,14 @@ class LiveServerTest {
                         problems.add(role.name + " did too little: " + activity + " (at least " + role.activityMin
                                 + ")");
                         result = "FEJL: for lidt aktivitet";
+                    }
+                }
+                if (role.never != null) {
+                    int n = role.neverCount.getAsInt();
+                    activity += (activity.isEmpty() ? "" : ", ") + n + " " + role.never;
+                    if (n > 0) {
+                        problems.add(role.name + ": " + n + " " + role.never);
+                        result = "FEJL: " + role.never;
                     }
                 }
                 report.append("| ").append(role.name).append(" | ").append(role.legit ? "legit" : "cheat")

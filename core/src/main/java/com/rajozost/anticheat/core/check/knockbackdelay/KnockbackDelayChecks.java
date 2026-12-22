@@ -172,6 +172,12 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     private final int[] pendingRespawns = new int[LATE_PENDING];
     /** Last tick the player may have been dead at (the death screen stops or slows the ticks). */
     private long lateDeadTick = -1;
+    /**
+     * A client that skips idle ticks (1.9-1.21.1 through ViaVersion): the last tick its motion did not prove came right
+     * after the previous packet ({@code PlayerContext.movedEveryTick}). Ticks may be missing before it, which moves the
+     * schedule: a window over it is not counted.
+     */
+    private long lateUnprovenTick = -1;
     private int pendingHead;
     private int pendingSize;
     private long lastRefBase;
@@ -227,13 +233,17 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         if (player.possiblyDead(player.latency().ackedSequence())) {
             lateDeadTick = lateTick;
         }
+        if (player.skipsTicks() && !player.movedEveryTick()) {
+            lateUnprovenTick = lateTick;
+        }
         while (pendingSize > 0 && pendingBase[pendingHead] + LATE_TICKS <= lateTick) {
             int k = pendingHead;
             pendingHead = (pendingHead + 1) & (LATE_PENDING - 1);
             pendingSize--;
             // A death or respawn in the window stops the ticks for a reason of the server's.
+            // So do skipped idle ticks: the ones after the window's first tick are not on the schedule.
             if (pendingKind[k] != PENDING_VOID && lateDeadTick < pendingBase[k]
-                    && pendingRespawns[k] == player.respawns()) {
+                    && lateUnprovenTick <= pendingBase[k] && pendingRespawns[k] == player.respawns()) {
                 finishLate(player, pendingBase[k], pendingKind[k] == PENDING_KNOCKBACK, nanos);
             }
         }

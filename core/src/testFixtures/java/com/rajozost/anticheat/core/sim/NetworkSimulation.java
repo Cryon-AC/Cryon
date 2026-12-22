@@ -193,13 +193,21 @@ public final class NetworkSimulation {
         public Link down = new Link();
         public Link up = new Link();
         public double fps = 60;
+        /** The frame rate while fighting (a weak PC with players, particles and hits to draw); 0: {@link #fps}. */
+        public double fightFps;
+        /** While fighting: this many frames per second take {@link #longFrameMinMs}-{@link #longFrameMaxMs} ms (stutter). */
+        public double longFramesPerSecond;
+        public long longFrameMinMs = 50;
+        public long longFrameMaxMs = 100;
         /**
          * Frames on a fixed schedule ({@code Display.sync}: a frame cap, e.g. an unfocused FPS limit while tabbed out),
          * exactly every frame interval instead of 0.8-1.2x of it at random. At 20, 10 or 40 fps the frames are locked
          * to the server's 50 ms ticks: every transaction waits the same part of a frame.
          */
         public boolean steadyFrames;
-        /** TRANSACTION_DELAY: release held transactions only in a frame that runs a tick. */
+        /** Frames differ from the interval by up to this share, unless {@link #steadyFrames}. */
+        public double frameJitter = 0.2;
+        /** TRANSACTION_DELAY and SMART_BACKTRACK: release held packets only in a frame that runs a tick. */
         public boolean cheatOnTick;
         /** Windows [from, to) ms with this frame interval instead (tabbed out, a slow PC). */
         public long[][] slowFrames = new long[0][];
@@ -262,6 +270,10 @@ public final class NetworkSimulation {
         /** TICKBASE_PAST / TICKBASE_FUTURE: ticks shifted per use, at most once per {@code tickShiftCooldownMs}. */
         public int tickShift = 4;
         public long tickShiftCooldownMs = 500;
+        /** TICKBASE_PAST: the game speed at which the skipped ticks are made up; 0 runs them all in one frame. */
+        public double tickShiftCatchUp;
+        /** TICKBASE_PAST: ticks skipped on top of {@code tickShift} and never made up (LiquidBounce PauseAfterTick). */
+        public int tickShiftLost;
         public Clicker clicker = Clicker.CHANCE;
         public double cpsMin = 11;
         public double cpsMax = 14;
@@ -648,6 +660,10 @@ public final class NetworkSimulation {
                 || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE || cfg.cheat == Cheat.TRANSACTION_DELAY;
     }
 
+    private boolean releasesOnTick() {
+        return cfg.cheatOnTick && (cfg.cheat == Cheat.TRANSACTION_DELAY || cfg.cheat == Cheat.SMART_BACKTRACK);
+    }
+
     /** Distance from the eye to the nearest point of the target box shown at {@code x} (horizontal: same height). */
     private double boxDistance(double x) {
         double ex = Math.max(0, Math.abs(x) - 0.3D);
@@ -885,7 +901,7 @@ public final class NetworkSimulation {
                 p[0] = through;
                 received.add(p);
             }
-            if (gatesIncoming() && !(cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick)) {
+            if (gatesIncoming() && !releasesOnTick()) {
                 gateRelease(t);
             }
             if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay
@@ -908,10 +924,15 @@ public final class NetworkSimulation {
                     frameAt = release(cfg.freezes, t);
                     continue;
                 }
-                double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs : 1000.0 / cfg.fps;
+                double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs
+                        : 1000.0 / (cfg.fightFps > 0 && fighting(t) ? cfg.fightFps : cfg.fps);
+                if (cfg.longFramesPerSecond > 0 && fighting(t)
+                        && random.nextDouble() < cfg.longFramesPerSecond * interval / 1000.0) {
+                    interval = cfg.longFrameMinMs + random.nextInt((int) (cfg.longFrameMaxMs - cfg.longFrameMinMs + 1));
+                }
                 frameAt = cfg.steadyFrames ? Math.max(frameAt + interval, t + 1)
-                        : t + interval * (0.8 + 0.4 * random.nextDouble());
-                if (cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick && t - tickBase >= tickMs) {
+                        : t + interval * (1.0 - cfg.frameJitter + 2.0 * cfg.frameJitter * random.nextDouble());
+                if (releasesOnTick() && t - tickBase >= tickMs) {
                     gateRelease(t);
                 }
                 while (!received.isEmpty() && received.peek()[0] <= t) {
@@ -1384,6 +1405,8 @@ public final class NetworkSimulation {
     private long lastShift = -1_000_000;
     private long pauseUntil = -1;
     private int pausedTicks;
+    /** Part of a skipped tick made up so far at {@code tickShiftCatchUp}. */
+    private double madeUp;
     private int skipTicks;
     private int rangeTicks;
     private int nextRange = -1;
@@ -1440,7 +1463,8 @@ public final class NetworkSimulation {
             lastFrame = t;
         }
         double speed = cheatSpeed(t);
-        partialTicks += (t - lastFrame) / 50.0D * speed;
+        double sinceFrame = (t - lastFrame) / 50.0D;
+        partialTicks += sinceFrame * speed;
         if (cfg.cheat == Cheat.TICKBASE_CHARGE) {
             balanceTicks += (t - lastFrame) / 50.0D * (1.0D - speed);
         }
@@ -1454,7 +1478,7 @@ public final class NetworkSimulation {
         wasInReach = inReachNow;
         if (entering && cfg.cheat == Cheat.TICKBASE_PAST) {
             lastShift = t;
-            pauseUntil = t + cfg.tickShift * 50L;
+            pauseUntil = t + (cfg.tickShift + cfg.tickShiftLost) * 50L;
         } else if (entering && cfg.cheat == Cheat.TICKBASE_FUTURE) {
             lastShift = t;
             due += cfg.tickShift;
@@ -1462,12 +1486,18 @@ public final class NetworkSimulation {
             forceAttack = true;
         }
         if (t < pauseUntil) {
-            pausedTicks += due;
+            pausedTicks = Math.min(cfg.tickShift, pausedTicks + due);
             return;
         }
         if (pausedTicks > 0) {
-            due += pausedTicks;
-            pausedTicks = 0;
+            int back = pausedTicks;
+            if (cfg.tickShiftCatchUp > 0) {
+                madeUp += sinceFrame * (cfg.tickShiftCatchUp - 1.0D);
+                back = Math.min(pausedTicks, (int) madeUp);
+                madeUp = back == pausedTicks ? 0.0D : madeUp - back;
+            }
+            due += back;
+            pausedTicks -= back;
             forceAttack = true;
         }
         for (int k = 0; k < due; k++) {

@@ -63,6 +63,24 @@ class InteractReturnTest {
     }
 
     @Test
+    void oneChanceReturnOfACoarseMouseIsNoFailure() {
+        // A 0.4-degree mouse comes back to the exact look of a dig once (#325).
+        look(10.0F, 5.6F);
+        look(10.0F, 6.0F);
+        look(80.0F, 28.0F);
+        dig(ConnectionEvents.DIG_START, 1, 63, 3);
+        look(80.0F, 28.0F);
+        look(10.0F, 6.0F);
+        assertEquals(0, checks.returnsFailed(), raised.toString());
+        // Again right after it: no chance any more.
+        look(80.0F, 28.0F);
+        dig(ConnectionEvents.DIG_START, 1, 63, 3);
+        look(80.0F, 28.0F);
+        look(10.0F, 6.0F);
+        assertEquals(1, checks.returnsFailed(), raised.toString());
+    }
+
+    @Test
     void handTurningToDigAndBackIsNoReturn() {
         // A player turns to a block, digs it, and turns back by hand: the mouse never sums to the same look again.
         Random r = new Random(7);

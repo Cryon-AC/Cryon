@@ -155,6 +155,27 @@ class GcdFixTest {
         assertTrue(judged > 100, "windows judged: " + judged);
     }
 
+    /**
+     * Slider steps where a turn spread over the frames often rounds to a fix's float. One window in 75,000 over every
+     * slider step reached 28 of 32 (slider 134, seed 900 here); a flag needs two within 50.
+     */
+    @Test
+    void handIsNotFlaggedWhereItOftenLandsOnAFixByChance() {
+        for (int slider : new int[]{75, 133, 134, 142}) {
+            for (long seed = 900; seed < 904; seed++) {
+                KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+                p.sensitivity = slider / 142.0F;
+                p.fps = seed % 2 == 0 ? 60 : 90;
+                PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
+                KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, v -> { });
+                player.addListeners(checks);
+                new KillAuraSimulation(p, seed).run(player);
+                assertTrue(checks.judged(CheckType.AIM_K) > 0, "slider " + slider + " not judged");
+                assertEquals(0, checks.violations(CheckType.AIM_K), "slider " + slider + " seed " + seed);
+            }
+        }
+    }
+
     @Test
     void everyGcdFixFailsAimK() {
         for (int formula = 0; formula < MouseFloat.FORMULAS; formula++) {

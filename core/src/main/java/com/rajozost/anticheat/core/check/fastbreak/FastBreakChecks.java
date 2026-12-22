@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.tracking.SkipClock;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
@@ -32,7 +33,8 @@ import java.util.function.Supplier;
  * A break <b>fails</b> when that damage is below {@code 1 / (1 + margin)}, i.e. it was more than {@code 1 + margin}
  * times as fast as vanilla. Creative play is not judged; nor is a block that changed between START and FINISH.
  * An ABORT, and an instant START elsewhere, start the damage over ({@link #restart}). The FINISH item counts only if
- * the slot has not changed since the START's tick: a client that changes its item starts the dig again.
+ * the slot has not changed since the START's tick: a client that changes its item starts the dig again. A tick with an
+ * attack deals no damage (1.8.x): its one mouse-over was the entity, not the block.
  *
  * <h2>1.9+ clients ({@code docs/CLIENT-1.9.md})</h2>
  * Same damage per tick, with the release's tool and hardness rules where they break faster ({@link BreakSpeed}). The
@@ -40,8 +42,9 @@ import java.util.function.Supplier;
  * click moving to a new block sends START and one swing, without damage in that tick. Every tick spent digging,
  * the break delay included, swings once, after the tick's FINISH. So the ticks dealing damage and spent in the delay
  * since START are at most the swings since START, which bounds them instead of the swing before START. A client that
- * skips idle ticks ({@link PlayerContext#tickGap}) may dig through ticks without a flying packet: each span counts
- * as many ticks as it may hold ({@link PlayerContext#tickGapAt} up to FINISH), within the swing bound.
+ * skips idle ticks ({@link PlayerContext#tickGap}) may dig through ticks without a flying packet: the dig and the break
+ * delay before it count as many ticks as it can have skipped, each once ({@link SkipClock}) and within the swing bound.
+ * Those a break needed are used up for the next one.
  */
 public final class FastBreakChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
@@ -96,6 +99,14 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     private int delayTicks;
     /** The held slot when the START's tick ended ({@link #SLOT_OPEN}: that tick is not over). */
     private int slotAfterStart;
+    /** A client that skips ticks: those its breaks needed, and with those counted since the last break. */
+    private final SkipClock kept = new SkipClock();
+    private final SkipClock skips = new SkipClock();
+    /** Skipped ticks counted since the last break: in its delay, and since the damage last started over. */
+    private int delaySkips;
+    private int digSkips;
+    /** Flying packets of ticks that needed neither delay nor damage any more: so many skipped ticks were not needed. */
+    private int spareTicks;
     private static final int SLOT_OPEN = -2;
 
     private final SubCheck a = new SubCheck(CheckType.FASTBREAK_A);
@@ -109,6 +120,10 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
 
     @Override
     public void onDig(PlayerContext player, int action, long nanos) {
+        if (awaitingFinish) {
+            // Its target never came.
+            broken(0);
+        }
         awaitingFinish = false;
         if (action == ConnectionEvents.DIG_START) {
             boolean timed = !player.gameMode().possibly(GameModeTracker.CREATIVE);
@@ -122,7 +137,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             swingsAtStart = player.swings() - (player.swungThisTick() ? 1 : 0);
             if (modern && delay > 0) {
                 // The ticks it may have run since the last flying packet spent the break delay first.
-                delay = (int) Math.max(0L, delay - (long) player.tickGapAt(nanos));
+                spendDelay(player.skipsTicks() ? skips.mostAt(player, nanos) : 0);
                 slot = slot || delay == 0;
             }
             // Only a fresh click (C0A before START) damages in the START tick; a 1.9+ client's swings come after START
@@ -141,15 +156,37 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
                 if (modern) {
                     // The ticks since the last flying packet up to this one: its own and those it may have skipped;
                     // the FINISH's tick swings after it.
-                    span(player, player.tickGapAt(nanos), 0);
+                    span(player, player.skipsTicks() ? skips.mostAt(player, nanos) : 0, 0);
                 } else if (damagePending && progress < 1.0F) {
                     damage(player);
                 }
+            }
+            if (!awaitingFinish) {
+                broken(0);
             }
             digging = false;
             awaitingStart = false;
             delay = BREAK_DELAY_TICKS;
             slot = false;
+        }
+    }
+
+    /** A break is over, and {@code needed} of the skipped ticks counted for it had to run: the next one starts there. */
+    private void broken(int needed) {
+        skips.giveBack(kept, needed);
+        kept.copy(skips);
+        delaySkips = 0;
+        digSkips = 0;
+        spareTicks = 0;
+    }
+
+    /** The break delay runs in the {@code most} ticks the client can have skipped too. */
+    private void spendDelay(int most) {
+        int spent = Math.min(delay, most);
+        if (spent > 0) {
+            skips.take(spent);
+            delaySkips += spent;
+            delay -= spent;
         }
     }
 
@@ -160,6 +197,11 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
      * accepts it after an ABORT, so that FINISH is timed from the ABORT here.
      */
     private void restart(PlayerContext player) {
+        // The skipped ticks of the dig given up do not count, nor those of the delay its flying packets covered.
+        delaySkips = Math.max(0, delaySkips - spareTicks);
+        digSkips = 0;
+        spareTicks = 0;
+        skips.giveBack(kept, delaySkips);
         // The first tick back on the block damages before its swing.
         swingsAtStart = player.swings() - 1;
         damageTicks = 0;
@@ -205,6 +247,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
         } else if (awaitingFinish) {
             awaitingFinish = false;
             if (x != this.x || y != this.y || z != this.z || blockId != this.blockId) {
+                broken(0);
                 return;
             }
             double finish = BreakSpeed.damage(blockId, itemId, efficiency);
@@ -257,26 +300,34 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     }
 
     /**
-     * A 1.9+ client's ticks since the last flying packet: the first one as prepared then, {@code gap} more before it
-     * (the break delay first). A tick deals damage only while the ticks since START stay within the swings since START
-     * less {@code spare}: every digging tick swings once after its damage or delay, and the START's tick once more
+     * A 1.9+ client's ticks since the last flying packet: the first one as prepared then, up to {@code gap} skipped
+     * ones more before it (the break delay first). A tick deals damage only while the ticks since START stay within the
+     * swings since START less {@code spare}: every digging tick swings once after its damage or delay, and the START's tick once more
      * after a fresh click (none after a held button's START, which deals no damage), so at a tick's end the ticks
      * since START are at most the swings less 1 ({@code spare} 1); at FINISH, whose own swing follows it, the swings
      * ({@code spare} 0).
      */
     private void span(PlayerContext player, int gap, int spare) {
         if (damagePending) {
-            damageWithin(player, spare);
-        }
-        for (int i = 0; i < gap; i++) {
-            if (delay > 0) {
-                delay--;
-                delayTicks++;
-            } else if (!damageWithin(player, spare)) {
-                // Out of swings, or broken already: more ticks change nothing.
-                break;
+            if (progress >= 1.0F) {
+                spareTicks++;
+            } else {
+                damageWithin(player, spare);
             }
         }
+        if (gap == 0) {
+            return;
+        }
+        int before = delay;
+        spendDelay(gap);
+        delayTicks += before - delay;
+        int damaged = 0;
+        // Out of swings, or broken already: more ticks change nothing.
+        while (damaged < gap - (before - delay) && damageWithin(player, spare)) {
+            damaged++;
+        }
+        skips.take(damaged);
+        digSkips += damaged;
     }
 
     /** One 1.9+ damage tick if a swing since START is left for it; false once none is, or the block is broken. */
@@ -291,21 +342,31 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        awaitingFinish = false;
-        int gap = 0;
+        boolean skipping = player.skipsTicks();
+        if (awaitingFinish) {
+            awaitingFinish = false;
+            broken(0);
+        }
+        int before = delaySkips + digSkips;
         if (player.swingMayBeDroppedInTick()) {
             digging = false;
         }
         if (digging && !awaitingStart) {
             if (modern) {
-                gap = player.tickGap();
-                span(player, gap, 1);
-            } else if (damagePending && progress < 1.0F) {
+                span(player, skipping ? skips.most(player, nanos) : 0, 1);
+            } else if (damagePending && progress < 1.0F
+                    && (player.attacksThisTick() == 0 || player.cameraAwayThisTick())) {
                 damage(player);
             }
-        } else if (modern) {
+        } else if (delay == 0) {
+            spareTicks++;
+        } else if (skipping) {
             // The break delay runs in ticks without a flying packet too.
-            delay = (int) Math.max(0L, delay - (long) player.tickGap());
+            spendDelay(skips.most(player, nanos));
+        }
+        if (skipping) {
+            skips.settle(player);
+            kept.settle(player);
         }
         groundBefore = ground;
         ground = player.self().onGround();
@@ -320,7 +381,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             if (slotAfterStart == SLOT_OPEN) {
                 slotAfterStart = player.heldSlot();
             }
-            ticks += 1 + gap;
+            ticks += 1 + delaySkips + digSkips - before;
             damagePending = slot;
             if (!slot) {
                 delayTicks++;
@@ -379,6 +440,11 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
 
     private void judge(PlayerContext player, double damage, double epsilon) {
         judged++;
+        if (modern) {
+            // The damage beyond 1 took ticks the break did not need.
+            int spare = damage > 1.0D ? (int) ((damage - 1.0D) * damageTicks / damage) : 0;
+            broken(Math.max(0, delaySkips + digSkips - spareTicks - spare));
+        }
         CheckSettings s = config.get().get(CheckType.FASTBREAK_A);
         double speed = damage > 0.0D ? 1.0D / damage : Double.POSITIVE_INFINITY;
         if (!s.enabled) {

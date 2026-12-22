@@ -205,6 +205,29 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SLOT_ITEM = 79;
 
+    /**
+     * {@code int entityId, byte type, int fixedX, fixedY, fixedZ, short speedX, speedY, speedZ}: an {@code S0E} object,
+     * its raw 1.8 type and the packet's speed shorts, from 2026-12-22: fireballs (63 large, 64 small, 66 wither skull;
+     * the speed is the acceleration times 8000, their {@code S12}s are {@link #SERVER_ENTITY_VELOCITY}) and, for 1.9+
+     * clients, end crystals (51). 80-83 are taken by records in review. See {@code ConnectionEvents.serverSpawnObject}.
+     */
+    public static final byte SERVER_SPAWN_OBJECT = 84;
+
+    /**
+     * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
+     * moves itself (modern servers, from 2026-12-22). See {@code ConnectionEvents.serverVehicle}.
+     */
+    public static final byte SERVER_VEHICLE = 100;
+
+    /** {@code double x, y, z, float yaw, pitch}: where the client moved its vehicle (from 2026-12-22). */
+    public static final byte CLIENT_VEHICLE_MOVE = 101;
+
+    /** {@code double x, y, z, float yaw, pitch}: the server put the vehicle back (from 2026-12-22). */
+    public static final byte SERVER_VEHICLE_MOVE = 102;
+
+    /** {@code int entityId, double x, y, z}: the server set the steered vehicle's motion (from 2026-12-22). */
+    public static final byte SERVER_VEHICLE_MOTION = 103;
+
     private TraceFormat() {
     }
 }

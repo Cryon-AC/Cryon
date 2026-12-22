@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -235,7 +236,13 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
     private final ClientSpeed clientSpeed = new ClientSpeed();
     private final Effect jump = new Effect();
-    private long explosionSeq = -1;
+    /**
+     * Explosions that may not have been applied yet: from the first one's transaction to the last one's. A second
+     * explosion before the first was answered (two TNT in a tick) keeps the first's start: the client may take them in
+     * different ticks.
+     */
+    private long explosionFrom = -1;
+    private long explosionTo = -1;
     /** Velocities dropped from a full {@link #pending}: from the first to the last one's transaction. */
     private long lostFrom = -1;
     private long lostTo = -1;
@@ -401,7 +408,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
         // Added to a motion this check does not know exactly: velocities around it are not judged.
-        explosionSeq = player.latency().sentSequence();
+        long seq = player.latency().sentSequence();
+        if (explosionTo < 0) {
+            explosionFrom = seq;
+        }
+        explosionTo = seq;
     }
 
     @Override
@@ -457,6 +468,16 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        // The byte starts a use on the client without a C08 (after a tap shorter than the round trip), or ends one.
+        if (using) {
+            onItemUse(player, ConnectionEvents.USE_UNCLEAR);
+        } else {
+            onItemUseEnd(player, true);
+        }
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // A translator's packet for a tick the client skipped (it moved nothing): the next packet is the tick.
@@ -482,11 +503,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
-                && !player.possiblyDead(acked)
-                && !(explosionSeq >= 0 && explosionSeq <= acked)
+                && !player.possiblyDead(acked) && !player.loadingWorld()
+                && !(explosionTo >= 0 && explosionFrom <= acked)
                 && !(lostTo >= 0 && lostFrom <= acked);
-        if (explosionSeq >= 0 && explosionSeq < acked) {
-            explosionSeq = -1;
+        if (explosionTo >= 0 && explosionTo < acked) {
+            explosionTo = -1;
         }
         if (lostTo >= 0 && lostTo < acked) {
             lostTo = -1;

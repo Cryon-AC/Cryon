@@ -126,6 +126,13 @@ before each ray. A ray that enters a box through a face vanilla does not skip mu
 it. 2026-12-20: 812 states, 436,960 rays, 0 failures; boxes grown by 0.02 are caught for every state. Details:
 `docs/checks/wall.md` (WallD).
 
+## Fireballs (AntiFireballA)
+
+`FireballOracleTest` (same task and setup) flies Mojang's `EntityFireball` next to `core/.../tracking/Fireballs`: random
+spawns with the speed shorts `S0E` carries, then `S12`, `S15`, `S17` and `S18` at random ticks, as
+`NetHandlerPlayClient` applies them. 2026-12-22: 200 flights x 80 ticks, largest box difference 0.0. Flights are in air:
+water and the lift out of blocks are left out (`docs/checks/antifireball.md`).
+
 ## Pistons
 
 `PistonOracleTest` (same task, report `build/oracle/piston-oracle-report.md`): pistons fire at random next to a walking
@@ -270,4 +277,5 @@ a model without the wall and one with the wall's stone to every query are caught
 - A moving world border (its size lerps on the client's clock): `ClientBorder` keeps it as a range, uncertain cells
   are not judged; the oracle only has still borders.
 - In the vanilla client: items in use other than the bow. The simulator and the replay tests cover those.
-- Riding, boats and minecarts (not judged by PredictionA).
+- Riding, boats and minecarts (not judged by PredictionA). Vehicles on modern servers have an oracle of their own,
+  `:live-test:oracle20Test` ([vehicle.md](checks/vehicle.md)).

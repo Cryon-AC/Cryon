@@ -162,6 +162,30 @@ class WTapChecksTest {
     }
 
     @Test
+    void itemUsesThatDidNotStopTheSprintAreNoExcuse() {
+        // A block right after the start's tick began, and a rod in the tick of the stop: neither slowed the stop's tick.
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+            if (i % 2 == 0) {
+                ctx.traceItemUse(t, ConnectionEvents.USE_NONE);
+                ctx.clientBlockPlace(t++, 255);
+            }
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            tick();
+            if (i % 2 == 1) {
+                ctx.clientBlockPlace(t++, 255);
+                ctx.clientDigging(t++, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            }
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            tick();
+            ticks(5);
+        }
+        assertEquals(0, checks.itemResets());
+        assertEquals(8, checks.failures(), raised.toString());
+    }
+
+    @Test
     void resetWithoutSprintingHitIsNotJudged() {
         for (int i = 0; i < 10; i++) {
             ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
@@ -203,6 +227,19 @@ class WTapChecksTest {
         tick();
         transaction();
         ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING); // first one known: not judged
+        tick();
+        assertEquals(0, checks.noStopFailures(), raised.toString());
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+        tick();
+        assertEquals(1, checks.noStopFailures());
+    }
+
+    @Test
+    void sprintThroughAWorldChangeStartsAgain() {
+        // START was the last action; nothing is sent while the S07 is in flight, then the new entity starts sprinting.
+        ctx.serverRespawn(t++);
+        ticks(3);
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
         tick();
         assertEquals(0, checks.noStopFailures(), raised.toString());
         ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);

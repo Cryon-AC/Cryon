@@ -77,6 +77,14 @@ longer fails.
 the slot before it digs, and nothing after it in the tick syncs. An AutoTool that takes the tool for the FINISH and
 switches back in that tick fails (`switchingBackInTheTickOfTheBreakFails`).
 
+**Slot changes between clicks on 1.8.9 and 1.7.10 (2026-12-22).** The 1.9+ rule below holds there too: `runTick` reads
+the wheel and the hotbar keys, then every attack click, every use click (`rightClickMouse` sets `rightClickDelayTimer`
+to 4), pick block, and last the held use, which the delay rules out after a use. So a slot change between two attacks,
+two uses, or a use and an attack of one tick fails, also when it directly precedes its click. Attack, pick block, held
+use is vanilla and passes. Not judged in a tick where a teleport or respawn may have applied or the camera may have been
+away: those can join two ticks into one span. `slotChangeBetweenTwoClicksOfATickFails`,
+`pickBlockBetweenAttackAndHeldUsePasses`.
+
 ## PacketOrderD: inventory key, drop key and clicks (2026-12-22, #268)
 
 Read from the decompiled 1.8.9 client (`Minecraft.runTick`, Mojang's jar) and the same method of 1.7.10, which has the
@@ -141,10 +149,14 @@ an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`, 
 in which ViaVersion's `cancel-swing-in-inventory` (1.16+) may have dropped the swing (a window the server opened was
 open in its view). `PacketOrderVersionTest`; 300 fuzzer version seeds without a flag.
 
-ViaVersion on the proxy (`simulate-pt`) writes a status-only packet for an idle tick on its own clock, so one can come
-between a dig and its swing. A 1.9+ client swings right after each START/FINISH, so B waits for the swing past the
-filler; a swing after another attack or dig is not that dig's. Fuzzer with the filler, 180 seeds: 0 flags (before: 7
-seeds).
+**PacketOrderC, slot changes between clicks (1.9+, 2026-12-22).** `Minecraft.handleKeybinds` reads the hotbar keys, then
+every attack click, then every use click, then pick block, then a held use, and every use sets `rightClickDelay` to 4,
+which rules the held one out for that tick. So no slot change lies between two attacks, between two uses, or between a
+use and an attack of one tick, even when it comes directly before the click it belongs to. Between an attack and a use
+only a pick block could change the slot, on the client up to 1.21.3 (`Inventory.setPickedItem`), on the server from
+1.21.4. A drop is no click (it does not sync the slot), so a hotbar key and a drop before an attack pass. Judged on
+spans proven one tick, also while a block is dug (the held button digs after every click). This is an anchor aura that
+charges and sets off in one tick, or a weapon swap around a second hit. `PacketOrderVersionTest`; no trace yet.
 
 ## Known false positives and risks
 

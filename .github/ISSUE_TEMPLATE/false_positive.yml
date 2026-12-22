@@ -29,7 +29,9 @@ body:
     id: alert
     attributes:
       label: Alert lines
-      description: The lines from `plugins/Cryon/violations.log`.
+      description: >-
+        The lines from `plugins/Cryon/violations.log`. They contain the player's name and UUID: this issue is public,
+        so replace both (`player1`) before you paste them.
       render: text
     validations:
       required: true
@@ -59,5 +61,7 @@ body:
       options:
         - label: The server runs PaperSpigot/Spigot 1.8.8 with the newest Cryon build or release.
           required: true
-        - label: The alert lines and trace contain no IP addresses, tokens or webhook URLs.
+        - label: >-
+            The alert lines and trace contain no player names, UUIDs, IP addresses, tokens or webhook URLs (a trace of a
+            player who agreed may contain that player's name).
           required: true

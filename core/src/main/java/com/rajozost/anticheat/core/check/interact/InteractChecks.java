@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.MouseStep;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -48,7 +49,8 @@ import java.util.function.Supplier;
  *       block whose top shows over it cannot dig it. Needs blocks, so judged on the main thread ({@link #drain}) like
  *       WallA, and confirmed on a later drain only if the wall still stands.</li>
  *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), from packets only.
- *       Skipped while the eye may be inside a player.</li>
+ *       Skipped while the eye may be inside a player. For 1.9+ clients the box of an end crystal they have not hit
+ *       too: a crystal aura that clicks a base through a crystal.</li>
  *   <li><b>InteractC</b>: the dug block is farther than the block reach: where a candidate look ray enters its cell
  *       (the pick stops at the reach), else its nearest point from either eye height (Nuker, BlockReach, freecam).
  *       Block clicks are ScaffoldC's.</li>
@@ -169,6 +171,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final float[] ringPitch = new float[RING];
     private final boolean[] ringDig = new boolean[RING];
     private final boolean[] ringBlind = new boolean[RING];
+    /** InteractD: the player's mouse step. */
+    private final MouseStep mouse = new MouseStep();
     private long tick;
     private long lastDigTick = Long.MIN_VALUE / 2;
     private boolean dugThisTick;
@@ -204,6 +208,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final float[] tickPitch = new float[MAX_PENDING];
     private final double[] reach = new double[MAX_PENDING];
     private final int[] coverOutcome = new int[MAX_PENDING];
+    private final boolean[] coverCrystal = new boolean[MAX_PENDING];
     private final long[] acked = new long[MAX_PENDING];
     private final long[] arrival = new long[MAX_PENDING];
     private final Aabb cell = new Aabb();
@@ -232,6 +237,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final ArrayDeque<Query> proven = new ArrayDeque<>();
     private final BlockCache cache = new BlockCache();
     private final Without without = new Without();
+    private final LineOfSight sight = new LineOfSight();
     private long wallJudged;
 
     /** For replays and tests: every other player counts as cover. */
@@ -344,12 +350,15 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
-        if (config.get().get(CheckType.INTERACT_B).enabled && player.tickGapAt(pendingNanos) == 0) {
+        if (config.get().get(CheckType.INTERACT_B).enabled) {
             // A client that skips idle ticks may have moved the others on through ticks without a flying packet before
-            // this one, which the model only follows at the next: judged only where the span is certainly one tick.
+            // this one, which the model only follows at the next: players are covers only where the span is certainly
+            // one tick, end crystals (never moved) always.
             oneTarget[0] = target;
             covers.setBorder(Protocols.pickBorder(player.protocol()));
+            covers.setCrystalsOnly(player.tickGapAt(pendingNanos) != 0);
             coverOutcome[i] = covers.hiddenBehind(player, -1, eyes[i], oneTarget, occluders, false);
+            coverCrystal[i] = coverOutcome[i] >= 0 && covers.crystal(coverOutcome[i]);
         } else {
             coverOutcome[i] = PlayerCovers.SKIP;
         }
@@ -476,8 +485,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * yaw and pitch, bit for bit. If the look turned at least {@link ScaffoldChecks#RETURN_YAW_MIN} degrees in yaw and
      * {@link ScaffoldChecks#RETURN_PITCH_MIN} in pitch away from it in between and a START or FINISH came in between
      * (up to the return's own tick), the client went back to exactly the look it left: silent rotations that face the
-     * block only for the dig and hand the camera's own look back (ScaffoldI's rule, for digs). O({@link #RETURN_WINDOW}) on a tick that changed the look while a dig lies in the
-     * window, no allocation.
+     * block only for the dig and hand the camera's own look back (ScaffoldI's rule, for digs). A return a hand with this
+     * mouse step makes now and then counts only with another one ({@link MouseStep#returnWeight}).
+     * O({@link #RETURN_WINDOW}) on a tick that changed the look while a dig lies in the window, no allocation.
      */
     private void judgeReturn(PlayerContext player, boolean dug) {
         long now = ++tick;
@@ -488,6 +498,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 || !player.self().hasLook();
         ringBlind[slot] = blind;
         ringDig[slot] = dug && !blind;
+        int prev = (int) ((now - 1) & (RING - 1));
+        if (!blind) {
+            mouse.sample(now, ringYaw[prev], ringPitch[prev], now >= 2 && !ringBlind[prev], ringYaw[slot],
+                    ringPitch[slot]);
+        }
         if (ringDig[slot]) {
             lastDigTick = now;
         }
@@ -502,7 +517,6 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         }
         float yaw = ringYaw[slot];
         float pitch = ringPitch[slot];
-        int prev = (int) ((now - 1) & (RING - 1));
         if (ringYaw[prev] == yaw && ringPitch[prev] == pitch) {
             return;
         }
@@ -544,13 +558,18 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             covered += ringDig[c] ? 1 : 0;
             ringDig[c] = false;
         }
-        returnsFailed += covered;
         if (!s.enabled) {
             return;
         }
-        lookCheck.failWeighted(player, s, sink, 1.0D, 0.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d "
-                + "dig(s) and came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f)", devYaw, devPitch,
-                covered, now - home, yaw, pitch));
+        double chance = mouse.returnChance(devYaw, devPitch);
+        double weight = mouse.returnWeight(now, chance);
+        if (weight == 0.0D) {
+            return; // a coarse mouse comes back like this now and then: evidence only with another one
+        }
+        returnsFailed += covered;
+        lookCheck.failWeighted(player, s, sink, weight, 0.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for "
+                + "%d dig(s) and came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f, mouse step at most "
+                + "%.3f, chance %.5f)", devYaw, devPitch, covered, now - home, yaw, pitch, mouse.bound(), chance));
     }
 
     /** InteractB. */
@@ -565,8 +584,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             return;
         }
         playerCheck.fail(player, s, sink, 1.0D, String.format(
-                "%s %d,%d,%d through player #%d: every line of sight enters that player's box first",
-                dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i], outcome));
+                "%s %d,%d,%d through %s #%d: every line of sight enters that %s box first",
+                dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i], coverCrystal[i] ? "end crystal" : "player",
+                outcome, coverCrystal[i] ? "crystal's" : "player's"));
     }
 
     /**
@@ -814,7 +834,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 continue;
             }
             BlockView view = view(blocks, q);
-            q.proof = LineOfSight.hiddenByBlocks(q.eye, q.target, view, q.ackedSequence);
+            q.proof = sight.hiddenByBlocks(q.eye, q.target, view, q.ackedSequence);
             if (q.proof == null && !raysBlocked(q, view)) {
                 wallJudged++;
                 wallCheck.pass(s);

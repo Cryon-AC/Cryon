@@ -538,7 +538,10 @@ public final class PlayerPhysics {
         // that is the neighbouring chunk, which the moves read nowhere else.
         int cx = (int) x;
         int cz = (int) z;
-        if (!w.columnLoaded(cx, cz)) {
+        // 1.16.4+ ClientLevel.hasChunk is always true: the same branch is never taken, the player falls. Between 1.13 and
+        // 1.16.3 not read: not judged.
+        if (protocol < Protocols.V1_16_4 && !w.columnLoaded(cx, cz)) {
+            uncertain |= protocol >= Protocols.V1_13;
             motionY = y > 0.0D ? -0.1D : 0.0D;
         } else {
             if ((cx >> 4 != floor(x) >> 4 || cz >> 4 != floor(z) >> 4)

@@ -38,6 +38,7 @@ Each client tick between START and FINISH gets the **most** damage it could have
   answered. The 1.7 estimate floors negative speed at zero so uncertain Haste cannot subtract progress.
 - the START tick only after a swing in that tick (`clickMouse` swings before `clickBlock`; holding the button sends
   START from `onPlayerDamageBlock`, which deals no damage that tick, and swings after it);
+- a tick with an attack deals nothing (2026-12-22, #323; 1.8.x, camera on the player): its one mouse-over was the entity, not the block;
 - after every FINISH, the next 5 ticks deal nothing (`blockHitDelay = 5`), assuming the button was held on a block in
   each of them (the delay only runs down then).
 
@@ -64,9 +65,10 @@ Only flags (`docs/CLIENT-1.9.md`, Interact, FastBreak, AutoTool and Nuker). Dama
 release's tool or hardness breaks faster (pickaxe on stone buttons and infested blocks, axe on wooden buttons, pickaxe
 on pistons and hoe on leaves, sponge and hay from 1.16, shears on vines from 1.16.2; pistons 1.5 hard from 1.16) the
 faster one counts (`BreakSpeed.modernStrength/modernHardness`). A 1.9+ client sends START before the click's swing and
-damages in the START tick after it; every digging tick swings once. A span between flying packets counts as many
-ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break delay first), never more damage ticks plus delay
-ticks than swings since START (the START's tick counts two, in 1.8.9's order too). Unit tests (`ModernFastBreakTest`):
+damages in the START tick after it; every digging tick swings once. A break takes the skipped ticks it needs from the
+client's clock (`SkipClock`, `docs/CLIENT-1.9.md`), the break delay first; what it did not need is left for the next
+break, and a tick counts for one break only. Never more damage ticks plus delay ticks than swings since START (the
+START's tick counts two, in 1.8.9's order too). Unit tests (`ModernFastBreakTest`):
 skipping and tick-end vanilla digging pass, one tick early fails, a fast break across skipped ticks fails, swing spam
 with a flying packet every tick fails, hoe on hay and pickaxe on pistons follow their release.
 

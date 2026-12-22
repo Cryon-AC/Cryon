@@ -143,6 +143,35 @@ running or knocked-back player is in reach long before that; Reach/Hitbox would 
 blocks of coarse tracking above stay. Sharing the update queue between viewers was not done either: it is about 15 %
 of an entity's memory, its transaction numbers are per viewer, and viewers run on different network threads.
 
+## Empty slots and KeepSprint's fit (2026-12-22)
+
+A profile of all checks on the legit corpus (JFR, PredictionA left out) put 0.9 of 7 µs per client tick in loops over
+empty slots: both entity trackers start with 128 slots for about two players, and the entity tick, KillAuraI's
+crosshair scan and HitSelect visited every slot on every tick. KeepSprint's fit was the next (0.5 µs). None of the
+changes moves a bit a check reads:
+- `IntObjectMap.next(from)` finds the next used slot from a bit per slot, 64 at a time, in the same order. The checks'
+  loops (`EntityTracker.forEach`) use it.
+- A sprint hit the vanilla slowdown explains is no longer tried against 50 other factors that only a failure reads.
+- The input fit follows four axes both ways instead of eight directions, and takes one square root instead of nine
+  (`KeepSprintFitTest`: the same distance bit for bit for every yaw of the sine table).
+
+Least ns per client tick over three alternating runs, legit corpus, JDK 21, 4 cores (trace reader included):
+
+| Checks | Before | After | Above the context |
+|---|---|---|---|
+| None (the context) | 1,513 | 1,501 | |
+| KillAura | 2,226 | 2,067 (-7 %) | 713 -> 566 |
+| HitSelect | 1,642 | 1,534 (-7 %) | 129 -> 33 |
+| KeepSprint | 1,861 | 1,661 (-11 %) | 348 -> 160 |
+| All but PredictionA | 4,819 | 4,309 (-11 %) | 3,306 -> 2,808 |
+
+Every flag of the corpus and of 120 fuzzed sessions (505,000 ticks, 250,000 flags) is the same, in the same order, with
+the same text.
+
+The entity tick's own loop still visits every slot. `next` there saves another 250 ns of the context, but the JMH budget
+divides every row by `ReplayBench family=none`, which is that context: with it a sixth faster, every other row looks
+slower and the job fails. The budget has to allow for a faster context first.
+
 ## Parallel drains (`drain-threads`, 2026-12-13)
 
 The main-thread drains (PredictionA, Velocity/KeepSprint/NoSlow/Speed/Fly, Phase, WallA, InteractA) run once per
@@ -411,12 +440,12 @@ The arena is harsher than play: the `Prediction` family on the corpus's legit tr
 collision and step, the push-out probe, both item states tried). The bytes are the predictor's growable box lists
 filling (the 1.8.9 code shows the same), not a per-tick allocation.
 
-`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet (fillers
-plus `skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second (or 20 dropped fillers per
-packet, which Timer sees). Over a second the idle-run search is bounded by the client ticks that passed, and one
-`worst` packet a second costs less than the 20 legit packets it replaces. Two exact cuts made for #212 (the same
-result on every simulated release): an idle run without keys is not tried again with the item in use (the item only
-scales the keys), and the 1.9+ push-out probe collects the cells under the four points once instead of four times.
+`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet
+(`skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second. Over a second the idle-run search is
+bounded by the client ticks that passed, and one `worst` packet a second costs less than the 20 legit packets it
+replaces. Two exact cuts made for #212 (the same result on every simulated release): an idle run without keys is not
+tried again with the item in use (the item only scales the keys), and the 1.9+ push-out probe collects the cells under
+the four points once instead of four times.
 
 ### WallA/WallC: allocation per attack (2026-12-20)
 
@@ -581,3 +610,10 @@ the changes of the pull requests merged into the batch after 9d1e30e; no 1.9+ bo
   Before, every tick on the floor tried all 36 inputs (72 for a 1.9+ client, whose item use is not known), because a
   clipped move can hide another state. There only the fall is clipped, the same for all of them. `FloorSearchTest` holds
   every verdict against the full search.
+
+### 26.3 viewers' queue of steps (2026-12-22)
+
+A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and
+12 KB at the limit of 16; only for viewers on 26.3). Isolated, 50 entities that move every second tick with the last
+update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
+branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.

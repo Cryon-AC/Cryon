@@ -320,6 +320,16 @@ final class WallService implements Listener {
                 Perf.detail(perf, CombatChecks.class, System.nanoTime() - p0);
             }
         }
+        ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
+        if (scaffold != null && online != null && scaffold.hasQueued()) {
+            // The same for its block clicks.
+            long p0 = perf == null ? 0L : System.nanoTime();
+            lane.motionView.use(online, session.blockSync(), now, session.flightNanos());
+            scaffold.drain(lane.motionView);
+            if (perf != null) {
+                Perf.detail(perf, ScaffoldChecks.class, System.nanoTime() - p0);
+            }
+        }
         PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null && phase.hasQueued()) {
             long bed = session.bedNanos();
@@ -542,8 +552,9 @@ final class WallService implements Listener {
                 // back by the loop limit, the target stays held (until an answer or SETBACK_HOLD_TICKS). While one of
                 // our other setbacks is on its way, the target is from the ticks before the client gets there: sent
                 // after it, it would put the client back where it cheated (and, 1.8.9 keeping onGround across an S08,
-                // let it jump from there). It lets go with that setback's answer.
-                if (session.setbackOnItsWayAtDrain) {
+                // let it jump from there). It lets go with that setback's answer, which is judged a few ticks late: until
+                // then the target is stale too (#340).
+                if (session.setbackOnItsWayAtDrain || prediction.setbackStale()) {
                     session.setbackStale++;
                 } else if (!mayTeleport(session, player, now)) {
                     session.setbackHeld++;
@@ -555,11 +566,16 @@ final class WallService implements Listener {
                 return;
             }
             Location to = new Location(null, 0, 0, 0);
-            if (!session.safe(player.getWorld(), to)) {
+            boolean safe = session.safe(player.getWorld(), to);
+            boolean lifts = safe && SetbackRules.liftsOutOfFall(player.isOnGround(), player.getFallDistance(),
+                    player.getLocation(here).getY(), to.getY());
+            if (!safe) {
                 session.setbackNoSafe++;
-            } else if ((asked & Session.SETBACK_PLACE) == 0 && SetbackRules.liftsOutOfFall(player.isOnGround(),
-                    player.getFallDistance(), player.getLocation(here).getY(), to.getY())) {
-                // The fall itself is real: back on the ledge would be the cheat's gain. It goes on falling.
+            } else if (lifts && ((asked & Session.SETBACK_PLACE) == 0
+                    || ++session.fallAsks < SetbackRules.FALL_ASKS)) {
+                // The fall itself is real: back on the ledge would be the cheat's gain (a hover right above the ground
+                // or the void). It goes on falling, or PredictionA, which judges a few ticks later, sets it back into
+                // the fall.
                 session.setbackLift++;
             } else if (!mayTeleport(session, player, now)) {
                 session.setbackHeld++;
@@ -572,7 +588,8 @@ final class WallService implements Listener {
                 resyncBlocks(session, player, to.getX(), to.getY(), to.getZ(), now);
                 if (SetbackTeleport.send(player, to, here, keepRotation(session))) {
                     if (here.getY() == to.getY()) {
-                        player.setFallDistance(SetbackRules.fallAtSafe(fallen, fromY, to.getY()));
+                        // Out of a fall only when nothing else stopped it: the fall is still owed at the platform.
+                        player.setFallDistance(lifts ? fallen : SetbackRules.fallAtSafe(fallen, fromY, to.getY()));
                     }
                     setbackSent(session, now);
                     session.setbackOnItsWay();
@@ -586,6 +603,7 @@ final class WallService implements Listener {
                 || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
             return;
         }
+        session.fallAsks = 0;
         player.getLocation(here);
         session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
     }
@@ -623,6 +641,7 @@ final class WallService implements Listener {
 
     /** After a setback teleport went out: counts it for the loop limit and the stats. */
     private void setbackSent(Session session, long now) {
+        session.fallAsks = 0;
         session.setbackGovernor.sent(now);
         session.countSetback();
     }

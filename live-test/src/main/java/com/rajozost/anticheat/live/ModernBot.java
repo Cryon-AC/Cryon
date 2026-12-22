@@ -145,6 +145,7 @@ public final class ModernBot extends Bot {
         chunks = new ModernChunks(protocol);
         tickBeforeSpawn = false;
         skipUnloaded = true;
+        worldLoadTicks = Protocols.worldLoadTicks(protocol);
         pickBorder = Protocols.pickBorder(protocol);
         pickCurrentYaw = !Protocols.picksWithHeadYaw(protocol);
         lookFormula = Protocols.lookFormula(protocol);

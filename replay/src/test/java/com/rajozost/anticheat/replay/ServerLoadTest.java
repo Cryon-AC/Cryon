@@ -28,6 +28,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
@@ -663,6 +664,7 @@ class ServerLoadTest {
         ctx.addListeners(new RegenChecks(CFG, sink, timer));
         ctx.addListeners(new TowerChecks(CFG, sink));
         ctx.addListeners(new HorseJumpChecks(CFG, sink));
+        ctx.addListeners(new AntiFireballChecks(CFG, sink));
         ctx.addListeners(new AutoRespawnChecks(CFG, sink));
         ctx.addListeners(new WTapChecks(CFG, sink));
         ctx.addListeners(new BlockHitChecks(CFG, sink));
@@ -685,6 +687,7 @@ class ServerLoadTest {
         p.velocity = new VelocityChecks(CFG, sink);
         ctx.addListeners(p.velocity);
         ctx.addListeners(new VelocityHitChecks(CFG, sink));
+        ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         p.phase = new PhaseChecks(CFG, sink);
         ctx.addListeners(p.phase);
         p.prediction = new PredictionChecks(CFG, sink);

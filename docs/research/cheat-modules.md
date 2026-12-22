@@ -49,8 +49,8 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit | AutoPotA, PacketOrderC, KillAuraE | ⏳ #243 |
 | Ignite, AutoTrap, AutoWeb, BlockTrap | LBn MT | unit | Interact, FastPlace | ⏳ #225 |
 | TpAura, InfiniteAura | LBn WU | none | PredictionA, ReachA | ⏳ #224, #231 |
-| AntiFireball (ProjectilePuncher) | LBn FDP | none | (fireballs are not tracked) | ⏳ no owner |
-| CrystalAura, AnchorAura, AutoTotem, Offhand, Surround, Burrow, SelfTrap, AutoCity, AutoAnvil, MaceKill, NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have | — |
+| AntiFireball (ProjectilePuncher) | LBn FDP | `sim-antifireball`, `-no-rotate`, `-small` | AntiFireballA/B | 🔒 |
+| CrystalAura, AnchorAura, AutoTotem, Offhand, Surround, Burrow, SelfTrap, AutoCity, AutoAnvil, MaceKill, NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have; the client rules they break are judged for 1.9+ clients (`modern-clients.md`, section 5) | — |
 
 ## Movement
 
@@ -78,7 +78,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Teleport, ClickTP, AntiVoid | LB LBn FDP MT WU | none | PredictionA, BadPacketsM | ⏳ #224 |
 | InventoryMove (InvWalk, GUIMove) | all | `sim-invmove`, `sim-invmove-rotate`, unit (C) | InventoryWalkA-C | ✅ #223 |
 | PerfectHorseJump | LB FDP | `sim-perfect-horse-jump` | HorseJumpA | ✅ |
-| BoatFly, VehicleControl, EntitySpeed, EntityControl | LBn MT WU | none | a 1.8.8 server moves the vehicle itself (`docs/checks/horsejump.md`); BadPacketsP for steer values | — |
+| BoatFly, VehicleControl, EntitySpeed, EntityControl | LBn MT WU | `:live-test:oracle20Test` | a 1.8.8 server moves the vehicle itself (`docs/checks/horsejump.md`), BadPacketsP for steer values; modern servers: VehicleA-C (#383) | ⏳ modern engine |
 | Parkour, AutoJump, SafeWalk, AutoWalk, AntiAFK | all | `sim-legit-bridge-*` | keys a hand presses | — |
 | Eagle (FastBridge, LegitScaffold) | LB LBn FDP | `scaffold-eagle` | a sneak timed to the edge is what a hand does | — #126 |
 | ElytraFly, ElytraBoost, TridentBoost, AutoWasp, NoLevitation, AutoWindCharge, NoPose | LBn MT WU TH | none | 1.9+ only | — |

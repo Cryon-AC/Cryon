@@ -664,6 +664,43 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                              double gravity) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVehicle(nanos, entityId, kind, width, height, speed, gravity);
+        end(nanos);
+    }
+
+    @Override
+    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientVehicleMove(nanos, x, y, z, yaw, pitch);
+        end(nanos);
+    }
+
+    @Override
+    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVehicleMove(nanos, x, y, z, yaw, pitch);
+        end(nanos);
+    }
+
+    @Override
+    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverVehicleMotion(nanos, entityId, x, y, z);
+        end(nanos);
+    }
+
+    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         if (!begin(nanos)) {
             return;
@@ -836,6 +873,16 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                  int speedY, int speedZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ);
         end(nanos);
     }
 

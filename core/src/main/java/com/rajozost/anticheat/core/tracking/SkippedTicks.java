@@ -44,6 +44,9 @@ public final class SkippedTicks {
     private long origin;
     private double now;
     private double floor;
+    private double arrival;
+    private double floorBefore;
+    private boolean counted;
 
     /**
      * Before the flying packet arriving at {@code nanos} is {@link #record}ed: the most ticks the client can have run
@@ -85,11 +88,32 @@ public final class SkippedTicks {
         return clock(nanos) + SLACK_NANOS;
     }
 
+    /**
+     * The client answered a teleport at {@code nanos}: before its first flying packet the only anchor there is, for
+     * ticks it runs without one from the start and for a stall of its first packets.
+     */
+    public void answered(long nanos) {
+        if (recorded == 0) {
+            record(nanos);
+        }
+    }
+
+    /**
+     * A flying packet arrived at {@code nanos}, its {@link #bound} taken: {@link #record} follows if it ends a tick of its
+     * own.
+     */
+    public void arrive(long nanos) {
+        arrival = clock(nanos);
+        floorBefore = floor;
+        counted = false;
+    }
+
     /** A flying packet that ends a tick arrived at {@code nanos}. */
     public void record(long nanos) {
         if (recorded == 0) {
             origin = nanos;
         }
+        counted = true;
         now = clock(nanos);
         arrivals[(int) (recorded % WINDOW)] = nanos;
         recorded++;
@@ -110,5 +134,20 @@ public final class SkippedTicks {
     /** The earliest {@link #clock} of the packets in the window, the last {@link #record}ed one included. */
     public double floor() {
         return floor;
+    }
+
+    /** {@link #clock} of the packet that last {@link #arrive}d. */
+    public double arrival() {
+        return arrival;
+    }
+
+    /** {@link #floor} when the last packet {@link #arrive}d: over the anchors its {@link #bound} counted from. */
+    public double floorBefore() {
+        return floorBefore;
+    }
+
+    /** The packet that last {@link #arrive}d was {@link #record}ed: it ends a tick. */
+    public boolean counted() {
+        return counted;
     }
 }

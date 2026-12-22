@@ -26,10 +26,14 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | Test | Seeds (base) | Asserts |
 |---|---|---|
 | `vanilla` | 1, 2, ... | No violation from any check the model covers (see "Not modelled"), except the capped known false positives; no exception; every requested packet type was sent. |
+| `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
+| `filled` | 6000001, ... | As `versions` for the releases that skip idle ticks (1.9-1.21.1), with ViaVersion on the proxy: its status-only packet for each idle tick (`simulate-pt`). |
 | `versionsChaos` | 4000001, ... | As `chaos`, one version per seed. |
+| `worlds` | 9000001, ... | Vanilla with world events: death and respawn, a plugin's world change (S07, S08, the columns 0-40 ticks later), columns sent again, other players' blocks. Every fifth seed 1.8.9, every fifth with the filler, the others one version per seed (`KNOWN_WORLDS`). `-Dfuzz.world=<mask>`: 1 deaths, 2 world changes, 4 columns, 8 blocks. |
+| `worldsChaos`, `worldsMemory` | 10000001, ..., 11000001, ... | As `chaos` and `memory`, with the world events. |
 | `versionsMemory` | 5000001-5000003 | As `memory`, for 1.7.10, 1.12.2 (skipping idle ticks) and 1.21.11 (tick end). |
 | `deterministic` | 42 | Both modes, 1.8.9, 1.7.10, 1.12.2 and 1.21.11: same seed, same bytes. |
 
@@ -61,9 +65,10 @@ Everything follows `docs/reference/client-1.8.9.md`:
   a wall; a hit while sprinting slows ×0.6 and stops sprint), sneak.
 - **Intents:** walk, fight (clicks at 4-9 CPS, mouse-over by vanilla ray: entity box +0.1, 3.0 reach, miss lock 10
   ticks; a click on a block starts and aborts a dig), build (C08 with vanilla face and cursor, local placement, at most
-  48 blocks), dig (vanilla `blockHitDelay` 5, damage from the start tick, `/5` off the ground), block with the sword
-  (INTERACT_AT + INTERACT or C08 on a block, then C08 255; C07 release), inventory (C16 open, window clicks with a
-  persistent action counter, C0D close), flight when allowed (C13).
+  48 blocks), dig (another point of each block; every third block dug out comes back within 8 ticks, as from a
+  generator, with the key still down; vanilla `blockHitDelay` 5, damage from the start tick, `/5` off the ground),
+  block with the sword (INTERACT_AT + INTERACT or C08 on a block, then C08 255; C07 release), inventory (C16 open,
+  window clicks with a persistent action counter, C0D close), flight when allowed (C13).
 - **Movement:** `PlayerPhysics` (the same 1.8.9 physics the checks use, checked against vanilla by the physics oracle)
   on a stone floor with the placed blocks; flying packets by M2 (position only when moved > 0.03 or every 20 ticks,
   look only when changed).
@@ -73,17 +78,19 @@ hand moves a mouse; the fuzzer's mouse is a controller (vanilla-valid steps, no 
 
 ## Client versions
 
-`PacketFuzzer(seed, mode, ticks, protocol, tickEnd)`; the 1.8.9 streams are byte for byte what they were before the
-versions came. `versions` cycles through 1.7.10, 1.9, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.20.1, 1.21,
-1.21.2 with and without the tick end, 1.21.5 (tick end) and 1.21.11 (tick end): one per step in the facts of
-`docs/CLIENT-1.9.md`.
+`PacketFuzzer(seed, mode, ticks, protocol, tickEnd, fills)`. `versions` cycles through 1.7.10, 1.9, 1.12.2, 1.13.2, 1.14.4,
+1.16.5, 1.17.1, 1.18.2, 1.20.1, 1.21, 1.21.2 with and without the tick end, 1.21.5 (tick end) and 1.21.11 (tick end):
+one per step in the facts of `docs/CLIENT-1.9.md`. Every 15th seed is a 26.3 or 26.4 client instead (tick end).
 
 | Client | What the generator does differently (`docs/CLIENT-1.7.md`, `docs/CLIENT-1.9.md`) |
 |---|---|
+| All | The other player as the client's release shows it (`ClientEntityView`, shared with `VanillaCombatSimulation`): teleports, rounding, 26.3's queue, 26.4's steps. |
 | 1.7.10 (ViaRewind) | 1.7.10 movement (`World.legacy`: step 0.5, the `ySize` gate); the pick along the current look from the `ySize` eye; a right click on a player sends only `INTERACT`. |
 | 1.9+ (ViaVersion) | The release's pick: border 0, look formula (1.13+), current yaw (1.11+), crouching eye 1.27 (1.14+). Attack, block click or miss first, the swing after. No sword block. No `C16` when the inventory opens (1.12+). The movement by `PlayerPhysics`' version branches (`World.protocol`), the sneak slowdown by the last tick's pose (1.14+, `crouched`). |
 | 1.9-1.21.1, and 1.21.2+ without ViaVersion 5.13 | A tick sends a flying packet only when it moved past the release's threshold (0.03, 0.0002 from 1.18.2) or 20 ticks passed, turned, or changed onGround (1.21.2+: or its wall contact). |
+| 1.9-1.21.1 with ViaVersion on the proxy (`filled`) | As above, and between the client's packets ViaVersion's idle task (`PacketFuzzer.fill`): every 50 ms, a status-only packet with the client's last ground, unless the connection's flying packets, each worth 50 ms and at most 20 behind, are ahead of the time. |
 | 1.21.2+ with the tick end | `clientTickEnd` at the join; a tick that sent no movement ends with a status-only flying packet, unless a teleport answer since the last tick end counted as its movement. |
+| 1.21.4+ with the tick end | After the join up to 59 ticks (from 1.21.9: 199) that only end, half of them with the player hanging in the air: the world loads (`hasClientLoaded`), the player does not tick. |
 | 1.21+ (chaos) | ViaVersion's use-item rotation (`clientUseRotation`) with any values, mostly followed by a use. |
 
 **Wiring.** A 1.9+ stream is replayed as `CheckService.attach` wires such a client: `CorpusTest.Probe.protocol()`
@@ -112,32 +119,44 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
-| BacktrackA | A steady 10-20 fps in a fight with jitter: answers wait up to a frame (P1) while about one tick per frame still looks smooth. | 2 | 8 | #131 |
-| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 6 | 31 | #132 |
+| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 8 | 31 | #132 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
-Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back.
+Measured 2026-12-22 on CI's 300 version seeds, every one right after a TCP stall.
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 10 | #132, #261 |
-| InteractD | With a coarse mouse (steps of 0.4 degrees and more) the look can come back to the exact angles of an earlier dig by chance (one failure each, 0 confirmed). | 2 | #325 |
+| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 9 | #132, #261 |
 
 ## Found and fixed
 
 | Finding | Where | Proof |
 |---|---|---|
+| A world change in a sprint: a 1.7-1.15 client starts sprinting again without a stop (WTapB, 11 of 200 seeds) | The first sprint action of a new player entity has none before it | `WTapChecksTest.sprintThroughAWorldChangeStartsAgain` |
+| A 1.16+ client keeps what it last sent of sneak and sprint through a respawn; the model reset both (PredictionA, 37 of 300 seeds) | `Protocols.respawnKeepsKeys` | `RespawnKeysTest` |
+| A 1.16.4+ client falls with gravity in a column it has not got (`ClientLevel.hasChunk` is always true); the model sank it at 0.1 | `PlayerPhysics`; 1.13-1.16.3 not judged there | `MissingChunkTest.aNewClientFallsInAMissingColumn` |
+| Up to 1.15: a sprint start of the new entity before the client had proven it was dropped with the old one's state (PredictionA, 4 of 1000 seeds) | A repeated start is the new entity's; one that both may have sent is not judged until the next (5 s at most) (`SelfState.newEntity`) | `RespawnKeysTest.startRepeatedAfterTheS07IsTheNewEntitys` |
+| A click in flight while the server closed the window (S2E, S07) left it open for InventoryWalkA (8 of 1000 seeds) | `windowCertainlyOpen` | `InventoryChecksTest.clickInFlightWhenTheServerClosesTheWindowOpensNothing` |
+| Replays never settled the columns of a trace: after its first column record every cell was unknown, and counted as open for VelocityB/C/J, KeepSprintA and NoSlowA | `CorpusTest` sets the acked sequence every tick; a column that is not certain is not open | `worlds`: 0 of 1000 seeds after |
+| 1.9-1.21.1 behind a proxy with ViaVersion: its idle filler ended the client's tick for every check, also between an attack or a dig and its swing (PacketOrderB, PredictionA, HitboxA/B, BadPacketsK/T, FlyA, ScaffoldB: 26 flags in 300 seeds) | Dropped in `PlayerContext.clientFlying` | `IdleFillerTest`, `AttackGeometrySimulationTest.translatorsIdlePacketsFailNothing`; `filled` 300 seeds after: one PredictionA failure of a rounding (`KNOWN_FILLED`) |
+| InteractD: a coarse mouse (steps of 0.20-0.44 degrees) came back to the exact look of a dig by chance (4 of 1,200 seeds, one failure each, 0 confirmed); ScaffoldI has the same rule for block clicks | `MouseStep.returnWeight` (#325): such a return counts only with another one within a minute | `MouseStepTest`, `InteractReturnTest`, `ScaffoldChecksTest`; 0 of 600 seeds after |
+| BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323) | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |
+| A hit on the opponent in front of an aborted block, the button held on: back on the block the client digs on without a START, and AutoClickerI read a swing a tick as clicks (4 of 300 vanilla seeds once the generator hits in the middle of digs) | `ResumedDig`: only a START or the FINISH ends the resumed dig (#323) | `DigClickTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
+| Generator: teleported entities (S18) were lifted 1/64 block, which only 1.7.10 does (1,124 ticks outside the tracked view, 1 MisplaceA flag) | `PacketFuzzer` | `trackedViewHoldsWhatTheClientShows`: 0 misses after |
+| WallChecks held the last attack's look proofs (up to 32 candidates times 64 parts, about 70 kB) until the next one (versions memory, seed 5000003) | `WallChecks.dropBeams` (#323) | `versionsMemory`: 57,934 → 71,708 units before, within the limit after |
 | BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |
+| A 26.4 client was judged as 26.3 (false HitboxA/B on legit hits): PacketEvents names every release newer than it knows as its newest | `Session.clientProtocol`: ViaVersion's own number | `ClientProtocolTest` |
 | PredictionA hung on a 1.14+ client's move of millions of blocks (a server velocity or a far claimed position): every block on the way was read | `PlayerPhysics.moveModern`: not simulated above `MAX_MOVE`, as in `move` (#257) | `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay` (1.8 and 1.21.11) |
 | WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |
 | Harness: PredictionA failed on 8 of 28 vanilla seeds while building, and on 6 of 300 while digging out the block it stood on | `PacketFuzzTest.Extra`: the client's own placements and digs reach the world as the plugin's `BlockSync.clientState` has them (`TraceWorld.placement`, new `TraceWorld.dig`), not as plain changes a tick judged later already sees | 0 of 300 seeds after |
 | Harness: PredictionA hung on positions beyond the `int` range (`blockCollisions`) | `PacketFuzzer.bridgeStops`: such flying packets never reach the context in the plugin | chaos 0 hangs on 1.8.9 after |
-| TickBaseA flagged one hitched frame in a fight (16 of 300 vanilla seeds) | `TickBaseChecks`: the answers that arrive with the burst are its own frame's and prove nothing | `TickBaseChecksTest.oneHitchedFrameIsNotProof`; 0 of 1,300 seeds after (#143) |
+| TickBaseA flagged one hitched frame in a fight (16 of 300 vanilla seeds) | `TickBaseChecks`: the answers that arrive with the burst are its own frame's and prove nothing (since 2026-12-22: the proof needs two frames, `docs/checks/tickbase.md`) | `TickBaseChecksTest.oneHitchedFrameIsNotProof`; 0 of 1,300 seeds after (#143) |
 | WallA/WallC: an attack from a far claimed position walked every block layer between eye and target on the main thread (chaos and memory seeds hung) | `WallChecks.capture`: attacks beyond every reach are not judged (#136) | `WallChecksTest.attacksFromBeyondReachAreNotJudgedAndCostBoundedWork` (hangs without the fix); chaos 300 seeds and memory 0 hangs after |
+| BacktrackA flagged fights at a steady 10-20 fps with jitter (8 of 1,300 vanilla seeds): an answer waits up to a frame, while about one tick per frame still looks smooth | `LagChecks`: a hold must outlast what the client's own frames explain (#131) | `LagNetworkSimulationTest.backtrackATellsSlowFramesFromHeldPackets`; 0 of 1,300 seeds after |
 | NoSlowA flagged a jump out of a sneak at a block edge while raising the sword (2 of 1,300 vanilla seeds): vanilla shortens that move but keeps its motion | `NoSlowChecks`: the kept motion is bounded over the held moves (#41) | `VanillaMovementTest.blockingNeverFlags` (block edges, one block path; both fail without the fix); 0 of 1,300 seeds after |
 | Harness: speed/no-slow/keep-sprint views judged moves while flight was allowed; unbounded block loops for huge boxes and saturated coordinates | `CorpusTest` (as the plugin's `BukkitMotionView`: `mayFly`, `MAX_BLOCKS`, chunks only inside the world) | chaos seeds hung before |
 | KnockbackDelayD flagged three frame hitches that fell in 3 of 4 judged knockback windows (seed 16, 1 of 1,300 seeds) | `KnockbackDelayChecks`: the reference rate's prior counts independent windows (the references overlap 9 of 10 ticks), #239 | `KnockbackDelayChecksTest.aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD` (fails before); 0 of 1,300 seeds after |

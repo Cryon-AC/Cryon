@@ -145,25 +145,52 @@ public final class Cheats {
      * Hover: steps off a platform towards +x and never falls by itself. Only setbacks bring it down, so the fall damage
      * it takes at the ground is what they counted.
      */
-    public static Bot.Script hover(double edgeX) {
-        return new Bot.Script() {
-            private double y;
+    public static Hover hover(double edgeX) {
+        return hover(edgeX, Double.POSITIVE_INFINITY);
+    }
 
-            @Override
-            public void tick(Bot b) {
-                y = b.p.y;
-                b.forward = b.p.x < edgeX + 0.6D ? 1 : 0;
-                b.strafe = 0;
-            }
+    /**
+     * {@link #hover(double)}, but it falls for real down to {@code belowY} and hovers only from there: a setback to the
+     * platform it fell from would save it from the fall (or from the void).
+     */
+    public static Hover hover(double edgeX, double belowY) {
+        return new Hover(edgeX, belowY);
+    }
 
-            @Override
-            public void afterMove(Bot b) {
-                if (!b.p.onGround && b.p.y < y) {
-                    b.p.y = y;
-                    b.p.motionY = 0.0D;
-                }
+    /** See {@link #hover(double, double)}. */
+    public static final class Hover implements Bot.Script {
+        private final double edgeX;
+        private final double belowY;
+        private double y;
+        private boolean fell;
+        private double last = Double.NaN;
+        /** Times something put the bot more than 3 blocks higher than it was: a setback out of its fall. */
+        public volatile int lifts;
+
+        Hover(double edgeX, double belowY) {
+            this.edgeX = edgeX;
+            this.belowY = belowY;
+        }
+
+        @Override
+        public void tick(Bot b) {
+            y = b.p.y;
+            if (fell && y > last + 3.0D) {
+                lifts++;
             }
-        };
+            fell = b.p.x > edgeX && !b.p.onGround;
+            last = y;
+            b.forward = b.p.x < edgeX + 0.6D ? 1 : 0;
+            b.strafe = 0;
+        }
+
+        @Override
+        public void afterMove(Bot b) {
+            if (!b.p.onGround && b.p.y < y && y < belowY) {
+                b.p.y = y;
+                b.p.motionY = 0.0D;
+            }
+        }
     }
 
     /**

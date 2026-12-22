@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -163,6 +164,7 @@ class TraceRoundTripTest {
             writer.clientInput(6L, 0x100);
             writer.clientInput(7L, 0x7F);
             writer.clientInput(8L, 0x1FF);
+            writer.serverSpawnObject(9L, 77, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 2080, -48, -800, 0, 12);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -191,9 +193,17 @@ class TraceRoundTripTest {
             public void clientInput(long nanos, int flags) {
                 seen.add(nanos + " input " + flags);
             }
+
+            @Override
+            public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ,
+                                          int speedX, int speedY, int speedZ) {
+                seen.add(nanos + " object " + entityId + " " + type + " " + fixedX + " " + fixedY + " " + fixedZ + " "
+                        + speedX + " " + speedY + " " + speedZ);
+            }
         });
         assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true",
-                "5 via 23130", "6 input 256", "7 input 127", "8 input 511"), seen);
+                "5 via 23130", "6 input 256", "7 input 127", "8 input 511",
+                "9 object 77 51 16 2080 -48 -800 0 12"), seen);
     }
 
     @Test
@@ -256,6 +266,25 @@ class TraceRoundTripTest {
             }
         });
         assertEquals(java.util.Collections.singletonList("1 4242 120 -3200 2048 99"), seen);
+    }
+
+    @Test
+    void fireballSpawnRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "fireball", uuid, "")) {
+            writer.serverSpawnObject(1L, 4242, 63, -3200, 2048, 99, -800, 12, 555);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverSpawnObject(long nanos, int entityId, int type, int x, int y, int z, int speedX,
+                                          int speedY, int speedZ) {
+                seen.add(nanos + " " + entityId + " " + type + " " + x + " " + y + " " + z + " " + speedX + " "
+                        + speedY + " " + speedZ);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("1 4242 63 -3200 2048 99 -800 12 555"), seen);
     }
 
     @Test
@@ -584,5 +613,42 @@ class TraceRoundTripTest {
         });
         assertEquals(java.util.Arrays.asList("block 1 -29999995 255 29999999 65535", "abilities 2 6 0.05 0.1",
                 "speed 3 0.1 [1, -2][3, 4][0.3, -0.15][2, 2]"), seen);
+    }
+
+    @Test
+    void vehicleRecords() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "vehicle", UUID.randomUUID(), "")) {
+            writer.serverVehicle(1L, 7, ConnectionEvents.VEHICLE_STRIDER, 0.9F, 1.7F, 0.2F, Double.NaN);
+            writer.clientVehicleMove(2L, 1.25D, -60.5D, 3.0E7D, 181.5F, -3.0F);
+            writer.serverVehicleMove(3L, -1.25D, 64.0D, 0.1D, 90.0F, 0.0F);
+            writer.serverVehicleMotion(4L, 7, 0.5D, -0.25D, 1.0E-4D);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                                      double gravity) {
+                seen.add(nanos + " " + entityId + " " + kind + " " + width + " " + height + " " + speed + " "
+                        + gravity);
+            }
+
+            @Override
+            public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+                seen.add(nanos + " c " + x + " " + y + " " + z + " " + yaw + " " + pitch);
+            }
+
+            @Override
+            public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+                seen.add(nanos + " s " + x + " " + y + " " + z + " " + yaw + " " + pitch);
+            }
+
+            @Override
+            public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
+                seen.add(nanos + " " + entityId + " " + x + " " + y + " " + z);
+            }
+        });
+        assertEquals(Arrays.asList("1 7 4 0.9 1.7 0.2 NaN", "2 c 1.25 -60.5 3.0E7 181.5 -3.0",
+                "3 s -1.25 64.0 0.1 90.0 0.0", "4 7 0.5 -0.25 1.0E-4"), seen);
     }
 }

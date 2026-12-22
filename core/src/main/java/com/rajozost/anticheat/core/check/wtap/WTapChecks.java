@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wtap;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -34,8 +35,10 @@ import java.util.function.Supplier;
  *   by every sprinting hit on a player in that very tick, so a stop 1+ ticks after such a hit among the last
  *   {@value #LOCK_WINDOW} resets proves the key. Without that proof a fast reset whose start the echo may explain is
  *   not judged (neither fast nor slow).</li>
- *   <li>A reset with an item use after the hit is a blockhit: {@code EntityPlayerSP.onLivingUpdate} scales the input by
- *   0.2 while the item is in use, which stops the sprint, and the start comes when the block is released. Not judged.</li>
+ *   <li>A stop in the tick an item use started is a blockhit: {@code EntityPlayerSP.onLivingUpdate} scales the input by
+ *   0.2 from that very tick on, which stops the sprint, and the start comes when the block is released. Not judged. An
+ *   item that is not kept in use (a block, a rod) and a use before or after that tick stopped nothing;
+ *   one after the stop may have kept the sprint off, so then only a fast reset is judged.</li>
  * </ul>
  * Exact client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. O(1) per packet,
  * no allocation unless it reports.
@@ -51,7 +54,7 @@ import java.util.function.Supplier;
  * <p>WTapD and WTapE judge the same resets over a longer series, against what a 1.8.9 client can do by hand. Only the
  * first sprinting hit on a player counts ({@code EntityOtherPlayerMP.attackEntityFrom} returns true, so
  * {@code attackTargetEntityWithCurrentItem} stops the client's sprint; a mob's returns false), and only resets whose
- * stop no item use caused (a use between the hit and the stop: blockhits are not separable, hands block in the hit
+ * stop no item use caused (a use in the tick of the stop: blockhits are not separable, hands block in the hit
  * tick too).
  * <ul>
  *   <li><b>WTapD</b> (stop locked to the hit): the stop in the hit tick itself, with a start that neither a double tap
@@ -76,6 +79,7 @@ import java.util.function.Supplier;
  *   <li>A hit stops the client's sprint only when its attack charge was above 0.9 ({@link AttackCharge}). After any
  *   other hit the server's echo (sprint bit off) stops a client without the sprint key, a round trip later and so
  *   always at about the same delay: WTapD, WTapE and the proof of the sprint key take only surely charged hits.</li>
+ *   <li>Any item use from the hit to the start makes the reset a blockhit (offhand and version-dependent uses).</li>
  *   <li>1.14+: a sneaking player keeps a running sprint but cannot start one, so a hit while crouched stops the sprint
  *   of a player who holds every key, and so does the server's echo of the hit when the player crouches after it.
  *   Such resets are not judged.</li>
@@ -87,7 +91,7 @@ import java.util.function.Supplier;
  * </ul>
  */
 public final class WTapChecks implements PlayerContext.FlagListener, PlayerContext.TickListener,
-        PlayerContext.MotionListener {
+        PlayerContext.MotionListener, PlayerContext.ItemUseListener {
 
     /** Resets looked at. */
     static final int WINDOW = 16;
@@ -122,8 +126,10 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private long sprintHitTick = -1;
     /** Tick of the stop after a sprinting hit, or -1. */
     private long stopTick = -1;
-    /** The client started using an item (sword block, food, bow) since the sprinting hit. */
-    private boolean itemUseSinceHit;
+    /** Tick of the last use of an item that slows the client (sword block, food, bow) since the sprinting hit, or -1. */
+    private long itemUseTick = -1;
+    /** The last stop came in the tick of such a use: the use stopped the sprint (blockhit), not judged. */
+    private boolean stopItem;
     private long itemResets;
     /** {@link #lockJudged} at the last reset that stopped 1+ ticks after a sprinting hit on a player (sprint key held). */
     private long keyProof = Long.MIN_VALUE / 2;
@@ -163,8 +169,6 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private long playerHitTick = -1;
     /** Tick of the stop after it, or -1. */
     private long playerStopTick = -1;
-    /** An item use came between that hit and the stop: the use stopped the sprint (blockhit), not judged. */
-    private boolean playerStopItem;
     /** Tick of the last stop of any kind. */
     private long lastStopTick = Long.MIN_VALUE / 2;
     /** Latest first press of a double tap that explains the starts so far (the toggle timer's origin). */
@@ -221,17 +225,12 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                             && !crouched(player);
                 }
                 break;
-            case USE_ITEM:
-                if (sprintHitTick >= 0) {
-                    itemUseSinceHit = true;
-                }
-                break;
             case STOP_SPRINTING:
                 judgeRepeat(player, cause);
                 sprinting = 0;
                 stopTick = sprintHitTick >= 0 ? tick : -1;
                 playerStopTick = playerHitTick >= 0 ? tick : -1;
-                playerStopItem = itemUseSinceHit;
+                stopItem = itemUseTick >= 0 && (Protocols.newerThan18(player.protocol()) || itemUseTick == tick);
                 // 1.14+: this tick's crouched hit stopped the sprint, whenever the first one came.
                 playerHitJudged &= crouchedHitTick != tick;
                 // 1.14+: the echo of the hit stops the sprint a round trip later, and a crouched player who holds every
@@ -252,7 +251,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                 startPending = true;
                 startEcho = echo;
                 startDoubleTap = doubleTap;
-                startLock = playerStopTick >= 0 && !playerStopItem && playerHitJudged && !player.selfPossiblyRiding()
+                startLock = playerStopTick >= 0 && !stopItem && playerHitJudged && !player.selfPossiblyRiding()
                         ? playerStopTick - playerHitTick : -1L;
                 startLockGaps = playerHitGaps;
                 if (!player.selfFlagsReported()) {
@@ -260,8 +259,10 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                     startEchoes.add(player.latency().sentSequence());
                 }
                 if (stopTick >= 0) {
-                    if (itemUseSinceHit) {
-                        // Blockhit: the item use slowed the input and stopped the sprint, not a W-tap.
+                    boolean fast = stopTick == sprintHitTick && tick - stopTick <= 1;
+                    if (stopItem || itemUseTick >= 0
+                            && (!fast || Protocols.newerThan18(player.protocol()))) {
+                        // Blockhit: the item use slowed the input and stopped the sprint, or kept it off, not a W-tap.
                         itemResets++;
                     } else {
                         startReset = stopTick - sprintHitTick;
@@ -272,14 +273,27 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                 }
                 sprinting = 1;
                 sprintHitTick = -1;
+                itemUseTick = -1;
                 stopTick = -1;
                 playerHitTick = -1;
                 playerStopTick = -1;
-                itemUseSinceHit = false;
                 break;
             default:
                 break;
         }
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        // A block, a snowball or a rod is not kept in use and slows nobody.
+        if (sprintHitTick >= 0 && (kind != ConnectionEvents.USE_NONE
+                || Protocols.newerThan18(player.protocol()))) {
+            itemUseTick = tick;
+        }
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
     }
 
     @Override
@@ -414,12 +428,21 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         return false;
     }
 
+    /** {@link PlayerContext#newEntitySeq} at the last judged sprint action. */
+    private long repeatEntitySeq = Long.MIN_VALUE;
+
     private void judgeRepeat(PlayerContext player, PlayerContext.FlagCause cause) {
         PlayerContext.FlagCause last = lastSprintAction;
         if (player.latency().ackedSequence() <= player.newEntitySeq()) {
             // Maybe still the player entity before the join or respawn.
             lastSprintAction = null;
             return;
+        }
+        if (repeatEntitySeq != player.newEntitySeq()) {
+            // The first action certainly of the new player entity, which starts without a sprint: the last one was the
+            // old entity's (a world change in the middle of a sprint).
+            repeatEntitySeq = player.newEntitySeq();
+            last = null;
         }
         lastSprintAction = cause;
         if (last == null) {

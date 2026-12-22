@@ -14,9 +14,11 @@ import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation;
+import com.rajozost.anticheat.core.sim.ModernMovementRig;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -42,6 +44,8 @@ class ModernMovementChecksTest {
     static final int[] SURFACE_RELEASES = {Protocols.V1_9, 340, 404, 477, 578, 754, Protocols.V1_18_2, 763,
         Protocols.V1_21, Protocols.V1_21_5, Protocols.V1_21_11};
     static final int TICKS = 6000;
+    /** ViaVersion on the server with its sword blocks (SwordBlocking), as the simulated clients block. */
+    static final int VIA = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
 
     static final class Outcome {
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
@@ -50,92 +54,11 @@ class ModernMovementChecksTest {
         PredictionChecks prediction;
         SpeedChecks speed;
         FlyChecks fly;
+        NoSlowChecks noSlow;
 
         int flags(CheckType type) {
             return flags.getOrDefault(type, 0);
         }
-    }
-
-    /**
-     * The arena's blocks as BukkitMotionView judges them: only air is clear, every other cell may stop or hold, and so
-     * may a fence or wall in the layer below (1.5 high).
-     */
-    private static MotionView motionView(ModernMovementSimulation sim) {
-        return new MotionView() {
-            private boolean soulSand(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-                for (int x = floor(minX); x <= floor(maxX); x++) {
-                    for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                        for (int y = floor(minY); y <= floor(maxY); y++) {
-                            if (sim.arena.state(x, y, z) >>> 4 == 88) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-                return false;
-            }
-
-            private boolean air(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-                for (int x = floor(minX); x <= floor(maxX); x++) {
-                    for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                        int below = sim.arena.state(x, floor(minY) - 1, z) >>> 4;
-                        if (below == 85 || below == 113 || below == 139 || below >= 188 && below <= 192) {
-                            return false;
-                        }
-                        for (int y = floor(minY); y <= floor(maxY); y++) {
-                            if (sim.arena.state(x, y, z) != 0) {
-                                return false;
-                            }
-                        }
-                    }
-                }
-                return true;
-            }
-
-            @Override
-            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-                return air(a, b, c, d, e, f);
-            }
-
-            @Override
-            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
-                return !soulSand(a, b, c, d, e, f); // no liquid or cobweb in the arena
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
-                return sim.arena.state(floor(x), floor(y) - 1, floor(z)) >>> 4 != 79;
-            }
-
-            @Override
-            public boolean soulSandUnder(double x, double y, double z, long acked) {
-                double by = y - 0.5000001D;
-                return soulSand(x - 0.33D, by, z - 0.33D, x + 0.33D, by, z + 0.33D);
-            }
-
-            @Override
-            public boolean stuck(double x, double y, double z, long acked) {
-                int by = floor(y + 0.5D);
-                for (int i = 0; i < 4; i++) {
-                    int bx = floor(x + ((i & 1) == 0 ? -0.21D : 0.21D));
-                    int bz = floor(z + ((i & 2) == 0 ? -0.21D : 0.21D));
-                    if (sim.arena.state(bx, by, bz) != 0 || sim.arena.state(bx, by + 1, bz) != 0) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
-            @Override
-            public boolean unsupported(double a, double c, double d, double f, double minFeet, double maxFeet,
-                                       long acked) {
-                return air(a, floor(minFeet) - 1, c, d, maxFeet, f);
-            }
-        };
-    }
-
-    private static int floor(double v) {
-        return (int) Math.floor(v);
     }
 
     static Outcome run(int protocol, long seed, Cheat cheat, boolean tickEnd,
@@ -153,14 +76,14 @@ class ModernMovementChecksTest {
                 out.details.add(v.check + " " + v.detail);
             }
         };
-        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
+        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink, VIA);
+        NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink, VIA);
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         prediction.setVia(via);
         prediction.setMoveOwner(phase);
         SpeedChecks speed = new SpeedChecks(() -> cfg, sink);
         FlyChecks fly = new FlyChecks(() -> cfg, sink);
         VelocityChecks velocity = new VelocityChecks(() -> cfg, sink);
-        NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink);
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
         ctx.addListeners(speed);
         ctx.addListeners(fly);
@@ -181,7 +104,7 @@ class ModernMovementChecksTest {
             int id = sim.arena.state(x, y, z) >>> 4;
             return id != 60 && BlockShapes.fullCube(id);
         };
-        MotionView motion = motionView(sim);
+        MotionView motion = ModernMovementRig.motionView(sim.arena);
         ctx.addTickListener((p, nanos) -> {
             speed.drain(motion);
             fly.drain(motion);
@@ -195,6 +118,14 @@ class ModernMovementChecksTest {
         out.prediction = prediction;
         out.speed = speed;
         out.fly = fly;
+        out.noSlow = noSlow;
+        if (sim.itemUse) {
+            System.out.println(String.format("MODERN use %s %d seed %d uses %d using %d stops %d starts %d | sure %d raced "
+                            + "%d switched %d NoSlowA judged %d max %.4f NoSlowB judged %d max %.4f %s %s", cheat, protocol,
+                    seed, sim.uses, sim.usingTicks, sim.flagStops, sim.flagStarts, noSlow.usingTicks(),
+                    noSlow.racedUses(), noSlow.switchedTicks(), noSlow.judged(), noSlow.maxExcess(),
+                    prediction.noSlowJudged(), prediction.noSlowMax(), out.flags, out.details));
+        }
         System.out.println(String.format("MODERN %-13s %3d%s seed %d ticks %d packets %d idle %d sprint %d crouched "
                         + "sprint %d wall stops %d minor keeps %d jumps %d kb %d hungry %d cheat %d judged %d strict %d "
                         + "ground %d sprintC %d short jumps %d longest run %d speed %d/%d/%d fly %d step %d flags %s %s",
@@ -205,74 +136,6 @@ class ModernMovementChecksTest {
                 prediction.longestJumpStreak(), speed.judged(), speed.directed(), speed.walked(), fly.judged(),
                 fly.stepJudged(), out.flags, out.details));
         return out;
-    }
-
-    @Test
-    void legitClientOfEveryReleaseFailsNothing() {
-        List<String> failures = new ArrayList<>();
-        for (int protocol : RELEASES) {
-            for (boolean tickEnd : new boolean[] {false, true}) {
-                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
-                    continue;
-                }
-                for (long seed = 1; seed <= 4; seed++) {
-                    // Seeds 3 and 4 hold the jump key (bunny hops; 4 under a ceiling everywhere): the delay every time.
-                    long s = seed;
-                    Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sim -> {
-                        sim.holdJump = s >= 3;
-                        sim.ceilingAll = s == 4;
-                    });
-                    assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
-                    assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
-                    assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
-                    if (!o.flags.isEmpty()) {
-                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
-                                + o.details);
-                    }
-                }
-            }
-        }
-        assertTrue(failures.isEmpty(), String.join("\n", failures));
-    }
-
-    /**
-     * Knockbacks that 100 random runs met once each: one stopped by a ceiling 0.0006 in over the box (VelocityA), one
-     * after idle ticks that had left the plain floor for ice (VelocityJ), one beside a ceiling's edge that a start 0.03
-     * off would have ducked under with a step (PredictionA), one that flew 1.2 blocks in a tick onto a vine with the
-     * jump key held (PredictionA).
-     */
-    @Test
-    void legitKnockbackAtAnEdgeFailsNothing() {
-        int everything = ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | ModernClientSimulation.SHAPES;
-        int[][] runs = {{107, 11, 0}, {210, 12, 0}, {340, 19, 0}, {767, 18, everything}};
-        for (int[] run : runs) {
-            Outcome o = run(run[0], run[1], Cheat.NONE, false, run[2], ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES,
-                    sim -> { });
-            assertTrue(o.flags.isEmpty(), run[0] + " seed " + run[1] + " " + o.flags + " " + o.details);
-        }
-    }
-
-    /**
-     * Soul sand (1.15+ it slows from half a block below the feet too), snow layers, ladders and vines, fences, walls and
-     * panes; and the same with stairs, chests, doors, trapdoors and farmland between them.
-     */
-    @Test
-    void legitClientOnEverySurfaceFailsNothing() {
-        List<String> failures = new ArrayList<>();
-        for (int protocol : SURFACE_RELEASES) {
-            for (long seed : new long[] {11, 12, 14, 15}) {
-                int shapes = seed > 12 ? ModernClientSimulation.SHAPES : 0;
-                Outcome o = run(protocol, seed, Cheat.NONE, false,
-                        ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | shapes,
-                        ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> { });
-                assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
-                assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
-                if (!o.flags.isEmpty()) {
-                    failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
-                }
-            }
-        }
-        assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
     /**
@@ -379,7 +242,7 @@ class ModernMovementChecksTest {
         expect(cheat, type, sim -> { });
     }
 
-    private static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
+    static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
         List<String> missed = new ArrayList<>();
         for (int protocol : RELEASES) {
             int flags = 0;

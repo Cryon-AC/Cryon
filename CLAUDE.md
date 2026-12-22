@@ -1,9 +1,9 @@
 # CLAUDE.md
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
-1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I),
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KnockbackDelay, KillAura (A, B, I),
 AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, WTap, BlockHit, HitSelect, Shift, PredictionA/
-VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
+VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
 PacketOrder og inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen) (som
 versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`; sværdblok: `C/version/SwordBlocking`; attack charge:
 `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`; PredictionA og PhaseC/D kun på blokke
@@ -74,6 +74,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`, `MobSizes`) pr. transaction. |
+| `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
@@ -164,6 +165,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   alle overflader, tick for tick (1E-9), og som legit 1.8.9-klient end-to-end gennem PredictionA, dens slægtninge og
   Timer (`VanillaClientTest`: 0 fejl, 0 flag; en 3 % hurtigere klient skal fanges). Nyt fysik-fund: scenarie i
   `live-test/src/oracle/.../Scenario.java`.
+- Køretøjs-orakel (`./gradlew :live-test:oracle20Test`, Java 17, `docs/checks/vehicle.md`): Mojangs 1.20.1-båd, -hest,
+  -gris og -strider med en rytter mod VehicleA-C (kun moderne servere; fakta i `docs/CLIENT-VEHICLES.md`).
 - `PacketFuzzTest` (`docs/FUZZ.md`; 24 seeds i `:replay:test`, `./gradlew :replay:fuzz` 300 i eget CI-job): seed-baseret
   1.8.9-klient (frames, fps-skift, ping, TCP-tab, serverlag, kamp, byg, grav, inventar) gennem alle checks: vanilla = 0
   flag (undtagen `notModelled` og `KNOWN`, der har et loft pr. 300 seeds og ikke må vokse), chaos (også tabte, dobbelte
@@ -173,7 +176,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   checkfamilie; `:replay:jmhBudget` (CI-job JMH-budget) fejler ved +10 % tid/allokering mod `jmh-budget.properties`
   (allokering målt med `-XX:-DoEscapeAnalysis`, så den er eksakt; CI måler base-committet på samme runner og
   sammenligner med det; `-Pbudget=update` efter bevidst ændring). Ny check-klasse: også i `BenchSession`.
-- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 26 scriptede 1.8.9-bots
+- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 37 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af
   standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers).

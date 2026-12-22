@@ -54,7 +54,14 @@ that hit, or of the next sneak, block or item switch, can say "not sprinting". A
 sprinting again in the same tick after its click and sends nothing, but a hit in the first tick after such an echo is
 unslowed. Measured on the corpus: of 454 legit sprinting hits that fell inside such a window, 73 (16 %) were unslowed.
 
-So a hit is skipped while an echo may have been processed right before its tick: from the client's answer to the
+So a hit is skipped while an echo may have been processed right before its tick. The plugin reports every own flag byte
+it sends (`serverSelfFlags`, since 2026-12-19) between two transactions, so since 2026-12-22 that is exactly the tick that
+answered the transaction before a sprint-off echo and not yet the one after it (`SprintEchoes`, as WTapC). Simulated
+KeepSprint x1.00 at 30 ms jitter: 279 of 392 hits judged instead of 78, and hits on two players in turn at 10 CPS are
+judged like hits on one (400+ of 600); legit with the echo applied by the client, one and two targets, 4 networks, 320
+runs of 60 s: 0 failures.
+
+Traces from before the reports and 1.9+ clients keep the guess: from the client's answer to the
 transaction written before the flag packet until it answered 3 more before its previous tick ended. Narrowed by:
 - the client must have been sprinting after the flag packet (no `STOP_SPRINTING` by the end of that tick, or a
   `START_SPRINTING` before the echo); a W-tapper stops its sprint at the hit itself and is unaffected;
@@ -77,8 +84,9 @@ transaction written before the flag packet until it answered 3 more before its p
 - Death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (input blocked,
   motion set by `EntityPlayer.onDeath`).
 
-Speed levels the session did not see (trace started mid-session, plugins changing the speed attribute) are learned from
-plain ground moves without hits (up to Speed V, forgotten after 60 s without need).
+The ground acceleration follows the movement speed attribute the server sent (`S20`, `SpeedFollower`, since 2026-12-22).
+Only while that is not known (a trace started mid-session) are Speed levels learned from plain ground moves without hits
+(up to Speed V, forgotten after 60 s without need).
 
 ## Buffer
 

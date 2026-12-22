@@ -21,7 +21,10 @@ import com.rajozost.anticheat.geometry.LookVector;
  *   <li>Rotation: up to 1.10 the head yaw of the previous tick with the live pitch (every combination of the previous
  *       tick's, this tick's and the last tick-ending packet's); from 1.11 the tick's own rotation, which its flying
  *       packet carries (the mouse turns between ticks), and the previous packet's whole rotation when the tick may have
- *       been an idle one without a packet of its own.</li>
+ *       been an idle one without a packet of its own. From 1.21.11 also the head yaw of the previous tick with the live
+ *       pitch: with an item in its hand that has an attack range (every item on a 1.8 server,
+ *       {@link Protocols#picksWithItemRange}) the client first picks along {@code getHeadLookAngle}, 3 blocks and its
+ *       own motion far, and takes the block it finds there.</li>
  * </ul>
  * One instance per check, network thread; {@link #follow} reads the context's release, so a version learnt late (from
  * the proxy) applies from the next click. No allocation.
@@ -43,6 +46,7 @@ public final class BlockPick {
     private boolean flyingShiftStands;
     private int lookFormula = LookVector.FORMULA_LEGACY;
     private boolean headYaw = true;
+    private boolean itemPick;
     private boolean skipsTicks;
     private boolean insideHits;
     private double threshold = SelfState.OMITTED_POSITION_RADIUS;
@@ -65,6 +69,7 @@ public final class BlockPick {
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
         lookFormula = Protocols.lookFormula(protocol);
         headYaw = !modern || Protocols.picksWithHeadYaw(protocol);
+        itemPick = Protocols.picksWithItemRange(protocol);
         skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
         insideHits = Protocols.insideHits(protocol);
         threshold = modern ? Protocols.movementThreshold(protocol) : SelfState.OMITTED_POSITION_RADIUS;
@@ -83,6 +88,16 @@ public final class BlockPick {
     /** 1.14+: a pick from inside the block hits it at the eye, on no face ({@link Protocols#insideHits}). */
     public boolean insideHits() {
         return insideHits;
+    }
+
+    /** Up to 1.10: the pick uses the previous tick's head yaw ({@link Protocols#picksWithHeadYaw}). */
+    public boolean headYaw() {
+        return headYaw;
+    }
+
+    /** From 1.21.11: the client first picks with the previous tick's head yaw, 3 blocks far. */
+    public boolean itemPick() {
+        return itemPick;
     }
 
     /** The {@link LookVector} formula of the release's look vector. */
@@ -136,7 +151,7 @@ public final class BlockPick {
      * the click (differs from {@code prev*} after a teleport answer). {@code idlePossible}: the click's tick may have
      * been one without a flying packet ({@code PlayerContext.tickGap() > 0}), whose rotation is the previous packet's.
      * Up to 1.10 (and 1.7, 1.8) the yaws {@code prev, cur, tick} by the pitches {@code cur, prev, tick}, repeats left
-     * out, in that order.
+     * out, in that order. From 1.21.11 also the yaws {@code prev} and {@code tick} with the pitch {@code cur}.
      */
     public int rotations(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch,
                          boolean idlePossible, float[] yawOut, float[] pitchOut) {
@@ -162,10 +177,17 @@ public final class BlockPick {
         yawOut[0] = curYaw;
         pitchOut[0] = curPitch;
         int n = 1;
-        if (idlePossible && (prevYaw != curYaw || prevPitch != curPitch)) {
+        if (itemPick && prevYaw != curYaw) {
             yawOut[n] = prevYaw;
-            pitchOut[n] = prevPitch;
-            n++;
+            pitchOut[n++] = curPitch;
+        }
+        if (itemPick && tickYaw != curYaw && tickYaw != prevYaw) {
+            yawOut[n] = tickYaw;
+            pitchOut[n++] = curPitch;
+        }
+        if (idlePossible && (prevYaw != curYaw || prevPitch != curPitch) && !(itemPick && prevPitch == curPitch)) {
+            yawOut[n] = prevYaw;
+            pitchOut[n++] = prevPitch;
         }
         return n;
     }

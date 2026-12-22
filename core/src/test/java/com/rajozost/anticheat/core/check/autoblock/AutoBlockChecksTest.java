@@ -108,6 +108,18 @@ class AutoBlockChecksTest {
     }
 
     @Test
+    void clickOnTheSlotInHandDoesNotHideTheBlock() {
+        // Up to 1.8.9 the inventory key's own tick releases the item: no click while it is in use.
+        block();
+        tick();
+        ctx.clientWindowClick(t, 0, 36 + ctx.heldSlot(), 2, 3);
+        tick();
+        block();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+    }
+
+    @Test
     void useEndedWithoutPacketPasses() {
         block();
         tick();
@@ -116,12 +128,7 @@ class AutoBlockChecksTest {
         tick();
         block();
         tick();
-        // A window click on the slot in hand may move the stack in hand.
-        ctx.clientWindowClick(t, 0, 36 + ctx.heldSlot(), 0, 0);
-        tick();
-        block();
-        tick();
-        // The server replaced the stack in hand (durability, SwordBlockFix): the client ends the use on its own.
+        // The server replaced the stack in hand (durability, ItemUseFix): the client ends the use on its own.
         ctx.serverSetSlot(t, 0, 36 + ctx.heldSlot());
         tick();
         block();

@@ -85,7 +85,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
 | `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
-| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports; the player-automation modules below |
+| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms) and a blaze's; the player-automation modules below |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -139,6 +139,7 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `pingspoof-keepalive-500` | PingSpoof PingOnly | PingSpoofA 478/477 |
 | `transaction-delay-100`, `-60-tick` (2026-12-19) | Only `C0F` held 100 ms (timer) / 60 ms (released in the cheat's tick), keep-alives pass | PingSpoofG 22 each |
 | `legit-tabbed-out-20fps`, `-10fps-wifi` (2026-12-19) | Tabbed out with an unfocused FPS cap: frames on a fixed schedule (`steadyFrames`), locked to the server's ticks | 0 (PingSpoofG flagged this live before) |
+| `legit-net-fights-12fps`, `-stutter` (2026-12-22) | The frame rate falls to 12 fps, or six frames a second take 50-100 ms, only while fighting (`fightFps`, `longFramesPerSecond`) | 0 (BacktrackA flagged both before #131) |
 | `legit-tabbed-out-4fps-lan` (2026-12-19) | The same at 4 fps on a LAN: most answers wait over 60 ms for their frame | 0 (FakeLagB flagged it before) |
 | `legit-net-knockback`, `-bad` (2026-12-20) | `knockbackMoves`: every `S12` (0.375 up) moves the client the next tick and it falls back to y 64, as 1.8.9 does; `-bad` on a 150 ms line, jitter 40, 3 % loss, Wi-Fi bursts, 15 fps; also as 1.7 | 0 |
 | `pingspoof-94-knockback`, `transaction-delay-30-knockback` (2026-12-20) | PingSpoof (both answers) held 94 ms / only `C0F` held 30 ms, with knockback moves | PingSpoofH 91 / 23 |
@@ -148,6 +149,9 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `tickbase-future` | TickBase Future, 4 ticks | TimerA 162/161 |
 | `tickbase-past-2`, `-future-2` (2026-12-15) | TickBase Past/Future, 2 ticks | TickBaseB 25, TimerA 51 |
 | `tickbase-past-1`, `-future-1` (2026-12-15) | TickBase Past/Future, 1 tick | **nothing** |
+| `tickbase-past-150ms` (2026-12-22) | TickBase Past, 3 ticks, on a 150 ms line | TickBaseB 55 (nothing before) |
+| `tickbase-part` (2026-12-22) | TickBase Past, 7 ticks skipped and 3 made up (`tickShiftLost` 4), on an 80 ms line | TickBaseA 52 (nothing before) |
+| `tickbase-spread` (2026-12-22) | TickBase Past, 3 ticks made up at 3x over several frames (`tickShiftCatchUp`), on a 150 ms line | TickBaseB 55 (nothing before) |
 | `timerrange` | TimerRange Modern: 2 normal, 3 at 0.45x, 5 at 1.5x every 30-60 ticks | TimerB 14/13 |
 | `autoclicker-lognormal` | Clicker "Human": log-normal intervals around 11-14 CPS | **nothing** |
 | `reach-3.1` | closet reach 3.1 | ReachA 10/9, HitboxB 25/24 |
@@ -164,7 +168,7 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
   the legit combat simulation); BacktrackF compares them by the target's *next* move, stratified by the current one,
   which no network can correlate with.
 - TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
-  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15), Future 2 TimerA's.
+  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15; at any ping from 2026-12-22), Future 2 TimerA's.
 - A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics
   (AutoClickerF's long-term profile is the place), not a fixed rule.
 
@@ -199,17 +203,22 @@ fishing with baits.
 | `autorespawn` | AutoRespawn: respawns in the first tick after the death | AutoRespawnA 10 |
 | `perfect-horse-jump` | PerfectHorseJump: full jump power whatever the key | HorseJumpA 61 |
 | `norotate` | NoRotate: teleports answered with the own rotation | BadPacketsJ 16 |
-| `derp` | Derp, headless and spinning, toggled on 20 s of every 60 s | BadPacketsC 5 |
+| `derp` | Derp, headless and spinning, toggled on 20 s of every 60 s | BadPacketsC 2000 |
 | `disabler-sprint` | Disabler, sprint mode: `C0B START_SPRINTING` every tick (1 min) | WTapB 1198 |
 | `disabler-sprint-toggle`, `-sneak` | Disabler: STOP and START sprinting / START and STOP sneaking every tick | BadPacketsF 1199 each |
 | `disabler-abilities` | Disabler: `C13` flying every tick without flight (the join's `S39` says survival) | BadPacketsO 1199 |
 | `disabler-vehicle` | Disabler, vehicle/input mode: `C0C` every tick without riding | BadPacketsR 1199 |
 | `disabler-place` | Disabler, place mode: an item use at the own block every tick | BadPacketsT 1199 |
 | `disabler-dig` | Disabler, digging mode: `C07 ABORT` every tick with no dig started | BadPacketsX 1198 |
+| `potionsaver` | PotionSaver: no movement packets 15 s of every 30 s | BadPacketsY |
+| `freecam-cancel` | Freecam that cancels movement packets 45 s of every 90 s | BadPacketsY |
 | `invmove` | InventoryMove: walks on with the inventory open (5 min, the legit walker releases its keys) | InventoryWalkA 278 |
 | `invmove-rotate` | the same, also turning with the arrow keys while it is open | InventoryWalkA 273, InventoryWalkB 233 |
 | `invmanager-silent` | InvManager/AutoArmor while walking, open inventory on: `C16`, 1-3 clicks and `C0D` inside one tick | RefillB 93 |
 | `invmanager-no-open` | the same with open inventory off: 1-3 clicks, no `C16` and no `C0D` | RefillA 102, InventoryWalkA 286, InventoryWalkB 22 |
+| `antifireball` | AntiFireball: hits large fireballs within 4.5 blocks, silent rotation | AntiFireballA 62 |
+| `antifireball-no-rotate` | the same with rotations off | AntiFireballA 67 |
+| `antifireball-small` | the same against a blaze's small fireballs | AntiFireballB 63 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 `InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the

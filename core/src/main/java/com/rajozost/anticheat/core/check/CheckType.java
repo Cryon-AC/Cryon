@@ -393,10 +393,10 @@ public enum CheckType {
     REGEN_A("Regen", "A", "regenerated with more ticks than real time allows"),
     /** Placed blocks under itself, one level higher each, faster than a jump can rise (Tower). */
     TOWER_A("Tower", "A", "towered up faster than a jump rises"),
-    /** Paused its ticks while frames kept running, then ran them all at once and hit (TickBase). */
-    TICKBASE_A("TickBase", "A", "paused ticks while running, then burst them out and hit"),
-    /** TickBaseA's pause proven by prompt answers with a shorter lead (TickBase Past of 2+ ticks). */
-    TICKBASE_B("TickBase", "B", "paused ticks while answering promptly, then burst them out and hit"),
+    /** Skipped ticks while frames kept running, then made them up faster than normal and hit (TickBase). */
+    TICKBASE_A("TickBase", "A", "skipped ticks while running, then made them up and hit"),
+    /** TickBaseA's pause with a shorter lead: 2 ticks, or more at a high ping. */
+    TICKBASE_B("TickBase", "B", "skipped ticks while running (short pause), then made them up and hit"),
     /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
     /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
@@ -443,8 +443,14 @@ public enum CheckType {
     BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)"),
     /** Exact: C07 ABORT or FINISH with no START since the last one (disablers, packet miners). */
     BADPACKETS_X("BadPackets", "X", "stopped digging a block it never started"),
+    /** Answers transactions from running frames while sending no flying packet (movement packets cancelled). */
+    BADPACKETS_Y("BadPackets", "Y", "kept answering the server without sending its movement packets"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
+    /** Hit on a large fireball no look of the tick met within reach (AntiFireball). */
+    ANTIFIREBALL_A("AntiFireball", "A", "hit a fireball out of reach or not under the crosshair"),
+    /** Exact: hit on a small fireball or wither skull, which the mouse-over never picks (AntiFireball). */
+    ANTIFIREBALL_B("AntiFireball", "B", "hit a small fireball or wither skull no crosshair can pick"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */
     AUTORESPAWN_A("AutoRespawn", "A", "respawned before the death screen's buttons work"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */
@@ -556,7 +562,13 @@ public enum CheckType {
     CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field"),
     BADPACKETS_W("BadPackets", "W", "spectated (C18) outside spectator mode"),
     PACKETORDER_D("PacketOrder", "D", "opened the inventory, dropped or clicked a window in an order no tick sends"),
-    PACKETORDER_E("PacketOrder", "E", "picked up and shift-clicked items in the same tick");
+    PACKETORDER_E("PacketOrder", "E", "picked up and shift-clicked items in the same tick"),
+    /** Modern servers: the client moves its vehicle itself; one that climbs, hovers or drops as no vehicle does. */
+    VEHICLE_A("Vehicle", "A", "flew a boat or mount (BoatFly)"),
+    /** Modern servers: more speed than the last tick's motion, the ground and the keys give. */
+    VEHICLE_B("Vehicle", "B", "moved a boat or mount faster than it can go"),
+    /** Modern servers: vehicle moves no client tick sends, or a move the server took back and the client ignored. */
+    VEHICLE_C("Vehicle", "C", "sent vehicle moves no client sends");
 
     private final String family;
     private final String letter;

@@ -97,6 +97,85 @@ class BadPacketsChecksTest {
         assertEquals(1, checks.violations(CheckType.BADPACKETS_A));
     }
 
+    /**
+     * Two ticks, then transactions every 50 ms on a 30 ms line; the client answers in the frames {@code frameMs} apart and
+     * sends no flying packet.
+     */
+    private void silentFor(long ms, long frameMs) {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        silence(100, ms, frameMs);
+    }
+
+    private void silence(long from, long ms, long frameMs) {
+        int id = (int) (-from / 50);
+        int answered = id;
+        for (long t = from; t < from + ms; t += 10) {
+            if (t % 50 == 0) {
+                player.serverTransaction(t * MS, 0, (short) id--, false);
+            }
+            if (t % frameMs == 0) {
+                // Read what was written 30 ms ago or earlier.
+                while (answered > id && -answered * 50L + 30 <= t) {
+                    player.clientTransaction(t * MS + MS, 0, (short) answered--, true);
+                }
+            }
+        }
+    }
+
+    @Test
+    void answeringFramesWithoutMovementPacketsFailY() {
+        silentFor(3000, 10);
+        assertEquals(4, checks.failures(CheckType.BADPACKETS_Y));
+        assertTrue(checks.violations(CheckType.BADPACKETS_Y) > 0);
+    }
+
+    @Test
+    void longFramesProveNoTicksY() {
+        silentFor(6000, 600);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void oneFrozenFrameIsNoSilenceY() {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        send(-2, -100);
+        for (int id = -2; id >= -100; id--) {
+            player.clientTransaction(5000 * MS, 0, (short) id, true); // the first frame after a 5 s freeze
+        }
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void aDeadPlayerStopsTickingY() {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.serverSelfDeath(20 * MS);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        silence(100, 5000, 10);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void notJudgedUntilTheFirstTickAfterATeleportY() {
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        player.serverPlayerPosLook(60 * MS, 500, 70, 500, 0, 0, 0);
+        player.clientFlying(90 * MS, true, 500, 70, 500, true, 0, 0, false);
+        silence(100, 5000, 10);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    @Test
+    void aCameraOnAnotherEntitySendsNoneY() {
+        player.serverJoinGame(0, 7);
+        player.clientFlying(MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(51 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        player.serverCamera(60 * MS, 99);
+        silence(100, 5000, 10);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
     /** Transactions from 0 ms, answered until 2 s, ticks throughout, a keep-alive every 2 s that is always answered. */
     private void stopAnswering(long untilMs) {
         int id = -1;
@@ -316,6 +395,25 @@ class BadPacketsChecksTest {
         tick(false, true, 602.0F, 5.0F);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_V));
         assertEquals(4, checks.judgedTurns());
+    }
+
+    @Test
+    void aTurnMadeWhileTheGameHungPassesV() {
+        long[] at = {1, 51, 101, 400, 400, 400, 451, 501};
+        float[] yaw = {487.0F, 488.0F, 487.6F, 488.0F, 488.0F, 488.0F, 122.4F, 122.6F};
+        for (int i = 0; i < at.length; i++) {
+            // The ticks a hung frame owes come at once, all before its mouse movement: the next one gets a whole turn.
+            boolean look = i < 4 || i > 5;
+            player.clientFlying(at[i] * MS, true, 1 + 0.1D * i, 70, 1, look, yaw[i], 5.0F, true);
+        }
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_V));
+        player.clientFlying(551 * MS, true, 2, 70, 1, true, 123.0F, 5.0F, true);
+        player.clientFlying(601 * MS, true, 2.1D, 70, 1, true, 482.5F, 5.0F, true);
+        player.clientFlying(651 * MS, true, 2.2D, 70, 1, true, 122.6F, 5.0F, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_V)); // out of a fast tick
+        player.clientFlying(701 * MS, true, 2.3D, 70, 1, true, 122.9F, 5.0F, true);
+        player.clientFlying(751 * MS, true, 2.4D, 70, 1, true, -237.0F, 5.0F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_V));
     }
 
     @Test
@@ -866,6 +964,25 @@ class BadPacketsChecksTest {
         assertTrue(checks.violations(CheckType.BADPACKETS_K) > 0);
     }
 
+    /** The client's own answers, written on its network thread, land inside a tick only now and then. */
+    @Test
+    void oneAnswerInsideATickEveryFiveSecondsConfirmsK() {
+        send(-1, -300);
+        for (int i = 1; i <= 300; i++) {
+            boolean inside = i % 100 == 0;
+            if (!inside) {
+                answer(-i);
+            }
+            player.clientSwing(i * 50 * MS + 31 * MS);
+            if (inside) {
+                answer(-i);
+            }
+            tickAt(i * 50 + 40);
+        }
+        assertEquals(3, postFailures());
+        assertEquals(2, checks.violations(CheckType.BADPACKETS_K));
+    }
+
     @Test
     void severalTicksInOneFrameWithoutAnswersPass() {
         send(-1, -10);
@@ -1175,5 +1292,76 @@ class BadPacketsChecksTest {
         assertEquals(2, checks.failures(CheckType.BADPACKETS_W));
         assertEquals(5, checks.judgedSpectates());
         assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
+    }
+
+    // ---- C: clicks on entities the client was not sent (1.9+) ------------------------------------------------------
+
+    private void crystal(int id) {
+        player.serverSpawnObject(0L, id, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0, 64 * 32, 64, 0, 0, 0);
+    }
+
+    @Test
+    void attackOnTheNextEntityIdFails() {
+        player.clientVersion(0L, 774);
+        player.serverJoinGame(0L, 100);
+        player.serverSpawnPlayer(0L, 120, 0, 0, 0);
+        for (int id = 130; id < 133; id++) {
+            // The aura attacks the ids the crystal it just placed may get; one of them is right.
+            player.clientAttack(MS, id - 1);
+            player.clientAttack(MS, id);
+            crystal(id);
+        }
+        assertEquals(3, checks.failures(CheckType.BADPACKETS_C));
+        assertTrue(violations.get(1).confirmed);
+        assertTrue(violations.get(0).detail.contains("entity 130 before it was spawned"), violations.get(0).detail);
+    }
+
+    @Test
+    void attackBeforeTheSpawnIsProcessedFails() {
+        player.clientVersion(0L, 774);
+        player.serverJoinGame(0L, 100);
+        send(-1, -2);
+        crystal(130);
+        send(-3, -3);
+        // The transactions before the spawn are not answered: the client has not read it.
+        player.clientAttack(MS, 130);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+        answer(-1);
+        answer(-2);
+        // It may have read the spawn right after the last one.
+        player.clientAttack(MS, 130);
+        answer(-3);
+        player.clientAttack(MS, 130);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
+    void knownRemovedAndForeignEntitiesPass() {
+        player.clientVersion(0L, 774);
+        player.serverJoinGame(0L, 100);
+        player.serverSpawnMob(0L, 150, 54, 0, 0, 0);
+        // An entity not seen here (an armor stand, a dropped item): clicked, removed and shown again.
+        player.clientAttack(MS, 160);
+        player.serverDestroyEntities(MS, new int[]{160});
+        player.serverSpawnMob(2 * MS, 160, 54, 0, 0, 0);
+        // An older entity coming back into view while a click on it is on its way.
+        player.serverDestroyEntities(3 * MS, new int[]{150});
+        player.clientAttack(3 * MS, 150);
+        player.serverSpawnMob(4 * MS, 150, 54, 0, 0, 0);
+        player.clientAttack(4 * MS, 150);
+        // A name tag or NPC plugin's own packet entity, spawned again after a click.
+        player.clientAttack(5 * MS, Integer.MAX_VALUE - 7);
+        player.serverSpawnPlayer(6 * MS, Integer.MAX_VALUE - 7, 0, 0, 0);
+        player.serverSpawnMob(7 * MS, 161, 54, 0, 0, 0);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_C), violations.toString());
+    }
+
+    /** The rule is a 1.9+ branch: a 1.8.9 client is judged as before. */
+    @Test
+    void unspawnedTargetsOf18ClientsAreNotJudged() {
+        player.serverJoinGame(0L, 100);
+        player.clientAttack(MS, 130);
+        player.serverSpawnMob(MS, 130, 54, 0, 0, 0);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_C));
     }
 }

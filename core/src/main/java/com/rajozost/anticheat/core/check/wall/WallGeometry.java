@@ -79,21 +79,12 @@ final class WallGeometry {
 
     /**
      * Splits {@code target} until {@code blocker} stops the lines to every part, within {@link #MAX_TRIES}. Returns the
-     * proof, or null. {@code grid} splits at whole block coordinates where it can (walls follow the block grid).
-     */
-    static Proof prove(double[] eye, double[] target, Blocker blocker, boolean grid) {
-        return prove(eye, target, blocker, grid, new Scratch());
-    }
-
-    /**
-     * As {@link #prove(double[], double[], Blocker, boolean)}, splitting in {@code scratch} (one per thread or per
-     * owner that is never used by two threads at once): nothing is allocated unless a proof is found, and the proof
-     * holds copies of its parts (the same numbers the splits produced).
+     * proof, or null. {@code grid} splits at whole block coordinates where it can (walls follow the block grid). Splits
+     * in {@code scratch} (one per thread or per owner that is never used by two threads at once): nothing is allocated
+     * unless a proof is found, and the proof holds copies of its parts (the same numbers the splits produced).
      */
     static Proof prove(double[] eye, double[] target, Blocker blocker, boolean grid, Scratch scratch) {
-        scratch.tries = 0;
-        scratch.size = 0;
-        if (!prove(eye, target, blocker, grid, scratch, 0)) {
+        if (firstCode(eye, target, blocker, grid, scratch) == NONE) {
             return null;
         }
         Proof proof = new Proof();
@@ -103,7 +94,17 @@ final class WallGeometry {
         return proof;
     }
 
-    /** Reusable split state for {@link #prove(double[], double[], Blocker, boolean, Scratch)}. */
+    /**
+     * The code of the first part of the proof {@link #prove} would return, or {@link #NONE} without one, for callers
+     * that only need what stands in the way: allocates nothing.
+     */
+    static long firstCode(double[] eye, double[] target, Blocker blocker, boolean grid, Scratch scratch) {
+        scratch.tries = 0;
+        scratch.size = 0;
+        return prove(eye, target, blocker, grid, scratch, 0) ? scratch.codes[0] : NONE;
+    }
+
+    /** Reusable split state for {@link #prove}. */
     static final class Scratch {
         /** Per recursion depth: the low and the high half (a depth's halves stay intact while the low one recurses). */
         private double[][] halves = new double[8][];

@@ -21,13 +21,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>The simulated hand closes the angle to its aim point exponentially and its turns are not drawn from real hands, so
  * AimF/AimH/AimI fail it now and then at every sensitivity (the red team's floor). Asserted: AimD, which failed this
- * hand hundreds of times at 150-200 % (a tracking hand turns by the same few whole counts of 0.3-0.6 degree tick after
+ * hand hundreds of times at 104-200 % (a tracking hand turns by the same few whole counts of 0.16-0.6 degree tick after
  * tick), stays at the floor of 100 % on the plain profiles.
  */
 class AimSensitivityTest {
 
     private static final int SEEDS = 3;
-    private static final float[] SENSITIVITIES = {0.0F, 0.02F, 0.05F, 0.1F, 0.2F, 0.35F, 0.5F, 0.75F, 0.9F, 1.0F};
+    private static final float[] SENSITIVITIES = {0.0F, 0.02F, 0.05F, 0.1F, 0.2F, 0.35F, 0.5F, 0.52F, 0.6F, 0.65F, 0.75F, 0.9F,
+            1.0F};
     private static final double[] FPS = {20, 30, 60, 144, 400};
 
     static List<Profile> grid() {

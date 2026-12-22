@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Simulated 1.8.9 client clock against the server, for the timer checks. Produces the server-side wire log
+ * Simulated 1.8.9 client clock against the server, for the timer checks and TickBase. Produces the server-side wire log
  * ({@link ConnectionEvents} calls in arrival order) of one connection:
  * <ul>
  *   <li>the server writes one own transaction per tick (50 ms, optionally with lagging server ticks);</li>
@@ -21,30 +21,37 @@ import java.util.Random;
  * </ul>
  * {@code timerSpeed} above 1 is a timer cheat; a legitimate client with a fast clock is a speed of, say, 1.0005.
  */
-final class TimerSimulation {
+public final class TimerSimulation {
 
-    static final class Profile {
+    public static final class Profile {
         String name = "ideal";
-        double pingMs = 20;
-        double jitterMs = 0;
-        double fps = 60;
-        double fpsJitter = 0.2;
+        public double pingMs = 20;
+        public double jitterMs = 0;
+        public double fps = 60;
+        public double fpsJitter = 0.2;
         /** Chance per second of a client freeze (a frame that takes long), and its length range. */
-        double freezePerSecond = 0;
-        double freezeMinMs = 100;
-        double freezeMaxMs = 2000;
+        public double freezePerSecond = 0;
+        public double freezeMinMs = 100;
+        public double freezeMaxMs = 2000;
         /** Chance per second of an uplink (client to server) stall, and its length range. */
-        double uplinkStallPerSecond = 0;
-        double downlinkStallPerSecond = 0;
-        double stallMinMs = 200;
-        double stallMaxMs = 3000;
+        public double uplinkStallPerSecond = 0;
+        public double downlinkStallPerSecond = 0;
+        public double stallMinMs = 200;
+        public double stallMaxMs = 3000;
+        /**
+         * Chance that a packet's segment is lost: it waits for its retransmission (200-250 ms and a round trip) and
+         * everything behind it with it, also the later packets of the same frame.
+         */
+        public double packetLoss = 0;
         /** Chance per server tick that it overruns, and by how much at most. */
-        double serverLagPerTick = 0;
-        double serverLagMaxMs = 300;
+        public double serverLagPerTick = 0;
+        public double serverLagMaxMs = 300;
+        /** Own transactions written between two ticks' (one follows every packet that moves a target), per second. */
+        public double extraTransactionsPerSecond = 0;
         /** Length of the loading freeze before the first frame. */
         double joinFreezeMs = 1500;
         /** Death screen / world loading: chance per second, and length range, of a pause without any tick. */
-        double tickPausePerSecond = 0;
+        public double tickPausePerSecond = 0;
         double tickPauseMinMs = 1000;
         double tickPauseMaxMs = 8000;
         /**
@@ -141,7 +148,7 @@ final class TimerSimulation {
     private double lastUplinkSent = Double.NaN;
     private double lastUplinkDelay;
 
-    TimerSimulation(Profile profile, long seed) {
+    public TimerSimulation(Profile profile, long seed) {
         this.p = profile;
         this.rnd = new Random(seed);
     }
@@ -150,7 +157,7 @@ final class TimerSimulation {
      * Simulates {@code durationMs} of play. The client runs at {@code timerSpeed} from {@code cheatFromMs} on (1.0
      * before). Returns the number of ticks the client ran.
      */
-    long run(double durationMs, double timerSpeed, double cheatFromMs, ConnectionEvents sink) {
+    public long run(double durationMs, double timerSpeed, double cheatFromMs, ConnectionEvents sink) {
         stalls(uplinkStalls, p.uplinkStallPerSecond, durationMs);
         stalls(downlinkStalls, p.downlinkStallPerSecond, durationMs);
         for (double h = p.tabOutEveryMs; p.tabOutEveryMs > 0 && h < durationMs; h += p.tabOutEveryMs) {
@@ -185,7 +192,7 @@ final class TimerSimulation {
             }
             add(write, SERVER_TX, id);
             double arrive = Math.max(lastDown, write + oneWay() + extra(p.downlinkExtra, write));
-            arrive = stalled(downlinkStalls, arrive);
+            arrive = stalled(downlinkStalls, arrive) + lost();
             lastDown = arrive;
             downlink.add(new double[]{arrive, id, SERVER_TX});
             if (camera < p.cameraAway.length && write >= p.cameraAway[camera][away ? 1 : 0]) {
@@ -196,6 +203,15 @@ final class TimerSimulation {
                 away = !away;
             }
             k++;
+            if (p.extraTransactionsPerSecond > 0 && rnd.nextDouble() < p.extraTransactionsPerSecond / 20.0D) {
+                double at = Math.max(write, s + rnd.nextDouble() * 50);
+                id = (short) (-1 - (k % 32767));
+                add(at, SERVER_TX, id);
+                lastDown = stalled(downlinkStalls, Math.max(lastDown, at + oneWay() + extra(p.downlinkExtra, at)))
+                        + lost();
+                downlink.add(new double[]{lastDown, id, SERVER_TX});
+                k++;
+            }
             s += 50 + (rnd.nextDouble() < p.serverLagPerTick ? rnd.nextDouble() * p.serverLagMaxMs : 0);
         }
 
@@ -317,9 +333,13 @@ final class TimerSimulation {
         lastUplinkSent = sentAt;
         lastUplinkDelay = delay;
         double arrive = Math.max(lastUplink, sentAt + delay + extra(p.uplinkExtra, sentAt));
-        arrive = stalled(uplinkStalls, arrive);
+        arrive = stalled(uplinkStalls, arrive) + lost();
         lastUplink = arrive;
         add(arrive, type, id);
+    }
+
+    private double lost() {
+        return p.packetLoss > 0 && rnd.nextDouble() < p.packetLoss ? 200 + p.pingMs + rnd.nextDouble() * 50 : 0;
     }
 
     private double oneWay() {

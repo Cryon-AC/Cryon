@@ -112,6 +112,19 @@ public interface ConnectionEvents {
     default void serverVersion(long nanos, int protocol) {
     }
 
+    /** {@link #serverSpawnObject}: an end crystal. */
+    int OBJECT_ENDER_CRYSTAL = 51;
+
+    /**
+     * {@code S0E SpawnObject}: {@code type} is the packet's own 1.8 object type, not an {@code EntityList} id. Sent for
+     * a fireball (63 large, 64 small, 66 wither skull) and, to a 1.9+ client, an end crystal. {@code speed*} are the
+     * packet's shorts, for a fireball its acceleration times 8000, all 0 when the packet carried none (no shooter, a
+     * crystal). Recorded from 2026-12-22.
+     */
+    default void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                   int speedY, int speedZ) {
+    }
+
     /** {@code S0F SpawnMob}: {@code type} is the 1.8 {@code EntityList} id (recorded from 2026-12-11). */
     default void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
     }
@@ -185,7 +198,10 @@ public interface ConnectionEvents {
      */
     void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround);
 
-    /** {@code S12 EntityVelocity}. Velocity as the raw protocol shorts, in 1/8000 block per tick. */
+    /**
+     * {@code S12 EntityVelocity}. Velocity as the raw protocol shorts, in 1/8000 block per tick. Sent for the own
+     * player and, from 2026-12-22, for a fireball {@link #serverSpawnObject} announced.
+     */
     void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ);
 
     /** {@code S27 Explosion}: only the player motion fields, which the client adds to its own motion. */
@@ -336,6 +352,50 @@ public interface ConnectionEvents {
      * input and this tick's jump and sneak (dismount) keys.
      */
     default void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
+    }
+
+    /** {@link #serverVehicle}: this player steers nothing (on foot, a minecart, a passenger's seat). */
+    int VEHICLE_NONE = 0;
+    /** {@link #serverVehicle}: a boat, raft or chest boat. */
+    int VEHICLE_BOAT = 1;
+    /** {@link #serverVehicle}: a horse, donkey, mule, undead horse or pig ({@code LivingEntity.travelRidden}). */
+    int VEHICLE_LIVING = 2;
+    /** {@link #serverVehicle}: another vehicle its rider steers (camel, happy ghast): its movement is not modelled. */
+    int VEHICLE_OTHER = 3;
+    /** {@link #serverVehicle}: a strider, as {@link #VEHICLE_LIVING}, but lava carries it. */
+    int VEHICLE_STRIDER = 4;
+
+    /**
+     * Modern servers only (from 2026-12-22): the vehicle this client moves itself from now on, or new facts about it;
+     * {@code entityId} -1 with {@link #VEHICLE_NONE} when it moves none. A 1.8.8 server moves every vehicle itself.
+     *
+     * @param width   of its box, and {@code height}
+     * @param speed   the highest speed its movement may have: the {@code movement_speed} attribute as the client has it,
+     *                times what the vehicle makes of it (pig 0.225, strider 0.55, each times 2.15 for a boost); 0 for a
+     *                boat
+     * @param gravity per tick (boat 0.04, others 0.08), NaN while an effect changes how it falls
+     */
+    default void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
+                               double gravity) {
+    }
+
+    /**
+     * {@code ServerboundMoveVehiclePacket} (modern servers, from 2026-12-22): where the client moved the vehicle it
+     * steers, right after the tick's flying packet ({@code LocalPlayer.tick}); also its answer to
+     * {@link #serverVehicleMove}.
+     */
+    default void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+    }
+
+    /**
+     * {@code ClientboundMoveVehiclePacket} (modern servers, from 2026-12-22): the server puts the steered vehicle back.
+     * The client moves it there, keeps its motion and answers at once with {@link #clientVehicleMove}.
+     */
+    default void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
+    }
+
+    /** {@code ClientboundSetEntityMotionPacket} for the steered vehicle (modern servers, from 2026-12-22), as decoded. */
+    default void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
     }
 
     /**

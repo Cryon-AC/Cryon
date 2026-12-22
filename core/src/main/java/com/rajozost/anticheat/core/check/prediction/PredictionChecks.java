@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
+import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
@@ -132,11 +133,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      */
     static final int FIGHT_TICKS = 40;
     private int ticksSinceAttack = Integer.MAX_VALUE;
-    /**
-     * NoSlowB: transactions past the one written before a food/potion {@code C08} the client may answer while it surely
-     * still eats or drinks (the server finishes 32 ticks after it, as in NoSlowA).
-     */
-    static final int CONSUME_TRANSACTIONS = 30;
     /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
     static final int SPRINT_FOOD = 6;
 
@@ -181,10 +177,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final ClientJumpBoost jump = new ClientJumpBoost();
     private boolean lastSprint;
     private boolean itemPossible;
-    // NoSlowB (network thread): the use the client surely holds, as in NoSlowA (kind, race with a server end).
-    private int sureKind = ConnectionEvents.USE_NONE;
-    private long sureSeq;
-    private long serverEndSeq = Long.MIN_VALUE;
+    /** NoSlowB (network thread): the use the client surely holds, as in NoSlowA. */
+    private final SureUse use;
     /** Slot held when the last tick was queued: a C09 to another one before the next tick ended the use before it. */
     private int sureSlot = -2;
 
@@ -358,8 +352,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private double ladderMaxPassed;
 
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, 0);
+    }
+
+    /** {@code swords}: the {@code SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
+    public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink, int swords) {
         this.config = config;
         this.sink = sink;
+        this.use = new SureUse(swords);
         tick.depthStrider = -1;
     }
 
@@ -516,29 +516,27 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
-        if (sureKind(kind) && player.latency().ackedSequence() <= serverEndSeq) {
+        if (!use.start(player, kind)) {
             // Sent before the client processed a server end (the durability S2F after a hit): it may stop at once.
             kind = ConnectionEvents.USE_UNCLEAR;
         }
-        sureKind = sureKind(kind) ? kind : ConnectionEvents.USE_NONE;
-        sureSeq = player.latency().sentSequence();
         onItemUsePossible(player, kind);
     }
 
-    private static boolean sureKind(int kind) {
-        return kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW
-                || kind == ConnectionEvents.USE_CONSUME;
+    @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        // Only the sure use: whether a 1.9+ client uses anything is always open (both are tried).
+        use.flag(player, using);
+    }
+
+    @Override
+    public void onOwnStackChange(PlayerContext player) {
+        use.end(player, false);
     }
 
     /** NoSlowB: the client surely uses its item in the tick that just ended. */
     private boolean surelyUsing(PlayerContext player, long acked) {
-        if (player.openWindow() != -1) {
-            return false;
-        }
-        if (sureKind == ConnectionEvents.USE_CONSUME) {
-            return acked <= sureSeq + CONSUME_TRANSACTIONS;
-        }
-        return sureKind == ConnectionEvents.USE_BLOCK || sureKind == ConnectionEvents.USE_BOW;
+        return use.surely(acked) && player.openWindow() == -1;
     }
 
     @Override
@@ -553,7 +551,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             return;
         }
         // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.
-        sureKind = ConnectionEvents.USE_NONE;
+        use.end(player, false);
         synchronized (lock) {
             if (written > read) {
                 qFlags[(int) ((written - 1) % MAX_QUEUED)] &= ~ITEM_SURE;
@@ -602,9 +600,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
-        sureKind = ConnectionEvents.USE_NONE;
+        use.end(player, fromServer);
         if (fromServer) {
-            serverEndSeq = player.latency().sentSequence();
             // The client stops when it processes the packet: possible until it answered the next transaction.
             itemEndSeq = Math.max(itemEndSeq, player.latency().sentSequence());
         } else {
@@ -657,7 +654,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
-                && !player.possiblyDead(acked);
+                && !player.possiblyDead(acked) && !player.loadingWorld();
         if (!usable) {
             flags |= UNKNOWN;
         }
@@ -725,6 +722,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         } else if (effectUnsure || speedUnsure) {
             flags |= EFFECT_ALT;
         }
+        if (self.keysUnsure()) {
+            flags |= EFFECT_UNSURE;
+        }
         // After an S20 or a new entity the client holds that sprint modifier until it sets its own sprint state.
         if (speed.sprintEither(sprint)) {
             flags |= SPEED_EITHER;
@@ -769,7 +769,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // 1.9+: an item may be in use the server does not see (the off hand, a shield the translator shows): both.
         boolean modern = Protocols.newerThan18(protocol);
         int item = itemPossible || modern ? 2 : 0;
-        if (itemPossible && !modern && surelyUsing(player, acked)) {
+        if ((itemPossible && !modern || modern && ghosts == 0) && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
         }
         sureSlot = player.heldSlot();
@@ -867,12 +867,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA and CriticalsE, each
-            // with the release's rule (the ticks a skipping client may have run without a packet, the sprint rules of
-            // its aiStep). The rest read 1.8.9 rules the version branches do not have yet (item and window proofs, the
-            // fight's move fix).
+            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA, CriticalsE and NoSlowB,
+            // each with the release's rule (the ticks a skipping client may have run without a packet, the sprint rules
+            // of its aiStep, the flag byte that ends an item use). The rest read 1.8.9 rules the version branches do
+            // not have yet (the window proofs, the fight's move fix).
             fix = OFF;
-            noSlowB = OFF;
             invWalk = OFF;
         }
         stopOn = wtapC.enabled;
@@ -1284,7 +1283,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         noSlowMax = Math.max(noSlowMax, amount);
         double weight = 1.0D + Math.min(1.0D, amount / NOSLOW_FULL_WEIGHT_AT);
         String detail = String.format("moved with keys %d/%d at %.4f %.4f %.4f while using an item; the closest move "
-                        + "with the 1.8.9 slowdown ends %.5f away (tolerance %.5f)", predictor.forward(),
+                        + "with the item's slowdown ends %.5f away (tolerance %.5f)", predictor.forward(),
                 predictor.strafe(), t.x, t.y, t.z, amount, predictor.tolerance());
         noSlowB.failWeighted(uuid, name, pingNanos, s, sink, weight, amount, detail);
     }
@@ -2103,6 +2102,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final double MOTION_FLOOR = 0.005D;
     private boolean sbHeld;
     private boolean sbTaken;
+    /** The failed tick that fixed the held target ({@link #sbTick} moves with a target run on). */
+    private long sbHeldAt;
+    /** Ticks written when the client last processed a teleport (guarded by {@link #lock}). */
+    private long teleportedAt;
     private int sbAge;
     private double sbX;
     private double sbY;
@@ -2234,6 +2237,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         MovementPredictor p = predictor;
         sbHeld = true;
         sbTaken = false;
+        sbHeldAt = read - 1;
         sbAge = 0;
         sbX = p.predictedX();
         sbY = p.predictedY();
@@ -2605,6 +2609,38 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Main thread: a setback target is held (a failure since the last teleport answer). */
     public boolean holdsSetback() {
         return sbHeld;
+    }
+
+    /** Network thread: the client processed a teleport (answered it, or moved on past the transaction after it). */
+    public void teleportProcessed() {
+        synchronized (lock) {
+            teleportedAt = written;
+        }
+    }
+
+    /**
+     * Main thread: the held target, not sent yet, comes from a tick before the last teleport the client processed. The
+     * ticks are judged {@value #LOOKAHEAD} late, so the answer that lets the target go is drained up to that much after
+     * the client stands at the teleport: a target sent in between would put it back where it cheated, on the ground as
+     * far as it knows ({@code onGround} survives an {@code S08}), and it jumps from there (#340). Once every tick from
+     * before the teleport is drained, a target no answer let go (the client skipped it) is let go here.
+     */
+    public boolean setbackStale() {
+        if (!sbHeld || sbTaken) {
+            return false;
+        }
+        long at;
+        synchronized (lock) {
+            at = teleportedAt;
+        }
+        if (sbHeldAt >= at) {
+            return false;
+        }
+        if (read > at) {
+            sbHeld = false;
+            sbProject = false;
+        }
+        return true;
     }
 
     /**
