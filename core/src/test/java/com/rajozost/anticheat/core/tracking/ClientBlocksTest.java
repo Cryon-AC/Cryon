@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.movement.BlockTable;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientBlocksTest {
@@ -24,6 +25,25 @@ class ClientBlocksTest {
     private void join() {
         blocks.newWorld();
         blocks.chunk(0, 0, 0);
+    }
+
+    private static ClientBlocks.World world(int everywhere) {
+        return new ClientBlocks.World() {
+            @Override
+            public int state(int x, int y, int z) {
+                return everywhere;
+            }
+
+            @Override
+            public boolean unsent(int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public boolean breaks(int x, int y, int z) {
+                return false;
+            }
+        };
     }
 
     @Test
@@ -85,22 +105,7 @@ class ClientBlocksTest {
         join();
         state(0, false, 3);
         blocks.sent(1, 64, 1, STONE, 5);
-        ClientBlocks.World world = new ClientBlocks.World() {
-            @Override
-            public int state(int x, int y, int z) {
-                return 0;
-            }
-
-            @Override
-            public boolean unsent(int x, int y, int z) {
-                return false;
-            }
-
-            @Override
-            public boolean breaks(int x, int y, int z) {
-                return false;
-            }
-        };
+        ClientBlocks.World world = world(0);
         blocks.settle(world, 9, NOW, true);
         blocks.settle(world, 9, NOW, true);
         assertEquals(STONE, state(0, false, 9));
@@ -108,6 +113,45 @@ class ClientBlocksTest {
         blocks.settle(world, 13, NOW, true);
         blocks.settle(world, 13, NOW, true);
         assertEquals(0, state(0, false, 13));
+    }
+
+    @Test
+    void ofFiveChangesInFlightTheFirstIsNotThereBeforeItWasSent() {
+        join();
+        state(STONE, false, 3);
+        for (int i = 0; i < 5; i++) {
+            blocks.sent(1, 64, 1, i % 2 == 0 ? 0 : GRASS, 5 + i);
+        }
+        assertEquals(UNKNOWN, state(0, false, 4), "stone, of which nothing is kept");
+        assertEquals(UNKNOWN, state(0, false, 5));
+        assertEquals(GRASS | BlockStates.OR_AIR, state(0, false, 6));
+        assertEquals(0, state(0, false, 10));
+    }
+
+    @Test
+    void aClickIsAboutTheBlockBeforeTheOneThatWasNotToldYet() {
+        join();
+        state(0, false, 3);
+        assertEquals(0, blocks.peek(1, 64, 1, STONE, false, 3, 100));
+        assertFalse(blocks.guessed());
+    }
+
+    @Test
+    void aClickOnACellNobodyHadReadIsSettledOnceAllIsTold() {
+        for (boolean onItsWay : new boolean[] {false, true}) {
+            join();
+            assertEquals(STONE, blocks.peek(1, 64, 1, STONE, false, 3, 100));
+            assertTrue(blocks.guessed());
+            blocks.act(ClientBlocks.LATE, 1, 64, 1, STONE, GRASS, 9, 100, 3, 4);
+            if (onItsWay) {
+                blocks.sent(1, 64, 1, STONE, 4);
+            }
+            blocks.settle(world(STONE), 3, NOW, true);
+            blocks.answered(9, 5);
+            assertEquals(onItsWay ? UNKNOWN : STONE, state(STONE, false, 3), "the grass if there was room for it");
+            assertEquals(onItsWay ? BlockStates.either(STONE, GRASS) : STONE, state(STONE, false, 5));
+            assertEquals(STONE, state(STONE, false, 6));
+        }
     }
 
     @Test

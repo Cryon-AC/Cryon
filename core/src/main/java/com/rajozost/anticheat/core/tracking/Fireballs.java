@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.tracking;
 
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
 /**
@@ -22,7 +24,20 @@ import com.rajozost.anticheat.geometry.Aabb;
  * after a move or teleport (a block starting below its top, at most 1.5 high: under {@value #MAX_LIFT}); the blocks are
  * not known here, so the box reaches that much higher from then on, which only favours the player. Not modelled: water
  * (motion factor 0.8, currents). A fireball spawned without a shooter has no speed in its spawn packet and a NaN
- * acceleration on the client; it is not judged.
+ * acceleration on the client; it is not judged (1.16+ clients give it none: only packets move it).
+ * <p>
+ * Newer releases ({@link #setVersion}, {@code docs/CLIENT-1.9.md}) differ in the flight ({@link Protocols#fireballFlight})
+ * and in what a packet does to the position ({@link Protocols#nearTeleportStays}, {@link Protocols#rotationOnly}); none
+ * lifts a fireball out of a block. Two things are known only within limits there, so a branch is the box of the
+ * positions the fireball may have, with its slowest and its fastest motion:
+ * <ul>
+ *   <li>a tick the client may have run without a flying packet ({@link SkippedTicks}) may have moved it or not;</li>
+ *   <li>a 1.21.2+ client stops its own copy where its path meets a block or an entity
+ *       ({@code ProjectileUtil.getHitResultOnMoveVector}); neither is known here, so it may be anywhere on its path
+ *       since the last packet that set its position (the server's tracker: every 10 ticks).</li>
+ * </ul>
+ * On each axis the motion runs steadily towards its final speed and a tick keeps the order of two positions and of two
+ * motions, so every state between the two ends stays between them.
  */
 public final class Fireballs {
 
@@ -47,11 +62,36 @@ public final class Fireballs {
     private static final int DESTROY = 4;
     private static final double MOTION_FACTOR = (double) 0.95F;
     private static final double SAME = 1.0e-9D;
+    /** {@code Vec3.normalize}: a shorter vector becomes zero (1.21-1.21.1, then 1.21.2+). */
+    private static final double SHORTEST_1_21 = 1.0E-4D;
+    private static final double SHORTEST = (double) 1.0E-5F;
 
     private final Fireball[] slots = new Fireball[MAX_FIREBALLS];
     /** Slots in use from the front (allocated), and fireballs tracked now. */
     private int allocated;
     private int size;
+
+    // The client's release (setVersion).
+    private int flight = Protocols.FIREBALL_ACCELERATED;
+    private boolean lifts = true;
+    private boolean nearStays = true;
+    private boolean rotationResets = true;
+    private boolean standsWithoutSpeed;
+    private boolean lowPrecision;
+
+    /**
+     * The client's release: how it moves a fireball by itself and by packets. Fireballs it was shown before the release
+     * was known (ViaVersion on a proxy) are no longer followed.
+     */
+    public void setVersion(int protocol) {
+        clear();
+        flight = Protocols.fireballFlight(protocol);
+        lifts = !Protocols.newerThan18(protocol);
+        nearStays = Protocols.nearTeleportStays(protocol);
+        rotationResets = Protocols.rotationOnly(protocol) == Protocols.ROTATION_TO_SERVER;
+        standsWithoutSpeed = protocol >= Protocols.V1_16;
+        lowPrecision = Protocols.lowPrecisionVelocity(protocol);
+    }
 
     /** One of the 1.8 fireball object types. */
     public static boolean isFireball(int type) {
@@ -82,6 +122,15 @@ public final class Fireballs {
      */
     public void onSpawn(int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX, int speedY, int speedZ,
                         long seq) {
+        onSpawn(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ, seq, 0.0D);
+    }
+
+    /**
+     * {@link #onSpawn(int, int, int, int, int, int, int, int, long)} for a client that skips idle ticks: its skip clock
+     * starts at {@code floor} ({@link SkippedTicks#floor}), since the ticks it ran before the spawn did not move it.
+     */
+    public void onSpawn(int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX, int speedY, int speedZ,
+                        long seq, double floor) {
         Fireball f = get(entityId);
         if (f == null) {
             f = free();
@@ -90,7 +139,8 @@ public final class Fireballs {
             }
             size++;
         }
-        f.start(entityId, type, speedX, speedY, speedZ, seq);
+        f.start(this, entityId, type, speedX, speedY, speedZ, seq);
+        f.clock = floor;
         f.serverX = fixedX;
         f.serverY = fixedY;
         f.serverZ = fixedZ;
@@ -128,6 +178,16 @@ public final class Fireballs {
         }
     }
 
+    /**
+     * {@code S16}: up to 1.14.4 the client puts it at the server's position ({@code handleEntityMovement} with no
+     * delta), as a move of 0 does; later releases only turn it.
+     */
+    public void onRotation(int entityId, long seq) {
+        if (rotationResets) {
+            onMove(entityId, 0, 0, 0, seq);
+        }
+    }
+
     /** {@code S12}: the motion becomes {@code vel / 8000}. */
     public void onVelocity(int entityId, int velX, int velY, int velZ, long seq) {
         Fireball f = get(entityId);
@@ -158,15 +218,44 @@ public final class Fireballs {
      * have ({@code acked} is their transaction).
      */
     public void beforePick(long acked) {
+        beforePick(acked, 0, 0.0D);
+    }
+
+    /**
+     * {@link #beforePick(long)} for a client that may have run {@code skipped} ticks without a flying packet since its
+     * last one, each before or after any of the packets applied since; {@code allowance} bounds them over several flying
+     * packets as it does for an entity's branches ({@link SkippedTicks#allowance}).
+     */
+    public void beforePick(long acked, int skipped, double allowance) {
         if (size == 0) {
             return;
         }
         for (int i = 0; i < allocated; i++) {
             Fireball f = slots[i];
             if (f.active) {
-                f.beforePick(acked);
+                f.beforePick(this, acked, skipped, allowance);
                 if (!f.active) {
                     size--;
+                }
+            }
+        }
+    }
+
+    /**
+     * A tick the client may have run just now without a flying packet to come (a use whose rotation packet was all it
+     * sent): {@link SkippedTicks#allowance} for a client that skips idle ticks, +infinity for one that does not.
+     */
+    public void optionalTick(double allowance) {
+        if (size == 0) {
+            return;
+        }
+        for (int i = 0; i < allocated; i++) {
+            Fireball f = slots[i];
+            if (f.active && !f.lost && f.optional(1, allowance) > 0) {
+                for (int b = 0; b < f.branches; b++) {
+                    if (f.shown[b]) {
+                        f.mayTick(this, b, 1);
+                    }
                 }
             }
         }
@@ -179,7 +268,19 @@ public final class Fireballs {
         }
         for (int i = 0; i < allocated; i++) {
             if (slots[i].active) {
-                slots[i].advance();
+                slots[i].advance(this);
+            }
+        }
+    }
+
+    /** After {@link #advance} for a client that skips idle ticks: {@link SkippedTicks#now} and {@link SkippedTicks#floor}. */
+    public void settleClock(double now, double floor) {
+        if (size == 0) {
+            return;
+        }
+        for (int i = 0; i < allocated; i++) {
+            if (slots[i].active) {
+                slots[i].clock = Math.max(Math.min(slots[i].clock, now), floor);
             }
         }
     }
@@ -198,9 +299,12 @@ public final class Fireballs {
         private boolean hit;
         private double halfWidth;
         private double height;
+        /** Up to 1.20.6 the acceleration, from 1.21 on the motion it spawns with. */
         private double accX;
         private double accY;
         private double accZ;
+        /** The skip clock of the branches' fastest state ({@link TrackedPlayer}). */
+        private double clock;
         /** The client's {@code serverPos} after the last packet written (fixed point). */
         private int serverX;
         private int serverY;
@@ -214,13 +318,20 @@ public final class Fireballs {
         private final long[] eventSeq = new long[MAX_EVENTS];
         private int events;
 
-        // Branches: position, motion, packets applied (index into the pending list), shown (spawned, not destroyed).
+        // Branches: the box of its positions (one point for a 1.8 client), its motion after the fewest and after the most
+        // ticks, packets applied (index into the pending list), shown (spawned, not destroyed).
         private final double[] x = new double[MAX_BRANCHES];
         private final double[] y = new double[MAX_BRANCHES];
         private final double[] z = new double[MAX_BRANCHES];
+        private final double[] toX = new double[MAX_BRANCHES];
+        private final double[] toY = new double[MAX_BRANCHES];
+        private final double[] toZ = new double[MAX_BRANCHES];
         private final double[] mx = new double[MAX_BRANCHES];
         private final double[] my = new double[MAX_BRANCHES];
         private final double[] mz = new double[MAX_BRANCHES];
+        private final double[] fastX = new double[MAX_BRANCHES];
+        private final double[] fastY = new double[MAX_BRANCHES];
+        private final double[] fastZ = new double[MAX_BRANCHES];
         private final int[] applied = new int[MAX_BRANCHES];
         private final boolean[] shown = new boolean[MAX_BRANCHES];
         /** A move or teleport may have lifted it out of a block. */
@@ -231,8 +342,11 @@ public final class Fireballs {
         /** Indices of the branches the client shows the fireball in, for {@link PickTarget}. */
         private final int[] visible = new int[MAX_BRANCHES];
         private int visibleCount;
+        /** Where it may have been before this span's packets, for a hit in one of the span's skipped ticks. */
+        private final Aabb before = new Aabb();
+        private boolean hasBefore;
 
-        private void start(int id, int kind, int speedX, int speedY, int speedZ, long seq) {
+        private void start(Fireballs world, int id, int kind, int speedX, int speedY, int speedZ, long seq) {
             active = true;
             hit = false;
             spawnSeq = seq;
@@ -246,10 +360,23 @@ public final class Fireballs {
             double ay = speedY / 8000.0D;
             double az = speedZ / 8000.0D;
             double length = (double) (float) Math.sqrt(ax * ax + ay * ay + az * az);
-            lost = length == 0.0D;
-            accX = ax / length * 0.1D;
-            accY = ay / length * 0.1D;
-            accZ = az / length * 0.1D;
+            lost = length == 0.0D && !world.standsWithoutSpeed;
+            if (world.flight != Protocols.FIREBALL_ACCELERATED) {
+                // AbstractHurtingProjectile/Projectile/Entity.recreateFromPacket: the packet's speed is its motion.
+                double scale = world.lowPrecision ? LowPrecisionVelocity.scale(ax, ay, az) : 0.0D;
+                accX = world.lowPrecision ? LowPrecisionVelocity.component(ax, scale) : ax;
+                accY = world.lowPrecision ? LowPrecisionVelocity.component(ay, scale) : ay;
+                accZ = world.lowPrecision ? LowPrecisionVelocity.component(az, scale) : az;
+            } else if (length == 0.0D) {
+                accX = 0.0D;
+                accY = 0.0D;
+                accZ = 0.0D;
+            } else {
+                accX = ax / length * 0.1D;
+                accY = ay / length * 0.1D;
+                accZ = az / length * 0.1D;
+            }
+            hasBefore = false;
             events = 0;
             branches = 1;
             applied[0] = 0;
@@ -274,7 +401,7 @@ public final class Fireballs {
             events++;
         }
 
-        private void beforePick(long acked) {
+        private void beforePick(Fireballs world, long acked, int skipped, double allowance) {
             int forced = 0;
             while (forced < events && acked > eventSeq[forced]) {
                 forced++;
@@ -292,10 +419,18 @@ public final class Fireballs {
                 }
                 return;
             }
+            int optional = optional(skipped, allowance);
             int count = branches;
+            hasBefore = false;
             for (int b = 0; b < count; b++) {
+                if (optional > 0 && shown[b]) {
+                    mayTick(world, b, optional);
+                    if (applied[b] < forced) {
+                        rememberBefore(b);
+                    }
+                }
                 while (applied[b] < forced) {
-                    apply(b, applied[b]++);
+                    apply(world, b, applied[b]++, optional);
                 }
             }
             // Split: each branch may also have applied any further run of the possible packets.
@@ -309,7 +444,7 @@ public final class Fireballs {
                     }
                     copy(base, n);
                     while (applied[n] < upTo) {
-                        apply(n, applied[n]++);
+                        apply(world, n, applied[n]++, optional);
                     }
                     branches++;
                     base = n;
@@ -336,52 +471,123 @@ public final class Fireballs {
             }
         }
 
-        private void apply(int b, int e) {
+        /** How many of the span's {@code skipped} ticks its skip clock still allows; they are taken from it. */
+        private int optional(int skipped, double allowance) {
+            if (skipped <= 0) {
+                return 0;
+            }
+            int taken = (int) Math.max(0L, Math.min(skipped,
+                    (long) Math.floor((allowance - clock) / SkippedTicks.TICK_NANOS)));
+            clock += taken * (double) SkippedTicks.TICK_NANOS;
+            return taken;
+        }
+
+        /** Up to {@code ticks} ticks the client may have run or not: the fastest state takes them, the slowest none. */
+        private void mayTick(Fireballs world, int b, int ticks) {
+            for (int i = 0; i < ticks; i++) {
+                if (world.flight == Protocols.FIREBALL_FASTER_THEN_MOVED) {
+                    faster(world, b);
+                }
+                x[b] += Math.min(0.0D, Math.min(mx[b], fastX[b]));
+                y[b] += Math.min(0.0D, Math.min(my[b], fastY[b]));
+                z[b] += Math.min(0.0D, Math.min(mz[b], fastZ[b]));
+                toX[b] += Math.max(0.0D, Math.max(mx[b], fastX[b]));
+                toY[b] += Math.max(0.0D, Math.max(my[b], fastY[b]));
+                toZ[b] += Math.max(0.0D, Math.max(mz[b], fastZ[b]));
+                if (world.flight != Protocols.FIREBALL_FASTER_THEN_MOVED) {
+                    faster(world, b);
+                }
+            }
+        }
+
+        private void rememberBefore(int b) {
+            branchBounds(b, bounds).expand(radius[b]);
+            if (hasBefore) {
+                before.set(Math.min(before.minX, bounds.minX), Math.min(before.minY, bounds.minY),
+                        Math.min(before.minZ, bounds.minZ), Math.max(before.maxX, bounds.maxX),
+                        Math.max(before.maxY, bounds.maxY), Math.max(before.maxZ, bounds.maxZ));
+            } else {
+                before.copyFrom(bounds);
+                hasBefore = true;
+            }
+        }
+
+        private final Aabb bounds = new Aabb();
+
+        /** Applies packet {@code e}; up to {@code optional} of the span's ticks may have followed it. */
+        private void apply(Fireballs world, int b, int e, int optional) {
             int kind = eventKind[e];
             switch (kind) {
                 case SPAWN:
                     shown[b] = true;
-                    x[b] = eventA[e] / 32.0D;
-                    y[b] = eventB[e] / 32.0D;
-                    z[b] = eventC[e] / 32.0D;
-                    mx[b] = 0.0D;
-                    my[b] = 0.0D;
-                    mz[b] = 0.0D;
-                    lifted[b] = false;
-                    radius[b] = 0.0D;
-                    break;
-                case TELEPORT: {
-                    double tx = eventA[e] / 32.0D;
-                    double ty = eventB[e] / 32.0D;
-                    double tz = eventC[e] / 32.0D;
-                    // NetHandlerPlayClient.handleEntityTeleport keeps a position already this close.
-                    if (Math.abs(x[b] - tx) < NEAR && Math.abs(y[b] - ty) < NEAR / 2.0D
-                            && Math.abs(z[b] - tz) < NEAR) {
-                        radius[b] = lifted[b] ? 2.0D * NEAR : 0.0D;
+                    moveTo(b, eventA[e] / 32.0D, eventB[e] / 32.0D, eventC[e] / 32.0D);
+                    if (world.flight == Protocols.FIREBALL_ACCELERATED) {
+                        motion(b, 0.0D, 0.0D, 0.0D);
                     } else {
-                        x[b] = tx;
-                        y[b] = ty;
-                        z[b] = tz;
-                        radius[b] = 0.0D;
+                        motion(b, accX, accY, accZ);
                     }
-                    lifted[b] = true;
+                    lifted[b] = false;
+                    break;
+                case TELEPORT:
+                    teleport(world, b, eventA[e] / 32.0D, eventB[e] / 32.0D, eventC[e] / 32.0D);
+                    lifted[b] = world.lifts;
+                    break;
+                case MOVE:
+                    moveTo(b, eventA[e] / 32.0D, eventB[e] / 32.0D, eventC[e] / 32.0D);
+                    lifted[b] = world.lifts;
+                    break;
+                case VELOCITY: {
+                    double vx = eventA[e] / 8000.0D;
+                    double vy = eventB[e] / 8000.0D;
+                    double vz = eventC[e] / 8000.0D;
+                    if (world.lowPrecision) {
+                        double scale = LowPrecisionVelocity.scale(vx, vy, vz);
+                        motion(b, LowPrecisionVelocity.component(vx, scale), LowPrecisionVelocity.component(vy, scale),
+                                LowPrecisionVelocity.component(vz, scale));
+                    } else {
+                        motion(b, vx, vy, vz);
+                    }
                     break;
                 }
-                case MOVE:
-                    x[b] = eventA[e] / 32.0D;
-                    y[b] = eventB[e] / 32.0D;
-                    z[b] = eventC[e] / 32.0D;
-                    lifted[b] = true;
-                    radius[b] = 0.0D;
-                    break;
-                case VELOCITY:
-                    mx[b] = eventA[e] / 8000.0D;
-                    my[b] = eventB[e] / 8000.0D;
-                    mz[b] = eventC[e] / 8000.0D;
-                    break;
                 default:
                     shown[b] = false;
                     break;
+            }
+            if (optional > 0 && shown[b]) {
+                mayTick(world, b, optional);
+            }
+        }
+
+        private void moveTo(int b, double px, double py, double pz) {
+            x[b] = px;
+            y[b] = py;
+            z[b] = pz;
+            toX[b] = px;
+            toY[b] = py;
+            toZ[b] = pz;
+            radius[b] = 0.0D;
+        }
+
+        private void motion(int b, double vx, double vy, double vz) {
+            mx[b] = vx;
+            my[b] = vy;
+            mz[b] = vz;
+            fastX[b] = vx;
+            fastY[b] = vy;
+            fastZ[b] = vz;
+        }
+
+        /** {@code handleEntityTeleport}: up to 1.16.1 a position already this close is kept. */
+        private void teleport(Fireballs world, int b, double tx, double ty, double tz) {
+            if (!world.nearStays || x[b] - tx >= NEAR || tx - toX[b] >= NEAR || y[b] - ty >= NEAR / 2.0D
+                    || ty - toY[b] >= NEAR / 2.0D || z[b] - tz >= NEAR || tz - toZ[b] >= NEAR) {
+                moveTo(b, tx, ty, tz);
+            } else if (x[b] == toX[b] && y[b] == toY[b] && z[b] == toZ[b]) {
+                radius[b] = lifted[b] ? 2.0D * NEAR : 0.0D;
+            } else {
+                // Kept if it was this close, else moved.
+                moveTo(b, tx, ty, tz);
+                radius[b] = NEAR;
             }
         }
 
@@ -389,9 +595,15 @@ public final class Fireballs {
             x[to] = x[from];
             y[to] = y[from];
             z[to] = z[from];
+            toX[to] = toX[from];
+            toY[to] = toY[from];
+            toZ[to] = toZ[from];
             mx[to] = mx[from];
             my[to] = my[from];
             mz[to] = mz[from];
+            fastX[to] = fastX[from];
+            fastY[to] = fastY[from];
+            fastZ[to] = fastZ[from];
             applied[to] = applied[from];
             shown[to] = shown[from];
             lifted[to] = lifted[from];
@@ -402,14 +614,19 @@ public final class Fireballs {
             for (int a = 0; a < branches; a++) {
                 for (int b = branches - 1; b > a; b--) {
                     if (applied[a] == applied[b] && shown[a] == shown[b] && (!shown[a]
-                            || lifted[a] == lifted[b] && radius[a] == radius[b] && Math.abs(x[a] - x[b]) < SAME && Math.abs(y[a] - y[b]) < SAME
-                            && Math.abs(z[a] - z[b]) < SAME && Math.abs(mx[a] - mx[b]) < SAME
-                            && Math.abs(my[a] - my[b]) < SAME && Math.abs(mz[a] - mz[b]) < SAME)) {
+                            || lifted[a] == lifted[b] && radius[a] == radius[b] && same(x, a, b) && same(y, a, b)
+                            && same(z, a, b) && same(toX, a, b) && same(toY, a, b) && same(toZ, a, b)
+                            && same(mx, a, b) && same(my, a, b) && same(mz, a, b) && same(fastX, a, b)
+                            && same(fastY, a, b) && same(fastZ, a, b))) {
                         copy(branches - 1, b);
                         branches--;
                     }
                 }
             }
+        }
+
+        private boolean same(double[] values, int a, int b) {
+            return Math.abs(values[a] - values[b]) < SAME;
         }
 
         /** Drops the packets every branch has applied. */
@@ -434,7 +651,7 @@ public final class Fireballs {
             }
         }
 
-        private void advance() {
+        private void advance(Fireballs world) {
             lost |= hit;
             if (lost) {
                 return;
@@ -443,14 +660,60 @@ public final class Fireballs {
                 if (!shown[b]) {
                     continue;
                 }
+                if (world.flight == Protocols.FIREBALL_FASTER_THEN_MOVED) {
+                    // 1.21.2+: faster first, then along the motion, or stopped somewhere on it.
+                    slower(world, b);
+                    faster(world, b);
+                    x[b] += Math.min(0.0D, Math.min(mx[b], fastX[b]));
+                    y[b] += Math.min(0.0D, Math.min(my[b], fastY[b]));
+                    z[b] += Math.min(0.0D, Math.min(mz[b], fastZ[b]));
+                    toX[b] += Math.max(0.0D, Math.max(mx[b], fastX[b]));
+                    toY[b] += Math.max(0.0D, Math.max(my[b], fastY[b]));
+                    toZ[b] += Math.max(0.0D, Math.max(mz[b], fastZ[b]));
+                    continue;
+                }
                 // EntityFireball.onUpdate: move, then accelerate and slow down (motion factor 0.95F).
-                x[b] += mx[b];
-                y[b] += my[b];
-                z[b] += mz[b];
-                mx[b] = (mx[b] + accX) * MOTION_FACTOR;
-                my[b] = (my[b] + accY) * MOTION_FACTOR;
-                mz[b] = (mz[b] + accZ) * MOTION_FACTOR;
+                x[b] += Math.min(mx[b], fastX[b]);
+                y[b] += Math.min(my[b], fastY[b]);
+                z[b] += Math.min(mz[b], fastZ[b]);
+                toX[b] += Math.max(mx[b], fastX[b]);
+                toY[b] += Math.max(my[b], fastY[b]);
+                toZ[b] += Math.max(mz[b], fastZ[b]);
+                slower(world, b);
+                faster(world, b);
             }
+        }
+
+        /** The motion's own tick in the branch's slowest state. */
+        private void slower(Fireballs world, int b) {
+            double length = length(world, mx[b], my[b], mz[b]);
+            mx[b] = faster(mx[b], accX, length);
+            my[b] = faster(my[b], accY, length);
+            mz[b] = faster(mz[b], accZ, length);
+        }
+
+        /** The same in its fastest state. */
+        private void faster(Fireballs world, int b) {
+            double length = length(world, fastX[b], fastY[b], fastZ[b]);
+            fastX[b] = faster(fastX[b], accX, length);
+            fastY[b] = faster(fastY[b], accY, length);
+            fastZ[b] = faster(fastZ[b], accZ, length);
+        }
+
+        /** {@code v} a tick later: up to 1.20.6 ({@code length} -1) plus {@code a}, 1.21+ plus 0.1 along the motion. */
+        private double faster(double v, double a, double length) {
+            double gain = length < 0.0D ? a : length == 0.0D ? 0.0D : v / length * 0.1D;
+            return (v + gain) * MOTION_FACTOR;
+        }
+
+        /** The motion's length as {@code movement.normalize()} divides by it: 0 if it gives zero, -1 up to 1.20.6. */
+        private double length(Fireballs world, double vx, double vy, double vz) {
+            if (world.flight == Protocols.FIREBALL_ACCELERATED) {
+                return -1.0D;
+            }
+            double length = Math.sqrt(vx * vx + vy * vy + vz * vz);
+            return length < (world.flight == Protocols.FIREBALL_FASTER_THEN_MOVED ? SHORTEST : SHORTEST_1_21)
+                    ? 0.0D : length;
         }
 
         public int entityId() {
@@ -475,6 +738,11 @@ public final class Fireballs {
             hit = true;
         }
 
+        /** The viewer hit it already since the last flying packet. */
+        public boolean ownHit() {
+            return hit;
+        }
+
         /** True once the client may have applied the spawn ({@code acked} reached the transaction before it). */
         public boolean possiblySpawned(long acked) {
             return acked >= spawnSeq;
@@ -487,24 +755,27 @@ public final class Fireballs {
 
         /** True if the client may show it at the pick ({@link #beforePick} ran this tick). */
         public boolean possiblyShown() {
-            return !lost && visibleCount > 0;
+            return !lost && branchCount() > 0;
         }
 
         @Override
         public int branchCount() {
-            return visibleCount;
+            return hasBefore ? visibleCount + 1 : visibleCount;
         }
 
         @Override
         public Aabb branchBox(int index, Aabb out) {
-            int b = visible[index];
-            return out.set(x[b] - halfWidth, y[b], z[b] - halfWidth, x[b] + halfWidth,
-                    y[b] + height + (lifted[b] ? MAX_LIFT : 0.0D), z[b] + halfWidth);
+            return index == visibleCount ? out.copyFrom(before) : branchBounds(visible[index], out);
+        }
+
+        private Aabb branchBounds(int b, Aabb out) {
+            return out.set(x[b] - halfWidth, y[b], z[b] - halfWidth, toX[b] + halfWidth,
+                    toY[b] + height + (lifted[b] ? MAX_LIFT : 0.0D), toZ[b] + halfWidth);
         }
 
         @Override
         public double branchRadius(int index) {
-            return radius[visible[index]];
+            return index == visibleCount ? 0.0D : radius[visible[index]];
         }
 
         @Override

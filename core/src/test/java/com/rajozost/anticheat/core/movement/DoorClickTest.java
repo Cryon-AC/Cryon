@@ -31,6 +31,8 @@ class DoorClickTest {
         LEGIT,
         /** Clicks by hand where the server refuses (protection): open on the client until it handles the echo. */
         REFUSED,
+        /** Clicks the upper half where the server handles no click (spawn protection): only that half is sent back. */
+        UPPER_IGNORED,
         /** Opens it on its own screen with no click. */
         NO_CLICK,
         /** Sneaks with an item: the click does not activate the door, the client opens it anyway. */
@@ -68,17 +70,17 @@ class DoorClickTest {
             }
             return x == 0 && z == DOOR_Z && y == 2 ? upper : 0;
         };
-        BlockStates server = (x, y, z) -> {
-            int world;
+        BlockSync.WorldStates world = (x, y, z) -> {
             if (y <= 0) {
-                world = STONE;
-            } else if (x == 0 && z == DOOR_Z && y == 1) {
-                world = serverDoor[0];
-            } else {
-                world = x == 0 && z == DOOR_Z && y == 2 ? upper : 0;
+                return STONE;
             }
-            return sync.clientState(x, y, z, world, acked[0], tickNanos[0], tickNanos[0]);
+            if (x == 0 && z == DOOR_Z && y == 1) {
+                return serverDoor[0];
+            }
+            return x == 0 && z == DOOR_Z && y == 2 ? upper : 0;
         };
+        BlockStates server = (x, y, z) ->
+                sync.clientState(x, y, z, world.state(x, y, z), acked[0], tickNanos[0], tickNanos[0]);
         PlayerPhysics p = new PlayerPhysics();
         p.x = 0.5;
         p.y = 1.0;
@@ -90,7 +92,9 @@ class DoorClickTest {
         MovementPredictor.Tick t = new MovementPredictor.Tick();
         Result out = new Result();
         int sendTick = mode == Mode.LATE_CLICK ? clickTick + 5 : clickTick;
-        for (int i = 1; i <= 80; i++) {
+        // Long after the click: every change has settled by its time.
+        int stand = mode == Mode.UPPER_IGNORED ? clickTick + 70 : 0;
+        for (int i = 1; i <= 80 + stand; i++) {
             long now = START + i * TICK;
             tickNanos[0] = now;
             long seq = 10 + i;
@@ -101,7 +105,13 @@ class DoorClickTest {
             } else if (mode == Mode.NO_CLICK && i == clickTick) {
                 clientOpen[0] = true;
             }
-            if (i == sendTick && mode != Mode.NO_CLICK) {
+            if (i == sendTick && mode == Mode.UPPER_IGNORED) {
+                sync.blockClicked(0, 1, DOOR_Z, BlockSync.ACTIVATE_BELOW, seq, now - 1, acked[0]);
+                sync.blockClicked(0, 2, DOOR_Z, BlockSync.ACTIVATE_HERE, seq, now - 1, acked[0]);
+                sync.blockClicked(0, 3, DOOR_Z, BlockSync.ACTIVATE_NONE, seq, now - 1, acked[0]);
+                sync.reconcile(world);
+                sync.blockSent(0, 2, DOOR_Z, upper, seq, now + TICK / 5, acked[0]);
+            } else if (i == sendTick && mode != Mode.NO_CLICK) {
                 // Read before the tick's flying; the bridge marks the clicked door, the floor under it and the
                 // upper half (ClientBlockChanges with an empty hand, or sneaking with an item).
                 int here = mode == Mode.SNEAK_ITEM ? BlockSync.ACTIVATE_NONE : BlockSync.ACTIVATE_HERE;
@@ -129,7 +139,7 @@ class DoorClickTest {
             p.sprinting = false;
             p.airSprinting = false;
             p.sneaking = false;
-            p.tick(client, 1, 0, false, false);
+            p.tick(client, i > stand ? 1 : 0, 0, false, false);
             out.maxZ = Math.max(out.maxZ, p.z);
             t.unknown = false;
             t.reset = false;
@@ -175,6 +185,16 @@ class DoorClickTest {
             Result r = walk(Mode.REFUSED, delay, 25);
             assertEquals(0, r.failed, "delay " + delay);
             assertTrue(r.judged > 60, "judged " + r.judged + " at delay " + delay);
+        }
+    }
+
+    @Test
+    void aDoorClickedOnItsUpperHalfThatTheServerIgnoresStaysOpenOnTheClient() {
+        for (int delay = 0; delay <= 6; delay += 2) {
+            Result r = walk(Mode.UPPER_IGNORED, delay, 5);
+            assertTrue(r.maxZ > DOOR_Z + 1, "walked through at delay " + delay);
+            assertEquals(0, r.failed, "delay " + delay);
+            assertTrue(r.judged > 120, "judged " + r.judged + " at delay " + delay);
         }
     }
 

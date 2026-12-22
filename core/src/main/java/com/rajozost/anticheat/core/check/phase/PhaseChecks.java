@@ -83,6 +83,14 @@ import java.util.function.Supplier;
  * reference, and the tick after it is judged from there, so a setback gives no free move), while possibly riding, dead or in spectator mode (no clip), and when the platform says the player is or
  * was just in bed ({@link #drain} with {@code frozen}).
  *
+ * <h2>When a failure counts</h2>
+ * A plugin or a command may set blocks without an event ({@code /fill}, a cage, a rescue platform): the server's world
+ * has them at once, but the server writes them to the client in its next world tick, after a drain that already saw
+ * them. So a failure counts only on a later drain, once a mark queued on the network thread behind the packets of that
+ * world tick has run ({@link Marks}), and only if the same block still explains it. The moves after it wait with it
+ * ({@link Tail}): one that turns out clean is the reference of the next. Every look goes through the same rules, so a
+ * move that really is into or through a block fails as before, two drains later.
+ *
  * <h2>Threads</h2>
  * The network thread queues each sent position into a fixed ring (no allocation per tick); {@link #drain} judges them
  * on the main thread, in order, through the {@link BlockView}.
@@ -112,6 +120,48 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
      * phase needs only one tick inside the wall; a higher threshold in config.yml asks for more failures.
      */
     static final double FAIL_WEIGHT = 2.5D;
+
+    /** What the network thread has recorded of the packets written to this player ({@code WallChecks.drain}). */
+    public interface Marks {
+        /** Queues the next mark (counted from 1) on the network thread, behind every packet written so far. */
+        long queue();
+
+        /** The last mark that has run. */
+        long done();
+    }
+
+    /** Main thread: moves that wait in order, with the rule each failed at its first look, its block and the mark. */
+    private static final class Tail {
+        static final int SIZE = 64;
+        final double[] x = new double[SIZE];
+        final double[] y = new double[SIZE];
+        final double[] z = new double[SIZE];
+        final long[] acked = new long[SIZE];
+        final long[] nanos = new long[SIZE];
+        final int[] flags = new int[SIZE];
+        final int[] rule = new int[SIZE];
+        final int[] cellX = new int[SIZE];
+        final int[] cellY = new int[SIZE];
+        final int[] cellZ = new int[SIZE];
+        /** 0 until the drain after the first look. */
+        final long[] mark = new long[SIZE];
+        int size;
+
+        void set(int i, double px, double py, double pz, long ack, long at, int f, int failed, int bx, int by, int bz,
+                 long m) {
+            x[i] = px;
+            y[i] = py;
+            z[i] = pz;
+            acked[i] = ack;
+            nanos[i] = at;
+            flags[i] = f;
+            rule[i] = failed;
+            cellX[i] = bx;
+            cellY[i] = by;
+            cellZ[i] = bz;
+            mark[i] = m;
+        }
+    }
 
     private static final int RESET = 1;
     private static final int START = 2;
@@ -172,6 +222,10 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private volatile long pingNanos;
     private final SubCheck[] checks = SubCheck.of(CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C,
             CheckType.PHASE_D);
+    /** No rule failed. */
+    private static final int NONE = -1;
+    /** The moves from the first failure that waits for a later drain on; null until a move failed. */
+    private Tail tail;
     /** The last failed positions (main thread), for PredictionA's {@link #owns}. */
     private static final int OWNED = 16;
     private final double[] failedX = new double[OWNED];
@@ -328,6 +382,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     // ---- main thread -------------------------------------------------------------------------------------------
 
     public boolean hasQueued() {
+        if (waiting()) {
+            return true;
+        }
         synchronized (lock) {
             return size > 0;
         }
@@ -354,6 +411,15 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
      * {@link #glitchConfirmed}).
      */
     public void drain(BlockView view, PredictionWorld world, boolean frozen, boolean guard) {
+        drain(view, world, frozen, guard, null);
+    }
+
+    /**
+     * As {@link #drain(BlockView, PredictionWorld, boolean, boolean)}, once per server tick, and a failure counts only
+     * on a later drain (see the class text). {@code marks} null: {@code view} and {@code world} are never ahead of the
+     * client (a replay), so a failure counts at once.
+     */
+    public void drain(BlockView view, PredictionWorld world, boolean frozen, boolean guard, Marks marks) {
         CheckConfig cfg = config.get();
         CheckSettings a = cfg.get(CheckType.PHASE_A);
         CheckSettings b = cfg.get(CheckType.PHASE_B);
@@ -369,28 +435,68 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         boolean guarded = guard && !modern;
         boolean shapes = world != null && !world.legacy() && (c.enabled || dd.enabled);
         body(version, 1.0F, 0.6F);
-        while (true) {
+        // The moves that wait first (they are older), then the new ones.
+        int waiting = tail == null ? 0 : tail.size;
+        long markDone = 0L;
+        long mark = 0L;
+        if (waiting > 0 && marks != null) {
+            markDone = marks.done();
+            mark = marks.queue();
+        }
+        // From the first move that still waits on, the reference is only a likely one: it is put back at the end.
+        boolean waits = false;
+        boolean keptValid = false;
+        boolean keptHeld = false;
+        double keptX = 0.0D;
+        double keptY = 0.0D;
+        double keptZ = 0.0D;
+        int kept = 0;
+        for (int next = 0; ; next++) {
             double x;
             double y;
             double z;
             long acked;
             long nanos;
             int flags;
-            synchronized (lock) {
-                if (size == 0) {
-                    return;
+            int looked = NONE;
+            int lookedX = 0;
+            int lookedY = 0;
+            int lookedZ = 0;
+            long lookedMark = 0L;
+            if (next < waiting) {
+                Tail w = tail;
+                x = w.x[next];
+                y = w.y[next];
+                z = w.z[next];
+                acked = w.acked[next];
+                nanos = w.nanos[next];
+                flags = w.flags[next];
+                looked = w.rule[next];
+                lookedX = w.cellX[next];
+                lookedY = w.cellY[next];
+                lookedZ = w.cellZ[next];
+                lookedMark = w.mark[next];
+            } else {
+                if (waits && kept == Tail.SIZE) {
+                    // The rest stays queued behind the ones that wait.
+                    break;
                 }
-                x = qx[head];
-                y = qy[head];
-                z = qz[head];
-                acked = qAcked[head];
-                nanos = qNanos[head];
-                flags = qFlags[head];
-                if (qScale != null) {
-                    body(version, qScale[head], qStep[head]);
+                synchronized (lock) {
+                    if (size == 0) {
+                        break;
+                    }
+                    x = qx[head];
+                    y = qy[head];
+                    z = qz[head];
+                    acked = qAcked[head];
+                    nanos = qNanos[head];
+                    flags = qFlags[head];
+                    if (qScale != null) {
+                        body(version, qScale[head], qStep[head]);
+                    }
+                    head = (head + 1) % MAX_QUEUED;
+                    size--;
                 }
-                head = (head + 1) % MAX_QUEUED;
-                size--;
             }
             if (nanos != thisNanos) {
                 // Not a teleport's position and the move from it, which came with one tick.
@@ -398,83 +504,156 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                 thisNanos = nanos;
             }
             thisAcked = acked;
-            if (frozen || (flags & RESET) != 0) {
+            if (frozen) {
                 refValid = false;
                 held = false;
-                if (frozen || (flags & START) == 0) {
-                    continue;
+                continue;
+            }
+            int failed = NONE;
+            // Outside the world (or NaN): neither judged nor a reference. The next position in the world is judged
+            // against the last one, so this cannot skip a wall.
+            boolean inWorld = Math.abs(x) <= MAX_XZ && Math.abs(z) <= MAX_XZ && Math.abs(y) <= MAX_Y;
+            boolean judge = false;
+            if ((flags & RESET) != 0) {
+                refValid = false;
+                held = false;
+            }
+            if ((flags & RESET) == 0 || (flags & START) != 0) {
+                judge = inWorld && (flags & START) == 0 && refValid && (a.enabled || b.enabled || shapes);
+                if (judge) {
+                    tx = x;
+                    ty = y;
+                    tz = z;
+                    failed = judge(view, world, shapeWorld, shapes, a, b, c, dd, x, y, z, acked, nanos, flags,
+                            omitted);
                 }
+            } else {
+                inWorld = false;
             }
-            if (!(Math.abs(x) <= MAX_XZ && Math.abs(z) <= MAX_XZ && Math.abs(y) <= MAX_Y)) {
-                // Outside the world (or NaN): neither judged nor a reference. The next position in the world is
-                // judged against the last one, so this cannot skip a wall.
+            if (failed != NONE && tabled && wentBack(view, world, x, y, z, acked, flags, omitted, cfg)) {
+                judged++;
                 continue;
             }
-            if ((flags & START) != 0 || !refValid) {
-                reference(x, y, z);
-                continue;
-            }
-            if (!a.enabled && !b.enabled && !shapes) {
-                reference(x, y, z);
-                continue;
-            }
-            judged++;
-            if (tabled) {
-                world.peek(acked, nanos);
-            }
-            tx = x;
-            ty = y;
-            tz = z;
-            if (a.enabled && into(view, x, y, z, acked, a.margin)) {
-                if (tabled && wentBack(view, world, x, y, z, acked, flags, omitted, cfg)) {
-                    continue;
+            if (failed != NONE) {
+                boolean same = looked == failed && lookedX == hitX && lookedY == hitY && lookedZ == hitZ;
+                if (looked == NONE) {
+                    // Phase's move for PredictionA from the first look on.
+                    own(x, y, z);
                 }
-                fail(0, a, String.format("moved %.4f into solid block %d,%d,%d", hitDepth, hitX, hitY, hitZ));
-                held = true;
-                continue;
-            }
-            pass(0, a);
-            if (b.enabled && !held && through(view, x, y, z, acked,
-                    (flags & AFTER_OMITTED) != 0 ? omitted + EPSILON : EPSILON, (flags & STEP) != 0)) {
-                if (tabled && wentBack(view, world, x, y, z, acked, flags, omitted, cfg)) {
-                    continue;
-                }
-                double d = Math.sqrt((x - ax) * (x - ax) + (y - ay) * (y - ay) + (z - az) * (z - az));
-                fail(1, b, String.format("moved %.3f through solid block %d,%d,%d", d, hitX, hitY, hitZ));
-                held = true;
-                continue;
-            }
-            pass(1, b);
-            if (shapes) {
-                world.peek(acked, nanos);
-                if (c.enabled && intoShape(view, shapeWorld, x, y, z, acked, c.margin)) {
-                    if (tabled && wentBack(view, world, x, y, z, acked, flags, omitted, cfg)) {
-                        continue;
+                if (waits || marks != null && !(same && lookedMark != 0L && markDone >= lookedMark)) {
+                    if (!waits) {
+                        waits = true;
+                        keptValid = refValid;
+                        keptHeld = held;
+                        keptX = ax;
+                        keptY = ay;
+                        keptZ = az;
                     }
-                    fail(2, c, String.format("moved %.4f into the shape of block %d,%d,%d", hitDepth, hitX, hitY,
-                            hitZ));
+                    if (tail == null) {
+                        tail = new Tail();
+                    }
+                    // The mark of the drain after the first look: the block it saw is written to the client in between.
+                    tail.set(kept++, x, y, z, acked, nanos, flags, failed, hitX, hitY, hitZ,
+                            !same ? 0L : lookedMark != 0L ? lookedMark : mark);
                     held = true;
                     continue;
                 }
-                pass(2, c);
-                if (dd.enabled && !held && throughShape(shapeWorld, x, y, z,
-                        (flags & AFTER_OMITTED) != 0 ? omitted + EPSILON : EPSILON, (flags & STEP) != 0)) {
-                    if (tabled && wentBack(view, world, x, y, z, acked, flags, omitted, cfg)) {
-                        continue;
+                judged++;
+                count(failed, a, b, c, dd, x, y, z);
+                held = true;
+                continue;
+            }
+            if (waits) {
+                tail.set(kept++, x, y, z, acked, nanos, flags, NONE, 0, 0, 0, 0L);
+            } else if (judge) {
+                judged++;
+                pass(0, a);
+                pass(1, b);
+                if (shapes) {
+                    pass(2, c);
+                    pass(3, dd);
+                    if (guarded) {
+                        glitch(world, x, y, z, (flags & AFTER_OMITTED) != 0 ? OMITTED + EPSILON : EPSILON,
+                                (flags & STEP) != 0, nanos);
                     }
-                    double m = Math.sqrt((x - ax) * (x - ax) + (y - ay) * (y - ay) + (z - az) * (z - az));
-                    fail(3, dd, String.format("moved %.3f through the shape of block %d,%d,%d", m, hitX, hitY, hitZ));
-                    held = true;
-                    continue;
-                }
-                pass(3, dd);
-                if (guarded) {
-                    glitch(world, x, y, z, (flags & AFTER_OMITTED) != 0 ? OMITTED + EPSILON : EPSILON,
-                            (flags & STEP) != 0, nanos);
                 }
             }
-            reference(x, y, z);
+            if (inWorld) {
+                reference(x, y, z);
+            }
         }
+        if (tail != null) {
+            tail.size = kept;
+        }
+        if (waits) {
+            refValid = keptValid;
+            held = keptHeld;
+            ax = keptX;
+            ay = keptY;
+            az = keptZ;
+        }
+    }
+
+    /**
+     * The rule the move to {@code x, y, z} fails from the reference (0 PhaseA, 1 PhaseB, 2 PhaseC, 3 PhaseD; the block
+     * in {@code hitX, hitY, hitZ}), or {@link #NONE}. Changes nothing but the scratch fields.
+     */
+    private int judge(BlockView view, PredictionWorld world, PredictionWorld shapeWorld, boolean shapes,
+                      CheckSettings a, CheckSettings b, CheckSettings c, CheckSettings dd, double x, double y, double z,
+                      long acked, long nanos, int flags, double omitted) {
+        double slack = (flags & AFTER_OMITTED) != 0 ? omitted + EPSILON : EPSILON;
+        boolean step = (flags & STEP) != 0;
+        if (world != null && world.table() != null) {
+            world.peek(acked, nanos); // the view as well
+        }
+        if (a.enabled && into(view, x, y, z, acked, a.margin)) {
+            return 0;
+        }
+        if (b.enabled && !held && through(view, x, y, z, acked, slack, step)) {
+            return 1;
+        }
+        if (shapes) {
+            world.peek(acked, nanos);
+            if (c.enabled && intoShape(view, shapeWorld, x, y, z, acked, c.margin)) {
+                return 2;
+            }
+            if (dd.enabled && !held && throughShape(shapeWorld, x, y, z, slack, step)) {
+                return 3;
+            }
+        }
+        return NONE;
+    }
+
+    /** Counts a failure of rule {@code i} for the move just judged; the rules before it passed. */
+    private void count(int i, CheckSettings a, CheckSettings b, CheckSettings c, CheckSettings dd, double x, double y,
+                       double z) {
+        if (i > 0) {
+            pass(0, a);
+        }
+        if (i > 1) {
+            pass(1, b);
+        }
+        if (i > 2) {
+            pass(2, c);
+        }
+        String block = hitX + "," + hitY + "," + hitZ;
+        if (i == 0 || i == 2) {
+            maxDepth = Math.max(maxDepth, hitDepth);
+            fail(i, i == 0 ? a : c, String.format("moved %.4f into %s %s", hitDepth,
+                    i == 0 ? "solid block" : "the shape of block", block));
+            return;
+        }
+        double d = Math.sqrt((x - ax) * (x - ax) + (y - ay) * (y - ay) + (z - az) * (z - az));
+        fail(i, i == 1 ? b : dd, String.format("moved %.3f through %s %s", d,
+                i == 1 ? "solid block" : "the shape of block", block));
+    }
+
+    /**
+     * Main thread: a failure waits for a later drain. The platform holds the safe position where it was meanwhile, so
+     * the setback still reaches the near side.
+     */
+    public boolean waiting() {
+        return tail != null && tail.size > 0;
     }
 
     /**
@@ -570,7 +749,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         }
         if (found) {
             hitDepth = deepest;
-            maxDepth = Math.max(maxDepth, deepest);
         }
         return found;
     }
@@ -857,7 +1035,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         }
         if (found) {
             hitDepth = deepest;
-            maxDepth = Math.max(maxDepth, deepest);
         }
         return found;
     }
@@ -1141,12 +1318,15 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         return false;
     }
 
-    private void fail(int i, CheckSettings s, String detail) {
-        failedX[failedNext] = tx;
-        failedY[failedNext] = ty;
-        failedZ[failedNext] = tz;
+    private void own(double x, double y, double z) {
+        failedX[failedNext] = x;
+        failedY[failedNext] = y;
+        failedZ[failedNext] = z;
         failedNext = (failedNext + 1) % OWNED;
         failedCount = Math.min(OWNED, failedCount + 1);
+    }
+
+    private void fail(int i, CheckSettings s, String detail) {
         checks[i].failWeighted(uuid, name, pingNanos, s, sink, FAIL_WEIGHT, i == 0 || i == 2 ? hitDepth : 1.0D, detail);
     }
 
@@ -1182,7 +1362,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         return judged;
     }
 
-    /** Deepest a failed PhaseA move went into a block. */
+    /** Deepest a failed PhaseA or PhaseC move went into a block. */
     public double maxDepth() {
         return maxDepth;
     }

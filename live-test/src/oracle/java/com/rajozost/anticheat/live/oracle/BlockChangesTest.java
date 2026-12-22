@@ -1,0 +1,823 @@
+package com.rajozost.anticheat.live.oracle;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.wall.ClickEffects;
+import com.rajozost.anticheat.core.movement.BlockHardness;
+import com.rajozost.anticheat.core.movement.BlockShapes;
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
+import net.minecraft.server.Block;
+import net.minecraft.server.BlockPosition;
+import net.minecraft.server.DispenserRegistry;
+import net.minecraft.server.EnumDirection;
+import net.minecraft.server.IBlockData;
+import net.minecraft.server.Item;
+import net.minecraft.server.ItemStack;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.LongConsumer;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * Blocks that change on the client's time: the legit vanilla 1.8.9 client digs, places and clicks blocks around itself
+ * (its own world changes at once, by vanilla's own {@code ItemBlock} and {@code onBlockActivated}, before the move of
+ * the same tick), and a server 1-2 ticks away each way carries them out, refuses them, breaks a block a few ticks
+ * late, or lets another player change blocks near it. The server's answers and changes ({@code S23}) reach the client
+ * in order with a transaction every tick.
+ *
+ * <p>PredictionA reads the server's world through {@link BlockSync}, marked as {@code InboundBridge},
+ * {@code ClientBlockChanges}, {@code OutboundBridge} and {@code WallService} mark it, and judges on the main thread
+ * at the start of the server's tick, before the packets that arrived since are handled. {@link View#state} is
+ * {@code BukkitPredictionWorld.read} without pistons. Nothing may flag.
+ */
+class BlockChangesTest {
+
+    private static final int DIG = 1;
+    private static final int PLACE = 2;
+    private static final int CLICK = 4;
+    private static final int REFUSE = 8;
+    private static final int OTHERS = 16;
+    private static final int LATE = 32;
+    private static final int JITTER = 64;
+    private static final String[] NAMES = {"dig", "place", "click", "refuse", "others", "late", "jitter"};
+    private static final int[] SETS = {DIG, PLACE, OTHERS, DIG | REFUSE, PLACE | REFUSE, DIG | LATE, DIG | PLACE,
+            CLICK | REFUSE, DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER};
+    private static final long TICK = VanillaClientTest.TICK;
+    private static final int TICKS = VanillaClientTest.TICKS;
+    private static final int SELF = VanillaClientTest.SELF;
+    private static final int OTHER = 2;
+    /** A floor nobody digs through, under every scenario's own. */
+    private static final int BOTTOM = 58;
+    private static final int BEDROCK = 7;
+    /** Items placed: the plain blocks builders use most, then shapes PredictionA follows less. */
+    private static final int[] ITEMS = {1, 1, 1, 24, 35, 20, 79, 165, 30, 44, 85, 53, 65, 88, 96, 102, 171, 78};
+    private static final List<Tally> RESULTS = Collections.synchronizedList(new ArrayList<>());
+
+    @BeforeAll
+    static void bootstrap() {
+        DispenserRegistry.c();
+    }
+
+    private static final class Tally {
+        final VanillaClientTest.Result result;
+        long digs;
+        long places;
+        long clicks;
+        long refused;
+        long others;
+        /** Ticks the client's box or the cells under it held another state than the server's world. */
+        long differs;
+
+        Tally(String name) {
+            result = new VanillaClientTest.Result(name);
+        }
+    }
+
+    private static String names(int events) {
+        StringBuilder sb = new StringBuilder();
+        IntStream.range(0, NAMES.length).filter(i -> (events & 1 << i) != 0)
+                .forEach(i -> sb.append(sb.length() > 0 ? "+" : "").append(NAMES[i]));
+        return sb.toString();
+    }
+
+    /** Runs that flagged once and lie beyond the seeds CI plays: scenario and events, seed. */
+    private static final String[] RARE = {
+        "water others | 21",
+        "water place+refuse | 26",
+        "ice dig+place+click+refuse+others+late+jitter | 39"
+    };
+
+    @TestFactory
+    Stream<DynamicTest> blockChangesFlagNothing() {
+        return Stream.of("stone", "ice", "steps", "terrain", "shapes", "web", "water", "doors-trapdoors",
+                        "fences-panes-walls", "slime", "ladders")
+                .flatMap(name -> IntStream.of(SETS).mapToObj(e -> name + " " + names(e) + " " + e))
+                .filter(n -> VanillaClientTest.ONLY.isEmpty() || n.startsWith(VanillaClientTest.ONLY))
+                .map(n -> DynamicTest.dynamicTest(n.substring(0, n.lastIndexOf(' ')), () -> {
+                    Tally t = new Tally(n.substring(0, n.lastIndexOf(' ')));
+                    int events = Integer.parseInt(n.substring(n.lastIndexOf(' ') + 1));
+                    IntStream.concat(IntStream.range(VanillaClientTest.FIRST, VanillaClientTest.SEEDS),
+                            VanillaClientTest.rare(RARE, t.result.name)).forEach(seed -> new Run(
+                                    VanillaClientTest.scenario(n.substring(0, n.indexOf(' '))), seed, events, t).play());
+                    RESULTS.add(t);
+                    VanillaClientTest.Result r = t.result;
+                    r.flags.remove(CheckType.KILLAURA_H);
+                    if (!r.flags.isEmpty() || r.failures > 0) {
+                        fail(r.name + " flagged " + r.flags + " (PredictionA failures " + r.failures + " of "
+                                + r.judged + " judged): " + r.details);
+                    }
+                }));
+    }
+
+    @AfterAll
+    static void report() {
+        long[] sum = new long[9];
+        for (Tally t : RESULTS) {
+            long[] v = {t.result.ticks, t.result.judged, t.result.strict, t.result.failures, t.digs, t.places,
+                    t.clicks, t.others, t.differs};
+            for (int i = 0; i < v.length; i++) {
+                sum[i] += v[i];
+            }
+            System.out.println(String.format(Locale.ROOT, "BLOCKS %-60s judged %.3f strict %.3f failures %d digs %d "
+                            + "places %d clicks %d refused %d others %d differs %d", t.result.name,
+                    (double) v[1] / v[0], (double) v[2] / v[0], v[3], v[4], v[5], v[6], t.refused, v[7], v[8]));
+        }
+        System.out.println(String.format(Locale.ROOT, "Blocks changing on the client's time: %d runs, %d ticks, %d "
+                + "judged, %d strictly, %d failures; %d digs, %d places, %d clicks, %d changes by others; %d ticks at "
+                + "blocks the server held differently", RESULTS.size(), sum[0], sum[1], sum[2], sum[3], sum[4], sum[5],
+                sum[6], sum[7], sum[8]));
+    }
+
+    /** {@code WallService.RecentChanges}: the last change of a block by a block event. */
+    private static final class Change {
+        final int by;
+        final long nanos;
+        final int prior;
+
+        Change(int by, long nanos, int prior) {
+            this.by = by;
+            this.nanos = nanos;
+            this.prior = prior;
+        }
+    }
+
+    private static int state(VanillaWorld w, BlockPosition p) {
+        if (p.getY() < 0 || p.getY() > 255) {
+            return 0;
+        }
+        IBlockData d = w.getType(p);
+        int id = Block.getId(d.getBlock());
+        return id == 0 ? 0 : id << 4 | d.getBlock().toLegacyData(d);
+    }
+
+    /** {@code BukkitPredictionWorld} over the server's world. */
+    private static final class View implements PredictionWorld, BlockSync.StartBreaks {
+        final VanillaWorld world;
+        final BlockSync sync;
+        final Map<BlockPosition, Change> recent = new HashMap<>();
+        long now;
+        private long acked;
+        private long tickNanos;
+
+        View(VanillaWorld world, BlockSync sync) {
+            this.world = world;
+            this.sync = sync;
+        }
+
+        void mark(BlockPosition p, int by, long nanos, int prior) {
+            Change last = recent.get(p);
+            boolean second = last != null && nanos - last.nanos < BlockSync.WINDOW_NANOS;
+            recent.put(p, new Change(by, nanos, second ? -1 : prior));
+        }
+
+        @Override
+        public void at(long ackedSequence) {
+            at(ackedSequence, tickNanos);
+        }
+
+        @Override
+        public void at(long ackedSequence, long tickNanos) {
+            if (tickNanos != this.tickNanos) {
+                sync.clientTick();
+            }
+            acked = ackedSequence;
+            this.tickNanos = tickNanos;
+        }
+
+        @Override
+        public int state(int x, int y, int z) {
+            if (y < 0 || y > 255) {
+                return 0;
+            }
+            BlockPosition p = new BlockPosition(x, y, z);
+            int world = BlockChangesTest.state(this.world, p);
+            int state = BlockShapes.dataMatters(world >>> 4) ? world : world & ~15;
+            Change c = recent.get(p);
+            if (c != null && now - c.nanos < BlockSync.WINDOW_NANOS && c.by != SELF) {
+                if (c.prior < 0) {
+                    return UNKNOWN;
+                }
+                int sent = sync.otherChange(x, y, z, state, c.prior, c.nanos, acked, now);
+                return sent < 0 ? UNKNOWN : sent > 0 ? state : BlockStates.either(state, c.prior);
+            }
+            int client = sync.clientState(x, y, z, state, this, acked, now, tickNanos);
+            return client < 0 ? UNKNOWN : client;
+        }
+
+        @Override
+        public boolean mayBreakAtStart(int state) {
+            return BlockHardness.mayBreakAtStart(state >> 4, -1);
+        }
+
+        @Override
+        public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            return true;
+        }
+
+        @Override
+        public boolean knockbackItem() {
+            return false;
+        }
+
+        @Override
+        public int depthStrider() {
+            return 0;
+        }
+    }
+
+    private static final class Run {
+        private final Scenario scenario;
+        private final int seed;
+        private final int events;
+        private final Tally tally;
+        private final VanillaClientTest.Result result;
+        private final Random r;
+        private final VanillaWorld world = new VanillaWorld();
+        private final VanillaWorld server = new VanillaWorld();
+        private final VanillaPlayer v;
+        private final VanillaPlayer sv;
+        private final Scenario.Keys keys;
+        private final PlayerContext ctx;
+        private final PredictionChecks prediction;
+        private final BlockSync sync = new BlockSync();
+        private final View view = new View(server, sync);
+        private final StringBuilder recent = new StringBuilder();
+        private int tick;
+
+        private final Map<Integer, List<Runnable>> toClient = new HashMap<>();
+        private final Map<Integer, List<LongConsumer>> toServer = new HashMap<>();
+        private final List<Runnable> written = new ArrayList<>();
+        private List<LongConsumer> out = new ArrayList<>();
+        /** What the main thread handles in its next tick, and later ones by tick. */
+        private final List<LongConsumer> main = new ArrayList<>();
+        private final Map<Integer, List<LongConsumer>> later = new HashMap<>();
+        private final Set<BlockPosition> dirty = new LinkedHashSet<>();
+        private int serverTick;
+        private int due;
+        private short nextId = -2;
+
+        Run(Scenario s, int seed, int events, Tally tally) {
+            this.scenario = s;
+            this.seed = seed;
+            this.events = events;
+            this.tally = tally;
+            this.result = tally.result;
+            this.r = new Random(s.name.hashCode() * 31L + seed + 104729L * events);
+            long layout = r.nextLong();
+            this.v = PhysicsOracleTest.setUp(s, new Random(layout), world, new PhysicsOracleTest.States());
+            this.sv = PhysicsOracleTest.setUp(s, new Random(layout), server, new PhysicsOracleTest.States());
+            for (int x = -16; x <= 16; x++) {
+                for (int z = -16; z <= 16; z++) {
+                    world.set(x, BOTTOM, z, BEDROCK, 0);
+                    server.set(x, BOTTOM, z, BEDROCK, 0);
+                }
+            }
+            world.pushable = v;
+            server.pushable = sv;
+            this.keys = s.new Keys(r);
+            CheckConfig cfg = CheckConfig.defaults();
+            ViolationSink sink = viol -> {
+                result.flags.merge(viol.check, 1, Integer::sum);
+                if (result.details.size() < 3) {
+                    result.details.add("seed " + seed + " tick " + tick + " " + viol.check + " " + viol.detail
+                            + (VanillaClientTest.DEBUG ? "\n" + around() + recent : ""));
+                }
+            };
+            this.prediction = new PredictionChecks(() -> cfg, sink);
+            this.ctx = new PlayerContext(new UUID(1L, seed), "oracle");
+            ctx.addTickListener(new TimerChecks(() -> cfg, sink));
+            ctx.addTickListener(prediction);
+            ctx.addMotionListener(prediction);
+            ctx.addItemUseListener(prediction);
+            ctx.addFlagListener(prediction);
+            ctx.addHealthListener(prediction);
+        }
+
+        void play() {
+            long start = 1_000_000_000L;
+            join(start);
+            start += TICK / 2 + BlockSync.WINDOW_NANOS;
+            int up = 1 + r.nextInt(2);
+            int down = 1 + r.nextInt(2);
+            int clientTicks = TICKS + VanillaClientTest.FLUSH;
+            for (int i = 0; i < clientTicks + up + 1; i++) {
+                serverTick = i;
+                if (i < clientTicks) {
+                    out = new ArrayList<>();
+                    clientTick(i);
+                    toServer.put(i + up, out);
+                    if (i < TICKS) {
+                        result.ticks++;
+                    }
+                }
+                long n = start + (i + 1) * TICK;
+                for (LongConsumer c : toServer.getOrDefault(i, Collections.emptyList())) {
+                    c.accept(n);
+                    n += 1_000L;
+                }
+                toServer.remove(i);
+                serverTick(start + (i + 1) * TICK + TICK / 2);
+                for (Runnable p : written) {
+                    int stall = (events & JITTER) != 0 && r.nextInt(25) == 0 ? 1 + r.nextInt(3) : 0;
+                    due = Math.max(due, i + down + stall);
+                    toClient.computeIfAbsent(due, x -> new ArrayList<>()).add(p);
+                }
+                written.clear();
+            }
+            result.judged += prediction.judged();
+            result.strict += prediction.strict();
+            result.failures += prediction.failures();
+            result.maxOffset = Math.max(result.maxOffset, prediction.maxPassed());
+        }
+
+        private void join(long nanos) {
+            ctx.serverJoinGame(nanos, SELF);
+            ctx.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
+            ctx.serverHealth(nanos, 20.0F, 20);
+            ctx.serverAbilities(nanos, 0, 0.05F, 0.1F);
+            ctx.serverMovementSpeed(nanos, 0.10000000149011612D, new long[0], new long[0], new double[0], new int[0]);
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 3; z++) {
+                    sync.chunkLoaded(x, z, ctx.latency().sentSequence(), nanos);
+                }
+            }
+            ctx.serverPlayerPosLook(nanos, v.locX, v.locY, v.locZ, 0.0F, 0.0F, 0);
+            ctx.serverTransaction(nanos, 0, (short) -1, false);
+            ctx.clientTransaction(nanos + 1L, 0, (short) -1, true);
+            ctx.clientFlying(nanos + 2L, true, v.locX, v.locY, v.locZ, true, 0.0F, 0.0F, false);
+        }
+
+        // ---- the client ---------------------------------------------------------------------------------------------
+
+        private double lastX;
+        private double lastY;
+        private double lastZ;
+        private float lastYaw;
+        private float lastPitch;
+        private int positionTicks;
+        private boolean clientSprint;
+        private boolean clientSneak;
+        private BlockPosition digging;
+        private int digLeft;
+
+        /** A cell near the player: its own column and those beside it, from two below the feet to the head. */
+        private BlockPosition near() {
+            return new BlockPosition(Math.floor(v.locX) + r.nextInt(5) - 2,
+                    Math.max(BOTTOM, Math.floor(v.locY) + r.nextInt(5) - 2), Math.floor(v.locZ) + r.nextInt(5) - 2);
+        }
+
+        private void clientTick(int t) {
+            int from = recent.length();
+            recent.append("  t").append(t);
+            for (Runnable p : toClient.getOrDefault(t, Collections.emptyList())) {
+                p.run();
+            }
+            toClient.remove(t);
+            // Minecraft.runTick: the clicks before the player's tick.
+            if (digging != null) {
+                digTick();
+            } else if ((events & DIG) != 0 && r.nextInt(6) == 0) {
+                startDig();
+            } else if ((events & PLACE) != 0 && r.nextInt(6) == 0) {
+                click(ITEMS[r.nextInt(ITEMS.length)]);
+            } else if ((events & CLICK) != 0 && r.nextInt(6) == 0) {
+                click(0);
+            }
+            Scenario.Input in = keys.next(v.locX, v.locZ);
+            v.yaw = in.yaw;
+            v.forwardKey = in.forward;
+            v.strafeKey = in.strafe;
+            v.jumpKey = in.jump;
+            v.sneakKey = in.sneak;
+            v.sprintKey = in.sprint;
+            v.tick();
+            if (differs()) {
+                tally.differs++;
+            }
+            boolean sprinting = v.isSprinting();
+            if (sprinting != clientSprint) {
+                clientSprint = sprinting;
+                out.add(n -> ctx.clientEntityAction(n, sprinting ? ConnectionEvents.ACTION_START_SPRINTING
+                        : ConnectionEvents.ACTION_STOP_SPRINTING));
+            }
+            boolean sneaking = v.isSneaking();
+            if (sneaking != clientSneak) {
+                clientSneak = sneaking;
+                out.add(n -> {
+                    ctx.clientEntityAction(n, sneaking ? ConnectionEvents.ACTION_START_SNEAKING
+                            : ConnectionEvents.ACTION_STOP_SNEAKING);
+                    main.add(m -> sv.setSneaking(sneaking));
+                });
+            }
+            double x = v.locX;
+            double y = v.getBoundingBox().b;
+            double z = v.locZ;
+            float yaw = v.yaw;
+            float pitch = v.pitch;
+            boolean ground = v.onGround;
+            double dx = x - lastX;
+            double dy = y - lastY;
+            double dz = z - lastZ;
+            boolean moved = dx * dx + dy * dy + dz * dz > 9.0E-4D || positionTicks >= 20;
+            boolean rotated = yaw != lastYaw || pitch != lastPitch;
+            if (VanillaClientTest.DEBUG) {
+                recent.append(String.format(Locale.ROOT, " | %s | %s %s %s mot %s %s %s ground %b%s%n", in, x, y, z,
+                        v.motX, v.motY, v.motZ, ground, moved ? " SENT" : ""));
+                if (recent.length() > 60000) {
+                    recent.delete(0, recent.indexOf("\n", 30000) + 1);
+                }
+            } else {
+                recent.setLength(from);
+            }
+            out.add(n -> {
+                tick = t;
+                ctx.clientFlying(n, moved, x, y, z, rotated, yaw, pitch, ground);
+                if (moved) {
+                    main.add(m -> sv.setLocation(x, y, z, yaw, pitch));
+                }
+            });
+            positionTicks++;
+            if (moved) {
+                lastX = x;
+                lastY = y;
+                lastZ = z;
+                positionTicks = 0;
+            }
+            if (rotated) {
+                lastYaw = yaw;
+                lastPitch = pitch;
+            }
+        }
+
+        /** Debug: the cells near the client whose client, server and predicted states are not all the same. */
+        private String around() {
+            StringBuilder sb = new StringBuilder();
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dy = -2; dy <= 3; dy++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        BlockPosition p = new BlockPosition(Math.floor(v.locX) + dx, Math.floor(v.locY) + dy,
+                                Math.floor(v.locZ) + dz);
+                        int c = state(world, p);
+                        int s = state(server, p);
+                        int w = view.state(p.getX(), p.getY(), p.getZ());
+                        if (c != s || (BlockShapes.dataMatters(s >>> 4) ? s : s & ~15) != w) {
+                            sb.append("  ").append(p).append(" client ").append(c >>> 4).append(':').append(c & 15)
+                                    .append(" server ").append(s >>> 4).append(':').append(s & 15).append(" view ")
+                                    .append(Integer.toHexString(w)).append('\n');
+                        }
+                    }
+                }
+            }
+            return sb.toString();
+        }
+
+        private boolean differs() {
+            int bx = (int) Math.floor(v.locX);
+            int by = (int) Math.floor(v.locY);
+            int bz = (int) Math.floor(v.locZ);
+            for (int y = by - 1; y <= by + 1; y++) {
+                BlockPosition p = new BlockPosition(bx, y, bz);
+                if (state(world, p) != state(server, p)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** {@code PlayerControllerMP.clickBlock}: a block that breaks at once goes with the START. */
+        private void startDig() {
+            BlockPosition p = near();
+            Block b = world.getType(p).getBlock();
+            int id = Block.getId(b);
+            // Not bedrock, a door (its other half follows on the server only), a liquid or a bed.
+            if (id == 0 || id >= 7 && id <= 11 || ClickEffects.activatable(id) && id != 96 && id != 107 && id != 92) {
+                return;
+            }
+            float damage = b.getDamage(v, world, p);
+            tally.digs++;
+            recent.append(" START ").append(p).append(' ').append(id);
+            if (damage >= 1.0F) {
+                dig(p, false);
+                world.setAir(p);
+                return;
+            }
+            dig(p, false);
+            digging = p;
+            // The tool is not modelled: how long the dig takes is.
+            digLeft = 1 + r.nextInt(8);
+        }
+
+        private void digTick() {
+            BlockPosition p = digging;
+            if (world.getType(p).getBlock() == net.minecraft.server.Blocks.AIR || r.nextInt(12) == 0) {
+                digging = null;
+                out.add(n -> {
+                    ctx.clientDigging(n, 1);
+                    sync.blockDug(p.getX(), p.getY(), p.getZ(), false, -1, ctx.latency().sentSequence(), n,
+                            ctx.latency().ackedSequence());
+                });
+                recent.append(" ABORT");
+                return;
+            }
+            if (--digLeft > 0) {
+                return;
+            }
+            digging = null;
+            dig(p, true);
+            recent.append(" FINISH");
+            world.setAir(p);
+        }
+
+        /** {@code C07} START or FINISH, as {@code InboundBridge} marks it. */
+        private void dig(BlockPosition p, boolean finish) {
+            boolean breaks = finish || world.getType(p).getBlock().getDamage(v, world, p) >= 1.0F;
+            out.add(n -> {
+                ctx.clientDigging(n, finish ? 2 : 0);
+                sync.blockDug(p.getX(), p.getY(), p.getZ(), finish, state(server, p), ctx.latency().sentSequence(), n,
+                        ctx.latency().ackedSequence());
+                main.add(m -> {
+                    if (!breaks) {
+                        return;
+                    }
+                    if ((events & LATE) != 0 && finish && r.nextInt(3) == 0) {
+                        // PlayerInteractManager.a: a dig the server counts too short goes on until it is done.
+                        later.computeIfAbsent(serverTick + 1 + r.nextInt(6), k -> new ArrayList<>())
+                                .add(l -> serverBreak(l, p));
+                        return;
+                    }
+                    serverBreak(m, p);
+                });
+            });
+        }
+
+        /** {@code PlayerInteractManager.breakBlock}. */
+        private void serverBreak(long n, BlockPosition p) {
+            int before = state(server, p);
+            if (before == 0) {
+                return;
+            }
+            if ((events & REFUSE) != 0 && r.nextInt(2) == 0) {
+                tally.refused++;
+                view.mark(p, SELF, n, -1);
+                send(n, p);
+                return;
+            }
+            view.mark(p, SELF, n, BlockShapes.dataMatters(before >>> 4) ? before : before & ~15);
+            server.setAir(p);
+            dirty.add(p);
+        }
+
+        /** {@code PlayerControllerMP.onPlayerRightClick} with {@code item} (0: an empty hand). */
+        private void click(int item) {
+            BlockPosition p = null;
+            for (int k = 0; k < 20; k++) {
+                BlockPosition c = near();
+                int id = Block.getId(world.getType(c).getBlock());
+                if (id != 0 && (id < 8 || id > 11) && (item != 0 || ClickEffects.activatable(id))) {
+                    p = c;
+                    break;
+                }
+            }
+            if (p == null) {
+                return;
+            }
+            BlockPosition at = p;
+            EnumDirection side = EnumDirection.values()[r.nextInt(6)];
+            float cx = r.nextInt(16) / 16.0F;
+            float cy = r.nextInt(16) / 16.0F;
+            float cz = r.nextInt(16) / 16.0F;
+            if (item == 0) {
+                tally.clicks++;
+            } else {
+                tally.places++;
+            }
+            boolean sneaking = clientSneak;
+            recent.append(" CLICK ").append(at).append(' ').append(side).append(" item ").append(item);
+            use(world, v, at, side, cx, cy, cz, item, sneaking);
+            out.add(n -> {
+                ctx.clientBlockPlace(n, side.a());
+                mark(n, at, side.a(), item);
+                main.add(m -> serverClick(m, at, side, cx, cy, cz, item));
+            });
+        }
+
+        /** {@code onBlockActivated} unless sneaking with an item, else {@code ItemStack.onItemUse}. */
+        private boolean use(VanillaWorld w, VanillaPlayer p, BlockPosition at, EnumDirection side, float cx, float cy,
+                float cz, int item, boolean sneaking) {
+            IBlockData d = w.getType(at);
+            if ((!sneaking || item == 0) && d.getBlock().interact(w, at, d, p, side, cx, cy, cz)) {
+                return false;
+            }
+            if (item == 0) {
+                return false;
+            }
+            Item i = Item.getById(item);
+            return i.interactWith(new ItemStack(i, 1), p, w, at, side, cx, cy, cz);
+        }
+
+        /** {@code ClientBlockChanges.placed}. */
+        private void mark(long now, BlockPosition p, int face, int held) {
+            long sent = ctx.latency().sentSequence();
+            long acked = ctx.latency().ackedSequence();
+            int x = p.getX();
+            int y = p.getY();
+            int z = p.getZ();
+            boolean sneaking = ctx.self().sneaking();
+            int here = !sneaking || held == 0 ? BlockSync.ACTIVATE_HERE : BlockSync.ACTIVATE_NONE;
+            int below = here == BlockSync.ACTIVATE_HERE ? BlockSync.ACTIVATE_BELOW : here;
+            int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
+            int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);
+            int ez = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
+            if (ClickEffects.inert(held)) {
+                sync.blockClicked(x, y - 1, z, below, sent, now, acked);
+                sync.blockClicked(x, y, z, here, sent, now, acked);
+                sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
+                sync.blockClicked(ex, ey, ez, BlockSync.ACTIVATE_NONE, sent, now, acked);
+            } else if (ClickEffects.simplePlace(held)) {
+                sync.blockClicked(x, y - 1, z, below, sent, now, acked);
+                sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
+                sync.blockPlaced(x, y, z, held << 4, here, sent, now, acked);
+                sync.blockPlaced(ex, ey, ez, held << 4, sent, now, acked);
+            } else {
+                sync.blockClicked(x, y - 1, z, below, sent, now, acked);
+                sync.blockChanged(x, y, z, here, sent, now, acked);
+                sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
+                sync.blockChanged(ex, ey, ez, sent, now, acked);
+                sync.blockChanged(ex, ey + 1, ez, sent, now, acked);
+            }
+        }
+
+        // ---- the server ---------------------------------------------------------------------------------------------
+
+        /** {@code PlayerConnection.a(PacketPlayInBlockPlace)}: the click, then both cells sent back. */
+        private void serverClick(long n, BlockPosition p, EnumDirection side, float cx, float cy, float cz, int item) {
+            boolean refuse = (events & REFUSE) != 0 && r.nextInt(2) == 0;
+            BlockPosition next = p.shift(side);
+            if (refuse && r.nextInt(3) == 0) {
+                // Not handled at all (spawn protection, a teleport not answered yet): no event, both cells sent back.
+                tally.refused++;
+            } else if (!interactEvent(n, p, item, refuse && r.nextBoolean())) {
+                tally.refused++;
+                int id = Block.getId(server.getType(p).getBlock());
+                if (id == 64 || id == 71 || id >= 193 && id <= 197) {
+                    // CraftBukkit's PlayerInteractManager.interact: a denied door's other half is sent back too.
+                    send(n, (state(server, p) & 8) == 0 ? p.up() : p.down());
+                }
+            } else {
+                Map<BlockPosition, Integer> before = new HashMap<>();
+                BlockPosition[] cells = {p.down(), p, p.up(), next, next.up(), next.down()};
+                for (BlockPosition c : cells) {
+                    before.put(c, state(server, c));
+                }
+                if (use(server, sv, p, side, cx, cy, cz, item, sv.isSneaking())) {
+                    placeEvent(n, before, refuse, SELF);
+                }
+                for (Map.Entry<BlockPosition, Integer> e : before.entrySet()) {
+                    if (state(server, e.getKey()) != e.getValue()) {
+                        dirty.add(e.getKey());
+                    }
+                }
+            }
+            send(n, p);
+            send(n, next);
+        }
+
+        /** {@code WallService.onInteract}: false if the event denied the click. */
+        private boolean interactEvent(long n, BlockPosition p, int item, boolean deny) {
+            int s = state(server, p);
+            int id = s >>> 4;
+            if (ClickEffects.activatable(id) && !deny && (!sv.isSneaking() || item == 0)) {
+                BlockPosition target = p;
+                int act = ClickEffects.activation(s, true, false);
+                if (act == ClickEffects.KEEPS && (s & 8) != 0 && (id == 64 || id >= 193 && id <= 197)) {
+                    target = p.down();
+                    s = state(server, target);
+                    act = ClickEffects.activation(s, false, true);
+                }
+                if (act == ClickEffects.TOGGLES || act == ClickEffects.EATS) {
+                    sync.activationSeen(target.getX(), target.getY(), target.getZ(), s);
+                    view.mark(target, SELF, n, s);
+                    return true;
+                }
+            }
+            if (!(ClickEffects.inert(item) && !ClickEffects.activatable(id))) {
+                view.mark(p, SELF, n, -1);
+            }
+            return !deny;
+        }
+
+        /** {@code BlockPlaceEvent} after the block is set, taken back if cancelled ({@code WallService.onPlace}). */
+        private void placeEvent(long n, Map<BlockPosition, Integer> before, boolean cancel, int by) {
+            BlockPosition placed = null;
+            for (Map.Entry<BlockPosition, Integer> e : before.entrySet()) {
+                if (state(server, e.getKey()) != e.getValue()) {
+                    placed = e.getKey();
+                }
+            }
+            if (placed == null) {
+                return;
+            }
+            int was = before.get(placed);
+            boolean airLike = ClickEffects.airLike(was >>> 4);
+            if (cancel) {
+                server.set(placed.getX(), placed.getY(), placed.getZ(), was >>> 4, was & 15);
+                tally.refused++;
+                view.mark(placed, by == SELF && sync.placing(placed.getX(), placed.getY(), placed.getZ()) ? SELF : 0, n,
+                        -1);
+                return;
+            }
+            view.mark(placed, by, n, airLike ? 0 : -1);
+            if (by == SELF) {
+                sync.placeConfirmed(placed.getX(), placed.getY(), placed.getZ(), airLike, was);
+            }
+        }
+
+        /** Another player near this one digs or places. */
+        private void other(long n) {
+            BlockPosition p = near();
+            int id = Block.getId(server.getType(p).getBlock());
+            tally.others++;
+            if (id == 0 || id >= 8 && id <= 11) {
+                int[] plain = {1, 24, 20, 30, 44, 85};
+                int item = plain[r.nextInt(plain.length)];
+                // A click on the floor below takes the cell above it, or its own if it is replaceable (water, grass).
+                Map<BlockPosition, Integer> before = new HashMap<>();
+                before.put(p, state(server, p));
+                before.put(p.down(), state(server, p.down()));
+                Item i = Item.getById(item);
+                if (i.interactWith(new ItemStack(i, 1), sv, server, p.down(), EnumDirection.UP, 0.5F, 1.0F, 0.5F)) {
+                    placeEvent(n, before, false, OTHER);
+                    dirty.addAll(before.keySet());
+                }
+            } else if (id != BEDROCK && (!ClickEffects.activatable(id) || id == 96)) {
+                int before = state(server, p);
+                view.mark(p, OTHER, n, BlockShapes.dataMatters(id) ? before : before & ~15);
+                server.setAir(p);
+                dirty.add(p);
+            }
+        }
+
+        /** An {@code S23} with the world's state, as {@code OutboundBridge} marks it. */
+        private void send(long n, BlockPosition p) {
+            int s = state(server, p);
+            sync.blockSent(p.getX(), p.getY(), p.getZ(), s, ctx.latency().sentSequence(), n,
+                    ctx.latency().ackedSequence());
+            written.add(() -> {
+                world.set(p.getX(), p.getY(), p.getZ(), s >>> 4, s & 15);
+                recent.append(" S23 ").append(p).append(' ').append(s >>> 4);
+            });
+        }
+
+        private void serverTick(long n) {
+            // The scheduler (Pinger, then the drains) runs before the packets that arrived since the last tick.
+            short id = nextId--;
+            ctx.serverTransaction(n, 0, id, false);
+            written.add(() -> out.add(m -> ctx.clientTransaction(m, 0, id, true)));
+            sync.reconcile((x, y, z) -> state(server, new BlockPosition(x, y, z)));
+            view.now = n;
+            prediction.drain(view);
+            n += 1_000L;
+            for (LongConsumer c : new ArrayList<>(main)) {
+                c.accept(n);
+                n += 1_000L;
+            }
+            main.clear();
+            for (LongConsumer c : later.getOrDefault(serverTick, Collections.emptyList())) {
+                c.accept(n);
+                n += 1_000L;
+            }
+            later.remove(serverTick);
+            if ((events & OTHERS) != 0 && r.nextInt(6) == 0) {
+                other(n);
+                n += 1_000L;
+            }
+            for (BlockPosition p : dirty) {
+                send(n, p);
+            }
+            dirty.clear();
+        }
+    }
+}

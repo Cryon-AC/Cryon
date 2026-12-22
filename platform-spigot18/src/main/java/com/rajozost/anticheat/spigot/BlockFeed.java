@@ -218,6 +218,7 @@ final class BlockFeed implements BlockRay.Cells {
         int z = at.getZ();
         int prior = server.at(bukkitPlayer, x, y, z);
         int saw = saw(bukkitPlayer, x, y, z, prior, now);
+        boolean guessed = client.guessed();
         int left = saw == BlockStates.UNKNOWN ? BlockStates.UNKNOWN : server.remains(BlockStates.first(saw));
         if (BlockStates.twoStates(saw) && server.remains(BlockStates.second(saw)) != left) {
             left = BlockStates.UNKNOWN;
@@ -225,6 +226,9 @@ final class BlockFeed implements BlockRay.Cells {
         // Whether the first hit breaks it can be asked for the server's block only.
         act(finished ? ClientBlocks.GONE : saw == prior ? ClientBlocks.START : ClientBlocks.MAYBE, x, y, z, prior, left,
                 number, now);
+        if (guessed) {
+            act(ClientBlocks.LATE, x, y, z, prior, BlockStates.UNKNOWN, number, now);
+        }
     }
 
     /** {@code USE_ITEM_ON}: what the click may do to the clicked block and to the one before it. */
@@ -234,6 +238,7 @@ final class BlockFeed implements BlockRay.Cells {
         int z = clicked.getZ();
         int at = server.at(bukkitPlayer, x, y, z);
         int saw = saw(bukkitPlayer, x, y, z, at, now);
+        boolean guessed = client.guessed();
         int turned = server.turnedBy(bukkitPlayer, slot);
         int placed = server.placedBy(bukkitPlayer, slot);
         boolean before = placed != PacketBlocks.NOTHING;
@@ -250,12 +255,15 @@ final class BlockFeed implements BlockRay.Cells {
                 act(ClientBlocks.MAYBE, x, y, z, at, turned, number, now);
             }
             if (before && (at == 0 || is(at, BlockTable.REPLACEABLE))) {
-                placed(x, y, z, at, placed, number, now);
-                before = false;
+                placed(ClientBlocks.MAYBE, x, y, z, at, placed, number, now);
+                before = guessed;
             } else if (before && !is(at, BlockTable.OUTLINE_CUBE)) {
                 // A slab onto its half, one more layer of snow, one more candle.
                 act(ClientBlocks.MAYBE, x, y, z, at, BlockStates.UNKNOWN, number, now);
             }
+        }
+        if (guessed) {
+            act(ClientBlocks.LATE, x, y, z, at, BlockStates.UNKNOWN, number, now);
         }
         if (!before) {
             return;
@@ -267,13 +275,16 @@ final class BlockFeed implements BlockRay.Cells {
         saw = saw(bukkitPlayer, x, y, z, at, now);
         if (saw == BlockStates.UNKNOWN || open(BlockStates.first(saw))
                 || BlockStates.twoStates(saw) && open(BlockStates.second(saw))) {
-            placed(x, y, z, at, placed, number, now);
+            placed(ClientBlocks.MAYBE, x, y, z, at, placed, number, now);
+        } else if (client.guessed()) {
+            placed(ClientBlocks.LATE, x, y, z, at, placed, number, now);
         }
     }
 
     /**
      * What the client saw in the cell as it clicked: its click is about that, not about what the server holds by now
-     * ({@code at}). Its own changes before this one and those on their way to it count.
+     * ({@code at}). Its own changes before this one and those on their way to it count, but one that the server is just
+     * making is not told here yet: {@link ClientBlocks#guessed} if that cannot be ruled out.
      */
     private int saw(Object bukkitPlayer, int x, int y, int z, int at, long now) {
         return client.peek(x, y, z, at, server.unsent(bukkitPlayer, x, y, z), player.latency().ackedSequence(), now);
@@ -290,8 +301,8 @@ final class BlockFeed implements BlockRay.Cells {
         return state == 0 || is(state, BlockTable.REPLACEABLE) || !is(state, BlockTable.OUTLINE_CUBE);
     }
 
-    private void placed(int x, int y, int z, int prior, int placed, int number, long now) {
-        act(ClientBlocks.MAYBE, x, y, z, prior, placed == PacketBlocks.DOOR ? BlockStates.UNKNOWN : placed, number, now);
+    private void placed(int kind, int x, int y, int z, int prior, int placed, int number, long now) {
+        act(kind, x, y, z, prior, placed == PacketBlocks.DOOR ? BlockStates.UNKNOWN : placed, number, now);
         if (placed == PacketBlocks.DOOR) {
             act(ClientBlocks.MAYBE, x, y + 1, z, BlockStates.UNKNOWN, BlockStates.UNKNOWN, number, now);
         }

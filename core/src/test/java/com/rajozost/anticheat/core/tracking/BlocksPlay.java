@@ -302,6 +302,11 @@ class BlocksPlay implements ClientBlocks.World {
 
     /** The server's own changes in a tick, among them some it takes back before they are sent. */
     private void change() {
+        for (long[] p : toServer) {
+            if (p[1] == 2 && random.nextInt(4) == 0) {
+                set(world, unsent, (int) p[3], pick()); // where the client's next click goes
+            }
+        }
         if (random.nextInt(4) == 0) {
             set(world, unsent, random.nextInt(world.length), pick());
         }
@@ -412,15 +417,29 @@ class BlocksPlay implements ClientBlocks.World {
                     break;
                 default:
                     int i = (int) p[3];
-                    boolean begun = p[4] == BEGUN || p[4] == AT_ONCE;
-                    int kind = p[4] == 0 ? ClientBlocks.GONE : begun ? ClientBlocks.START : ClientBlocks.MAYBE;
                     acted(nanos);
-                    blocks.act(kind, x(i), y(i), z(i), world[i], begun ? 0 : p[4] >= FENCE ? UNKNOWN
-                            : (int) p[4], (int) p[2], nanos, answered, sequence);
+                    act(i, (int) p[4], (int) p[2], nanos);
                     handling.add(new long[] {0, p[2], i, p[4]});
                     break;
             }
         }
+    }
+
+    /** What the plugin tells of a packet: a block goes only where the client saw room for it, as far as is known. */
+    private void act(int i, int set, int number, long nanos) {
+        int saw = blocks.peek(x(i), y(i), z(i), world[i], unsent[i], answered, nanos);
+        boolean begun = set == BEGUN || set == AT_ONCE;
+        int kind = set == 0 ? ClientBlocks.GONE : begun ? saw == world[i] ? ClientBlocks.START : ClientBlocks.MAYBE
+                : ClientBlocks.MAYBE;
+        if (!begun && set != 0 && saw != UNKNOWN && BlockStates.first(saw) != 0
+                && !(BlockStates.twoStates(saw) && BlockStates.second(saw) == 0)) {
+            if (!blocks.guessed()) {
+                return;
+            }
+            kind = ClientBlocks.LATE;
+        }
+        blocks.act(kind, x(i), y(i), z(i), world[i], begun ? 0 : set >= FENCE ? UNKNOWN : set, number, nanos,
+                answered, sequence);
     }
 
     private void judge(long handled) {

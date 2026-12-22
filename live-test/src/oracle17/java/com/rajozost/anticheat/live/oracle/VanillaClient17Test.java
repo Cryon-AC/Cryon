@@ -47,6 +47,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 class VanillaClient17Test {
 
     static final int SEEDS = Integer.getInteger("oracle.seeds", 12);
+    /** {@code -Doracle.seed=n}: the first seed. */
+    static final int FIRST = Integer.getInteger("oracle.seed", 0);
     static final int TICKS = Integer.getInteger("oracle.ticks", 600);
     static final String ONLY = System.getProperty("oracle.only", "");
     /** {@code PredictionChecks.LOOKAHEAD}: ticks sent after the scenario's so that its last ones are judged too. */
@@ -120,7 +122,7 @@ class VanillaClient17Test {
     Stream<DynamicTest> legitVanillaClientFlagsNothing() {
         return PhysicsOracle17Test.scenarios17().map(s -> DynamicTest.dynamicTest(s.name, () -> {
             Result r = new Result(s.name);
-            for (int seed = 0; seed < SEEDS; seed++) {
+            for (int seed = FIRST; seed < SEEDS; seed++) {
                 run(s, seed, r, 1.0D);
             }
             RESULTS.add(r);
