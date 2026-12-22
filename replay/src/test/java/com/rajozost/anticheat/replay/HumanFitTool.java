@@ -85,7 +85,8 @@ class HumanFitTool {
 
     /**
      * The fit's objective over replays with {@code seeds}: mean KS of the four per-tick distributions (and any over
-     * 0.2), the rest share (hard beyond 0.03), direction changes, and AimM's share and momentum.
+     * 0.2), the rest share (hard beyond 0.03), direction changes, AimM's share and momentum, and the ticks AimM can fit
+     * (runs of turns) under 80 % of the player's.
      */
     private static double cost(HumanModelTest.Recorded real, HumanModelTest.Features r, double[] cr, HumanHand.Skill s,
                                long[] seeds) {
@@ -95,6 +96,7 @@ class HumanFitTool {
         double direction = 0.0D;
         double share = 0.0D;
         double momentum = 0.0D;
+        double coverage = 0.0D;
         for (long seed : seeds) {
             float[][] model = HumanModelTest.playHand(real, s, new Random(seed));
             HumanModelTest.Features m = HumanModelTest.features(real, model[0], model[1]);
@@ -107,11 +109,13 @@ class HumanFitTool {
             double[] c = HumanModelTest.correction(real, model[0], model[1]);
             share += (c[3] == c[3] ? c[3] : 0.5D) / seeds.length;
             momentum += (c[4] == c[4] ? c[4] : 0.0D) / seeds.length;
+            coverage += (cr[2] > 0 ? Math.min(1.0D, c[2] / cr[2]) : 1.0D) / seeds.length;
         }
         double realShare = cr[3] == cr[3] ? cr[3] : share;
         double realMomentum = cr[4] == cr[4] ? cr[4] : momentum;
         return ks + 2.0D * Math.max(0.0D, worst - 0.2D) + 8.0D * Math.max(0.0D, rest - 0.03D) + 3.0D * rest
-                + 2.0D * direction + 2.0D * (Math.abs(share - realShare) + Math.abs(momentum - realMomentum));
+                + 2.0D * direction + 2.0D * (Math.abs(share - realShare) + Math.abs(momentum - realMomentum))
+                + 2.0D * Math.max(0.0D, 0.8D - coverage);
     }
 
     /** The most the clicker's fatigue grew while it clicked through the trace's own series (20 seeds, no limit). */

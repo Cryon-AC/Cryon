@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -57,12 +59,16 @@ class HumanModelTest {
     static final double MAX_REST_DIFF = 0.07D;
     static final double MAX_DIRECTION_DIFF = 0.06D;
     /**
-     * AimM's controller fit (share minus momentum, {@link #correction}): most the model's, averaged over
-     * {@link #CORRECTION_SEEDS} replays, may differ from the player's where both have 100 ticks to fit: this plus twice
-     * the difference's sampling noise (the spread of the replays: the player's value is one draw like each of them).
+     * AimM's controller fit (share minus momentum, {@link #correction}), judged for every player with
+     * {@link #CORRECTION_MIN_ROWS} fit ticks: each of {@link #CORRECTION_SEEDS} replays must have a finite fit over at
+     * least {@link #CORRECTION_COVERAGE} of the player's ticks (else the comparison fails instead of dropping out), and
+     * their mean may differ from the player's by this plus twice the difference's sampling noise (the spread of the
+     * replays: the player's value is one draw like each of them).
      */
     static final double MAX_CORRECTION_DIFF = 0.15D;
     static final int CORRECTION_SEEDS = 8;
+    static final int CORRECTION_MIN_ROWS = 100;
+    static final double CORRECTION_COVERAGE = 0.5D;
     /**
      * Clicks: most the tick-interval histogram may differ (total variation, plus the sampling noise of
      * {@code n} intervals), the rate within series (relative) and the fatigue trend (last third's rate over the
@@ -132,7 +138,7 @@ class HumanModelTest {
         StringBuilder report = new StringBuilder("# Human model against the legit corpus\n\n## Aim\n\n"
                 + "| Trace | Fight ticks | KS turn yaw | KS turn pitch | KS error yaw | KS error pitch"
                 + " | Rest (model/real)"
-                + " | Direction changes (model/real) | AimM fit (model, mean of 8 / real)"
+                + " | Direction changes (model/real) | AimM fit: model (8 replays, ticks) / player (ticks), limit"
                 + " | AimM window max (model/real) |\n"
                 + "|---|---|---|---|---|---|---|---|---|---|\n");
         List<String> failures = new ArrayList<>();
@@ -145,31 +151,20 @@ class HumanModelTest {
                     ks(r.errorPitch, m.errorPitch)};
             double mean = (ks[0] + ks[1] + ks[2] + ks[3]) / 4.0D;
             double[] cr = correction(real, real.yaw, real.pitch);
-            double[] cm = correction(real, model[0], model[1]);
-            double scoreSum = 0.0D;
-            double scoreSquares = 0.0D;
-            int scored = 0;
+            double[][] seeds = new double[CORRECTION_SEEDS][];
             for (int k = 0; k < CORRECTION_SEEDS; k++) {
                 float[][] again = k == 0 ? model
                         : playHand(real, skill, new Random(0x5EEDL + skill.trace.hashCode() + 7919L * k));
-                double[] c = correction(real, again[0], again[1]);
-                if (c[2] >= 100 && c[0] == c[0]) {
-                    scoreSum += c[0];
-                    scoreSquares += c[0] * c[0];
-                    scored++;
-                }
+                seeds[k] = correction(real, again[0], again[1]);
             }
-            cm[0] = scored == 0 ? Double.NaN : scoreSum / scored;
-            double spread = scored < 2 ? 0.0D : Math.sqrt(Math.max(0.0D, (scoreSquares - scored * cm[0] * cm[0])
-                    / (scored - 1)));
-            double allowed = MAX_CORRECTION_DIFF + 2.0D * spread * Math.sqrt(1.0D + 1.0D / Math.max(1, scored));
-            if (cr[2] >= 100 && scored == CORRECTION_SEEDS && Math.abs(cm[0] - cr[0]) > allowed) {
-                failures.add(skill.trace + ": AimM fit " + cm[0] + " vs " + cr[0] + " (allowed " + allowed + ")");
+            CorrectionVerdict cv = judgeCorrection(cr, seeds);
+            if (cv.failure != null) {
+                failures.add(skill.trace + ": " + cv.failure);
             }
             report.append(String.format(Locale.ROOT, "| %s | %d | %.3f | %.3f | %.3f | %.3f | %.2f / %.2f | %.2f / %.2f"
-                            + " | %.2f / %.2f (%d / %d) | %.2f / %.2f |%n",
+                            + " | %s | %.2f / %.2f |%n",
                     skill.trace, r.n, ks[0], ks[1], ks[2], ks[3], m.restYaw, r.restYaw, m.directionChanges,
-                    r.directionChanges, cm[0], cr[0], (int) cm[2], (int) cr[2], cm[1], cr[1]));
+                    r.directionChanges, cv.summary, seeds[0][1], cr[1]));
             double noise = KS_NOISE * Math.sqrt(2.0D / r.n);
             for (double k : ks) {
                 if (k > MAX_KS + noise) {
@@ -231,6 +226,46 @@ class HumanModelTest {
         }
         System.out.println(report);
         assertTrue(failures.isEmpty(), "human model left the corpus players: " + failures);
+    }
+
+    /** Negative controls: the AimM comparison fails, never drops out, when the replays do not cover the player. */
+    @Test
+    void correctionComparisonNeedsCoverage() {
+        double[] player = {-0.30D, -0.30D, 200, 0.20D, 0.50D};
+        double[][] close = new double[CORRECTION_SEEDS][];
+        for (int k = 0; k < close.length; k++) {
+            close[k] = new double[]{-0.30D + 0.02D * (k % 3 - 1), Double.NaN, 180, 0.2D, 0.5D};
+        }
+        assertNull(judgeCorrection(player, close).failure, "replays matching the player pass");
+
+        double[][] noFit = clone(close);
+        noFit[3] = new double[]{Double.NaN, Double.NaN, 40, Double.NaN, Double.NaN};
+        assertNotNull(judgeCorrection(player, noFit).failure, "a replay without a fit fails");
+
+        double[][] thin = clone(close);
+        thin[5] = new double[]{-0.30D, Double.NaN, 99, 0.2D, 0.5D};
+        assertNotNull(judgeCorrection(player, thin).failure, "a replay under half the player's ticks fails");
+
+        assertNotNull(judgeCorrection(player, new double[0][]).failure, "no replays fail");
+
+        double[][] off = clone(close);
+        for (double[] c : off) {
+            c[0] = 0.30D;
+        }
+        assertNotNull(judgeCorrection(player, off).failure, "a mean far from the player fails");
+
+        double[] shortPlayer = {-0.30D, Double.NaN, CORRECTION_MIN_ROWS - 1, 0.2D, 0.5D};
+        CorrectionVerdict skipped = judgeCorrection(shortPlayer, noFit);
+        assertNull(skipped.failure, "a player under the minimum is not judged");
+        assertTrue(skipped.summary.startsWith("not judged"), "and the report says so");
+    }
+
+    private static double[][] clone(double[][] rows) {
+        double[][] out = new double[rows.length][];
+        for (int i = 0; i < rows.length; i++) {
+            out[i] = rows[i].clone();
+        }
+        return out;
     }
 
     // ---- recording -------------------------------------------------------------------------------------------------
@@ -567,6 +602,60 @@ class HumanModelTest {
     }
 
     static final double STEADY_MARGIN = 0.15D;
+
+    /** {@link #judgeCorrection}'s result: a failure (null if none) and the report cell. */
+    static final class CorrectionVerdict {
+        final String failure;
+        final String summary;
+
+        CorrectionVerdict(String failure, String summary) {
+            this.failure = failure;
+            this.summary = summary;
+        }
+    }
+
+    /**
+     * Compares AimM's fit of the model's replays ({@link #correction} of each, {@link #CORRECTION_SEEDS} of them) with
+     * the player's. Not judged only when the player has fewer than {@link #CORRECTION_MIN_ROWS} fit ticks (said in the
+     * summary); otherwise a replay without a finite fit or with fewer than {@link #CORRECTION_COVERAGE} of the
+     * player's ticks fails, and so does a mean further off than the limit.
+     */
+    static CorrectionVerdict judgeCorrection(double[] real, double[][] seeds) {
+        int realRows = (int) real[2];
+        if (realRows < CORRECTION_MIN_ROWS || real[0] != real[0]) {
+            return new CorrectionVerdict(null, String.format(Locale.ROOT, "not judged: player %d ticks", realRows));
+        }
+        if (seeds.length == 0) {
+            return new CorrectionVerdict("AimM fit: no replays", "no replays, fails");
+        }
+        int needed = (int) Math.ceil(CORRECTION_COVERAGE * realRows);
+        double sum = 0.0D;
+        double squares = 0.0D;
+        int fewest = Integer.MAX_VALUE;
+        for (int k = 0; k < seeds.length; k++) {
+            double[] c = seeds[k];
+            fewest = Math.min(fewest, (int) c[2]);
+            if (c[0] != c[0] || c[2] < needed) {
+                return new CorrectionVerdict(String.format(Locale.ROOT,
+                        "AimM fit: replay %d has %s over %d ticks, the player %.2f over %d (needs a finite fit over %d)",
+                        k, c[0] == c[0] ? String.format(Locale.ROOT, "%.2f", c[0]) : "no fit", (int) c[2], real[0],
+                        realRows, needed), String.format(Locale.ROOT, "replay %d: %d ticks, fails", k, (int) c[2]));
+            }
+            sum += c[0];
+            squares += c[0] * c[0];
+        }
+        int n = seeds.length;
+        double mean = sum / n;
+        double spread = n < 2 ? 0.0D : Math.sqrt(Math.max(0.0D, (squares - n * mean * mean) / (n - 1)));
+        double allowed = MAX_CORRECTION_DIFF + 2.0D * spread * Math.sqrt(1.0D + 1.0D / n);
+        String summary = String.format(Locale.ROOT, "%.2f (%d+) / %.2f (%d), %.2f", mean, fewest, real[0], realRows,
+                allowed);
+        if (Math.abs(mean - real[0]) > allowed) {
+            return new CorrectionVerdict(String.format(Locale.ROOT, "AimM fit %.2f vs the player's %.2f (allowed %.2f)",
+                    mean, real[0], allowed), summary);
+        }
+        return new CorrectionVerdict(null, summary);
+    }
 
     static final int CORRECTION_TERMS = 6;
     static final int CORRECTION_WINDOW = 300;

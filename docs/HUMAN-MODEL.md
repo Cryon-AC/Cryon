@@ -43,8 +43,8 @@ Press times in ms; the client sends them at its next tick.
 Per trace, from the fight ticks (up to 40 ticks after a hit on a player, the target 1.5-6 blocks away) as the server
 saw them: random search with local refinement (`HumanFitTool`), each candidate replayed through the trace's own target
 directions with 8 seeds. Objective: the mean KS distance of the per-tick |yaw turn|, |pitch turn|,
-|yaw error| and |pitch error| (plus any of them over 0.2), the rest share, the share of direction changes, and AimM's
-controller fit (share and momentum, below). Sensitivities come from the smallest turns of each trace (0.141, 0.211,
+|yaw error| and |pitch error| (plus any of them over 0.2), the rest share, the share of direction changes, AimM's
+controller fit (share and momentum, below) and the ticks that fit can use (runs of turns) under 80 % of the player's. Sensitivities come from the smallest turns of each trace (0.141, 0.211,
 0.406, 0.437). Clicks: tick-interval histogram within series and the rate per third of the trace.
 
 The first fit (per-tick distributions only) matched every distribution and still failed AimM in the simulator in 7 of
@@ -59,18 +59,21 @@ large turns to fit it, and without it a glance's 45-degree return landed within 
 
 Hold-out replay: the hand gets the target's direction as the player saw it, tick by tick, at 120 fps (15 % frame
 jitter) with seeds the fit never saw; its ticks are compared with the player's in the same ticks. Report
-`replay/build/human-model.md`.
+`replay/build/human-model.md`. AimM's fit is judged for every player with 100 fit ticks: each of 8 replays needs a
+finite fit over at least half the player's ticks, or the comparison fails rather than dropping out
+(`correctionComparisonNeedsCoverage` holds that contract).
 
 | | Hand (14 traces, 293-1,971 fight ticks) | Old simulator hand (same replay) |
 |---|---|---|
 | KS per-tick yaw / pitch turn | 0.04-0.13 / 0.05-0.17 | 0.08-0.70 / 0.18-0.72 |
-| KS yaw / pitch error | 0.05-0.26 / 0.09-0.24 | |
+| KS yaw / pitch error | 0.05-0.26 / 0.09-0.20 | |
 | Rest share (model / players) | 0.01-0.64 / 0.06-0.69, within 0.07 | 0.00-0.06 |
 | Direction changes per tick | within 0.04 | |
-| AimM's fit, share minus momentum (mean of 8 replays / player; 100+ ticks) | -0.65 to -0.04 / -0.49 to 0.00, within 0.15 plus twice the replays' spread | |
+| AimM's fit, share minus momentum (mean of 8 replays / player; 100+ ticks) | -0.65 to -0.04 / -0.53 to 0.00, within 0.15 plus twice the replays' spread | |
 
 Limits per trace: KS at most 0.25 plus `1.2 sqrt(2/n)`, mean of the four at most 0.13 plus the same. The loosest:
-`keepsprint-slinky-trace6` (error KS 0.26/0.24 on 293 ticks), the rest share of the lag-test players (model 0.01-0.03
+`keepsprint-slinky-trace6` (yaw error KS 0.26 on 293 ticks; its replays reach 71 of the player's 142 AimM ticks,
+just the half required), the rest share of the lag-test players (model 0.01-0.03
 against 0.08-0.10) and `legit-drop4-alfa`'s AimM fit (-0.35 against 0.00: this player closes more of the error per
 tick than any hand the model makes while keeping its distributions).
 
