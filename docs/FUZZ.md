@@ -61,9 +61,10 @@ Everything follows `docs/reference/client-1.8.9.md`:
   a wall; a hit while sprinting slows ×0.6 and stops sprint), sneak.
 - **Intents:** walk, fight (clicks at 4-9 CPS, mouse-over by vanilla ray: entity box +0.1, 3.0 reach, miss lock 10
   ticks; a click on a block starts and aborts a dig), build (C08 with vanilla face and cursor, local placement, at most
-  48 blocks), dig (vanilla `blockHitDelay` 5, damage from the start tick, `/5` off the ground), block with the sword
-  (INTERACT_AT + INTERACT or C08 on a block, then C08 255; C07 release), inventory (C16 open, window clicks with a
-  persistent action counter, C0D close), flight when allowed (C13).
+  48 blocks), dig (another point of each block; every third block dug out comes back within 8 ticks, as from a
+  generator, with the key still down; vanilla `blockHitDelay` 5, damage from the start tick, `/5` off the ground),
+  block with the sword (INTERACT_AT + INTERACT or C08 on a block, then C08 255; C07 release), inventory (C16 open,
+  window clicks with a persistent action counter, C0D close), flight when allowed (C13).
 - **Movement:** `PlayerPhysics` (the same 1.8.9 physics the checks use, checked against vanilla by the physics oracle)
   on a stone floor with the placed blocks; flying packets by M2 (position only when moved > 0.03 or every 20 ticks,
   look only when changed).
@@ -113,23 +114,25 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
 | BacktrackA | A steady 10-20 fps in a fight with jitter: answers wait up to a frame (P1) while about one tick per frame still looks smooth. | 2 | 8 | #131 |
-| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 6 | 31 | #132 |
+| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 7 | 31 | #132 |
 | CriticalsC | Low frame rates (mostly 25-35 fps): flying packets on the frame grid stretch the median fall past the margin. | 2 | 9 | #82 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
-Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back.
+Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back, a new aim point per block and
+blocks that come back; the other dig sequences gave the same seeds other fights (BacktrackE 10 before, 14 after, every
+one right after a TCP stall).
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 10 | #132, #261 |
-| InteractD | With a coarse mouse (steps of 0.4 degrees and more) the look can come back to the exact angles of an earlier dig by chance (one failure each, 0 confirmed). | 2 | #325 |
+| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 14 | #132, #261 |
 
 ## Found and fixed
 
 | Finding | Where | Proof |
 |---|---|---|
+| InteractD: a coarse mouse (steps of 0.20-0.44 degrees) came back to the exact look of a dig by chance (4 of 1,200 seeds, one failure each, 0 confirmed); ScaffoldI has the same rule for block clicks | `MouseStep.returnWeight` (#325): such a return counts only with another one within a minute | `MouseStepTest`, `InteractReturnTest`, `ScaffoldChecksTest`; 0 of 600 seeds after |
 | BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |

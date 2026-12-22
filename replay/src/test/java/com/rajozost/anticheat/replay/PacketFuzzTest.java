@@ -103,7 +103,7 @@ class PacketFuzzTest {
     static {
         KNOWN.put("BacktrackA", new Known(2, "#131: a steady 10-20 fps in a fight with jitter; answers wait up to a "
                 + "frame while the ticks still look smooth"));
-        KNOWN.put("BacktrackE", new Known(6, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
+        KNOWN.put("BacktrackE", new Known(7, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
                 + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
                 + "from TCP retransmission (STATUS.md)"));
@@ -155,9 +155,7 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
     static {
-        KNOWN_VERSIONS.put("BacktrackE", new Known(10, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
-        KNOWN_VERSIONS.put("InteractD", new Known(2, "#325: a coarse mouse comes back to the exact look of a dig by "
-                + "chance"));
+        KNOWN_VERSIONS.put("BacktrackE", new Known(14, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
     }
 
     /**
