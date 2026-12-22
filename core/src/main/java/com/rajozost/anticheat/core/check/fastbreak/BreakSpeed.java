@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.fastbreak;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * How fast a 1.8 client breaks a block with an item: {@code Block.getPlayerRelativeBlockHardness} without the parts the
  * server cannot see here (potion effects, on ground, in water), which {@link FastBreakChecks} applies per tick.
@@ -14,6 +16,11 @@ package com.rajozost.anticheat.core.check.fastbreak;
  * Hardness and materials are the 1.8 values ({@code Block.registerBlocks}); tool rules from {@code ItemPickaxe},
  * {@code ItemAxe}, {@code ItemSpade}, {@code ItemSword} and {@code ItemShears}. Blocks not listed (fluids, unbreakable
  * blocks, ids after 1.8) are unknown and never judged.
+ *
+ * <p>A 1.9+ client (ViaVersion) digs the same 1.8 blocks with its own release's rules. Where they differ from 1.8's and
+ * break faster ({@link #modernStrength}, {@link #modernHardness}; decompiled 1.14.4, 1.15.2, 1.16.1 and 1.21.4: a rule
+ * of a later one that an earlier one lacks counts from the release after the earlier one), {@code FastBreakChecks}
+ * takes the faster of the two. Every other 1.8 block has the same hardness and tool in those releases.
  */
 public final class BreakSpeed {
 
@@ -45,6 +52,8 @@ public final class BreakSpeed {
     private static final int SHOVEL = 3;
     private static final int SWORD = 4;
     private static final int SHEARS = 5;
+    /** Hoes dig leaves, sponges and hay from 1.16 ({@code HoeItem.DIGGABLES}); 1.8 has no such rule. */
+    private static final int HOE = 6;
 
     private static final int OBSIDIAN = 49;
     private static final int WEB_ID = 30;
@@ -273,7 +282,61 @@ public final class BreakSpeed {
     }
 
     static float relativeDamage(int blockId, float speed, boolean harvest) {
-        return speed / HARDNESS[blockId] / (harvest ? 30.0F : 100.0F);
+        return relativeDamage(HARDNESS[blockId], speed, harvest);
+    }
+
+    static float relativeDamage(float hardness, float speed, boolean harvest) {
+        return speed / hardness / (harvest ? 30.0F : 100.0F);
+    }
+
+    /** 1.8's hardness of a known block. */
+    static float hardness(int blockId) {
+        return HARDNESS[blockId];
+    }
+
+    /**
+     * A 1.9+ client of {@code protocol}: its release's speed of {@code itemId} on {@code blockId} (before Efficiency)
+     * where it has a tool rule 1.8 lacks, else -1. None of these blocks needs a tool, in either version:
+     * <ul>
+     *   <li>pickaxe on stone buttons (1.14.4 {@code PickaxeItem.DIGGABLES}; every 1.9+ release) and infested blocks
+     *       (1.21.4 {@code mineable/pickaxe}; every 1.9+ release), on pistons from 1.16 ({@code DIGGABLES} of 1.16.1,
+     *       not 1.15.2);</li>
+     *   <li>axe on wooden buttons (1.14.4 {@code AxeItem.DIGGABLES}; every 1.9+ release);</li>
+     *   <li>hoe on leaves, sponges and hay from 1.16 (1.16.1 {@code HoeItem.DIGGABLES}, not 1.15.2);</li>
+     *   <li>shears on vines, 2.0, from 1.16.2 (1.21.4 {@code ShearsItem.createToolProperties}, not 1.16.1).</li>
+     * </ul>
+     */
+    static float modernStrength(int blockId, int itemId, int protocol) {
+        if (!Protocols.newerThan18(protocol)) {
+            return -1.0F;
+        }
+        switch (kind(itemId)) {
+            case PICKAXE:
+                return blockId == 77 || blockId == 97 || protocol >= Protocols.V1_16 && piston(blockId)
+                        ? efficiency(itemId) : -1.0F;
+            case AXE:
+                return blockId == 143 ? efficiency(itemId) : -1.0F;
+            case HOE:
+                return protocol >= Protocols.V1_16 && (blockId == 18 || blockId == 161 || blockId == 19
+                        || blockId == 170) ? efficiency(itemId) : -1.0F;
+            case SHEARS:
+                return protocol >= Protocols.V1_16_2 && blockId == 106 ? 2.0F : -1.0F;
+            default:
+                return -1.0F;
+        }
+    }
+
+    /**
+     * A 1.9+ client's hardness of {@code blockId} where {@link #modernStrength} applies: pistons 1.5 from 1.16 (1.16.1;
+     * 0.5 in 1.14.4 and 1.8), infested blocks half their host's (1.21.4 {@code InfestedBlock}: 0.75 for stone and
+     * stone bricks, 1.0 cobblestone; 0, broken at once, in 1.14.4-1.16.1), so 0.75 as in 1.8.
+     */
+    static float modernHardness(int blockId, int protocol) {
+        return protocol >= Protocols.V1_16 && piston(blockId) ? 1.5F : HARDNESS[blockId];
+    }
+
+    private static boolean piston(int blockId) {
+        return blockId == 29 || blockId == 33 || blockId == 34;
     }
 
     /** {@code ItemStack.getStrVsBlock}: the item's speed against the block, 1 for a hand or a non-tool. */
@@ -346,6 +409,8 @@ public final class BreakSpeed {
                 return SWORD;
             case 359:
                 return SHEARS;
+            case 290: case 291: case 292: case 293: case 294:
+                return HOE;
             default:
                 return 0;
         }
@@ -371,13 +436,13 @@ public final class BreakSpeed {
     /** 0 wood, 1 stone, 2 iron, 3 diamond, 4 gold. */
     private static int tier(int itemId) {
         switch (itemId) {
-            case 268: case 269: case 270: case 271:
+            case 268: case 269: case 270: case 271: case 290:
                 return 0;
-            case 272: case 273: case 274: case 275:
+            case 272: case 273: case 274: case 275: case 291:
                 return 1;
-            case 256: case 257: case 258: case 267:
+            case 256: case 257: case 258: case 267: case 292:
                 return 2;
-            case 276: case 277: case 278: case 279:
+            case 276: case 277: case 278: case 279: case 293:
                 return 3;
             default:
                 return 4;

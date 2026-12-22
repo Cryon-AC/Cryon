@@ -20,6 +20,7 @@ public final class Protocols {
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
     public static final int V1_15 = 573;
+    public static final int V1_16 = 735;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18 = 757;
@@ -356,5 +357,25 @@ public final class Protocols {
     /** 1.21.11+: a spectator's attack comes without a swing. */
     public static boolean spectatorAttacksWithoutSwing(int protocol) {
         return protocol >= V1_21_11;
+    }
+
+    // Block picks (place and dig checks, BlockPick).
+
+    /**
+     * 1.14+: a block pick that starts inside the block's outline hits it there ({@code VoxelShape.clip}: the start plus
+     * 0.001 of the ray, the face opposite the ray's nearest direction, {@code inside}). Up to 1.12 the ray leaves
+     * through a face ({@code calculateIntercept} takes both planes of each axis); 1.13 only enters (no hit).
+     */
+    public static boolean insideHits(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /**
+     * 1.16+: fire has an outline ({@code BaseFireBlock}: a 1/16 layer on the floor, or on the faces it burns on), so the
+     * block pick stops at it and a click or dig can name it. Up to 1.15.2 its shape is empty, as 1.8's
+     * {@code canCollideCheck}.
+     */
+    public static boolean picksFire(int protocol) {
+        return protocol >= V1_16;
     }
 }

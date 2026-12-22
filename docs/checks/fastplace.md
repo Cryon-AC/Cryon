@@ -38,6 +38,15 @@ Ticks are counted from tick-ending flying packets (teleport answers do not count
 not move a click to another tick. A span in which the client may have looked through another entity (S43, no flying
 packets) ends the run and the pick.
 
+## 1.9+ clients (2026-12-22, #303)
+
+A 1.9+ client clicks the same way (one pick per tick, a held repeat every 4 ticks, clicks before the flying packet);
+ViaVersion sends the main hand's block click and every item use as 1.8 `C08`s, the cursor in the same 1/16 cells.
+Clients that skip idle ticks (1.9-1.21.1, 1.21.2+ without ViaVersion's tick end) may send the clicks of several ticks
+between two flying packets: B judges only spans that are certainly one tick (`PlayerContext.tickGap`), A and C measure
+an interval only between clicks whose ticks are certain. Before, a 1.9 client holding the button while standing still
+failed FastPlaceB (two targets "in one tick") and FastPlaceC (a 4-tick cadence counted as 2). Only flags.
+
 ## What is not caught (honest limits)
 
 - **FastPlace delay 1-2 in short bursts**: FastPlaceC needs 24 equal 2-tick or 22 equal 3-tick intervals (about

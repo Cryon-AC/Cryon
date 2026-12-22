@@ -1416,9 +1416,11 @@ public final class CheckService implements ViolationSink {
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick; the aim checks D, F, G, M, N and Aim A-O with the release's eye heights, hitbox and tick gaps),
-            // AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval across it) and
-            // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick). HitboxC's aim
-            // interpretations are still 1.8-specific.
+            // AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval across it),
+            // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick), Scaffold, Tower,
+            // FastPlace, Interact, FastBreak, AutoTool and Nuker (BlockPick: the release's eye heights, look and
+            // inside hits; BreakSpeed: its tool rules; spans that may hold skipped ticks counted at their most and never
+            // taken for one tick). HitboxC's aim interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1438,6 +1440,17 @@ public final class CheckService implements ViolationSink {
             // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
             session.register(new AutoBlockChecks(cfg, sink,
                     ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"))));
+            // The release's break speeds (BreakSpeed: its tool and hardness rules) and dig order; spans that may hold
+            // skipped ticks are counted at their most.
+            session.register(new FastBreakChecks(cfg, sink));
+            session.register(new AutoToolChecks(cfg, sink));
+            session.register(new FastPlaceChecks(cfg, sink));
+            // Its click targets are drained by WallService against the world, as a 1.8 client's are.
+            session.register(new ScaffoldChecks(cfg, sink));
+            // The release's pick (BlockPick, pick border); InteractA drained by WallService.
+            session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
+            session.register(new TowerChecks(cfg, sink));
+            session.register(new NukerChecks(cfg, sink));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1844,7 +1857,8 @@ public final class CheckService implements ViolationSink {
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction",
             "GroundSpoof", "Jump", "Sprint", "FastLadder",
-            "KillAura", "Aim", "AutoClicker", "AutoBlock"));
+            "KillAura", "Aim", "AutoClicker", "AutoBlock",
+            "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker"));
 
     /**
      * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and

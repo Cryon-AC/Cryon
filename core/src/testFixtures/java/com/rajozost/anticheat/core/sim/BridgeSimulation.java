@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.util.LongIntMap;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
@@ -128,12 +129,31 @@ public final class BridgeSimulation {
     /** Research: one line per tick (null: none). */
     public java.io.PrintStream debug;
 
+    // ---- the client's release (version) ------------------------------------------------------------------------------
+    private int protocol = Protocols.V1_8;
+    private boolean modern;
+    /** 1.21.2+ with ViaVersion 5.13+: every tick ends with a flying packet (the tick end turned into one). */
+    private boolean tickEnd;
+    private double sneakEye = EYE_SNEAK;
+    private boolean headYaw = true;
+    private int formula = LookVector.FORMULA_LEGACY;
+    private double thresholdSquared = 9.0E-4D;
+
     // ---- results ---------------------------------------------------------------------------------------------------
     public int placed;
     public int falls;
     public int clicks;
     public int sneakTicks;
     public int airPlacements;
+    /** 1.9+: ticks that sent no flying packet. */
+    public int skippedTicks;
+    private boolean sentGround;
+    /** The rotation and position of the tick's clicks (the use-item position-and-look packet). */
+    private float useYaw;
+    private float usePitch;
+    private double useX;
+    private double useY;
+    private double useZ;
 
     // ---- the human (from the seed) ---------------------------------------------------------------------------------
     private final float f1;
@@ -170,6 +190,26 @@ public final class BridgeSimulation {
         this.pitchBase = 80.0D + r.nextDouble() * 4.0D;
         this.flickShare = 0.4D + r.nextDouble() * 0.25D;
         this.holdJump = r.nextBoolean();
+    }
+
+    /**
+     * Builds as a client of {@code protocol} joined through ViaVersion (docs/CLIENT-1.9.md): the release's sneaking eye
+     * (1.27 from 1.14), pick rotation (the tick's own from 1.11), look formula (1.13+) and move threshold (2.0E-4 from
+     * 1.18.2); a tick that moved less than that, turned nothing and kept its ground sends no flying packet (1.9+;
+     * 1.21.2+ with {@code tickEnd} sends a status-only one instead, as ViaVersion 5.13+ writes it for the tick end); and
+     * from 1.17 a use-item click comes with the position-and-look packet the client (1.17-1.20.6) or ViaVersion (1.21+)
+     * writes before it. Physics, clicks and cursor bytes stay as they are (the same for these blocks in every release;
+     * ViaVersion turns the 1.11+ float cursor into {@code (short) (f * 16)}, 1.8's byte).
+     */
+    public BridgeSimulation version(int protocol, boolean tickEnd) {
+        this.protocol = protocol;
+        modern = Protocols.newerThan18(protocol);
+        this.tickEnd = tickEnd && Protocols.sendsTickEnd(protocol);
+        sneakEye = modern ? Protocols.sneakEyeHeight(protocol) : EYE_SNEAK;
+        headYaw = !modern || Protocols.picksWithHeadYaw(protocol);
+        formula = Protocols.lookFormula(protocol);
+        thresholdSquared = modern ? Protocols.movementThresholdSquared(protocol) : 9.0E-4D;
+        return this;
     }
 
     private static long key(int x, int y, int z) {
@@ -380,7 +420,7 @@ public final class BridgeSimulation {
      * {@code Block.collisionRayTrace}'s arithmetic ({@code Vec3.getIntermediateWith*Value}, the nearest of the six).
      */
     private boolean pick(double ex, double ey, double ez, float yaw, float pitch) {
-        LookVector.vanilla(yaw, pitch, look);
+        LookVector.variant(formula, 0, yaw, pitch, look);
         double tx = ex + look.x * REACH;
         double ty = ey + look.y * REACH;
         double tz = ez + look.z * REACH;
@@ -470,6 +510,12 @@ public final class BridgeSimulation {
     public void run() {
         long nanos = 1_000_000_000L;
         sink.serverJoinGame(nanos, SELF);
+        if (modern) {
+            sink.clientVersion(nanos, protocol);
+            if (tickEnd) {
+                sink.clientTickEnd(nanos);
+            }
+        }
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
         sink.serverHealth(nanos, 20.0F, 20);
         // The start: a 5 x 5 stone platform at the bridge's level.
@@ -501,6 +547,7 @@ public final class BridgeSimulation {
         double reportedY = 0;
         double reportedZ = 0;
         int positionTicks = 0;
+        sentGround = p.onGround;
         boolean sentSprint = false;
         boolean sentSneak = false;
         boolean sneak = false;
@@ -727,7 +774,7 @@ public final class BridgeSimulation {
                         }
                     }
                 }
-                double eyeY = p.y + (sentSneak ? EYE_SNEAK : EYE);
+                double eyeY = p.y + (sentSneak ? sneakEye : EYE);
                 boolean allowed = tellyTicks <= 0 || airTicks >= tellyTicks;
                 if (supFace >= 0 && allowed) {
                     double[] pt = aimPoint(p.x, eyeY, p.z, supX, supY, supZ, supFace);
@@ -787,6 +834,11 @@ public final class BridgeSimulation {
             }
             float yawNow = override ? srvYaw : camYaw;
             float pitchNow = override ? srvPitch : camPitch;
+            useYaw = yawNow;
+            usePitch = pitchNow;
+            useX = Protocols.useCarriesRotation(protocol) && !Double.isNaN(reportedX) ? reportedX : p.x;
+            useY = Protocols.useCarriesRotation(protocol) && !Double.isNaN(reportedX) ? reportedY : p.y;
+            useZ = Protocols.useCarriesRotation(protocol) && !Double.isNaN(reportedX) ? reportedZ : p.z;
             // ---- clicks (Minecraft.runTick: the pick first, then the presses and the held button) ----
             if (placeNow) {
                 // The module's click: its own ray's block, face and point.
@@ -795,8 +847,9 @@ public final class BridgeSimulation {
                 keepLeft = keepTicks;
                 placeWait = placeEvery;
             } else if (technique != Technique.SCAFFOLD) {
-                double eyeY = p.y + (sentSneak ? EYE_SNEAK : EYE);
-                pick(p.x, eyeY, p.z, mouseDelayFix ? camYaw : prevSentYaw, camPitch);
+                double eyeY = p.y + (sentSneak ? sneakEye : EYE);
+                // Up to 1.10 the head yaw of the previous tick (the live one with a mouse-delay fix); 1.11+ the live.
+                pick(p.x, eyeY, p.z, mouseDelayFix || !headYaw ? camYaw : prevSentYaw, camPitch);
                 boolean valid = validPick(p);
                 lastValid = valid;
                 if (technique == Technique.TELLY) {
@@ -920,7 +973,8 @@ public final class BridgeSimulation {
             double dx = p.x - reportedX;
             double dy = p.y - reportedY;
             double dz = p.z - reportedZ;
-            boolean hasPos = Double.isNaN(reportedX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || positionTicks >= 20;
+            boolean hasPos = Double.isNaN(reportedX) || dx * dx + dy * dy + dz * dz > thresholdSquared
+                    || positionTicks >= 20;
             boolean hasLook = yawNow != reportedYaw || pitchNow != reportedPitch;
             positionTicks++;
             if (hasPos) {
@@ -935,8 +989,15 @@ public final class BridgeSimulation {
             }
             sentYaw = yawNow;
             sentPitch = pitchNow;
-            sink.clientFlying(at + 1, hasPos, reportedX, reportedY, reportedZ, hasLook, reportedYaw, reportedPitch,
-                    p.onGround);
+            // 1.9+ (LocalPlayer.sendPosition): nothing for a tick that moved, turned and grounded nothing, unless the
+            // translator ends every tick with a flying packet (1.21.2+ CLIENT_TICK_END through ViaVersion 5.13+).
+            if (!modern || hasPos || hasLook || p.onGround != sentGround || tickEnd) {
+                sink.clientFlying(at + 1, hasPos, reportedX, reportedY, reportedZ, hasLook, reportedYaw, reportedPitch,
+                        p.onGround);
+            } else {
+                skippedTicks++;
+            }
+            sentGround = p.onGround;
             cover(at + 1, p.x, p.y, p.z);
             if (!awaitingTeleport && p.y < VOID_Y) {
                 // The server catches the fall: a teleport onto the last block of the bridge.
@@ -1001,6 +1062,11 @@ public final class BridgeSimulation {
             return false;
         }
         sink.traceItemUse(at, ConnectionEvents.USE_NONE);
+        if (Protocols.useSendsPosition(protocol) || Protocols.useCarriesRotation(protocol)) {
+            // The position-and-look packet before USE_ITEM (the client's own 1.17-1.20.6, ViaVersion's from 1.21).
+            sink.clientUseRotation(at, useX, useY, useZ, useYaw, usePitch, Protocols.useCarriesRotation(protocol)
+                    ? sentGround : p.onGround);
+        }
         sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
         return false;
     }

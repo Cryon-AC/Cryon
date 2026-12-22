@@ -199,6 +199,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int tickGap;
     /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
     private int sinceIdleFiller = SkippedTicks.WINDOW;
+    /** Swing packets ({@code C0A}) so far. */
+    private long swings;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
@@ -1019,6 +1021,7 @@ public final class PlayerContext implements ConnectionEvents {
         orderAction(ORDER_SWING);
         swingArmed = true;
         swungThisTick = true;
+        swings++;
         worldAction(WORLD_SWING);
         if (placeSwingPending) {
             // rightClickMouse() swings right after a successful C08 placement.
@@ -2363,6 +2366,23 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int tickGap() {
         return tickGap;
+    }
+
+    /**
+     * Between tick-ending flying packets: for a packet arriving at {@code nanos}, the most ticks beyond its own the
+     * client may have run since the last tick-ending flying packet ({@link #tickGap} as a flying packet arriving then
+     * would get it). 0 for a client that ends every tick with a flying packet.
+     */
+    public int tickGapAt(long nanos) {
+        if (!skipsTicks()) {
+            return 0;
+        }
+        return sinceIdleFiller < SkippedTicks.WINDOW ? UNBOUNDED_GAP : skippedTicks.bound(nanos);
+    }
+
+    /** Swing packets ({@code C0A}) received so far: a 1.9+ client swings once in every tick it digs. */
+    public long swings() {
+        return swings;
     }
 
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */

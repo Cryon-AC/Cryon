@@ -43,6 +43,9 @@ changes on the way. Code: `core/.../version/Protocols.java` (one method per fact
 | Cinematic camera | ≤1.12.2 / 1.13+ | `MouseFilter` once per tick / `SmoothDouble` on every `turnPlayer` (lerp 0.5, time since the last call × `d1`) | 1.14.4-1.21.11 `SmoothDouble` unchanged |
 | Spyglass | 1.17+ | turns with `d³`, without the factor 8 | `turnPlayer`: `isScoping()` |
 | Clicks | all | every click of a frame is handled in its first tick | 1.8.9 `runTick` drains `Mouse.next()`; 1.9+ `handleKeybinds`: `keyAttack.consumeClick()` |
+| Block reach | all | 4.5 survival, 5.0 creative, to the hit point | ≤1.20.4 the pick ray's length; 1.20.5+ `blockInteractionRange()`, a hit farther than it is a miss |
+| Eye inside the clicked block | ≤1.12.2 / 1.13.2 / 1.14+ | exit face / no hit / hit at the eye, opposite face | 1.14 `VoxelShape.clip`: `start + 0.001 · ray`, `Direction.getNearest(-ray)`, `inside` set |
+| Fire under the crosshair | ≤1.15.2 / 1.16+ | not picked / picked (1/16 high floor) | 1.16 `BaseFireBlock` shape `box(0, 0, 0, 16, 1, 16)` |
 
 Facts that cannot happen on a 1.8.8 server and are not modelled: elytra (no item), riptide (no trident), crawling in
 a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
@@ -375,6 +378,117 @@ Measured:
 - Seen on the way, 1.8.9 too: the simulated hand at 15 FPS fails AimM once in 30 seeds on 1.8.9 and 1.21.4 alike
   (scores 0.16 and 0.19). Not changed here.
 
+## Scaffold, Tower and FastPlace (from 2026-12-22, #303)
+
+Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
+
+- One block pick per tick, at its start (`gameRenderer.pick(1.0F)` before the key handling), from the eye at the
+  position the last tick ended with, along the release's look (formula and pick yaw above): the same instant as
+  1.8.9's `getMouseOver`. Every press calls `startUseItem` once, a held button again when `rightClickDelay` (4) ran
+  out, and all of it comes before the tick's movement packet.
+- `startUseItem` tries the main hand, then the off hand: a `USE_ITEM_ON` on the picked block, then a `USE_ITEM` if it
+  did not succeed. ViaVersion makes the main hand's `USE_ITEM_ON` a `C08` with face and cursor, cancels the off hand's
+  (an off-hand block is a ghost on the client until the server corrects it), and makes every `USE_ITEM` a `C08` with
+  face 255 and the main-hand item (`shield-blocking` drops the main hand's while it fakes sword blocking).
+- Cursor: 1.9-1.10 send 1.8's bytes, `(int) (f * 16)`; 1.11+ send floats, which ViaVersion turns back into
+  `(short) (f * 16)`: the same 1/16 cells as a 1.8.9 click (FastPlaceB, ScaffoldA/B/E/H).
+- ViaVersion drops 1.14's `inside` flag (no check reads it). 1.19+ number their block actions, which
+  ViaVersion acknowledges itself (on a Bukkit server two ticks later): the client holds the server's block updates for
+  the blocks it predicted until then, within `BlockSync`'s 3 s window for its own placements.
+- A 1.9+ jump rises 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522 (the 0.003 cutoff keeps the apex tick's 0.003 rise
+  that 1.8.9 zeroes), then falls 1.1767, 1.0247 and lands: the arc TowerA already counts. Jump Boost adds 0.1 a level
+  in every release (1.20.5+ as the `JUMP_STRENGTH` attribute).
+
+Checks (version branches; only flags, also with ViaVersion on the proxy, where the instances attached as 1.8 follow
+the release by themselves, `VersionHold.versionFree`):
+
+- **ScaffoldA-I**: `version.BlockPick` holds the release's pick: eye heights (sneaking 1.27 from 1.14, swimming 0.4 from
+  1.13 while sprint is possible, a flying 1.14+ player with shift standing), look formula and pick yaw (≤1.10 the head
+  yaw: 1.8.9's combinations of previous, current and tick-end rotation; 1.11+ the current rotation, and the previous one
+  as well when the tick may have been skipped), and the eye grown by the move threshold whenever the position may lie
+  behind (a skipping client never has an exact eye). A, B and C take every eye and rotation; E only clicks with one
+  certain eye; D and G do not compare turns across a span that may hold skipped ticks; chains count every tick a span
+  may hold. H accepts the 1.14+ hit at the eye inside the block; F accepts fire from 1.16.
+- **FastPlaceA-C**: B judges only spans that are certainly one tick (the clicks of a skipped tick arrive with the next
+  tick's); A and C measure an interval only between clicks whose ticks are certain, a span that may hold more ends the
+  run (a held button standing still sends no flying packet between its clicks).
+- **TowerA**: every tick a span may hold is counted, and a placement is judged when its span ends with the most ticks
+  it may have taken.
+
+Measured:
+
+- `ViaBridgeSimulationTest`: the bridging simulator as a vanilla client of 13 releases (1.9, 1.10, 1.11, 1.12.2,
+  1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.20.1, 1.21.1, 1.21.4, 1.21.11; 1.21.2+ with and without tick end; the
+  releases that skip idle ticks do so, 27,784 ticks without a flying packet): ninja, speed, telly and tower bridging,
+  3 seeds each, 0 failures of Scaffold, Tower and FastPlace. A scaffold module (silent rotations) is confirmed on every
+  release (ScaffoldD and I). A 1.14.4 ninja bridge judged as a 1.8.9 client fails ScaffoldB about 130 times a run
+  (the 1.27 crouching eye): the version branch is needed.
+- Packet fuzzer (#298), 140 vanilla seeds over 13 version configurations with Scaffold, Tower and FastPlace counted:
+  0 flags of the three (before the branches: ScaffoldB on 1.14+ and ScaffoldC flagged vanilla seeds).
+- Unit tests: a 1.9 client's held button standing still (no flying packet between two clicks) and two targets in a
+  span that may hold three ticks pass FastPlace (both failed FastPlaceB/C before); two targets in a proven tick and a
+  click every tick still fail; a skipping vanilla tower passes TowerA, a fast one fails.
+
+## Interact, FastBreak, AutoTool and Nuker (from 2026-12-22, #303)
+
+Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4 `MultiPlayerGameMode`, `Minecraft.startAttack/continueAttack`, the tool
+items and block properties; ViaVersion source):
+
+- Digging uses the same pick as a block click (above): one per tick, before the movement packet. `startAttack` sends
+  START, then swings; `continueAttack` damages the block and swings again in the same tick (1.8.9: swing, START,
+  damage, swing). A held button moving to another block sends ABORT for the old one and START (one swing, no damage in
+  that tick). Every tick spent digging swings once, the 5-tick `destroyDelay` after a break included, after the tick's
+  FINISH. From 1.14 `destroyBlockPos` keeps its y after a break (1.8-1.13 set it to -1).
+- The slot: from 1.14 `startDestroyBlock` does not sync it; a number key in the click's tick sends its `C09` after
+  START. A switch while the button holds sends `C09`, ABORT, START (1.8.9: ABORT, `C09`, START).
+- Damage per tick is 1.8.9's (`speed / hardness / 30`, 100 without the right tool, Efficiency, Haste, Mining Fatigue,
+  a fifth off the ground; water is not known to the server). The 1.8 blocks keep their hardness except pistons (0.5 up
+  to 1.15, 1.5 from 1.16) and infested blocks (0.75 in 1.8, 0 in 1.13-1.16, broken at START without FINISH; half the
+  host's from 1.17: 0.75 stone, 1.0 cobblestone). Tools that break faster than in 1.8:
+
+  | Tool | Blocks | From |
+  |---|---|---|
+  | pickaxe | stone button, infested blocks | 1.9 (in 1.14.4's `DIGGABLES`, 1.21.4's `mineable/pickaxe`) |
+  | pickaxe | pistons | 1.16 (1.16.1 `DIGGABLES`, not 1.15.2) |
+  | axe | wooden button | 1.9 (1.14.4 `DIGGABLES`) |
+  | hoe | leaves, sponge, hay bale | 1.16 (1.16.1 `HoeItem.DIGGABLES`, not 1.15.2) |
+  | shears | vines (2.0) | 1.16.2 (1.21.4 `ShearsItem`, not 1.16.1) |
+
+  Swords keep 1.8's rules (cobweb 15, plants, leaves, gourds 1.5). A rule seen only in a later decompiled release is
+  taken from the release after the earlier one that lacks it (lenient for the releases in between).
+- Entities take a block click or dig only when the pick ray enters their box first, with the release's border (0 from
+  1.9); a 1.14+ viewer gives a sneaking player the 1.5-high crouching box.
+
+Checks (version branches; only flags, also with ViaVersion on the proxy, `VersionHold.versionFree`):
+
+- **InteractA-D**: `version.BlockPick` as Scaffold (eye heights, look formula, pick rotation, move threshold, every eye
+  and rotation tried). InteractB with the release's pick border and, for a 1.14+ viewer, a cover only where the
+  crouching box holds too (`TrackedPlayer.minHeight`), only where the span up to the interaction is certainly one tick
+  (the others' interpolation may have run on through skipped ticks before it). InteractD's exact-return rule is
+  unchanged: a tick without a flying packet holds the look.
+- **FastBreakA**: the faster of 1.8's and the release's tool and hardness (`BreakSpeed.modernStrength/modernHardness`).
+  A span between flying packets counts as many ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break
+  delay first), and no more damage ticks plus delay ticks than swings since START (the START's tick counts two in
+  either order).
+- **AutoToolA**: the 1.14+ `C09` after START counts as the start's switch; a switch is taken as a START's own only
+  where the span is certainly one tick.
+- **NukerA** judges only spans that are certainly one tick; **NukerB** takes fire as pickable from 1.16; **NukerC**
+  is unchanged (every release sends ABORT and FINISH only for its `destroyBlockPos`).
+
+Measured:
+
+- Unit tests (`ModernFastBreakTest`, `ModernInteractTest`): a skipping 1.9+ client digging at vanilla speed passes
+  FastBreakA, one a tick early fails, a fast break across skipped ticks fails, swing spam with a flying packet every
+  tick fails; hoe on hay passes from 1.16 and fails before, pickaxe on a piston passes on 1.16 and fails on 1.15. The
+  1.14+ crouching eye passes InteractD where 1.8's and 1.13's sneaking eye fail; a dig aimed with the previous tick's
+  rotation passes up to 1.10 and fails from 1.11; a line through another player's 0.1 border fails InteractB on 1.8
+  and passes from 1.9; random vanilla digs on 8 releases pass.
+- Packet fuzzer (#298), 140 vanilla seeds over 13 version configurations with Interact, FastBreak, AutoTool and Nuker
+  counted (and Scaffold, Tower, FastPlace): 0 flags. Before the branches the same seeds flagged FastBreakA on 75,
+  InteractD on 70, InteractC on 38 and InteractB on 16; on the way, a held button's START tick (no damage) counted
+  against the swing budget (FastBreakA at 93-99 % of the damage) and InteractB judged a dig after skipped ticks against
+  the others' positions of the last flying packet (1 seed).
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
@@ -393,3 +507,6 @@ Measured:
   target lower than the eye.
 - The swimming eye is allowed whenever a 1.13+ client may sprint (sprinting, sprint just stopped, or not yet known):
   the server does not know if it is in water. It only shortens distances to targets below the eye.
+- A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
+  clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
+- Infested blocks on 1.13-1.16 break at START without FINISH: FastBreakA sees no break to judge.
