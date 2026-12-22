@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.core.check.sprint;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -10,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Locale;
 import java.util.UUID;

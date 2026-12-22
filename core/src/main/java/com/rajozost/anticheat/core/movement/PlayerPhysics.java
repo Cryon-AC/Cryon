@@ -136,8 +136,8 @@ public final class PlayerPhysics {
      */
     public int protocol = Protocols.V1_8;
     /**
-     * 1.14+: the crouching pose of the end of the last tick ({@code Player.updatePlayerPose}: the shift key then), which
-     * slows this tick's input ({@code isMovingSlowly}); the shift key itself ({@link #sneaking}) holds at edges.
+     * 1.14+: the shift key of the last tick, which slows this tick's input ({@code isMovingSlowly}) where the player can
+     * crouch; the shift key of this one ({@link #sneaking}) holds at edges.
      */
     public boolean crouched;
     /** Fall distance as the client counts it (float up to 1.21.4), NaN not known. 1.16.2+: a sneak edge in the air. */
@@ -2229,7 +2229,7 @@ public final class PlayerPhysics {
 
     /**
      * 1.14+ {@code Entity.checkInsideBlocks} after a move from {@code x0, y0, z0}: a cobweb holds the next move, soul
-     * sand slows (1.14), lava sets the flag (1.14, 1.15). The box less 0.001 (1.20.2: 1.0E-7, 1.21.2: 1.0E-5) and
+     * sand slows (1.14), lava sets the flag (1.14, 1.15). The box less 0.001 (1.19.3: 1.0E-7, 1.21.2: 1.0E-5) and
      * {@link #webOnTheWay}.
      */
     private void insideBlocks(BlockStates w, double x0, double y0, double z0) {

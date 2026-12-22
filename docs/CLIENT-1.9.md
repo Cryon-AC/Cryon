@@ -348,6 +348,45 @@ unknown), and a client that walks through chests, doors and trapdoors is caught 
 No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
 
+### Liquids, swimming, cobwebs and slime (from 2026-12-22)
+
+Water, lava and cobwebs are played for 1.9-1.12.2 and 1.14+ (`ModernBlocks.liquids`; `PlayerPhysics`, `ModernFluid`),
+slime for every release. 1.13-1.13.2, the first releases that swim, have rules of their own that are not played: a
+tick near a liquid or a cobweb is not judged there. What does not exist on a 1.8 server is not played either: bubble
+columns, honey, powder snow, soul speed, elytra, riptide, wind charges, levitation and slow falling.
+
+| Fact | 1.9-1.12.2 | 1.14+ |
+|---|---|---|
+| Liquid met | 1.8's scan; the way out of a liquid against a wall (`isAnyLiquid`) stops below `ceil` of the box's top, 1.8.9 reads `floor` of it too | the box less 0.001, by the height of each block's fluid (`updateFluidHeightAndDoFluidPushing`) |
+| Push | 0.014 along the flow in water | the mean of the flows met, scaled below 0.4 deep: 0.014 in water; lava from 1.16 (0.0023333333333333335, 0.007 in the Nether) |
+| Falling water pulls down | beside a block with a solid side: 1.12 cubes but ice, leaves, glass, glowstone, beacon, sea lantern | beside a block whose far side is sturdy (`isFaceSturdy`: the collision shape covers it; never leaves or ice; soul sand and eight layers of snow from 1.16) |
+| Swimming | - | sprint with the eyes in water (1.16+: at the end of the last tick; 1.17.1+ also water at the feet), until the sprint or the water ends; the box is 0.6 high, the look pulls the motion up or down |
+| Crouching | the box is 1.65 high while sneaking, from the end of the tick | the box is 1.5 high; under a lower ceiling the player crawls (0.6) and moves at the sneak speed. 1.21.4 also stops its sprint then |
+| Depth Strider | boots, as 1.8.9 | the same; 1.21+ the attribute |
+| In lava | 1.8's box | 1.14, 1.15: a flag the last move's end left (a teleport keeps it); 1.16+ by the fluid's height |
+| Cobweb met | the box less 0.001 where the move ended | the same up to 1.19.2, less 1.0E-7 from 1.19.3, 1.0E-5 from 1.21.2; 1.21.2+ also on the way there (up to 1.21.4 only for a move of a block, from 1.21.5 axis by axis) |
+| Slime | as 1.8.9 | the block 0.2 under the feet (1.20+: under the supporting block); from 1.21.2 walking on it slows behind the whole tick's friction and gravity, before that within the move |
+| A corner | - | 1.14-1.18.1 stop only z when x and z are both blocked: the kept x motion follows keys the position does not show, so the tick after is loose |
+| Shapes overlapped by at most 1.0E-7 | block | do not (1.16+: a full cube still does) |
+
+A teleport clears the motion but keeps the client's on-ground, keys, pose, swim and the cobweb or lava it touched last.
+Ticks with a teleport on its way are not judged; what they leave is taken from the packets and the blocks at the
+position sent (`PlayerPhysics.skipped`). A swim that may have begun there is tried as a second start.
+
+### Checked against the real clients (from 2026-12-22)
+
+The movement code of eleven releases (1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4, 1.21.1, 1.21.4, 1.21.5,
+1.21.11) was run itself: Mojang's own player class, headless, on the blocks ViaVersion shows, pressing random keys like
+a player (chasing points, jumping, sprinting, sneaking, drawing a bow, knocked back, teleported), every packet through
+PredictionA/VelocityD, Phase, Speed, Fly, Step, NoSlow, Velocity, KeepSprint, GroundSpoof, Jump, Sprint, Timer and
+BadPackets. The arenas: pillars, slabs, ice, carpet, low ceilings; stairs, fences, walls, panes, doors, chests, ladders,
+vines, snow, soul sand, farmland; pools, flows and waterfalls of water or lava; cobwebs; slime. A vanilla client flags
+nothing, and 65-90 % of its ticks are judged. The clients are not in the repo (Mojang's code); what they sent is:
+`core/src/test/resources/vanilla/<release>.gz`, played back by `VanillaRecordingsTest` in the same arenas
+(`VanillaClientRun`, whose random numbers must not change: a new arena or key means new recordings). The `cheats-`
+files are the same clients on other blocks than they are told (solid or missing liquid, no cobweb) or 5 % faster in
+water: PredictionA fails each within a second.
+
 ## GroundSpoof, Jump, Sprint and FastLadder (from 2026-12-22)
 
 GroundSpoofA/B, JumpA, SprintA/B/C and FastLadderA judge what PredictionA proves, so they run on the release's own
@@ -429,6 +468,7 @@ diagonal). The branches:
 | When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
 | What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click, a drop |
 | Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
+| Slime | | no verdict on the move after the one that ended on it, which slime slowed by more than friction |
 | Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
 
 ## KillAura and AutoClicker (from 2026-12-21)
@@ -953,4 +993,5 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
   box, or a block in the way of a standing one ("The eye of a 1.9+ client"). There a dry sprinter still gets it.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
   clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
+- 1.13-1.13.2: no movement verdict near water, lava or a cobweb.
 - Infested blocks on 1.13-1.16 break at START without FINISH: FastBreakA sees no break to judge.

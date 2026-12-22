@@ -3,7 +3,7 @@
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I),
 AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, WTap, BlockHit, HitSelect, Shift, PredictionA/
-VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
+VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, NoSlow, HorseJump, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
 PacketOrder og inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen) (som
 versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`; sværdblok: `C/version/SwordBlocking`; attack charge:
 `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`; PredictionA og PhaseC/D kun på blokke
@@ -164,6 +164,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   alle overflader, tick for tick (1E-9), og som legit 1.8.9-klient end-to-end gennem PredictionA, dens slægtninge og
   Timer (`VanillaClientTest`: 0 fejl, 0 flag; en 3 % hurtigere klient skal fanges). Nyt fysik-fund: scenarie i
   `live-test/src/oracle/.../Scenario.java`.
+- `VanillaRecordingsTest`: pakker og positioner fra 11 rigtige klienter (1.12.2-1.21.11, `core/src/test/resources/vanilla/`,
+  ingen Mojang-kode) afspillet i `VanillaClientRun`: vanilla = 0 flag, ændrede klienter fanges (`docs/CLIENT-1.9.md`).
 - `PacketFuzzTest` (`docs/FUZZ.md`; 24 seeds i `:replay:test`, `./gradlew :replay:fuzz` 300 i eget CI-job): seed-baseret
   1.8.9-klient (frames, fps-skift, ping, TCP-tab, serverlag, kamp, byg, grav, inventar) gennem alle checks: vanilla = 0
   flag (undtagen `notModelled` og `KNOWN`, der har et loft pr. 300 seeds og ikke må vokse), chaos (også tabte, dobbelte

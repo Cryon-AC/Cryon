@@ -44,10 +44,19 @@ mount while holding the key is only judged on the release itself. TCP keeps the 
 nothing. Each failure adds 2 to a buffer with threshold 2.5 (decay 0.25 per legit jump): the second failure is
 confirmed. O(1) per packet, no allocation unless it reports.
 
+## 1.9+ clients (from 2026-12-22)
+
+Every release up to 1.21.11 charges the jump by the same counter (`LocalPlayer.aiStep`), and ViaVersion passes the jump
+on as the same `C0B`. Up to 1.21.1 the client sends a steer packet each riding tick, as 1.8.9 does. 1.21.2+ send
+`PLAYER_INPUT` only when a key changes, before that tick's look packet: the check counts the look packets of the ride and
+reads the jump key from the keys `ViaInputTap` reported (`PlayerContext.inputKeys`). Without them (ViaVersion on the
+proxy) only a power no key can give and two jumps in one tick fail. Flags only (`CheckService.VIA_FLAG_ONLY`).
+
 ## Results
 
 - Unit test (`HorseJumpChecksTest`): a vanilla client model over 20 000 random riding ticks, with dismounts, 0 failures;
-  a tap at 100, a power of 55 and a jump without release fail.
+  a tap at 100, a power of 55 and a jump without release fail. The same for a 1.21.4 client whose keys come from
+  `PLAYER_INPUT`.
 - Corpus: traces before 2026-11-22 record neither `C0B` nor `C0C`, so the check judges nothing in them yet. Needs a
   legit trace of riding and jumping a horse (short taps and long holds), and one with a horse-jump cheat.
 
