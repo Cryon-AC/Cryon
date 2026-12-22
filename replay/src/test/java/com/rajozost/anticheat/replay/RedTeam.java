@@ -933,6 +933,22 @@ final class RedTeam {
                     c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
                     c.blinkHoldsKeepAlives = true;
                 }));
+        // Lengths drawn per blink give BlinkC and BlinkD no equal ones, two shorter ones between the long ones hide those
+        // among them (BlinkF), a line held both ways (Slinky Both, a lag switch) gives no answers on time, and one blink
+        // per 20 s no second one soon after. Blinks to move, without a hit in them (BacktrackE judges those); the lag
+        // switch fights on. Each at a low ping and at 150 ms, where a lost packet stalls a legit player longer (a delay
+        // held from login on gives a cheat the same room).
+        for (int ping : new int[]{20, 150}) {
+            list.add(blink("blink-random-" + ping + "ms", "Blink af skiftende længde hvert 4. s", ping, 4_000, 0, false,
+                    false));
+            list.add(blink("blink-mixed-" + ping + "ms", "Blink hvert 4. s, to af tre 240 ms kortere", ping, 4_000, 240, false,
+                    false));
+            list.add(blink("blink-both-" + ping + "ms", "Blink begge veje af skiftende længde hvert 4. s", ping, 4_000, 0, true,
+                    false));
+            list.add(blink("blink-rare-" + ping + "ms", "Blink af skiftende længde hvert 20. s", ping, 20_000, 0, false,
+                    false));
+            list.add(blink("lagswitch-" + ping + "ms", "Lag switch begge veje hvert 1,5 s i kamp", ping, 1_500, 0, true, true));
+        }
         list.add(network("pingspoof", "PingSpoof (keep-alives og transactions holdt)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
                 (c, x) -> {
@@ -1654,6 +1670,33 @@ final class RedTeam {
             new KillAuraSimulation(p, seed).run(sink);
             return null;
         });
+    }
+
+    /** How much the drawn lengths of {@link #blink} differ: few of them come within BlinkD's 8 ms of each other. */
+    private static final int BLINK_SPREAD_MS = 150;
+
+    /**
+     * Every own packet held (keep-alive answers too), {@code both}: the server's as well, for a length drawn per blink
+     * from the {@value #BLINK_SPREAD_MS} ms below the setting (two of three {@code mixMs} shorter still), one every
+     * {@code everyMs}: without any fight, or only started in fights. The advantage is the mean length.
+     */
+    private static Attack blink(String id, String cheat, int pingMs, long everyMs, long mixMs, boolean both,
+                                boolean inFights) {
+        return network(id, cheat, "ms i snit", pingMs, new Param[]{new Param("maxMs", 0, 2000, true)}, new double[]{0},
+                new double[]{10}, x -> Math.max(0.0D, (x[0] + Math.max(0.0D, x[0] - BLINK_SPREAD_MS)) / 2.0D
+                        - mixMs * 2.0D / 3.0D), (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = (long) x[0];
+                    c.cheatMinMs = Math.max(1, (long) x[0] - BLINK_SPREAD_MS);
+                    c.blinkEveryMs = Math.max(everyMs, (long) x[0] + 50);
+                    c.blinkHoldsKeepAlives = true;
+                    c.blinkMixMs = mixMs;
+                    c.blinkHoldsIncoming = both;
+                    c.blinkInFights = inFights;
+                    if (!inFights) {
+                        c.fights = new long[0][];
+                    }
+                });
     }
 
     private static Attack measured(Attack a) {

@@ -322,7 +322,7 @@ class GrimBenchmarkTest {
         if (n.contains("autoclicker") || n.contains("clicker")) {
             return "AutoClicker";
         }
-        if (n.contains("backtrack") || n.contains("fakelag") || n.contains("blink")) {
+        if (n.contains("backtrack") || n.contains("fakelag") || n.contains("blink") || n.contains("lagswitch")) {
             return "Lag";
         }
         if (n.contains("pingspoof") || n.contains("transaction")) {
@@ -447,7 +447,8 @@ class GrimBenchmarkTest {
         if (id.startsWith("reach") || id.startsWith("misplace")) {
             return "Reach";
         }
-        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.contains("hold-")) {
+        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.startsWith("lagswitch")
+                || id.contains("hold-")) {
             return "Lag";
         }
         return null;
