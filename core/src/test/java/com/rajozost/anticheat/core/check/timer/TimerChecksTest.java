@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -643,6 +644,62 @@ class TimerChecksTest {
             Result r = simulate(ideal, seed, 1.10D, MINUTE, 2 * MINUTE);
             assertTrue(r.firstFailA >= 0 && r.firstFailA < 2.0D, "seed " + seed + ": 10% first alert after "
                     + r.firstFailA + " s");
+        }
+    }
+
+    /**
+     * Answers that waited behind a downlink queue come over several ticks, each with more than its own 50 ms. Before
+     * 2026-12-22 the balance was held at its floor while they waited and climbed from there: a legit bot at 300 ms was
+     * confirmed for TimerB in the live test, and nearly every session here failed.
+     */
+    @Test
+    void aQueueThatDrainsOverSeveralTicksIsNotASlowTimer() {
+        // {ping, jitter, fps, seconds between queues, shortest and longest wait, how much faster than real time it drains}
+        double[][] lines = {{300, 80, 144, 10, 200, 600, 4}, {60, 10, 60, 4, 200, 700, 2}, {20, 2, 20, 4, 200, 700, 4},
+                {60, 10, 10, 6, 700, 2000, 3}, {60, 10, 60, 40, 1000, 4000, 1.2}};
+        for (double[] line : lines) {
+            for (long seed = 1; seed <= 10; seed++) {
+                TimerSimulation.Profile p = queues(line, seed, 3 * MINUTE);
+                Result r = simulate(p, seed, 1.0D, 0, 3 * MINUTE);
+                assertEquals(0, r.failedB, Arrays.toString(line) + " seed " + seed + " failed TimerB, largest balance "
+                        + r.maxSlowNanos / 1e6 + " ms");
+                r = simulate(p, seed, 0.9D, MINUTE, 3 * MINUTE);
+                assertTrue(r.firstConfirmB >= 0 && r.firstConfirmB < 30, Arrays.toString(line) + " seed " + seed
+                        + ": 10% slow confirmed after " + r.firstConfirmB + " s");
+            }
+        }
+    }
+
+    /** A line whose downlink holds everything back for a while now and then and then delivers it faster than it came. */
+    private static TimerSimulation.Profile queues(double[] line, long seed, double durationMs) {
+        TimerSimulation.Profile p = new TimerSimulation.Profile();
+        p.pingMs = line[0];
+        p.jitterMs = line[1];
+        p.fps = line[2];
+        p.extraTransactionsPerSecond = 10;
+        Random random = new Random(seed);
+        List<double[]> extra = new ArrayList<>();
+        for (double t = 5_000; t < durationMs; t += line[3] * 1000 * (0.5D + random.nextDouble())) {
+            double wait = line[4] + random.nextDouble() * (line[5] - line[4]);
+            for (double at = t; wait > 0; at += 50, wait -= 50 * (1 - 1 / line[6])) {
+                extra.add(new double[]{at, at + 50, wait});
+            }
+        }
+        p.downlinkExtra = extra.toArray(new double[0][]);
+        return p;
+    }
+
+    /** Ticks late behind a retransmission are not a client that stood still: they get their whole gap back. */
+    @Test
+    void packetLossDoesNotHideASlowTimer() {
+        TimerSimulation.Profile p = new TimerSimulation.Profile();
+        p.pingMs = 150;
+        p.jitterMs = 60;
+        p.packetLoss = 0.01D;
+        for (long seed = 1; seed <= 10; seed++) {
+            assertEquals(0, simulate(p, seed, 1.0D, 0, 3 * MINUTE).failedB, "seed " + seed + " failed TimerB");
+            Result r = simulate(p, seed, 0.97D, MINUTE, 3 * MINUTE);
+            assertTrue(r.firstConfirmB >= 0, "seed " + seed + ": 3% slow was not confirmed in 2 minutes");
         }
     }
 
