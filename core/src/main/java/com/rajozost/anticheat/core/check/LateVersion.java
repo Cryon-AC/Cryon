@@ -25,7 +25,7 @@ public final class LateVersion {
             "BadPackets", "PacketOrder",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen",
             "Backtrack", "FakeLag", "Blink", "TickBase", "PingSpoof", "KnockbackDelay", "LagScore", "KnockbackDisplace",
-            "AutoFish", "HorseJump", "AutoRespawn")));
+            "AutoFish", "HorseJump", "AutoRespawn", "AntiFireball")));
 
     private LateVersion() {
     }

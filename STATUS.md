@@ -307,6 +307,9 @@ F/K/L and PacketOrderA/C on spans proven one tick), only flags: 0 flags on 300 f
 272, K 203, PacketOrderC 54). From 2026-12-22 (#302) also InventoryWalkA/B, ChestStealerA-C, RefillA/B, AutoPotA-C,
 FastEatA, FastBowA/B and RegenA (the C16 only up to 1.11.2, 1.13+ clicks between ticks, same-tick and rotation rules on
 spans proven one tick, tick counts as the most each span may hold), only flags.
+From 2026-12-22 (#363) also AntiFireballA and B with the release's fireball flight and packet rules (`Fireballs.setVersion`:
+from rest up to 1.20.6, with the spawn's speed on 1.21, speeding up before it moves and stopping at blocks from 1.21.2)
+and every tick a span may hold, only flags: 17 releases, 0 failures in 340,000 simulated hits by hand.
 From 2026-12-22 the keys of
 1.21.2+ clients are read in front of ViaVersion (`ViaInputTap`, Via on this server) and judged exactly: JumpA
 (NoJumpDelay: a ground jump under 10 ticks after the last with the jump key down in every tick between), InventoryWalkC

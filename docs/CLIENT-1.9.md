@@ -1154,6 +1154,34 @@ Read from `DeathScreen`, `LocalPlayer.aiStep`/`tick`, `ClientPacketListener`, `F
   at 200 ms with 80 ms jitter, 90 % when 3 % of the frames stall. Fishing by hand (reactions from 150 ms): 0 failures, a module is confirmed on every
   release. 5 million ticks of riding and walking on ten releases: 0 failures; full power from a tap is confirmed.
 
+## Fireballs (from 2026-12-22, #363)
+
+AntiFireballA and B judge every 1.9+ client, only flags. `Fireballs.setVersion` picks the release's flight and packet
+rules; read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1,
+1.20.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1 and 26.4.1 clients:
+
+| Fact | Releases | Value | Where |
+|---|---|---|---|
+| Flight | ≤1.20.6 | starts still; moves, then `motion = (motion + acceleration) * 0.95F`, the acceleration being the spawn's speed normalised to 0.1 | `EntityFireball.onUpdate`, `AbstractHurtingProjectile.tick` |
+| | 1.21-1.21.1 | starts with the spawn's speed; moves, then `motion = (motion + normalize(motion) * 0.1) * 0.95F` | `accelerationPower` replaced the three acceleration fields |
+| | 1.21.2+ | the same speed-up, but before the move, and the move ends at the first block or entity in its way | `applyInertia`, then `getHitResultOnMoveVector` |
+| No speed in the spawn | ≤1.15.2 / 1.16+ | NaN / it stands still until a packet moves it | `recreateFromPacket`: `d != 0` |
+| Speed precision | ≤1.21.8 / 1.21.9+ | `short / 8000` / `LpVec3`, spawn and velocity | as for knockback |
+| Rotation-only packet | ≤1.14.4 / 1.15+ | puts it at the server's position / only turns it | "Other entities" (`Protocols.rotationOnly`) |
+| Teleport within 1/32 (1/64 high) | ≤1.16.1 / 1.16.2+ | ignored / moves it | `Protocols.nearTeleportStays` |
+| Moved into a block | 1.8 / 1.9+ | lifted out of it / stays | `setPositionAndRotation2` |
+| Interpolation | all | none | no release gives a projectile an interpolation handler |
+| Pickable | all | large fireball yes, small fireball and wither skull no | 1.20.5+ the `redirectable_projectile` tag, which ViaVersion fills with the large fireball |
+| Pick border | all | 1.0 | `getCollisionBorderSize`, `getPickRadius` |
+| Item pick | 1.21.11+ | the 1 x 1 box + 0.1F, always inside the normal pick's | "The 1.21.11+ item pick" |
+
+A client that skips idle ticks (`skipsTicks`) flies the fireball on in them. Each state is therefore a box from the
+fewest to the most ticks it can have run, the ticks counted by the same clock as an entity's (`SkippedTicks`), and a hit
+in the span may be before or after the packets of the span. A 1.21.2+ fireball may have stopped at a block or an entity:
+until a packet moves it, its box goes back to where it was last certain.
+
+Measured: `docs/checks/antifireball.md`.
+
 ## Known gaps
 
 - AutoRespawnA with ViaVersion on a proxy does not know its options: with `use-1_15-instant-respawn` on there, 1.15+
