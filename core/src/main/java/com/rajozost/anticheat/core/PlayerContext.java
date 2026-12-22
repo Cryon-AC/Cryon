@@ -915,9 +915,9 @@ public final class PlayerContext implements ConnectionEvents {
      * when their ground changed. ViaVersion on a proxy, or with {@code nms-player-ticking} off, writes it for ticks the
      * client skipped, but on a clock of its own (every 50 ms, when its count of flying packets is behind): it lands
      * between two packets of one tick, and while the client's packets are held up it keeps coming, so it says nothing
-     * about when the client's ticks ran. The checks never see it; every client that skips idle ticks is followed by its
-     * own packets alone ({@link SkippedTicks}), as with ViaVersion's defaults on the server, where no such packet
-     * comes. A client that writes it itself gets nothing for it.
+     * about when the client's ticks ran. Only {@link IdlePacketListener}s see it (TimerA judges when it comes); every
+     * client that skips idle ticks is followed by its own packets alone ({@link SkippedTicks}), as with ViaVersion's
+     * defaults on the server, where no such packet comes.
      *
      * <p>A 1.21.2+ client also sends one when it begins or stops to touch a wall: a tick like any other where the
      * translator's cannot come.

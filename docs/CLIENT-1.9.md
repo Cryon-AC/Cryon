@@ -69,13 +69,14 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   between two packets of one client tick, and it keeps coming while the client's own packets are held up on the way, so
   it says nothing about the client's ticks. Counted as ticks they failed legit 1.9-1.21.1 clients behind a proxy
   (Hitbox, InteractD, ScaffoldB, PacketOrderA-C, BadPacketsK). `PlayerContext.idlePacket` now drops a status-only packet
-  with the onGround the client last sent, before anything counts it: 1.9+ sends one only when its onGround changes
-  (1.21.2+ also when it touches or leaves a wall, kept where the server's ViaVersion settings say that the task never
-  writes for it). Every client that skips idle ticks is then followed by its own packets alone, as with ViaVersion's
-  defaults on this server. 1.8.9 and 1.21.2+ with the tick end never skip ticks, so nothing changes for them. A cheat
-  that writes these packets itself gets nothing for it: `IdlePacketTest` compares every Timer, Blink, TickBase,
-  KillAura, BadPackets, PacketOrder and FastPlace violation with and without them on four releases. A teleport answer
-  is the first clock anchor of a session (`SkippedTicks.answered`).
+  with the last tick's onGround (`SelfState.tickGround`; up to ViaVersion 5.13.0 also a teleport answer's) before any
+  check counts it: 1.9+ sends one only when its onGround changes (1.21.2+ also when it touches or leaves a wall, kept
+  where the server's ViaVersion settings say that the task never writes for it, `idleFillerHidden`). Every client that
+  skips idle ticks is then followed by its own packets alone, as with ViaVersion's defaults on this server. 1.8.9 and
+  1.21.2+ with the tick end never skip ticks, so nothing changes for them. The 1.8 server ticks the player for each, so
+  TimerA judges those the task cannot have written (`IdlePacketListener`); every other Timer, Blink, TickBase, KillAura,
+  BadPackets, PacketOrder and FastPlace verdict is the same with and without them (`IdlePacketTest`, four releases). A
+  teleport answer is the first clock anchor of a session (`SkippedTicks.answered`).
 - **1.21.2+ end every tick** with `CLIENT_TICK_END` (`Minecraft.tick`, after the level tick). ViaVersion 5.13.0
   (2026-12-11, #5108, `MovementTracker.endClientTick`) turns it into a status-only flying packet when the tick sent no
   movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on). One flying packet per
