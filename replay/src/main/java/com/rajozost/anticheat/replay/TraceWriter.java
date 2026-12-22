@@ -784,6 +784,23 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
+                                double maxY, double maxZ) {
+        try {
+            head(TraceFormat.TRACE_ENTITY_VIEW, nanos);
+            out.writeInt(entityId);
+            out.writeDouble(minX);
+            out.writeDouble(minY);
+            out.writeDouble(minZ);
+            out.writeDouble(maxX);
+            out.writeDouble(maxY);
+            out.writeDouble(maxZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
         try {
             head(TraceFormat.SERVER_ABILITIES, nanos);
