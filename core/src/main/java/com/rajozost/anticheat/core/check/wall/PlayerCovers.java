@@ -38,6 +38,7 @@ public final class PlayerCovers {
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
     private final WallGeometry.Blocker blocker = this::cover;
     private final WallGeometry.Blocker beamBlocker = this::beamCover;
+    private final WallGeometry.Scratch scratch = new WallGeometry.Scratch();
     /** The look direction {@link #beamCover} works along (set by {@link #hiddenAlong}). */
     private double[] beamDir;
     private final double[] rect = new double[4];
@@ -84,11 +85,11 @@ public final class PlayerCovers {
         }
         int coverIndex = -1;
         for (double[] t : targets) {
-            WallGeometry.Proof proof = WallGeometry.prove(eye, t, blocker, false);
-            if (proof == null) {
+            long code = WallGeometry.firstCode(eye, t, blocker, false, scratch);
+            if (code == WallGeometry.NONE) {
                 return PASS;
             }
-            coverIndex = (int) proof.codes[0];
+            coverIndex = (int) code;
         }
         return coverPlayers.get(coverIndex).entityId();
     }
@@ -110,11 +111,11 @@ public final class PlayerCovers {
                     if (!reaches(eye, t, beamDir, reach)) {
                         continue;
                     }
-                    WallGeometry.Proof proof = WallGeometry.prove(eye, t, beamBlocker, false);
-                    if (proof == null) {
+                    long code = WallGeometry.firstCode(eye, t, beamBlocker, false, scratch);
+                    if (code == WallGeometry.NONE) {
                         return PASS;
                     }
-                    coverIndex = (int) proof.codes[0];
+                    coverIndex = (int) code;
                 }
             }
         } finally {
