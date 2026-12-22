@@ -44,7 +44,7 @@ the inventory without opening it or lightning fast after `C16`, exactly like Ref
 ## False positives and traces
 
 None known. Run against all corpus traces (`CorpusTest`): RefillA 0 failures on 27 clicks in window 0. RefillB 0
-failures on legit traces; 2 failures (unconfirmed) on 8 openings in total, both in `backtrack-peterpleb-...` (live
+failures on legit traces; 2 failures (unconfirmed) on 8 openings in total, both in `backtrack-india-...` (live
 cheater): shift clicks on consecutive slots 14-16 and 17-20, first click 51-52 ms after `C16`, two clicks in the same
 tick. That looks like a Refill/InvManager and is exactly what RefillB should catch; the third opening was slow, so the
 buffer did not reach the threshold. The corpus demands 0 RefillB failures on all traces that are not cheats.

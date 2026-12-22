@@ -1,0 +1,1325 @@
+package com.rajozost.anticheat.core.sim;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Millisecond-stepped simulation of one 1.8.9 player using items, its inventory, a fishing rod, the death screen or a
+ * horse, by hand or with one of the player-automation modules public cheat clients ship ({@link Module}: their module
+ * lists and documented behaviour only, no code). Deterministic for a seed.
+ *
+ * <h2>Client (vanilla 1.8.9)</h2>
+ * Game frames at the configured frame rate; at the start of each frame the client handles every packet that arrived
+ * (an own transaction is answered there, a teleport answered with {@code C06}), then runs the ticks that are due. A tick
+ * sends what {@code Minecraft.runTick} sends before the world tick (slot switch {@code C09}, drop {@code C07}, inventory
+ * {@code C16}/{@code C0E}/{@code C0D}, item use {@code C08}, release {@code C07}, respawn {@code C16}), then the player's
+ * own packets ({@code C0B} riding jump, then the flying packet, or {@code C05} + {@code C0C} on a horse). Keep-alives are
+ * answered on the network thread. The player stands on the ground at (0.5, 64, 0.5).
+ *
+ * <h2>Server (1.8.8)</h2>
+ * One own transaction per tick, a keep-alive every 2 s. The parts a module abuses are counted the way 1.8 does: an item
+ * use, a bow's draw and natural regeneration ({@code FoodStats}: one health per 80 updates at food 18+) advance once per
+ * flying packet ({@code EntityPlayerMP.onUpdateEntity}), not per server tick. A splash potion heals 4 to 8 ticks after
+ * the throw, soup (kit servers) heals at once and turns into a bowl. A bite can be caught for 10-29 server ticks. A
+ * killing hit writes the own metadata (health 0) with that world tick, the health packet the tick after, each with a
+ * transaction after it, as the plugin does.
+ *
+ * <h2>Links</h2>
+ * One TCP stream each way: half the ping plus jitter, in order.
+ */
+public final class AutomationSimulation {
+
+    /** What the player does (by hand, or the module does it). */
+    public enum Activity {
+        /** Kit PvP: takes hits and throws healing splash potions. */
+        POTS,
+        /** Kit PvP: takes hits and eats soup (instant heal, bowl dropped). */
+        SOUP,
+        /** Moves potions from the inventory to the hotbar. */
+        REFILL,
+        /** Eats golden apples. */
+        EAT,
+        /** Hurt now and then, heals by natural regeneration. */
+        REGEN,
+        /** Draws and shoots a bow. */
+        BOW,
+        /** Fishes. */
+        FISH,
+        /** Dies now and then and respawns. */
+        DEATHS,
+        /** Rides a horse and jumps it. */
+        HORSE,
+        /** Stands on a stone floor and looks around now and then. */
+        IDLE,
+        /** Stands and is teleported now and then by the server (spawn, warps, setbacks), with a new rotation. */
+        TELEPORTS,
+        /** Opens the chest in front of it and shift-clicks items out, every 4-10 s. */
+        CHEST
+    }
+
+    /**
+     * The module, with the defaults of the public clients that ship it (LiquidBounce legacy/nextgen, FDPClient, Raven,
+     * Wurst, Meteor), as their module lists and settings describe them.
+     */
+    public enum Module {
+        NONE,
+        /** AutoPot: below 15 health, every 500 ms: switch to the pot, one tick looking straight down (server-side only), throw and switch back after that tick's flying packet. */
+        AUTOPOT,
+        /** AutoPot without silent rotation: switch, throw and switch back over three ticks with a visible look down, in the first tick the health is low. */
+        AUTOPOT_SPREAD,
+        /** AutoSoup: switch, eat, drop the bowl and switch back in one tick. */
+        AUTOSOUP,
+        /** Refill/InventoryFill/AutoArmor without opening the inventory: one shift-click every {@code moduleDelayMs}. */
+        REFILL_NO_OPEN,
+        /** The same with "simulate inventory": open, click and close in the same tick. */
+        REFILL_SIMULATED,
+        /** FastUse Instant: in the first tick of a use, 35 bare flying packets and the release. */
+        FASTUSE_INSTANT,
+        /** FastUse NCP: after 14 ticks of use, 20 bare flying packets and the release. */
+        FASTUSE_NCP,
+        /** FastUse with the game timer (AAC mode): 1.22x while eating. */
+        FASTUSE_TIMER,
+        /** Regen: {@code packets} bare flying packets per tick while health is below 18 and food above 18. */
+        REGEN,
+        /** FastBow: every tick the bow is held, use, {@code packets} look packets and release. */
+        FASTBOW,
+        /** BowAimbot with silent rotation: the tick before the release looks at the target, the release tick back. */
+        BOWAIMBOT_SILENT,
+        /** AutoFish: reels in the tick after the bite is seen, casts again 500 ms later. */
+        AUTOFISH,
+        /** AutoRespawn: respawns in the first tick after the death is seen. */
+        AUTORESPAWN,
+        /** PerfectHorseJump: jump power set to full every tick, whatever the key held. */
+        PERFECT_HORSE_JUMP,
+        /** NoRotate (NoRotateSet): answers a teleport with its own rotation and keeps the camera. */
+        NO_ROTATE,
+        /** Derp, headless and spinning, toggled on 20 s of every 60 s: server-side pitch 180, yaw 30 degrees further every tick. */
+        DERP,
+        /** ChestStealer (LiquidBounce defaults): the first click in the first tick the window is seen, then one shift-click every 150-200 ms, closes after the last. */
+        CHESTSTEALER,
+        /** ChestStealer with delay 0 (instant mode): every item in the first tick the window is seen, then closes. */
+        CHESTSTEALER_INSTANT
+    }
+
+    public static final class Config {
+        public long seed = 1;
+        public long durationMs = 180_000;
+        /** Round trip, ms. */
+        public double pingMs = 40;
+        public double jitterMs = 10;
+        public double fps = 60;
+        public Activity activity = Activity.POTS;
+        public Module module = Module.NONE;
+        /** Extra packets per tick or burst; {@code -1}: the module's default. */
+        public int packets = -1;
+        /** FastUse timer speed while eating. */
+        public double useTimer = 1.22D;
+        /** Module delay between actions, ms ({@code -1}: the module's default). */
+        public long moduleDelayMs = -1;
+        public long offsetNanos;
+        /**
+         * Fishing: the plugin's AutoFishB bait as {@code FishBaitService} sends it (silent variant: a one-tick dip no
+         * human sees), 2-5 s after a cast, at most every 20-40 s, never close to a real bite.
+         */
+        public boolean baits;
+    }
+
+    private static final long MS = 1_000_000L;
+    private static final int SELF = 1;
+    private static final int HORSE = 40;
+    private static final int HOOK = 41;
+    private static final int SWORD_SLOT = 0;
+
+    private static final int POTION = 373;
+    /** Splash Instant Health II: splash (16384) + level II (32) + instant health (5). */
+    private static final int HEAL_SPLASH = 16421;
+    private static final int SOUP = 282;
+    private static final int GOLDEN_APPLE = 322;
+    private static final int BOW = 261;
+    private static final int ROD = 346;
+
+    // Packets to the server.
+    private static final int UP_FLYING = 0;
+    private static final int UP_BARE = 1;
+    private static final int UP_LOOK = 2;
+    private static final int UP_TX = 3;
+    private static final int UP_KEEPALIVE = 4;
+    private static final int UP_HELD = 5;
+    private static final int UP_USE = 6;
+    private static final int UP_DIG = 7;
+    private static final int UP_STATUS = 8;
+    private static final int UP_CLICK = 9;
+    private static final int UP_CLOSE = 10;
+    private static final int UP_RIDING_JUMP = 11;
+    private static final int UP_STEER = 12;
+    private static final int UP_TELEPORT_ANSWER = 13;
+    private static final int UP_CHEST_OPEN = 14;
+    private static final int UP_CHEST_CLICK = 15;
+
+    // Packets to the client.
+    private static final int DOWN_TX = 0;
+    private static final int DOWN_KEEPALIVE = 1;
+    private static final int DOWN_HEALTH = 2;
+    private static final int DOWN_DEATH = 3;
+    private static final int DOWN_BITE = 4;
+    private static final int DOWN_RESPAWN = 5;
+    private static final int DOWN_TELEPORT = 6;
+    private static final int DOWN_BAIT = 7;
+    private static final int DOWN_OPEN_WINDOW = 8;
+    /** Items a chest holds (1.8 ids): stone, cobblestone, iron, diamond, golden apple, arrow, steak, potion. */
+    private static final int[] CHEST_ITEMS = {1, 4, 265, 264, 322, 262, 364, 373};
+
+    private static final class Packet {
+        final int kind;
+        long at;
+        final long a;
+        final int b;
+        final int c;
+        final float yaw;
+        final float pitch;
+        /** The player's x (flying packets, teleports). */
+        double x = 0.5D;
+
+        Packet(int kind, long a, int b, int c, float yaw, float pitch) {
+            this.kind = kind;
+            this.a = a;
+            this.b = b;
+            this.c = c;
+            this.yaw = yaw;
+            this.pitch = pitch;
+        }
+
+        Packet at(double x) {
+            this.x = x;
+            return this;
+        }
+    }
+
+    private final Config cfg;
+    private final ConnectionEvents sink;
+    /** The hand's draws. */
+    private final Random hand;
+    /** The links' draws. */
+    private final Random net;
+
+    private final ArrayDeque<Packet> up = new ArrayDeque<>();
+    private final ArrayDeque<Packet> down = new ArrayDeque<>();
+    private final ArrayDeque<Packet> received = new ArrayDeque<>();
+    private long upLast;
+    private long downLast;
+    private short txId = -1;
+    private long keepAliveId = 1;
+    private int clickAction = 1;
+
+    // Server.
+    private float health = 20.0F;
+    private int food = 20;
+    private boolean serverDead;
+    private long deathHealthAt = -1;
+    private int eatLeft = -1;
+    private int eatSlot;
+    private int regenTimer;
+    private long nextHitAt = 2_000;
+    private final List<long[]> heals = new ArrayList<>();
+    private boolean hookOut;
+    private long biteAt = -1;
+    private long biteUntil = -1;
+    private long baitAt = -1;
+    private long nextBaitAt;
+    private int serverWindow;
+    private int windowCounter;
+    private int serverSlot;
+    private double serverX = 0.5D;
+    private long nextTeleportAt = 5_000;
+
+    // Client.
+    private double frameAt;
+    private double tickBase;
+    private float yaw;
+    private float pitch = 8.0F;
+    private double x = 0.5D;
+    private double sentX = 0.5D;
+    private float sentYaw = Float.NaN;
+    private float sentPitch = Float.NaN;
+    private int positionTicks = 20;
+    private int slot;
+    private float knownHealth = 20.0F;
+    private long lowSeenTick = -1;
+    private boolean dead;
+    private int deadFlying;
+    private long deadSinceTick;
+    private boolean awaitingRespawn;
+    private boolean awaitingTeleport;
+    private long tick;
+    private long busyUntilTick;
+    private final List<Packet> post = new ArrayList<>();
+
+    // Activity state (client).
+    private int step;
+    private long stepTick;
+    private long nextActionTick = 60;
+    private float targetPitch;
+    private int count;
+    private int goal;
+    private boolean usingItem;
+    private long useStartTick;
+    private long useEndTick;
+    private long biteSeenTick = -1;
+    /** The chest window the client shows (0: none) and the tick it appeared. */
+    private int shownWindow;
+    private long windowSeenTick = -1;
+    private final int[] chestSlots = new int[27];
+    private int chestNext;
+    /** The chest container's own {@code transactionID} (a new container per {@code S2D}, from 0). */
+    private int chestAction;
+    private boolean cast;
+    private boolean jumpKey;
+    private boolean prevJumpKey;
+    private int horseCounter;
+    private float horsePower;
+    private long timerUntilTick = -1;
+    private long lastModuleMs = -1_000_000;
+
+    public AutomationSimulation(Config cfg, ConnectionEvents sink) {
+        this.cfg = cfg;
+        this.sink = sink;
+        this.hand = new Random(cfg.seed);
+        this.net = new Random(cfg.seed * 31L + 7L);
+    }
+
+    public void run() {
+        long n0 = cfg.offsetNanos;
+        sink.serverJoinGame(n0, SELF);
+        sink.serverGameMode(n0, ConnectionEvents.GAME_MODE_SURVIVAL);
+        sink.serverHealth(n0, health, food);
+        // The join's spawn teleport: the client ticks once it has answered it.
+        sink.serverPlayerPosLook(n0, 0.5D, 64.0D, 0.5D, 0.0F, 0.0F, 0);
+        send(down, 0, new Packet(DOWN_TELEPORT, 0, 0, 0, 0.0F, 0.0F));
+        awaitingTeleport = true;
+        if (cfg.activity == Activity.HORSE) {
+            sink.serverSpawnMob(n0, HORSE, 100, 16, 64 * 32, 16);
+            sink.serverAttachEntity(n0, SELF, HORSE);
+        }
+        if (cfg.activity == Activity.IDLE) {
+            // A stone floor under the player (the plugin writes the blocks it knows).
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 3; z++) {
+                    sink.traceBlock(n0, x, 63, z, 1 << 4);
+                }
+            }
+        }
+        for (long t = 0; t < cfg.durationMs; t++) {
+            long nanos = n0 + t * MS + 1;
+            if (t % 50 == 0) {
+                serverTick(t, nanos);
+            }
+            if (t % 2_000 == 0) {
+                sink.serverKeepAlive(nanos, keepAliveId);
+                send(down, t, DOWN_KEEPALIVE, keepAliveId);
+                keepAliveId++;
+            }
+            while (!up.isEmpty() && up.peek().at <= t) {
+                serverReads(up.poll(), t, nanos);
+            }
+            while (!down.isEmpty() && down.peek().at <= t) {
+                Packet p = down.poll();
+                if (p.kind == DOWN_KEEPALIVE) {
+                    send(up, t, UP_KEEPALIVE, p.a);
+                } else {
+                    received.add(p);
+                }
+            }
+            if (t >= frameAt) {
+                frame(t);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- server
+
+    private void serverTick(long t, long nanos) {
+        sink.serverTransaction(nanos, 0, txId, false);
+        send(down, t, DOWN_TX, txId);
+        txId = (short) (txId == -30_000 ? -1 : txId - 1);
+        for (int i = heals.size() - 1; i >= 0; i--) {
+            long[] h = heals.get(i);
+            if (h[0] <= t) {
+                heals.remove(i);
+                if (!serverDead) {
+                    heal(nanos, t, h[1]);
+                }
+            }
+        }
+        if (deathHealthAt >= 0 && deathHealthAt <= t) {
+            // The health packet after the killing hit's metadata (health sync, up to a world tick later).
+            deathHealthAt = -1;
+            sink.serverHealth(nanos, 0.0F, food);
+            sink.serverSelfDeath(nanos);
+            send(down, t, DOWN_HEALTH, 0);
+            postTransaction(t, nanos);
+        }
+        if (!serverDead && t >= nextHitAt) {
+            hitsDue(t, nanos);
+        }
+        if (cfg.activity == Activity.TELEPORTS && t >= nextTeleportAt) {
+            float toYaw = (float) Math.floor(hand.nextDouble() * 360.0D) - 180.0F;
+            float toPitch = 0.0F;
+            serverX = serverX == 0.5D ? 20.5D : 0.5D;
+            sink.serverPlayerPosLook(nanos, serverX, 64.0D, 0.5D, toYaw, toPitch, 0);
+            send(down, t, new Packet(DOWN_TELEPORT, 0, 0, 0, toYaw, toPitch).at(serverX));
+            nextTeleportAt = t + 8_000 + hand.nextInt(20_000);
+        }
+        if (cfg.activity == Activity.FISH && hookOut) {
+            if (biteAt >= 0 && t >= biteAt && biteUntil < 0) {
+                // The splash at the own hook (EntityFishHook.onUpdate), and the plugin's transaction after it.
+                biteUntil = t + 50L * (10 + hand.nextInt(20));
+                sink.serverFishBite(nanos);
+                send(down, t, DOWN_BITE, 0);
+                postTransaction(t, nanos);
+            } else if (biteUntil >= 0 && t > biteUntil) {
+                biteUntil = -1;
+                biteAt = t + 5_000 + hand.nextInt(15_000);
+            } else if (baitAt >= 0 && t >= baitAt) {
+                baitAt = -1;
+                if (biteUntil < 0 && biteAt - t > 2_000) {
+                    // The silent bait (variant 0, dip 0.06 = 480/8000) and the plugin's transaction after it.
+                    sink.serverFishSignal(nanos, ConnectionEvents.FISH_BAIT, HOOK, 0, 0, 480);
+                    send(down, t, DOWN_BAIT, 0);
+                    postTransaction(t, nanos);
+                    nextBaitAt = t + 20_000 + hand.nextInt(20_000);
+                }
+            }
+        }
+    }
+
+    private void hitsDue(long t, long nanos) {
+        switch (cfg.activity) {
+            case POTS:
+            case SOUP:
+                // Fights of 6-12 s with a hit every 10-24 ticks, 4-10 s apart.
+                if ((t / 1_000) % 18 < 11) {
+                    hurt(nanos, 1.0F + hand.nextInt(5) * 0.5F);
+                    send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
+                    nextHitAt = t + 50L * (10 + hand.nextInt(15));
+                } else {
+                    nextHitAt = t + 1_000;
+                }
+                break;
+            case REGEN:
+                hurt(nanos, 4.0F + hand.nextInt(5));
+                send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
+                nextHitAt = t + 15_000 + hand.nextInt(10_000);
+                break;
+            case DEATHS:
+                // A fight every 25-40 s that kills: hits of 3-5 every 10-14 ticks.
+                if ((t / 1_000) % 30 < 8) {
+                    float damage = 3.0F + hand.nextInt(3);
+                    if (health - damage <= 0.0F) {
+                        die(t, nanos);
+                    } else {
+                        hurt(nanos, damage);
+                        send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
+                    }
+                    nextHitAt = t + 50L * (10 + hand.nextInt(5));
+                } else {
+                    nextHitAt = t + 1_000;
+                }
+                break;
+            default:
+                nextHitAt = Long.MAX_VALUE;
+                break;
+        }
+    }
+
+    private void hurt(long nanos, float damage) {
+        // Kit PvP and regen: never below 2 (the pots and soup keep the player alive).
+        health = Math.max(cfg.activity == Activity.DEATHS ? 0.5F : 2.0F, health - damage);
+        sink.serverHealth(nanos, health, food);
+    }
+
+    private void heal(long nanos, long t, float amount) {
+        float before = health;
+        health = Math.min(20.0F, health + amount);
+        if (health != before) {
+            sink.serverHealth(nanos, health, food);
+            send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
+        }
+    }
+
+    private void die(long t, long nanos) {
+        serverDead = true;
+        health = 0.0F;
+        // The tracker's metadata with health 0 in the world tick of the killing hit, then the health sync.
+        sink.serverSelfDeath(nanos);
+        send(down, t, DOWN_DEATH, 0);
+        postTransaction(t, nanos);
+        deathHealthAt = t + 50;
+    }
+
+    private void postTransaction(long t, long nanos) {
+        sink.serverTransaction(nanos, 0, txId, false);
+        send(down, t, DOWN_TX, txId);
+        txId = (short) (txId == -30_000 ? -1 : txId - 1);
+    }
+
+    /** One flying packet handled: {@code EntityPlayerMP.onUpdateEntity} runs the player's update once. */
+    private void serverUpdate(long t, long nanos) {
+        if (serverDead) {
+            return;
+        }
+        if (eatLeft > 0 && --eatLeft == 0) {
+            eatLeft = -1;
+            food = Math.min(20, food + 4);
+            sink.serverSetSlot(nanos, 0, 36 + eatSlot);
+            sink.serverHealth(nanos, health, food);
+        }
+        if (food >= 18 && health < 20.0F && cfg.activity == Activity.REGEN) {
+            if (++regenTimer >= 80) {
+                regenTimer = 0;
+                heal(nanos, t, 1.0F);
+            }
+        } else {
+            regenTimer = 0;
+        }
+    }
+
+    private void serverReads(Packet p, long t, long nanos) {
+        switch (p.kind) {
+            case UP_FLYING:
+                boolean hasPos = (p.b & 1) != 0;
+                boolean hasLook = (p.b & 2) != 0;
+                sink.clientFlying(nanos, hasPos, hasPos ? p.x : 0, hasPos ? 64.0D : 0, hasPos ? 0.5D : 0, hasLook,
+                        hasLook ? p.yaw : 0F, hasLook ? p.pitch : 0F, true);
+                serverUpdate(t, nanos);
+                break;
+            case UP_BARE:
+                sink.clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, true);
+                serverUpdate(t, nanos);
+                break;
+            case UP_LOOK:
+                sink.clientFlying(nanos, false, 0, 0, 0, true, p.yaw, p.pitch, p.b != 0);
+                serverUpdate(t, nanos);
+                break;
+            case UP_TELEPORT_ANSWER:
+                sink.clientFlying(nanos, true, p.x, 64.0D, 0.5D, true, p.yaw, p.pitch, false);
+                break;
+            case UP_TX:
+                sink.clientTransaction(nanos, 0, (short) p.a, true);
+                break;
+            case UP_KEEPALIVE:
+                sink.clientKeepAlive(nanos, p.a);
+                break;
+            case UP_HELD:
+                serverSlot = (int) p.a;
+                sink.clientHeldItemChange(nanos, serverSlot);
+                break;
+            case UP_USE:
+                serverUse(p, t, nanos);
+                break;
+            case UP_DIG:
+                sink.clientDigging(nanos, (int) p.a);
+                if (p.a == ConnectionEvents.DIG_RELEASE_USE_ITEM) {
+                    eatLeft = -1;
+                } else if (p.a == ConnectionEvents.DIG_DROP_ITEM) {
+                    sink.serverSetSlot(nanos, 0, 36 + serverSlot);
+                }
+                break;
+            case UP_STATUS:
+                sink.clientStatus(nanos, (int) p.a);
+                if (p.a == ConnectionEvents.STATUS_PERFORM_RESPAWN && serverDead) {
+                    serverDead = false;
+                    health = 20.0F;
+                    nextHitAt = t + 10_000;
+                    sink.serverRespawn(nanos);
+                    sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
+                    send(down, t, DOWN_RESPAWN, 0);
+                    sink.serverHealth(nanos, health, food);
+                    send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
+                    sink.serverPlayerPosLook(nanos, 0.5D, 64.0D, 0.5D, yaw, 8.0F, 0);
+                    send(down, t, new Packet(DOWN_TELEPORT, 0, 0, 0, yaw, 8.0F));
+                }
+                break;
+            case UP_CLICK:
+                sink.clientClickAction(nanos, (int) p.a);
+                sink.clientClickedItem(nanos, p.c);
+                sink.clientWindowClick(nanos, 0, p.b, 0, 1);
+                break;
+            case UP_CLOSE:
+                sink.clientCloseWindow(nanos, (int) p.a);
+                if (p.a == serverWindow) {
+                    serverWindow = 0;
+                }
+                break;
+            case UP_CHEST_OPEN:
+                // C08 on the chest's side (Minecraft.rightClickMouse), the swing after it; the server opens at once.
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_PLACE, 2, 0, 64, 2, 8 << 16 | 8 << 8);
+                sink.clientBlockPlace(nanos, 2);
+                sink.placeTarget(nanos, 0, 64, 2, 8, 8, 0);
+                sink.clientSwing(nanos);
+                if (serverWindow == 0) {
+                    serverWindow = windowCounter % 100 + 1;
+                    windowCounter = serverWindow;
+                    sink.serverOpenWindow(nanos, serverWindow);
+                    sink.serverWindowItems(nanos, serverWindow);
+                    send(down, t, DOWN_OPEN_WINDOW, serverWindow);
+                }
+                break;
+            case UP_CHEST_CLICK:
+                sink.clientClickAction(nanos, (int) p.a);
+                sink.clientClickedItem(nanos, p.c);
+                sink.clientWindowClick(nanos, serverWindow, p.b, 0, 1);
+                break;
+            case UP_RIDING_JUMP:
+                sink.clientRidingJump(nanos, (int) p.a);
+                break;
+            case UP_STEER:
+                sink.clientSteerVehicle(nanos, 0.0F, 0.98F, p.a != 0, false);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void serverUse(Packet p, long t, long nanos) {
+        int item = (int) p.a;
+        int kind = item == GOLDEN_APPLE || item == SOUP ? ConnectionEvents.USE_CONSUME
+                : item == BOW ? ConnectionEvents.USE_BOW : ConnectionEvents.USE_NONE;
+        sink.traceUsedItem(nanos, item, p.b);
+        sink.traceItemUse(nanos, kind);
+        sink.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        if (serverDead) {
+            return;
+        }
+        if (item == POTION) {
+            heals.add(new long[]{t + 50L * (4 + hand.nextInt(5)), 8});
+        } else if (item == SOUP) {
+            // Kit servers: the soup heals at once and becomes a bowl.
+            heal(nanos, t, 7.0F);
+            sink.serverSetSlot(nanos, 0, 36 + serverSlot);
+        } else if (item == GOLDEN_APPLE) {
+            eatLeft = 32;
+            eatSlot = serverSlot;
+        } else if (item == ROD) {
+            if (!hookOut) {
+                hookOut = true;
+                biteAt = t + 5_000 + hand.nextInt(15_000);
+                biteUntil = -1;
+                if (cfg.baits && t >= nextBaitAt) {
+                    baitAt = t + 2_000 + hand.nextInt(3_000);
+                }
+            } else {
+                hookOut = false;
+                if (biteUntil >= 0 && t <= biteUntil) {
+                    sink.serverSetSlot(nanos, 0, 9 + hand.nextInt(27));
+                }
+                biteAt = -1;
+                biteUntil = -1;
+                baitAt = -1;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- links
+
+    private void send(ArrayDeque<Packet> queue, long t, int kind, long a) {
+        send(queue, t, new Packet(kind, a, 0, 0, 0F, 0F));
+    }
+
+    private void send(ArrayDeque<Packet> queue, long t, Packet p) {
+        double oneWay = cfg.pingMs / 2.0D + (net.nextDouble() - 0.5D) * cfg.jitterMs;
+        long at = t + Math.max(1L, Math.round(oneWay));
+        if (queue == up) {
+            at = Math.max(at, upLast);
+            upLast = at;
+        } else {
+            at = Math.max(at, downLast);
+            downLast = at;
+        }
+        p.at = at;
+        queue.add(p);
+    }
+
+    private void out(long t, int kind, long a, int b, int c) {
+        send(up, t, new Packet(kind, a, b, c, 0F, 0F));
+    }
+
+    // ---------------------------------------------------------------- client
+
+    private void frame(long t) {
+        frameAt = t + 1000.0D / cfg.fps * (0.8D + 0.4D * hand.nextDouble());
+        while (!received.isEmpty()) {
+            Packet p = received.poll();
+            switch (p.kind) {
+                case DOWN_TX:
+                    send(up, t, UP_TX, p.a);
+                    break;
+                case DOWN_HEALTH:
+                    seeHealth(Float.intBitsToFloat((int) p.a));
+                    break;
+                case DOWN_DEATH:
+                    seeHealth(0.0F);
+                    break;
+                case DOWN_BITE:
+                    biteSeenTick = tick;
+                    break;
+                case DOWN_OPEN_WINDOW:
+                    // NetHandlerPlayClient.handleOpenWindow: the GuiChest is on screen from this frame on.
+                    shownWindow = (int) p.a;
+                    windowSeenTick = tick;
+                    break;
+                case DOWN_BAIT:
+                    // Only a module reads the hook's motion closely enough to see a one-tick dip.
+                    if (cfg.module == Module.AUTOFISH) {
+                        biteSeenTick = tick;
+                    }
+                    break;
+                case DOWN_RESPAWN:
+                    awaitingRespawn = false;
+                    awaitingTeleport = true;
+                    dead = false;
+                    knownHealth = 20.0F;
+                    break;
+                case DOWN_TELEPORT:
+                    // NetHandlerPlayClient.handlePlayerPosLook takes the server's rotation and answers at once with it;
+                    // the last reported rotation stays, so the next tick sends the new one again.
+                    awaitingTeleport = false;
+                    x = p.x;
+                    if (cfg.module != Module.NO_ROTATE || tick == 0) {
+                        yaw = p.yaw;
+                        pitch = p.pitch;
+                    }
+                    send(up, t, new Packet(UP_TELEPORT_ANSWER, 0, 0, 0, yaw, pitch).at(x));
+                    break;
+                default:
+                    break;
+            }
+        }
+        double speed = timerUntilTick > tick ? cfg.useTimer : 1.0D;
+        double tickMs = 50.0D / speed;
+        long due = (long) ((t - tickBase) / tickMs);
+        if (due > 10) {
+            tickBase = t - 10 * tickMs;
+            due = 10;
+        }
+        for (long k = 0; k < due; k++) {
+            tickBase += tickMs;
+            clientTick(t);
+        }
+    }
+
+    private void seeHealth(float h) {
+        if (h <= 0.0F) {
+            if (!dead) {
+                dead = true;
+                deadFlying = 0;
+                deadSinceTick = tick + 1;
+            }
+            knownHealth = 0.0F;
+            return;
+        }
+        if (h < knownHealth && lowSeenTick < 0) {
+            lowSeenTick = tick;
+        }
+        knownHealth = h;
+        if (h >= 20.0F) {
+            lowSeenTick = -1;
+        }
+    }
+
+    private void clientTick(long t) {
+        tick++;
+        post.clear();
+        if (dead || awaitingRespawn || awaitingTeleport) {
+            deathTick(t);
+            return;
+        }
+        float sendYaw = yaw;
+        float sendPitch;
+        switch (cfg.activity) {
+            case POTS:
+                sendPitch = pots(t);
+                break;
+            case SOUP:
+                soup(t);
+                sendPitch = pitch;
+                break;
+            case REFILL:
+                refill(t);
+                sendPitch = pitch;
+                break;
+            case EAT:
+                eat(t);
+                sendPitch = pitch;
+                break;
+            case REGEN:
+                regen(t);
+                sendPitch = pitch;
+                break;
+            case BOW:
+                sendYaw = bow(t);
+                sendPitch = pitch;
+                break;
+            case FISH:
+                fish(t);
+                sendPitch = pitch;
+                break;
+            case HORSE:
+                horse(t);
+                return;
+            case CHEST:
+                chest(t);
+                sendPitch = pitch;
+                break;
+            case IDLE:
+            case TELEPORTS:
+                lookAround();
+                sendPitch = pitch;
+                if (cfg.module == Module.DERP && t % 60_000 >= 20_000 && t % 60_000 < 40_000) {
+                    derpYaw += 30.0F;
+                    sendYaw = derpYaw;
+                    sendPitch = 180.0F;
+                }
+                break;
+            default:
+                sendPitch = pitch;
+                break;
+        }
+        flying(t, sendYaw, sendPitch);
+        for (Packet p : post) {
+            send(up, t, p);
+        }
+    }
+
+    /**
+     * {@code EntityPlayerSP.onUpdateWalkingPlayer} standing still: the position when it moved since it was last sent
+     * (a teleport) or every 21st tick ({@code positionUpdateTicks >= 20}), the rotation when it changed since it was
+     * last sent (a teleport's answer does not count as sent).
+     */
+    private void flying(long t, float sendYaw, float sendPitch) {
+        boolean hasPos = (x - sentX) * (x - sentX) > 9.0E-4D || positionTicks >= 20;
+        boolean hasLook = sendYaw != sentYaw || sendPitch != sentPitch;
+        positionTicks++;
+        if (hasPos) {
+            positionTicks = 0;
+            sentX = x;
+        }
+        if (hasLook) {
+            sentYaw = sendYaw;
+            sentPitch = sendPitch;
+        }
+        send(up, t, new Packet(UP_FLYING, 0, (hasPos ? 1 : 0) | (hasLook ? 2 : 0), 0, sendYaw, sendPitch)
+                .at(x));
+    }
+
+    /** {@code C09} only for another slot ({@code PlayerControllerMP.syncCurrentPlayItem}); a module sends it anyway. */
+    private void hold(long t, int newSlot) {
+        if (newSlot != slot || cfg.module != Module.NONE) {
+            slot = newSlot;
+            out(t, UP_HELD, newSlot, 0, 0);
+        }
+    }
+
+    /** A hotbar slot from 1 to 7 other than the one held. */
+    private int otherSlot() {
+        int s = 1 + hand.nextInt(6);
+        return s >= slot ? s + 1 : s;
+    }
+
+    private int ticks(int minMs, int maxMs) {
+        return Math.max(1, (minMs + hand.nextInt(maxMs - minMs + 1)) / 50);
+    }
+
+    private boolean moduleReady(long t, long defaultDelayMs) {
+        long delay = cfg.moduleDelayMs >= 0 ? cfg.moduleDelayMs : defaultDelayMs;
+        return t - lastModuleMs >= delay;
+    }
+
+    // POTS: returns the pitch the tick's flying packet carries.
+    private float pots(long t) {
+        if (cfg.module == Module.AUTOPOT) {
+            if (step == 1) {
+                // After last tick's flying (the module's post event): throw and switch back.
+                step = 0;
+                return pitch;
+            }
+            if (knownHealth <= 15.0F && moduleReady(t, 500)) {
+                lastModuleMs = t;
+                hold(t, otherSlot());
+                post.add(new Packet(UP_USE, POTION, HEAL_SPLASH, 0, 0F, 0F));
+                post.add(new Packet(UP_HELD, SWORD_SLOT, 0, 0, 0F, 0F));
+                slot = SWORD_SLOT;
+                step = 1;
+                return 90.0F;
+            }
+            return pitch;
+        }
+        if (cfg.module == Module.AUTOPOT_SPREAD) {
+            switch (step) {
+                case 1:
+                    out(t, UP_USE, POTION, HEAL_SPLASH, 0);
+                    step = 2;
+                    return pitch;
+                case 2:
+                    hold(t, SWORD_SLOT);
+                    pitch = 40.0F;
+                    step = 3;
+                    return pitch;
+                case 3:
+                    pitch = 8.0F;
+                    step = 0;
+                    return pitch;
+                default:
+                    if (knownHealth <= 14.0F && lowSeenTick >= 0 && moduleReady(t, 500)) {
+                        lastModuleMs = t;
+                        lowSeenTick = -1;
+                        hold(t, otherSlot());
+                        pitch = 85.0F;
+                        step = 1;
+                    }
+                    return pitch;
+            }
+        }
+        // By hand: notice the low health, switch, turn down over a few ticks, throw, turn back, switch back.
+        switch (step) {
+            case 0:
+                if (lowSeenTick >= 0 && knownHealth <= goal && tick >= nextActionTick) {
+                    if (stepTick == 0) {
+                        stepTick = tick + ticks(250, 650);
+                    }
+                    if (tick >= stepTick) {
+                        hold(t, otherSlot());
+                        targetPitch = 80.0F + hand.nextFloat() * 10.0F;
+                        step = 1;
+                        stepTick = tick;
+                    }
+                } else if (goal == 0) {
+                    goal = 9 + hand.nextInt(5);
+                }
+                break;
+            case 1:
+                if (pitch >= 70.0F && tick > stepTick + 1) {
+                    out(t, UP_USE, POTION, HEAL_SPLASH, 0);
+                    step = 2;
+                    stepTick = tick + 1 + hand.nextInt(3);
+                    targetPitch = 4.0F + hand.nextFloat() * 12.0F;
+                    count = 2 + hand.nextInt(5);
+                }
+                break;
+            case 2:
+                if (tick >= stepTick && --count <= 0) {
+                    hold(t, SWORD_SLOT);
+                    step = 3;
+                }
+                break;
+            default:
+                if (Math.abs(pitch - targetPitch) < 1.0F) {
+                    step = 0;
+                    stepTick = 0;
+                    goal = 9 + hand.nextInt(5);
+                    nextActionTick = tick + ticks(300, 900);
+                }
+                break;
+        }
+        if (step == 1 || step == 3 || step == 2 && tick >= stepTick) {
+            pitch += (targetPitch - pitch) * (0.45F + 0.3F * hand.nextFloat());
+        }
+        return pitch;
+    }
+
+    private void soup(long t) {
+        if (cfg.module == Module.AUTOSOUP) {
+            if (knownHealth <= 15.0F && moduleReady(t, 150)) {
+                lastModuleMs = t;
+                hold(t, otherSlot());
+                out(t, UP_USE, SOUP, 0, 0);
+                out(t, UP_DIG, ConnectionEvents.DIG_DROP_ITEM, 0, 0);
+                hold(t, SWORD_SLOT);
+            }
+            return;
+        }
+        switch (step) {
+            case 0:
+                if (lowSeenTick >= 0 && knownHealth <= 13.0F && tick >= nextActionTick) {
+                    if (stepTick == 0) {
+                        stepTick = tick + ticks(250, 600);
+                    }
+                    if (tick >= stepTick) {
+                        hold(t, otherSlot());
+                        step = 1;
+                        stepTick = tick + ticks(50, 150);
+                    }
+                }
+                break;
+            case 1:
+                if (tick >= stepTick) {
+                    out(t, UP_USE, SOUP, 0, 0);
+                    step = 2;
+                    stepTick = tick + ticks(50, 200);
+                }
+                break;
+            case 2:
+                if (tick >= stepTick) {
+                    out(t, UP_DIG, ConnectionEvents.DIG_DROP_ITEM, 0, 0);
+                    step = 3;
+                    stepTick = tick + ticks(50, 150);
+                }
+                break;
+            default:
+                if (tick >= stepTick) {
+                    if (knownHealth <= 13.0F) {
+                        hold(t, otherSlot());
+                        step = 1;
+                        stepTick = tick + ticks(50, 150);
+                    } else {
+                        hold(t, SWORD_SLOT);
+                        step = 0;
+                        stepTick = 0;
+                        lowSeenTick = -1;
+                        nextActionTick = tick + ticks(200, 600);
+                    }
+                }
+                break;
+        }
+    }
+
+    private void click(long t) {
+        out(t, UP_CLICK, clickAction++, 9 + hand.nextInt(27), POTION);
+    }
+
+    private void refill(long t) {
+        boolean module = cfg.module == Module.REFILL_NO_OPEN || cfg.module == Module.REFILL_SIMULATED;
+        // The module refills every 6-12 s; the player still opens the inventory by hand now and then (every 4th).
+        boolean byHand = !module || count % 4 == 0;
+        if (step == 0) {
+            if (tick < nextActionTick) {
+                return;
+            }
+            if (byHand) {
+                out(t, UP_STATUS, ConnectionEvents.STATUS_OPEN_INVENTORY, 0, 0);
+                step = 1;
+                stepTick = tick + ticks(250, 500);
+                goal = 4 + hand.nextInt(4);
+            } else {
+                step = 10;
+                goal = 4 + hand.nextInt(4);
+                lastModuleMs = -1_000_000;
+            }
+            return;
+        }
+        if (step == 1) {
+            if (tick >= stepTick) {
+                click(t);
+                if (--goal <= 0) {
+                    step = 2;
+                    stepTick = tick + ticks(150, 400);
+                } else {
+                    stepTick = tick + ticks(100, 250);
+                }
+            }
+            return;
+        }
+        if (step == 2) {
+            if (tick >= stepTick) {
+                out(t, UP_CLOSE, 0, 0, 0);
+                step = 0;
+                count++;
+                nextActionTick = tick + ticks(6_000, 12_000);
+            }
+            return;
+        }
+        // The module.
+        if (moduleReady(t, cfg.module == Module.REFILL_SIMULATED ? 150 : 100)) {
+            lastModuleMs = t;
+            if (cfg.module == Module.REFILL_SIMULATED) {
+                out(t, UP_STATUS, ConnectionEvents.STATUS_OPEN_INVENTORY, 0, 0);
+                click(t);
+                out(t, UP_CLOSE, 0, 0, 0);
+            } else {
+                click(t);
+            }
+            if (--goal <= 0) {
+                step = 0;
+                count++;
+                nextActionTick = tick + ticks(6_000, 12_000);
+            }
+        }
+    }
+
+    /**
+     * CHEST: right-clicks the chest (C08 and the swing), then takes {@code goal} items with shift-clicks once the window
+     * is on screen and closes it. By hand: the first click 250-600 ms after the window appeared, then one every
+     * 120-350 ms, the close 200-600 ms after the last.
+     */
+    private void chest(long t) {
+        if (step == 0) {
+            if (tick >= nextActionTick) {
+                pitch = 36.8F;
+                out(t, UP_CHEST_OPEN, 0, 0, 0);
+                step = 1;
+                shownWindow = 0;
+                windowSeenTick = -1;
+            }
+            return;
+        }
+        if (step == 1) {
+            if (shownWindow == 0) {
+                return;
+            }
+            for (int i = 0; i < 27; i++) {
+                chestSlots[i] = i;
+            }
+            for (int i = 26; i > 0; i--) {
+                int j = hand.nextInt(i + 1);
+                int k = chestSlots[i];
+                chestSlots[i] = chestSlots[j];
+                chestSlots[j] = k;
+            }
+            chestNext = 0;
+            chestAction = 1;
+            goal = 5 + hand.nextInt(16);
+            step = 2;
+            stepTick = cfg.module == Module.NONE ? windowSeenTick + ticks(250, 600) : windowSeenTick + 1;
+            return;
+        }
+        if (step == 2) {
+            if (tick < stepTick) {
+                return;
+            }
+            do {
+                int slot = chestSlots[chestNext++];
+                out(t, UP_CHEST_CLICK, chestAction++, slot, CHEST_ITEMS[hand.nextInt(CHEST_ITEMS.length)]);
+            } while (cfg.module == Module.CHESTSTEALER_INSTANT && chestNext < goal);
+            if (chestNext >= goal) {
+                step = 3;
+                stepTick = cfg.module == Module.NONE ? tick + ticks(200, 600) : tick;
+            } else {
+                stepTick = tick + (cfg.module == Module.NONE ? ticks(120, 350) : ticks(150, 200));
+            }
+            if (step != 3 || stepTick > tick) {
+                return;
+            }
+        }
+        if (step == 3 && tick >= stepTick) {
+            out(t, UP_CLOSE, shownWindow, 0, 0);
+            shownWindow = 0;
+            step = 0;
+            nextActionTick = tick + ticks(4_000, 10_000);
+        }
+    }
+
+    private void eat(long t) {
+        if (!usingItem) {
+            if (step == 1 && tick >= stepTick) {
+                hold(t, SWORD_SLOT);
+                step = 0;
+                nextActionTick = tick + ticks(10_000, 20_000);
+            } else if (step == 0 && tick >= nextActionTick) {
+                hold(t, 2);
+                step = 2;
+                stepTick = tick + ticks(100, 300);
+            } else if (step == 2 && tick >= stepTick) {
+                out(t, UP_USE, GOLDEN_APPLE, 0, 0);
+                usingItem = true;
+                useStartTick = tick;
+                if (cfg.module == Module.FASTUSE_TIMER) {
+                    timerUntilTick = tick + 32;
+                }
+                if (cfg.module == Module.FASTUSE_INSTANT) {
+                    burst(t, cfg.packets >= 0 ? cfg.packets : 35);
+                    out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+                    stopUse(4);
+                }
+            }
+            return;
+        }
+        long used = tick - useStartTick;
+        if (cfg.module == Module.FASTUSE_NCP && used == 15) {
+            burst(t, cfg.packets >= 0 ? cfg.packets : 20);
+            out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+            stopUse(4);
+            return;
+        }
+        if (used >= 32) {
+            // ItemFood.onItemUseFinish on the client: the use ends by itself, the key is let go.
+            stopUse(3 + hand.nextInt(6));
+        }
+    }
+
+    private void stopUse(int backAfter) {
+        usingItem = false;
+        step = 1;
+        stepTick = tick + backAfter;
+    }
+
+    private void burst(long t, int n) {
+        for (int i = 0; i < n; i++) {
+            out(t, UP_BARE, 0, 0, 0);
+        }
+    }
+
+    private float derpYaw;
+
+    private void lookAround() {
+        if (tick >= nextActionTick) {
+            yaw += (hand.nextFloat() - 0.5F) * 40.0F;
+            pitch = 4.0F + hand.nextFloat() * 14.0F;
+            nextActionTick = tick + ticks(1_000, 4_000);
+        }
+    }
+
+    private void regen(long t) {
+        if (cfg.module == Module.REGEN && knownHealth < 18.0F && food > 18) {
+            burst(t, cfg.packets >= 0 ? cfg.packets : 100);
+        }
+        if (tick >= nextActionTick) {
+            // Looks around a little now and then.
+            pitch = 4.0F + hand.nextFloat() * 14.0F;
+            nextActionTick = tick + ticks(1_000, 4_000);
+        }
+    }
+
+    /** Returns the yaw the tick's flying packet carries. */
+    private float bow(long t) {
+        if (!usingItem) {
+            if (step == 1 && tick >= stepTick) {
+                hold(t, SWORD_SLOT);
+                step = 0;
+                nextActionTick = tick + ticks(4_000, 9_000);
+            } else if (step == 0 && tick >= nextActionTick) {
+                hold(t, 1);
+                step = 2;
+                stepTick = tick + ticks(100, 300);
+            } else if (step == 2 && tick >= stepTick) {
+                out(t, UP_USE, BOW, 0, 0);
+                usingItem = true;
+                useStartTick = tick;
+                useEndTick = tick + (cfg.module == Module.FASTBOW ? 6 + hand.nextInt(14) : ticks(800, 1_800));
+                targetPitch = (hand.nextFloat() - 0.5F) * 30.0F;
+            }
+            return yaw;
+        }
+        if (cfg.module == Module.FASTBOW) {
+            // Every tick the bow is held: use, the draw as look packets, release (the use goes on on the client).
+            out(t, UP_USE, BOW, 0, 0);
+            int n = cfg.packets >= 0 ? cfg.packets : 20;
+            for (int i = 0; i < n; i++) {
+                send(up, t, new Packet(UP_LOOK, 0, 1, 0, yaw, pitch));
+            }
+            out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+        }
+        // The aim follows a target slowly.
+        yaw += (hand.nextFloat() - 0.5F) * 1.2F;
+        pitch += (targetPitch * 0.2F - pitch) * 0.15F + (hand.nextFloat() - 0.5F) * 0.6F;
+        if (tick >= useEndTick) {
+            out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+            stopUse(2 + hand.nextInt(6));
+            return yaw;
+        }
+        if (cfg.module == Module.BOWAIMBOT_SILENT && tick == useEndTick - 1) {
+            // The tick before the release looks at the target (30-60 degrees off the camera).
+            return yaw + (hand.nextBoolean() ? 1 : -1) * (30.0F + hand.nextFloat() * 30.0F);
+        }
+        return yaw;
+    }
+
+    private void fish(long t) {
+        if (!cast) {
+            if (step == 0) {
+                hold(t, 2);
+                step = 1;
+                stepTick = tick + ticks(200, 400);
+            } else if (tick >= stepTick) {
+                out(t, UP_USE, ROD, 0, 0);
+                cast = true;
+                biteSeenTick = -1;
+                stepTick = tick + ticks(15_000, 40_000);
+            }
+            return;
+        }
+        if (biteSeenTick >= 0) {
+            long since = tick - biteSeenTick;
+            boolean reel;
+            if (cfg.module == Module.AUTOFISH) {
+                reel = since >= 1;
+            } else {
+                if (goal == 0) {
+                    goal = ticks(300, 700);
+                }
+                reel = since >= goal;
+            }
+            if (reel) {
+                out(t, UP_USE, ROD, 0, 0);
+                biteSeenTick = -1;
+                goal = 0;
+                cast = false;
+                step = 1;
+                stepTick = tick + (cfg.module == Module.AUTOFISH ? 10 : ticks(400, 1_200));
+            }
+        } else if (cfg.module == Module.NONE && tick >= stepTick) {
+            // An impatient reel-in now and then.
+            out(t, UP_USE, ROD, 0, 0);
+            cast = false;
+            step = 1;
+            stepTick = tick + ticks(400, 1_200);
+        }
+    }
+
+    private void deathTick(long t) {
+        if (awaitingRespawn || awaitingTeleport) {
+            return;
+        }
+        long since = tick - deadSinceTick;
+        boolean respawn = cfg.module == Module.AUTORESPAWN ? since >= 0
+                : deadFlying >= 20 && since >= 20 + goal;
+        if (respawn) {
+            out(t, UP_STATUS, ConnectionEvents.STATUS_PERFORM_RESPAWN, 0, 0);
+            awaitingRespawn = true;
+            goal = 0;
+            return;
+        }
+        if (goal == 0) {
+            goal = ticks(300, 1_500);
+        }
+        if (deadFlying < 20) {
+            // The dead player ticks on until deathTime reaches 20.
+            deadFlying++;
+            flying(t, yaw, pitch);
+        }
+    }
+
+    private void horse(long t) {
+        prevJumpKey = jumpKey;
+        if (tick >= nextActionTick) {
+            jumpKey = !jumpKey;
+            nextActionTick = tick + (jumpKey ? 1 + hand.nextInt(25) : 20 + hand.nextInt(40));
+        }
+        if (cfg.module == Module.PERFECT_HORSE_JUMP) {
+            horseCounter = 9;
+            horsePower = 1.0F;
+        }
+        // EntityPlayerSP.onLivingUpdate on a saddled horse.
+        if (horseCounter < 0) {
+            horseCounter++;
+            if (horseCounter == 0) {
+                horsePower = 0.0F;
+            }
+        }
+        if (prevJumpKey && !jumpKey) {
+            horseCounter = -10;
+            out(t, UP_RIDING_JUMP, (int) (horsePower * 100.0F), 0, 0);
+        } else if (!prevJumpKey && jumpKey) {
+            horseCounter = 0;
+            horsePower = 0.0F;
+        } else if (prevJumpKey) {
+            horseCounter++;
+            horsePower = horseCounter < 10 ? horseCounter * 0.1F : 0.8F + 2.0F / (horseCounter - 9) * 0.1F;
+        }
+        // EntityPlayerSP.onUpdate while riding: C05, then C0C with this tick's jump key.
+        send(up, t, new Packet(UP_LOOK, 0, 0, 0, yaw, pitch));
+        out(t, UP_STEER, jumpKey ? 1 : 0, 0, 0);
+    }
+}

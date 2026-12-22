@@ -28,6 +28,7 @@ public final class Protocols {
     public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
+    public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
     public static final int V1_21_11 = 774;
 
@@ -290,7 +291,7 @@ public final class Protocols {
         return newerThan18(protocol);
     }
 
-    /** 1.21.11+: a spectator's attack comes without a swing (Grim {@code PacketOrderB}). */
+    /** 1.21.11+: a spectator's attack comes without a swing. */
     public static boolean spectatorAttacksWithoutSwing(int protocol) {
         return protocol >= V1_21_11;
     }

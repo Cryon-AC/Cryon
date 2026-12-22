@@ -1189,7 +1189,7 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
-            teleports.onAcked(latency.ackedSequence());
+            teleports.onAcked(latency.ackedSequence(), anomaly > 0);
             if (respawnPending && latency.ackedSequence() > respawnSeq) {
                 respawnProcessed();
             }
@@ -2528,6 +2528,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleport ids the client confirmed that no pending teleport has (a vanilla client confirms each one once). */
     public long unknownTeleportConfirms() {
         return teleports.unknownConfirms();
+    }
+
+    /**
+     * Of {@link #unansweredTeleports()}: those proven only by a transaction answer that skipped older ones. The inbound
+     * stream lost a stretch of packets there (a vanilla client never skips; BadPacketsA judges that), and the teleport
+     * answers may have been in it.
+     */
+    public long unansweredTeleportsAfterSkip() {
+        return teleports.unansweredAfterSkip();
     }
 
     /**
