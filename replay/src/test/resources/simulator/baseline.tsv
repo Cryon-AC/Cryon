@@ -97,7 +97,7 @@ blink-slinky-in-0.5s.actrace	pending	-
 blink-slinky-in-2.0s.actrace	cheat	-
 blink-slinky-both-2.95s.actrace	cheat	BlinkC=4 BlinkF=6 LagScoreA=3
 blink-slinky-out-1.95s.actrace	cheat	BlinkA=1 BlinkC=6 BlinkF=12 LagScoreA=6
-blink-slinky-out-0.5s.actrace	cheat	BlinkD=24
+blink-slinky-out-0.5s.actrace	cheat	BlinkD=24 BlinkF=26 LagScoreA=5
 blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4
 blink-slinky-both-0.5s.actrace	cheat	BlinkD=6
 autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63 AutoClickerI=36
@@ -203,6 +203,7 @@ sim-legit-tabbed-out-4fps-lan	legit	-
 sim-legit-net-300ms-loss	legit	BacktrackE=1
 sim-legit-net-80ms	legit	-
 sim-legit-net-150ms-bursts	legit	-
+sim-legit-net-165ms-uplink-loss	legit	-
 sim-constant-delay-200	pending	-
 sim-backtrack-150	cheat	BacktrackE=57 BacktrackG=2 LagScoreA=4
 sim-legit-net-long-fights	legit	-
@@ -210,11 +211,14 @@ sim-backtrack-30-long	cheat	BacktrackG=5
 sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5 LagScoreA=3
 sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=74 LagScoreA=11
 sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194 LagScoreA=12 TimerA=1
-sim-blink-600	cheat	BlinkD=22
-sim-blink-600-every-8s	cheat	BacktrackE=3 BlinkD=6 LagScoreA=6
+sim-blink-600	cheat	BlinkD=22 BlinkF=25 LagScoreA=12
+sim-blink-600-every-8s	cheat	BacktrackE=3 BlinkD=6 BlinkF=11 LagScoreA=11
 sim-blink-1000	cheat	BlinkA=1 BlinkC=26 BlinkF=27 LagScoreA=14
 sim-blink-2000	cheat	BacktrackE=15 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=14
 sim-blink-vape-300	cheat	BlinkB=28
+sim-blink-random-150ms	cheat	BlinkF=25
+sim-blink-both-150ms	cheat	BacktrackE=5 BlinkC=2 BlinkF=27 LagScoreA=13
+sim-lagswitch-100ms	cheat	BacktrackE=29
 sim-timer-1.03	cheat	TimerA=71
 sim-timer-1.1	cheat	TimerA=238
 sim-timer-0.8	cheat	TimerB=435

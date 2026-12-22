@@ -64,6 +64,9 @@ public final class TraceReport {
             });
             ctx.addAttackListener(checks);
             ctx.addInteractListener(checks);
+            // The report has no world: a hit only a swimming 1.13+ client's eye explains is judged with that eye.
+            ctx.addTickListener((p, nanos) ->
+                    checks.drain((minX, minY, minZ, maxX, maxY, maxZ, ackedSequence) -> false));
             TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> {
                 if (listAttacks) {
                     System.out.println("  VIOLATION " + v);

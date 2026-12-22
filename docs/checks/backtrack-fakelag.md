@@ -802,8 +802,13 @@ arrived before the burst (BlinkB's proof): such a client answers the probes and 
 a blink that holds everything, or a lost uplink segment, never lets one through. All traces unchanged (Slinky 0.25 /
 0.5 s still 24 / 6 / 4).
 
-Not caught: Slinky Blink In (BacktrackB takes it), blinks of a random duration under a second without keep-alives
-passing, and any of it above an 80 ms floor.
+**Above an 80 ms floor (2026-12-22).** Judged too, for stalls of the floor + 480 ms or more: longer than one lost packet
+makes them on any legit trace (at most the floor + 407 ms), so what `legit-player-lag75-drop3` repeats does not count.
+Always without the chain (5 earlier ones within 8 ms in 60 s), and the equal stalls must be more than random loss
+gives among all recent full-burst stalls (BlinkF's table below, at least half of them): a packet lost twice repeats its
+length as well when the round trip is steady, on simulated lines from 10 % loss on.
+
+Not caught: Slinky Blink In (BacktrackB takes it), and blinks of a random duration (BlinkF judges those).
 
 Known false-positive risks: none measured. In theory a low-ping uplink that loses a segment every second and always
 recovers in the same time to 8 ms (a link whose retransmissions all end on the minimum timeout with no jitter). Live
@@ -884,8 +889,44 @@ where the stall began.
 | Simulator Blink 1500 ms | 162 | confirmed 6/6; Blink 600 ms is under the minimum |
 | All legit traces and simulator scenarios | 0 | incl. freezes 0.3-20 s, tab-out, uplink holds up to 650 ms every second |
 
-Not caught: Blink In (the client's own ticks keep flowing; BacktrackB judges it while fighting), blinks under 700 ms
-of changing length, the first blink of a series under 2 s, and anything above an 80 ms floor.
+Not caught: Blink In (the client's own ticks keep flowing; BacktrackB judges it while fighting), the first blink of a
+series under 2 s, and what the red team still finds (last table below).
+
+**Above an 80 ms floor, and blinks under 700 ms (2026-12-22, #241).** BlinkF abstained above an 80 ms floor, so a Blink
+of changing length under BlinkE's 2 s passed there, one a cheat can also buy itself by holding a delay from login on. At
+any floor a Blink of 0.5-0.7 s of changing length passed. Both follow from what a lost uplink packet costs at a floor F
+(measured on the legit traces with loss, 160-340 ms floors):
+
+| Lost | Stall | Legit traces |
+|---|---|---|
+| once | F + 150-250 ms (three later segments, then a round trip) or one timeout | at most F + 407 ms |
+| twice | ~2 F + 500 ms (one retransmission timeout more) | 750-850 ms at F = 163 ms |
+| three times | ~4 F + 1,100 ms (the timeout doubles) | none |
+
+- **The minimum grows with the floor**: 700 ms + 3 ms per ms of floor above 80 (910 ms at 150, 1,360 at 300), which
+  stays between two and three losses at every floor.
+- **Steady blinks**: a full-burst stall of F + 480 ms or more with 90 % of at least 5 answers on time (the server's
+  packets came through and were handled, so the line was not down) is a packet lost at least twice. The 4th in 60 s fails.
+- **More than chance**: a line that loses packets mostly loses them once. Of the last 16 full-burst stalls the long ones
+  must be at least half, and so many that random loss gives them at most once in 1,000 (each long with a chance of
+  15 % for steady blinks, 2 % for the ones over the minimum above an 80 ms floor). A Blink leaves no short stalls.
+
+| Source | Before | Now |
+|---|---|---|
+| `blink-slinky-out-0.5s`, `sim-blink-600`, `sim-blink-600-every-8s` | BlinkF 0 / 0 / 0 (BlinkD 24 / 22 / 6) | BlinkF 26 / 25 / 11 |
+| `sim-blink-random-150ms` (0.65-0.85 s, drawn) / `sim-blink-both-150ms` (0.95-1.25 s, line held both ways) | 0 / 0 | 25 / 27 |
+| Red team, changing length, 20 / 150 ms line, one every 4 s (mean length that passes) | 512 / 918 ms | 410 / 543 ms |
+| Same, two of three 240 ms shorter | 446 / 984 ms | 446 / 594 ms |
+| Same as the first, one every 20 s | 598 / 1,879 ms | 504 / 629 ms |
+| Same as the first, held both ways | 402 / 925 ms | 402 / 808 ms |
+| Every legit and pending trace among the 353 of the simulator (corpus, archive, synthetic) | 0 | 0 |
+| Simulated legit lines, 90-400 ms, 0.2-10 % loss both ways, with and without uplink bursts, 784 hours | 0 | 0 |
+
+A blink held both ways gives no answers on time, so only its length counts: at 150 ms it passes up to 910 ms, like two
+short outages would. A Blink that mixes in enough shorter ones is a lossy line to this rule. The same step was tried for FakeLagA and FakeLagB and taken out again: on two legit Clumsy traces
+(`legit-player-lag-340ms`, `legit-player-lag75-drop3`) that start after 40 s of calm FakeLagA failed 62 and 32 times (a
+line that starts losing packets when the fight starts looks the same), and FakeLagB failed simulated lines at 120-250 ms
+with 3-5 % loss.
 
 **Server pauses (2026-11-28).** the owner failed BlinkF legit on mc-test (Oracle E2.1.Micro, 1 GB with swap): "807ms
 without ticks, then 17 ticks at once, 0.8s after another such stall (3 of 4 transactions on time)". A frozen game
@@ -1032,8 +1073,9 @@ every lag cheat caught before is caught again.
   Behind a proxy with Cryon-Proxy, PingSpoofC (2026-11-19, `pingspoof.md`) compares it with the kernel's TCP
   round trip instead. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
-- **Slow connections are not judged.** Above an 80 ms floor, real jitter (and Clumsy) produces holds of hundreds of
-  milliseconds in every fight, so a hold cannot be told apart from it. A cheater with a real 100 ms ping escapes.
+- **Slow connections are not judged by BacktrackA/B and FakeLagA/B.** Above an 80 ms floor, real jitter (and Clumsy)
+  produces holds of hundreds of milliseconds in every fight, so a hold cannot be told apart from it. BacktrackE-G,
+  FakeLagD and BlinkB-F judge at any floor (BlinkD and BlinkF since 2026-12-22).
 - **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline. A Clumsy trace with Drop only
   (no Lag) is still wanted before these checks count towards punishment.
 - **A cheat that is always on, in and out of combat,** raises the calm rate with the combat rate and is not caught
@@ -1271,7 +1313,7 @@ incoming and intentionally outside this audit.
 | BlinkC | repeating all outgoing / keep-alive passing | 1500, 3000 ms | 20, 80, 150, 300 |
 | BlinkD | periodic all outgoing | 600 ms | 20 |
 | BlinkE | periodic all outgoing | 3000 ms | 20, 80, 150, 300 |
-| BlinkF | periodic all outgoing | 1500 ms | 20 |
+| BlinkF | periodic all outgoing | 1500 ms | 20 (150 since 2026-12-22, `sim-blink-both-150ms`) |
 
 The `LagNetworkSimulationTest.matrix` includes jitter up to 150 ms, loss, Wi-Fi bursts, frame stalls and high RTT.
 All asserted network profiles remained free of new confirmed flags in the run; raw failures on unchanged checks

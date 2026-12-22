@@ -1,12 +1,12 @@
 # Grim benchmark baseline (GrimBenchmarkTest). ./gradlew :replay:grimBenchmark -Dgrim.update=true
 # family	cheat	ours caught	grim caught	legit	ours false alerts	grim false alerts
-family	Reach	16	16	15	66	0	0
-family	Hitbox	13	13	11	66	0	0
-family	Timer	20	19	8	66	0	0
-family	Lag	42	38	10	66	1	0
-family	PingSpoof	5	5	1	66	0	0
-family	AutoClicker	29	27	0	66	0	0
-family	Shift	1	1	1	66	0	0
+family	Reach	16	16	15	102	0	0
+family	Hitbox	13	13	11	102	0	0
+family	Timer	26	25	13	102	0	0
+family	Lag	45	41	10	102	0	0
+family	PingSpoof	5	5	1	102	0	0
+family	AutoClicker	29	27	0	102	0	0
+family	Shift	1	1	1	102	0	0
 # attack	family	ours	grim	open	kind
 attack	reach-100-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-50-40ms	Reach	0.000000	0.000000	-	cheat
@@ -51,6 +51,16 @@ attack	spawnhold-reach-40ms	Lag	0.000000	0.000000	-	cheat
 attack	teleporthold-reach-40ms	Lag	0.000000	0.000000	-	cheat
 attack	blink	Lag	171.000000	1066.000000	-	cheat
 attack	blink-slinky	Lag	456.000000	1113.000000	-	cheat
+attack	blink-random-20ms	Lag	410.000000	1043.000000	-	cheat
+attack	blink-mixed-20ms	Lag	446.000000	875.000000	-	cheat
+attack	blink-both-20ms	Lag	402.000000	1035.000000	-	cheat
+attack	blink-rare-20ms	Lag	504.000000	1043.000000	-	cheat
+attack	lagswitch-20ms	Lag	66.500000	1035.000000	-	cheat
+attack	blink-random-150ms	Lag	543.000000	1027.000000	-	cheat
+attack	blink-mixed-150ms	Lag	594.000000	867.000000	-	cheat
+attack	blink-both-150ms	Lag	808.000000	1027.000000	-	cheat
+attack	blink-rare-150ms	Lag	629.000000	1035.000000	-	cheat
+attack	lagswitch-150ms	Lag	168.000000	1027.000000	-	cheat
 attack	pingspoof	PingSpoof	0.000000	44.000000	-	cheat
 attack	pingspoof-keepalive	PingSpoof	44.000000	1000.000000	open	cheat
 attack	pingspoof-transaction	PingSpoof	0.000000	40.000000	-	cheat
