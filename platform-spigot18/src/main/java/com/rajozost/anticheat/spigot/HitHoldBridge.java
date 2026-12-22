@@ -18,10 +18,18 @@ import com.rajozost.anticheat.core.perf.Perf;
  * {@link HitValidator} has its verdict and only hits that connect go on to the server, right before that flying packet.
  * The delay is the time between a click and the end of the same client tick, normally under a millisecond on the wire.
  *
+ * <p>Not active ({@link #HOLD}): it has never held an attack so far (#247).
+ *
  * <p>Via-translated clients are not held (1.9+ skip idle flying packets). A packet another plugin rewrote is not
  * copied: what is held goes on first, unjudged attacks included, and the packet passes as it is.
  */
 final class HitHoldBridge implements PacketListener {
+
+    /**
+     * Whether attacks are held at all. False keeps today's behaviour: up to the switch to {@code reEncodeByDefault(false)}
+     * every packet counted as rewritten, so nothing was ever held.
+     */
+    static final boolean HOLD = false;
 
     private final SessionRegistry sessions;
     private final CheckService checks;
@@ -70,7 +78,9 @@ final class HitHoldBridge implements PacketListener {
             // Never reaches the server, so it has no place in the order.
             return;
         }
-        Object copy = event.needsReEncode() ? null : copy(event);
+        // Never held so far: while PacketEvents re-encoded every read packet by default, needsReEncode() was always
+        // true here. Holding stays off until it has been tested live (HOLD).
+        Object copy = HOLD && !event.needsReEncode() ? copy(event) : null;
         if (copy == null) {
             hold.release(channel, validator, false);
             return;
