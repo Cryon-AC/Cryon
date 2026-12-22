@@ -145,9 +145,9 @@ public final class PlayerPhysics {
     /** Pitch in degrees: a swimming 1.13+ client sinks or rises along its look. */
     public float pitch;
     /**
-     * 1.14+: what the client keeps of its body between ticks: the pose its box has (low two bits, {@link #STANDING},
-     * {@link #CROUCHING}, {@link #SWIMMING}), {@link #SWIMS}, {@link #EYES_WET}, {@link #TOUCHED_LAVA} and
-     * {@link #BODY_UNSURE}. 0 (standing, dry) for older clients.
+     * What a 1.9+ client keeps of its body between ticks: the pose its box has (low two bits, {@link #STANDING},
+     * {@link #CROUCHING}, {@link #SWIMMING}) and {@link #BODY_UNSURE}; 1.14+ also {@link #SWIMS}, {@link #EYES_WET}
+     * and {@link #TOUCHED_LAVA}. 0 (standing, dry) for older clients.
      */
     public int body;
     static final int STANDING = 0;
@@ -236,7 +236,7 @@ public final class PlayerPhysics {
         protocol = w.protocol();
         jumpKey = jump;
         boolean modern = Protocols.newerThan18(protocol);
-        uncertain = false;
+        uncertain = (body & BODY_UNSURE) != 0;
         bumped = false;
         edged = false;
         floorOnly = false;
@@ -1835,7 +1835,8 @@ public final class PlayerPhysics {
     /** The box height of the pose. */
     double height() {
         int pose = body & POSE;
-        return pose == STANDING ? HEIGHT : pose == CROUCHING ? (double) 1.5F : (double) 0.6F;
+        return pose == STANDING ? HEIGHT : pose != CROUCHING ? (double) 0.6F
+                : Protocols.modernCollision(protocol) ? (double) 1.5F : (double) 1.65F;
     }
 
     /** The lowest block bound over the feet inside the standing box (a hair taken off): a pose fits below it. */
@@ -1949,6 +1950,18 @@ public final class PlayerPhysics {
     public void endPose(BlockStates w) {
         protocol = w.protocol();
         if (!Protocols.modernCollision(protocol)) {
+            int pose = sneaking ? CROUCHING : STANDING;
+            if (body != pose && Protocols.lowestBox(protocol) < HEIGHT) {
+                // 1.9-1.13 EntityPlayer.updateSize: 1.65F while sneaking; the box stays as it is while blocks are in
+                // the new one.
+                boolean wasUncertain = uncertain;
+                uncertain = false;
+                if (fits(headroom(w), pose == CROUCHING ? (double) 1.65F : HEIGHT)) {
+                    body = body & ~POSE | pose;
+                }
+                body = uncertain ? body | BODY_UNSURE : body & ~BODY_UNSURE;
+                uncertain = wasUncertain;
+            }
             return;
         }
         boolean wasUncertain = uncertain;

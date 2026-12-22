@@ -349,6 +349,8 @@ public final class MovementPredictor {
     private boolean found;
     /** An input tried for this tick touched a block not known ({@link PlayerPhysics#uncertain}). */
     private boolean anyUncertain;
+    /** An input that ends as close as {@link #best} was uncertain. */
+    private boolean tieUncertain;
     /** The longest horizontal move any input tried this tick wanted before blocks shortened it. */
     private double maxFreeH;
     private boolean bestAir;
@@ -550,6 +552,7 @@ public final class MovementPredictor {
         tieEndCount = 0;
         tieOverflow = false;
         anyUncertain = false;
+        tieUncertain = false;
         maxFreeH = 0.0D;
         bestAir = false;
         bestEffCombo = 0;
@@ -1025,7 +1028,7 @@ public final class MovementPredictor {
                 settle = 0;
                 motionSlack = Math.max(motionSlack, STRIDER_SLACK);
             }
-            if (best.uncertain) {
+            if (best.uncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)) {
                 // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
                 // have moved the player without its motion, which the correction would then learn as motion.
                 settle = 0;
@@ -1510,6 +1513,11 @@ public final class MovementPredictor {
                                     if (t.exact && trial.onGround == t.onGround && score < groundOffset) {
                                         groundOffset = score;
                                     }
+                                    if (trial.uncertain && score <= bestScore + LANDED) {
+                                        tieUncertain = true;
+                                    } else if (score < bestScore - LANDED) {
+                                        tieUncertain = false;
+                                    }
                                     if (found && t.exact && Math.abs(score - bestScore) <= LANDED) {
                                         // Same place, maybe not the same state (keys against a wall decide a
                                         // climb out of water; a jump and a step can end alike).
@@ -1554,9 +1562,11 @@ public final class MovementPredictor {
                                         // after the move: the rest of the inputs are tried for a tie. Sneaking where
                                         // the edge holds a move back, another input may be held back to this very
                                         // place with another motion (one that never reached the edge stops alike).
+                                        // Nor in a corner that keeps the x motion of keys that press into it.
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
                                                 && !trial.inLava && !trial.onLadder && !trial.endsOnLadder(w)
                                                 && !edgeMayHold(w, t)
+                                                && !cornerMayKeep(w, t)
                                                 : score == 0.0D) {
                                             // The rest is not tried: ties kept so far may not be all of them.
                                             tieOverflow |= tieEndCount > 0;
@@ -1576,6 +1586,11 @@ public final class MovementPredictor {
         }
         velCand = 0;
         return false;
+    }
+
+    /** 1.14-1.18.1: whether {@link #start} stands against a wall, where a corner may keep the x motion of the keys. */
+    private boolean cornerMayKeep(BlockStates w, Tick t) {
+        return Protocols.cornerKeepsX(t.protocol) && !start.sweepFree(w, start.x, start.y, start.z, 1.0E-6D);
     }
 
     /**
