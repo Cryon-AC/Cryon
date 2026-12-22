@@ -88,8 +88,17 @@ Simulated as above, 40 sessions a rate, sessions with a confirmed flag before an
 | 18 ms | 1 | 2 | 2 | 0 | 0 | 4 | 0 |
 | 25 ms | 9 | 14 | 20 | 3 | 6 | 4 | 0 |
 
-At most 1 of 40 sessions still has a single failure. Slowed falls: 0.8x is confirmed at every rate and 0.9x from 22 fps,
-as before. On such a line 0.95x (16 ms a fall) is within a frame of real time below 45 fps.
+At most 1 of 40 sessions still has a single failure. The cost, share of 60 s fights confirmed before and after (40 a rate;
+22, 28, 32, 36 and 45 fps, and 60, 100, 144 and 240 fps; boost 250 ms):
+
+| Line | Legit | 0.95x | 0.9x | 0.8x |
+|---|---|---|---|---|
+| 22-45 fps, 12-25 ms | 7 % and 0 | 64 and 26 % | 99 and 97 % | 100 % |
+| 22-45 fps, 35-50 ms | 50 and 6 % (nearly all at 22 fps) | 100 and 68 % | 100 % | 100 % |
+| 60 fps and up, 5-25 ms | 0.2 % and 0 | 100 % | 100 % | 100 % |
+| 60 fps and up, 35-50 ms | 25 and 1 % | 99 and 78 % | 100 % | 100 % |
+
+`sim-criticals-timer-0.8` keeps its 56 flags. On such a line 0.95x (16 ms a fall) is mostly within a frame of real time.
 
 ## CriticalsD: attacks let through while the movement is held
 
