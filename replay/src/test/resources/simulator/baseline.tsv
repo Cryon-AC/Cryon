@@ -52,7 +52,7 @@ backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27
 backtrack-peterpleb-delay100-range2.01-3.25.actrace	cheat	BacktrackC=7 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagB=1 FakeLagC=5 LagScoreA=7
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9 LagScoreA=7
-lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD=54 AutoClickerI=42 FakeLagB=23 KnockbackDelayE=31 ShiftA=1
+lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD=54 AutoClickerI=42 FakeLagB=23 KnockbackDelayE=35 ShiftA=1
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA=101
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA=68
 keepsprint-slinky-trace3.actrace	cheat	KeepSprintA=20
@@ -265,7 +265,7 @@ sim-bypass-autoblock-range-3.3	cheat	ReachC=71
 sim-reach-3.14-blockhit	cheat	ReachA=49 ReachB=17 ReachC=8
 sim-reach-movedbox-0.14-blockhit	cheat	ReachA=51 ReachB=19 ReachD=280
 sim-hitbox-0.1-blockhit	cheat	HitboxB=24 HitboxC=49 HitboxD=306
-sim-misplace-0.1-blockhit	cheat	HitboxC=1 MisplaceA=290 MisplaceB=36 ReachA=1
+sim-misplace-0.1-blockhit	cheat	HitboxC=1 MisplaceA=291 MisplaceB=36 ReachA=1
 sim-legit-combat-long	legit	-
 sim-shift-closet-aura	cheat	HitboxB=49 MisplaceB=6 ReachA=7 ReachB=6 ShiftA=2
 sim-legit-net-knockback	legit	-
