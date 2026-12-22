@@ -196,6 +196,16 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int V = 21;
     private static final int W = 22;
     private static final int X = 23;
+    private static final int Y = 24;
+    /**
+     * BadPacketsY: proven time without a flying packet that fails, and again for each such stretch after it. One frame
+     * without a tick gives at most {@link #SILENCE_GAP_MS}; legit traces at most 282 ms.
+     */
+    static final long SILENCE_MS = 600;
+    /** BadPacketsY for a client that skips idle ticks: it still sends a position every 20 ticks. */
+    static final long IDLE_SILENCE_MS = 2500;
+    /** BadPacketsY: answers further apart may be one long frame each, which runs few ticks or none. */
+    static final long SILENCE_GAP_MS = 500;
     /** BadPacketsV: a turn this big in one tick that lands within {@link #WRAP_RESIDUE} of a whole turn. */
     static final double WRAP_MIN_TURN = 320.0D;
     /** BadPacketsV: the turn minus the nearest whole multiple of 360 degrees, and the quiet tick before it. */
@@ -224,7 +234,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
         CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U,
-        CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X};
+        CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.BADPACKETS_Y};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -343,6 +353,15 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     static final int OVERTAKEN_TICKS = 20;
     static final int OVERTAKEN_REPEAT_TICKS = 100;
     private long overtakenSeq = -1;
+    /** Y: a tick-ending flying packet came since the last teleport, in the chunk of the one before. */
+    private boolean silenceArmed;
+    private long silentFrom = Long.MIN_VALUE;
+    private long silentLast;
+    private int silenceFailed;
+    private long longestSilence;
+    private int tickRespawns;
+    private int tickChunkX = Integer.MIN_VALUE;
+    private int tickChunkZ = Integer.MIN_VALUE;
     private int overtakenTicks;
     private long maxExcessNanos;
 
@@ -356,6 +375,59 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         judged++;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_A);
         checks[0].pass(s);
+        judgeSilence(player, nanos - rttNanos, nanos);
+    }
+
+    /**
+     * Y: an answer after the last flying packet arrived at {@code silentFrom}, this one answers a transaction written
+     * {@code proven} later. The client wrote both from frames at least that far apart (TickBaseA's proof), whatever the
+     * network did, and the answers between them show the frames kept running. Each tick of them sends a flying packet.
+     */
+    private void judgeSilence(PlayerContext player, long sentNanos, long nanos) {
+        if (!silenceArmed) {
+            return;
+        }
+        if (silentFrom == Long.MIN_VALUE || nanos - silentLast > SILENCE_GAP_MS * MS) {
+            silentFrom = nanos;
+            silentLast = nanos;
+            silenceFailed = 0;
+            return;
+        }
+        silentLast = nanos;
+        long proven = sentNanos - silentFrom;
+        long limit = (player.skipsTicks() ? IDLE_SILENCE_MS : SILENCE_MS) * MS;
+        if (proven < limit * (silenceFailed + 1)) {
+            return;
+        }
+        if (player.respawns() != tickRespawns || player.possiblyDead(player.latency().ackedSequence())
+                || player.selfPossiblyRiding() || player.cameraMayBeAway()) {
+            silenceArmed = false;
+            return;
+        }
+        silenceFailed++;
+        longestSilence = Math.max(longestSilence, proven);
+        judge(player, Y, String.format("answered transactions for %.1f s without a movement packet", proven / 1e9));
+    }
+
+    /** Y: a flying packet of the client's own tick; {@code idle}: the translator's filler, which proves nothing. */
+    private void endSilence(PlayerContext player, boolean idle) {
+        if (idle) {
+            return;
+        }
+        pass(Y);
+        silentFrom = Long.MIN_VALUE;
+        tickRespawns = player.respawns();
+        // 1.14+ clients stop ticking in a chunk they do not have: not judged right after entering one.
+        int chunkX = (int) Math.floor(player.self().x()) >> 4;
+        int chunkZ = (int) Math.floor(player.self().z()) >> 4;
+        silenceArmed = chunkX == tickChunkX && chunkZ == tickChunkZ;
+        tickChunkX = chunkX;
+        tickChunkZ = chunkZ;
+    }
+
+    /** BadPacketsY: the longest failed stretch of answers without a flying packet. */
+    public long longestSilenceMs() {
+        return longestSilence / MS;
     }
 
     @Override
@@ -436,6 +508,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             ticksSinceMaybeUse = 0;
         }
         judgePackets(player, oneTick, idle, maybeUse);
+        endSilence(player, idle);
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
@@ -813,6 +886,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
                                  float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
         pass(M);
+        silenceArmed = false; // the chunk at the new place may not be there yet
         teleportPitch = pitch;
         if (!judged) {
             return;

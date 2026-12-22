@@ -2821,6 +2821,11 @@ public final class PlayerContext implements ConnectionEvents {
         return cameraAwayThisTick;
     }
 
+    /** The client's camera may have been on another entity since its last flying packet: it sends none then. */
+    public boolean cameraMayBeAway() {
+        return cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
+    }
+
     /**
      * Asks whether the next tick's left click, if it has one without a dig, was made while the tick's mouse-over
      * certainly held player {@code entityId} ({@link #clickPickedProbe}); -1 stops asking. A vanilla client then sends

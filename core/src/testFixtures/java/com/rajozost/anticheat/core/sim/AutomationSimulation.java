@@ -129,7 +129,11 @@ public final class AutomationSimulation {
         /** InvManager/AutoArmor while walking, "open inventory" on: {@code C16}, 1-3 clicks and {@code C0D} in one tick. */
         INVMANAGER_SILENT,
         /** The same with "open inventory" off: 1-3 clicks in one tick, no {@code C16} and no {@code C0D}. */
-        INVMANAGER_NO_OPEN
+        INVMANAGER_NO_OPEN,
+        /** PotionSaver: no flying packets for 15 s of every 30 s, everything else goes on. */
+        POTION_SAVER,
+        /** Freecam that cancels every movement packet: 45 s of every 90 s. */
+        FREECAM_CANCEL
     }
 
     public static final class Config {
@@ -865,7 +869,10 @@ public final class AutomationSimulation {
                 sendPitch = pitch;
                 break;
         }
-        flying(t, sendYaw, sendPitch);
+        if (!(cfg.module == Module.POTION_SAVER && t % 30_000 >= 15_000
+                || cfg.module == Module.FREECAM_CANCEL && t % 90_000 >= 45_000)) {
+            flying(t, sendYaw, sendPitch);
+        }
         for (Packet p : post) {
             send(up, t, p);
         }

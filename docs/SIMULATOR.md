@@ -203,6 +203,8 @@ fishing with baits.
 | `disabler-vehicle` | Disabler, vehicle/input mode: `C0C` every tick without riding | BadPacketsR 1199 |
 | `disabler-place` | Disabler, place mode: an item use at the own block every tick | BadPacketsT 1199 |
 | `disabler-dig` | Disabler, digging mode: `C07 ABORT` every tick with no dig started | BadPacketsX 1198 |
+| `potionsaver` | PotionSaver: no movement packets 15 s of every 30 s | BadPacketsY |
+| `freecam-cancel` | Freecam that cancels movement packets 45 s of every 90 s | BadPacketsY |
 | `invmove` | InventoryMove: walks on with the inventory open (5 min, the legit walker releases its keys) | InventoryWalkA 278 |
 | `invmove-rotate` | the same, also turning with the arrow keys while it is open | InventoryWalkA 273, InventoryWalkB 233 |
 | `invmanager-silent` | InvManager/AutoArmor while walking, open inventory on: `C16`, 1-3 clicks and `C0D` inside one tick | RefillB 93 |

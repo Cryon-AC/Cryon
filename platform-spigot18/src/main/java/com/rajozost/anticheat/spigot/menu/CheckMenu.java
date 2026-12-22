@@ -1832,6 +1832,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_V, "Yaw jumped whole turns (e.g. 179 to -179) from a calm tick: rotation computed in ±180 and sent without adding it to the client's yaw (aura). 1.8.9 never wraps yaw.");
         CHECK_TEXT.put(CheckType.BADPACKETS_W, "Sent a spectate packet outside spectator mode (only the spectator menu sends it).");
         CHECK_TEXT.put(CheckType.BADPACKETS_X, "Aborted a dig it had not started, or finished two digs with one start (disabler, packet miner). 1.8.9 only aborts a dig it started.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_Y, "Kept answering the server but sent no movement packets (Freecam, PotionSaver, Freeze). 1.8.9 sends one every tick, also when standing still.");
         CHECK_TEXT.put(CheckType.BADPACKETS_U, "Hit a player the client had already removed from its world (aura with a stored target, backtrack).");
         CHECK_TEXT.put(CheckType.BADPACKETS_S, "Click in a window with a click number the client's counter cannot give: the click is hand-built (InvManager, ChestStealer, AutoArmor).");
         CHECK_TEXT.put(CheckType.BADPACKETS_R, "Sent riding packets (C0C, horse jump, horse inventory) without sitting on anything (disabler).");
