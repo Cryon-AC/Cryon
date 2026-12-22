@@ -372,6 +372,16 @@ sim-aura-in-inventory	cheat	BadPacketsH=126
 sim-aura-while-dead	cheat	BadPacketsN=66
 sim-vehicle-boost	cheat	BadPacketsP=1199
 sim-autoblock-tick	cheat	AutoBlockB=1199
+sim-dig-no-swing	cheat	PacketOrderB=299
+sim-aura-and-scaffold	cheat	PacketOrderA=119
+sim-cleaner-mixed-clicks	cheat	PacketOrderE=92
+sim-aura-interact	cheat	KillAuraJ=119
+sim-aura-kept-target	cheat	BadPacketsU=399
+sim-noslow-keep-sprint	cheat	BadPacketsG=58
+sim-antisetback	cheat	BadPacketsM=10
+sim-crasher-flood	cheat	CrasherA=7
+sim-crasher-click	cheat	CrasherB=59 InventoryWalkB=22
+sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56 TimerC=1
 sim-aura-no-swing	cheat	AimI=1 KillAuraA=500
 sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 HitboxC=6 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619

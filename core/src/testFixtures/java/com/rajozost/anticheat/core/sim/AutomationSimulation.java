@@ -164,6 +164,26 @@ public final class AutomationSimulation {
         STEER_BOOST,
         /** AutoBlock around every tick: {@code C07 RELEASE_USE_ITEM} and a sword {@code C08} in the same tick. */
         AUTOBLOCK_TICK,
+        /** Packet miner: a dig START and FINISH in one tick, without the arm swing. */
+        DIG_NO_SWING,
+        /** KillAura and Scaffold together: an attack and a block click in the same tick. */
+        AURA_AND_PLACE,
+        /** InventoryCleaner: a pickup and a shift-click in the same tick. */
+        CLEANER_MIXED_CLICKS,
+        /** KillAura "interact" AutoBlock: a right click on the target without its {@code INTERACT_AT}. */
+        AURA_INTERACT,
+        /** KillAura that keeps its target after the server removed that player. */
+        AURA_KEPT_TARGET,
+        /** NoSlow that blocks with a sword for 10 of every 20 ticks and never stops sprinting. */
+        NOSLOW_KEEP_SPRINT,
+        /** AntiSetback: ignores every teleport after the join. */
+        NO_TELEPORT,
+        /** Packet flood: 250 arm swings a tick from the fifth second. */
+        CRASHER_FLOOD,
+        /** Window click crasher: a click on a slot no window has, every second. */
+        CRASHER_CLICK,
+        /** Position crasher: a position that is not a number, every second. */
+        CRASHER_NAN,
         /** PotionSaver: no flying packets for 15 s of every 30 s, everything else goes on. */
         POTION_SAVER,
         /** Freecam that cancels every movement packet: 45 s of every 90 s. */
@@ -235,6 +255,13 @@ public final class AutomationSimulation {
     private static final int UP_ATTACK = 22;
     private static final int UP_SPECTATE = 23;
     private static final int UP_SWORD_BLOCK = 24;
+    private static final int UP_INTERACT = 25;
+    private static final int UP_BLOCK_CLICK = 26;
+    private static final int UP_BLOCK_DIG = 27;
+    private static final int UP_RAW_CLICK = 28;
+    private static final int UP_NAN = 29;
+    /** The player the aura modules with a target of their own aim at. */
+    private static final int VICTIM = 60;
 
     // Packets to the client.
     private static final int DOWN_TX = 0;
@@ -454,6 +481,10 @@ public final class AutomationSimulation {
         sink.serverPlayerPosLook(n0, 0.5D, 64.0D, 0.5D, 0.0F, 0.0F, 0);
         send(down, 0, new Packet(DOWN_TELEPORT, 0, 0, 0, 0.0F, 0.0F));
         awaitingTeleport = true;
+        if (cfg.module == Module.AURA_AND_PLACE || cfg.module == Module.AURA_INTERACT
+                || cfg.module == Module.AURA_KEPT_TARGET) {
+            sink.serverSpawnPlayer(n0, VICTIM, 2 * 32, 64 * 32, 16);
+        }
         if (cfg.activity == Activity.HORSE) {
             sink.serverSpawnMob(n0, HORSE, 100, 16, 64 * 32, 16);
             sink.serverAttachEntity(n0, SELF, HORSE);
@@ -504,6 +535,8 @@ public final class AutomationSimulation {
 
     // ---------------------------------------------------------------- server
 
+    private boolean victimRemoved;
+
     private void serverTick(long t, long nanos) {
         sink.serverTransaction(nanos, 0, txId, false);
         send(down, t, DOWN_TX, txId);
@@ -538,6 +571,11 @@ public final class AutomationSimulation {
         }
         if (fireballs()) {
             serverFireballs(t, nanos);
+        }
+        if (cfg.module == Module.AURA_KEPT_TARGET && t >= 20_000 && !victimRemoved) {
+            victimRemoved = true;
+            sink.serverDestroyEntities(nanos, new int[]{VICTIM});
+            postTransaction(t, nanos);
         }
         if (cfg.activity == Activity.FISH && hookOut) {
             if (biteAt >= 0 && t >= biteAt && biteUntil < 0) {
@@ -779,6 +817,27 @@ public final class AutomationSimulation {
                 sink.traceItemUse(nanos, ConnectionEvents.USE_BLOCK);
                 sink.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
                 break;
+            case UP_INTERACT:
+                sink.clientInteractEntity(nanos, (int) p.a, false, 0F, 0F, 0F);
+                break;
+            case UP_BLOCK_CLICK:
+                // The top of the floor block two in front (C08 with its cursor).
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_PLACE, 1, 2, 63, 0, 8 << 16 | 16 << 8 | 8);
+                sink.clientBlockPlace(nanos, 1);
+                sink.placeTarget(nanos, 2, 63, 0, 8, 16, 8);
+                break;
+            case UP_BLOCK_DIG:
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_DIG, (int) p.a, 2, 63, 0, 1);
+                sink.clientDigging(nanos, (int) p.a);
+                break;
+            case UP_RAW_CLICK:
+                sink.clientClickAction(nanos, (int) p.a);
+                sink.clientClickedItem(nanos, 0);
+                sink.clientWindowClick(nanos, 0, p.b, 0, p.c);
+                break;
+            case UP_NAN:
+                sink.clientFlying(nanos, true, Double.NaN, Double.NaN, Double.NaN, false, 0F, 0F, true);
+                break;
             case UP_RIDING_JUMP:
                 sink.clientRidingJump(nanos, (int) p.a);
                 break;
@@ -897,6 +956,9 @@ public final class AutomationSimulation {
                     knownHealth = 20.0F;
                     break;
                 case DOWN_TELEPORT:
+                    if (cfg.module == Module.NO_TELEPORT && tick > 0) {
+                        break;
+                    }
                     // NetHandlerPlayClient.handlePlayerPosLook takes the server's rotation and answers at once with it;
                     // the last reported rotation stays, so the next tick sends the new one again.
                     awaitingTeleport = false;
@@ -1223,6 +1285,9 @@ public final class AutomationSimulation {
 
     private void click(long t) {
         out(t, UP_CLICK, cfg.module == Module.REFILL_FIXED_ACTION ? 1 : clickAction++, 9 + hand.nextInt(27), POTION);
+        if (cfg.module == Module.CLEANER_MIXED_CLICKS) {
+            out(t, UP_RAW_CLICK, clickAction++, 9 + hand.nextInt(27), 0);
+        }
     }
 
     private void refill(long t) {
@@ -1680,6 +1745,56 @@ public final class AutomationSimulation {
             case DISABLER_KEEPALIVE_FAKE:
                 if (tick % 20 == 0) {
                     out(t, UP_KEEPALIVE, 1_000_000_000L + tick, 0, 0);
+                }
+                break;
+            case DIG_NO_SWING:
+                if (tick % 4 == 0) {
+                    out(t, UP_BLOCK_DIG, ConnectionEvents.DIG_START, 0, 0);
+                    out(t, UP_BLOCK_DIG, ConnectionEvents.DIG_FINISH, 0, 0);
+                }
+                break;
+            case AURA_AND_PLACE:
+                if (tick % 10 == 0) {
+                    out(t, UP_SWING, 0, 0, 0);
+                    out(t, UP_ATTACK, VICTIM, 0, 0);
+                    out(t, UP_BLOCK_CLICK, 0, 0, 0);
+                    out(t, UP_SWING, 0, 0, 0);
+                }
+                break;
+            case AURA_INTERACT:
+                if (tick % 10 == 0) {
+                    out(t, UP_INTERACT, VICTIM, 0, 0);
+                }
+                break;
+            case AURA_KEPT_TARGET:
+                if (tick % 2 == 0) {
+                    out(t, UP_SWING, 0, 0, 0);
+                    out(t, UP_ATTACK, VICTIM, 0, 0);
+                }
+                break;
+            case NOSLOW_KEEP_SPRINT:
+                if (tick == 20) {
+                    out(t, UP_ACTION, ConnectionEvents.ACTION_START_SPRINTING, 0, 0);
+                }
+                if (tick > 20 && tick % 20 == 0) {
+                    out(t, UP_SWORD_BLOCK, 0, 0, 0);
+                } else if (tick > 20 && tick % 20 == 10) {
+                    out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+                }
+                break;
+            case CRASHER_FLOOD:
+                for (int i = 0; tick > 100 && i < 250; i++) {
+                    out(t, UP_SWING, 0, 0, 0);
+                }
+                break;
+            case CRASHER_CLICK:
+                if (tick % 20 == 0) {
+                    out(t, UP_RAW_CLICK, clickAction++, 5_000, 0);
+                }
+                break;
+            case CRASHER_NAN:
+                if (tick % 20 == 0) {
+                    out(t, UP_NAN, 0, 0, 0);
                 }
                 break;
             case AUTOBLOCK_TICK:

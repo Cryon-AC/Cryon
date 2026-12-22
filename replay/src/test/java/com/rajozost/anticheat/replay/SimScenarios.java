@@ -860,6 +860,26 @@ final class SimScenarios {
                 Activity.HORSE, Module.STEER_BOOST, c -> c.durationMs = 60_000));
         s.add(automation("sim-autoblock-tick", "cheat", "AutoBlockB", "AutoBlock: unblock and block in every tick", 358,
                 Activity.IDLE, Module.AUTOBLOCK_TICK, c -> c.durationMs = 60_000));
+        s.add(automation("sim-dig-no-swing", "cheat", "PacketOrderB", "digs START and FINISH in one tick without a swing", 371,
+                Activity.IDLE, Module.DIG_NO_SWING, c -> c.durationMs = 60_000));
+        s.add(automation("sim-aura-and-scaffold", "cheat", "PacketOrderA", "attacks a player and clicks a block in one tick", 372,
+                Activity.IDLE, Module.AURA_AND_PLACE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-cleaner-mixed-clicks", "cheat", "PacketOrderE", "pickup and shift-click in the same tick", 373,
+                Activity.REFILL, Module.CLEANER_MIXED_CLICKS, c -> { }));
+        s.add(automation("sim-aura-interact", "cheat", "KillAuraJ", "right clicks the target without INTERACT_AT", 374,
+                Activity.IDLE, Module.AURA_INTERACT, c -> c.durationMs = 60_000));
+        s.add(automation("sim-aura-kept-target", "cheat", "BadPacketsU", "KillAura goes on at a player the server removed", 375,
+                Activity.IDLE, Module.AURA_KEPT_TARGET, c -> c.durationMs = 60_000));
+        s.add(automation("sim-noslow-keep-sprint", "cheat", "BadPacketsG", "blocks with a sword and keeps sprinting", 376,
+                Activity.IDLE, Module.NOSLOW_KEEP_SPRINT, c -> c.durationMs = 60_000));
+        s.add(automation("sim-antisetback", "cheat", "BadPacketsM", "ignores every teleport", 377,
+                Activity.TELEPORTS, Module.NO_TELEPORT, c -> { }));
+        s.add(automation("sim-crasher-flood", "cheat", "CrasherA", "250 arm swings a tick", 378,
+                Activity.IDLE, Module.CRASHER_FLOOD, c -> c.durationMs = 12_000));
+        s.add(automation("sim-crasher-click", "cheat", "CrasherB", "clicks on slot 5000", 379,
+                Activity.IDLE, Module.CRASHER_CLICK, c -> c.durationMs = 60_000));
+        s.add(automation("sim-crasher-nan", "cheat", "CrasherD", "position NaN every second", 380,
+                Activity.IDLE, Module.CRASHER_NAN, c -> c.durationMs = 60_000));
         // Auras of KillAuraSimulation at their defaults, one per way to aim and to pick targets.
         s.add(aura("sim-aura-no-swing", "KillAuraA", "attacks without the arm swing", 361, p -> p.aura = KillAuraSimulation.Aura.NO_SWING));
         s.add(aura("sim-aura-post", "KillAuraA,BadPacketsK", "attacks after the flying packet", 362, p -> p.aura = KillAuraSimulation.Aura.POST));
@@ -1232,7 +1252,7 @@ final class SimScenarios {
      */
     static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastEat", "Regen", "FastBow", "AutoFish",
             "AutoRespawn", "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
-            "PingSpoof", "FakeLag", "LagScore"};
+            "PingSpoof", "FakeLag", "LagScore", "Crasher", "KillAuraJ"};
 
     private static Scenario automation(String name, String label, String expected, String notes, long seed,
                                        Activity activity, Module module, Consumer<AutomationSimulation.Config> tweak) {
