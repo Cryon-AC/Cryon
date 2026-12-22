@@ -66,8 +66,20 @@ class VersionHoldTest {
         // Its 1.8 checks keep running but do not count; the Client checks (ClientE names the version) do, and so do
         // the families whose version branches follow the release by themselves (PredictionA from #212).
         assertFalse(hold.admit(v(CheckType.REACH_A)));
-        assertFalse(hold.admit(v(CheckType.SPRINT_A)));
         assertTrue(hold.admit(v(CheckType.PREDICTION_A)));
+        // The movement families too, but not NoSlowA (a 1.9+ client gets it nowhere) and KeepSprint, which needs the
+        // attack speed ViaVersion writes on the proxy.
+        assertTrue(hold.admit(v(CheckType.SPRINT_A)));
+        assertTrue(hold.admit(v(CheckType.SPEED_A)));
+        assertTrue(hold.admit(v(CheckType.PHASE_A)));
+        assertTrue(hold.admit(v(CheckType.CRITICALS_A)));
+        assertFalse(hold.admit(v(CheckType.NOSLOW_A)));
+        assertFalse(hold.admit(v(CheckType.KEEPSPRINT_A)));
+        // LateViaCombat has instances of its own for these.
+        assertFalse(hold.admit(v(CheckType.KILLAURA_F)));
+        assertFalse(hold.admit(v(CheckType.AUTOCLICKER_A)));
+        assertTrue(hold.admit(v(CheckType.KILLAURA_L)));
+        assertTrue(hold.admit(v(CheckType.CRASHER_A)));
         assertTrue(hold.admit(v(CheckType.CLIENT_E)));
         // Scaffold, Tower and FastPlace from #303.
         assertTrue(hold.admit(v(CheckType.SCAFFOLD_B)));

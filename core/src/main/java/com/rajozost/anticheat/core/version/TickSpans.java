@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.version;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.tracking.SkippedTicks;
 
 /**
  * Whether the span a flying packet closes is proven to hold one client tick. A 1.8 or 1.7 client ends every tick with
@@ -8,7 +9,8 @@ import com.rajozost.anticheat.core.PlayerContext;
  * idle ticks ({@link Protocols#skipsTicks}) may have run ticks without one. Its span is one tick only when the timing
  * leaves no room for a skipped tick ({@link PlayerContext#skippedBeforeTick} 0) and no idle filler of the translator
  * lies in it or right before it (the filler comes on its own 50 ms clock, so the packets on either side of it may lie
- * in several ticks). The same rule KillAuraB and KillAuraI use.
+ * in several ticks). The same rule KillAuraB and KillAuraI use. A client named one that skips ticks after the join (its
+ * ViaVersion is on a proxy) has no proven span until a second of packets bounds them.
  *
  * <p>One instance per check; {@link #next} once per tick listener call, in the tick listener. Network thread only.
  */
@@ -16,17 +18,24 @@ public final class TickSpans {
 
     private boolean afterIdle;
     private boolean idle;
+    /** Spans still unproven after the client turned out to skip ticks. */
+    private int unproven;
 
     /** For the flying packet being handled: true if its span is proven one tick. */
     public boolean next(PlayerContext player) {
         if (!player.skipsTicks()) {
             afterIdle = false;
             idle = false;
+            unproven = SkippedTicks.WINDOW;
             return true;
         }
         idle = player.tickStatusOnly();
         boolean one = !idle && !afterIdle && player.skippedBeforeTick() == 0;
         afterIdle = idle;
+        if (unproven > 0) {
+            unproven--;
+            return false;
+        }
         return one;
     }
 

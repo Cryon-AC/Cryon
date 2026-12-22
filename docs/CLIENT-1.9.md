@@ -665,7 +665,7 @@ Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
   in every release (1.20.5+ as the `JUMP_STRENGTH` attribute).
 
 Checks (version branches; only flags, also with ViaVersion on the proxy, where the instances attached as 1.8 follow
-the release by themselves, `VersionHold.versionFree`):
+the release by themselves, `LateVersion`):
 
 - **ScaffoldA-I**: `version.BlockPick` holds the release's pick: eye heights (sneaking 1.27 from 1.14, swimming 0.4 from
   1.13 while sprint is possible, a flying 1.14+ player with shift standing), look formula and pick yaw (≤1.10 the head
@@ -724,7 +724,7 @@ items and block properties; ViaVersion source):
 - Entities take a block click or dig only when the pick ray enters their box first, with the release's border (0 from
   1.9); a 1.14+ viewer gives a sneaking player the 1.5-high crouching box.
 
-Checks (version branches; only flags, also with ViaVersion on the proxy, `VersionHold.versionFree`):
+Checks (version branches; only flags, also with ViaVersion on the proxy, `LateVersion`):
 
 - **InteractA-D**: `version.BlockPick` as Scaffold (eye heights, look formula, pick rotation, move threshold, every eye
   and rotation tried). InteractB with the release's pick border and, for a 1.14+ viewer, a cover only where the
@@ -791,7 +791,7 @@ adapts its speed). Not modelled yet: these clients are judged with the 1.21.9+ r
 Backtrack (but E, which Reach/Hitbox judge with the hits), FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay and
 LagScore judge 1.9+ clients as version branches, only flags (`CheckService.viaFlagOnly`). ViaVersion on this server:
 `CheckService.attach` registers them as for 1.8; on the proxy: the set attached as for 1.8 follows the release by
-itself and its reports count once the version is named (`VersionHold.versionFree`).
+itself and its reports count once the version is named (`LateVersion`).
 
 Facts (decompiled clients 1.12.2, 1.16.5, 1.17.1, 1.19, 1.19.2, 1.19.3, 1.19.4, 1.20.4, 1.21.4):
 
@@ -917,7 +917,7 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
 - Sword blocking does not exist from 1.9 (ViaVersion's shield), and from 1.14 an item use does not stop sprinting
   (`itemUseStopsSprint`).
 
-Checks (version branches, only flags, also with ViaVersion on the proxy through `VersionHold.versionFree`):
+Checks (version branches, only flags, also with ViaVersion on the proxy through `LateVersion`):
 
 - Unchanged on 1.9+: A, C, H, I, N, O, P, R, T, U, V.
 - **B**: ViaVersion's idle filler is no proof that the client kept ticking.

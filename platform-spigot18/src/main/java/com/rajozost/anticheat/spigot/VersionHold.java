@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.Violation;
 
 import java.util.ArrayList;
@@ -20,8 +21,8 @@ final class VersionHold {
     /** Held until the version is known. */
     static final int PENDING = 1;
     /**
-     * A 1.9+ client whose checks were set up for 1.8: only the Client checks count (Reach/Hitbox: LateViaCombat), and
-     * those that follow the client's release by themselves ({@code PlayerContext.protocol}, {@link #versionFree}).
+     * A 1.9+ client whose checks were set up for 1.8: only those count that follow the client's release by themselves
+     * ({@link LateVersion}); the rest is judged by new instances (LateViaCombat).
      */
     static final int MISJUDGED = 2;
     static final int MAX_HELD = 64;
@@ -57,41 +58,8 @@ final class VersionHold {
                 }
                 return false;
             }
-            return s == SETTLED || versionFree(v.check);
+            return s == SETTLED || LateVersion.judged(v.check);
         }
-    }
-
-    /**
-     * Checks judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels), and
-     * Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), Wall, Scaffold, Tower,
-     * FastPlace, Interact, FastBreak, AutoTool, Nuker, BadPackets, PacketOrder, WTap, HitSelect, Shift, AutoFish,
-     * HorseJump, AutoRespawn, KillAuraK and L (bait and guard clone), the inventory families
-     * ({@link CheckService#inventoryFamily}) and the lag families with KnockbackDisplace ({@link #lagFamily}), whose
-     * version branches read the release from the context on every tick, attack, click, dig or packet. Only what they
-     * report after the version is known counts (held reports were judged as
-     * 1.8 and are dropped by {@link #settle}).
-     */
-    static boolean versionFree(CheckType check) {
-        String family = check.family();
-        return "Client".equals(family) || "Timer".equals(family) || "Velocity".equals(family)
-                || "Prediction".equals(family) || "Wall".equals(family) || "Scaffold".equals(family) || "Tower".equals(family)
-                || "FastPlace".equals(family) || "Interact".equals(family) || "FastBreak".equals(family)
-                || "AutoTool".equals(family) || "Nuker".equals(family) || "BadPackets".equals(family)
-                || "PacketOrder".equals(family) || "WTap".equals(family) || "HitSelect".equals(family)
-                || "Shift".equals(family) || "AutoFish".equals(family) || "HorseJump".equals(family)
-                || "AutoRespawn".equals(family) || CheckService.inventoryFamily(family)
-                || check == CheckType.KILLAURA_K || check == CheckType.KILLAURA_L || lagFamily(check);
-    }
-
-    /**
-     * The lag families' checks and KnockbackDisplace (the release's aim yaw and mouse), which judge every client as
-     * version branches of the same engine (see above).
-     */
-    static boolean lagFamily(CheckType check) {
-        String family = check.family();
-        return "Backtrack".equals(family) && check != CheckType.BACKTRACK_E || "FakeLag".equals(family)
-                || "Blink".equals(family) || "TickBase".equals(family) || "PingSpoof".equals(family)
-                || "KnockbackDelay".equals(family) || "LagScore".equals(family) || "KnockbackDisplace".equals(family);
     }
 
     /**

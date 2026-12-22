@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
+import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
@@ -1699,9 +1700,10 @@ public final class CheckService implements ViolationSink {
 
     /**
      * ViaVersion on the proxy: this session was attached as 1.8 and waits for the proxy to name its version
-     * ({@link ClientVersions}). If it is 1.9+, the full set stays registered but admits only the Client family
-     * ({@link VersionHold}); these instances then judge Reach, Hitbox, Misplace and BacktrackE with the release's pick, and
-     * KillAura and AutoClicker with their 1.9+ branches, as for a client the server's own ViaVersion translates.
+     * ({@link ClientVersions}). If it is 1.9+, the full set stays registered but admits only the checks that follow the
+     * release by themselves ({@link LateVersion}, by {@link VersionHold}); these instances then judge Reach, Hitbox,
+     * Misplace and BacktrackE with the release's pick, and KillAura and AutoClicker with their 1.9+ branches, as for a
+     * client the server's own ViaVersion translates.
      * Network thread, before the first packet.
      */
     void attachLateVia(Session session) {
@@ -1976,13 +1978,6 @@ public final class CheckService implements ViolationSink {
     /** Whether {@code family} judges 1.9+ clients through version branches, only as flags. */
     public static boolean viaFlagOnly(String family) {
         return VIA_FLAG_ONLY.contains(family);
-    }
-
-    /** The inventory families with 1.9+ version branches (InventoryWalkC only from 1.21.2, by the keys sent). */
-    static boolean inventoryFamily(String family) {
-        return family.equals("InventoryWalk") || family.equals("ChestStealer") || family.equals("Refill")
-                || family.equals("AutoPot") || family.equals("FastEat") || family.equals("FastBow")
-                || family.equals("Regen");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

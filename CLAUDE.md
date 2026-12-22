@@ -9,7 +9,7 @@ inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, 
 HitSelect, Shift, AutoFish, HorseJump og AutoRespawn (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
 blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/movement/ModernBlocks` modellerer;
-`Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `P/VersionHold.versionFree`), med versionens egen
+`Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `C/check/LateVersion`), med versionens egen
 geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
 dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og
 `IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.

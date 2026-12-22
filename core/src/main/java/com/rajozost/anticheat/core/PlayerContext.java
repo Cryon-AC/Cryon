@@ -211,7 +211,10 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link #likelyGap}: whether the last tick-ending flying packet moved the player too far for it to skip the next. */
     private boolean sliding;
     private boolean slidBefore;
-    /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
+    /**
+     * Tick-ending flying packets since the translator's last idle filler, or since the client was named one that skips
+     * ticks when that came after the join (capped at {@link SkippedTicks#WINDOW}).
+     */
     private int sinceIdleFiller = SkippedTicks.WINDOW;
     /** Swing packets ({@code C0A}) so far. */
     private long swings;
@@ -1496,6 +1499,11 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        if (clientPackets > 0) {
+            // Named after the join (ViaVersion on a proxy): SkippedTicks starts with the next packet and has no second
+            // of packets to bound the first spans by.
+            sinceIdleFiller = 0;
+        }
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd);
         charge.teleportAborts(Protocols.teleportAbortsDig(protocol));

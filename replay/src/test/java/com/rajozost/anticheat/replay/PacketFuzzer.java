@@ -110,6 +110,13 @@ final class PacketFuzzer {
     final int protocol;
     /** A 1.21.2+ client whose ticks end with a flying packet (ViaVersion 5.13+ on the server). */
     final boolean tickEnd;
+    /**
+     * Above 0: ViaVersion runs on a proxy. The server attaches a 1.8 client and hears its version this many nanoseconds
+     * after the join, never that its ticks end with a packet, nor its keys. The proxy fills ticks without a movement
+     * packet from a task of its own ({@link #fillIdle}).
+     */
+    final long namedAfter;
+    private long nameAt = Long.MAX_VALUE;
     private final boolean legacy;
     private final boolean modern;
     /** 1.9+ without {@link #tickEnd}: a tick that moved nothing sends nothing. */
@@ -285,10 +292,10 @@ final class PacketFuzzer {
     private final Hit hit = new Hit();
 
     PacketFuzzer(long seed, Mode mode, int ticks) {
-        this(seed, mode, ticks, Protocols.V1_8, false);
+        this(seed, mode, ticks, Protocols.V1_8, false, 0L);
     }
 
-    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd) {
+    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, long namedAfter) {
         if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
             throw new IllegalArgumentException("only 1.21.2+ clients end their ticks: " + protocol);
         }
@@ -297,6 +304,7 @@ final class PacketFuzzer {
         this.ticks = ticks;
         this.protocol = protocol;
         this.tickEnd = tickEnd;
+        this.namedAfter = namedAfter;
         this.legacy = Protocols.legacy(protocol);
         this.modern = Protocols.newerThan18(protocol);
         this.skips = Protocols.skipsTicks(protocol, tickEnd);
@@ -304,7 +312,7 @@ final class PacketFuzzer {
         this.moveThreshold = Protocols.movementThresholdSquared(protocol);
         this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
-        this.keys = tickEnd && Protocols.playerInputPacketId(protocol) >= 0;
+        this.keys = tickEnd && namedAfter == 0L && Protocols.playerInputPacketId(protocol) >= 0;
     }
 
     /** Writes the whole connection to {@code out}. */
@@ -387,8 +395,12 @@ final class PacketFuzzer {
     // =====================================================================================================
 
     private void join(long t) {
-        sink.clientVersion(t, protocol);
-        if (tickEnd) {
+        if (namedAfter > 0L) {
+            nameAt = t + namedAfter;
+        } else {
+            sink.clientVersion(t, protocol);
+        }
+        if (tickEnd && namedAfter == 0L) {
             // A fact of the connection, right after the version (Session: ViaVersion 5.13+ ends 1.21.2+ ticks).
             sink.clientTickEnd(t);
         }
@@ -467,6 +479,10 @@ final class PacketFuzzer {
 
     private void serverTick(long t) {
         serverTicks++;
+        if (t >= nameAt) {
+            nameAt = Long.MAX_VALUE;
+            sink.clientVersion(t, protocol);
+        }
         // The plugin's Pinger: a transaction at the start of every tick.
         sink.serverTransaction(t, 0, tx, false);
         down(t, D_TX, tx, 0, 0, 0, 0);
@@ -1998,11 +2014,44 @@ final class PacketFuzzer {
 
     private void flushUp(long until) {
         while (upSize > 0 && upAt[upHead] <= until) {
+            fillIdle(upAt[upHead]);
             write(upPacket[upHead], upAt[upHead]);
             upPacket[upHead] = null;
             upHead = (upHead + 1) & (QUEUE - 1);
             upSize--;
         }
+        if (until < Long.MAX_VALUE) {
+            fillIdle(until);
+        }
+    }
+
+    /** ViaVersion's idle task on the proxy: its next run, and when a tick without a movement packet is due. */
+    private long idleTask = 25 * MS;
+    private long nextIdle = Long.MAX_VALUE;
+    private boolean proxyGround;
+
+    /**
+     * The runs of ViaVersion's {@code MovementTransmitterTask} before {@code until}, every 50 ms: a status-only packet with
+     * the last ground when no movement packet moved {@code MovementTracker}'s next idle time on.
+     */
+    private void fillIdle(long until) {
+        if (namedAfter == 0L || nextIdle == Long.MAX_VALUE) {
+            return;
+        }
+        while (idleTask < until) {
+            if (idleTask >= nextIdle) {
+                written = Math.max(idleTask, written);
+                movementAtProxy(idleTask, proxyGround);
+                sink.clientFlying(written, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, proxyGround);
+            }
+            idleTask += TICK;
+        }
+    }
+
+    /** {@code MovementTracker.incrementIdlePacket}, for every movement packet that passes the proxy or it writes. */
+    private void movementAtProxy(long t, boolean ground) {
+        nextIdle = Math.max((nextIdle == Long.MAX_VALUE ? t : nextIdle) + TICK, t - 1_000_000_000L);
+        proxyGround = ground;
     }
 
     private long written;
@@ -2018,6 +2067,7 @@ final class PacketFuzzer {
                     count(K_CHAOS);
                     break;
                 }
+                movementAtProxy(t, k.b3);
                 sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
                 count(k.b1 ? (k.b2 ? K_POS_LOOK : K_POS) : (k.b2 ? K_LOOK : K_FLYING));
                 break;
