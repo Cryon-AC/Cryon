@@ -115,7 +115,7 @@ blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13 LagScoreA=5
 killaura-snap-alfa-01.actrace	cheat	AimE=1 AimI=4 AutoClickerD=3 AutoClickerI=3 KillAuraF=3
 legit-water-fall-alfa-01.actrace	legit	-
 velocity-drip-legit-alfa.actrace	cheat	AutoClickerH=4 VelocityE=21
-velocity-drip-h0-alfa.actrace	cheat	VelocityB=89 VelocityF=102
+velocity-drip-h0-alfa.actrace	cheat	VelocityB=88 VelocityF=101
 velocity-drip-h0-delay3-alfa.actrace	cheat	VelocityC=63 VelocityH=59
 velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=75 VelocityF=74
 velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8 VelocityH=4
@@ -175,7 +175,7 @@ archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1
 archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	-
 archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=2 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
 archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
-archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	SpeedC=2 VelocityB=102 VelocityF=103
+archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	SpeedC=2 VelocityB=102 VelocityF=102
 archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c40-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c76-zombie.actrace	cheat	VelocityE=11 VelocityI=2
@@ -235,17 +235,20 @@ sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72 HitboxC=13
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
-sim-bypass-timer-pulse	cheat	TimerA=425 TimerB=588
-sim-bypass-timer-pulse-balanced	cheat	TimerA=749 TimerB=477
+sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=425 TimerB=588
+sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=749 TimerB=477
 sim-bypass-timer-pulse-mild	cheat	TimerA=77 TimerB=11
 sim-bypass-tickbase-charge	cheat	TimerA=25 TimerC=1
-sim-bypass-tickbase-past	cheat	TickBaseA=51
+sim-bypass-tickbase-past	cheat	TickBaseA=53
 sim-bypass-tickbase-future	cheat	TimerA=191
 sim-bypass-tickbase-past-1	cheat	-
 sim-bypass-tickbase-future-1	cheat	TimerA=37
-sim-bypass-tickbase-past-2	cheat	TickBaseB=25
+sim-bypass-tickbase-past-2	cheat	TickBaseB=23
 sim-bypass-tickbase-future-2	cheat	TimerA=90
-sim-bypass-timerrange	cheat	TimerA=8 TimerB=14
+sim-bypass-tickbase-past-150ms	cheat	TickBaseB=55
+sim-bypass-tickbase-part	cheat	TickBaseA=52
+sim-bypass-tickbase-spread	cheat	TickBaseB=55
+sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=8 TimerB=14
 sim-bypass-autoclicker-lognormal	cheat	-
 sim-autoclicker-fixed-10cps	cheat	AutoClickerG=29 AutoClickerH=6
 sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
@@ -332,7 +335,7 @@ sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotA=75 AutoPotC=4 PacketOrderC=75
 sim-legit-refill	legit	-
 sim-refill-no-open	cheat	RefillA=12
-sim-refill-simulated	cheat	RefillB=69
+sim-refill-simulated	cheat	PacketOrderD=69 RefillB=69
 sim-legit-eat	legit	-
 sim-legit-eat-300ms	legit	-
 sim-fastuse-instant	cheat	BadPacketsE=26 FastEatA=13 TimerA=450 TimerC=1
@@ -360,12 +363,12 @@ sim-disabler-sneak	cheat	BadPacketsF=1199
 sim-disabler-abilities	cheat	BadPacketsO=1199
 sim-disabler-vehicle	cheat	BadPacketsR=1199
 sim-disabler-place	cheat	BadPacketsT=1199
-sim-disabler-dig	cheat	BadPacketsX=1198
+sim-disabler-dig	cheat	BadPacketsT=1199 BadPacketsX=1198
 sim-legit-inventory-walk	legit	-
 sim-legit-inventory-walk-150ms	legit	-
 sim-invmove	cheat	InventoryWalkA=278
 sim-invmove-rotate	cheat	InventoryWalkA=273 InventoryWalkB=233
-sim-invmanager-silent	cheat	RefillB=93
+sim-invmanager-silent	cheat	PacketOrderD=93 RefillB=93
 sim-invmanager-no-open	cheat	InventoryWalkA=286 InventoryWalkB=22 RefillA=102
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-

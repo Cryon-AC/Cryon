@@ -903,7 +903,7 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TickBaseA %d proven tick pauses, %d failed / %d flags"
                     + " (buffer %.2f)", tickBase.episodes(), tickBase.failures(CheckType.TICKBASE_A),
                     tickBase.violations(CheckType.TICKBASE_A), tickBase.buffer(CheckType.TICKBASE_A)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TickBaseB (prompt answers) %d failed / %d flags"
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TickBaseB (short pause) %d failed / %d flags"
                     + " (buffer %.2f)", tickBase.failures(CheckType.TICKBASE_B),
                     tickBase.violations(CheckType.TICKBASE_B), tickBase.buffer(CheckType.TICKBASE_B)));
         }

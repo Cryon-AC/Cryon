@@ -393,10 +393,10 @@ public enum CheckType {
     REGEN_A("Regen", "A", "regenerated with more ticks than real time allows"),
     /** Placed blocks under itself, one level higher each, faster than a jump can rise (Tower). */
     TOWER_A("Tower", "A", "towered up faster than a jump rises"),
-    /** Paused its ticks while frames kept running, then ran them all at once and hit (TickBase). */
-    TICKBASE_A("TickBase", "A", "paused ticks while running, then burst them out and hit"),
-    /** TickBaseA's pause proven by prompt answers with a shorter lead (TickBase Past of 2+ ticks). */
-    TICKBASE_B("TickBase", "B", "paused ticks while answering promptly, then burst them out and hit"),
+    /** Skipped ticks while frames kept running, then made them up faster than normal and hit (TickBase). */
+    TICKBASE_A("TickBase", "A", "skipped ticks while running, then made them up and hit"),
+    /** TickBaseA's pause with a shorter lead: 2 ticks, or more at a high ping. */
+    TICKBASE_B("TickBase", "B", "skipped ticks while running (short pause), then made them up and hit"),
     /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
     /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
