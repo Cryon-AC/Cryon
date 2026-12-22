@@ -838,11 +838,12 @@ public final class PlayerPhysics {
         bMinY = y;
         bMinZ = z - HALF_WIDTH;
         bMaxX = x + HALF_WIDTH;
-        bMaxY = y + HEIGHT;
+        bMaxY = y + height();
         bMaxZ = z + HALF_WIDTH;
-        marginX = TOUCH;
-        marginY = protocol < Protocols.V1_13 ? TOUCH_Y : TOUCH;
-        marginZ = TOUCH;
+        double touch = shapeTouch();
+        marginX = touch;
+        marginY = protocol < Protocols.V1_13 ? TOUCH_Y : touch;
+        marginZ = touch;
     }
 
     /** {@link #box} where the client's own is known to the ulp on an axis, or taken to be past a face. */
