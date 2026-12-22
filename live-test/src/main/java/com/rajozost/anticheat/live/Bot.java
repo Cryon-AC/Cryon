@@ -74,7 +74,7 @@ public class Bot {
     public static final int ACTION_START_SPRINTING = 3;
     public static final int ACTION_STOP_SPRINTING = 4;
 
-    private static final UUID SPRINT_MODIFIER = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
+    static final UUID SPRINT_MODIFIER = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
 
     public final String name;
     public final Random random;
@@ -208,7 +208,7 @@ public class Bot {
     /** 1.9+: no player tick (and no movement packet) while the chunk under the player is not loaded. */
     protected boolean skipUnloaded;
     /** Eye height while sneaking ({@code Protocols.sneakEyeHeight}: 1.54 up to 1.13.2, 1.27 from 1.14). */
-    protected float sneakEye = 1.62F - 0.08F;
+    public float sneakEye = 1.62F - 0.08F;
     /** The pick: a player's box grows by this ({@code Protocols.pickBorder}). */
     protected double pickBorder = Aabb.COLLISION_BORDER;
     /** The pick aims with the current yaw (1.11+), not the head yaw of the last tick. */
