@@ -209,6 +209,76 @@ class TeleportHandlingTest {
         assertEquals(1, ctx.unansweredTeleports());
     }
 
+    /**
+     * {@code /tp ~ ~1 ~}: the client adds the relative axes to its own position and answers from there, before its next
+     * tick. Before 2026-12-22 such an S08 was not followed: its answer counted as a tick (TimerA, PredictionA).
+     */
+    @Test
+    void relativeTeleportIsAnsweredFromTheClientsOwnPosition() {
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.clientTransaction(1, 0, (short) -1, true);
+        ctx.clientFlying(2, true, 3.25, 65, 3, false, 0F, 0F, true);
+        ctx.serverPlayerPosLook(3, 0, 1, 9, 0F, 0F, 0x03); // x and y relative, z absolute
+        ctx.serverTransaction(3, 0, (short) -2, false);
+        ctx.clientFlying(4, true, 3.5, 65, 3, false, 0F, 0F, true); // a tick before it got there
+        assertEquals(1, ctx.pendingTeleports());
+        ctx.clientFlying(5, true, 3.5, 66, 9, true, 0F, 0F, false);
+        assertEquals(0x03, ctx.teleportAnswerKeeps());
+        ctx.clientTransaction(5, 0, (short) -2, true);
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(1, ctx.teleportAnswers());
+        assertEquals(2, ticks.size());
+        assertEquals(66.0, ctx.teleportAnswerY(), 0.0);
+        ctx.clientFlying(6, true, 3.75, 66, 9, false, 0F, 0F, false);
+        assertEquals(PlayerContext.RELATIVE_POSITION, ctx.teleportAnswerKeeps(), "starts over with the next tick");
+    }
+
+    /** From a position the client left out, a relative answer is within 0.03 of the last reported one plus the offset. */
+    @Test
+    void relativeTeleportFromALeftOutPosition() {
+        ctx.clientFlying(1, true, 3, 65, 3, false, 0F, 0F, true);
+        ctx.clientFlying(2, false, 0, 0, 0, false, 0F, 0F, true);
+        ctx.serverPlayerPosLook(3, 0, 1, 0, 0F, 0F, 0x07);
+        ctx.clientFlying(4, true, 3.05, 66, 3, true, 0F, 0F, false); // too far: a tick
+        assertEquals(1, ctx.pendingTeleports());
+        ctx.serverPlayerPosLook(5, 0, 1, 0, 0F, 0F, 0x07);
+        ctx.clientFlying(6, false, 0, 0, 0, false, 0F, 0F, true);
+        ctx.clientFlying(7, true, 3.07, 67, 3, true, 0F, 0F, false);
+        assertEquals(1, ctx.teleportAnswers());
+    }
+
+    /** What the velocities around a teleport leave: cleared before an absolute axis, not yet there after a pending one. */
+    @Test
+    void velocitiesAreCountedAroundATeleport() {
+        ctx.serverJoinGame(0, 1);
+        ctx.clientFlying(1, true, 3, 65, 3, false, 0F, 0F, true);
+        ctx.serverEntityVelocity(2, 1, 100, 100, 100);
+        ctx.serverPlayerPosLook(2, 3, 0, 3, 0F, 0F, 0x02);
+        ctx.serverExplosion(2, 1F, 1F, 1F);
+        assertEquals(2, ctx.serverMotions());
+        assertEquals(1, ctx.pendingTeleportMotions());
+        ctx.clientFlying(3, true, 3, 65, 3, true, 0F, 0F, false);
+        assertEquals(Long.MAX_VALUE, ctx.pendingTeleportMotions());
+        assertEquals(1, ctx.teleportAnswerMotions());
+        assertEquals(1, ctx.teleportClearedX());
+        assertEquals(0, ctx.teleportClearedY());
+        assertEquals(1, ctx.teleportClearedZ());
+    }
+
+    /** A rider answers a relative teleport from its seat, which it does not send: given up, not counted as ignored. */
+    @Test
+    void unmatchedRelativeTeleportIsNotCountedAsIgnored() {
+        ctx.clientFlying(1, true, 3, 65, 3, false, 0F, 0F, true);
+        ctx.serverPlayerPosLook(2, 0, 1, 0, 0F, 0F, 0x07);
+        ctx.serverTransaction(3, 0, (short) -1, false);
+        ctx.clientTransaction(4, 0, (short) -1, true);
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(1, ctx.lostTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
+
     // ---- setback state machine (#78): a setback is an S08 like any other, matched in write order ----
 
     /** A setback, then the server's own teleport (/tp, pearl) before the client answered: both answered in order. */

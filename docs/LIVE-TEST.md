@@ -27,6 +27,8 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.only` | all | comma list of bot names (a cheat bot and its dummy) |
 | `live.fps` | 60 | bot frame rate |
 | `live.perf.bots`, `live.perf.seconds` | 40, 30 | perf scenario: bots (fighter/target pairs 16 blocks apart), measured window |
+| `live.perf.clients` | 47 | perf scenario: protocols the bot pairs get in turn; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
+| `live.perf.via` | false | perf scenario: that server for 1.8.9 bots too |
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
