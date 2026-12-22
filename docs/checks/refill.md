@@ -68,8 +68,8 @@ This is what AutoTotem, AutoArmor, Refill and inventory cleaners do in a fight. 
 Measured: `ModernRefillChecksTest` (vanilla order with fights, accidental clicks and closes in the click's own tick: 0
 failures; silent swaps, armour and pick-and-place clicks confirmed). 1.12-1.21.1 (7 releases, 14,000 inventories opened
 in a fight, delays of 20-80 ms and stalls up to 400 ms): 0 failures; without the hidden ticks the same clients fail.
-Silent swaps in a fight are judged 14-19 times in 20 there and confirmed on every release. No 1.21.2+ trace with keys exists yet: wanted are
-a legit one with much inventory use in and between fights, and one with AutoTotem or AutoArmor.
+Silent swaps in a fight fail 11-19 times in 20 there and are confirmed on every release. No 1.21.2+ trace with keys
+exists yet: wanted are a legit one with much inventory use in and between fights, and one with AutoTotem or AutoArmor.
 
 ## Name in the alert (AutoArmor, Refill, InvManager)
 

@@ -885,7 +885,8 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
 - ChestStealerB, AutoPotA/B, FastBowB and InventoryWalkA need spans proven one tick, and ChestStealerC and AutoPotC
   count the most ticks a span may hold: an idle 1.9-1.21.1 client is judged less by them than a 1.8.9 one (RefillB
-  only after an action or turn whose span is proven). ChestStealerA judges it by the send time, as a 1.8.9 click before its answer.
+  only after an action or turn whose span is proven). ChestStealerA judges it by the send time, as a 1.8.9 click
+  before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a

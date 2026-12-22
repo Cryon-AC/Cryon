@@ -57,10 +57,11 @@ import java.util.function.Supplier;
  * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
  * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
  * ({@link PlayerContext#swingMayBeDroppedInTick}). C also fails a slot change between two clicks of one tick, on every
- * version: {@code Minecraft.runTick} (1.9+ {@code handleKeybinds}) reads the hotbar keys and the wheel, then every attack click, then every use click, and a use sets
- * {@code rightClickDelay}, so no held use follows it in that tick. Only a pick block, after all of them, could change the
- * slot before the held use, on the server from 1.21.4. Anchor auras that charge and set off in one tick, attribute and
- * mace swaps around a second hit. O(1) per packet, no allocation unless it reports.
+ * version: {@code Minecraft.runTick} (1.9+ {@code handleKeybinds}) reads the hotbar keys and the wheel, then every
+ * attack click, then every use click, and a use sets {@code rightClickDelay}, so no held use follows it in that tick.
+ * Only a pick block, after all of them, could change the slot before the held use, on the server from 1.21.4. Anchor
+ * auras that charge and set off in one tick, attribute and mace swaps around a second hit. O(1) per packet, no
+ * allocation unless it reports.
  */
 public final class PacketOrderChecks implements PlayerContext.DigListener, PlayerContext.PlaceListener,
         PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener,
