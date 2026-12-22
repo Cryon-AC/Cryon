@@ -22,7 +22,7 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
 
 - **Generators** (core `testFixtures`, same as `SimulatorTest`): `BridgeSimulation` (scaffold, tower, eagle; see
   below), `VanillaCombatSimulation` (reach, hitbox; the `via-*` attacks are 1.12.2, 1.21.1 and 1.21.11 clients, judged
-  by the checks and geometry a 1.9+ client gets, `ModernClientReplay`),
+  by the checks and geometry a 1.9+ client gets, `ModernClientReplay`; `via-aura-*` are `KillAuraSimulation`'s),
   `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand`,

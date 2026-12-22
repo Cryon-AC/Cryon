@@ -55,6 +55,27 @@ via-velocity-delay-1.21.11	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: P
 via-velocity-kbdelay-1.21.11	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	5.4: KnockbackDelayA 16 KnockbackDelayB 2 KnockbackDelayC 21
 via-velocity-txhold-1.21.11	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1091 VelocityB 105 VelocityD 736 VelocityF 272
 via-velocity-jumpreset-1.21.11	4.166667	% af knockbacks nulstillet	chance 0.203	0/5	4.722: VelocityB 1
+via-aura-eating-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-blocking-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-eating-1.12.2-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-blocking-1.12.2-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-digging-1.12.2-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-blocking-click-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
+via-aura-eating-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-blocking-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-eating-1.21.1-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-blocking-1.21.1-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.1-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-blocking-click-1.21.1-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
+via-aura-eating-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+via-aura-blocking-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
+via-aura-eating-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-blocking-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
+via-aura-digging-1.21.11-250ms	0.000000	slag/min	chance 0	4/5	0.6: KillAuraA 3
+via-aura-blocking-click-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
 timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
 timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2

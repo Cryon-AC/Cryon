@@ -465,7 +465,7 @@ diagonal). The branches:
 |---|---|---|
 | Sprint while using | stops before the move | the same up to 1.13.2 and in 1.21.4; 1.14-1.21.3 and 1.21.5+ sprint on (only no start), with the sprint's speed and jump boost |
 | When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
-| What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click, a drop |
+| What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click that may move the stack, a drop |
 | Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
 | Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
 
@@ -485,7 +485,7 @@ Facts (decompiled clients, ViaVersion source, cheat sources):
   its 2,821 spans and 511 of 527 attack ticks are proven one tick.
 
 Checks (version branches in `KillAuraChecks.modernTick`, `TriggerCheck.version`, `AutoClickerChecks`; only flags, also
-with ViaVersion on the proxy through `LateViaCombat`):
+with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
 
 - **KillAuraA**: the swing must come directly after the attack; a transaction answer may come
   between, any other packet breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
@@ -507,8 +507,20 @@ with ViaVersion on the proxy through `LateViaCombat`):
   E (no outlier allowed) and J are not judged while their window holds one. Leaving such intervals out instead biased
   H: dropped intervals are the long ones, and a 1.12.2 hand reached the same longest gap three blocks in a row. An idle
   packet is no tick: its clicks go with the next flying packet's span, which may then hold a skipped tick.
-- The aim checks of KillAuraChecks (KillAuraD, F, G, M, N, AimA-O): "Aim" below. KillAuraE and J (blocking and use)
-  follow with the 1.9+ shield and off hand.
+- **KillAuraE** (from 2026-12-22, #390): `Minecraft.handleKeybinds` drops the attack clicks of every tick in which the
+  client uses an item, on every release; else the attacks come first, the uses after them. So an attack fails while
+  `SureUse` says that a use goes on ("NoSlow" above: from the `C08`, or from the server's flag byte where ViaVersion's
+  shield decides), also while the server packet that ends it is still under way, and, on spans proven one tick, in the
+  tick of a release or after a `C08`. A meal only the server goes on with counts as for 1.8.9.
+- **KillAuraA, open dig** (#390): `continueAttack` runs after the clicks and aborts the dig in the tick of an attack on an
+  entity (`stopDestroyBlock`), left out only while an item is in use, so a START in an earlier span, an attack in a span
+  without `C07` and `C08`, then an ABORT or FINISH never come from vanilla, however many ticks the span holds. A
+  1.17-1.20.6 use that ViaVersion cancels leaves its own flying packet between the two: such an attack waits one span.
+- **KillAuraJ** (#390): a right click on a player as for 1.8.9, never while an item is in use. Up to 1.21.11 with the
+  pair `INTERACT_AT`, `INTERACT` (26.1+ sends one packet, which ViaVersion splits: not judged). The hit point lies on the
+  box without the 0.1 margin (1.21.11+ also with it), at the height of any pose; a ray from inside the box gives the
+  eye, so a near attacker's point inside it proves nothing.
+- The aim checks of KillAuraChecks (KillAuraD, F, G, M, N, AimA-O): "Aim" below.
 
 KillAuraA is Grim's `PacketOrderB` rule for 1.9+ (an attack whose next packet, answers aside, is not its swing), here
 behind ViaVersion on a 1.8 server. Grim has no autoclicker or triggerbot check to compare with.
@@ -520,6 +532,13 @@ Measured:
 - `ModernAuraTest` (19 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
   a bounded clicker on a 1.12.2 client standing still a tick every 10 s fails AutoClickerH, a clicker in every tick
   over 0-80 ms of jitter fails AutoClickerD).
+- `ModernUseAttackTest` (#390): 13 releases that fight, right-click the player, dig, eat, draw bows and block, by the keys
+  and by the flag byte, with a shield from ViaVersion, none, or unknown settings (proxy), taps, drops, slot changes, worn
+  swords, open inventories, idle ticks and 50-200 ms of ping: 0 failures of KillAuraA, E and J in 2,880 runs of 6,000
+  ticks (40 seeds). The first run found one: the cancelled use of 1.17-1.20.6 above. Attacks while using, in the tick of
+  a release and in the middle of a dig fail on every release.
+- Red team (`via-aura-*`: 1.12.2, 1.21.1, 1.21.11, 40 and 250 ms): attacks while eating, blocking and digging, 80-143 a
+  minute before, none left (0.6 a minute are flagged).
 - `ViaTriggerTest`: every `TriggerTest` case (legit hands pass, triggerbots fail) as a 1.12.2 and a 1.21.1 client.
 - `ViaKillAuraSimulationTest`, legit: the 23 `KillAuraChecksTest` profiles (ping, jitter, fps, stutters, cinematic,
   zoom, sensitivity, teleports, respawn, long fights) as 1.12.2 and 1.21.1, 3 seeds each: 0 failures of KillAuraA/B and

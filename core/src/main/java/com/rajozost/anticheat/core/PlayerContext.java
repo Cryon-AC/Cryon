@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
@@ -66,6 +67,12 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int HOTBAR_FIRST_SLOT = 36;
     /** {@code C0E} mode 2: swap the hovered slot with the hotbar slot {@code button} (number keys). */
     private static final int CLICK_MODE_SWAP = 2;
+    /** {@code C0E} mode 3: copy the slot's stack to the cursor (middle click in creative). */
+    private static final int CLICK_MODE_CLONE = 3;
+    /** {@code C0E} mode 6: collect the cursor's item from every slot (double click). */
+    private static final int CLICK_MODE_COLLECT = 6;
+    /** Off hand slot of a 1.9+ client's own inventory window. */
+    private static final int OFFHAND_SLOT = 45;
     private static final int HOTBAR_LAST_SLOT = 44;
     /** C08 face of an item use without a block; it does not swing. */
     private static final int USE_ITEM_FACE = 255;
@@ -250,8 +257,8 @@ public final class PlayerContext implements ConnectionEvents {
     private double moveAttribute = ClientSpeed.DEFAULT_BASE;
     private double moveAttributeBefore = ClientSpeed.DEFAULT_BASE;
     private boolean selfFlagsReported;
-    /** Last own flag byte the server wrote ({@link #serverUsesItem()}). */
-    private int serverFlags;
+    /** Item uses the server goes on with behind an attack, and its own flag for them ({@link #serverUsesItem()}). */
+    private final StaleUse staleUse = new StaleUse();
     /**
      * {@code PlayerControllerMP.isHittingBlock}: set by a START, cleared by ABORT and FINISH. clickBlock leaves it as it
      * was when it breaks the block at once (creative, or hardness 0: grass, flowers, torches) and sends no ABORT later.
@@ -551,8 +558,8 @@ public final class PlayerContext implements ConnectionEvents {
         }
 
         /**
-         * 1.9+ clients: the client changed its stacks itself, by a window click or a drop (1.8.9 waits for the server), so
-         * the stack in use may be gone.
+         * 1.9+ clients: the client changed its stacks itself, by a drop or a window click that may move the stack in use
+         * (1.8.9 waits for the server), so it may be gone.
          */
         default void onOwnStackChange(PlayerContext player) {
         }
@@ -1241,6 +1248,7 @@ public final class PlayerContext implements ConnectionEvents {
         boolean swung = !modern && swingArmed;
         swingArmed = false;
         attacksThisTick++;
+        staleUse.onAttack();
         // The charge of this attack is known to the listeners (attackCharge().last()).
         byte attackCharge = charge.onAttack(latency.ackedSequence());
         flagPacket(nanos, FlagCause.ATTACK, entityId);
@@ -1364,6 +1372,7 @@ public final class PlayerContext implements ConnectionEvents {
                 abortPacket = clientPackets;
             }
         } else if (action == DIG_RELEASE_USE_ITEM) {
+            staleUse.onRelease();
             flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
@@ -1453,6 +1462,7 @@ public final class PlayerContext implements ConnectionEvents {
             usedItem = nextUsedItem;
             usedData = nextUsedData;
             nextUsedItem = -1;
+            staleUse.onUse();
             flagPacket(nanos, FlagCause.USE_ITEM, -1);
             for (ItemUseListener listener : listeners.itemUse) {
                 try {
@@ -2114,7 +2124,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverSelfFlags(long nanos, int flags) {
         selfFlagsReported = true;
-        serverFlags = Math.max(0, flags);
+        staleUse.onServerFlags(Math.max(0, flags));
         if (flags < 0) {
             return;
         }
@@ -2148,7 +2158,12 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** The server's own view (own {@code S1C}, bit 16): this player is eating, drinking, blocking or drawing a bow. */
     public boolean serverUsesItem() {
-        return (serverFlags & 16) != 0;
+        return staleUse.serverUses();
+    }
+
+    /** The use the server goes on with although the client attacked in it; {@link StaleUse#take()} from any thread. */
+    public StaleUse staleUse() {
+        return staleUse;
     }
 
     @Override
@@ -2533,8 +2548,11 @@ public final class PlayerContext implements ConnectionEvents {
             translatorAnswerDue = clientPackets;
             translatorAnswerWindow = windowId;
         }
-        window.click(windowId, latency.ackedSequence(), movesHand(windowId, slot, button, mode));
-        ownStackChange();
+        boolean hand = movesHand(windowId, slot, button, mode);
+        window.click(windowId, latency.ackedSequence(), hand);
+        if (hand || takesUsedStack(windowId, slot, button, mode)) {
+            ownStackChange();
+        }
         for (WindowListener listener : listeners.window) {
             try {
                 listener.onWindowClick(this, windowId, slot, button, mode, nanos);
@@ -2894,11 +2912,12 @@ public final class PlayerContext implements ConnectionEvents {
      * ({@code setIngameNotInFocus}) and {@code runTick}, which reads the use key behind that screen too
      * ({@code GuiInventory.allowUserInput}), releases the item in that same tick, so a click in window 0 comes after a
      * {@code C07} release; until 2026-12-22 one click without effect (mode 3 in survival) hid a whole block. From 1.9:
-     * only clicks in the own inventory (window 0) on the hotbar slot in hand, or a number-key swap ({@code mode} 2) with that slot, can: a sword or bow is a stack of one, so no shift
-     * click, drag or double click elsewhere can merge into it or collect it, and any other window was opened with an
-     * {@code S30} that already ended the use on the client before it could click there. A click on any other slot or
-     * in a window the server never opened (which it ignores) moved nothing; until 2026-12-20 (review) every click
-     * counted, so one ignored click per block made the use invisible to these checks.
+     * only clicks in the own inventory (window 0) on the hotbar slot in hand, or a number-key swap ({@code mode} 2) with
+     * that slot, can: a sword or bow is a stack of one, so no shift click, drag or double click elsewhere can merge into
+     * it or collect it, and any other window was opened with an {@code S30} that already ended the use on the client
+     * before it could click there. A middle click ({@code mode} 3) copies the stack in creative and does nothing else. A
+     * click on any other slot or in a window the server never opened (which it ignores) moved nothing; until 2026-12-20
+     * (review) every click counted, so one ignored click per block made the use invisible to these checks.
      */
     public int handClicksThisTick() {
         return window.handClicksThisTick();
@@ -2906,13 +2925,26 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** The click may move the stack in the held hotbar slot (any hotbar slot while the held slot is unknown). */
     private boolean movesHand(int windowId, int slot, int button, int mode) {
-        if (windowId != 0 || !Protocols.newerThan18(protocol)) {
+        if (windowId != 0 || mode == CLICK_MODE_CLONE || !Protocols.newerThan18(protocol)) {
             return false;
         }
         if (heldSlot < 0) {
             return mode == CLICK_MODE_SWAP || slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT;
         }
         return slot == HOTBAR_FIRST_SLOT + heldSlot || mode == CLICK_MODE_SWAP && button == heldSlot;
+    }
+
+    /**
+     * A 1.9+ client's other clicks that may take away the stack it uses: collecting its item into the cursor (food), and
+     * the off hand's shield (its slot, which ViaVersion sends as a throw outside the window, and its swap key). In a
+     * window the server opened any click may; a click in one it never opened moves nothing.
+     */
+    private boolean takesUsedStack(int windowId, int slot, int button, int mode) {
+        if (mode == CLICK_MODE_CLONE) {
+            return false;
+        }
+        return windowId == 0 ? mode == CLICK_MODE_COLLECT || slot < 0 || slot >= OFFHAND_SLOT
+                || mode == CLICK_MODE_SWAP && (button < 0 || button > 8) : windowId == window.serverWindow();
     }
 
     /**

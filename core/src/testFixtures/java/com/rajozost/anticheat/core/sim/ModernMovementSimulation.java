@@ -22,7 +22,8 @@ import java.util.Random;
  * (1.21.2+ also the wall), nothing in an idle tick unless the translator ends every tick. The server sends a transaction
  * every tick, knockback and hunger now and then; a ceiling over one side makes head hitters; the network has a ping of 50-200 ms with jitter and kept order.
  * With {@link #itemUse} it also draws bows, eats and blocks with a sword, by the keys and by the flag byte ViaVersion
- * turns into its hand state. A {@link Cheat} changes what the client does. Deterministic for a seed.
+ * turns into its hand state; with {@link #clicks} it also attacks and right-clicks a player and breaks blocks. A
+ * {@link Cheat} changes what the client does. Deterministic for a seed.
  */
 public final class ModernMovementSimulation {
 
@@ -59,10 +60,17 @@ public final class ModernMovementSimulation {
         /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
         NO_STOP,
         /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): NoSlowA and NoSlowB. */
-        NO_SLOW
+        NO_SLOW,
+        /** Attacks while it uses an item, with {@link #clicks} (KillAura): KillAuraE. */
+        HIT_USING,
+        /** Attacks only in the tick it lets go of an item, with {@link #clicks} (AutoBlock): KillAuraE. */
+        HIT_RELEASING,
+        /** Goes on breaking its block while it attacks, with {@link #clicks} (KillAura and Nuker): KillAuraA. */
+        HIT_DIGGING
     }
 
     public static final int SELF = 1;
+    public static final int TARGET = 2;
     private static final long TICK = 50_000_000L;
     private static final long JITTER_STEP = 10_000_000L;
     private static final int KIND_TX = 0;
@@ -74,9 +82,12 @@ public final class ModernMovementSimulation {
     private static final int KIND_EATEN = 4;
     /** ViaVersion's own packet for the off hand: 1 the shield for a sword block, 0 none. */
     private static final int KIND_SHIELD = 5;
+    /** The server wrote a new stack for the slot (a sword worn by a hit). */
+    private static final int KIND_STACK = 6;
     private static final int IN_USE = 0;
     private static final int IN_END = 1;
     private static final int IN_SPRINT = 2;
+    private static final int IN_HIT = 3;
     private static final int EAT_TICKS = 32;
     private static final int[] HOTBAR = {ConnectionEvents.USE_BOW, ConnectionEvents.USE_CONSUME,
         ConnectionEvents.USE_BLOCK};
@@ -95,6 +106,18 @@ public final class ModernMovementSimulation {
      * the server answers with its flag byte. Otherwise an item only slows the movement, without a packet.
      */
     public boolean itemUse;
+    /**
+     * With {@link #itemUse}: the left button and right clicks on a player ({@code Minecraft.handleKeybinds}: no click
+     * while an item is in use, else the attacks before the uses, then {@code continueAttack}, which aborts a dig in the
+     * tick of an attack), drops, and the server's new stack for a sword worn by a hit.
+     */
+    public boolean clicks;
+    /**
+     * With {@link #itemUse}: opens its own inventory now and then (the keys let go, so an item in use is released, but
+     * the flag byte may start it again behind the screen) and clicks in it: other slots, the stack in hand away and
+     * back, a double click that collects the food, the off hand, a middle click without effect.
+     */
+    public boolean screens;
     /** With {@link #itemUse}: ViaVersion on the server gives the client sword blocks ({@code SwordBlocking} bits). */
     public int swordBlocks = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
     /** Ticks that ended with an item in use, uses sent, and uses the flag byte stopped or started. */
@@ -112,6 +135,10 @@ public final class ModernMovementSimulation {
     public long jumps;
     public long knockbacks;
     public long hungryTicks;
+    /** Attacks, right clicks on the player and digs of {@link #clicks}. */
+    public long attacks;
+    public long interacts;
+    public long digs;
     /** Ticks the cheat changed something. */
     public long cheatTicks;
 
@@ -210,6 +237,24 @@ public final class ModernMovementSimulation {
     private int usingSlot;
     private int lastSlot;
     private int sentSlot;
+    /** Random numbers of {@link #clicks}. */
+    private final Random cl;
+    private boolean leftKey;
+    private int leftClicks;
+    /** What the crosshair is on: nothing, the player or a block. */
+    private int crosshair;
+    private int missTime;
+    private boolean digging;
+    private int digTicks;
+    private boolean handReplaced;
+    private int screenLeft;
+    /** The stack in hand is on the cursor of the open inventory. */
+    private boolean handEmpty;
+    private double eyeX;
+    private double eyeY;
+    private double eyeZ;
+    private float eyeYaw;
+    private boolean eyeGround;
     // The server's flags of the player.
     private int serverUse = ConnectionEvents.USE_NONE;
     private int serverEating;
@@ -235,6 +280,7 @@ public final class ModernMovementSimulation {
         this.ur = new Random(seed * 104_729L + protocol);
         this.pr = new Random(seed * 104_729L + protocol);
         this.vr = new Random(seed * 1_299_709L + protocol);
+        this.cl = new Random(seed * 15_485_863L + protocol);
         this.via = via;
         this.arena = new Arena(seed, features);
     }
@@ -274,6 +320,9 @@ public final class ModernMovementSimulation {
         if (itemUse) {
             sink.clientHeldItemChange(nanos, slot);
             sink.serverSelfFlags(nanos, -1);
+        }
+        if (clicks) {
+            sink.serverSpawnPlayer(nanos, TARGET, 15 * 32, 32, 15 * 32);
         }
         ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
         PlayerPhysics client = new PlayerPhysics();
@@ -403,6 +452,9 @@ public final class ModernMovementSimulation {
                     handState((p[2] & FLAG_USE) != 0);
                 } else if (p[1] == KIND_EATEN) {
                     using = false;
+                } else if (p[1] == KIND_STACK) {
+                    // The use goes on with the same item from 1.13, only with the same stack before.
+                    handReplaced |= protocol < Protocols.V1_13 && p[2] == slot;
                 } else if (p[1] == KIND_SHIELD) {
                     shield = p[2] == 1;
                     using &= shield || !usingShield;
@@ -469,6 +521,12 @@ public final class ModernMovementSimulation {
                 }
                 yaw += (float) (r.nextGaussian() * 10.0);
             }
+            if (screenLeft > 0) {
+                forward = 0;
+                strafe = 0;
+                jump = false;
+                sneak = false;
+            }
             if (holdJump || cheat == Cheat.NO_JUMP_DELAY) {
                 jump = true;
             }
@@ -488,6 +546,11 @@ public final class ModernMovementSimulation {
                 hungryTicks++;
             }
             if (itemUse) {
+                eyeX = client.x;
+                eyeY = client.y;
+                eyeZ = client.z;
+                eyeYaw = yaw;
+                eyeGround = client.onGround;
                 item = use(at) && cheat != Cheat.NO_SLOW;
                 if (using) {
                     usingTicks++;
@@ -738,36 +801,228 @@ public final class ModernMovementSimulation {
         if (useDelay > 0) {
             useDelay--;
         }
+        if (screens) {
+            if (screenLeft > 0) {
+                screen(at);
+                using &= usingShield ? shield : usingSlot == slot && !handEmpty && !handReplaced;
+                handReplaced = false;
+                return using;
+            }
+            if (cl.nextInt(150) == 0) {
+                // The inventory key comes before the clicks and lets every key go: the use ends in this tick.
+                screenLeft = 5 + cl.nextInt(25);
+                if (Protocols.announcesInventory(protocol)) {
+                    sink.clientStatus(at, ConnectionEvents.STATUS_OPEN_INVENTORY);
+                }
+                useKey = false;
+                useClick = false;
+                useTap = false;
+                leftKey = false;
+                leftClicks = 0;
+            }
+        }
         boolean tap = useTap;
         useTap = false;
+        boolean dropped = clicks && leftButton(at);
         if (using) {
             useClick = tap;
-            if (tap || !useKey) {
+            boolean release = tap || !useKey;
+            if (cheat == Cheat.HIT_USING && cl.nextInt(3) == 0 || cheat == Cheat.HIT_RELEASING && release) {
+                attack(at);
+                cheatTicks++;
+            }
+            leftClicks = 0;
+            if (release) {
                 sendSlot(at, slot);
                 sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
                 toServer.add(new long[] {at, IN_END, 0});
                 deliver(at, KIND_SHIELD, 0, 0, 0);
                 using = false;
             }
-        } else if (useClick || useKey && useDelay == 0) {
-            useClick = false;
-            useDelay = 4;
-            sendSlot(at, slot);
-            int item = HOTBAR[slot];
-            uses++;
-            sink.traceItemUse(at, item);
-            sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
-            toServer.add(new long[] {at, IN_USE, item});
-            int sword = SwordBlocking.of(protocol, swordBlocks);
-            usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
-            usingSlot = slot;
-            using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
-            if (usingShield && !shield) {
-                deliver(at, KIND_SHIELD, 1, 0, 0);
+        } else {
+            for (; leftClicks > 0; leftClicks--) {
+                startAttack(at);
+            }
+            if (!dropped && (useClick || useKey && useDelay == 0)) {
+                startUse(at);
             }
         }
-        using &= usingShield || usingSlot == slot;
+        if (clicks) {
+            continueAttack(at);
+        }
+        using &= usingShield || usingSlot == slot && !dropped && !handReplaced;
+        handReplaced = false;
         return using;
+    }
+
+    /** One tick behind the inventory screen. */
+    private void screen(long at) {
+        useKey = false;
+        useClick = false;
+        useTap = false;
+        if (--screenLeft == 0 && !handEmpty) {
+            sink.clientCloseWindow(at, 0);
+            return;
+        }
+        screenLeft = Math.max(1, screenLeft);
+        if (handEmpty) {
+            handEmpty = false;
+            sink.clientWindowClick(at, 0, 36 + slot, 0, 0);
+            return;
+        }
+        switch (cl.nextInt(16)) {
+            case 0:
+                handEmpty = true;
+                sink.clientWindowClick(at, 0, 36 + slot, 0, 0);
+                toServer.add(new long[] {at, IN_END, 0});
+                break;
+            case 1:
+                sink.clientWindowClick(at, 0, 9 + cl.nextInt(27), 0, 6);
+                if (HOTBAR[slot] == ConnectionEvents.USE_CONSUME) {
+                    handEmpty = true;
+                    toServer.add(new long[] {at, IN_END, 0});
+                }
+                break;
+            case 2:
+                // ViaVersion: a throw outside the window instead of the off-hand slot.
+                shield = false;
+                sink.clientWindowClick(at, 0, -999, 0, 0);
+                break;
+            case 3:
+                sink.clientWindowClick(at, 0, 36 + slot, 2, 3);
+                break;
+            case 4:
+            case 5:
+                sink.clientWindowClick(at, 0, 9 + cl.nextInt(27), 0, cl.nextInt(2));
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** {@code Minecraft.startUseItem}: on the player its two packets first, which it leaves to the item. */
+    private void startUse(long at) {
+        useClick = false;
+        useDelay = 4;
+        sendSlot(at, slot);
+        int item = HOTBAR[slot];
+        int sword = SwordBlocking.of(protocol, swordBlocks);
+        if (clicks) {
+            if (crosshair == ON_PLAYER) {
+                interacts++;
+                sink.clientInteractEntity(at, TARGET, true, 0.3F, cl.nextFloat() * 1.5F, cl.nextFloat() * 0.6F - 0.3F);
+                sink.clientInteractEntity(at, TARGET, false, Float.NaN, Float.NaN, Float.NaN);
+            }
+            if (Protocols.useSendsPosition(protocol) && item == ConnectionEvents.USE_BLOCK
+                    && sword == SwordBlocking.VIA_SHIELD) {
+                // The main hand's use, which ViaVersion cancels; the off hand's becomes the C08.
+                sink.clientFlying(at, true, eyeX, eyeY, eyeZ, true, eyeYaw, 10.0F, eyeGround);
+            }
+            if (Protocols.useSendsPosition(protocol) || Protocols.useCarriesRotation(protocol)) {
+                sink.clientUseRotation(at, eyeX, eyeY, eyeZ, eyeYaw, 10.0F, eyeGround);
+            }
+        }
+        uses++;
+        sink.traceItemUse(at, item);
+        sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        toServer.add(new long[] {at, IN_USE, item});
+        usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
+        usingSlot = slot;
+        using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
+        if (usingShield && !shield) {
+            deliver(at, KIND_SHIELD, 1, 0, 0);
+        }
+    }
+
+    private static final int ON_PLAYER = 1;
+    private static final int ON_BLOCK = 2;
+
+    /** The left button, the crosshair and the drop key of {@link #clicks}; true if it threw the stack in hand away. */
+    private boolean leftButton(long at) {
+        if (missTime > 0) {
+            missTime--;
+        }
+        if (cl.nextInt(5) == 0) {
+            crosshair = cl.nextInt(3);
+        }
+        // Clicks of a fight, some of them held for a dig; a butterfly click lets go and presses within a tick.
+        if (!leftKey ? cl.nextInt(3) == 0 : crosshair != ON_BLOCK && cl.nextInt(2) == 0 || cl.nextInt(12) == 0) {
+            leftKey = !leftKey;
+            leftClicks += leftKey ? 1 : 0;
+        } else if (cl.nextInt(4) == 0) {
+            leftClicks++;
+        }
+        if (cl.nextInt(400) != 0) {
+            return false;
+        }
+        sink.clientDigging(at, ConnectionEvents.DIG_DROP_STACK);
+        toServer.add(new long[] {at, IN_END, 0});
+        deliver(at, KIND_SHIELD, 0, 0, 0);
+        return true;
+    }
+
+    /** {@code Minecraft.startAttack}. */
+    private void startAttack(long at) {
+        if (missTime > 0) {
+            return;
+        }
+        if (crosshair == ON_PLAYER) {
+            attack(at);
+        } else if (crosshair == ON_BLOCK) {
+            startDig(at);
+            sink.clientSwing(at);
+        } else {
+            missTime = 10;
+            sink.clientSwing(at);
+        }
+    }
+
+    private void attack(long at) {
+        sendSlot(at, slot);
+        attacks++;
+        sink.clientAttack(at, TARGET);
+        sink.clientSwing(at);
+        if (HOTBAR[slot] == ConnectionEvents.USE_BLOCK) {
+            toServer.add(new long[] {at, IN_HIT, slot});
+        }
+    }
+
+    /** {@code MultiPlayerGameMode.startDestroyBlock} on the block it does not hit yet. */
+    private void startDig(long at) {
+        if (digging) {
+            return;
+        }
+        sendSlot(at, slot);
+        digs++;
+        digging = true;
+        digTicks = 0;
+        sink.clientDigging(at, ConnectionEvents.DIG_START);
+        sink.digTarget(at, 12, 0, 14, 1, 0, 0);
+    }
+
+    /** {@code Minecraft.continueAttack}. */
+    private void continueAttack(long at) {
+        if (!leftKey) {
+            missTime = 0;
+        }
+        if (missTime > 0 || using) {
+            return;
+        }
+        if (leftKey && crosshair == ON_BLOCK) {
+            startDig(at);
+            sink.clientSwing(at);
+            if (++digTicks > 40) {
+                digging = false;
+                sink.clientDigging(at, ConnectionEvents.DIG_FINISH);
+            }
+        } else if (digging && cheat != Cheat.HIT_DIGGING) {
+            digging = false;
+            sink.clientDigging(at, ConnectionEvents.DIG_ABORT);
+        } else if (digging && ++digTicks > 40) {
+            digging = false;
+            cheatTicks++;
+            sink.clientDigging(at, ConnectionEvents.DIG_FINISH);
+        }
     }
 
     /** {@code MultiPlayerGameMode.ensureHasSentCarriedItem}. */
@@ -950,6 +1205,9 @@ public final class ModernMovementSimulation {
             long[] p = toServer.poll();
             if (p[1] == IN_SPRINT) {
                 serverSprint = p[2] == 1;
+            } else if (p[1] == IN_HIT) {
+                sink.serverSetSlot(t, 0, 36 + (int) p[2]);
+                deliver(t, KIND_STACK, p[2], 0, 0);
             } else {
                 serverUse = p[1] == IN_USE ? (int) p[2] : ConnectionEvents.USE_NONE;
                 serverEating = EAT_TICKS;

@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateViaCombat;
+import com.rajozost.anticheat.core.check.LateViaKillAura;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -175,6 +176,7 @@ public final class CheckService implements ViolationSink {
     private volatile boolean blinkSetback = true;
     private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
+    private volatile boolean itemUseFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     private volatile long banMinutes = DEFAULT_BAN_MINUTES;
     private volatile BanRules banRules = BanRules.DEFAULT;
@@ -731,6 +733,7 @@ public final class CheckService implements ViolationSink {
         validateHits = file.getBoolean("mitigation.validate-hits", true);
         cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", true);
         swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
+        itemUseFix = file.getBoolean("mitigation.item-use-fix", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
         banMinutes = Math.max(0L, file.getLong("punishment.ban-minutes", DEFAULT_BAN_MINUTES));
@@ -970,6 +973,11 @@ public final class CheckService implements ViolationSink {
     /** End a sword block the server still holds when the player attacks, or opens or closes a window. */
     public boolean swordBlockFix() {
         return swordBlockFix;
+    }
+
+    /** End a meal, drink or bow draw the server goes on with when the player attacks in it. */
+    public boolean itemUseFix() {
+        return itemUseFix;
     }
 
     public boolean cancelImpossibleHits() {
@@ -1502,7 +1510,8 @@ public final class CheckService implements ViolationSink {
             session.register(new HitSelectChecks(cfg, sink));
             session.register(new ShiftChecks(cfg, sink));
             session.context().addAttackListener(checks);
-            session.register(new KillAuraChecks(cfg, sink, session.camera()));
+            // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like NoSlowA.
+            session.register(new KillAuraChecks(cfg, sink, session.camera(), via));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
             session.register(new AutoBlockChecks(cfg, sink, via));
             // The release's break speeds (BreakSpeed: its tool and hardness rules) and dig order; spans that may hold
@@ -1710,10 +1719,8 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(route);
         // KillAura and AutoClicker as for a client the server's ViaVersion translates (their 1.9+ branches), made
         // only once the client is named 1.9+.
-        LateViaCombat aura = LateViaCombat.lazy(session::versionMisjudged,
-                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera()));
-        session.context().addAttackListener(aura);
-        session.context().addTickListener(aura);
+        session.context().addListeners(new LateViaKillAura(session::versionMisjudged,
+                () -> new KillAuraChecks(cfg, v -> judgeHeld(session, v), session.camera())));
         session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
                 () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
         // Refill of a 1.12+ client, whose own inventory opens without a packet; idle for every other.
