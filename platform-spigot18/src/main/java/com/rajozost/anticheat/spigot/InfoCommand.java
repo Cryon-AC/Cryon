@@ -29,6 +29,7 @@ import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
@@ -213,7 +214,7 @@ final class InfoCommand {
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
-                    || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
+                    || AntiFireballChecks.judges(type) || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
@@ -863,6 +864,14 @@ final class InfoCommand {
         if (tower != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TowerA %d tower placements, %d failed / %d flags"
                     + " (buffer %.2f)", tower.placementsJudged(), tower.failures(), tower.violations(), tower.buffer()));
+        }
+        AntiFireballChecks fireball = session.check(AntiFireballChecks.class);
+        if (fireball != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AntiFireballA %d fireball hits judged, %d"
+                    + " failed / %d flags, AntiFireballB %d hits on small fireballs or skulls / %d flags",
+                    fireball.judged(), fireball.failures(CheckType.ANTIFIREBALL_A),
+                    fireball.violations(CheckType.ANTIFIREBALL_A), fireball.failures(CheckType.ANTIFIREBALL_B),
+                    fireball.violations(CheckType.ANTIFIREBALL_B)));
         }
         HorseJumpChecks horseJump = session.check(HorseJumpChecks.class);
         if (horseJump != null) {

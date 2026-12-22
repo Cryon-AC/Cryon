@@ -437,6 +437,8 @@ public final class CheckConfig {
      * {@code decay}; the second within a few is confirmed. margin = extra ticks tolerated.
      */
     public static final CheckSettings TIMER_EXPLOIT_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
+    /** AntiFireballA/B: exact, a failure weighs 2; A's margin is box growth in blocks (Reach's geometry, no slack). */
+    public static final CheckSettings ANTIFIREBALL_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
     /** HorseJumpA: exact client counter; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings HORSEJUMP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
     /** AutoRespawnA: exact button delay; margin = ticks of slack below 20; the second early respawn is confirmed. */
@@ -768,6 +770,9 @@ public final class CheckConfig {
                 return SCAFFOLD_H_SETTINGS;
             case SCAFFOLD_I:
                 return SCAFFOLD_I_SETTINGS;
+            case ANTIFIREBALL_A:
+            case ANTIFIREBALL_B:
+                return ANTIFIREBALL_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
             case AUTORESPAWN_A:

@@ -44,6 +44,7 @@ import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
@@ -420,7 +421,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
@@ -448,7 +449,7 @@ public final class CheckService implements ViolationSink {
             CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
             CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A,
             CheckType.REFILL_B, CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A,
-            CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
+            CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O,
@@ -1615,6 +1616,7 @@ public final class CheckService implements ViolationSink {
         session.register(new TowerChecks(cfg, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
         session.register(new HorseJumpChecks(cfg, sink));
+        session.register(new AntiFireballChecks(cfg, sink));
         // AutoRespawn: flying packets from the first death packet (S19/S06) to the respawn C16; O(1) per packet.
         session.register(new AutoRespawnChecks(cfg, sink));
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.

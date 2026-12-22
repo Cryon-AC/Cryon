@@ -844,6 +844,26 @@ final class SimScenarios {
         s.add(automation("sim-invmanager-no-open", "cheat", "RefillA,InventoryWalkA", "the same with open inventory off:"
                 + " 1-3 clicks in one tick, no C16 and no C0D", 352, Activity.INVENTORY_WALK, Module.INVMANAGER_NO_OPEN,
                 c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-fireballs", "legit", "-", "large fireballs every 3-6 s (a ghast's or thrown): turns to"
+                + " them, clicks when they seem close, hits what the crosshair picks", 353, Activity.FIREBALLS,
+                Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-fireballs-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 354,
+                Activity.FIREBALLS, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-legit-small-fireballs", "legit", "-", "a blaze's small fireballs: swings at them, the"
+                + " crosshair never picks one", 355, Activity.SMALL_FIREBALLS, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-antifireball", "cheat", "AntiFireballA", "AntiFireball: range 4.5, silent rotation to the"
+                + " nearest point, from the fireball's 11th tick", 356, Activity.FIREBALLS, Module.ANTIFIREBALL,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-antifireball-no-rotate", "cheat", "AntiFireballA", "AntiFireball with rotations off: hits"
+                + " whatever is within 4.5, wherever it looks", 357, Activity.FIREBALLS, Module.ANTIFIREBALL_NO_ROTATE,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-antifireball-small", "cheat", "AntiFireballB", "AntiFireball against a blaze: hits small"
+                + " fireballs", 358, Activity.SMALL_FIREBALLS, Module.ANTIFIREBALL, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
@@ -1122,7 +1142,7 @@ final class SimScenarios {
      * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
      */
     static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastEat", "Regen", "FastBow", "AutoFish",
-            "AutoRespawn", "HorseJump", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
+            "AutoRespawn", "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
             "PingSpoof", "FakeLag", "LagScore"};
 
     private static Scenario automation(String name, String label, String expected, String notes, long seed,

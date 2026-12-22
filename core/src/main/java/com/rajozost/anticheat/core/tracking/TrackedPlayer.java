@@ -39,7 +39,7 @@ import java.util.Arrays;
  * so the ticks a branch takes over any stretch never exceed what the time between those packets allows: skipped ticks
  * cannot pile up one packet at a time (until 2026-12-21 each packet could take as many as the last second allowed).
  */
-public final class TrackedPlayer {
+public final class TrackedPlayer implements PickTarget {
 
     public static final int MAX_BRANCHES = 32;
     /** Branches closer than this are merged (the radius absorbs the difference). */

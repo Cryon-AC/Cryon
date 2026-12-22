@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
@@ -78,6 +79,8 @@ public final class PlayerContext implements ConnectionEvents {
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
+    /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
+    private final Fireballs fireballs = new Fireballs();
     /** Time of the last {@code traceSelfState}: spawns written with it start a trace or replay segment. */
     private long snapshotNanos = Long.MIN_VALUE;
     /**
@@ -330,6 +333,13 @@ public final class PlayerContext implements ConnectionEvents {
     private final ResumedDig resumedDig = new ResumedDig();
     /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span that no dig of the client allows, or -1. */
     private int strayDigThisTick = -1;
+    /** AntiFireball: this tick's judged hits on large fireballs and the worst of them (AttackQueue.judgeFireball). */
+    private int fireballHitsThisTick;
+    private double fireballReachExpansion;
+    private double fireballRayDistance;
+    private double fireballReachLimit;
+    /** AntiFireball: the type of a fireball the mouse-over cannot pick that was hit this tick, or -1. */
+    private int unpickableHitThisTick = -1;
     /** Teleport answers matched by the previous tick-ending flying packet ({@link #teleportedAfterPick}). */
     private long answersAtTickEnd;
 
@@ -885,7 +895,10 @@ public final class PlayerContext implements ConnectionEvents {
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             attacks.onTick(nanos);
+            // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
+            fireballs.beforePick(latency.ackedSequence());
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick && tickGap == 0);
+            fireballs.advance();
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
             entities.tick(latency.ackedSequence(), viewerX, viewerZ);
@@ -959,6 +972,8 @@ public final class PlayerContext implements ConnectionEvents {
             deadActionThisTick = -1;
             illegalAbilitiesThisTick = -1;
             strayDigThisTick = -1;
+            fireballHitsThisTick = 0;
+            unpickableHitThisTick = -1;
             window.endTick();
             inputKeysThroughout = inputKeys;
         }
@@ -1723,7 +1738,18 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                  int speedY, int speedZ) {
+        if (Fireballs.isFireball(type)) {
+            fireballs.onSpawn(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ, latency.sentSequence());
+        }
+    }
+
+    @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (fireballs.any()) {
+            fireballs.onMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        }
         TrackedPlayer player = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
@@ -1737,6 +1763,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        if (fireballs.any()) {
+            // The 1.8.9 client puts it at the server position (handleEntityMovement), as a move of 0 does.
+            fireballs.onMove(entityId, 0, 0, 0, latency.sentSequence());
+        }
         TrackedPlayer player = entities.onRotation(entityId, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
@@ -1767,6 +1797,9 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
+        if (fireballs.any()) {
+            fireballs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        }
         TrackedPlayer player = entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
@@ -1789,6 +1822,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             mobs.onDestroy(id, seq);
             mobHulls.onDestroy(id, seq);
+            fireballs.onDestroy(id, seq);
         }
     }
 
@@ -1904,6 +1938,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverRespawn(long nanos) {
         charge.newPlayer(latency.sentSequence());
+        fireballs.clear();
         life.respawn(latency.sentSequence());
         border.respawn(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
@@ -1954,6 +1989,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         charge.newPlayer(latency.sentSequence());
+        fireballs.clear();
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
@@ -1999,6 +2035,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
         if (selfEntityId == -1 || entityId != selfEntityId) {
+            fireballs.onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
         serverMotionSeq = latency.sentSequence();
@@ -2457,6 +2494,11 @@ public final class PlayerContext implements ConnectionEvents {
         return mobHulls;
     }
 
+    /** The fireballs this client shows ({@link Fireballs}). */
+    public Fireballs fireballs() {
+        return fireballs;
+    }
+
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */
     public EntityTracker mobs() {
         return mobs;
@@ -2799,6 +2841,49 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int strayDigThisTick() {
         return strayDigThisTick;
+    }
+
+    /**
+     * A hit on a fireball resolved this tick: {@code type} is its {@code S0E} type; for a large one the box growth
+     * every look and branch needs to be hit within {@code reachLimit} (0: some could) and the nearest ray entry
+     * ({@link com.rajozost.anticheat.geometry.Intersections#MISS} if no look meets it); NaN for one that cannot be
+     * picked.
+     */
+    void fireballHit(int type, double reachExpansion, double rayDistance, double reachLimit) {
+        if (type != Fireballs.LARGE) {
+            unpickableHitThisTick = type;
+            return;
+        }
+        if (fireballHitsThisTick == 0 || reachExpansion > fireballReachExpansion) {
+            fireballReachExpansion = reachExpansion;
+            fireballRayDistance = rayDistance;
+            fireballReachLimit = reachLimit;
+        }
+        fireballHitsThisTick++;
+    }
+
+    /** Valid during {@link TickListener} callbacks: hits on large fireballs judged this tick (AntiFireballA). */
+    public int fireballHitsThisTick() {
+        return fireballHitsThisTick;
+    }
+
+    /** The worst of this tick's judged fireball hits: how much its box must grow to be hit within reach. */
+    public double fireballReachExpansion() {
+        return fireballReachExpansion;
+    }
+
+    /** The worst hit's nearest ray entry, {@code Intersections.MISS} when no look meets the box. */
+    public double fireballRayDistance() {
+        return fireballRayDistance;
+    }
+
+    public double fireballReachLimit() {
+        return fireballReachLimit;
+    }
+
+    /** Valid during {@link TickListener} callbacks: the type of an unpickable fireball hit this tick, or -1. */
+    public int unpickableHitThisTick() {
+        return unpickableHitThisTick;
     }
 
     /**

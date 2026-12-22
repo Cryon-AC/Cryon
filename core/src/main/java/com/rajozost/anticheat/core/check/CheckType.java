@@ -445,6 +445,10 @@ public enum CheckType {
     BADPACKETS_X("BadPackets", "X", "stopped digging a block it never started"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
+    /** Hit on a large fireball no look of the tick met within reach (AntiFireball). */
+    ANTIFIREBALL_A("AntiFireball", "A", "hit a fireball out of reach or not under the crosshair"),
+    /** Exact: hit on a small fireball or wither skull, which the mouse-over never picks (AntiFireball). */
+    ANTIFIREBALL_B("AntiFireball", "B", "hit a small fireball or wither skull no crosshair can pick"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */
     AUTORESPAWN_A("AutoRespawn", "A", "respawned before the death screen's buttons work"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */

@@ -1,6 +1,10 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -63,7 +67,14 @@ public final class AutomationSimulation {
          * Walks up and down a stone lane (x 0.5 to 30.5) and opens the inventory on the way: keys released, coasts,
          * shift-clicks 1-3 items, closes after 0.8-2.5 s and walks on.
          */
-        INVENTORY_WALK
+        INVENTORY_WALK,
+        /**
+         * Large fireballs fly at the player every 3-6 s (a ghast's, or thrown by a plugin with a speed of their own):
+         * turns to each, clicks once it seems close enough and hits it when the crosshair picks it (3.0 blocks).
+         */
+        FIREBALLS,
+        /** The same with a blaze's small fireballs, which no crosshair picks: turns to them and swings. */
+        SMALL_FIREBALLS
     }
 
     /**
@@ -129,7 +140,14 @@ public final class AutomationSimulation {
         /** InvManager/AutoArmor while walking, "open inventory" on: {@code C16}, 1-3 clicks and {@code C0D} in one tick. */
         INVMANAGER_SILENT,
         /** The same with "open inventory" off: 1-3 clicks in one tick, no {@code C16} and no {@code C0D}. */
-        INVMANAGER_NO_OPEN
+        INVMANAGER_NO_OPEN,
+        /**
+         * AntiFireball (FDPClient's defaults): from the fireball's 11th tick, once its next position is within
+         * {@code moduleRange} of the eye, a silent rotation to the nearest point of its box, then the hit.
+         */
+        ANTIFIREBALL,
+        /** AntiFireball with rotations off: hits it as soon as its box is within range, whatever the look. */
+        ANTIFIREBALL_NO_ROTATE
     }
 
     public static final class Config {
@@ -147,6 +165,8 @@ public final class AutomationSimulation {
         public double useTimer = 1.22D;
         /** Module delay between actions, ms ({@code -1}: the module's default). */
         public long moduleDelayMs = -1;
+        /** AntiFireball's range, blocks to the box the crosshair picks. */
+        public double moduleRange = 4.5D;
         public long offsetNanos;
         /**
          * Fishing: the plugin's AutoFishB bait as {@code FishBaitService} sends it (silent variant: a one-tick dip no
@@ -191,6 +211,8 @@ public final class AutomationSimulation {
     private static final int UP_STEER_IDLE = 18;
     private static final int UP_PLACE_RAW = 19;
     private static final int UP_DIG_RAW = 20;
+    private static final int UP_SWING = 21;
+    private static final int UP_ATTACK = 22;
 
     // Packets to the client.
     private static final int DOWN_TX = 0;
@@ -202,6 +224,11 @@ public final class AutomationSimulation {
     private static final int DOWN_TELEPORT = 6;
     private static final int DOWN_BAIT = 7;
     private static final int DOWN_OPEN_WINDOW = 8;
+    private static final int DOWN_BALL_SPAWN = 9;
+    private static final int DOWN_BALL_TELEPORT = 10;
+    private static final int DOWN_BALL_MOVE = 11;
+    private static final int DOWN_BALL_VELOCITY = 12;
+    private static final int DOWN_BALL_DESTROY = 13;
     /** Items a chest holds (1.8 ids): stone, cobblestone, iron, diamond, golden apple, arrow, steak, potion. */
     private static final int[] CHEST_ITEMS = {1, 4, 265, 264, 322, 262, 364, 373};
 
@@ -215,6 +242,8 @@ public final class AutomationSimulation {
         final float pitch;
         /** The player's x (flying packets, teleports). */
         double x = 0.5D;
+        /** A fireball packet's fields as sent: position or delta (1/32), speed (1/8000). */
+        int[] ball;
 
         Packet(int kind, long a, int b, int c, float yaw, float pitch) {
             this.kind = kind;
@@ -237,6 +266,68 @@ public final class AutomationSimulation {
     private final Random hand;
     /** The links' draws. */
     private final Random net;
+
+    /** A fireball in the server's or the client's world. */
+    private static final class Ball {
+        int id;
+        double x;
+        double y;
+        double z;
+        double mx;
+        double my;
+        double mz;
+        double ax;
+        double ay;
+        double az;
+        /** Server: the tracker's last sent position; client: {@code serverPos}. */
+        int fx;
+        int fy;
+        int fz;
+        int age;
+        /** Hit by this client (its own copy flies away). */
+        boolean hit;
+        /** The hand's first tick on it, and the distance at which it clicks. */
+        long noticedTick;
+        double clickAt;
+
+        /** {@code EntityFireball.onUpdate}: move, accelerate, slow down. */
+        void tick() {
+            x += mx;
+            y += my;
+            z += mz;
+            mx = (mx + ax) * (double) 0.95F;
+            my = (my + ay) * (double) 0.95F;
+            mz = (mz + az) * (double) 0.95F;
+            age++;
+        }
+
+        /** {@code EntityFireball.attackEntityFrom}: flies off along the look, on the server and on the client. */
+        void deflect(Vec3 look) {
+            mx = look.x;
+            my = look.y;
+            mz = look.z;
+            ax = mx * 0.1D;
+            ay = my * 0.1D;
+            az = mz * 0.1D;
+        }
+    }
+
+    private final List<Ball> serverBalls = new ArrayList<>();
+    private final List<Ball> clientBalls = new ArrayList<>();
+    private int nextBall = 500;
+    private long nextBallAt = 3_000;
+    /** The look the server knows. */
+    private float serverYaw;
+    private float serverPitch;
+    /** {@code rotationYawHead}: the yaw of the last tick, which the 1.8.9 mouse-over looks along. */
+    private float headYaw;
+    private int leftClickCounter;
+    private long nextClickTick;
+    /** The module's rotation of the last tick, NaN when it had none. */
+    private float moduleYaw = Float.NaN;
+    private float modulePitch;
+    private final Vec3 look = new Vec3();
+    private final Aabb pickBox = new Aabb();
 
     private final ArrayDeque<Packet> up = new ArrayDeque<>();
     private final ArrayDeque<Packet> down = new ArrayDeque<>();
@@ -423,6 +514,9 @@ public final class AutomationSimulation {
             send(down, t, new Packet(DOWN_TELEPORT, 0, 0, 0, toYaw, toPitch).at(serverX));
             nextTeleportAt = t + 8_000 + hand.nextInt(20_000);
         }
+        if (fireballs()) {
+            serverFireballs(t, nanos);
+        }
         if (cfg.activity == Activity.FISH && hookOut) {
             if (biteAt >= 0 && t >= biteAt && biteUntil < 0) {
                 // The splash at the own hook (EntityFishHook.onUpdate), and the plugin's transaction after it.
@@ -542,6 +636,10 @@ public final class AutomationSimulation {
             case UP_FLYING:
                 boolean hasPos = (p.b & 1) != 0;
                 boolean hasLook = (p.b & 2) != 0;
+                if (hasLook) {
+                    serverYaw = p.yaw;
+                    serverPitch = p.pitch;
+                }
                 sink.clientFlying(nanos, hasPos, hasPos ? p.x : 0, hasPos ? 64.0D : 0, hasPos ? 0.5D : 0, hasLook,
                         hasLook ? p.yaw : 0F, hasLook ? p.pitch : 0F, true);
                 serverUpdate(t, nanos);
@@ -643,6 +741,13 @@ public final class AutomationSimulation {
                 sink.clientClickAction(nanos, (int) p.a);
                 sink.clientClickedItem(nanos, p.c);
                 sink.clientWindowClick(nanos, serverWindow, p.b, 0, 1);
+                break;
+            case UP_SWING:
+                sink.clientSwing(nanos);
+                break;
+            case UP_ATTACK:
+                sink.clientAttack(nanos, (int) p.a);
+                serverHit((int) p.a, t, nanos);
                 break;
             case UP_RIDING_JUMP:
                 sink.clientRidingJump(nanos, (int) p.a);
@@ -748,6 +853,13 @@ public final class AutomationSimulation {
                         biteSeenTick = tick;
                     }
                     break;
+                case DOWN_BALL_SPAWN:
+                case DOWN_BALL_TELEPORT:
+                case DOWN_BALL_MOVE:
+                case DOWN_BALL_VELOCITY:
+                case DOWN_BALL_DESTROY:
+                    seeFireball(p);
+                    break;
                 case DOWN_RESPAWN:
                     awaitingRespawn = false;
                     awaitingTeleport = true;
@@ -850,6 +962,12 @@ public final class AutomationSimulation {
                 sendYaw = yaw;
                 sendPitch = pitch;
                 break;
+            case FIREBALLS:
+            case SMALL_FIREBALLS:
+                fireball(t);
+                sendYaw = Float.isNaN(moduleYaw) ? yaw : moduleYaw;
+                sendPitch = Float.isNaN(moduleYaw) ? pitch : modulePitch;
+                break;
             case IDLE:
             case TELEPORTS:
                 lookAround();
@@ -868,6 +986,10 @@ public final class AutomationSimulation {
         flying(t, sendYaw, sendPitch);
         for (Packet p : post) {
             send(up, t, p);
+        }
+        headYaw = sendYaw;
+        for (Ball b : clientBalls) {
+            b.tick();
         }
     }
 
@@ -1206,6 +1328,287 @@ public final class AutomationSimulation {
         motionX *= GROUND_FRICTION;
         if (Math.abs(motionX) < 0.005D) {
             motionX = 0.0D;
+        }
+    }
+
+    // ------------------------------------------------------------- fireballs
+
+    private boolean fireballs() {
+        return cfg.activity == Activity.FIREBALLS || cfg.activity == Activity.SMALL_FIREBALLS;
+    }
+
+    private static final double EYE_Y = 64.0D + (double) 1.62F;
+    /** {@code EntityFireball.getCollisionBorderSize}. */
+    private static final double BALL_BORDER = 1.0D;
+
+    private double ballSize() {
+        return cfg.activity == Activity.FIREBALLS ? 1.0D : (double) 0.3125F;
+    }
+
+    private static int fixed(double v) {
+        return (int) Math.floor(v * 32.0D);
+    }
+
+    /** {@code EntityFireball.onUpdate}, then {@code EntityTrackerEntry} (every 10th tick) for each fireball. */
+    private void serverFireballs(long t, long nanos) {
+        for (int i = serverBalls.size() - 1; i >= 0; i--) {
+            Ball b = serverBalls.get(i);
+            b.tick();
+            double dx = b.x - 0.5D;
+            double dy = b.y - 65.0D;
+            double dz = b.z - 0.5D;
+            if (dx * dx + dy * dy + dz * dz < 0.8D || b.age > 60 || b.y < 63.5D) {
+                serverBalls.remove(i);
+                sink.serverDestroyEntities(nanos, new int[]{b.id});
+                ball(DOWN_BALL_DESTROY, b.id, t, 0, 0, 0);
+                postTransaction(t, nanos);
+                continue;
+            }
+            if (b.age % 10 == 0) {
+                int nx = fixed(b.x);
+                int ny = fixed(b.y);
+                int nz = fixed(b.z);
+                int mx = nx - b.fx;
+                int my = ny - b.fy;
+                int mz = nz - b.fz;
+                if (Math.max(Math.abs(mx), Math.max(Math.abs(my), Math.abs(mz))) >= 128) {
+                    sink.serverEntityTeleport(nanos, b.id, nx, ny, nz, false);
+                    ball(DOWN_BALL_TELEPORT, b.id, t, nx, ny, nz);
+                } else {
+                    sink.serverEntityRelativeMove(nanos, b.id, mx, my, mz, false);
+                    ball(DOWN_BALL_MOVE, b.id, t, mx, my, mz);
+                }
+                b.fx = nx;
+                b.fy = ny;
+                b.fz = nz;
+                postTransaction(t, nanos);
+            }
+        }
+        if (t < nextBallAt) {
+            return;
+        }
+        nextBallAt = t + 3_000 + hand.nextInt(3_000);
+        // From 16-28 blocks away, up to 60 degrees beside the camera, aimed at the player's head or a little off.
+        double bearing = Math.toRadians(yaw + (hand.nextDouble() - 0.5D) * 120.0D);
+        double distance = 16.0D + hand.nextDouble() * 12.0D;
+        Ball b = new Ball();
+        b.id = nextBall++;
+        b.x = 0.5D - Math.sin(bearing) * distance;
+        b.y = 65.0D + hand.nextDouble() * 6.0D;
+        b.z = 0.5D + Math.cos(bearing) * distance;
+        double dx = 0.5D + (hand.nextDouble() - 0.5D) - b.x;
+        double dy = EYE_Y - ballSize() / 2.0D + (hand.nextDouble() - 0.5D) - b.y;
+        double dz = 0.5D + (hand.nextDouble() - 0.5D) - b.z;
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        b.ax = dx / length * 0.1D;
+        b.ay = dy / length * 0.1D;
+        b.az = dz / length * 0.1D;
+        b.fx = fixed(b.x);
+        b.fy = fixed(b.y);
+        b.fz = fixed(b.z);
+        serverBalls.add(b);
+        int[] speed = {(int) (b.ax * 8000.0D), (int) (b.ay * 8000.0D), (int) (b.az * 8000.0D)};
+        sink.serverSpawnObject(nanos, b.id, cfg.activity == Activity.FIREBALLS ? 63 : 64, b.fx, b.fy, b.fz, speed[0],
+                speed[1], speed[2]);
+        Packet spawn = new Packet(DOWN_BALL_SPAWN, b.id, 0, 0, 0F, 0F);
+        spawn.ball = new int[]{b.fx, b.fy, b.fz, speed[0], speed[1], speed[2]};
+        send(down, t, spawn);
+        if (hand.nextInt(3) == 0) {
+            // A plugin's: thrown with a speed of its own (S12 in the same tick).
+            double v = 0.3D + hand.nextDouble() * 0.7D;
+            serverVelocity(b, b.ax * 10.0D * v, b.ay * 10.0D * v, b.az * 10.0D * v, t, nanos);
+        }
+        postTransaction(t, nanos);
+    }
+
+    private void serverVelocity(Ball b, double vx, double vy, double vz, long t, long nanos) {
+        b.mx = vx;
+        b.my = vy;
+        b.mz = vz;
+        int x8 = (int) (vx * 8000.0D);
+        int y8 = (int) (vy * 8000.0D);
+        int z8 = (int) (vz * 8000.0D);
+        sink.serverEntityVelocity(nanos, b.id, x8, y8, z8);
+        ball(DOWN_BALL_VELOCITY, b.id, t, x8, y8, z8);
+    }
+
+    private void ball(int kind, int id, long t, int a, int b, int c) {
+        Packet p = new Packet(kind, id, 0, 0, 0F, 0F);
+        p.ball = new int[]{a, b, c};
+        send(down, t, p);
+    }
+
+    /** {@code PlayerConnection.a(PacketPlayInUseEntity)}: within 6 blocks the fireball flies off along the look. */
+    private void serverHit(int id, long t, long nanos) {
+        for (Ball b : serverBalls) {
+            double dx = b.x - 0.5D;
+            double dy = b.y - 64.0D;
+            double dz = b.z - 0.5D;
+            if (b.id == id && cfg.activity == Activity.FIREBALLS && dx * dx + dy * dy + dz * dz < 36.0D) {
+                b.deflect(LookVector.vanilla(serverYaw, serverPitch, look));
+                serverVelocity(b, b.mx, b.my, b.mz, t, nanos);
+                postTransaction(t, nanos);
+                return;
+            }
+        }
+    }
+
+    /** {@code NetHandlerPlayClient} for the fireball packets. */
+    private void seeFireball(Packet p) {
+        int[] v = p.ball;
+        if (p.kind == DOWN_BALL_SPAWN) {
+            Ball b = new Ball();
+            b.id = (int) p.a;
+            b.fx = v[0];
+            b.fy = v[1];
+            b.fz = v[2];
+            b.x = v[0] / 32.0D;
+            b.y = v[1] / 32.0D;
+            b.z = v[2] / 32.0D;
+            double ax = v[3] / 8000.0D;
+            double ay = v[4] / 8000.0D;
+            double az = v[5] / 8000.0D;
+            double length = (double) (float) Math.sqrt(ax * ax + ay * ay + az * az);
+            b.ax = ax / length * 0.1D;
+            b.ay = ay / length * 0.1D;
+            b.az = az / length * 0.1D;
+            b.noticedTick = tick + ticks(250, 700);
+            // Timed by eye: often a little too early (a miss blocks the next click for 10 ticks) or too late.
+            b.clickAt = 2.2D + hand.nextDouble() * 1.6D;
+            clientBalls.add(b);
+            return;
+        }
+        for (int i = 0; i < clientBalls.size(); i++) {
+            Ball b = clientBalls.get(i);
+            if (b.id != p.a) {
+                continue;
+            }
+            if (p.kind == DOWN_BALL_DESTROY) {
+                clientBalls.remove(i);
+                return;
+            }
+            if (p.kind == DOWN_BALL_VELOCITY) {
+                b.mx = v[0] / 8000.0D;
+                b.my = v[1] / 8000.0D;
+                b.mz = v[2] / 8000.0D;
+                return;
+            }
+            boolean teleport = p.kind == DOWN_BALL_TELEPORT;
+            b.fx = teleport ? v[0] : b.fx + v[0];
+            b.fy = teleport ? v[1] : b.fy + v[1];
+            b.fz = teleport ? v[2] : b.fz + v[2];
+            double nx = b.fx / 32.0D;
+            double ny = b.fy / 32.0D;
+            double nz = b.fz / 32.0D;
+            if (!teleport || Math.abs(b.x - nx) >= 0.03125D || Math.abs(b.y - ny) >= 0.015625D
+                    || Math.abs(b.z - nz) >= 0.03125D) {
+                b.x = nx;
+                b.y = ny;
+                b.z = nz;
+            }
+            if (hand.nextInt(5) == 0) {
+                // Beside a block: Entity.setPositionAndRotation2 lifts it onto the block (the server's flies on).
+                b.y += hand.nextDouble() * 2.0D;
+            }
+            return;
+        }
+    }
+
+    /** The box the crosshair picks: the fireball's, grown by its border, {@code ahead} ticks of motion further on. */
+    private Aabb pickBox(Ball b, double ahead) {
+        double half = ballSize() / 2.0D + BALL_BORDER;
+        double bx = b.x + b.mx * ahead;
+        double by = b.y + b.my * ahead;
+        double bz = b.z + b.mz * ahead;
+        return pickBox.set(bx - half, by - BALL_BORDER, bz - half, bx + half, by + ballSize() + BALL_BORDER,
+                bz + half);
+    }
+
+    /** One tick with fireballs coming: by hand, or AntiFireball does it. */
+    private void fireball(long t) {
+        boolean module = cfg.module == Module.ANTIFIREBALL || cfg.module == Module.ANTIFIREBALL_NO_ROTATE;
+        if (leftClickCounter > 0) {
+            leftClickCounter--;
+        }
+        Ball target = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Ball b : clientBalls) {
+            double d = Intersections.pointDistance(0.5D, EYE_Y, 0.5D, pickBox(b, 0.0D));
+            if (!b.hit && d < nearest) {
+                nearest = d;
+                target = b;
+            }
+        }
+        if (module) {
+            antiFireball(t, target, nearest);
+            lookAround();
+            return;
+        }
+        if (target == null || tick < target.noticedTick) {
+            lookAround();
+            return;
+        }
+        // Turns to it: most of the way each tick, never quite on the centre.
+        double dx = target.x - 0.5D + hand.nextGaussian() * 0.15D;
+        double dy = target.y + ballSize() / 2.0D - EYE_Y + hand.nextGaussian() * 0.15D;
+        double dz = target.z - 0.5D + hand.nextGaussian() * 0.15D;
+        float toYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float toPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        float turn = (toYaw - yaw) % 360.0F;
+        turn = turn > 180.0F ? turn - 360.0F : turn < -180.0F ? turn + 360.0F : turn;
+        float share = 0.35F + hand.nextFloat() * 0.3F;
+        // Clicks before the turn of this tick's frames counts for the yaw: the mouse-over uses the last tick's.
+        pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (toPitch - pitch) * share));
+        if (nearest <= target.clickAt && leftClickCounter == 0 && tick >= nextClickTick) {
+            nextClickTick = tick + ticks(90, 170);
+            out(t, UP_SWING, 0, 0, 0);
+            LookVector.vanilla(headYaw, pitch, look);
+            if (cfg.activity == Activity.FIREBALLS && Intersections.rayEntryDistance(0.5D, EYE_Y, 0.5D, look.x, look.y,
+                    look.z, pickBox(target, 0.0D)) <= 3.0D) {
+                out(t, UP_ATTACK, target.id, 0, 0);
+                target.hit = true;
+                target.deflect(look);
+            } else {
+                // Minecraft.clickMouse: a click on nothing blocks the next ones for 10 ticks.
+                leftClickCounter = 10;
+            }
+        }
+        yaw += turn * share;
+    }
+
+    /** AntiFireball: hits with the rotation of the last tick once it faces the box in range, then turns further. */
+    private void antiFireball(long t, Ball target, double distance) {
+        boolean rotates = cfg.module == Module.ANTIFIREBALL;
+        float lastYaw = moduleYaw;
+        float lastPitch = modulePitch;
+        moduleYaw = Float.NaN;
+        if (target == null || target.age <= 10) {
+            return;
+        }
+        double next = Intersections.pointDistance(0.5D, EYE_Y, 0.5D, pickBox(target, 1.0D));
+        if (next >= distance && next > 0.0D || next > cfg.moduleRange) {
+            return;
+        }
+        Aabb box = pickBox(target, 0.0D);
+        boolean faced = rotates ? !Float.isNaN(lastYaw) && Intersections.rayEntryDistance(0.5D, EYE_Y, 0.5D,
+                LookVector.vanilla(lastYaw, lastPitch, look).x, look.y, look.z, box) <= cfg.moduleRange
+                : distance <= cfg.moduleRange;
+        if (faced) {
+            out(t, UP_SWING, 0, 0, 0);
+            out(t, UP_ATTACK, target.id, 0, 0);
+            target.hit = true;
+            target.deflect(LookVector.vanilla(headYaw, pitch, look));
+        }
+        if (rotates) {
+            double dx = Math.max(box.minX, Math.min(box.maxX, 0.5D)) - 0.5D;
+            double dy = Math.max(box.minY, Math.min(box.maxY, EYE_Y)) - EYE_Y;
+            double dz = Math.max(box.minZ, Math.min(box.maxZ, 0.5D)) - 0.5D;
+            if (dx == 0.0D && dz == 0.0D) {
+                dx = target.x - 0.5D;
+                dz = target.z - 0.5D;
+            }
+            moduleYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+            modulePitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
         }
     }
 
