@@ -264,6 +264,10 @@ at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 m
 2026-12-22 (#303) also ScaffoldA-I, TowerA and FastPlaceA-C with the release's block pick (`version.BlockPick`: eye
 heights, look, pick yaw, 1.14+ hits inside a block, fire from 1.16) and every tick a span may hold, only flags: the
 bridging simulator as 13 releases 0 failures, a scaffold module confirmed on each, 140 vanilla fuzz seeds 0 flags.
+From 2026-12-22 (#303) also InteractA-D, FastBreakA, AutoToolA and NukerA-C, only flags: the release's pick for digs
+(`BlockPick`, pick border 0 from 1.9, a 1.14+ viewer's crouching covers), its tool and hardness rules
+(`BreakSpeed.modernStrength`: buttons, infested blocks, pistons, hoe from 1.16, shears on vines from 1.16.2) and dig
+order (START before the swing, a swing per digging tick bounding the ticks a span may hold).
 Version branches for the other checks follow in phases (aim, movement, live test per version); 1.21.x first.
 
 Not checks, but in `main`:

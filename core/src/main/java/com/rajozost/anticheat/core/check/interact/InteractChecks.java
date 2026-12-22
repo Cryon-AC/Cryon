@@ -16,6 +16,8 @@ import com.rajozost.anticheat.core.check.wall.PlayerCovers;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.version.BlockPick;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -52,9 +54,18 @@ import java.util.function.Supplier;
  *       block (Nuker, digging without turning). Skipped in a tick where the server set the rotation. Block clicks are
  *       ScaffoldB's.</li>
  * </ul>
- * Native 1.8.x clients only. Nothing is judged while the player may ride, be in spectator mode or look through another
- * entity. Network thread: fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main
- * thread is allocated per interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
+ * <p>1.9+ clients (ViaVersion) are judged as version branches of the same pick ({@link BlockPick}): the release's eye
+ * heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula and pick rotation (from 1.11 the tick's own,
+ * and the previous packet's while the tick may have been an idle one without a flying packet), the release's move
+ * threshold as slack on the eye, always for a client that skips idle ticks; InteractB with the release's pick border (0
+ * from 1.9) and the crouching box of a sneaking player for a 1.14+ viewer, only where the span up to the interaction is
+ * certainly one tick (the others' interpolation may have run on through skipped ticks). A pick from inside the dug
+ * block hits it in every release. ViaVersion drops off-hand block clicks and turns a click without a block into a
+ * face-255 {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
+ *
+ * <p>Nothing is judged while the player may ride, be in spectator mode or look through another entity. Network thread:
+ * fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main thread is allocated per
+ * interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
  */
 public final class InteractChecks implements PlayerContext.PlaceListener, PlayerContext.DigListener,
         PlayerContext.TickListener {
@@ -73,6 +84,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     /** The cursor byte is {@code (int) ((float) f * 16)}: float rounding may put the true point just outside. */
     private static final double CURSOR_SLACK = 1.0e-4D;
     private static final double MAX_EXPANSION = 3.0D;
+    /** As {@code WallChecks.eyeBox}: float rounding of the eye. */
+    private static final double EYE_SLACK = 1.0e-3D;
 
     private static final int KIND_PLACE = 0;
     private static final int KIND_DIG = 1;
@@ -158,8 +171,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final double[] eyeX = new double[MAX_PENDING];
     private final double[] eyeBaseY = new double[MAX_PENDING];
     private final double[] eyeZ = new double[MAX_PENDING];
-    private final double[] eyeLow = new double[MAX_PENDING];
-    private final double[] eyeHigh = new double[MAX_PENDING];
+    /** The eye heights of interaction i's pick from {@code i * BlockPick.MAX_EYES}, {@link #eyeCount} of them. */
+    private final double[] eyeHeights = new double[MAX_PENDING * BlockPick.MAX_EYES];
+    private final int[] eyeCount = new int[MAX_PENDING];
     private final double[] slack = new double[MAX_PENDING];
     private final float[] prevYaw = new float[MAX_PENDING];
     private final float[] prevPitch = new float[MAX_PENDING];
@@ -173,8 +187,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final Aabb scratch = new Aabb();
     private final Aabb work = new Aabb();
     private final Vec3 look = new Vec3();
-    private final float[] yaws = new float[3];
-    private final float[] pitches = new float[3];
+    private final BlockPick pick = new BlockPick();
+    /** The candidate rotations of the dig being judged ({@link BlockPick#rotations}), {@link #rotations} of them. */
+    private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
+    private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
+    private int rotations;
     private final double[][] oneTarget = new double[1][];
     /** Arrival time of the last tick in which a server-set rotation (teleport, respawn) may have been applied. */
     private volatile long lastForcedNanos = NEVER;
@@ -259,18 +276,22 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         blockY[i] = y;
         blockZ[i] = z;
         targets[i] = target;
-        eyes[i] = WallChecks.eyeBox(self);
+        pick.follow(player);
+        int o = i * BlockPick.MAX_EYES;
+        eyeCount[i] = pick.eyes(player, eyeHeights, o);
         eyeX[i] = self.x();
         eyeBaseY[i] = self.y();
         eyeZ[i] = self.z();
-        if (self.eyeHeightUncertain()) {
-            eyeLow[i] = SelfState.EYE_HEIGHT_SNEAKING;
-            eyeHigh[i] = SelfState.EYE_HEIGHT;
+        double positionSlack = pick.positionSlack(self);
+        if (pick.modern()) {
+            // Every eye of the release's pick (lowest first), within its move threshold.
+            double box = positionSlack + EYE_SLACK;
+            eyes[i] = new double[]{self.x() - box, self.y() + eyeHeights[o] - box, self.z() - box,
+                    self.x() + box, self.y() + eyeHeights[o + eyeCount[i] - 1] + box, self.z() + box};
         } else {
-            eyeLow[i] = self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-            eyeHigh[i] = eyeLow[i];
+            eyes[i] = WallChecks.eyeBox(self);
         }
-        slack[i] = (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + NUMERIC_SLACK;
+        slack[i] = positionSlack + NUMERIC_SLACK;
         prevYaw[i] = self.yaw();
         prevPitch[i] = self.pitch();
         tickYaw[i] = self.tickYaw();
@@ -278,8 +299,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
-        if (config.get().get(CheckType.INTERACT_B).enabled) {
+        if (config.get().get(CheckType.INTERACT_B).enabled && player.tickGapAt(pendingNanos) == 0) {
+            // A client that skips idle ticks may have moved the others on through ticks without a flying packet before
+            // this one, which the model only follows at the next: judged only where the span is certainly one tick.
             oneTarget[0] = target;
+            covers.setBorder(Protocols.pickBorder(player.protocol()));
             coverOutcome[i] = covers.hiddenBehind(player, -1, eyes[i], oneTarget, occluders, false);
         } else {
             coverOutcome[i] = PlayerCovers.SKIP;
@@ -315,10 +339,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             if (dig) {
                 digsJudged++;
                 cell.set(blockX[i], blockY[i], blockZ[i], blockX[i] + 1, blockY[i] + 1, blockZ[i] + 1);
-                candidates(i, curYaw, curPitch);
+                rotations = pick.rotations(prevYaw[i], prevPitch[i], curYaw, curPitch, tickYaw[i], tickPitch[i],
+                        player.tickGap() > 0, yaws, pitches);
                 judgeReach(player, i, sc, !forced);
                 if (!forced) {
-                    judgeLook(player, i, sd);
+                    judgeLook(player, i, sd, curYaw, curPitch);
                 }
             }
             if (sa.enabled && queued.get() < MAX_QUEUED && !near(arrival[i], lastForcedNanos)) {
@@ -439,9 +464,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         double distance = lookKnown ? entry(i) : Intersections.MISS;
         if (distance == Intersections.MISS) {
             // No candidate look enters the block (InteractD judges that) or the look is the server's: the nearest point.
-            double low = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeLow[i], eyeZ[i], cell);
-            double high = Intersections.pointDistance(eyeX[i], eyeBaseY[i] + eyeHigh[i], eyeZ[i], cell);
-            distance = Math.min(low, high);
+            for (int e = 0; e < eyeCount[i]; e++) {
+                distance = Math.min(distance, Intersections.pointDistance(eyeX[i],
+                        eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e], eyeZ[i], cell));
+            }
         }
         double excess = distance - reach[i] - slack[i] - s.margin;
         if (!s.enabled) {
@@ -455,38 +481,20 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 blockX[i], blockY[i], blockZ[i], distance, reach[i]));
     }
 
-    /** The candidate rotations of dig {@code i}: yaw of the previous tick, this tick or the tick's own, pitch too. */
-    private void candidates(int i, float curYaw, float curPitch) {
-        yaws[0] = prevYaw[i];
-        yaws[1] = curYaw;
-        yaws[2] = tickYaw[i];
-        pitches[0] = curPitch;
-        pitches[1] = prevPitch[i];
-        pitches[2] = tickPitch[i];
-    }
-
     /**
      * InteractC: the shortest distance at which a candidate look ray enters the dug block's cell (the client's pick
      * stops at the block reach, and every 1.8 block box lies in its cell), or {@link Intersections#MISS}.
      */
     private double entry(int i) {
         double best = Intersections.MISS;
-        int eyeCount = eyeHigh[i] == eyeLow[i] ? 1 : 2;
-        for (int e = 0; e < eyeCount; e++) {
-            double ey = eyeBaseY[i] + (e == 0 ? eyeLow[i] : eyeHigh[i]);
-            for (int a = 0; a < 3; a++) {
-                if (a > 0 && (yaws[a] == yaws[0] || (a == 2 && yaws[2] == yaws[1]))) {
-                    continue;
-                }
-                for (int b = 0; b < 3; b++) {
-                    if (b > 0 && (pitches[b] == pitches[0] || (b == 2 && pitches[2] == pitches[1]))) {
-                        continue;
-                    }
-                    for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                        LookVector.variant(trig, yaws[a], pitches[b], look);
-                        best = Math.min(best, Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y,
-                                look.z, cell));
-                    }
+        int formula = pick.lookFormula();
+        for (int e = 0; e < eyeCount[i]; e++) {
+            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+            for (int r = 0; r < rotations; r++) {
+                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                    LookVector.variant(formula, trig, yaws[r], pitches[r], look);
+                    best = Math.min(best, Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y,
+                            look.z, cell));
                 }
             }
         }
@@ -494,7 +502,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     }
 
     /** InteractD: no candidate ray enters the dug block. */
-    private void judgeLook(PlayerContext player, int i, CheckSettings s) {
+    private void judgeLook(PlayerContext player, int i, CheckSettings s, float curYaw, float curPitch) {
         if (!s.enabled) {
             return;
         }
@@ -506,7 +514,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         double miss = rays(i, true);
         lookCheck.fail(player, s, sink, miss, String.format(
                 "dug %d,%d,%d, the look missed the block by %.2f (yaw %.1f, pitch %.1f)",
-                blockX[i], blockY[i], blockZ[i], miss, yaws[1], pitches[0]));
+                blockX[i], blockY[i], blockZ[i], miss, curYaw, curPitch));
     }
 
     /**
@@ -516,29 +524,21 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private double rays(int i, boolean measure) {
         double best = MAX_EXPANSION;
         Aabb grown = scratch;
-        int eyeCount = eyeHigh[i] == eyeLow[i] ? 1 : 2;
-        for (int e = 0; e < eyeCount; e++) {
-            double ey = eyeBaseY[i] + (e == 0 ? eyeLow[i] : eyeHigh[i]);
-            for (int a = 0; a < 3; a++) {
-                if (a > 0 && (yaws[a] == yaws[0] || (a == 2 && yaws[2] == yaws[1]))) {
-                    continue;
-                }
-                for (int b = 0; b < 3; b++) {
-                    if (b > 0 && (pitches[b] == pitches[0] || (b == 2 && pitches[2] == pitches[1]))) {
-                        continue;
-                    }
-                    // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
-                    for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                        LookVector.variant(trig, yaws[a], pitches[b], look);
-                        if (!measure) {
-                            if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
-                                    != Intersections.MISS) {
-                                return 0.0D;
-                            }
-                        } else {
-                            best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x,
-                                    look.y, look.z, grown, MAX_EXPANSION, 1.0e-3D, work));
+        int formula = pick.lookFormula();
+        for (int e = 0; e < eyeCount[i]; e++) {
+            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+            for (int r = 0; r < rotations; r++) {
+                // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
+                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                    LookVector.variant(formula, trig, yaws[r], pitches[r], look);
+                    if (!measure) {
+                        if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
+                                != Intersections.MISS) {
+                            return 0.0D;
                         }
+                    } else {
+                        best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x,
+                                look.y, look.z, grown, MAX_EXPANSION, 1.0e-3D, work));
                     }
                 }
             }

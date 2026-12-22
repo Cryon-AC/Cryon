@@ -73,6 +73,11 @@ class VersionHoldTest {
         assertTrue(hold.admit(v(CheckType.SCAFFOLD_B)));
         assertTrue(hold.admit(v(CheckType.TOWER_A)));
         assertTrue(hold.admit(v(CheckType.FASTPLACE_B)));
-        assertFalse(hold.admit(v(CheckType.INTERACT_B)));
+        // Interact, FastBreak, AutoTool and Nuker too; Wall (WallA) still judges as 1.8.
+        assertTrue(hold.admit(v(CheckType.INTERACT_B)));
+        assertTrue(hold.admit(v(CheckType.FASTBREAK_A)));
+        assertTrue(hold.admit(v(CheckType.AUTOTOOL_A)));
+        assertTrue(hold.admit(v(CheckType.NUKER_A)));
+        assertFalse(hold.admit(v(CheckType.WALL_A)));
     }
 }

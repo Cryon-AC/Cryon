@@ -23,8 +23,15 @@ import java.util.function.Supplier;
  * last {@value #RECENT_TICKS} ticks; a switch to a better tool in the tick after a fresh START, which restarts the same
  * block (ABORT, C09, START), counts as switched at the start too (AutoTool that switches on the dig, a tick late); a start counts as "switched in the same tick" only when the item dug with breaks
  * the block faster than a hand. {@value #STREAK} such starts in a row fail, every further one too; one start whose
- * switch came earlier ends the streak. Corpus and archive: legit maximum 1 in a row (33 switched digs). O(1) per
- * packet, no allocation unless it reports.
+ * switch came earlier ends the streak. Corpus and archive: legit maximum 1 in a row (33 switched digs).
+ *
+ * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}): from 1.14 {@code startDestroyBlock} sends START without syncing the
+ * slot, so a number key in the click's tick sends its {@code C09} after the START (from {@code continueDestroyBlock}),
+ * and a {@code C09} before a fresh START is a scroll of the frames before the tick or a module that switches on the dig
+ * (as on 1.8.9). A switch while the button holds sends {@code C09}, ABORT, START (1.8.9: ABORT, {@code C09}, START);
+ * both are taken. A client that skips idle ticks may send a switch and a later tick's START between two flying
+ * packets: a switch is taken as the START's own only where the span is certainly one tick ({@link
+ * PlayerContext#tickGapAt}); otherwise the start is not judged. O(1) per packet, no allocation unless it reports.
  */
 public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerContext.DigListener,
         PlayerContext.TickListener {
@@ -47,6 +54,8 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     private boolean pendingStart;
     /** The START of this tick came with an ABORT before it (the held button restarted the block). */
     private boolean pendingRestart;
+    /** The span up to the START may hold more ticks than its own (a client that skips idle ticks). */
+    private boolean pendingGap;
     // A fresh START without a same-tick switch, judged at the end of the next tick (a switch then may still belong).
     private boolean held;
     private long heldTick;
@@ -56,6 +65,8 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     private int heldBlock;
     private double heldDamage;
     private boolean heldRecent;
+    /** The held START's span was certainly one tick (its restart a span later is then a tick later). */
+    private boolean heldExact;
     private int streak;
     private int longestStreak;
     private long judged;
@@ -86,6 +97,7 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         } else if (action == ConnectionEvents.DIG_START) {
             pendingStart = true;
             pendingRestart = abortThisTick;
+            pendingGap = player.tickGapAt(nanos) > 0;
         }
     }
 
@@ -98,14 +110,19 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         if (pendingRestart) {
             // Switching while the button holds on a block aborts and restarts it (PlayerControllerMP.clickBlock):
             // a switch to the tool one tick after the fresh START is the module that switches on the dig.
-            if (held && tick == heldTick + 1 && x == heldX && y == heldY && z == heldZ && blockId == heldBlock
-                    && switchedThisTick && BreakSpeed.damage(blockId, itemId, efficiency) > heldDamage) {
+            if (held && tick == heldTick + 1 && heldExact && !pendingGap && x == heldX && y == heldY && z == heldZ
+                    && blockId == heldBlock && switchedThisTick
+                    && BreakSpeed.damage(blockId, itemId, efficiency) > heldDamage) {
                 held = false;
                 judge(player, true, true, itemId, blockId);
             }
             return;
         }
         if (blockId < 0 || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            return;
+        }
+        if (switchedThisTick && pendingGap) {
+            // The switch may belong to an earlier tick of the span.
             return;
         }
         if (switchedThisTick) {
@@ -161,6 +178,8 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     public void onClientTick(PlayerContext player, long nanos) {
         if (held && tick > heldTick) {
             resolveHeld(player);
+        } else if (held) {
+            heldExact = player.tickGap() == 0;
         }
         tick++;
         switchedThisTick = false;

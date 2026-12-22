@@ -301,6 +301,66 @@ Measured:
   span that may hold three ticks pass FastPlace (both failed FastPlaceB/C before); two targets in a proven tick and a
   click every tick still fail; a skipping vanilla tower passes TowerA, a fast one fails.
 
+## Interact, FastBreak, AutoTool and Nuker (from 2026-12-22, #303)
+
+Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4 `MultiPlayerGameMode`, `Minecraft.startAttack/continueAttack`, the tool
+items and block properties; ViaVersion source):
+
+- Digging uses the same pick as a block click (above): one per tick, before the movement packet. `startAttack` sends
+  START, then swings; `continueAttack` damages the block and swings again in the same tick (1.8.9: swing, START,
+  damage, swing). A held button moving to another block sends ABORT for the old one and START (one swing, no damage in
+  that tick). Every tick spent digging swings once, the 5-tick `destroyDelay` after a break included, after the tick's
+  FINISH. From 1.14 `destroyBlockPos` keeps its y after a break (1.8-1.13 set it to -1).
+- The slot: from 1.14 `startDestroyBlock` does not sync it; a number key in the click's tick sends its `C09` after
+  START. A switch while the button holds sends `C09`, ABORT, START (1.8.9: ABORT, `C09`, START).
+- Damage per tick is 1.8.9's (`speed / hardness / 30`, 100 without the right tool, Efficiency, Haste, Mining Fatigue,
+  a fifth off the ground; water is not known to the server). The 1.8 blocks keep their hardness except pistons (0.5 up
+  to 1.15, 1.5 from 1.16) and infested blocks (0.75 in 1.8, 0 in 1.13-1.16, broken at START without FINISH; half the
+  host's from 1.17: 0.75 stone, 1.0 cobblestone). Tools that break faster than in 1.8:
+
+  | Tool | Blocks | From |
+  |---|---|---|
+  | pickaxe | stone button, infested blocks | 1.9 (in 1.14.4's `DIGGABLES`, 1.21.4's `mineable/pickaxe`) |
+  | pickaxe | pistons | 1.16 (1.16.1 `DIGGABLES`, not 1.15.2) |
+  | axe | wooden button | 1.9 (1.14.4 `DIGGABLES`) |
+  | hoe | leaves, sponge, hay bale | 1.16 (1.16.1 `HoeItem.DIGGABLES`, not 1.15.2) |
+  | shears | vines (2.0) | 1.16.2 (1.21.4 `ShearsItem`, not 1.16.1) |
+
+  Swords keep 1.8's rules (cobweb 15, plants, leaves, gourds 1.5). A rule seen only in a later decompiled release is
+  taken from the release after the earlier one that lacks it (lenient for the releases in between).
+- Entities take a block click or dig only when the pick ray enters their box first, with the release's border (0 from
+  1.9); a 1.14+ viewer gives a sneaking player the 1.5-high crouching box.
+
+Checks (version branches; only flags, also with ViaVersion on the proxy, `VersionHold.versionFree`):
+
+- **InteractA-D**: `version.BlockPick` as Scaffold (eye heights, look formula, pick rotation, move threshold, every eye
+  and rotation tried). InteractB with the release's pick border and, for a 1.14+ viewer, a cover only where the
+  crouching box holds too (`TrackedPlayer.minHeight`), only where the span up to the interaction is certainly one tick
+  (the others' interpolation may have run on through skipped ticks before it). InteractD's exact-return rule is
+  unchanged: a tick without a flying packet holds the look.
+- **FastBreakA**: the faster of 1.8's and the release's tool and hardness (`BreakSpeed.modernStrength/modernHardness`).
+  A span between flying packets counts as many ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break
+  delay first), and no more damage ticks plus delay ticks than swings since START (the START's tick counts two in
+  either order).
+- **AutoToolA**: the 1.14+ `C09` after START counts as the start's switch; a switch is taken as a START's own only
+  where the span is certainly one tick.
+- **NukerA** judges only spans that are certainly one tick; **NukerB** takes fire as pickable from 1.16; **NukerC**
+  is unchanged (every release sends ABORT and FINISH only for its `destroyBlockPos`).
+
+Measured:
+
+- Unit tests (`ModernFastBreakTest`, `ModernInteractTest`): a skipping 1.9+ client digging at vanilla speed passes
+  FastBreakA, one a tick early fails, a fast break across skipped ticks fails, swing spam with a flying packet every
+  tick fails; hoe on hay passes from 1.16 and fails before, pickaxe on a piston passes on 1.16 and fails on 1.15. The
+  1.14+ crouching eye passes InteractD where 1.8's and 1.13's sneaking eye fail; a dig aimed with the previous tick's
+  rotation passes up to 1.10 and fails from 1.11; a line through another player's 0.1 border fails InteractB on 1.8
+  and passes from 1.9; random vanilla digs on 8 releases pass.
+- Packet fuzzer (#298), 140 vanilla seeds over 13 version configurations with Interact, FastBreak, AutoTool and Nuker
+  counted (and Scaffold, Tower, FastPlace): 0 flags. Before the branches the same seeds flagged FastBreakA on 75,
+  InteractD on 70, InteractC on 38 and InteractB on 16; on the way, a held button's START tick (no damage) counted
+  against the swing budget (FastBreakA at 93-99 % of the damage) and InteractB judged a dig after skipped ticks against
+  the others' positions of the last flying packet (1 seed).
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
@@ -316,3 +376,6 @@ Measured:
   target lower than the eye.
 - The swimming eye is allowed whenever a 1.13+ client may sprint (sprinting, sprint just stopped, or not yet known):
   the server does not know if it is in water. It only shortens distances to targets below the eye.
+- A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
+  clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
+- Infested blocks on 1.13-1.16 break at START without FINISH: FastBreakA sees no break to judge.
