@@ -5,14 +5,14 @@ Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 
 AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA/VelocityD, lag-familierne (Backtrack,
 FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay, LagScore), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
 Phase, Speed, Fly, Step, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
-inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen), WTap A/B/D/E,
+inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen), WTap, BlockHit,
 HitSelect, Shift, AutoFish, HorseJump og AutoRespawn (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
 blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/movement/ModernBlocks` modellerer;
 `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `P/VersionHold.versionFree`), med versionens egen
 geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
 dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og
-`IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`), tider i ticks af `C/version/TickMark`. GPL-3.0.
+`IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/Cryon-Proxy;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.

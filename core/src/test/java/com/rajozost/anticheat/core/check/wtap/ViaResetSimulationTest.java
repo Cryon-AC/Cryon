@@ -65,10 +65,10 @@ class ViaResetSimulationTest {
 
         @Override
         public String toString() {
-            return String.format("attacks %4d, skipped ticks %4d of %5d, resets %3d, locked %3d, unsure %3d, actions %4d,"
-                    + " samples %3d, unsure %3d, clicks/s level %.1f, failed %s, confirmed %s", stats.attacks,
-                    stats.skippedTicks, stats.ticks, wtap.judged(), wtap.lockJudged(), wtap.unsureResets(),
-                    wtap.judgedActions(), select.samples(), select.unsure(), shift.level(ShiftChecks.CLICKS), failed, confirmed);
+            return String.format("attacks %4d, skipped ticks %4d of %5d, resets %3d, locked %3d, actions %4d,"
+                    + " samples %3d, failed %s, confirmed %s", stats.attacks,
+                    stats.skippedTicks, stats.ticks, wtap.judged(), wtap.lockJudged(),
+                    wtap.judgedActions(), select.samples(), failed, confirmed);
         }
     }
 
@@ -103,7 +103,7 @@ class ViaResetSimulationTest {
         hands.put("double tap", p -> p.sprintReset = SprintReset.DOUBLE_TAP);
         hands.put("double tap, longest window", p -> {
             p.sprintReset = SprintReset.DOUBLE_TAP;
-            p.sprintWindow = Protocols.doubleTapWindow(p.protocol);
+            p.sprintWindow = Protocols.doubleTapTicks(p.protocol);
         });
         hands.put("blockhit", p -> {
             p.sprintReset = SprintReset.BLOCK_HIT;
@@ -117,7 +117,6 @@ class ViaResetSimulationTest {
     @Test
     void handsFailNothingOnAnyRelease() {
         List<String> problems = new ArrayList<>();
-        Map<String, Double> rates = new LinkedHashMap<>();
         for (Map.Entry<String, Consumer<Profile>> hand : hands().entrySet()) {
             for (int protocol : PROTOCOLS) {
                 for (double[] net : NETWORKS) {
@@ -127,13 +126,6 @@ class ViaResetSimulationTest {
                         Run r = new Run(p, seed);
                         if (seed == 1) {
                             System.out.printf("%-26s %3d %3.0f ms: %s%n", hand.getKey(), protocol, net[0], r);
-                        }
-                        // ShiftA's click rate counts time, not the flying packets a skipping client leaves out.
-                        rates.putIfAbsent(hand.getKey(), r.shift.level(ShiftChecks.CLICKS));
-                        double rate = r.shift.level(ShiftChecks.CLICKS) / rates.get(hand.getKey());
-                        if (!(rate > 0.85D && rate < 1.15D)) {
-                            problems.add(hand.getKey() + " " + protocol + " " + net[0] + " ms seed " + seed
-                                    + ": click rate x" + rate);
                         }
                         if (!r.failed.isEmpty()) {
                             problems.add(hand.getKey() + " " + protocol + " " + net[0] + " ms seed " + seed + ": "

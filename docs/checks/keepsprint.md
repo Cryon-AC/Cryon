@@ -188,6 +188,17 @@ possible, hotbar switches between two swords, an axe and an empty hand, misses, 
 | KeepSprint 50 % x1.00 | 20 | 36-42 | 18-21 | 17-20 |
 | KeepSprint 100 % x1.00, 120 s | none (4) | 46 | 46 | 45 |
 
+**Hits made to look uncharged** (`spoofedChargesAreConfirmed`, 100 % x1.00, speed 20, 60 s). In one client tick nothing
+but a drop swings before an attack, no item is used and no dig aborted before it, and a stack that changes in the
+attack's tick resets the charge only at the tick's end (`AttackCharge`, "What a span of one tick proves"). So such a packet
+in front of a hit resets nothing, and the hit is judged as the client's own charge would be:
+
+| Added to every hit | Confirmed |
+|---|---|
+| an arm swing, an aborted dig, the packets 40 ms late, or an axe "used" every tick | 75 and more |
+| an arm swing and 40 ms late | 11-24 (1.9-1.21.1), 75 (1.21.5+) |
+| another hotbar slot (a new item does reset the charge) | 278 by AutoToolB (`autotool.md`) |
+
 KeepSprintB confirms x0.00 in each release; KeepSprintA confirms no stronger slowdown. With the charge ignored the same
 legit runs fail (the uncharged sprint hits do not slow), so the test needs the model.
 

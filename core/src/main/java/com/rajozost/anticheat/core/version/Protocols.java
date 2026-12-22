@@ -406,6 +406,35 @@ public final class Protocols {
     }
 
     /**
+     * Whether a double tap of the forward key starts the sprint only on the ground (from 1.13 also with the eyes in
+     * water). 1.21.5+ {@code LocalPlayer.aiStep} asks only {@code canStartSprinting}: in the air too.
+     */
+    public static boolean doubleTapNeedsGround(int protocol) {
+        return protocol < V1_21_5;
+    }
+
+    /**
+     * Whether a teleport while digging aborts the dig ({@code ABORT}) from the packet handler, before the clicks of its
+     * tick. 26.3+ {@code ClientPacketListener.handleMovePlayer}; before, only the click code aborts, after the attacks.
+     */
+    public static boolean teleportAbortsDig(int protocol) {
+        return protocol >= 777;
+    }
+
+    /**
+     * The most ticks a double tap of the forward key may take ({@code sprintTriggerTime}): 7, from 1.21.9 the
+     * {@code sprintWindow} option (0 to 10, default 7).
+     */
+    public static int doubleTapTicks(int protocol) {
+        return protocol >= V1_21_9 ? 10 : 7;
+    }
+
+    /** 1.21.9+: blindness stops a running sprint ({@code isMobilityRestricted}); before, it only kept one from starting. */
+    public static boolean blindnessStopsSprint(int protocol) {
+        return protocol >= V1_21_9;
+    }
+
+    /**
      * 1.9+: a click on an entity sends the attack, then its swing ({@code Minecraft.startAttack}: {@code attack}, then
      * {@code player.swing}); 1.8 swings first ({@code clickMouse}: {@code swingItem}, then {@code attackEntity}).
      */
@@ -556,28 +585,6 @@ public final class Protocols {
      */
     public static boolean itemUseStopsSprint(int protocol) {
         return protocol < V1_14;
-    }
-
-    /**
-     * Ticks a double tap of the forward key has from its first press ({@code sprintToggleTimer}, 7) to start the sprint
-     * without the sprint key. 1.21.11 reads them from the option {@code sprintWindow} (0-10, default 7), which 1.21.4
-     * does not have: the longest one from 1.21.5 on.
-     */
-    public static int doubleTapWindow(int protocol) {
-        return protocol >= V1_21_5 ? 10 : 7;
-    }
-
-    /**
-     * The double tap also starts the sprint off the ground: under water from 1.13, anywhere in 1.21.11 (1.21.4 still
-     * asks for the ground or water).
-     */
-    public static boolean doubleTapOffGround(int protocol) {
-        return protocol >= V1_13;
-    }
-
-    /** The double tap may follow a tick with the sneak key down: 1.21.11 (1.21.4 does not allow it). */
-    public static boolean doubleTapSneaking(int protocol) {
-        return protocol >= V1_21_5;
     }
 
     /**

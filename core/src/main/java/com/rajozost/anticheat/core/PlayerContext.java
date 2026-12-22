@@ -206,10 +206,11 @@ public final class PlayerContext implements ConnectionEvents {
     private int skippedBeforeTick;
     /** {@link #tickGap}: set with every tick-ending flying packet. */
     private int tickGap;
-    /** {@link #tickGaps}. */
-    private long tickGaps;
     /** {@link #oneTick}. */
     private boolean oneTick;
+    /** {@link #likelyGap}: whether the last tick-ending flying packet moved the player too far for it to skip the next. */
+    private boolean sliding;
+    private boolean slidBefore;
     /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
     private int sinceIdleFiller = SkippedTicks.WINDOW;
     /** Swing packets ({@code C0A}) so far. */
@@ -492,7 +493,15 @@ public final class PlayerContext implements ConnectionEvents {
         listeners.flag.add(listener);
     }
 
-    private void flagPacket(FlagCause cause, int target) {
+    private long flagNanos;
+
+    /** Valid during {@link FlagListener} callbacks: when the packet arrived. */
+    public long flagNanos() {
+        return flagNanos;
+    }
+
+    private void flagPacket(long nanos, FlagCause cause, int target) {
+        flagNanos = nanos;
         for (FlagListener listener : listeners.flag) {
             try {
                 listener.onFlagPacket(this, cause, target);
@@ -896,10 +905,11 @@ public final class PlayerContext implements ConnectionEvents {
             } else {
                 tickGap = skippedBeforeTick;
             }
-            tickGaps += tickGap;
             oneTick = anchored && tickGap == 0;
             clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
                     hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            slidBefore = sliding;
+            sliding = hasPos && self.hasPosition() && slides(x - self.x(), z - self.z());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(),
@@ -1065,7 +1075,9 @@ public final class PlayerContext implements ConnectionEvents {
         boolean swung = !modern && swingArmed;
         swingArmed = false;
         attacksThisTick++;
-        flagPacket(FlagCause.ATTACK, entityId);
+        // The charge of this attack is known to the listeners (attackCharge().last()).
+        byte attackCharge = charge.onAttack(latency.ackedSequence());
+        flagPacket(nanos, FlagCause.ATTACK, entityId);
         if (!modern && !swung) {
             // Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
@@ -1075,7 +1087,6 @@ public final class PlayerContext implements ConnectionEvents {
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
-        byte attackCharge = charge.onAttack(latency.ackedSequence());
         boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers(),
                 attackCharge);
         if (modern) {
@@ -1187,7 +1198,7 @@ public final class PlayerContext implements ConnectionEvents {
                 abortPacket = clientPackets;
             }
         } else if (action == DIG_RELEASE_USE_ITEM) {
-            flagPacket(FlagCause.RELEASE_ITEM, -1);
+            flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         }
         // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
@@ -1274,7 +1285,7 @@ public final class PlayerContext implements ConnectionEvents {
             usedItem = nextUsedItem;
             usedData = nextUsedData;
             nextUsedItem = -1;
-            flagPacket(FlagCause.USE_ITEM, -1);
+            flagPacket(nanos, FlagCause.USE_ITEM, -1);
             for (ItemUseListener listener : listeners.itemUse) {
                 try {
                     listener.onItemUse(this, kind, nanos);
@@ -1307,11 +1318,11 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
         if (action == ACTION_START_SPRINTING) {
-            flagPacket(FlagCause.START_SPRINTING, -1);
+            flagPacket(nanos, FlagCause.START_SPRINTING, -1);
         } else if (action == ACTION_STOP_SPRINTING) {
-            flagPacket(FlagCause.STOP_SPRINTING, -1);
+            flagPacket(nanos, FlagCause.STOP_SPRINTING, -1);
         } else if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING) {
-            flagPacket(FlagCause.SNEAKING, -1);
+            flagPacket(nanos, FlagCause.SNEAKING, -1);
         }
     }
 
@@ -1487,6 +1498,7 @@ public final class PlayerContext implements ConnectionEvents {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd);
+        charge.teleportAborts(Protocols.teleportAbortsDig(protocol));
         entities.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
@@ -1621,21 +1633,15 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
-     * The most ticks this client may have run without a flying packet since its last one, for a packet arriving at
-     * {@code nanos} ({@link SkippedTicks#bound}); 0 for a client that ends every tick with one.
-     */
-    public int skippedSince(long nanos) {
-        return skipsTicks() ? skippedTicks.bound(nanos) : 0;
-    }
-
-    /**
      * Fills {@code out} with what a click arriving at {@code nanos} may have been picked with: the eye and pick facts of
      * the client's release ({@link AttackGeometry#eyeFacts}), its reach and the rotations before the click's tick. For
      * checks that judge clicks on {@link #decoys}: the entities first take the ticks the client may have skipped, as for
      * an attack judged at arrival. No allocation.
      */
     public void clickFacts(long nanos, AttackResult out) {
-        coverSkippedTicks(skippedSince(nanos), skipsTicks() ? skippedTicks.allowance(nanos) : 0.0D);
+        if (skipsTicks()) {
+            coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
+        }
         attacks.clickFacts(out);
     }
 
@@ -2197,7 +2203,7 @@ public final class PlayerContext implements ConnectionEvents {
             heldSlot = slot;
         }
         // Switching items stops an item use on the server.
-        flagPacket(FlagCause.HELD_ITEM, -1);
+        flagPacket(nanos, FlagCause.HELD_ITEM, -1);
         if (changed) {
             itemUseEnd(false);
         }
@@ -2766,21 +2772,6 @@ public final class PlayerContext implements ConnectionEvents {
         return oneTick;
     }
 
-    /** Sum of {@link #tickGap} over every flying packet so far ({@code TickMark}). */
-    public long tickGaps() {
-        return tickGaps;
-    }
-
-    /** {@link SkippedTicks#now}: how far the last tick-ending flying packet came behind their count (skipping clients). */
-    public double skipClock() {
-        return skippedTicks.now();
-    }
-
-    /** {@link SkippedTicks#floor}: the least {@link #skipClock} of the last second's packets. */
-    public double skipFloor() {
-        return skippedTicks.floor();
-    }
-
     /**
      * Between tick-ending flying packets: for a packet arriving at {@code nanos}, the most ticks beyond its own the
      * client may have run since the last tick-ending flying packet ({@link #tickGap} as a flying packet arriving then
@@ -2791,6 +2782,53 @@ public final class PlayerContext implements ConnectionEvents {
             return 0;
         }
         return sinceIdleFiller < SkippedTicks.WINDOW ? UNBOUNDED_GAP : skippedTicks.bound(nanos);
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: {@link #tickGap}, but 0 instead of up to {@value #SLIDE_GAP} while the
+     * player slid on from its last sent move. A tick without a packet moves less than the threshold ({@code
+     * LocalPlayer.sendPosition}), and with the keys let go a tick keeps {@value #GROUND_FRICTION} of the last one's move
+     * on normal ground (more on ice and in the air). Only keys against the motion stop a player faster, so this is no
+     * proof for one tick: it is for checks that judge how a player's hits are timed over many of them, where a client
+     * that delays its packets at every hit would otherwise always seem to have skipped a tick there.
+     */
+    public int likelyGap() {
+        return slidBefore && tickGap <= SLIDE_GAP ? 0 : tickGap;
+    }
+
+    /** As {@link #likelyGap}, for a packet arriving at {@code nanos} ({@link #tickGapAt}). */
+    public int likelyGapAt(long nanos) {
+        int gap = tickGapAt(nanos);
+        return sliding && gap <= SLIDE_GAP ? 0 : gap;
+    }
+
+    private boolean slides(double dx, double dz) {
+        double most = Protocols.movementThreshold(protocol) / GROUND_FRICTION;
+        return dx * dx + dz * dz > most * most;
+    }
+
+    /** {@link #likelyGap}: more ticks than this are no delayed packet but a player who stopped. */
+    private static final int SLIDE_GAP = 2;
+    /** Share of a tick's move the next one keeps on normal ground: 0.6 (slipperiness) times 0.91. */
+    private static final double GROUND_FRICTION = 0.546D;
+
+    /** The earliest {@link SkippedTicks#clock} of the last second's flying packets, for {@link #skippedSince}. */
+    public double skipClockFloor() {
+        return skippedTicks.floor();
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the most ticks the client may have run without a flying packet
+     * between an earlier one and this one. {@code gaps} is the sum of {@link #tickGap} from that packet to this one, both
+     * counted, {@code floor} the {@link #skipClockFloor} at that packet. The sum counts a delay again in every span it
+     * reaches into; the clock counts it once.
+     */
+    public long skippedSince(long gaps, double floor) {
+        if (gaps == 0L || gaps >= UNBOUNDED_GAP) {
+            return gaps;
+        }
+        double ticks = (skippedTicks.now() - floor + SkippedTicks.SLACK_NANOS) / SkippedTicks.TICK_NANOS;
+        return Math.max(0L, Math.min(gaps, (long) ticks));
     }
 
     /** Swing packets ({@code C0A}) received so far: a 1.9+ client swings once in every tick it digs. */

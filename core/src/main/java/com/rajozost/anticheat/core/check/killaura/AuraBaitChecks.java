@@ -37,7 +37,7 @@ import java.util.function.Supplier;
  *
  * <p>1.9+ clients: the same rules over every eye height their release and pose allow. A tick they send no flying packet
  * for did not turn, so the last reported look still stands (behind); a snap counts only where no such tick can lie
- * between the turn and the click ({@link PlayerContext#skippedSince}), or the view had the bait for longer.
+ * between the turn and the click ({@link PlayerContext#tickGapAt}), or the view had the bait for longer.
  *
  * <p>O(1) per tick while a bait is shown; nothing otherwise. Allocates only when it reports.
  */
@@ -203,7 +203,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
             lastAngle = minBefore;
         }
         // The turn onto the bait was the tick right before the click, whatever the client's eye height.
-        boolean snap = lastLargest < HIDDEN_ANGLE && player.skippedSince(nanos) == 0;
+        boolean snap = lastLargest < HIDDEN_ANGLE && player.tickGapAt(nanos) == 0;
         if (report != null) {
             if (unknownView || Double.isNaN(lastAngle)) {
                 tell("HIT, but the aim was unknown (not judged)");

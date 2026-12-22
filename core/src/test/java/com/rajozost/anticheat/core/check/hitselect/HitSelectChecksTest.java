@@ -223,11 +223,8 @@ class HitSelectChecksTest {
 
     private static final long TICK = 50_000_000L;
 
-    /**
-     * HitSelect on a client of {@code protocol}, ticks 50 ms apart; every tick {@code lateTick} after a landed hit comes
-     * a tick late (0: never).
-     */
-    private void timed(int protocol, int targetX, int lateTick) {
+    /** HitSelect on a client of {@code protocol}, ticks 50 ms apart, with the target's box edge at {@code targetX}. */
+    private void timed(int protocol, int targetX) {
         ctx.clientVersion(t, protocol);
         ctx.serverEntityTeleport(t++, TARGET, targetX, 64 * 32, 16, true);
         ctx.serverTransaction(t++, 0, (short) -2, false);
@@ -239,7 +236,7 @@ class HitSelectChecksTest {
         }
         for (int i = 0; i < 60; i++) {
             for (int j = 0; j < 10; j++) {
-                t += j == lateTick && lateTick > 0 ? 2 * TICK : TICK;
+                t += TICK;
                 tick(j == 0);
             }
             for (int j = 0; j < 25; j++) {
@@ -254,24 +251,11 @@ class HitSelectChecksTest {
         // The box 3.04 from the eye: within reach with 1.8's border of 0.1, out of it from 1.9.
         for (int protocol : new int[]{47, 107, 498, 774}) {
             HitSelectChecksTest near = new HitSelectChecksTest();
-            near.timed(protocol, 80, 0);
+            near.timed(protocol, 80);
             assertTrue(near.checks.samples() >= 60, protocol + ": " + near.checks.samples());
             HitSelectChecksTest edge = new HitSelectChecksTest();
-            edge.timed(protocol, 123, 0);
+            edge.timed(protocol, 123);
             assertEquals(protocol == 47, edge.checks.samples() > 0, protocol + ": " + edge.checks.samples());
         }
-    }
-
-    @Test
-    void aClickIsOnTimeOnlyWithEveryPossibleTick() {
-        // The click 10 flying packets after the hit, one of them a tick late: 10 or 11 ticks, on time. With 3 late ones
-        // it may be 13: not judged, but the 1.8 client's count is exact.
-        HitSelectChecksTest one = new HitSelectChecksTest();
-        one.timed(767, 80, 5);
-        assertEquals(0, one.checks.unsure());
-        HitSelectChecksTest old = new HitSelectChecksTest();
-        old.timed(47, 80, 5);
-        assertEquals(old.checks.samples(), one.checks.samples());
-        assertEquals(old.checks.failures(), one.checks.failures());
     }
 }

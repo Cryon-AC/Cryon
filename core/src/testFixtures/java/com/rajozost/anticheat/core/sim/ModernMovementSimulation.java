@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
@@ -52,7 +53,9 @@ public final class ModernMovementSimulation {
         /** Steps up a whole block in one tick (Step): StepA. */
         STEP,
         /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): StepB. */
-        FAST_FALL
+        FAST_FALL,
+        /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
+        NO_STOP
     }
 
     public static final int SELF = 1;
@@ -175,6 +178,8 @@ public final class ModernMovementSimulation {
         float pitch = 10.0F;
         int idleLeft = 0;
         double fallFrom = Double.NaN;
+        int resetIn = 40;
+        int resetLeft = 0;
         short[] answers = new short[64];
         for (int i = 0; i < tickCount; i++) {
             clientT += TICK;
@@ -191,6 +196,12 @@ public final class ModernMovementSimulation {
                     client.motionX = p[2] / 8000.0D;
                     client.motionY = p[3] / 8000.0D;
                     client.motionZ = p[4] / 8000.0D;
+                    if (Protocols.lowPrecisionVelocity(protocol)) {
+                        double scale = LowPrecisionVelocity.scale(client.motionX, client.motionY, client.motionZ);
+                        client.motionX = LowPrecisionVelocity.component(client.motionX, scale);
+                        client.motionY = LowPrecisionVelocity.component(client.motionY, scale);
+                        client.motionZ = LowPrecisionVelocity.component(client.motionZ, scale);
+                    }
                     knockbacks++;
                 } else {
                     food = (int) p[2];
@@ -296,6 +307,18 @@ public final class ModernMovementSimulation {
                     if (slow && forward > 0 && fed && !item && !wall && !sprint && sprintKey) {
                         cheatTicks++;
                         sprint = true;
+                    }
+                    break;
+                case NO_STOP:
+                    resetIn--;
+                    if (resetLeft == 0 && resetIn <= 0 && sprint && prevSprint) {
+                        resetLeft = 1 + cr.nextInt(3);
+                        resetIn = 30 + cr.nextInt(41);
+                        cheatTicks++;
+                    }
+                    if (resetLeft > 0) {
+                        resetLeft--;
+                        sprint = false;
                     }
                     break;
                 default:
