@@ -1726,7 +1726,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PACKETORDER_E, "Picked up and shift-clicked items in the same tick (vanilla: all clicks of a tick see the same shift key). AutoArmor, InventoryCleaner, Refill.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
-        CHECK_TEXT.put(CheckType.AUTOTOOL_B, "Switched to another slot in the tick of the hit in 14 of the last 16 hits on players.");
+        CHECK_TEXT.put(CheckType.AUTOTOOL_B, "Switched to another slot with its hits on players like no hand: 14 of 16 fast hits, or back after "
+                + "the same number of ticks every time. A swap by hand is fine.");
         CHECK_TEXT.put(CheckType.FASTLADDER_A, "Climbed a ladder or vine faster than 0.1176 blocks per tick.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Dug two or more different blocks in one tick (vanilla: one).");
         CHECK_TEXT.put(CheckType.NUKER_B, "Started or finished digging air, water, lava or fire, which the crosshair can never stop on.");

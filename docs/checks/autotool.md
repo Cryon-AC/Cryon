@@ -1,4 +1,4 @@
-# AutoToolA (switching to the tool in the tick digging starts) and AutoToolB (switching in the tick of the hit)
+# AutoToolA (switching to the tool in the tick digging starts) and AutoToolB (switching with every hit like no hand)
 
 Code: `core/.../check/autotool/AutoToolChecks.java`. Ported from PR #138 (2026-11-19, never merged) on 2026-12-16.
 
@@ -53,16 +53,30 @@ two items work as one. For a 1.9+ client the switch also resets the attack charg
 
 **Rule.** The first hit of a tick on a player counts as switched when a `C09` to another slot came before it in its
 tick, and no item of the slot it left was used, placed or dug with since the last hit (a rod, food or a block between
-two hits is a reason to switch). `margin` (14) or more switched hits of the last 16 fail every further one; threshold
-2.5, decay 0.25 per hit without a switch: the third failure is confirmed. Alerts and log only (`NO_BAN`,
+two hits is a reason to switch). Pressing the key with the click is a technique people learn (attribute swapping,
+stun slam), and the client's order hides which came first: a key up to a tick before the click sends its `C09` in the
+click's tick, on 1.9+ in the same place as one pressed in that tick (`Minecraft.handleKeybinds`: hotbar keys, then
+attacks). So a switch in the hit's tick is no proof by itself, however many hits have one. Two things are no hand's:
+
+- **Fast**: `margin` (14) or more of the last 16 hits switched, all 16 within 48 ticks: over 6 hits a second, each with
+  its own key.
+- **Steady**: the switch away again comes the same number of ticks after the hit, hit after hit. Two presses `x` ms
+  apart come `floor` or `ceil` of `x / 50` ticks apart, depending on where the ticks fall, so even a hand whose gap spreads
+  by 5 ms leaves its usual count at one hit in thirteen. A run is weighed against that hand (0.92 per hit); 110 hits with
+  one count fail (about 1 in 9,000 for it), a hit with another count takes 22 off. Only where the span is certainly one
+  tick each.
+
+Threshold 2.5, decay 0.25 per hit without a switch: the third failure is confirmed. Alerts and log only (`NO_BAN`,
 `NO_MITIGATE`). A 1.9+ client that skips idle ticks: a switch counts only where the span to the hit is one tick
-(`PlayerContext.likelyGap`), otherwise the hit is left out. O(1) per packet, 16 booleans per player.
+(`PlayerContext.likelyGap`), otherwise the hit is left out. O(1) per packet, 16 booleans and 16 ticks per player.
 
-| Measured | Hits on players | In a switch's tick | Most of 16 |
+| Measured | Hits on players | In a switch's tick | AutoToolB |
 |---|---|---|---|
-| Every bundled and archived trace (372) | 53,232 | 21 | 3 |
-| Simulated hand, 10 clicks and 7 random wheel notches a second for half an hour | 18,000 | 35 % | 13 |
-| Module, every hit (weapon in, other item back in the same tick or the next) | - | all | 16 |
+| Every bundled and archived trace (372) | 53,232 | 21 | 0 |
+| Simulated hand, 10 clicks and 7 random wheel notches a second for half an hour | 18,000 | 35 % | 0 (13 of 16 at most) |
+| Practised hand, a swap at every timed hit: 12 gaps and spreads of the key and the way back, 20,000 hits each | 240,000 | up to 100 % | 0 (longest run 89 of 110) |
+| Fuzzer's attribute swaps and stun slams (`docs/FUZZ.md`, "Techniques"), 1.8.9 to 1.21.11 | | 37-56 % | 0; the rule before confirmed 40 of 50 sessions of 3 minutes |
+| Module, a switch in at every hit and back a fixed tick later, 1.8.9 to 1.21.11 | | all | confirmed in every session of 5 minutes |
+| Module, a switch at every click | | all | confirmed within 20 hits |
 
-The hand on the wheel sets the margin: at 12 it was confirmed 6 times in that half hour. **Wanted:** a legit fight with
-many quick weapon switches, and an AutoWeapon or attribute swap trace.
+**Wanted:** a legit fight on 1.20+ with attribute swaps by hand, and a trace of a swap macro.

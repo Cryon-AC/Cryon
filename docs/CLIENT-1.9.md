@@ -792,7 +792,9 @@ Checks (version branches; only flags, also with ViaVersion on the proxy, `Versio
   A span between flying packets counts as many ticks as it may hold (`PlayerContext.tickGapAt` at FINISH, the break
   delay first), and no more damage ticks plus delay ticks than swings since START (the START's tick counts two in
   either order).
-- **AutoToolB** (#265): a switch counts as the hit's own only in a span of one tick (`PlayerContext.likelyGap`).
+- **AutoToolB** (#265): a switch counts as the hit's own only in a span of one tick (`PlayerContext.likelyGap`). A hotbar
+  key up to a tick before the click and one in its tick give the same packets (`handleKeybinds` takes the keys before the
+  attacks, `MultiPlayerGameMode.tick` syncs the slot), so attribute swaps by hand are no failure (`checks/autotool.md`).
 - **AutoToolA**: the 1.14+ `C09` after START counts as the start's switch; a switch is taken as a START's own only
   where the span is certainly one tick.
 - **NukerA** judges only spans that are certainly one tick; **NukerB** takes fire as pickable from 1.16; **NukerC**

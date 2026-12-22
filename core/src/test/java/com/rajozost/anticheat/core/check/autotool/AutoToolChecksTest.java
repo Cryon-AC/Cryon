@@ -188,19 +188,19 @@ class AutoToolChecksTest {
     }
 
     @Test
-    void aSwitchInTheTickOfEveryHitFails() {
+    void aSwitchInTheTickOfFastHitsFails() {
         spawnTarget();
         for (int i = 0; i < 20; i++) {
-            // The weapon for the hit, the other item back after it.
+            // Eight hits a second, the weapon for each and the other item back after it.
             ctx.clientHeldItemChange(t, 2);
             hit();
             tick(1);
             ctx.clientHeldItemChange(t, 0);
-            tick(9);
+            tick(i % 2 == 0 ? 1 : 2);
         }
         assertEquals(20, checks.hits());
         assertEquals(16, checks.mostSwaps());
-        assertEquals(7, checks.failures(CheckType.AUTOTOOL_B));
+        assertTrue(checks.failures(CheckType.AUTOTOOL_B) >= 4, "failed " + checks.failures(CheckType.AUTOTOOL_B));
         assertTrue(raised.get(raised.size() - 1).confirmed);
     }
 
@@ -211,9 +211,72 @@ class AutoToolChecksTest {
             ctx.clientHeldItemChange(t, 2);
             hit();
             ctx.clientHeldItemChange(t, 0);
-            tick(10);
+            tick(2);
         }
-        assertEquals(7, checks.failures(CheckType.AUTOTOOL_B));
+        assertEquals(4, checks.failures(CheckType.AUTOTOOL_B));
+    }
+
+    @Test
+    void aSwapMacroOnTimedHitsFails() {
+        spawnTarget();
+        Random r = new Random(3);
+        for (int i = 0; i < AutoToolChecks.STEADY_HITS + 5; i++) {
+            // A hand's own timed hits; the macro switches with the click and back two ticks after it.
+            ctx.clientHeldItemChange(t, 2);
+            hit();
+            tick(2);
+            ctx.clientHeldItemChange(t, 0);
+            tick(9 + r.nextInt(4));
+        }
+        assertEquals(6, checks.failures(CheckType.AUTOTOOL_B));
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
+
+    /**
+     * Attribute swapping by hand at every timed hit, for four hours of fights: the key goes down up to 60 ms before the
+     * click or with it, and the sword's key {@code gap} ms after it. The client reads both at its next tick; a key
+     * without a click in its tick sends its {@code C09} at the start of the next one.
+     */
+    @Test
+    void swappingByHandAtEveryHitPasses() {
+        for (double gap : new double[]{45.0D, 60.0D, 75.0D, 100.0D}) {
+            for (double spread : new double[]{6.0D, 10.0D, 20.0D}) {
+                new AutoToolChecksTest().swapByHand(gap, spread);
+            }
+        }
+    }
+
+    private void swapByHand(double gap, double spread) {
+        spawnTarget();
+        Random r = new Random((long) (gap * 100.0D + spread));
+        double ms = 0.0D;
+        long at = 0;
+        for (int i = 0; i < 20_000; i++) {
+            double click = ms + 625.0D + r.nextGaussian() * 30.0D;
+            double key = click - 25.0D + r.nextGaussian() * 12.0D;
+            double back = Math.max(click, key) + gap + r.nextGaussian() * spread;
+            long hitTick = (long) Math.floor(click / 50.0D);
+            long keyTick = (long) Math.floor(key / 50.0D);
+            long sent = keyTick == hitTick ? hitTick : keyTick + 1;
+            long backSent = Math.max(Math.max(sent, hitTick), (long) Math.floor(back / 50.0D)) + 1;
+            for (; at < backSent; at++) {
+                if (at == sent && sent <= hitTick) {
+                    ctx.clientHeldItemChange(t, 2);
+                }
+                if (at == hitTick) {
+                    hit();
+                }
+                if (at == sent && sent > hitTick) {
+                    ctx.clientHeldItemChange(t, 2);
+                }
+                tick(1);
+            }
+            ctx.clientHeldItemChange(t, 0);
+            ms = click;
+        }
+        assertTrue(checks.mostSwaps() >= 14, "swaps " + checks.mostSwaps());
+        assertEquals(0, checks.failures(CheckType.AUTOTOOL_B), "gap " + gap + " spread " + spread + ": most "
+                + checks.mostSteady());
     }
 
     @Test

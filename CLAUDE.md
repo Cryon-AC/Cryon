@@ -169,7 +169,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - `PacketFuzzTest` (`docs/FUZZ.md`; 24 seeds i `:replay:test`, `./gradlew :replay:fuzz` 300 i eget CI-job): seed-baseret
   1.8.9-klient (frames, fps-skift, ping, TCP-tab, serverlag, kamp, byg, grav, inventar) gennem alle checks: vanilla = 0
   flag (undtagen `notModelled` og `KNOWN`, der har et loft pr. 300 seeds og ikke må vokse), chaos (også tabte, dobbelte
-  og byttede pakker) = ingen exception/hænger, hukommelse begrænset. Fejl: `-Dfuzz.seed=<n>`, trace i `replay/build/fuzz/`.
+  og byttede pakker) = ingen exception/hænger, hukommelse begrænset. `techniques`: en øvet 1.9+-spillers hænder
+  (`Technique`: attribute swap, stun slam, taps m.m.) = 0 bekræftede flag. Fejl: `-Dfuzz.seed=<n>`, trace i `replay/build/fuzz/`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
 - JMH (`replay/src/jmh/`, `./gradlew :replay:jmh --args="ReplayBench -p family=Wall"`): ns og B pr. client-tick pr.
   checkfamilie; `:replay:jmhBudget` (CI-job JMH-budget) fejler ved +10 % tid/allokering mod `jmh-budget.properties`
