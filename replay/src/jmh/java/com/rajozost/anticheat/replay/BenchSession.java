@@ -62,6 +62,7 @@ import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.lag.BacktrackSplitChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
@@ -175,6 +176,7 @@ final class BenchSession {
                 new TickBaseChecks(CFG, out),
                 new BacktrackWaitChecks(CFG, out),
                 new BacktrackStepChecks(CFG, out),
+                new BacktrackSplitChecks(CFG, out),
                 new FlushChecks(CFG, out),
                 new KillAuraChecks(CFG, out, camera),
                 new AuraBaitChecks(CFG, out),

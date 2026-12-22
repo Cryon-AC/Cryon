@@ -189,6 +189,7 @@ public final class BanRules {
             case TICKBASE_B:
             case BACKTRACK_F:
             case BACKTRACK_G:
+            case BACKTRACK_H:
             case FAKELAG_D:
             case KILLAURA_G:
             case BADPACKETS_I:

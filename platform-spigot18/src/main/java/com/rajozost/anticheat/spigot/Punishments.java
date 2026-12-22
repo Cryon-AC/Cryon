@@ -129,6 +129,7 @@ public final class Punishments {
             case TICKBASE_B:
             case BACKTRACK_F:
             case BACKTRACK_G:
+            case BACKTRACK_H:
             case VELOCITY_D:
             case VELOCITY_E:
             case VELOCITY_F:

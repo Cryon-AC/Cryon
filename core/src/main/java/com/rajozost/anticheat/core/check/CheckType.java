@@ -72,6 +72,8 @@ public enum CheckType {
     BACKTRACK_F("Backtrack", "F", "answers waited for the target's next move (smart Backtrack)"),
     /** The fastest answer rises by the same amount in fight after fight (a constant Backtrack while fighting). */
     BACKTRACK_G("Backtrack", "G", "fastest answer slower in fight after fight"),
+    /** The answer after a tick's entity moves is late against the one right before them, tick after tick. */
+    BACKTRACK_H("Backtrack", "H", "answers after the moves of others held back"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */
