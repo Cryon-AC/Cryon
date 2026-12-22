@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.UUID;
@@ -258,17 +259,30 @@ public final class PlayerContext implements ConnectionEvents {
     private int slotPacket = -1;
     /** Valid during {@link TickListener} callbacks: the tick-ending flying packet carried a rotation. */
     private boolean tickHadLook;
+    /** The tick's flying packet had the shape of a use rotation ({@link UseRotations#candidate}) no use followed. */
+    private boolean tickMaybeUse;
     private boolean tickStatusOnly;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
     /** Valid during {@link TickListener} callbacks: a C0A arrived in the tick that just ended. */
     private boolean swungInTick;
     /**
+     * ViaVersion (1.16+, {@code cancel-swing-in-inventory}) drops arm swings while a window the server opened is open in
+     * its own view: from the {@code S2D} it wrote until an {@code S2E} or {@code C0D}, before the client may even have
+     * processed it. Live, latched for the tick ({@link #swingDropThisTick}), and the latch of the tick that ended.
+     */
+    private boolean translatorWindowOpen;
+    private boolean swingDropThisTick;
+    private boolean swingDropInTick;
+    /**
      * Packet order (BadPacketsJ): the first in-tick action packet since the last tick-ending flying packet, with the
      * acknowledged transaction and teleport answer count at its arrival; and, during tick listeners, the action
      * that turned out to be sent after its tick's flying packet ({@link #postActionThisTick()}).
      */
     private int orderKind = -1;
+    /** {@link #clientPackets} at the last window click of a 1.20.5-1.21.4 client; the translator's answer follows it. */
+    private long translatorAnswerDue = Long.MIN_VALUE;
+    private int translatorAnswerWindow;
     private volatile int protocol = 47;
     /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
     private int actionsThisTick;
@@ -779,6 +793,8 @@ public final class PlayerContext implements ConnectionEvents {
             }
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
+            tickMaybeUse = hasPos && hasLook
+                    && UseRotations.candidate(protocol, self, teleports.pending(), x, y, z, onGround);
             // A 1.9+ client sends a status-only packet only when its ground changed; one that did not change it was
             // written by a translator for an idle tick (Protocols.skipsTicks).
             tickStatusOnly = !hasPos && !hasLook && onGround == self.onGround();
@@ -809,6 +825,8 @@ public final class PlayerContext implements ConnectionEvents {
         swingArmed = false;
         if (!teleportAnswer) {
             swungInTick = swungThisTick;
+            swingDropInTick = swingDropThisTick;
+            swingDropThisTick = translatorWindowOpen;
         }
         swungThisTick = false;
         if (!teleportAnswer) {
@@ -1192,6 +1210,13 @@ public final class PlayerContext implements ConnectionEvents {
                 respawnProcessed();
             }
         } else {
+            if (translatorAnswerDue == clientPackets - 1 && windowId == translatorAnswerWindow && actionId == 0
+                    && accepted) {
+                // ViaVersion's own answer right after a 1.20.5-1.21.4 click (Protocols.translatorAnswersClicks): not
+                // the client's, and it answers nothing the server wrote.
+                translatorAnswerDue = Long.MIN_VALUE;
+                return;
+            }
             answers.foreignAnswer();
             if (!answers.takeAsked(windowId, actionId, latency.ackedSequence()) && accepted && !answers.askedOverflowed()
                     && latency.ackedSequence() > 0) {
@@ -1900,7 +1925,14 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
-        orderAction(ORDER_WINDOW_CLICK);
+        if (Protocols.windowClicksInTick(protocol)) {
+            orderAction(ORDER_WINDOW_CLICK);
+        }
+        // 1.13+ handle the screen's input while the frame polls its events, after its ticks: no tick's action.
+        if (Protocols.translatorAnswersClicks(protocol)) {
+            translatorAnswerDue = clientPackets;
+            translatorAnswerWindow = windowId;
+        }
         window.click(windowId, latency.ackedSequence(), movesHand(windowId, slot, button, mode));
         for (WindowListener listener : listeners.window) {
             try {
@@ -1916,6 +1948,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientCloseWindow(long nanos, int windowId) {
         clientPackets++;
         window.clientClose();
+        translatorWindowOpen = false;
         for (WindowListener listener : listeners.window) {
             try {
                 listener.onWindowClose(this, false);
@@ -1952,6 +1985,8 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverOpenWindow(long nanos, int windowId) {
         // Open on the client only once it processed the packet: proven by the first click.
         window.serverOpen(windowId);
+        translatorWindowOpen = true;
+        swingDropThisTick = true;
         for (WindowListener listener : listeners.window) {
             try {
                 listener.onServerOpenWindow(this, windowId, nanos);
@@ -1964,6 +1999,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverCloseWindow(long nanos, int windowId) {
         window.serverClose(latency.sentSequence());
+        translatorWindowOpen = false;
         for (WindowListener listener : listeners.window) {
             try {
                 listener.onWindowClose(this, true);
@@ -2053,6 +2089,14 @@ public final class PlayerContext implements ConnectionEvents {
         return swungInTick;
     }
 
+    /**
+     * Valid during {@link TickListener} callbacks: ViaVersion may have dropped an arm swing of the tick that just ended,
+     * because a window the server opened was open in its view ({@link Protocols#swingDroppedInWindow}).
+     */
+    public boolean swingMayBeDroppedInTick() {
+        return swingDropInTick && Protocols.swingDroppedInWindow(protocol);
+    }
+
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
     public int heldSlot() {
         return heldSlot;
@@ -2078,6 +2122,16 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean tickHadLook() {
         return tickHadLook;
+    }
+
+    /**
+     * The tick's flying packet was a position-and-look at the position last sent with the onGround last sent, the shape
+     * of a 1.17+ use rotation ({@link UseRotations}): if ViaVersion cancelled the use after it (a sword's main-hand use
+     * while it blocks with a shield), it went on as a flying packet, and the client's own next one carries the same
+     * rotation, because a use never moves {@code yRotLast}. Never for 1.8.9 or 1.9-1.16.
+     */
+    public boolean tickMaybeUse() {
+        return tickMaybeUse;
     }
 
     /**

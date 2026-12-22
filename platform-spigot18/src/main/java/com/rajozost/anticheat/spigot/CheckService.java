@@ -1416,7 +1416,8 @@ public final class CheckService implements ViolationSink {
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
             // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
-            // across it). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
+            // across it). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols, TickSpans;
+            // docs/CLIENT-1.9.md). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1431,6 +1432,8 @@ public final class CheckService implements ViolationSink {
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+            session.register(new BadPacketsChecks(cfg, sink));
+            session.register(new PacketOrderChecks(cfg, sink));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1834,8 +1837,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, AutoClicker and Prediction on a 1.9+ client (ViaVersion, on this server or the proxy)
-     * only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit
+     * Timer, Velocity, KillAura, AutoClicker, Prediction, BadPackets and PacketOrder on a 1.9+ client (ViaVersion, on
+     * this server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit
      * cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
@@ -1844,7 +1847,8 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker") || family.equals("Prediction");
+                || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("BadPackets")
+                || family.equals("PacketOrder");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

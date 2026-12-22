@@ -8,6 +8,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.TickSpans;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 
 import java.util.function.Supplier;
@@ -45,7 +47,9 @@ import java.util.function.Supplier;
  *   <li><b>BadPacketsD</b>, a repeat: a {@code C05}/{@code C06} rotation equal to the last one sent (the client sends
  *       a rotation only when it differs from {@code lastReportedYaw/Pitch}), or a {@code C09} to the slot of the last
  *       {@code C09}. Not judged while riding (a {@code C06} every tick) or in a tick where a teleport or respawn may
- *       have applied (a new player entity reports from 0/0).</li>
+ *       have applied (a new player entity reports from 0/0). 1.17+: a rotation repeating one that came in a packet
+ *       shaped like a use rotation is not judged ({@link PlayerContext#tickMaybeUse}: a use never moves
+ *       {@code yRotLast}, so the tick after a use ViaVersion cancelled reports the same rotation).</li>
  *   <li><b>BadPacketsE</b>, {@value #MAX_NO_POSITION_TICKS}+ tick-ending flying packets in a row without a position:
  *       {@code positionUpdateTicks >= 20} forces one (Freecam and packet modes that send only {@code C03}). Not
  *       judged while riding; a teleport or respawn restarts the count.</li>
@@ -192,8 +196,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         "clicked a block or item", "right-clicked an entity"};
     /** BadPacketsL: {@code positionUpdateTicks >= 20} sends the position even when it did not move. */
     static final int FORCED_POSITION_TICKS = 20;
-    /** BadPacketsL: {@code onUpdateWalkingPlayer} sends a position that moved more than this squared distance. */
-    static final double MIN_MOVE_SQ = 9.0E-4D;
+    /**
+     * A use ViaVersion cancels on its own (a sword's main hand before its fake shield reached the off hand) is excused at
+     * most once in this many ticks: a fast right click can use every tick, a client that sends a use-shaped position
+     * every tick is still judged on every other one.
+     */
+    static final int USE_DELAY_TICKS = 2;
     private static final String[] ORDER_NAMES = {"arm swing (C0A)", "dig/release/drop (C07)", "block/item click (C08)",
         "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)", "entity right click (C02 interact)"};
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
@@ -231,6 +239,10 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private boolean rotationKnown;
     private float lastYaw;
     private float lastPitch;
+    /** The last rotation came in a packet that may have been a use rotation (1.17+, {@link PlayerContext#tickMaybeUse}). */
+    private boolean lastMaybeUse;
+    /** Ticks since a tick was excused as a possible use rotation, up to {@link #USE_DELAY_TICKS}. */
+    private int ticksSinceMaybeUse = USE_DELAY_TICKS;
     private int noPositionRun;
     /** V: the yaw turn of the previous tick-ending flying packet (0 for a tick without a look), if known. */
     private boolean turnKnown;
@@ -238,6 +250,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long judgedTurns;
     // L: the last position a tick-ending flying packet sent, and the ticks since (the client's positionUpdateTicks).
     private boolean sentKnown;
+    /**
+     * L on a client that skips idle ticks: every span since the last sent position was proven one tick, so the
+     * packets count its ticks exactly. A skipped or unproven tick leaves the count unknown until the next position.
+     */
+    private boolean sentExact;
     private double sentX;
     private double sentY;
     private double sentZ;
@@ -288,6 +305,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long judgedClicks;
     private long judgedFields;
 
+    /** Whether a flying packet's span is one client tick (1.9+ clients skip idle ticks). */
+    private final TickSpans spans = new TickSpans();
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
     private long smoothSince = Long.MIN_VALUE;
@@ -370,7 +389,17 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        judgePackets(player);
+        boolean oneTick = spans.next(player);
+        boolean idle = spans.idle();
+        // A use ViaVersion cancelled leaves its use rotation as a flying packet (UseRotations): excused at most once
+        // in USE_DELAY_TICKS.
+        boolean maybeUse = player.tickMaybeUse() && ticksSinceMaybeUse >= USE_DELAY_TICKS;
+        if (maybeUse) {
+            ticksSinceMaybeUse = 0;
+        } else if (ticksSinceMaybeUse < USE_DELAY_TICKS) {
+            ticksSinceMaybeUse++;
+        }
+        judgePackets(player, oneTick, idle, maybeUse);
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
@@ -387,10 +416,14 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 judge(player, M, "ignored a teleport (answered a later transaction without answering the S08)");
             }
         }
-        if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
-            smoothSince = nanos;
+        // A translator's idle filler (1.9+ on a proxy's ViaVersion) comes on its own 50 ms clock, also while the game
+        // is frozen: it is no proof that the client kept ticking.
+        if (!idle) {
+            if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
+                smoothSince = nanos;
+            }
+            lastTick = nanos;
         }
-        lastTick = nanos;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
         checks[1].pass(s);
         LatencyTracker latency = player.latency();
@@ -457,7 +490,10 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             // server packet that replaced it once the client may have processed it.
             blocking = false;
         }
-        if (blocking && !player.selfPossiblyRiding() && player.self().sprintKnown()) {
+        // 1.14+ keep sprinting while they use an item (Protocols.itemUseStopsSprint); a 1.9-1.13.2 client only blocks
+        // when ViaVersion's shield-blocking put a shield in its off hand, which the server does not see.
+        if (blocking && !player.selfPossiblyRiding() && player.self().sprintKnown()
+                && !Protocols.newerThan18(player.protocol())) {
             judgedBlockTicks++;
             if (player.self().sprinting()) {
                 sprintBlockPending = true;
@@ -490,7 +526,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
     }
 
-    private void judgePackets(PlayerContext player) {
+    private void judgePackets(PlayerContext player, boolean oneTick, boolean idle, boolean maybeUse) {
         judgedTicks++;
         judgeSprintBlock(player);
         judgeWindowActions(player);
@@ -498,10 +534,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         pass(E);
         // BadPacketsF: onUpdateWalkingPlayer compares isSprinting()/isSneaking() with the last state it sent once a
         // tick and sends at most one action for each.
-        if (sprintActions > 1 || sneakActions > 1) {
+        // Several ticks may lie in a span of a client that skips idle ticks: each may send one of each.
+        if (oneTick && (sprintActions > 1 || sneakActions > 1)) {
             judge(player, F, sprintActions > 1 ? sprintActions + " sprint actions in one tick (sprint reset without"
                     + " stopping)" : sneakActions + " sneak actions in one tick");
-        } else {
+        } else if (oneTick) {
             pass(F);
         }
         sprintActions = 0;
@@ -511,11 +548,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         boolean spectator = player.gameMode().possibly(GameModeTracker.SPECTATOR);
         // BadPacketsK: an action packet sent after its tick's flying packet (post). A freshly teleported or respawned
         // player can skip one flying packet, and a camera on another entity sends none.
+        // On a client that skips idle ticks the action may come from an earlier tick of the span, which sent no
+        // flying packet, so an answer after it proves nothing unless the span is one tick.
         int post = player.postActionThisTick();
-        if (post >= 0 && !forced && !player.cameraAwayThisTick()) {
+        if (oneTick && post >= 0 && !forced && !player.cameraAwayThisTick()) {
             postTicks++;
             judge(player, K, ORDER_NAMES[post] + " sent after its tick's movement packet");
-        } else {
+        } else if (oneTick) {
             pass(K);
         }
         if (selfAttacks > 0) {
@@ -527,34 +566,49 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
         if (player.self().positionExact() || riding || forced) {
             noPositionRun = 0;
+        } else if (idle) {
+            // The translator's idle filler is no tick of the client: its position refresh counts real ticks.
         } else if (++noPositionRun >= MAX_NO_POSITION_TICKS) {
             noPositionRun = 0;
             judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
         }
-        // BadPacketsL: a position sent without moving 0.03 before positionUpdateTicks reached 20.
+        // BadPacketsL: a position sent without moving 0.03 (1.18.2+: 2.0E-4) before positionUpdateTicks reached 20.
         if (riding || forced) {
             sentKnown = false;
+        } else if (idle) {
+            // A filler stands for ticks the client ran without a packet: how many is not known.
+            sentExact = false;
         } else {
             ticksSinceSent++;
-            if (player.self().positionExact()) {
+            if (!oneTick) {
+                sentExact = false;
+            }
+            if (maybeUse) {
+                // A use rotation sends the position without moving xLast or positionReminder: the client's own next
+                // position compares with the one before it.
+                sentExact = false;
+            } else if (player.self().positionExact()) {
                 double x = player.self().x();
                 double y = player.self().y();
                 double z = player.self().z();
-                if (sentKnown) {
+                if (sentKnown && sentExact) {
                     judgedPositions++;
                     double dx = x - sentX;
                     double dy = y - sentY;
                     double dz = z - sentZ;
                     double moved = dx * dx + dy * dy + dz * dz;
-                    if (!(moved > MIN_MOVE_SQ) && ticksSinceSent < FORCED_POSITION_TICKS) {
+                    double threshold = Protocols.movementThresholdSquared(player.protocol());
+                    if (!(moved > threshold) && ticksSinceSent < FORCED_POSITION_TICKS) {
                         judge(player, L, String.format("sent a position %.6f from the last one after %d ticks (the"
-                                + " client leaves out moves within 0.03 for %d ticks)", Math.sqrt(moved),
-                                ticksSinceSent, FORCED_POSITION_TICKS));
+                                + " client leaves out moves within %s for %d ticks)", Math.sqrt(moved),
+                                ticksSinceSent, Protocols.movementThreshold(player.protocol()),
+                                FORCED_POSITION_TICKS));
                     } else {
                         pass(L);
                     }
                 }
                 sentKnown = true;
+                sentExact = true;
                 sentX = x;
                 sentY = y;
                 sentZ = z;
@@ -577,7 +631,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 judge(player, C, String.format("pitch %.3f (the mouse clamps it to +-90)", pitch));
             }
             if (yaw == lastYaw && pitch == lastPitch) {
-                judge(player, D, String.format("rotation %.3f/%.3f sent again unchanged", yaw, pitch));
+                if (!lastMaybeUse) {
+                    judge(player, D, String.format("rotation %.3f/%.3f sent again unchanged", yaw, pitch));
+                }
             } else {
                 pass(D);
             }
@@ -606,6 +662,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         rotationKnown = true;
         lastYaw = yaw;
         lastPitch = pitch;
+        lastMaybeUse = maybeUse;
     }
 
     private void pass(int i) {
@@ -756,7 +813,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
         int action = player.clickAction();
-        if (action == PlayerContext.NO_ACTION) {
+        if (action == PlayerContext.NO_ACTION || !Protocols.clickCarriesCounter(player.protocol())) {
+            // 1.17+: the click carries a state id; ViaVersion writes 0 as its number.
             return;
         }
         syncRespawns(player);

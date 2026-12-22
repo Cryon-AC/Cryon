@@ -17,17 +17,21 @@ public final class Protocols {
     public static final int V1_8 = 47;
     public static final int V1_9 = 107;
     public static final int V1_11 = 315;
+    public static final int V1_12 = 335;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
     public static final int V1_15 = 573;
+    public static final int V1_16 = 735;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18_2 = 758;
+    public static final int V1_19_3 = 761;
     public static final int V1_19_4 = 762;
     public static final int V1_20 = 763;
     public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
+    public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
     public static final int V1_21_11 = 774;
 
@@ -293,5 +297,101 @@ public final class Protocols {
     /** 1.21.11+: a spectator's attack comes without a swing (Grim {@code PacketOrderB}). */
     public static boolean spectatorAttacksWithoutSwing(int protocol) {
         return protocol >= V1_21_11;
+    }
+
+    // Packet facts per release for the packet checks (BadPackets, PacketOrder), from the decompiled clients and
+    // ViaVersion 5.13's rewriters (docs/CLIENT-1.9.md, "BadPackets and PacketOrder").
+
+    /**
+     * Up to 1.12.2 the open screen's mouse and keys are handled inside the tick ({@code runTick}:
+     * {@code currentScreen.handleInput()}), so a window click ({@code C0E}) belongs to a tick. From 1.13 they come from
+     * GLFW callbacks ({@code MouseHandler.onPress}, {@code KeyboardHandler.keyPress}) while the frame polls its events,
+     * after the frame's ticks: a window click belongs to no tick.
+     */
+    public static boolean windowClicksInTick(int protocol) {
+        return protocol < V1_13;
+    }
+
+    /**
+     * The click number of a {@code C0E} is the container's own counter ({@code AbstractContainerMenu.backup}:
+     * {@code ++changeUid}) up to 1.16.5. From 1.17 the click carries a state id instead and ViaVersion writes 0
+     * ({@code ItemPacketRewriter1_17}: "doesn't matter").
+     */
+    public static boolean clickCarriesCounter(int protocol) {
+        return protocol < V1_17;
+    }
+
+    /**
+     * 1.20.5-1.21.4 with ViaVersion's {@code ignore-1_20_5-1_21_4-click-items} (on by default): right after every
+     * window click ViaVersion writes its own transaction answer for that window with number 0
+     * ({@code ItemPacketRewriter1_17}), which the client never sent.
+     */
+    public static boolean translatorAnswersClicks(int protocol) {
+        return protocol >= V1_20_5 && protocol < V1_21_5;
+    }
+
+    /**
+     * The client answers an {@code S32} that is not accepted and ignores an accepted one
+     * ({@code handleConfirmTransaction}, 1.9-1.16.5 {@code handleContainerAck}: the same rule). From 1.17 ViaVersion
+     * turns only the unaccepted ones into pings and drops the accepted ones, so they never reach the client.
+     */
+    public static boolean readsAcceptedTransactions(int protocol) {
+        return protocol < V1_17;
+    }
+
+    /**
+     * Using an item scales the forward impulse by 0.2 and running sprint stops below 0.8 up to 1.13.2
+     * ({@code moveForward < 0.8F}); from 1.14 it stops only without any forward impulse ({@code hasForwardImpulse}),
+     * so a 1.14+ client keeps sprinting while it uses an item.
+     */
+    public static boolean itemUseStopsSprint(int protocol) {
+        return protocol < V1_14;
+    }
+
+    /**
+     * 1.16+ with ViaVersion's {@code cancel-swing-in-inventory} (on by default): an arm swing sent while a window the
+     * server opened is open (from the {@code S2D} ViaVersion passed on until a close either way) is dropped.
+     */
+    public static boolean swingDroppedInWindow(int protocol) {
+        return protocol >= V1_16;
+    }
+
+    /**
+     * The yaw a client answers an absolute teleport rotation with: 1.8.9 {@code setPositionAndRotation} and 1.9-1.19.2
+     * {@code Entity.absMoveTo} store {@code yaw % 360}; from 1.19.3 {@code handleMovePlayer} sets it as sent
+     * ({@code setYRot}). 1.7.10 (ViaRewind) answers with the S08's own value.
+     */
+    public static float teleportYaw(int protocol, float yaw) {
+        return legacy(protocol) || protocol >= V1_19_3 ? yaw : yaw % 360.0F;
+    }
+
+    /**
+     * The pitch a client answers an absolute teleport rotation with: 1.8.9 {@code pitch % 360}; 1.9-1.19.2
+     * {@code Mth.clamp(pitch, -90, 90) % 360} ({@code absMoveTo}); 1.19.3-1.21.1 as sent ({@code setXRot}); from 1.21.2
+     * {@code setXRot} clamps {@code pitch % 360} to +-90. 1.7.10 (ViaRewind) answers with the S08's own value.
+     */
+    public static float teleportPitch(int protocol, float pitch) {
+        if (legacy(protocol)) {
+            return pitch;
+        }
+        if (protocol >= V1_21_2) {
+            return Math.max(-90.0F, Math.min(90.0F, pitch % 360.0F));
+        }
+        if (protocol >= V1_19_3) {
+            return pitch;
+        }
+        if (newerThan18(protocol)) {
+            return Math.max(-90.0F, Math.min(90.0F, pitch)) % 360.0F;
+        }
+        return pitch % 360.0F;
+    }
+
+    /**
+     * 1.21.2+: a client riding something does not apply a teleport and answers at its own seat
+     * ({@code handleMovePlayer}: {@code if (!player.isPassenger())}); ViaVersion 5.13.1+ ({@code TeleportPositionStorage})
+     * confirms the target itself with a position packet ({@code C04}, onGround false) and drops the client's answer.
+     */
+    public static boolean ridingTeleportConfirmedByTranslator(int protocol) {
+        return protocol >= V1_21_2;
     }
 }

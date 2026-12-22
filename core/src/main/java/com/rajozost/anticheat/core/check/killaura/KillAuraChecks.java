@@ -409,7 +409,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      */
     private void modernTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator,
                             boolean forced, int noSwing) {
-        if (!unknown) {
+        // ViaVersion (1.16+) drops swings while a window the server opened is open in its view, which starts before the
+        // client processed the S2D: that tick's attacks are not judged.
+        if (!unknown && !player.swingMayBeDroppedInTick()) {
             judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing);
         }
         // The translator's idle packet (ViaVersion on a proxy, or without nms-player-ticking) comes on its own clock:
