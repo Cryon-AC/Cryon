@@ -2,8 +2,8 @@
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I),
-AutoClicker og PredictionA/VelocityD (som versionsgrene, kun flag; PredictionA kun på blokke `C/movement/ModernBlocks`
-modellerer; `Session.fullChecks()`; Via på proxyen:
+AutoClicker, AutoBlock og PredictionA/VelocityD (som versionsgrene, kun flag; sværdblok: `C/version/SwordBlocking`;
+PredictionA kun på blokke `C/movement/ModernBlocks` modellerer; `Session.fullChecks()`; Via på proxyen:
 `C/check/LateViaCombat`), med versionens egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
 dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og
 `IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
