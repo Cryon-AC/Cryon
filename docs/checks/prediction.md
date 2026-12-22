@@ -650,6 +650,15 @@ entity scan per player per server tick. The skipped windows judged from 2026-12-
 ticks: velocity candidates (at most 4 + none), attribute and Jump Boost combinations (at most 4) and starts after a tie
 (at most 3); all arrays are preallocated (no allocation per tick).
 
+From 2026-12-22 a tick also reads a limited number of blocks, wherever the client says it is. A move longer than 10
+blocks (the server sends a player back for one that far beyond its own motion; in a web flight the motion behind the
+move counts) is judged like any other but not followed: the next tick starts from the motion predicted without it, known
+well enough to judge that tick too, so moves like that fail every tick. A velocity, fly speed or attribute from the
+server that asks for more than 40 blocks on one axis is not modelled: that tick is not judged. The dearest tick found
+over five worlds (flat, water, fences, stairs, chests) and moves of up to 10 blocks: 2,597 simulations, 279,371 block
+reads and 1.4 ms (in water with Depth Strider not known, a Knockback item and nine attacks); walking takes about 2,000
+reads. `PredictionWorkBoundTest`, `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay`.
+
 ## SafeWalk and Eagle
 
 **SafeWalk** (stops at block edges without sneaking) is caught by PredictionA: the server knows the sneak state from `C0B`, and
