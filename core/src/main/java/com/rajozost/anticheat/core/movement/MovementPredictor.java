@@ -675,6 +675,42 @@ public final class MovementPredictor {
     }
 
     /**
+     * The pose the tick leaves {@code p} in. Where that hangs on a block the client may hold either way (its own dig),
+     * the pose with the other one is another start.
+     */
+    private void endPose(BlockStates w, PlayerPhysics p) {
+        int before = p.body;
+        int touched = dig.touched;
+        dig.touched = 0;
+        p.endPose(w);
+        if (dig.touched > 0) {
+            int body = p.body;
+            p.body = before;
+            dig.air = !dig.air;
+            p.endPose(w);
+            dig.air = !dig.air;
+            int other = p.body;
+            p.body = body;
+            if (!PlayerPhysics.sameBody(body, other)) {
+                boolean exact = settle >= SETTLED || altStartCount > 0 && !altLearning;
+                if (!exact && settle == 0 || altStartCount == altStarts.length) {
+                    p.body |= PlayerPhysics.BODY_UNSURE;
+                } else {
+                    PlayerPhysics a = altStart(altStartCount++);
+                    a.copyFrom(p);
+                    a.body = other;
+                    if (exact) {
+                        settle = 0;
+                    } else {
+                        altLearning = true;
+                    }
+                }
+            }
+        }
+        dig.touched = touched;
+    }
+
+    /**
      * The client may stand at {@link Tick#backX} now, or where it was: each state it may be in is a start at both.
      */
     private void putBack(Tick t) {
@@ -1369,10 +1405,6 @@ public final class MovementPredictor {
         state.corrX = 0.0D;
         state.corrY = 0.0D;
         state.corrZ = 0.0D;
-        state.endPose(w);
-        for (int i = 0; i < altStartCount; i++) {
-            altStarts[i].endPose(w);
-        }
         if (t.nextStop && judged && strict && t.exact && offset <= tolerance && !best.uncertain && !mixedDigs) {
             // WTapC: isCollidedHorizontally for the next tick's stop test comes from this move. A clipped input ends
             // flush against a block inside the box swept from the start to where it ends (y, then x, then z, each
@@ -1397,6 +1429,9 @@ public final class MovementPredictor {
             // wall or the jump key in each of them, so runs that end alike may leave a climb or a slide.
             settle = 0;
             motionSlack = Math.max(motionSlack, CLIMB_SLACK);
+        }
+        for (int i = altStartCount; i >= 0; i--) {
+            endPose(w, i == 0 ? state : altStarts[i - 1]);
         }
         if (altLearning && settle == 0) {
             altLearning = false;
@@ -2311,6 +2346,10 @@ public final class MovementPredictor {
                                     } else if (score < bestScore - LANDED) {
                                         tieUncertain = false;
                                     }
+                                    // With its own dig still there the player would stand inside the block; without
+                                    // it nothing is in doubt.
+                                    boolean surer = found && dig.air && !bestAir && best.uncertain && !trial.uncertain
+                                            && score <= bestScore + LANDED;
                                     if (found && t.exact && Math.abs(score - bestScore) <= LANDED) {
                                         // Same place, maybe not the same state (keys against a wall decide a
                                         // climb out of water; a jump and a step can end alike).
@@ -2318,7 +2357,7 @@ public final class MovementPredictor {
                                         spread = Math.max(spread, d);
                                         if (d > 0.0D) {
                                             // Kept as a start for the next tick (the one that is not chosen).
-                                            keepTie(score < bestScore ? best : trial);
+                                            keepTie(score < bestScore || surer ? best : trial);
                                         }
                                         if (score >= bestScore) {
                                             otherBlock(w, t, trial, vel, k, trig, sprintSpeed, item, j, keys);
@@ -2334,7 +2373,7 @@ public final class MovementPredictor {
                                         tieEndCount = 0;
                                         tieOverflow = false;
                                     }
-                                    if (score < bestScore) {
+                                    if (score < bestScore || surer) {
                                         bestScore = score;
                                         best.copyFrom(trial);
                                         found = true;

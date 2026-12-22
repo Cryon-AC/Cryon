@@ -179,6 +179,8 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private static final int STEP = 16;
     /** The client may have been put back to {@code backX, backY, backZ} before the move. */
     private static final int BACK = 32;
+    /** With {@link #START}: the answer to a teleport. */
+    private static final int ANSWER = 64;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -299,7 +301,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             lastX = player.teleportAnswerX();
             lastY = player.teleportAnswerY();
             lastZ = player.teleportAnswerZ();
-            push(lastX, lastY, lastZ, acked, nanos, START);
+            push(lastX, lastY, lastZ, acked, nanos, START | ANSWER);
             resetSent = false;
             prevExact = true;
         }
@@ -567,6 +569,12 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                 }
             }
             if (inWorld) {
+                if ((flags & ANSWER) != 0) {
+                    boolean walksIn = version < Protocols.V1_13;
+                    answerX = walksIn ? x : Double.NaN;
+                    answerY = walksIn ? y : Double.NaN;
+                    answerZ = walksIn ? z : Double.NaN;
+                }
                 reference(x, y, z);
                 if (!waits && Protocols.putsBack(version)) {
                     stood(x, y, z);
@@ -1245,11 +1253,26 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         return Math.min(max, bMax) - Math.max(min, bMin);
     }
 
-    /** True if the reference box overlaps box {@code i} of {@link #boxes}, by more than rounding. */
+    /**
+     * Up to 1.12.2 a teleport builds the client's box from the position: against a wall it may end a rounding error
+     * inside, and the client's own collision then lets it walk in ({@code AxisAlignedBB.calculateXOffset}). The last
+     * answer's coordinates, NaN for a newer client (it forgives 1.0E-7).
+     */
+    private double answerX = Double.NaN;
+    private double answerY = Double.NaN;
+    private double answerZ = Double.NaN;
+
+    /** An overlap of the reference box is more than rounding, or the rounding of a teleport to {@code at} itself. */
+    private static boolean within(double overlap, double at, double answer) {
+        double rounding = 4.0D * Math.ulp(at);
+        return overlap > EPSILON || overlap > 0.0D && overlap <= rounding && Math.abs(at - answer) <= rounding;
+    }
+
+    /** True if the reference box overlaps box {@code i} of {@link #boxes} ({@link #within}). */
     private boolean touchesReference(int i) {
-        return span(ax - HALF_WIDTH, ax + HALF_WIDTH, boxes.minX(i), boxes.maxX(i)) > EPSILON
-                && span(ay, ay + HEIGHT, boxes.minY(i), boxes.maxY(i)) > EPSILON
-                && span(az - HALF_WIDTH, az + HALF_WIDTH, boxes.minZ(i), boxes.maxZ(i)) > EPSILON;
+        return within(span(ax - HALF_WIDTH, ax + HALF_WIDTH, boxes.minX(i), boxes.maxX(i)), ax, answerX)
+                && within(span(ay, ay + HEIGHT, boxes.minY(i), boxes.maxY(i)), ay, answerY)
+                && within(span(az - HALF_WIDTH, az + HALF_WIDTH, boxes.minZ(i), boxes.maxZ(i)), az, answerZ);
     }
 
     /** True if the box at the position being judged overlaps box {@code i} of {@link #boxes} at all. */
@@ -1260,12 +1283,13 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     }
 
     /**
-     * True if the reference box overlaps cell {@code bx, by, bz} by more than rounding: standing against a wall, even
+     * True if the reference box overlaps cell {@code bx, by, bz} ({@link #within}): standing against a wall, even
      * claimed a hair into it, is no reason to be let through.
      */
     private boolean inReference(int bx, int by, int bz) {
-        return overlap(ax - HALF_WIDTH, ax + HALF_WIDTH, bx) > EPSILON && overlap(ay, ay + HEIGHT, by) > EPSILON
-                && overlap(az - HALF_WIDTH, az + HALF_WIDTH, bz) > EPSILON;
+        return within(overlap(ax - HALF_WIDTH, ax + HALF_WIDTH, bx), ax, answerX)
+                && within(overlap(ay, ay + HEIGHT, by), ay, answerY)
+                && within(overlap(az - HALF_WIDTH, az + HALF_WIDTH, bz), az, answerZ);
     }
 
     private double tx;
