@@ -1,0 +1,98 @@
+name: Release
+run-name: Release ${{ github.event_name == 'push' && github.ref_name || format('v{0} (dry run)', inputs.version) }}
+
+# docs/RELEASING.md. A pushed tag v<major>.<minor>.<patch> on main builds Cryon-<version>.jar and
+# Cryon-Proxy-<version>.jar, writes the changelog from the PRs merged since the previous v* tag and opens a DRAFT
+# GitHub release with both jars; the owner reads it and presses Publish. By hand (Actions -> Release -> Run workflow)
+# it is a dry run: the same jars and changelog as an artifact, no tag and no release.
+# The tagged commit must have a green "build" run (every test job), so a release is never cut from a red main.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without v, e.g. 0.2.0"
+        required: true
+      ref:
+        description: "Commit or branch to build (default main)"
+        required: false
+        default: main
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Version
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = push ]; then v="${TAG#v}"; else v="${INPUT_VERSION#v}"; fi
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Version must be X.Y.Z, got '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: The commit is on main
+        if: github.event_name == 'push'
+        run: |
+          git fetch -q origin main
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+      - name: The commit has a green build
+        env:
+          SHA: ${{ steps.v.outputs.sha }}
+        run: |
+          c=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$SHA&status=success&per_page=1" --jq '.total_count')
+          [ "$c" -gt 0 ] || { echo "::error::No green build run for $SHA. Wait for the build on main, then tag again."; exit 1; }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Jars
+        env:
+          RELEASE_VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          ./gradlew assemble --no-daemon
+          mkdir -p dist
+          cp "platform-spigot18/build/libs/Cryon-$RELEASE_VERSION.jar" "platform-proxy/build/libs/Cryon-Proxy-$RELEASE_VERSION.jar" dist/
+          (cd dist && sha256sum *.jar > SHA256SUMS)
+      - name: Changelog
+        env:
+          RELEASE_VERSION: ${{ steps.v.outputs.version }}
+          RELEASE_REF: ${{ steps.v.outputs.sha }}
+          CHANGELOG_OUT: dist/CHANGELOG.md
+        run: |
+          python3 .github/scripts/changelog.py
+          cat dist/CHANGELOG.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cryon-${{ steps.v.outputs.version }}
+          path: dist/
+      - name: Draft release
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Cryon $VERSION" --notes-file dist/CHANGELOG.md \
+            dist/Cryon-*.jar dist/SHA256SUMS
