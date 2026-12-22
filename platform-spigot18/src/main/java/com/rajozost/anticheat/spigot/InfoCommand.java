@@ -708,6 +708,8 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsV %d yaw turns, %d failed / %d flags",
                     badPackets.judgedTurns(), badPackets.failures(CheckType.BADPACKETS_V),
                     badPackets.violations(CheckType.BADPACKETS_V)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsX digs stopped unstarted: %d failed / %d flags",
+                    badPackets.failures(CheckType.BADPACKETS_X), badPackets.violations(CheckType.BADPACKETS_X)));
         }
         WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {

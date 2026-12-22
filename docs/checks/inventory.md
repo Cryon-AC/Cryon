@@ -96,6 +96,13 @@ Flag only (`CheckService.viaFlagOnly`). Measured (`InventoryWalkChecksTest`): a 
 InvMove (forward+sprint) every tick; jumping in the inventory from the second tick; toggles before 1.21.9 0; an
 unproven or server-closed window not judged. Needs a real 1.21.x trace with keys.
 
+**Simulator (2026-12-22).** `InventoryChecks` now runs in `CorpusTest` and `SimulatorTest` (it did not before): no flag
+moved on the corpus or archive. `sim-invmove` (InventoryMove, walks on with the inventory open) raises InventoryWalkA
+278, `sim-invmove-rotate` also InventoryWalkB 233; the legit walker (keys released while open, 40 ms and 150 ms with
+jitter) raises nothing. An InvManager that opens, clicks and closes inside one tick is never on screen at a tick end, so
+this family cannot see it; RefillB (first click too soon after `C16`) and RefillA (no `C16`) catch it
+(`sim-invmanager-*`, `docs/checks/refill.md`).
+
 ## Sword block fix (`mitigation.sword-block-fix`)
 
 A 1.8.9 client releases a sword block (`C07 RELEASE_USE_ITEM`) before it attacks: while the use key is held, attack

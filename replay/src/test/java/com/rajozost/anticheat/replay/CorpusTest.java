@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
@@ -404,6 +405,7 @@ class CorpusTest {
         JumpChecks keyedJump = new JumpChecks(cfg, rate);
         InventoryWalkChecks keyedWalk = new InventoryWalkChecks(cfg, rate);
         SprintChecks keyedSprint = new SprintChecks(cfg, rate);
+        InventoryChecks inventory = new InventoryChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
@@ -629,6 +631,7 @@ class CorpusTest {
             ctx.addListeners(keyedWalk);
             ctx.addListeners(keyedSprint);
             ctx.addTickListener((p, nanos) -> keyedSprint.drain(noSlowView));
+            ctx.addTickListener(inventory);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
                 public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
@@ -850,6 +853,11 @@ class CorpusTest {
             } else if (FlushChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d of %d stalls ended by an attack)", t.id(), flush.failures(),
                         flush.violations(), flush.hits(), flush.judged()));
+            } else if (InventoryChecks.judges(t)) {
+                boolean turn = t == CheckType.INVENTORY_WALK_B;
+                summary.append(String.format(" %s %d/%d (%d turn ticks)", t.id(),
+                        turn ? inventory.failuresB() : inventory.failures(),
+                        turn ? inventory.violationsB() : inventory.violations(), inventory.turnTicksJudged()));
             } else if (TickBaseChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d pauses)", t.id(), tickBase.failures(t), tickBase.violations(t),
                         tickBase.episodes()));
@@ -937,6 +945,7 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_S), "BadPacketsS failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_T), "BadPacketsT failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_U), "BadPacketsU failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_X), "BadPacketsX failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_V), "BadPacketsV failed a trace");
         if (!label.equals("cheat")) {
             assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");

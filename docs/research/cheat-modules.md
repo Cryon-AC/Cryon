@@ -76,7 +76,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Freeze, Freecam | LBn MT WU LB | none public | Timer, Blink | 🔒 #241 |
 | Strafe, TargetStrafe | LB LBn FDP | strafe (#250) | PredictionA | ✅ |
 | Teleport, ClickTP, AntiVoid | LB LBn FDP MT WU | none | PredictionA, BadPacketsM | ⏳ #224 |
-| InventoryMove (InvWalk, GUIMove) | all | unit | InventoryWalkA-C | 🔒 #223 |
+| InventoryMove (InvWalk, GUIMove) | all | `sim-invmove`, `sim-invmove-rotate`, unit (C) | InventoryWalkA-C | ✅ #223 |
 | PerfectHorseJump | LB FDP | `sim-perfect-horse-jump` | HorseJumpA | ✅ |
 | BoatFly, VehicleControl, EntitySpeed, EntityControl | LBn MT WU | none | a 1.8.8 server moves the vehicle itself (`docs/checks/horsejump.md`); BadPacketsP for steer values | — |
 | Parkour, AutoJump, SafeWalk, AutoWalk, AntiAFK | all | `sim-legit-bridge-*` | keys a hand presses | — |
@@ -89,7 +89,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 |---|---|---|---|---|
 | Refill (Replenish, AutoRefill, Restock) | LBn MT WU | `sim-refill-no-open`, `sim-refill-simulated` | RefillA/B | ✅ |
 | AutoArmor | all | same clicks as `sim-refill-*` | RefillA/B (named AutoArmor), AutoClickerF | ✅ #223 |
-| InvManager (InventoryCleaner, ChestCleaner, AutoDrop) | all | same clicks as `sim-refill-*` | RefillA/B (named InvManager) | ✅ #223 |
+| InvManager (InventoryCleaner, ChestCleaner, AutoDrop) | all | `sim-invmanager-silent`, `sim-invmanager-no-open`, `sim-refill-*` | RefillA/B (named InvManager), InventoryWalkA/B | ✅ #223 |
 | ChestStealer (AutoSteal) | all | `sim-cheststealer`, `sim-cheststealer-instant` | ChestStealerA-C | ✅ |
 | FastUse, FastEat (Instant, NCP, Timer) | LB LBn FDP | `sim-fastuse-*` | FastEatA, TimerA, BadPacketsE | ✅ |
 | Regen, Zoot | LB FDP | `sim-regen-100`, `sim-regen-10` | RegenA, TimerA, BadPacketsE | ✅ |
@@ -112,7 +112,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 |---|---|---|---|---|
 | PingSpoof | LB LBn FDP | `sim-bypass-pingspoof-*`, `pingspoof*` | PingSpoofA-H, HitboxA | ✅ |
 | Disabler, transaction and keep-alive modes | LB LBn FDP | the PingSpoof and Blink profiles | PingSpoofA-H, BlinkA-G | ✅ #241 |
-| Disabler, other modes (actions, abilities, inputs) | LB LBn FDP | unit | BadPacketsA-V | ⏳ #223 |
+| Disabler, other modes (sprint, sneak, abilities, vehicle/input, place, digging) | LB LBn FDP AU | `sim-disabler-*` | WTapB, BadPacketsF/O/R/T/X | ✅ |
 | ServerCrasher (Crasher, Kaboom) | LB WU | `PacketFuzzTest` chaos, `CrasherFeed` | CrasherA-E | ✅ #223 |
 | Brand and channel spoofing (ClientSpoof) | LB FDP | unit | ClientA-I | ✅ |
 | Plugins (tab-complete scan), ResourcePackSpoof, Spammer, AutoLeave, AutoLog, AutoQueue, AutoShop, NameProtect | most | none | vanilla packets, or nothing a server sees | — |

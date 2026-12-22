@@ -58,7 +58,12 @@ public final class AutomationSimulation {
         /** Stands and is teleported now and then by the server (spawn, warps, setbacks), with a new rotation. */
         TELEPORTS,
         /** Opens the chest in front of it and shift-clicks items out, every 4-10 s. */
-        CHEST
+        CHEST,
+        /**
+         * Walks up and down a stone lane (x 0.5 to 30.5) and opens the inventory on the way: keys released, coasts,
+         * shift-clicks 1-3 items, closes after 0.8-2.5 s and walks on.
+         */
+        INVENTORY_WALK
     }
 
     /**
@@ -102,7 +107,29 @@ public final class AutomationSimulation {
         /** ChestStealer (LiquidBounce defaults): the first click in the first tick the window is seen, then one shift-click every 150-200 ms, closes after the last. */
         CHESTSTEALER,
         /** ChestStealer with delay 0 (instant mode): every item in the first tick the window is seen, then closes. */
-        CHESTSTEALER_INSTANT
+        CHESTSTEALER_INSTANT,
+        /** Disabler, sprint mode: {@code C0B START_SPRINTING} every tick, sprinting or not. */
+        DISABLER_SPRINT,
+        /** Disabler, sprint toggle: {@code C0B STOP_SPRINTING} and {@code START_SPRINTING} every tick. */
+        DISABLER_SPRINT_TOGGLE,
+        /** Disabler, sneak mode: {@code C0B START_SNEAKING} and {@code STOP_SNEAKING} every tick. */
+        DISABLER_SNEAK,
+        /** Disabler, abilities mode: {@code C13} with the flying flag every tick, without being allowed to fly. */
+        DISABLER_ABILITIES,
+        /** Disabler, vehicle/input mode: {@code C0C} every tick without riding anything. */
+        DISABLER_VEHICLE,
+        /** Disabler, place mode: a {@code C08} item use at the player's own block every tick instead of -1, -1, -1. */
+        DISABLER_PLACE,
+        /** Disabler, digging mode: {@code C07 ABORT_DESTROY_BLOCK} at the player's feet every tick, no block started. */
+        DISABLER_DIG,
+        /** InventoryMove (InvWalk, GUIMove): keeps the movement keys with the inventory open. */
+        INVMOVE,
+        /** InventoryMove with its rotate option: also turns with the arrow keys while the inventory is open. */
+        INVMOVE_ROTATE,
+        /** InvManager/AutoArmor while walking, "open inventory" on: {@code C16}, 1-3 clicks and {@code C0D} in one tick. */
+        INVMANAGER_SILENT,
+        /** The same with "open inventory" off: 1-3 clicks in one tick, no {@code C16} and no {@code C0D}. */
+        INVMANAGER_NO_OPEN
     }
 
     public static final class Config {
@@ -159,6 +186,11 @@ public final class AutomationSimulation {
     private static final int UP_TELEPORT_ANSWER = 13;
     private static final int UP_CHEST_OPEN = 14;
     private static final int UP_CHEST_CLICK = 15;
+    private static final int UP_ACTION = 16;
+    private static final int UP_ABILITIES = 17;
+    private static final int UP_STEER_IDLE = 18;
+    private static final int UP_PLACE_RAW = 19;
+    private static final int UP_DIG_RAW = 20;
 
     // Packets to the client.
     private static final int DOWN_TX = 0;
@@ -276,6 +308,13 @@ public final class AutomationSimulation {
     private int chestNext;
     /** The chest container's own {@code transactionID} (a new container per {@code S2D}, from 0). */
     private int chestAction;
+    /** INVENTORY_WALK: motion along x after friction, the lane direction, the inventory on screen. */
+    private double motionX;
+    private int laneDir = 1;
+    private boolean inventoryOpen;
+    private float turnLeft;
+    /** The tick an InvManager visits the inventory next, between the player's own openings. */
+    private long moduleTick = 40;
     private boolean cast;
     private boolean jumpKey;
     private boolean prevJumpKey;
@@ -295,6 +334,8 @@ public final class AutomationSimulation {
         long n0 = cfg.offsetNanos;
         sink.serverJoinGame(n0, SELF);
         sink.serverGameMode(n0, ConnectionEvents.GAME_MODE_SURVIVAL);
+        // ServerConfigurationManager.initializeConnectionToPlayer: S39 with the survival abilities (no flight).
+        sink.serverAbilities(n0, 0, 0.05F, 0.1F);
         sink.serverHealth(n0, health, food);
         // The join's spawn teleport: the client ticks once it has answered it.
         sink.serverPlayerPosLook(n0, 0.5D, 64.0D, 0.5D, 0.0F, 0.0F, 0);
@@ -311,6 +352,15 @@ public final class AutomationSimulation {
                     sink.traceBlock(n0, x, 63, z, 1 << 4);
                 }
             }
+        }
+        if (cfg.activity == Activity.INVENTORY_WALK) {
+            // The lane: a stone floor from x -3 to 34.
+            for (int x = -3; x <= 34; x++) {
+                for (int z = -2; z <= 2; z++) {
+                    sink.traceBlock(n0, x, 63, z, 1 << 4);
+                }
+            }
+            yaw = -90.0F;
         }
         for (long t = 0; t < cfg.durationMs; t++) {
             long nanos = n0 + t * MS + 1;
@@ -568,6 +618,27 @@ public final class AutomationSimulation {
                     send(down, t, DOWN_OPEN_WINDOW, serverWindow);
                 }
                 break;
+            case UP_ACTION:
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_ENTITY_ACTION, (int) p.a, SELF, 0, 0, 0);
+                sink.clientEntityAction(nanos, (int) p.a);
+                break;
+            case UP_ABILITIES:
+                sink.clientAbilities(nanos, (int) p.a);
+                break;
+            case UP_STEER_IDLE:
+                sink.clientSteerVehicle(nanos, 0.0F, 0.0F, false, false);
+                break;
+            case UP_PLACE_RAW:
+                // Item use (face 255) at the own block position, cursor 0: the client sends -1, -1, -1 there.
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_PLACE, ConnectionEvents.PLACE_FACE_USE_ITEM, 0, 64, 0, 0);
+                sink.traceUsedItem(nanos, -1, 0);
+                sink.traceItemUse(nanos, ConnectionEvents.USE_NONE);
+                sink.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                break;
+            case UP_DIG_RAW:
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_DIG, ConnectionEvents.DIG_ABORT, 0, 63, 0, 1);
+                sink.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+                break;
             case UP_CHEST_CLICK:
                 sink.clientClickAction(nanos, (int) p.a);
                 sink.clientClickedItem(nanos, p.c);
@@ -774,10 +845,16 @@ public final class AutomationSimulation {
                 chest(t);
                 sendPitch = pitch;
                 break;
+            case INVENTORY_WALK:
+                inventoryWalk(t);
+                sendYaw = yaw;
+                sendPitch = pitch;
+                break;
             case IDLE:
             case TELEPORTS:
                 lookAround();
                 sendPitch = pitch;
+                disabler(t);
                 if (cfg.module == Module.DERP && t % 60_000 >= 20_000 && t % 60_000 < 40_000) {
                     derpYaw += 30.0F;
                     sendYaw = derpYaw;
@@ -1046,6 +1123,120 @@ public final class AutomationSimulation {
                 count++;
                 nextActionTick = tick + ticks(6_000, 12_000);
             }
+        }
+    }
+
+    /** {@code EntityLivingBase.moveEntityWithHeading} on stone: {@code 0.6F * 0.91F}. */
+    private static final float GROUND_FRICTION = 0.6F * 0.91F;
+    /** {@code moveFlying}'s factor walking on stone: {@code 0.1F * (0.16277136F / (f * f * f))}. */
+    private static final float WALK_FACTOR = 0.1F * (0.16277136F / (GROUND_FRICTION * GROUND_FRICTION * GROUND_FRICTION));
+
+    /**
+     * INVENTORY_WALK: walks (no sprint) along x, the 1.8.9 ground movement on a flat stone floor: the input (0.98 with W)
+     * times the walk factor added, moved, then the friction; motion under 0.005 is zeroed. Opening the inventory
+     * ({@code C16}, in the key loop before the player's tick) releases every key, so that tick already coasts.
+     */
+    private void inventoryWalk(long t) {
+        boolean module = cfg.module == Module.INVMOVE || cfg.module == Module.INVMOVE_ROTATE;
+        if ((cfg.module == Module.INVMANAGER_SILENT || cfg.module == Module.INVMANAGER_NO_OPEN) && step == 0
+                && tick >= moduleTick && tick < nextActionTick) {
+            // The module's whole visit to the inventory in this tick's pre-motion event; the keys stay down.
+            if (cfg.module == Module.INVMANAGER_SILENT) {
+                out(t, UP_STATUS, ConnectionEvents.STATUS_OPEN_INVENTORY, 0, 0);
+            }
+            for (int i = 1 + hand.nextInt(3); i > 0; i--) {
+                click(t);
+            }
+            if (cfg.module == Module.INVMANAGER_SILENT) {
+                out(t, UP_CLOSE, 0, 0, 0);
+            }
+            moduleTick = tick + ticks(1_500, 3_000);
+        }
+        if (step == 0) {
+            // Walking; at the lane's end the player turns round.
+            if ((laneDir > 0 && x > 30.0D) || (laneDir < 0 && x < 1.0D)) {
+                laneDir = -laneDir;
+                yaw = laneDir > 0 ? -90.0F : 90.0F;
+            }
+            if (tick >= nextActionTick) {
+                out(t, UP_STATUS, ConnectionEvents.STATUS_OPEN_INVENTORY, 0, 0);
+                inventoryOpen = true;
+                step = 1;
+                goal = 1 + hand.nextInt(3);
+                stepTick = tick + ticks(300, 700);
+            }
+        } else if (step == 1) {
+            if (tick >= stepTick) {
+                click(t);
+                if (--goal <= 0) {
+                    step = 2;
+                    stepTick = tick + ticks(400, 1_800);
+                } else {
+                    stepTick = tick + ticks(150, 400);
+                }
+            }
+        } else if (step == 2 && tick >= stepTick) {
+            out(t, UP_CLOSE, 0, 0, 0);
+            inventoryOpen = false;
+            step = 3;
+            stepTick = tick + ticks(100, 300);
+        } else if (step == 3 && tick >= stepTick) {
+            step = 0;
+            nextActionTick = tick + ticks(1_000, 3_000);
+        }
+        if (inventoryOpen && cfg.module == Module.INVMOVE_ROTATE) {
+            // Arrow keys: a few degrees a tick to one side and back.
+            if (turnLeft == 0.0F) {
+                turnLeft = (hand.nextBoolean() ? 1.0F : -1.0F) * (10.0F + hand.nextInt(20));
+            }
+            float turn = Math.signum(turnLeft) * Math.min(Math.abs(turnLeft), 3.0F);
+            yaw += turn;
+            turnLeft -= turn;
+            if (Math.abs(turnLeft) < 1.0E-3F) {
+                turnLeft = 0.0F;
+            }
+        } else if (!inventoryOpen) {
+            yaw = laneDir > 0 ? -90.0F : 90.0F;
+            turnLeft = 0.0F;
+        }
+        boolean keys = step == 0 || (inventoryOpen && module);
+        float forward = keys ? 0.98F : 0.0F;
+        motionX += (double) (forward * WALK_FACTOR) * laneDir;
+        x += motionX;
+        motionX *= GROUND_FRICTION;
+        if (Math.abs(motionX) < 0.005D) {
+            motionX = 0.0D;
+        }
+    }
+
+    /** The Disabler modes: their packets at the start of every tick (the module's pre-motion event). */
+    private void disabler(long t) {
+        switch (cfg.module) {
+            case DISABLER_SPRINT:
+                out(t, UP_ACTION, ConnectionEvents.ACTION_START_SPRINTING, 0, 0);
+                break;
+            case DISABLER_SPRINT_TOGGLE:
+                out(t, UP_ACTION, ConnectionEvents.ACTION_STOP_SPRINTING, 0, 0);
+                out(t, UP_ACTION, ConnectionEvents.ACTION_START_SPRINTING, 0, 0);
+                break;
+            case DISABLER_SNEAK:
+                out(t, UP_ACTION, ConnectionEvents.ACTION_START_SNEAKING, 0, 0);
+                out(t, UP_ACTION, ConnectionEvents.ACTION_STOP_SNEAKING, 0, 0);
+                break;
+            case DISABLER_ABILITIES:
+                out(t, UP_ABILITIES, 2, 0, 0);
+                break;
+            case DISABLER_VEHICLE:
+                out(t, UP_STEER_IDLE, 0, 0, 0);
+                break;
+            case DISABLER_PLACE:
+                out(t, UP_PLACE_RAW, 0, 0, 0);
+                break;
+            case DISABLER_DIG:
+                out(t, UP_DIG_RAW, 0, 0, 0);
+                break;
+            default:
+                break;
         }
     }
 

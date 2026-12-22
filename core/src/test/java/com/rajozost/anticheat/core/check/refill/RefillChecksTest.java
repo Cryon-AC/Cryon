@@ -100,6 +100,29 @@ class RefillChecksTest {
     }
 
     @Test
+    void clickWithoutOpeningRenewsAtACloseAndAfterASecond() {
+        close();
+        click(9);
+        ctx.clientCloseWindow(t, 0);
+        click(10);
+        assertEquals(2, checks.failures(CheckType.REFILL_A));
+        assertEquals(1, count(CheckType.REFILL_A), raised.toString());
+        raised.clear();
+        RefillChecksTest never = new RefillChecksTest();
+        never.close();
+        never.click(9);
+        for (int i = 1; i < RefillChecks.SPAN_TICKS; i++) {
+            never.tick();
+        }
+        never.click(10);
+        assertEquals(1, never.checks.failures(CheckType.REFILL_A));
+        never.tick();
+        never.click(11);
+        assertEquals(2, never.checks.failures(CheckType.REFILL_A));
+        assertEquals(1, never.count(CheckType.REFILL_A), never.raised.toString());
+    }
+
+    @Test
     void clickCrossingAServerCloseIsNotJudged() {
         open();
         tick();

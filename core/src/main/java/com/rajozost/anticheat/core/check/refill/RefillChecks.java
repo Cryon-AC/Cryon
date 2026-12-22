@@ -21,7 +21,8 @@ import java.util.function.Supplier;
  *       {@code C16 OPEN_INVENTORY_ACHIEVEMENT} right before {@code displayGuiScreen(new GuiInventory)}, so every own
  *       inventory a 1.8.9 client clicks in was announced. Refill/InventoryFill modules that move potions or soup to
  *       the hotbar without opening the screen fail it. Exact; one failure (weight 2) per closed span, the
- *       second is confirmed. A close by the server ({@code S2E}, another {@code S2D}) counts once the client answered
+ *       second is confirmed; a span also ends at every close and {@value #SPAN_TICKS} client ticks after its failure,
+ *       so an InvManager that never opens (with or without {@code C0D}) is confirmed at its second burst. A close by the server ({@code S2E}, another {@code S2D}) counts once the client answered
  *       a transaction written after it. Not judged before the first C16 or close of the session (a trace or a plugin
  *       reload may start with the inventory open), or in creative.</li>
  *   <li><b>RefillB</b>: the first click after {@code C16} came at most {@value #FAST_TICKS} client tick and
@@ -44,6 +45,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     static final int FAST_TICKS = 1;
     static final int FAST_MS = 110;
     private static final long MS = 1_000_000L;
+    /** A span without C16 ends this many client ticks after its failure. */
+    static final int SPAN_TICKS = 20;
     private static final int OWN_INVENTORY = 0;
 
     private final Supplier<CheckConfig> config;
@@ -54,8 +57,11 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     /** The state of window 0 is known (a C16 or a close was seen). */
     private boolean known;
     private boolean announced;
-    /** One RefillA failure per span without C16. */
-    private boolean failedThisSpan;
+    /**
+     * Client ticks since this span's RefillA failure, -1 for none: one failure per span without C16, and a span ends
+     * at every close and {@value #SPAN_TICKS} client ticks after its failure (a module that never opens or closes).
+     */
+    private int ticksSinceFailure = -1;
     /** Client ticks since the C16, or -1 once the first click was judged. */
     private int ticksSinceOpen = -1;
     private long openNanos;
@@ -73,7 +79,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     public void onOpenInventory(PlayerContext player, long nanos) {
         known = true;
         announced = true;
-        failedThisSpan = false;
+        ticksSinceFailure = -1;
         ticksSinceOpen = 0;
         openNanos = nanos;
     }
@@ -92,6 +98,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     private void closed(PlayerContext player, boolean fromServer) {
         known = true;
         announced = false;
+        ticksSinceFailure = -1;
         ticksSinceOpen = -1;
         serverCloseSeq = fromServer ? player.latency().sentSequence() : -1L;
     }
@@ -111,8 +118,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
                 return;
             }
             CheckSettings s = config.get().get(CheckType.REFILL_A);
-            if (s.enabled && !failedThisSpan) {
-                failedThisSpan = true;
+            if (s.enabled && ticksSinceFailure < 0) {
+                ticksSinceFailure = 0;
                 unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, describe(player.clickedItem(), slot, mode)
                         + " in the inventory without opening it");
             }
@@ -142,6 +149,9 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     public void onClientTick(PlayerContext player, long nanos) {
         if (ticksSinceOpen >= 0 && ++ticksSinceOpen > 200) {
             ticksSinceOpen = -1;
+        }
+        if (ticksSinceFailure >= 0 && ++ticksSinceFailure >= SPAN_TICKS) {
+            ticksSinceFailure = -1;
         }
     }
 
