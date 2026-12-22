@@ -730,6 +730,21 @@ final class SimScenarios {
                     c.durationMs = 600_000;
                     c.baits = true;
                 }));
+        s.add(automation("sim-legit-chest", "legit", "-", "opens a chest every 4-10 s, first click 250-600 ms after it"
+                + " appears, then a shift-click every 120-350 ms", 336, Activity.CHEST, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-chest-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 337,
+                Activity.CHEST, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-cheststealer", "cheat", "ChestStealerA", "ChestStealer (LiquidBounce defaults): first click in"
+                + " the first tick the window is seen, then every 150-200 ms", 338, Activity.CHEST, Module.CHESTSTEALER,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-cheststealer-instant", "cheat", "ChestStealerA,ChestStealerB,ChestStealerC", "ChestStealer"
+                + " with delay 0: every item in the first tick", 339, Activity.CHEST, Module.CHESTSTEALER_INSTANT,
+                c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
@@ -923,7 +938,7 @@ final class SimScenarios {
      * respawn and horse rules it models, the packet content and order (its flying packets follow
      * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
      */
-    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "FastEat", "Regen", "FastBow", "AutoFish",
+    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "FastEat", "Regen", "FastBow", "AutoFish",
             "AutoRespawn", "HorseJump", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
             "PingSpoof", "FakeLag", "LagScore"};
 

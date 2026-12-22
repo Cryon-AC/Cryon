@@ -56,7 +56,9 @@ public final class AutomationSimulation {
         /** Stands on a stone floor and looks around now and then. */
         IDLE,
         /** Stands and is teleported now and then by the server (spawn, warps, setbacks), with a new rotation. */
-        TELEPORTS
+        TELEPORTS,
+        /** Opens the chest in front of it and shift-clicks items out, every 4-10 s. */
+        CHEST
     }
 
     /**
@@ -96,7 +98,11 @@ public final class AutomationSimulation {
         /** NoRotate (NoRotateSet): answers a teleport with its own rotation and keeps the camera. */
         NO_ROTATE,
         /** Derp, headless and spinning, toggled on 20 s of every 60 s: server-side pitch 180, yaw 30 degrees further every tick. */
-        DERP
+        DERP,
+        /** ChestStealer (LiquidBounce defaults): the first click in the first tick the window is seen, then one shift-click every 150-200 ms, closes after the last. */
+        CHESTSTEALER,
+        /** ChestStealer with delay 0 (instant mode): every item in the first tick the window is seen, then closes. */
+        CHESTSTEALER_INSTANT
     }
 
     public static final class Config {
@@ -151,6 +157,8 @@ public final class AutomationSimulation {
     private static final int UP_RIDING_JUMP = 11;
     private static final int UP_STEER = 12;
     private static final int UP_TELEPORT_ANSWER = 13;
+    private static final int UP_CHEST_OPEN = 14;
+    private static final int UP_CHEST_CLICK = 15;
 
     // Packets to the client.
     private static final int DOWN_TX = 0;
@@ -161,6 +169,9 @@ public final class AutomationSimulation {
     private static final int DOWN_RESPAWN = 5;
     private static final int DOWN_TELEPORT = 6;
     private static final int DOWN_BAIT = 7;
+    private static final int DOWN_OPEN_WINDOW = 8;
+    /** Items a chest holds (1.8 ids): stone, cobblestone, iron, diamond, golden apple, arrow, steak, potion. */
+    private static final int[] CHEST_ITEMS = {1, 4, 265, 264, 322, 262, 364, 373};
 
     private static final class Packet {
         final int kind;
@@ -219,6 +230,8 @@ public final class AutomationSimulation {
     private long biteUntil = -1;
     private long baitAt = -1;
     private long nextBaitAt;
+    private int serverWindow;
+    private int windowCounter;
     private int serverSlot;
     private double serverX = 0.5D;
     private long nextTeleportAt = 5_000;
@@ -256,6 +269,13 @@ public final class AutomationSimulation {
     private long useStartTick;
     private long useEndTick;
     private long biteSeenTick = -1;
+    /** The chest window the client shows (0: none) and the tick it appeared. */
+    private int shownWindow;
+    private long windowSeenTick = -1;
+    private final int[] chestSlots = new int[27];
+    private int chestNext;
+    /** The chest container's own {@code transactionID} (a new container per {@code S2D}, from 0). */
+    private int chestAction;
     private boolean cast;
     private boolean jumpKey;
     private boolean prevJumpKey;
@@ -529,7 +549,29 @@ public final class AutomationSimulation {
                 sink.clientWindowClick(nanos, 0, p.b, 0, 1);
                 break;
             case UP_CLOSE:
-                sink.clientCloseWindow(nanos, 0);
+                sink.clientCloseWindow(nanos, (int) p.a);
+                if (p.a == serverWindow) {
+                    serverWindow = 0;
+                }
+                break;
+            case UP_CHEST_OPEN:
+                // C08 on the chest's side (Minecraft.rightClickMouse), the swing after it; the server opens at once.
+                sink.clientRawFields(nanos, ConnectionEvents.RAW_PLACE, 2, 0, 64, 2, 8 << 16 | 8 << 8);
+                sink.clientBlockPlace(nanos, 2);
+                sink.placeTarget(nanos, 0, 64, 2, 8, 8, 0);
+                sink.clientSwing(nanos);
+                if (serverWindow == 0) {
+                    serverWindow = windowCounter % 100 + 1;
+                    windowCounter = serverWindow;
+                    sink.serverOpenWindow(nanos, serverWindow);
+                    sink.serverWindowItems(nanos, serverWindow);
+                    send(down, t, DOWN_OPEN_WINDOW, serverWindow);
+                }
+                break;
+            case UP_CHEST_CLICK:
+                sink.clientClickAction(nanos, (int) p.a);
+                sink.clientClickedItem(nanos, p.c);
+                sink.clientWindowClick(nanos, serverWindow, p.b, 0, 1);
                 break;
             case UP_RIDING_JUMP:
                 sink.clientRidingJump(nanos, (int) p.a);
@@ -623,6 +665,11 @@ public final class AutomationSimulation {
                     break;
                 case DOWN_BITE:
                     biteSeenTick = tick;
+                    break;
+                case DOWN_OPEN_WINDOW:
+                    // NetHandlerPlayClient.handleOpenWindow: the GuiChest is on screen from this frame on.
+                    shownWindow = (int) p.a;
+                    windowSeenTick = tick;
                     break;
                 case DOWN_BAIT:
                     // Only a module reads the hook's motion closely enough to see a one-tick dip.
@@ -723,6 +770,10 @@ public final class AutomationSimulation {
             case HORSE:
                 horse(t);
                 return;
+            case CHEST:
+                chest(t);
+                sendPitch = pitch;
+                break;
             case IDLE:
             case TELEPORTS:
                 lookAround();
@@ -995,6 +1046,68 @@ public final class AutomationSimulation {
                 count++;
                 nextActionTick = tick + ticks(6_000, 12_000);
             }
+        }
+    }
+
+    /**
+     * CHEST: right-clicks the chest (C08 and the swing), then takes {@code goal} items with shift-clicks once the window
+     * is on screen and closes it. By hand: the first click 250-600 ms after the window appeared, then one every
+     * 120-350 ms, the close 200-600 ms after the last.
+     */
+    private void chest(long t) {
+        if (step == 0) {
+            if (tick >= nextActionTick) {
+                pitch = 36.8F;
+                out(t, UP_CHEST_OPEN, 0, 0, 0);
+                step = 1;
+                shownWindow = 0;
+                windowSeenTick = -1;
+            }
+            return;
+        }
+        if (step == 1) {
+            if (shownWindow == 0) {
+                return;
+            }
+            for (int i = 0; i < 27; i++) {
+                chestSlots[i] = i;
+            }
+            for (int i = 26; i > 0; i--) {
+                int j = hand.nextInt(i + 1);
+                int k = chestSlots[i];
+                chestSlots[i] = chestSlots[j];
+                chestSlots[j] = k;
+            }
+            chestNext = 0;
+            chestAction = 1;
+            goal = 5 + hand.nextInt(16);
+            step = 2;
+            stepTick = cfg.module == Module.NONE ? windowSeenTick + ticks(250, 600) : windowSeenTick + 1;
+            return;
+        }
+        if (step == 2) {
+            if (tick < stepTick) {
+                return;
+            }
+            do {
+                int slot = chestSlots[chestNext++];
+                out(t, UP_CHEST_CLICK, chestAction++, slot, CHEST_ITEMS[hand.nextInt(CHEST_ITEMS.length)]);
+            } while (cfg.module == Module.CHESTSTEALER_INSTANT && chestNext < goal);
+            if (chestNext >= goal) {
+                step = 3;
+                stepTick = cfg.module == Module.NONE ? tick + ticks(200, 600) : tick;
+            } else {
+                stepTick = tick + (cfg.module == Module.NONE ? ticks(120, 350) : ticks(150, 200));
+            }
+            if (step != 3 || stepTick > tick) {
+                return;
+            }
+        }
+        if (step == 3 && tick >= stepTick) {
+            out(t, UP_CLOSE, shownWindow, 0, 0);
+            shownWindow = 0;
+            step = 0;
+            nextActionTick = tick + ticks(4_000, 10_000);
         }
     }
 

@@ -317,6 +317,10 @@ sim-autofish	cheat	AutoFishA=44
 sim-legit-fish-baits	legit	-
 sim-legit-fish-baits-150ms	legit	-
 sim-autofish-baits	cheat	AutoFishA=39 AutoFishB=15
+sim-legit-chest	legit	-
+sim-legit-chest-150ms	legit	-
+sim-cheststealer	cheat	ChestStealerA=35
+sim-cheststealer-instant	cheat	ChestStealerA=43 ChestStealerB=38 ChestStealerC=6
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10
