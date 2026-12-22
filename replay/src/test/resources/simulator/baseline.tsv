@@ -52,7 +52,7 @@ backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27
 backtrack-peterpleb-delay100-range2.01-3.25.actrace	cheat	BacktrackC=7 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagB=1 FakeLagC=5 LagScoreA=7
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9 LagScoreA=7
-lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD=54 AutoClickerI=42 FakeLagB=23 KnockbackDelayE=31 ShiftA=1
+lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD=54 AutoClickerI=42 FakeLagB=23 KnockbackDelayE=35 ShiftA=1
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA=101
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA=68
 keepsprint-slinky-trace3.actrace	cheat	KeepSprintA=20

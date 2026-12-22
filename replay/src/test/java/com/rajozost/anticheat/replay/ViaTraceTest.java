@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -18,7 +19,9 @@ import org.junit.jupiter.api.Test;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -183,6 +186,70 @@ class ViaTraceTest {
                     info[0], info[1], info[2], info[3], info[4], info[5], ctx.attacksWithoutSwing(),
                     clicker.unknownIntervals(), failed);
             assertEquals(0L, ctx.attacksWithoutSwing(), "every attack swung");
+        }
+    }
+
+    /**
+     * PredictionA and VelocityD judge 1.9+ clients by their release's movement code (CheckService.attach): the real
+     * 1.12.2 trace's ticks are predicted and judged. It is no zero-failure proof: recorded without its blocks (the
+     * floor is inferred, as for the 1.8 traces whose failures PredictionTraceTest does not count) and from a cheat
+     * that sends its own sprint packets around its hits; the legit proof is ModernMovementTest.
+     */
+    @Test
+    void viaTraceMovesAsItsRelease() throws IOException {
+        List<String> details = new ArrayList<>();
+        Map<CheckType, Integer> failed = new EnumMap<>(CheckType.class);
+        PredictionChecks prediction = new PredictionChecks(CheckConfig::defaults, v -> {
+            failed.merge(v.check, 1, Integer::sum);
+            if (details.size() < 12) {
+                details.add(v.check.id() + " " + v.detail);
+            }
+        });
+        TraceWorld world = new TraceWorld();
+        InputStream raw = ViaTraceTest.class.getResourceAsStream("/via/reach-via-foxtrotplayer.actrace");
+        assertNotNull(raw);
+        try (InputStream in = new BufferedInputStream(raw)) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            ctx.clientVersion(0L, VIA_TRACE_PROTOCOL);
+            ctx.addTickListener((p, nanos) -> {
+                if (p.self().hasPosition() && p.self().positionExact()) {
+                    world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
+                }
+            });
+            ctx.addTickListener(prediction);
+            ctx.addMotionListener(prediction);
+            ctx.addItemUseListener(prediction);
+            ctx.addFlagListener(prediction);
+            ctx.addHealthListener(prediction);
+            ctx.addTickListener((p, nanos) -> prediction.drain(world));
+            reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+                @Override
+                public void traceBlock(long nanos, int x, int y, int z, int state) {
+                    world.block(x, y, z, state);
+                }
+
+                @Override
+                public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+                    world.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+                }
+            }));
+        }
+        System.out.printf("via reach-via-foxtrotplayer (1.12.2) %s: PredictionA judged %d strict %d failed %d,"
+                        + " max-pass %.2e; VelocityD judged %d failed %d; idle runs %d; failures %s%n",
+                world.recorded() ? "blocks" : "infer", prediction.judged(), prediction.strict(),
+                prediction.failures(), prediction.maxPassed(), prediction.knockbackJudged(),
+                prediction.knockbackFailures(), prediction.ghostTicks(), failed);
+        for (String d : details) {
+            System.out.println("  " + d);
+        }
+        assertTrue(prediction.judged() > 300, "1.9+ ticks are judged");
+        assertTrue(prediction.strict() > 150, "1.9+ ticks are judged strictly");
+        for (CheckType t : CheckType.values()) {
+            if (PredictionChecks.judges(t) && t != CheckType.PREDICTION_A && t != CheckType.VELOCITY_D) {
+                // The rest of PredictionChecks does not judge 1.9+.
+                assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.12.2 trace");
+            }
         }
     }
 

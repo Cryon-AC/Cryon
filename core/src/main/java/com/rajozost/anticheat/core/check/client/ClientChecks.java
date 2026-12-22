@@ -277,10 +277,11 @@ public final class ClientChecks implements PlayerContext.TickListener {
         if (brands > 1) {
             // The client sends its brand on every JoinGame (handleJoinGame); a proxy that sends JoinGame again on a
             // server switch (Velocity) makes it repeat the same bytes. Only a changed brand is a second identity.
-            if (b != null && b.equals(firstBrand)) {
+            if (b == null ? firstBrand == null : b.equals(firstBrand)) {
                 return;
             }
-            spoof(player, D_TWICE, "sent a second brand '" + cut(clean(b)) + "' (first '" + brand + "')");
+            spoof(player, D_TWICE, "sent a second brand '" + (b == null ? "?" : cut(clean(b))) + "' (first '" + brand
+                    + "')");
             return;
         }
         brandTick = ticks;

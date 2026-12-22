@@ -30,8 +30,6 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -45,8 +43,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * cannot answer it for the client.
  *
  * <p>Samples are kept per address (the address the server sees, after TCPShield's forwarding: the connection's
- * {@code NetworkManager}), the smallest one in {@value #WINDOW_SECONDS} s (queues only add to a round trip, and
- * parallel status pings that queue behind each other cannot raise it). When a player joins from that address and
+ * {@code NetworkManager}), the smallest one in {@value StatusPingSamples#WINDOW_SECONDS} s. Each candidate keeps
+ * its own measurement time. When a player joins from that address and
  * {@link PeerGuard} (on game addresses) says the address is the player's own (not private, not used by two accounts,
  * and two players were once online from their own addresses, so it is not a proxy without forwarding), the sample is
  * handed to the session ({@code statusPing}) and removed. Behind BungeeCord/Velocity the proxy answers status pings,
@@ -61,15 +59,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * BungeeCord/Velocity (this probe is off there, and the proxy, not the client, could answer).
  *
  * <p>Cost: one map entry per open status connection (at most {@value #MAX_OPEN}, gone after its ping) and per pinging
- * address (at most {@value #MAX_SAMPLES}); a 5-second task judges the online players' addresses.
+ * address with a bounded set of candidates. A 5-second task judges the online players' addresses.
  */
 final class StatusPingProbe implements PacketListener, Listener {
 
-    static final int WINDOW_SECONDS = 120;
-    private static final long WINDOW_NANOS = WINDOW_SECONDS * 1_000_000_000L;
     private static final long OPEN_NANOS = 30_000_000_000L;
     static final int MAX_OPEN = 1_024;
-    static final int MAX_SAMPLES = 4_096;
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
@@ -94,13 +89,7 @@ final class StatusPingProbe implements PacketListener, Listener {
 
     /** Status connections whose response was written, waiting for their ping: when it was written. */
     private final Map<User, Long> open = new ConcurrentHashMap<>();
-    /** Per address: {smallest round trip, last measured}, within the window. Guarded by itself. */
-    private final LinkedHashMap<InetAddress, long[]> samples = new LinkedHashMap<InetAddress, long[]>(64, 0.75f, false) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<InetAddress, long[]> eldest) {
-            return size() > MAX_SAMPLES;
-        }
-    };
+    private final StatusPingSamples samples = new StatusPingSamples();
 
     StatusPingProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
         this.plugin = plugin;
@@ -191,15 +180,7 @@ final class StatusPingProbe implements PacketListener, Listener {
         if (address == null || rtt <= 0 || !guard.testLocal() && PeerGuard.reserved(address)) {
             return;
         }
-        synchronized (samples) {
-            long[] s = samples.get(address);
-            if (s == null || now - s[1] > WINDOW_NANOS) {
-                samples.put(address, new long[]{rtt, now});
-            } else {
-                s[0] = Math.min(s[0], rtt);
-                s[1] = now;
-            }
-        }
+        samples.record(address, rtt, now);
     }
 
     /** Network thread, right after {@code JoinGame} was written: the join keep-alive. */
@@ -252,10 +233,7 @@ final class StatusPingProbe implements PacketListener, Listener {
             return;
         }
         long now = System.nanoTime();
-        long[] sample;
-        synchronized (samples) {
-            sample = samples.remove(game.getAddress());
-        }
+        StatusPingSamples.Sample sample = samples.take(game.getAddress(), now);
         PeerGuard.Verdict verdict = guard.judge(game.getAddress(), player.getUniqueId(), now);
         session.setStatusPath(verdict);
         if (joinOn && verdict == PeerGuard.Verdict.OWN) {
@@ -265,11 +243,11 @@ final class StatusPingProbe implements PacketListener, Listener {
                 handJoinPing(user);
             }
         }
-        if (!statusOn || sample == null || now - sample[1] > WINDOW_NANOS || verdict != PeerGuard.Verdict.OWN) {
+        if (!statusOn || sample == null || verdict != PeerGuard.Verdict.OWN) {
             return;
         }
-        long rtt = sample[0];
-        long age = now - sample[1];
+        long rtt = sample.rtt;
+        long age = now - sample.measured;
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> session.sink().statusPing(now, rtt, age));
     }
 
@@ -285,13 +263,7 @@ final class StatusPingProbe implements PacketListener, Listener {
         joinOpen.values().removeIf(o -> now - o[1] > JOIN_KEEP_NANOS);
         joinDone.values().removeIf(d -> now - d[1] > JOIN_KEEP_NANOS);
         joinOwn.values().removeIf(at -> now - at > JOIN_KEEP_NANOS);
-        synchronized (samples) {
-            for (Iterator<long[]> it = samples.values().iterator(); it.hasNext(); ) {
-                if (now - it.next()[1] > WINDOW_NANOS) {
-                    it.remove();
-                }
-            }
-        }
+        samples.expire(now);
         save(true);
     }
 

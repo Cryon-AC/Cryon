@@ -19,9 +19,12 @@ public final class Protocols {
     public static final int V1_11 = 315;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
+    public static final int V1_15 = 573;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_18_2 = 758;
+    public static final int V1_19_4 = 762;
+    public static final int V1_20 = 763;
     public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
@@ -171,6 +174,98 @@ public final class Protocols {
      */
     public static boolean sneakEdgeInAir(int protocol) {
         return protocol >= V1_16_2;
+    }
+
+    // Movement (PredictionA's version branches, PlayerPhysics). Facts from Grim's version branches and the
+    // decompiled clients (docs/CLIENT-1.9.md, CREDITS.md).
+
+    /**
+     * Ground acceleration {@code speed * f / friction^3}: {@code 0.16277136F / (slipperiness * 0.91F)^3} up to 1.12.2,
+     * {@code 0.16277137F} in 1.13 and {@code 0.21600002F / slipperiness^3} from 1.14
+     * ({@code LivingEntity.getFrictionInfluencedSpeed}).
+     */
+    public static float groundAcceleration(int protocol, float slipperiness) {
+        if (protocol >= V1_14) {
+            return 0.21600002F / (slipperiness * slipperiness * slipperiness);
+        }
+        float f4 = slipperiness * 0.91F;
+        return (protocol >= V1_13 ? 0.16277137F : 0.16277136F) / (f4 * f4 * f4);
+    }
+
+    /**
+     * Speed in the air: up to 1.18.1 {@code 0.02F}, plus {@code 0.02F * 0.3D} (double) after a sprinting tick;
+     * 1.18.2-1.19.3 {@code 0.02F + 0.006F} (float); from 1.19.4 {@code 0.025999999F} while sprinting now
+     * ({@code Player.getFlyingSpeed}).
+     */
+    public static float airSpeed(int protocol, boolean sprinting, boolean sprintedBefore) {
+        if (protocol >= V1_19_4) {
+            return sprinting ? 0.025999999F : 0.02F;
+        }
+        if (!sprintedBefore) {
+            return 0.02F;
+        }
+        return protocol >= V1_18_2 ? 0.02F + 0.006F : (float) ((double) 0.02F + (double) 0.02F * 0.3D);
+    }
+
+    /**
+     * 1.14+: the input vector is doubles ({@code Entity.getInputVector}): scaled after normalising, rotated with float
+     * sines in double; up to 1.13.2 floats ({@code moveFlying}).
+     */
+    public static boolean doubleInput(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /** 1.21.5+: the keys are normalised first and scaled for square movement ({@code ClientInput}). */
+    public static boolean squareInput(int protocol) {
+        return protocol >= V1_21_5;
+    }
+
+    /** 1.14+: the sneak slowdown follows the pose of the end of the last tick ({@code isMovingSlowly}). */
+    public static boolean sneakSlowsByPose(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /** How far below the box the sneak edge looks for ground: 1.0 up to 1.10, the step height 0.6F from 1.11. */
+    public static double sneakEdgeDrop(int protocol) {
+        return protocol >= V1_11 ? (double) 0.6F : 1.0D;
+    }
+
+    /**
+     * 1.20.5+: the sneak edge tests only the space under the feet ({@code Player.canFallAtLeast}), down by the drop plus
+     * {@code 1.0E-5F} (from 1.21.5 {@code 1.0E-7}); before, the whole box moved down.
+     */
+    public static boolean sneakEdgeUnderFeet(int protocol) {
+        return protocol >= V1_20_5;
+    }
+
+    /**
+     * 1.14+: {@code Entity.collide} steps with three tries (up then across, the box grown along the move, then up
+     * alone) and drops a move of {@code lengthSqr <= 1.0E-7}; from 1.21 the step tries each height of the boxes it
+     * meets ({@code collectCandidateStepUpHeights}).
+     */
+    public static boolean modernCollision(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /** 1.21+: the step tries the candidate heights of the boxes it meets, lowest first. */
+    public static boolean candidateStep(int protocol) {
+        return protocol >= V1_21;
+    }
+
+    /** 1.18.2+: an axis counts as clipped only if it lost at least {@code 1.0E-5F} ({@code Mth.equal}). */
+    public static boolean clipByEpsilon(int protocol) {
+        return protocol >= V1_18_2;
+    }
+
+    /**
+     * Where friction is read: {@code floor(y) - 1} up to 1.14.4, {@code floor(y - 0.5000001)} from 1.15
+     * ({@code getBlockPosBelowThatAffectsMyMovement}); from 1.20 at the supporting block's column.
+     */
+    public static int frictionY(int protocol, double y) {
+        if (protocol >= V1_20) {
+            return (int) Math.floor(y - 0.500001D);
+        }
+        return protocol >= V1_15 ? (int) Math.floor(y - 0.5000001D) : (int) Math.floor(y) - 1;
     }
 
     /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */

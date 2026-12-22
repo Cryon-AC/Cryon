@@ -102,6 +102,11 @@ public final class LegacyBlocks implements PredictionWorld {
     }
 
     @Override
+    public boolean pushFree(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        return world.pushFree(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    @Override
     public void clientHaste(int amplifier) {
         world.clientHaste(amplifier);
     }
