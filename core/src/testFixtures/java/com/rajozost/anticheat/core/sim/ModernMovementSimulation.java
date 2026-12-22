@@ -647,7 +647,6 @@ public final class ModernMovementSimulation {
             client.crouched = prevSneak;
             client.sneaking = sneak;
             client.moveSpeed = (itemUse ? fast : sprint) ? (float) (0.1D * 1.3D) : 0.1F;
-            client.exactBox = false;
             if (cheat == Cheat.NO_JUMP_DELAY && jump && client.jumpTicks > 0) {
                 client.jumpTicks = 0;
                 cheatTicks++;

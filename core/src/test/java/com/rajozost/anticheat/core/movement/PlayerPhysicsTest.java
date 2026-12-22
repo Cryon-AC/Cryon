@@ -123,16 +123,57 @@ class PlayerPhysicsTest {
         World w = new World().put(-1334, 64, 51, 82, 0).put(-1334, 65, 51, 82, 0)
                 .put(-1334, 64, 48, 159, 9).put(-1334, 65, 48, 159, 9);
         PlayerPhysics p = standing(-1333.5943027749652D, 64, 50.69999998807908D);
-        p.exactBox = true;
+        p.placed();
         p.motionX = 0.03429D;
         p.yaw = -112.32F;
         p.tick(w, 0, -1, false, false);
         assertTrue(p.z > 50.70001D, "z " + p.z);
         PlayerPhysics q = standing(-1333.6491816047287D, 64, 49.30000001192092D);
-        q.exactBox = true;
+        q.placed();
         q.yaw = 180.0F;
         q.tick(w, 1, 0, false, false);
         assertTrue(q.z < 49.29999D, "z " + q.z);
+    }
+
+    /**
+     * The same under a ceiling: 61.20000004768372 + 1.8F is 63.00000000000001, so a player teleported there with its
+     * head against a block at 63 swims up into it, where one that swam there is held.
+     */
+    @Test
+    void ceilingIsIgnoredByBoxATeleportRebuiltAnUlpInsideIt() {
+        World w = new World().put(0, 61, 0, 9, 0).put(0, 62, 0, 9, 0).put(0, 63, 0, 1, 0);
+        double y = 61.20000004768372D;
+        PlayerPhysics held = standing(0.5D, y, 0.5D);
+        held.onGround = false;
+        held.motionY = 0.0D;
+        held.tick(w, 0, 0, true, false);
+        assertEquals(y, held.y, 1e-9);
+        PlayerPhysics put = standing(0.5D, y, 0.5D);
+        put.onGround = false;
+        put.motionY = 0.0D;
+        put.placed();
+        put.tick(w, 0, 0, true, false);
+        assertEquals(y + 0.04D, put.y, 1e-6);
+    }
+
+    /** The box stays the rebuilt one until it moves: standing there first changes nothing, a step away and back does. */
+    @Test
+    void rebuiltBoxLastsWhileThePlayerStands() {
+        World w = new World().put(-1334, 64, 51, 82, 0).put(-1334, 65, 51, 82, 0);
+        PlayerPhysics p = standing(-1333.5943027749652D, 64, 50.69999998807908D);
+        p.placed();
+        for (int i = 0; i < 5; i++) {
+            p.tick(w, 0, 0, false, false);
+        }
+        p.tick(w, 1, 0, false, false);
+        assertTrue(p.z > 50.70001D, "z " + p.z);
+        PlayerPhysics q = standing(-1333.5943027749652D, 64, 50.69999998807908D);
+        q.placed();
+        q.tick(w, -1, 0, false, false);
+        for (int i = 0; i < 20; i++) {
+            q.tick(w, 1, 0, false, false);
+        }
+        assertEquals(50.69999998807908D, q.z, 1e-9);
     }
 
     @Test

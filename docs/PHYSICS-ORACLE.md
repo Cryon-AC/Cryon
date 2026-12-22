@@ -210,6 +210,38 @@ ignore boxes the rebuilt player box reaches by no more than `TOUCH` (a client he
      New scenario `holes-sneak-flicker` (new keys every tick by holes a block deep).
 - `PhysicsOracleTest` and the 1.7 oracle now also compare `inWeb` and `inWater` (the flags the next tick starts from).
 
+### What the server does to the client (`serverEventsFlagNothing`)
+
+`VanillaClientTest` runs the client behind the same server, 1-2 ticks away each way, which now also: refuses moves
+(absolute `S08`), knocks it back (`S12`, now and then twice in a row), blows it up (`S27`), lets it hit a player (motion
+x 0.6, the sprint stopped, and the server's echo of it), gives and takes Speed, Slowness, Jump Boost and Blindness
+(`S20` with the modifiers, `S1D`, `S1E`), starves it to 6 food (`S06`), stalls the connection for 1-3 ticks so that
+packets arrive together, and teleports it with relative axes (`S08` with the X, Y, Z flags). `VanillaPlayer` handles each
+packet as the decompiled `NetHandlerPlayClient` does, in order, before its next tick. 13 scenarios x 11 sets of events
+(each alone, and mixed): 0 PredictionA failures and 0 flags. KillAuraH is left out: the scenarios draw a new camera
+direction and new keys on the same tick at random, which by chance looks like a movement fix.
+
+The six deviations found and fixed (a relative `S08`, velocities around a teleport, two Jump Boosts in one round trip,
+on-ground and cobweb through a teleport, the box it rebuilds) are in `docs/checks/prediction.md`, "Round 2".
+
+`rareSeedsFlagNothing` keeps every seed of 12-127 that ever failed (`-Doracle.only=rare`), since CI runs the first 12.
+`BlockChangesTest` and `ServerEvents17Test` play theirs (`RARE`) after the first 12.
+A longer search: `-Doracle.seed=<first> -Doracle.seeds=<last + 1>`, also on `oracle17Test`.
+
+### Blocks changing on the client's time (`BlockChangesTest`)
+
+The vanilla client digs, places (18 blocks: stone, ice, slime, cobweb, slabs, ladders, panes, snow ...) and clicks
+doors, gates and trapdoors around itself with vanilla's own `ItemBlock` and `onBlockActivated`, its world changing at once, before the move of the same tick.
+The server carries it out, refuses it, breaks a block a few ticks late, or lets another player change blocks nearby; its
+`S23`s arrive in order with a transaction each tick. PredictionA reads the server's world through `BlockSync`, marked as
+`InboundBridge`, `OutboundBridge` and `WallService` mark it. 0 failures and 0 flags.
+
+### The 1.7.10 client behind a server (`ServerEvents17Test`)
+
+The same events for `VanillaPlayer17`: 1.7.10 handles its packets at the start of a tick, and ViaRewind makes the `S08`
+absolute and measured from the eye. 0 PredictionA failures and 0 flags on seeds 0-127 but one run (`docs/checks/prediction.md`,
+"Round 3").
+
 ### Blocks (`BlockOracleTest`, `BlockOracle17Test`)
 
 Every block state a 1.8 server sends (`States18`, 1,363 with a shape or not, checked against the 1.8.8 registry) is
@@ -244,7 +276,6 @@ a model without the wall and one with the wall's stone to every query are caught
   the variants are all there are).
 - A moving world border (its size lerps on the client's clock): `ClientBorder` keeps it as a range, uncertain cells
   are not judged; the oracle only has still borders.
-- In the vanilla client: latency for effects and velocity (attributes, flag echoes and server setbacks are covered
-  above), knockback, items in use, attacks, blocks changing. The simulator and the replay tests cover those.
+- In the vanilla client: items in use other than the bow. The simulator and the replay tests cover those.
 - Riding, boats and minecarts (not judged by PredictionA). Vehicles on modern servers have an oracle of their own,
   `:live-test:oracle20Test` ([vehicle.md](checks/vehicle.md)).

@@ -438,6 +438,14 @@ sim-legit-small-fireballs	legit	-
 sim-antifireball	cheat	AntiFireballA=62
 sim-antifireball-no-rotate	cheat	AntiFireballA=67
 sim-antifireball-small	cheat	AntiFireballB=63
+sim19-legit-fireballs-1.12.2	legit	-
+sim19-legit-fireballs-1.21.1	legit	-
+sim19-legit-fireballs-1.21.4	legit	-
+sim19-legit-fireballs-1.21.11-proxy	legit	-
+sim19-antifireball-1.12.2	cheat	AntiFireballA=43
+sim19-antifireball-no-rotate-1.21.1	cheat	AntiFireballA=60
+sim19-antifireball-1.21.11	cheat	AntiFireballA=64
+sim19-antifireball-small-1.21.4	cheat	AntiFireballB=66
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10

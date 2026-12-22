@@ -334,6 +334,7 @@ class CorpusTest {
             case "Refill":
             case "AutoPot":
             case "FastBow":
+            case "AntiFireball":
             case "Wall":
             case "Backtrack":
             case "FakeLag":

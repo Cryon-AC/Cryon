@@ -590,6 +590,27 @@ the changes of the pull requests merged into the batch after 9d1e30e; no 1.9+ bo
 | packets in, per packet | 40.7 and 42.3 µs | 40.9 and 42.8 µs |
 | main-thread allocation per tick | 67 KB | 48 and 53 KB |
 
+### 1.9-1.21 clients on a live server (2026-12-22)
+
+`LivePerfTest` with `-Dlive.perf.clients=340,754,763,769 -Dlive.perf.bots=60` (Paper 1.8.8 with ViaVersion 5.13.1 on Java
+21, 45 s); 1.8.9 bots on the same server (`-Dlive.perf.via=true`) for comparison. One run each.
+
+| | main thread per tick | `PredictionChecks` per call | packets in, per packet |
+|---|---|---|---|
+| 1.8.9, main 9f8d5d3 | 3.3 ms | 29 µs | 42.9 µs |
+| 1.8.9, now | 2.8 ms | 13 µs | 41.9 µs |
+| 1.9+, main 9f8d5d3 | 14.2 ms | 376 µs | 56.2 µs |
+| 1.9+, blocks followed | 5.0 ms | 98 µs | 43.2 µs |
+| 1.9+, blocks followed, now | 2.4 ms | 17 µs | 40.0 µs |
+
+- "Blocks followed": the bridge recorded chunks and block changes only for clients with the wall checks, so every block was
+  unknown to a 1.9+ client's PredictionA: it tried every input (about 480 simulations a tick) and never judged. That
+  condition is fixed in a pull request of its own; without it the "1.9+, now" row does not hold.
+- "Now": on open flat ground the search stops at the first input that lands exactly (`MovementPredictor.floorDecides`).
+  Before, every tick on the floor tried all 36 inputs (72 for a 1.9+ client, whose item use is not known), because a
+  clipped move can hide another state. There only the fall is clipped, the same for all of them. `FloorSearchTest` holds
+  every verdict against the full search.
+
 ### 26.3 viewers' queue of steps (2026-12-22)
 
 A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and

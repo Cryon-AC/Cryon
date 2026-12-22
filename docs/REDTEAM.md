@@ -61,6 +61,9 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   a few times; a setting passes when no check raises more than 2 above the vanilla profile on the same seeds
   (summed). The vanilla `MovementSimulation` walk raises VelocityC once in 5 seeds (on main after #328),
   so velocity uses the same floor with 0 slack.
+  PredictionA has no floor: any PredictionA flag on a vanilla setting is a false flag and fails the run. The `*-omit`
+  attacks therefore leave positions out only with the cheat on (before 2026-12-22 the omission was in the vanilla
+  setting too, and PredictionA's catches disappeared in the floor), and `position-omit` tries the omission alone.
 
 ## Baseline
 
@@ -113,7 +116,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Lava, vines, ladders down, slime, Jesus (2026-12-22, #224): faster in lava, up or down vines, down a ladder, a higher slime bounce, a lift in lava, Jesus Solid on a share of the surface ticks, a damage boost along the keys for 10 ticks after each hit | **closed** (0.2 % faster, any extra motion, one Jesus tick caught) | | PredictionA, GroundSpoofA |
 | AntiHunger/NoGround: the ground reported as air on a share of the on-ground ticks (2026-12-22, #41) | **closed** (0.2 % of the ground ticks caught) | | GroundSpoofB |
 | Smart NoFall: the ground claimed once per fall over 3 blocks, with a pause between claims, position sent or look-only | **closed** (the first spoofed fall is caught; before #224 GroundSpoofA confirmed only a second failure within about a minute) | | GroundSpoofA, PredictionA |
-| Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails; with every other position left out 3-32 %, none holding on new seeds, `docs/checks/prediction.md`) | | PredictionA |
+| Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails, also with every other position left out: 4-32 % before 2026-12-22, `docs/checks/prediction.md`) | | PredictionA |
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **306 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
 | Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **12 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
 | Backtrack, 100 ms line | **12 ms** (4 before 2026-12-22, 60 before G judged floors over 80 ms) | | BacktrackG |
@@ -155,11 +158,11 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | HClip through full and thin blocks | **closed** | | PhaseB, PhaseD |
 | NoClip creep into the block that stopped the move (micro-steps) | **closed** (any creep caught) | | PhaseA, PhaseC |
 | VClip up through a ceiling | **closed** (3.003 caught) | | PhaseD |
-| Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
+| Speed with every other position left out | **closed** (0.12 % faster caught; 2.1 % before 2026-12-22) | | PredictionA |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
 | Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, FlyA, NoSlowB, SpeedA/C |
 | Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before SprintC) | share 0.02 | SprintC, NoSlowA |
-| Burst after standing still | **closed** (0.009 caught) | | PredictionA |
+| Burst after standing still | **0.009 blocks** (0.014 caught; "0.009 caught" until 2026-12-22 was one false PredictionA failure of the legit part) | | VelocityB |
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
 | Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
 | HitSelect on the server's hurt time, 14 ticks (2026-12-21) | **100 % of hits** (a hand hit-selecting on the red flash clicks as late, as regularly) | | - |

@@ -1456,9 +1456,10 @@ public final class CheckService implements ViolationSink {
             // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
             // AutoPot, FastBow): tick counts and same-tick rules on spans proven one tick, the C16 only
             // up to 1.11.2. So do KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the
-            // release's position send rule; D on ticks proven adjacent; E through PredictionA). So do WTap
-            // (the release's double tap and sneak rules, charged hits), HitSelect and BlockHit.
-            // MisplaceB and the hit-point checks with the release's pick (CombatChecks, "1.9+ clients").
+            // release's position send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8). So do WTap
+            // (the release's double tap and sneak rules, charged hits), HitSelect and BlockHit. So does AntiFireball
+            // (Fireballs: the release's flight and packet rules). MisplaceB and the hit-point checks with the
+            // release's pick (CombatChecks, "1.9+ clients").
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             // The lag families judge every 1.9+ client as version branches (docs/CLIENT-1.9.md, "Lag"): answers come
@@ -1566,6 +1567,8 @@ public final class CheckService implements ViolationSink {
             session.register(new AutoFishChecks(cfg, sink));
             session.register(new HorseJumpChecks(cfg, sink));
             session.register(new AutoRespawnChecks(cfg, sink));
+            // The release's fireball flight and pick (Fireballs.setVersion).
+            session.register(new AntiFireballChecks(cfg, sink));
             if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
                 // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
                 // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
@@ -2006,7 +2009,7 @@ public final class CheckService implements ViolationSink {
             "WTap", "BlockHit", "HitSelect",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
-            "AutoFish", "HorseJump", "AutoRespawn",
+            "AutoFish", "HorseJump", "AutoRespawn", "AntiFireball",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastBow"));
 
     /**
