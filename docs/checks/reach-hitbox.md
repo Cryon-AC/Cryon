@@ -196,6 +196,11 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
   kept: judging BacktrackE on the fresh view without the stale branches when answers prove the pause (refuses only from
   8 ticks: the unknown calm window is 200 ms), and a lower TickBaseB span gated on rotations from several frames in the
   burst (the lead it needs is not there). A denser proof (a transaction every ~25 ms while fighting) would reach it.
+- **The target's own updates** (red team 3, after the per-release entity view): reach and expand while the target
+  turns its head every other server tick (rotation-only packets, which restart 1.8.9's interpolation:
+  `reach-headturn-40ms`, `hitbox-headturn-40ms`) or teleports on a quarter of its updates (the near rule:
+  `reach-teleports-40ms`, and on 1.7.10 with its 1/64 lift and no near rule: `reach-teleports-1.7-40ms`). Holes 0,
+  caught from the first step (0.005-0.006 blocks) like the plain attacks.
 
 ## Uncertainty per hit (2026-12-08)
 

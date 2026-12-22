@@ -44,6 +44,10 @@ spawnhold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	
 teleporthold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.051: BacktrackE 1 HitboxB 3 MisplaceB 2 ReachA 3 ReachB 2
 tickbank-20ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.013: HitboxB 2 MisplaceB 2
 tickbank-80ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.055: HitboxB 4 HitboxC 175 MisplaceB 3 TickBaseB 10
+reach-headturn-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2 HitboxC 45 MisplaceB 3
+hitbox-headturn-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 2 HitboxC 45 MisplaceB 3
+reach-teleports-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 HitboxC 23 MisplaceB 2
+reach-teleports-1.7-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
 blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
 blink-slinky	456.000000	ms	holdMs 456, everyMs 4264	5/5	457: BlinkD 1
 pingspoof	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 16

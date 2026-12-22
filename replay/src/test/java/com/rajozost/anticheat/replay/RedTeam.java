@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -733,6 +734,35 @@ final class RedTeam {
                         })));
             }
         }
+        // The target's own updates (red team 2026-12-22, after the per-release entity view): it turns its head every
+        // other server tick (rotation-only packets restart 1.8.9's interpolation), or teleports on a quarter of its
+        // updates (the near rule), while the attacker reaches or grows the box.
+        list.add(new Attack("reach-headturn-40ms", "Reach, målet drejer hovedet hver anden tick (S16), 40 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.rotationChance = 1.0;
+                })));
+        list.add(new Attack("hitbox-headturn-40ms", "Hitbox, målet drejer hovedet hver anden tick (S16), 40 ms",
+                "blokke pr. side", new Param[]{new Param("expand", 0.0, 0.6, false)}, new double[]{0.0},
+                new double[]{0.005}, x -> x[0], SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.hitboxExpand = x[0];
+                    c.rotationChance = 1.0;
+                })));
+        list.add(new Attack("reach-teleports-40ms", "Reach, målet teleporterer ved hver 4. opdatering (S18), 40 ms",
+                "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.teleportChance = 0.25;
+                })));
+        // 1.7.10 through ViaRewind: teleports lifted by 1/64, no near rule.
+        list.add(new Attack("reach-teleports-1.7-40ms",
+                "Reach på 1.7.10, målet teleporterer ved hver 4. opdatering, 40 ms", "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS, combat(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.teleportChance = 0.25;
+                    c.protocol = Protocols.V1_7_6;
+                })));
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
