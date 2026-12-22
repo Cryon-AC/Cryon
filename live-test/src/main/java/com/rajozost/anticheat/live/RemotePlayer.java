@@ -10,8 +10,6 @@ import com.rajozost.anticheat.geometry.Aabb;
  */
 public final class RemotePlayer {
 
-    private static final int V1_20_2 = 764;
-
     public final int entityId;
     private final int protocol;
     public String name;
@@ -47,7 +45,7 @@ public final class RemotePlayer {
     void rotate() {
         if (protocol < Protocols.V1_15) {
             move(0, 0, 0);
-        } else if (protocol >= V1_20_2 && increments > 0) {
+        } else if (protocol >= Protocols.V1_20_2 && increments > 0) {
             increments = 3;
         } else {
             target(x, y, z);
@@ -112,7 +110,7 @@ public final class RemotePlayer {
 
     /** {@code EntityOtherPlayerMP.onLivingUpdate} (P3). */
     void tick() {
-        if (increments == 3 && protocol >= V1_20_2) {
+        if (increments == 3 && protocol >= Protocols.V1_20_2) {
             // Mth.lerp(1.0 / 3, x, target): only this step rounds differently.
             double third = 1.0D / 3.0D;
             x = x + third * (targetX - x);
