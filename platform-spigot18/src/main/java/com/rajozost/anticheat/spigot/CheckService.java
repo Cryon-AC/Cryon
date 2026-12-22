@@ -1415,8 +1415,9 @@ public final class CheckService implements ViolationSink {
             // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
-            // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
-            // across it). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols, TickSpans;
+            // pick), AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
+            // across it) and AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick).
+            // BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols, TickSpans;
             // docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill, AutoPot,
             // FastEat, FastBow, Regen): tick counts and same-tick rules on spans proven one tick, the C16 only up to
             // 1.11.2. The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
@@ -1444,6 +1445,10 @@ public final class CheckService implements ViolationSink {
             session.register(new FastEatChecks(cfg, sink, modernTimer));
             session.register(new FastBowChecks(cfg, sink, modernTimer));
             session.register(new RegenChecks(cfg, sink, modernTimer));
+            // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
+            // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
+            session.register(new AutoBlockChecks(cfg, sink,
+                    ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"))));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
