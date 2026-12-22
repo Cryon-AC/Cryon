@@ -6,15 +6,24 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.UseRotations;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AutoPotA-C for clients that skip idle ticks (1.9-1.21.1): spans that may hold several ticks. */
+/**
+ * AutoPotA-C for clients that skip idle ticks (1.9-1.21.1): spans that may hold several ticks. AutoPotB for 1.17+
+ * clients, whose uses carry their own rotation.
+ */
 class AutoPotVersionTest {
 
     private static final long MS = 1_000_000L;
@@ -35,6 +44,7 @@ class AutoPotVersionTest {
         ctx.addDigListener(checks);
         ctx.addTickListener(checks);
         ctx.addHealthListener(checks);
+        ctx.addUseRotationListener(checks);
         ctx.clientVersion(0, protocol);
         ctx.serverJoinGame(0, 1);
         ctx.serverHealth(0, 20.0F, 20);
@@ -147,5 +157,113 @@ class AutoPotVersionTest {
         tick();
         heal();
         assertEquals(1, checks.reflexHeals());
+    }
+
+    /**
+     * A 1.17+ client that stands, walks and turns at random and uses items, sent as {@code LocalPlayer.sendPosition}
+     * sends it (threshold, changed rotation only, a position every 20 ticks) and through {@link UseRotations} as the
+     * platform hands it on.
+     *
+     * @param translated 1.21+: ViaVersion's {@code fix-1_21-placement-rotation}
+     * @param silent     degrees the use's rotation is away from the camera
+     */
+    private long[] usesOwnRotation(int protocol, boolean tickEnd, boolean translated, float silent, int ticks,
+            long seed) {
+        join(protocol);
+        if (tickEnd) {
+            ctx.clientTickEnd(t);
+        }
+        Random random = new Random(seed);
+        UseRotations uses = new UseRotations();
+        boolean own = Protocols.useSendsPosition(protocol);
+        double x = 0.5D;
+        double sentX = x;
+        float sentYaw = yaw;
+        float sentPitch = pitch;
+        int reminder = 0;
+        boolean walking = false;
+        boolean turning = false;
+        long used = 0;
+        for (int i = 0; i < ticks; i++) {
+            if (random.nextInt(30) == 0) {
+                walking = !walking;
+            }
+            if (random.nextInt(10) == 0) {
+                turning = !turning;
+            }
+            if (turning) {
+                yaw += (float) random.nextGaussian() * 8F;
+                pitch = Math.max(-90F, Math.min(90F, pitch + (float) random.nextGaussian() * 3F));
+            }
+            if (random.nextInt(5) == 0) {
+                used++;
+                if (own || translated) {
+                    double useX = own ? x : sentX;
+                    if (!uses.offer(protocol, ctx.self(), 0, t, useX, 64, 0.5, yaw + silent, pitch, true, ctx)) {
+                        ctx.clientFlying(t, true, useX, 64, 0.5, true, yaw + silent, pitch, true);
+                    }
+                }
+                uses.take(ctx);
+                use();
+                if (!tickEnd && random.nextInt(20) == 0) {
+                    // ViaVersion's idle filler, from a task of its own.
+                    ctx.clientFlying(t, false, 0, 0, 0, false, 0, 0, true);
+                }
+            }
+            x += walking ? 0.2D : random.nextInt(4) == 0 ? 1.0E-4D : 0.0D;
+            boolean moved = Math.abs(x - sentX) > Protocols.movementThreshold(protocol) || ++reminder >= 20;
+            boolean turned = yaw != sentYaw || pitch != sentPitch;
+            if (!moved || !turned
+                    || !uses.offer(protocol, ctx.self(), 0, t, x, 64, 0.5, yaw, pitch, true, ctx)) {
+                uses.flush(ctx.self(), ctx);
+                if (moved || turned || tickEnd) {
+                    ctx.clientFlying(t, moved, x, 64, 0.5, turned, yaw, pitch, true);
+                }
+            }
+            if (moved) {
+                sentX = x;
+                reminder = 0;
+            }
+            sentYaw = yaw;
+            sentPitch = pitch;
+            t += 50 * MS;
+        }
+        return new long[] {checks.failures(CheckType.AUTOPOT_B), checks.usesJudged(), used};
+    }
+
+    @ParameterizedTest
+    @CsvSource({"756,false,true", "765,false,true", "767,false,true", "769,true,true", "774,true,true",
+            "767,false,false", "769,true,false"})
+    void aUseWithTheCamerasRotationPassesB(int protocol, boolean tickEnd, boolean translated) {
+        long[] result = usesOwnRotation(protocol, tickEnd, translated, 0F, 40_000, 7L * protocol);
+        assertEquals(0, result[0]);
+        if (translated) {
+            assertTrue(result[1] > result[2] / 4, result[1] + " of " + result[2] + " uses judged");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"756,false", "765,false", "767,false", "769,true", "774,true"})
+    void aUseWithARotationOfItsOwnFailsB(int protocol, boolean tickEnd) {
+        long[] result = usesOwnRotation(protocol, tickEnd, true, 3F, 4_000, protocol);
+        assertTrue(result[0] > result[2] / 2, result[0] + " of " + result[2] + " uses failed");
+        assertTrue(failures(CheckType.AUTOPOT_B) > 0);
+    }
+
+    @Test
+    void aServerRotationAfterTheUseIsNotJudgedB() {
+        join(765);
+        for (int i = 0; i < 10; i++) {
+            yaw += 5F;
+            ctx.clientUseRotation(t, 0.5, 64, 0.5, yaw, pitch, true);
+            use();
+            // The teleport's rotation replaces the camera's: written before the use, applied with this answer.
+            ctx.serverPlayerPosLook(t, 0.5, 64, 0.5, 90F, 0F, 0);
+            ctx.clientFlying(t, true, 0.5, 64, 0.5, true, 90F, 0F, false);
+            yaw = 90F;
+            pitch = 0F;
+            tick();
+        }
+        assertEquals(0, checks.failures(CheckType.AUTOPOT_B));
     }
 }

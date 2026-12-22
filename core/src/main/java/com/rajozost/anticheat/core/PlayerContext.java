@@ -207,6 +207,10 @@ public final class PlayerContext implements ConnectionEvents {
     private long useTicks;
     /** {@link #useTicks} counted since the previous tick-ending flying packet. */
     private boolean useTickThisTick;
+    /** The last use rotation differs from the last flying packet's, and no flying packet came since. */
+    private boolean useLook;
+    private float useLookYaw;
+    private float useLookPitch;
     private boolean tickEnd;
     /** Ticks a client that skips idle ticks may have run without a flying packet ({@link #coverSkippedTicks}). */
     private final SkippedTicks skippedTicks = new SkippedTicks();
@@ -526,6 +530,16 @@ public final class PlayerContext implements ConnectionEvents {
         listeners.fish.add(listener);
     }
 
+    /** Receives the rotation a 1.17+ client's use-item packet aims with ({@link ConnectionEvents#clientUseRotation}). */
+    public interface UseRotationListener {
+        /** Before the use it was written for; {@link #self()} still holds the last flying packet's rotation. */
+        void onUseRotation(PlayerContext player, float yaw, float pitch);
+    }
+
+    public void addUseRotationListener(UseRotationListener listener) {
+        listeners.useRotation.add(listener);
+    }
+
     /**
      * Receives container windows the server opens and closes and the player's window clicks, on the network thread.
      * For {@link #onServerOpenWindow} {@code latency().sentSequence()} is the transaction written before the
@@ -768,6 +782,14 @@ public final class PlayerContext implements ConnectionEvents {
                 swingDuePassed++;
             } else {
                 attackWithoutSwing();
+            }
+        }
+        if (useLook) {
+            useLook = false;
+            if (!hasLook) {
+                // The use turned, but this tick did not: the turn was the tick before, whose position-and-look packet
+                // came right before the use's equal one and was taken for a use's too (UseRotations).
+                self.turned(useLookYaw, useLookPitch);
             }
         }
         boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
@@ -1344,6 +1366,16 @@ public final class PlayerContext implements ConnectionEvents {
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
         attacks.resolve(yaw, pitch);
+        useLook = yaw != self.yaw() || pitch != self.pitch();
+        useLookYaw = yaw;
+        useLookPitch = pitch;
+        for (UseRotationListener listener : listeners.useRotation) {
+            try {
+                listener.onUseRotation(this, yaw, pitch);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
         if (Protocols.useCarriesRotation(protocol) && !useTickThisTick && yaw == self.yaw() && pitch == self.pitch()) {
             // ViaVersion's (1.21+) with the rotation last sent: the tick may move nothing, and then ViaVersion sends no
             // other flying packet for it (a turn would have sent one). Entities may have advanced a tick here. Once per

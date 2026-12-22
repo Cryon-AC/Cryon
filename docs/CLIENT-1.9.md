@@ -329,6 +329,10 @@ version branches, only flags (`CheckService.viaFlagOnly`). Facts per release:
   the use). A 1.13+ scroll is sent by the next tick's `MultiPlayerGameMode.tick`. A 1.13-1.21.3 pick-block goes to
   ViaVersion's `MC|PickItem` payload, and ViaVersion picks a 1.21.4+ one on the server (`BukkitPickItemProvider`):
   neither is a client slot change for AutoPotA.
+- A 1.17+ use has a rotation of its own (`Protocols.useSendsPosition`, `useCarriesRotation`): the camera's, which the
+  same tick's `sendPosition` sends too when it changed. AutoPotB judges the two against each other, exactly
+  (`docs/checks/autopot.md`). When the turn's own position-and-look packet comes at an unchanged position right before
+  an equal use rotation, both are taken for the use's; the player's rotation then follows it at the next flying packet.
 - ViaVersion turns a click on the 1.9+ off-hand slot (window 0, slot 45) into a drop click on slot -999, and with
   `quick-move-action-fix` (off by default) handles a 1.12+ shift-click on the main thread itself, so the checks never
   see it.

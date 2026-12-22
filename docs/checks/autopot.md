@@ -1,7 +1,7 @@
 # AutoPot / AutoSoup
 
 AutoPot, AutoSoup and AutoPearl switch to the item, use it and switch back (or drop the bowl) without the player seeing
-it, often with a short "silent" look down or away. Two rules, both exact for a 1.8.9 client.
+it, often with a short "silent" look down or away. Two rules, both exact for a 1.8.9 client; AutoPotC is statistical.
 
 ## AutoPotA: slot switch or drop after a use in the same tick
 
@@ -35,6 +35,17 @@ All three judge 1.9+ clients: `handleKeybinds` keeps 1.8.9's order (slot keys an
 scroll is sent at the next tick's start, and ViaVersion's pick-block never sends a client slot change. For a client
 that skips idle ticks (1.9-1.21.1), A judges only spans proven one tick, B only a use whose span and the jump's span are
 proven one tick, and C counts each span as the most ticks it may hold.
+
+**AutoPotB, 1.17+.** The use aims with a rotation of its own (`UseRotations`): 1.17-1.20.6 `MultiPlayerGameMode.useItem`
+sends a position-and-look packet right before it, a 1.21+ use packet carries yaw and pitch, which ViaVersion writes as
+one. It is the camera's rotation in the key handling; nothing turns the camera before the same tick's `sendPosition`,
+which sends every changed rotation. A use that turned from the last rotation must therefore be followed by a flying
+packet with exactly that rotation; any other one fails, at any angle (no `margin`), weight 2. Not judged: riding (a boat
+turns its passenger after the keys), 20 ticks after a server rotation, a second use in one tick, and for 1.21+ the first
+three uses after one without a rotation (ViaVersion's `fix-1_21-placement-rotation` off).
+`AutoPotVersionTest`: vanilla's packet rules for 1.17.1, 1.20.4, 1.21.1, 1.21.4 and 1.21.11, 40,000 ticks each, also
+with ViaVersion's idle filler and the fix off: 0 failures.
+
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
 
 ## False positives and traces
