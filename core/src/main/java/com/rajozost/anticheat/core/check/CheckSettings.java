@@ -22,7 +22,8 @@ public final class CheckSettings {
     public final double margin;
 
     public CheckSettings(boolean enabled, boolean alerts, double threshold, double decay, double margin) {
-        if (!(threshold > 2.0D) || decay < 0.0D || margin < 0.0D) {
+        // Written so NaN fails too: a NaN decay would make the buffer NaN at the first pass (never confirmed again).
+        if (!(threshold > 2.0D) || !(decay >= 0.0D) || !(margin >= 0.0D)) {
             throw new IllegalArgumentException("threshold must be > 2, decay and margin >= 0");
         }
         this.enabled = enabled;
