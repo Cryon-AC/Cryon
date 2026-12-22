@@ -32,7 +32,7 @@ class LiveModernServerTest {
     private static final int SECONDS = 15;
     /** How long the clients fight before the attributes change. */
     private static final long FIGHT_SECONDS = Long.getLong("live.seconds", 15L);
-    /** Each cheat with the checks that may flag it; at least one must. */
+    /** Each cheat with the check that must flag it, and those that may as well. */
     private static final Map<ModernClient.Cheat, List<String>> CHEATS = new LinkedHashMap<>();
 
     static {
@@ -42,16 +42,31 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.IGNORES_TP, Arrays.asList("BadPacketsM"));
         CHEATS.put(ModernClient.Cheat.REACH, Arrays.asList("ReachA", "ReachB"));
         // A ray past the side of the box meets the grown box closer than the real one (ReachB).
-        CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "ReachB"));
+        // Its clicks hit whether the crosshair is on the player or beside it (KillAuraI).
+        CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "HitboxB", "ReachB", "KillAuraI"));
+        CHEATS.put(ModernClient.Cheat.NO_SWING, Arrays.asList("KillAuraA"));
+        // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click.
+        CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraB", "KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
+                "ReachA", "ReachB", "AutoClickerA"));
+        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimJ"));
+        CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
     }
 
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
-            + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
+            + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports and rotations answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
     /**
-     * A single failure is a problem for a legit client too, except this one: a runner that stops the clients' process for
-     * 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would.
+     * A single failure is a problem for a legit client too, except these two: a runner that stops the clients' process
+     * for 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would; and a hand
+     * that follows a player close to its crosshair can turn by the same few mouse counts 6 times in 20 by chance.
      */
-    static final String FROZEN = "BacktrackE count=1 confirmed=false";
+    private static final List<String> CHANCE = Arrays.asList("BacktrackE count=1 confirmed=false",
+            "AimD count=1 confirmed=false");
+
+    /** {@code failure} holds a check's id, count and confirmation as {@code violations.log} has them. */
+    static boolean byChance(String failure) {
+        return CHANCE.stream().anyMatch(failure::contains);
+    }
+
     private static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
@@ -105,52 +120,66 @@ class LiveModernServerTest {
     }
 
     private static void flags(Violations v, List<String> problems, StringBuilder report) {
+        v.entries.removeIf(e -> byChance(e.line));
         for (Map.Entry<ModernClient.Cheat, List<String>> e : CHEATS.entrySet()) {
             Map<String, Integer> seen = v.byCheck(e.getKey().name());
             report.append("- ").append(e.getKey()).append(": ").append(seen).append('\n');
-            if (Collections.disjoint(seen.keySet(), e.getValue()) || !e.getValue().containsAll(seen.keySet())) {
-                problems.add(e.getKey() + " should be flagged by " + e.getValue() + " only: " + seen);
+            String must = e.getValue().get(0);
+            if (!seen.containsKey(must) || !e.getValue().containsAll(seen.keySet())) {
+                problems.add(e.getKey() + " should be flagged by " + must + ", and at most by " + e.getValue() + ": " + seen);
             }
         }
         for (Violations.Entry e : v.entries) {
-            if (e.player.startsWith("Modern") && !e.line.contains(FROZEN)) {
+            if (e.player.startsWith("Modern")) {
                 problems.add("legit client flagged: " + e.line);
             }
         }
     }
 
+    /** Who fights, whom, and round which spot: the legit clients and two cheats, and the auras a hundred blocks away. */
+    private static final String[][] FIGHTS = {
+            {"Modern1", "Modern2", "-150.5 -60 -150.5"}, {"Modern2", "Modern1", "-148.5 -60 -150.5"},
+            {"REACH", "Modern1", "-150.5 -60 -146"}, {"HITBOX", "Modern2", "-148.5 -60 -153"},
+            {"NO_SWING", "CLICKER", "-250.5 -60 -150.5"}, {"CLICKER", "NO_SWING", "-248.5 -60 -150.5"},
+            {"SNAP", "NO_SWING", "-250.5 -60 -148.5"}, {"MULTI", "CLICKER", "-249.5 -60 -152"}};
+
     /**
-     * The two legit clients and the two that cheat at hitting run circles into each other, sneak and hit; then one of the
-     * legit ones reaches farther and the other is taller, as the server's attributes say.
+     * The clients run circles into each other, sneak and hit, while the server turns the legit ones; then one of those
+     * reaches farther and the other is taller, as the server's attributes say.
      */
-    private static void fight(TestServer server, List<ModernClient> clients, List<ModernClient> cheats,
-                              StringBuilder report) throws Exception {
-        List<ModernClient> fighters = new ArrayList<>(clients);
-        for (ModernClient c : cheats) {
-            if (c.name.equals("REACH") || c.name.equals("HITBOX")) {
-                fighters.add(c);
-            }
-        }
-        String[] places = {"-150.5 -60 -150.5", "-148.5 -60 -150.5", "-150.5 -60 -146", "-148.5 -60 -153"};
-        for (int i = 0; i < fighters.size(); i++) {
-            server.command("effect give " + fighters.get(i).name + " minecraft:resistance infinite 255 true");
-            server.command("tp " + fighters.get(i).name + " " + places[i]);
+    private static void fight(TestServer server, List<ModernClient> clients, List<ModernClient> cheats)
+            throws Exception {
+        List<ModernClient> all = new ArrayList<>(clients);
+        all.addAll(cheats);
+        for (String[] f : FIGHTS) {
+            server.command("effect give " + f[0] + " minecraft:resistance infinite 255 true");
+            server.command("tp " + f[0] + " " + f[2]);
         }
         Thread.sleep(1000L);
-        for (ModernClient c : fighters) {
-            c.fight(true);
+        for (ModernClient c : all) {
+            for (String[] f : FIGHTS) {
+                if (f[0].equals(c.name)) {
+                    c.fight(f[1]);
+                }
+            }
         }
-        Thread.sleep(FIGHT_SECONDS * 1000L);
+        // Rotations alone (ClientboundPlayerRotationPacket): absolute, relative, and to look at a point (no answer).
+        for (String turn : new String[]{"rotate Modern1 90 10", "rotate Modern1 ~30 ~-5", "rotate Modern2 180 0",
+                "rotate Modern2 facing entity Modern1 eyes", "rotate Modern1 45 80"}) {
+            Thread.sleep(FIGHT_SECONDS * 1000L / 6);
+            server.command(turn);
+        }
+        Thread.sleep(FIGHT_SECONDS * 1000L / 6);
         server.command("attribute Modern1 minecraft:entity_interaction_range base set 4.5");
         server.command("attribute Modern2 minecraft:scale base set 1.6");
         server.command("tp Modern1 -152.5 -60 -150.5");
         Thread.sleep(SECONDS * 1000L);
-        server.command("tp Modern1 " + places[0]);
+        server.command("tp Modern1 " + FIGHTS[0][2]);
         server.command("attribute Modern1 minecraft:entity_interaction_range base set 3");
         server.command("attribute Modern2 minecraft:scale base set 1");
         Thread.sleep(SECONDS * 300L);
-        for (ModernClient c : fighters) {
-            c.fight(false);
+        for (ModernClient c : all) {
+            c.fight(null);
         }
         if (clients.get(0).farHits() == 0) {
             throw new AssertionError("Modern1 never used its longer reach");
@@ -234,7 +263,7 @@ class LiveModernServerTest {
         server.command("cryon trace Modern1");
         server.command("cryon trace Modern2");
         work(server, clients.get(0));
-        fight(server, clients, cheats, report);
+        fight(server, clients, cheats);
         server.command("cryon trace Modern1");
         server.command("cryon trace Modern2");
         for (ModernClient c : cheats) {
@@ -286,7 +315,8 @@ class LiveModernServerTest {
                     .append(" ticks; pings: ").append(sum[2]).append(" sendt, ").append(sum[1])
                     .append(" besvaret (klienten: ").append(c.pings()).append("), median ").append(sum[3] / sessions)
                     .append(" us, anomalier ").append(sum[4]).append("; teleports: ").append(sum[5])
-                    .append(" besvaret (klienten: ").append(c.teleports()).append("), ").append(sum[6])
+                    .append(" besvaret (klienten: ").append(c.teleports()).append(" + ").append(c.rotations())
+                    .append(" rotationer), ").append(sum[6])
                     .append(" ikke, ").append(sum[7]).append(" ukendte; slag: ").append(sum[8]).append(" bedømt (klienten: ").append(c.hits())
                     .append(", ").append(c.farHits()).append(" fra over 3 blokke)\n");
             // A hit on a player whose last updates are not answered yet may go unjudged, hardly more.
@@ -312,9 +342,10 @@ class LiveModernServerTest {
             if (sum[4] != 0) {
                 problems.add(c.name + ": " + sum[4] + " latency anomalies");
             }
-            if (sum[5] != c.teleports() || sum[6] != 0 || sum[7] != 0) {
-                problems.add(c.name + ": the client answered " + c.teleports() + " teleports, its sessions saw " + sum[5]
-                        + " answered, " + sum[6] + " not and " + sum[7] + " unknown");
+            if (sum[5] != c.teleports() + c.rotations() || c.rotations() == 0 || sum[6] != 0 || sum[7] != 0) {
+                problems.add(c.name + ": the client answered " + c.teleports() + " teleports and " + c.rotations()
+                        + " rotations, its sessions saw " + sum[5] + " answered, " + sum[6] + " not and " + sum[7]
+                        + " unknown");
             }
         }
     }

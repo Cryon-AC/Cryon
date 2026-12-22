@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.sim.ClientEntityView;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.live.net.Buf;
 
+import java.util.UUID;
+
 /**
  * Another player as a 1.21.11 client shows it ({@code RemotePlayer}): its interpolated position, and the box of its pose
  * and scale. A pose is in the box as soon as its packet is handled, a scale from the player's next tick on.
@@ -19,12 +21,14 @@ final class ModernPlayer {
     /** {@code Pose.CROUCHING}; the others keep the standing box here (no fighter glides, swims or sleeps). */
     private static final int CROUCHING = 5;
 
+    final UUID uuid;
     final ClientEntityView view;
     private boolean crouching;
     private float scale = 1.0F;
     private float nextScale = 1.0F;
 
-    ModernPlayer(double x, double y, double z) {
+    ModernPlayer(UUID uuid, double x, double y, double z) {
+        this.uuid = uuid;
         view = new ClientEntityView(com.rajozost.anticheat.live.net.Connection.PROTOCOL_1_21_11, false, 0L);
         view.spawnAt(x, y, z);
     }

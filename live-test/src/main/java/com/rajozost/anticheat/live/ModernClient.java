@@ -22,9 +22,10 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 /**
  * A minimal 1.21.11 client: joins, answers teleports, keep-alives, pings and chunk batches as vanilla does, and walks
  * in a small circle on the flat world, with a pause now and then in which it sends nothing but {@code CLIENT_TICK_END}.
- * Its ticks are as long as the server's {@code /tick} makes them. From {@link #fight} on it hits the nearest player as
- * vanilla does ({@link #click}), and sneaks now and then; {@link #startWork} makes it build. It has no physics: only for
- * what does not judge movement ({@code LiveModernServerTest}). Packet ids are protocol 774's.
+ * Its ticks are as long as the server's {@code /tick} makes them. From {@link #fight} on it follows a named player with
+ * the mouse and clicks as a hand does ({@link ModernHand}, {@link #click}), and sneaks now and then; {@link #startWork}
+ * makes it build. It has no physics: only for what does not judge movement ({@code LiveModernServerTest}). Packet ids are
+ * protocol 774's.
  */
 public final class ModernClient implements Connection.Listener {
 
@@ -39,7 +40,9 @@ public final class ModernClient implements Connection.Listener {
     private static final int S_MOVE_ENTITY_POS_ROT = 0x34;
     private static final int S_MOVE_ENTITY_ROT = 0x36;
     private static final int S_PING = 0x3B;
+    private static final int S_LOOK_AT = 0x45;
     private static final int S_POSITION = 0x46;
+    private static final int S_ROTATION = 0x47;
     private static final int S_REMOVE_ENTITIES = 0x4B;
     private static final int S_SET_ENTITY_DATA = 0x61;
     private static final int S_START_CONFIGURATION = 0x74;
@@ -80,6 +83,10 @@ public final class ModernClient implements Connection.Listener {
     /** How much farther than the server allows {@link Cheat#REACH} hits, and how far {@link Cheat#HITBOX} grows boxes. */
     private static final double CHEAT_REACH = 1.2D;
     private static final double CHEAT_BOX = 0.3D;
+    /** Half a player's width. */
+    private static final double SIDE = 0.3D;
+    /** How often {@link Cheat#SNAP} looks at its target, in ticks. */
+    private static final int SNAP_TICKS = 6;
 
     private static final long CONFIGURATION_DELAY_MS = 300L;
     private static final long TICK_NANOS = 50_000_000L;
@@ -88,7 +95,15 @@ public final class ModernClient implements Connection.Listener {
 
     /** A cheat, from {@link #cheat} on; also a player name in the live test (16 characters at most). */
     public enum Cheat {
-        NONE, TIMER_FAST, TIMER_SLOW, DROPS_PINGS, IGNORES_TP, REACH, HITBOX
+        NONE, TIMER_FAST, TIMER_SLOW, DROPS_PINGS, IGNORES_TP, REACH, HITBOX,
+        /** An aura that never swings. */
+        NO_SWING,
+        /** An aura that hits everyone near it in one tick. */
+        MULTI,
+        /** An aura that looks at its target only for the tick of its hit, and back. */
+        SNAP,
+        /** An autoclicker: one click in every tick, aimed by hand. */
+        CLICKER
     }
 
     public final String name;
@@ -98,6 +113,7 @@ public final class ModernClient implements Connection.Listener {
     private volatile int pings;
     private volatile int sentTicks;
     private volatile int teleports;
+    private volatile int rotations;
     private volatile int configurations;
     private volatile Cheat cheat = Cheat.NONE;
     private volatile long tickNanos = TICK_NANOS;
@@ -114,9 +130,10 @@ public final class ModernClient implements Connection.Listener {
     /** Packets between two bundle delimiters: handled together, so no tick sees half of them. Null outside a bundle. */
     private List<Object[]> bundle;
     private final Map<Integer, ModernPlayer> players = new HashMap<>();
-    private final Random random;
+    private final ModernHand hand;
     private int selfId;
-    private volatile boolean fighting;
+    /** The player it fights, or null. */
+    private volatile UUID opponent;
     private double range = 3.0D;
     private float scale = 1.0F;
     private float nextScale = 1.0F;
@@ -127,7 +144,6 @@ public final class ModernClient implements Connection.Listener {
     private float sentPitch;
     /** Ticks since the last position was sent. */
     private int still;
-    private int nextClick;
     /** The tick {@link #work} started in, -1 when it is not at it. */
     private volatile int working = -1;
     private int sequence;
@@ -137,13 +153,16 @@ public final class ModernClient implements Connection.Listener {
     /** Joins; the walk starts at the server's first teleport. */
     public ModernClient(String host, int port, String name) throws IOException {
         this.name = name;
-        random = new Random(name.hashCode());
-        connection = Connection.loginModern(host, port, name,
-                UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)));
+        hand = new ModernHand(new Random(name.hashCode()));
+        connection = Connection.loginModern(host, port, name, uuid(name));
         connection.startReading(name + "-read", this);
         ticks = new Thread(this::frames, name + "-ticks");
         ticks.setDaemon(true);
         ticks.start();
+    }
+
+    private static UUID uuid(String name) {
+        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
     }
 
     /** The server's pings answered so far. */
@@ -156,6 +175,11 @@ public final class ModernClient implements Connection.Listener {
         return teleports;
     }
 
+    /** The server's rotations answered so far. */
+    public int rotations() {
+        return rotations;
+    }
+
     /** How often the server sent this client back to the configuration phase and out of it again. */
     public int configurations() {
         return configurations;
@@ -165,9 +189,9 @@ public final class ModernClient implements Connection.Listener {
         this.cheat = cheat;
     }
 
-    /** From now on (or no longer) it clicks at the nearest player and sneaks now and then. */
-    public void fight(boolean on) {
-        fighting = on;
+    /** From now on it fights the player of that name (null: nobody), and sneaks now and then. */
+    public void fight(String name) {
+        opponent = name == null ? null : uuid(name);
     }
 
     /** Runs {@link #work} once, from the next tick on. */
@@ -255,7 +279,9 @@ public final class ModernClient implements Connection.Listener {
             } else if (id == S_POSITION && cheat != Cheat.IGNORES_TP) {
                 int teleport = in.readVarInt();
                 double[] to = {in.readDouble(), in.readDouble(), in.readDouble()};
-                in.skip(3 * 8 + 2 * 4); // the motion and the rotation it sets
+                in.skip(3 * 8); // the motion it sets
+                float toYaw = in.readFloat();
+                float toPitch = in.readFloat();
                 int relative = in.readInt();
                 for (int i = 0; i < 3; i++) {
                     if ((relative & 1 << i) != 0) {
@@ -267,12 +293,27 @@ public final class ModernClient implements Connection.Listener {
                     connection.send(C_PLAYER_LOADED, new Buf());
                 }
                 teleports++;
+                turn((relative & 8) != 0 ? yaw + toYaw : toYaw, (relative & 16) != 0 ? pitch + toPitch : toPitch);
                 // handleMovePlayer: the position right after the confirmation, not on the ground.
-                connection.send(C_POSITION_LOOK, new Buf().writeDouble(to[0]).writeDouble(to[1]).writeDouble(to[2])
-                        .writeFloat(0F).writeFloat(0F).writeByte(0));
-                yaw = pitch = sentYaw = sentPitch = 0F;
+                connection.send(C_POSITION_LOOK, feet(to).writeFloat(yaw).writeFloat(pitch).writeByte(0));
                 at = to;
                 position = to;
+            } else if (id == S_ROTATION) {
+                float toYaw = in.readFloat();
+                boolean relativeYaw = in.readBoolean();
+                float toPitch = in.readFloat();
+                turn(relativeYaw ? yaw + toYaw : toYaw, in.readBoolean() ? pitch + toPitch : toPitch);
+                // handleRotatePlayer: answered at once, not on the ground.
+                connection.send(C_LOOK, new Buf().writeFloat(yaw).writeFloat(pitch).writeByte(0));
+                rotations++;
+            } else if (id == S_LOOK_AT) {
+                // LocalPlayer.lookAt from the eyes; no answer.
+                boolean eyes = in.readVarInt() == 1;
+                double x = in.readDouble() - position[0];
+                double y = in.readDouble() - position[1] - (eyes ? eye() : 0.0D);
+                double z = in.readDouble() - position[2];
+                turn((float) (Math.toDegrees(Math.atan2(z, x)) - 90.0D),
+                        (float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z))));
             } else if (id == S_DISCONNECT) {
                 closed = "kicked";
             } else {
@@ -283,6 +324,11 @@ public final class ModernClient implements Connection.Listener {
         }
     }
 
+    private void turn(float toYaw, float toPitch) {
+        yaw = toYaw;
+        pitch = Math.max(-90.0F, Math.min(90.0F, toPitch));
+    }
+
     /** What the client knows of itself and of other players. */
     private void entity(int id, Buf in) {
         if (id == S_LOGIN) {
@@ -291,9 +337,9 @@ public final class ModernClient implements Connection.Listener {
             scale = nextScale = 1.0F;
         } else if (id == S_ADD_ENTITY) {
             int entity = in.readVarInt();
-            in.readUuid();
+            UUID uuid = in.readUuid();
             if (in.readVarInt() == PLAYER_TYPE) {
-                players.put(entity, new ModernPlayer(in.readDouble(), in.readDouble(), in.readDouble()));
+                players.put(entity, new ModernPlayer(uuid, in.readDouble(), in.readDouble(), in.readDouble()));
             }
         } else if (id == S_REMOVE_ENTITIES) {
             for (int n = in.readVarInt(); n > 0; n--) {
@@ -344,47 +390,101 @@ public final class ModernClient implements Connection.Listener {
      * eye at the players as they are shown, and {@code startAttack} hits what it found before anything moves.
      */
     private void click(int tick) throws IOException {
-        if (!fighting || tick < nextClick) {
-            return;
-        }
-        double eye = position[1] + (sneaking ? 1.27F : 1.62F) * scale;
         int target = -1;
-        double nearest = Double.POSITIVE_INFINITY;
         for (Map.Entry<Integer, ModernPlayer> e : players.entrySet()) {
-            double d = Math.hypot(e.getValue().view.x - position[0], e.getValue().view.z - position[2]);
-            if (d < nearest) {
-                nearest = d;
+            if (e.getValue().uuid.equals(opponent)) {
                 target = e.getKey();
             }
         }
         if (target == -1) {
+            hand.reset();
             return;
         }
-        nextClick = tick + 3 + random.nextInt(8);
-        Aabb box = players.get(target).box();
-        double x = box.minX + random.nextDouble() * (box.maxX - box.minX) - position[0];
-        double y = box.minY + random.nextDouble() * (box.maxY - box.minY) - eye;
-        double z = box.minZ + random.nextDouble() * (box.maxZ - box.minZ) - position[2];
-        double length = Math.hypot(x, z);
-        yaw = (float) (Math.toDegrees(Math.atan2(z, x)) - 90.0D);
-        if (cheat == Cheat.HITBOX) {
-            // Past the box's side by a part of what the cheat adds to it.
-            yaw += (float) Math.toDegrees(Math.atan2(box.maxX - box.minX + CHEAT_BOX * 0.5D, length));
+        ModernPlayer player = players.get(target);
+        Aabb box = player.box();
+        if (cheat == Cheat.SNAP) {
+            snap(tick, target, box);
+            return;
         }
-        pitch = (float) -Math.toDegrees(Math.atan2(y, length));
-        Vec3 look = LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
+        hand.yaw = yaw;
+        hand.pitch = pitch;
+        hand.follow(position[0], position[1] + eye(), position[2], player.view.x, player.view.y, player.view.z,
+                box.maxY - box.minY, cheat == Cheat.HITBOX ? SIDE + CHEAT_BOX * 0.5D : 0.0D);
+        yaw = hand.yaw;
+        pitch = hand.pitch;
+        int clicks = hand.clicks();
+        if (cheat == Cheat.CLICKER) {
+            clicks = 1;
+        }
+        for (int i = 0; i < clicks; i++) {
+            if (cheat == Cheat.MULTI) {
+                for (Map.Entry<Integer, ModernPlayer> e : players.entrySet()) {
+                    if (nearest(e.getValue().box()) <= range) {
+                        attack(e.getKey());
+                        swing(0);
+                    }
+                }
+                continue;
+            }
+            double distance = distance(box);
+            if (distance <= range + (cheat == Cheat.REACH ? CHEAT_REACH : 0.0D)) {
+                attack(target);
+                if (distance > 3.0D) {
+                    farHits++;
+                }
+                if (cheat == Cheat.NO_SWING) {
+                    continue;
+                }
+            } else if (cheat == Cheat.NO_SWING) {
+                continue;
+            }
+            swing(0);
+        }
+    }
+
+    /** {@link Cheat#SNAP}: straight at its target for the tick of a hit, 60 degrees beside it in all others. */
+    private void snap(int tick, int target, Aabb box) throws IOException {
+        double x = (box.minX + box.maxX) / 2.0D - position[0];
+        double y = (box.minY + box.maxY) / 2.0D - position[1] - eye();
+        double z = (box.minZ + box.maxZ) / 2.0D - position[2];
+        float at = (float) (Math.toDegrees(Math.atan2(z, x)) - 90.0D);
+        if (tick % SNAP_TICKS != 0) {
+            turn(at - 60.0F, 5.0F);
+            return;
+        }
+        turn(at, (float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z))));
+        if (distance(box) <= range) {
+            attack(target);
+            swing(0);
+        }
+    }
+
+    private double eye() {
+        return (sneaking ? 1.27F : 1.62F) * scale;
+    }
+
+    /** How far along the look the box begins, grown for {@link Cheat#HITBOX}. */
+    private double distance(Aabb box) {
         double grow = cheat == Cheat.HITBOX ? CHEAT_BOX : 0.0D;
+        Vec3 look = LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
         Aabb picked = new Aabb().set(box.minX - grow, box.minY - grow, box.minZ - grow, box.maxX + grow, box.maxY + grow,
                 box.maxZ + grow);
-        double distance = Intersections.rayEntryDistance(position[0], eye, position[2], look.x, look.y, look.z, picked);
-        if (distance < range + (cheat == Cheat.REACH ? CHEAT_REACH : 0.0D)) {
-            connection.send(C_INTERACT, new Buf().writeVarInt(target).writeVarInt(1).writeBoolean(sneaking));
-            hits++;
-            if (distance > 3.0D) {
-                farHits++;
-            }
-        }
-        connection.send(C_SWING, new Buf().writeVarInt(0));
+        return Intersections.rayEntryDistance(position[0], position[1] + eye(), position[2], look.x, look.y, look.z,
+                picked);
+    }
+
+    /** From the eye to the nearest point of the box. */
+    private double nearest(Aabb box) {
+        double y = position[1] + eye();
+        double dx = position[0] - Math.max(box.minX, Math.min(box.maxX, position[0]));
+        double dy = y - Math.max(box.minY, Math.min(box.maxY, y));
+        double dz = position[2] - Math.max(box.minZ, Math.min(box.maxZ, position[2]));
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private void attack(int entity) throws IOException {
+        connection.send(C_INTERACT, new Buf().writeVarInt(entity).writeVarInt(1).writeBoolean(sneaking));
+        hits++;
     }
 
     /**
@@ -465,7 +565,7 @@ public final class ModernClient implements Connection.Listener {
 
     /** {@code LocalPlayer.tick}: the keys go out when they change, before the position. */
     private void sneak(int tick) throws IOException {
-        boolean key = fighting && tick % 60 >= 40;
+        boolean key = opponent != null && tick % 60 >= 40;
         if (key != sneaking) {
             sneaking = key;
             connection.send(C_PLAYER_INPUT, new Buf().writeByte(key ? SHIFT : 0));
@@ -527,11 +627,11 @@ public final class ModernClient implements Connection.Listener {
         sneak(t);
         if (t % 200 < 150) {
             // A fighter runs, 0.2 blocks a tick.
+            boolean fighting = opponent != null;
             double a = fighting ? t / 5.0 : t / 20.0;
             position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
             if (!fighting) {
-                yaw = t % 360;
-                pitch = 0F;
+                yaw += hand.wander();
             }
             still = 20;
         } else {

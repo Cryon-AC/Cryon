@@ -312,7 +312,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
             getLogger().info("Session of " + s.context().name() + " closed: client protocol " + s.context().protocol() + ", "
                     + latency.ackedSequence() + " of " + latency.sentSequence() + " pings answered, median "
                     + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies, "
-                    + s.context().teleportAnswers() + " teleports answered, " + s.context().unansweredTeleports()
+                    + s.context().packetAnswers() + " teleports and rotations answered, "
+                    + s.context().unansweredTeleports()
                     + " not, " + s.context().unknownTeleportConfirms() + " unknown, "
                     + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged");
         });

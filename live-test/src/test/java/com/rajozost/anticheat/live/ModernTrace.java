@@ -4,6 +4,12 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.replay.NoOpConnectionEvents;
 import com.rajozost.anticheat.replay.TraceReader;
 
@@ -15,7 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A trace {@code /cryon trace} recorded on the modern server: its clicks, and what a replay of it judges. */
+/** A trace {@code /cryon trace} recorded on the modern server: its clicks, and what a replay of it judges and fails. */
 final class ModernTrace {
 
     /** The clicks, digs, uses, slots and windows of the client, one line each. */
@@ -103,13 +109,20 @@ final class ModernTrace {
             }
         });
         PlayerContext player = new PlayerContext(null, "trace");
-        CombatChecks combat = new CombatChecks(CheckConfig::defaults, v -> {
+        ViolationSink sink = v -> {
             String failure = v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed;
-            if (!failure.equals(LiveModernServerTest.FROZEN)) {
+            if (!LiveModernServerTest.byChance(failure)) {
                 flags.add(failure + " " + v.detail);
             }
-        });
+        };
+        // CheckService.attachModern
+        player.addListeners(new TimerChecks(CheckConfig::defaults, sink));
+        new BadPacketsChecks(CheckConfig::defaults, sink).addAnswerListeners(player);
+        CombatChecks combat = new CombatChecks(CheckConfig::defaults, sink);
         player.addListeners(combat);
+        player.addListeners(new KillAuraChecks(CheckConfig::defaults, sink));
+        player.addListeners(new AutoClickerChecks(CheckConfig::defaults, sink));
+        player.addListeners(new PacketOrderChecks(CheckConfig::defaults, sink));
         read(file, player);
         judged = combat.evaluatedAttacks();
     }
