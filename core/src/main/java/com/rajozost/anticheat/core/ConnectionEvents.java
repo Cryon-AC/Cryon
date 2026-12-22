@@ -121,9 +121,11 @@ public interface ConnectionEvents {
 
     /**
      * {@code S0E SpawnObject}: {@code type} is the packet's own 1.8 object type, not an {@code EntityList} id. Only
-     * end crystals for 1.9+ clients so far (recorded from 2026-12-22).
+     * end crystals so far, judged for 1.9+ clients. {@code speed*} are the packet's shorts, all 0 when it carried none
+     * (a crystal has none). Recorded from 2026-12-22.
      */
-    default void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+    default void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                   int speedY, int speedZ) {
     }
 
     /**

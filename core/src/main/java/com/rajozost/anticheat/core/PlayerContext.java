@@ -1754,7 +1754,8 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
-    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                  int speedY, int speedZ) {
         if (type == ConnectionEvents.OBJECT_ENDER_CRYSTAL && Protocols.newerThan18(protocol)) {
             // A box that stands still, for Reach/Hitbox as a mob's; forgotten when a plugin moves it (mobMoved).
             serverSpawnMob(nanos, entityId, MobSizes.ENDER_CRYSTAL, fixedX, fixedY, fixedZ);
@@ -2468,9 +2469,8 @@ public final class PlayerContext implements ConnectionEvents {
     /**
      * Valid during {@link TickListener} callbacks: the tick-ending flying packet carried neither a position nor a
      * rotation and left onGround as it was ({@code C03} with the same ground). A 1.8 client sends one in every idle
-     * tick; a 1.9+ client only when its ground changes (1.21.2+ also when its horizontal collision does), so from a
-     * client that skips idle ticks ({@link #skipsTicks}) it is the translator's idle packet: ViaVersion on a proxy, or
-     * on this server with {@code nms-player-ticking: false}, fills skipped ticks with them on its own 50 ms clock.
+     * tick; a 1.9+ client only when its ground changes, 1.21.2+ also when it touches or leaves a wall. The idle packets
+     * a translator writes for skipped ticks never get here ({@code idlePacket}).
      */
     public boolean tickStatusOnly() {
         return tickStatusOnly;

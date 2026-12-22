@@ -1180,7 +1180,7 @@ class BadPacketsChecksTest {
     // ---- C: clicks on entities the client was not sent (1.9+) ------------------------------------------------------
 
     private void crystal(int id) {
-        player.serverSpawnObject(0L, id, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0, 64 * 32, 64);
+        player.serverSpawnObject(0L, id, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0, 64 * 32, 64, 0, 0, 0);
     }
 
     @Test

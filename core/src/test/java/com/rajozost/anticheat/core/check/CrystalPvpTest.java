@@ -295,7 +295,7 @@ class CrystalPvpTest {
                     int id = nextId++;
                     serverCrystals.put(id, b);
                     ctx.serverSpawnObject(nanos(), id, ConnectionEvents.OBJECT_ENDER_CRYSTAL, bx * 32 + 16, 64 * 32,
-                            bz * 32 + 16);
+                            bz * 32 + 16, 0, 0, 0);
                     down(() -> crystals.put(id, b));
                 }
             }

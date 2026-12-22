@@ -106,7 +106,8 @@ class MobCombatTest {
         ctx.clientVersion(0, 774);
         ctx.clientTickEnd(0);
         ctx.setTrackMobs(false);
-        ctx.serverSpawnObject(10, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, (int) Math.round(blocks * 32), 64 * 32, 0);
+        ctx.serverSpawnObject(10, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, (int) Math.round(blocks * 32), 64 * 32,
+                0, 0, 0, 0);
         if (moved) {
             ctx.serverEntityTeleport(10, 7, (int) Math.round(blocks * 32) + 8, 64 * 32, 0, false);
         }
@@ -150,7 +151,7 @@ class MobCombatTest {
     /** Nothing changes for a 1.8.9 client: its crystals stay unknown targets. */
     @Test
     void crystalsOf18ClientsAreNotTracked() {
-        ctx.serverSpawnObject(10, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 6 * 32, 64 * 32, 0);
+        ctx.serverSpawnObject(10, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 6 * 32, 64 * 32, 0, 0, 0, 0);
         assertEquals(0, ctx.mobs().size());
     }
 

@@ -840,11 +840,12 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
-    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                  int speedY, int speedZ) {
         if (!begin(nanos)) {
             return;
         }
-        writer.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ);
+        writer.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ);
         end(nanos);
     }
 

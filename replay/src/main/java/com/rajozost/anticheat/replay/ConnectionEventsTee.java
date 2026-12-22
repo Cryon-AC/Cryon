@@ -165,9 +165,10 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
-    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
-        first.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ);
-        second.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ);
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
+                                  int speedY, int speedZ) {
+        first.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ);
+        second.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ);
     }
 
     @Override

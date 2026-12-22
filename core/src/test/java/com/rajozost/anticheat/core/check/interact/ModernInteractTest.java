@@ -283,7 +283,7 @@ class ModernInteractTest {
     }
 
     private void crystal() {
-        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32 + 16, 64 * 32, 16);
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32 + 16, 64 * 32, 16, 0, 0, 0);
     }
 
     /** A crystal aura that places again right after its hit: the crystal still stands there on the client. */
@@ -323,7 +323,7 @@ class ModernInteractTest {
     @Test
     void sideOfTheBaseIsOpen() {
         start(Protocols.V1_21_11);
-        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32 + 16, 65 * 32, 16);
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32 + 16, 65 * 32, 16, 0, 0, 0);
         roundTrip();
         ctx.clientBlockPlace(now += MS, 4);
         ctx.placeTarget(now, 3, 64, 0, 0, 2, 8);
@@ -336,7 +336,7 @@ class ModernInteractTest {
     @Test
     void eyeInsideTheCrystalCannotClickABlock() {
         start(Protocols.V1_21_11);
-        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 65 * 32, 16);
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 65 * 32, 16, 0, 0, 0);
         roundTrip();
         clickBase();
         assertEquals(1, checks.failures(CheckType.INTERACT_B));
@@ -346,7 +346,7 @@ class ModernInteractTest {
     @Test
     void eyeAtTheCrystalsEdgePasses() {
         start(Protocols.V1_21_11);
-        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16 - 32, 65 * 32, 16);
+        ctx.serverSpawnObject(now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16 - 32, 65 * 32, 16, 0, 0, 0);
         roundTrip();
         clickBase();
         assertEquals(0, checks.failures(CheckType.INTERACT_B));

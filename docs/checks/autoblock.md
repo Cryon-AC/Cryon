@@ -77,9 +77,8 @@ release in which a re-block is not judged; the first moment of a block is not se
 
 **Also 1.9+:** the client drops its stack and moves window stacks itself (1.8.9 waits for the server), so a drop or
 any window click ends the use; a click on its off-hand slot reaches the server as a throw. B is judged only on spans
-proven to be one tick (`PlayerContext.skippedBeforeTick() == 0`, no idle packet of the translator in or before it):
-a release and the next block may lie in two ticks that sent one flying packet. The translator's idle packet is no tick
-for A either (it may split the presses of one tick).
+proven to be one tick (`PlayerContext.skippedBeforeTick() == 0`): a release and the next block may lie in two ticks
+that sent one flying packet.
 
 **Not on this server.** Shield warm-up (5 ticks), the axe disabling a shield, sweep attacks, offhand swaps (`PLAYER_ACTION`
 status 6 is cancelled by ViaVersion; the client never swaps by itself), totems and the mace are server-side 1.9+

@@ -553,9 +553,10 @@ final class OutboundBridge implements PacketListener {
     }
 
     /**
-     * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), then the rest. Only an end crystal is
-     * reported (Reach/Hitbox judge a 1.9+ client's hits on it); true if it was one. Read without moving the reader
-     * index and without allocating: dropped items and arrows come here too.
+     * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), two angle bytes, int data, and the speed as
+     * three shorts if data is above 0. Only an end crystal is reported (Reach/Hitbox judge a 1.9+ client's hits on it);
+     * true if it was one. Read without moving the reader index and without allocating: dropped items and arrows come
+     * here too.
      */
     static boolean spawnObject(ByteBuf buf, ConnectionEvents sink, long now) {
         int at = buf.readerIndex();
@@ -571,7 +572,10 @@ final class OutboundBridge implements PacketListener {
         if (type != ConnectionEvents.OBJECT_ENDER_CRYSTAL) {
             return false;
         }
-        sink.serverSpawnObject(now, entityId, type, buf.getInt(at), buf.getInt(at + 4), buf.getInt(at + 8));
+        boolean speed = buf.getInt(at + 14) > 0;
+        sink.serverSpawnObject(now, entityId, type, buf.getInt(at), buf.getInt(at + 4), buf.getInt(at + 8),
+                speed ? buf.getShort(at + 18) : 0, speed ? buf.getShort(at + 20) : 0,
+                speed ? buf.getShort(at + 22) : 0);
         return true;
     }
 

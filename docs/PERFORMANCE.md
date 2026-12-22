@@ -402,12 +402,12 @@ The arena is harsher than play: the `Prediction` family on the corpus's legit tr
 collision and step, the push-out probe, both item states tried). The bytes are the predictor's growable box lists
 filling (the 1.8.9 code shows the same), not a per-tick allocation.
 
-`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet (fillers
-plus `skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second (or 20 dropped fillers per
-packet, which Timer sees). Over a second the idle-run search is bounded by the client ticks that passed, and one
-`worst` packet a second costs less than the 20 legit packets it replaces. Two exact cuts made for #212 (the same
-result on every simulated release): an idle run without keys is not tried again with the item in use (the item only
-scales the keys), and the 1.9+ push-out probe collects the cells under the four points once instead of four times.
+`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet
+(`skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second. Over a second the idle-run search is
+bounded by the client ticks that passed, and one `worst` packet a second costs less than the 20 legit packets it
+replaces. Two exact cuts made for #212 (the same result on every simulated release): an idle run without keys is not
+tried again with the item in use (the item only scales the keys), and the 1.9+ push-out probe collects the cells under
+the four points once instead of four times.
 
 ### WallA/WallC: allocation per attack (2026-12-20)
 

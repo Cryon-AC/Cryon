@@ -79,7 +79,8 @@ class CrystalRhythmTest {
                 }
                 if (spawn) {
                     alive = ++id;
-                    ctx.serverSpawnObject(at(server), alive, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32, 64 * 32, 16);
+                    ctx.serverSpawnObject(at(server), alive, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 3 * 32, 64 * 32, 16,
+                            0, 0, 0);
                     toClient.add(new double[]{server + oneWay, 0, 1});
                 } else if (destroy) {
                     ctx.serverDestroyEntities(at(server), new int[]{alive});

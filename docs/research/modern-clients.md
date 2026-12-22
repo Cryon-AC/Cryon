@@ -90,7 +90,7 @@ detected by class.
 | Option | Default | Effect with a 1.8 backend | Checks it touches |
 |---|---|---|---|
 | `use-1_8-hitbox-margin` | true (5.7.0+) | 1.21.11+: every item gets `attack_range` with a 0.1 hitbox margin, survival range 3, creative 4 (below) | ReachA-D, HitboxA-D, KillAuraI (G1) |
-| `simulate-pt`, `nms-player-ticking` | true, true | Idle filler packets or a direct player tick | Timer, Velocity, combat (handled) |
+| `simulate-pt`, `nms-player-ticking` | true, true | Idle filler packets (dropped, `PlayerContext.idlePacket`) or a direct player tick | Timer, Velocity, combat (handled) |
 | `shield-blocking`, `no-delay-shield-blocking`, `show-shield-when-sword-in-hand` | true, false, false | Up to 1.21.3: sword block = off-hand shield; the main-hand use is cancelled unless no-delay | AutoBlock, BlockHit, NoSlow 1.9+ (G8) |
 | `cancel-swing-in-inventory` | true | 1.16+: swings with a container open never arrive | BadPacketsH, KillAura with a window (G8) |
 | `change-1_9-hitbox`, `change-1_14-hitbox` | false, false | The server's own box of a sneaking 1.9+/1.14+ player is 1.6/1.5 (Bukkit listener) | PredictionA, Phase 1.9+ (G6) |
@@ -105,11 +105,11 @@ detected by class.
 (current pitch, the head yaw `Player.aiStep` set at the end of the previous tick, as 1.9-1.10 did) from the minimum
 range to `maxRange + max(0, deltaMovement · look)`; an entity counts if the ray crosses its box, or the box grown by the
 margin, and then the hit point is where the line from that entry towards the box's centre meets the real box
-(`ProjectileUtil.getManyEntityHitResult`); the closest hit wins. If that finds no entity, the normal pick runs (current
-yaw, entity reach 3.0, no border). `Minecraft.startAttack` then sends the attack only if the hit point is within
-`maxRange + margin` (3.1 with ViaVersion's component) of the eye (`AttackRange.isInRange`). So with any item: border 0.1,
-both yaws, and a reach bound that grows with the attacker's own motion along the look but is capped by the 3.1 hit
-point.
+(`ProjectileUtil.getManyEntityHitResult`); the closest hit wins. A block on that ray before every entity is the result,
+too. If it finds nothing, the normal pick runs (current yaw, entity reach 3.0, no border). `Minecraft.startAttack` then
+sends the attack only if the hit point is within `maxRange + margin` (3.1 with ViaVersion's component) of the eye
+(`AttackRange.isInRange`). So with any item: border 0.1, both yaws, and a reach bound that grows with the attacker's own
+motion along the look but is capped by the 3.1 hit point.
 
 ## 4. What other anticheats do
 

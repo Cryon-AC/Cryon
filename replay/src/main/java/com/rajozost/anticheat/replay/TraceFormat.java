@@ -206,10 +206,11 @@ public final class TraceFormat {
     public static final byte SERVER_SLOT_ITEM = 79;
 
     /**
-     * {@code int entityId, short type, int fixedX, fixedY, fixedZ}: an {@code S0E} object, its raw 1.8 type (end
-     * crystals for 1.9+ clients, from 2026-12-22). See {@code ConnectionEvents.serverSpawnObject}.
+     * {@code int entityId, byte type, int fixedX, fixedY, fixedZ, short speedX, speedY, speedZ}: an {@code S0E} object,
+     * its raw 1.8 type and the packet's speed shorts (end crystals, from 2026-12-22). 80-83 are taken by records in
+     * review. See {@code ConnectionEvents.serverSpawnObject}.
      */
-    public static final byte SERVER_SPAWN_OBJECT = 80;
+    public static final byte SERVER_SPAWN_OBJECT = 84;
 
     private TraceFormat() {
     }

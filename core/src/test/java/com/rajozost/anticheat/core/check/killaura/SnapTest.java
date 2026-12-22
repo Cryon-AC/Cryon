@@ -143,7 +143,7 @@ class SnapTest {
             c.clientVersion(0, protocol);
             c.clientTickEnd(0);
             c.serverJoinGame(0, 1);
-            c.serverSpawnObject(2, TARGET, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 80, 64 * 32, 16);
+            c.serverSpawnObject(2, TARGET, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 80, 64 * 32, 16, 0, 0, 0);
             c.serverTransaction(2, 0, (short) -1, false);
             c.clientTransaction(3, 0, (short) -1, true);
             float[] yaws = {0F, 0F, ON_TARGET, ON_TARGET, 0F, 0F};
