@@ -1925,10 +1925,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
+        // 1.13+ handle the screen's input while the frame polls its events, after its ticks: no tick's action.
         if (Protocols.windowClicksInTick(protocol)) {
             orderAction(ORDER_WINDOW_CLICK);
         }
-        // 1.13+ handle the screen's input while the frame polls its events, after its ticks: no tick's action.
         if (Protocols.translatorAnswersClicks(protocol)) {
             translatorAnswerDue = clientPackets;
             translatorAnswerWindow = windowId;

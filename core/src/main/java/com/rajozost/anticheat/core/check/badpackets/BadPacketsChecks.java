@@ -198,8 +198,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     static final int FORCED_POSITION_TICKS = 20;
     /**
      * A use ViaVersion cancels on its own (a sword's main hand before its fake shield reached the off hand) is excused at
-     * most once in this many ticks: a fast right click can use every tick, a client that sends a use-shaped position
-     * every tick is still judged on every other one.
+     * most once in this many tick-ending packets: the client's own flying packet of that tick follows it, so a client
+     * that sends only use-shaped positions is still judged on every other one.
      */
     static final int USE_DELAY_TICKS = 2;
     private static final String[] ORDER_NAMES = {"arm swing (C0A)", "dig/release/drop (C07)", "block/item click (C08)",
@@ -393,11 +393,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         boolean idle = spans.idle();
         // A use ViaVersion cancelled leaves its use rotation as a flying packet (UseRotations): excused at most once
         // in USE_DELAY_TICKS.
+        if (ticksSinceMaybeUse < USE_DELAY_TICKS) {
+            ticksSinceMaybeUse++;
+        }
         boolean maybeUse = player.tickMaybeUse() && ticksSinceMaybeUse >= USE_DELAY_TICKS;
         if (maybeUse) {
             ticksSinceMaybeUse = 0;
-        } else if (ticksSinceMaybeUse < USE_DELAY_TICKS) {
-            ticksSinceMaybeUse++;
         }
         judgePackets(player, oneTick, idle, maybeUse);
         int dead = player.deadActionThisTick();
@@ -584,9 +585,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 sentExact = false;
             }
             if (maybeUse) {
-                // A use rotation sends the position without moving xLast or positionReminder: the client's own next
-                // position compares with the one before it.
-                sentExact = false;
+                // A use rotation sends the position without moving xLast or positionReminder: not judged, and the
+                // client's own next position compares with the one before it (a forced one at positionReminder 20
+                // comes after FORCED_POSITION_TICKS here too).
             } else if (player.self().positionExact()) {
                 double x = player.self().x();
                 double y = player.self().y();

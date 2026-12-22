@@ -1,0 +1,346 @@
+package com.rajozost.anticheat.core.check.badpackets;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.tracking.SkippedTicks;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** BadPackets' version branches for 1.9+ clients (docs/CLIENT-1.9.md, "BadPackets and PacketOrder"). */
+class BadPacketsVersionTest {
+
+    private static final long MS = 1_000_000L;
+    private static final int SELF = 1;
+
+    private final List<Violation> violations = new ArrayList<>();
+    private final PlayerContext player = new PlayerContext(UUID.randomUUID(), "test");
+    private final BadPacketsChecks checks = new BadPacketsChecks(CheckConfig::defaults, violations::add);
+
+    BadPacketsVersionTest() {
+        player.addTransactionListener(checks);
+        player.addTickListener(checks);
+        player.addFlagListener(checks);
+        player.addItemUseListener(checks);
+        player.addTeleportAnswerListener(checks);
+        player.addVehicleListener(checks);
+        player.addWindowListener(checks);
+        player.addPacketFieldListener(checks);
+    }
+
+    private void version(int protocol) {
+        player.clientVersion(0, protocol);
+    }
+
+    private void fly(long ms, boolean pos, double x, boolean look, float yaw) {
+        player.clientFlying(ms * MS, pos, x, 64, 1, look, yaw, 10.0F, true);
+    }
+
+    private long failures(CheckType type) {
+        return checks.failures(type);
+    }
+
+    // ---- L and D ---------------------------------------------------------------------------------------------------
+
+    @Test
+    void positionAfterSkippedTicksIsNotJudgedL() {
+        version(340); // 1.12.2: sends nothing in a tick without a move, a turn or a ground change
+        fly(0, true, 1.0, true, 0F);
+        long ms = 0;
+        for (int i = 1; i <= 5; i++) {
+            fly(ms += 50, false, 0, true, i);
+        }
+        // Fifteen idle ticks without a packet: positionReminder reached 20, so the client sends its position unmoved.
+        fly(ms += 16 * 50, true, 1.0, true, 6F);
+        assertEquals(0, failures(CheckType.BADPACKETS_L));
+        // A second of packets a tick apart proves the spans one tick again (SkippedTicks): an unmoved position is
+        // judged then.
+        double x = 1.0;
+        for (int i = 0; i < SkippedTicks.WINDOW; i++) {
+            fly(ms += 50, true, x += 0.05, true, 7F + i);
+        }
+        assertEquals(0, failures(CheckType.BADPACKETS_L));
+        fly(ms + 50, true, x, true, 50F);
+        assertEquals(1, failures(CheckType.BADPACKETS_L));
+    }
+
+    @Test
+    void sameStreamOnOneEightFailsL() {
+        fly(0, true, 1.0, true, 0F);
+        long ms = 0;
+        for (int i = 1; i <= 5; i++) {
+            fly(ms += 50, false, 0, true, i);
+        }
+        fly(ms += 50, true, 1.0, true, 6F);
+        assertEquals(1, failures(CheckType.BADPACKETS_L));
+    }
+
+    @Test
+    void useRotationLeftByACancelledUseIsNotJudgedLOrD() {
+        version(755); // 1.17: a position-and-look before every use-item packet
+        fly(0, true, 1.0, true, 0F);
+        fly(50, false, 0, true, 1F);
+        // A sword's main-hand use that ViaVersion cancelled: its position-and-look stays a flying packet.
+        fly(60, true, 1.0, true, 2F);
+        // The tick's own look: the use did not move yRotLast, so it repeats the rotation.
+        fly(100, false, 0, true, 2F);
+        assertEquals(0, failures(CheckType.BADPACKETS_L));
+        assertEquals(0, failures(CheckType.BADPACKETS_D));
+        // Two use-shaped packets in a row: the excuse holds for one of them only.
+        fly(110, true, 1.0, true, 3F);
+        fly(120, true, 1.0, true, 4F);
+        assertEquals(1, failures(CheckType.BADPACKETS_L));
+        fly(150, false, 0, true, 4F);
+        assertEquals(1, failures(CheckType.BADPACKETS_D));
+    }
+
+    @Test
+    void useShapedPacketEveryTickIsStillJudgedL() {
+        version(755);
+        fly(0, true, 1.0, true, 0F);
+        for (int i = 1; i <= 10; i++) {
+            fly(i * 50, true, 1.0, true, i);
+        }
+        assertEquals(5, failures(CheckType.BADPACKETS_L));
+    }
+
+    @Test
+    void useShapedPacketOnOneEightIsJudged() {
+        fly(0, true, 1.0, true, 0F);
+        fly(50, false, 0, true, 1F);
+        fly(60, true, 1.0, true, 2F);
+        fly(100, false, 0, true, 2F);
+        assertEquals(1, failures(CheckType.BADPACKETS_L));
+        assertEquals(1, failures(CheckType.BADPACKETS_D));
+    }
+
+    // ---- E, F, G, K ------------------------------------------------------------------------------------------------
+
+    @Test
+    void translatorIdleFillersDoNotCountE() {
+        version(340);
+        fly(0, true, 1.0, false, 0F);
+        for (int i = 1; i <= 40; i++) {
+            // ViaVersion's idle filler: status only, the ground unchanged.
+            fly(i * 50, false, 0, false, 0F);
+        }
+        assertEquals(0, failures(CheckType.BADPACKETS_E));
+    }
+
+    @Test
+    void sprintTogglesAcrossSkippedTicksAreNotJudgedF() {
+        version(340);
+        fly(0, true, 1.0, true, 0F);
+        fly(50, false, 0, true, 1F);
+        player.clientEntityAction(60 * MS, ConnectionEvents.ACTION_START_SPRINTING);
+        player.clientEntityAction(160 * MS, ConnectionEvents.ACTION_STOP_SPRINTING); // two ticks later, no packet between
+        long ms = 200;
+        fly(ms, false, 0, true, 2F);
+        assertEquals(0, failures(CheckType.BADPACKETS_F));
+        for (int i = 0; i < SkippedTicks.WINDOW; i++) {
+            fly(ms += 50, false, 0, true, 3F + i);
+        }
+        player.clientEntityAction((ms + 10) * MS, ConnectionEvents.ACTION_START_SPRINTING);
+        player.clientEntityAction((ms + 20) * MS, ConnectionEvents.ACTION_STOP_SPRINTING);
+        fly(ms + 50, false, 0, true, 50F);
+        assertEquals(1, failures(CheckType.BADPACKETS_F));
+    }
+
+    @Test
+    void sprintWhileBlockingIsNotJudgedForModernClientsG() {
+        version(340); // no sword blocking: ViaVersion's shield
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        fly(0, true, 1.0, true, 0F);
+        player.clientBlockPlace(40 * MS, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        for (int i = 1; i <= 10; i++) {
+            fly(i * 50, true, 1.0 + i, true, i);
+        }
+        assertEquals(0, failures(CheckType.BADPACKETS_G));
+    }
+
+    @Test
+    void windowClicksOfThirteenAndLaterAreNoTickActionsK() {
+        version(393); // 1.13: screen input from GLFW callbacks after the frame's ticks
+        fly(40, true, 1.0, true, 0F);
+        for (int i = 1; i <= 10; i++) {
+            player.serverTransaction(i * 50 * MS, 0, (short) -i, false);
+            player.clientClickAction(i * 50 * MS + 10 * MS, i);
+            player.clientWindowClick(i * 50 * MS + 10 * MS, 0, 10, 0, 0);
+            player.clientTransaction(i * 50 * MS + 20 * MS, 0, (short) -i, true);
+            fly(i * 50 + 40, true, 1.0 + i, true, i);
+        }
+        assertEquals(0, failures(CheckType.BADPACKETS_K));
+    }
+
+    @Test
+    void windowClicksOfTwelveAreTickActionsK() {
+        version(340); // 1.12.2: currentScreen.handleInput() inside runTick
+        fly(40, true, 1.0, true, 0F);
+        for (int i = 1; i <= 10; i++) {
+            player.serverTransaction(i * 50 * MS, 0, (short) -i, false);
+            player.clientClickAction(i * 50 * MS + 10 * MS, i);
+            player.clientWindowClick(i * 50 * MS + 10 * MS, 0, 10, 0, 0);
+            player.clientTransaction(i * 50 * MS + 20 * MS, 0, (short) -i, true);
+            fly(i * 50 + 40, true, 1.0 + i, true, i);
+        }
+        assertEquals(10, failures(CheckType.BADPACKETS_K));
+    }
+
+    // ---- J and M ---------------------------------------------------------------------------------------------------
+
+    private void teleport(int id, double x, float yaw, float pitch) {
+        player.serverTransaction(id * -50L * MS, 0, (short) id, false);
+        player.serverPlayerPosLook(id * -50L * MS, x, 70, 5, yaw, pitch, 0);
+    }
+
+    private void answer(int id) {
+        player.clientTransaction(-id * 50 * MS + 30 * MS, 0, (short) id, true);
+    }
+
+    private void teleportAnswer(int id, double x, float yaw, float pitch) {
+        answer(id);
+        player.clientFlying(id * -50L * MS + 40 * MS, true, x, 70, 5, true, yaw, pitch, false);
+    }
+
+    @Test
+    void teleportRotationFollowsTheReleaseJ() {
+        version(340); // 1.9-1.19.2: yaw % 360, pitch clamped
+        teleport(-1, 5, 450.0F, 95.0F);
+        teleportAnswer(-1, 5, 90.0F, 90.0F);
+        assertEquals(0, failures(CheckType.BADPACKETS_J));
+        version(761); // 1.19.3-1.21.1: as sent
+        teleport(-2, 6, 450.0F, 95.0F);
+        teleportAnswer(-2, 6, 450.0F, 95.0F);
+        assertEquals(0, failures(CheckType.BADPACKETS_J));
+        teleport(-3, 7, 450.0F, 95.0F);
+        teleportAnswer(-3, 7, 90.0F, 90.0F);
+        assertEquals(1, failures(CheckType.BADPACKETS_J));
+        version(768); // 1.21.2+: pitch % 360, then clamped
+        teleport(-4, 8, 450.0F, 400.0F);
+        teleportAnswer(-4, 8, 450.0F, 40.0F);
+        assertEquals(1, failures(CheckType.BADPACKETS_J));
+    }
+
+    private void mount() {
+        player.serverJoinGame(0, SELF);
+        player.serverTransaction(-10 * MS, 0, (short) -10, false);
+        player.serverAttachEntity(-10 * MS, SELF, 50);
+        player.serverTransaction(-10 * MS, 0, (short) -11, false);
+        player.clientTransaction(-5 * MS, 0, (short) -10, true);
+        player.clientTransaction(-5 * MS, 0, (short) -11, true);
+    }
+
+    @Test
+    void translatorConfirmsTheTeleportOfARidingModernClientM() {
+        version(768);
+        mount();
+        teleport(-1, 5, 90.0F, 10.0F);
+        answer(-1);
+        // ViaVersion 5.13.1+: a position at the target, onGround false, in place of the client's answer at its seat.
+        player.clientFlying(-10 * MS, true, 5, 70, 5, false, 0F, 0F, false);
+        assertEquals(1, player.teleportAnswers());
+        player.serverTransaction(0, 0, (short) -2, false);
+        answer(-2);
+        player.clientFlying(40 * MS, false, 0, 0, 0, true, 12.0F, 10.0F, false);
+        assertEquals(0, player.unansweredTeleports());
+        assertEquals(0, failures(CheckType.BADPACKETS_M));
+        assertEquals(0, failures(CheckType.BADPACKETS_J));
+    }
+
+    @Test
+    void ridingModernClientWithoutConfirmationIsNotCountedM() {
+        version(768);
+        mount();
+        teleport(-1, 5, 90.0F, 10.0F);
+        answer(-1);
+        // An older ViaVersion passes the answer the client gave at its seat.
+        player.clientFlying(-10 * MS, true, 40, 71, 40, true, 12.0F, 10.0F, false);
+        player.serverTransaction(0, 0, (short) -2, false);
+        answer(-2);
+        player.clientFlying(40 * MS, false, 0, 0, 0, true, 13.0F, 10.0F, false);
+        assertEquals(0, player.unansweredTeleports());
+        assertEquals(0, failures(CheckType.BADPACKETS_M));
+    }
+
+    @Test
+    void positionAtTheTargetWithoutRidingIsNoAnswerM() {
+        version(768);
+        player.serverJoinGame(0, SELF);
+        teleport(-1, 5, 90.0F, 10.0F);
+        answer(-1);
+        player.clientFlying(-10 * MS, true, 5, 70, 5, false, 0F, 0F, false);
+        player.serverTransaction(0, 0, (short) -2, false);
+        answer(-2);
+        player.clientFlying(40 * MS, true, 5, 70, 5, true, 13.0F, 10.0F, true);
+        assertEquals(1, player.unansweredTeleports());
+        assertEquals(1, failures(CheckType.BADPACKETS_M));
+    }
+
+    // ---- Q and S ---------------------------------------------------------------------------------------------------
+
+    private void click(long ms, int window) {
+        player.clientClickAction(ms * MS, 0); // 1.17+: ViaVersion writes 0
+        player.clientWindowClick(ms * MS, window, 10, 0, 0);
+    }
+
+    private void ownPing() {
+        player.serverTransaction(-500 * MS, 0, (short) -1, false);
+        player.clientTransaction(-450 * MS, 0, (short) -1, true);
+    }
+
+    @Test
+    void translatorAnswerAfterAClickIsNotJudgedQ() {
+        version(766); // 1.20.5-1.21.4 with ignore-1_20_5-1_21_4-click-items
+        ownPing();
+        for (int i = 0; i < 5; i++) {
+            click(i * 10, 0);
+            player.clientTransaction(i * 10 * MS + MS, 0, (short) 0, true);
+        }
+        assertEquals(0, failures(CheckType.BADPACKETS_Q));
+        assertEquals(0, failures(CheckType.BADPACKETS_S), "1.17+ clicks carry no counter");
+    }
+
+    @Test
+    void sameAnswerFromLaterReleasesFailsQ() {
+        version(770); // 1.21.5+: ViaVersion writes no answer of its own
+        ownPing();
+        click(0, 0);
+        player.clientTransaction(MS, 0, (short) 0, true);
+        assertEquals(1, failures(CheckType.BADPACKETS_Q));
+    }
+
+    @Test
+    void answerNotRightAfterTheClickFailsQ() {
+        version(766);
+        ownPing();
+        click(0, 0);
+        player.clientSwing(MS);
+        player.clientTransaction(2 * MS, 0, (short) 0, true);
+        assertEquals(1, failures(CheckType.BADPACKETS_Q));
+    }
+
+    @Test
+    void clickCountersBeforeSeventeenAreJudgedS() {
+        version(754); // 1.16.5: AbstractContainerMenu.backup() is ++changeUid, as 1.8
+        player.serverJoinGame(-900 * MS, 42);
+        player.serverTransaction(-890 * MS, 0, (short) -1, false);
+        player.serverOpenWindow(-890 * MS, 7);
+        player.serverTransaction(-890 * MS, 0, (short) -2, false);
+        player.clientTransaction(-885 * MS, 0, (short) -1, true);
+        player.clientTransaction(-885 * MS, 0, (short) -2, true);
+        player.clientClickAction(-880 * MS, 0);
+        player.clientWindowClick(-880 * MS, 7, 10, 0, 0);
+        player.clientClickAction(-879 * MS, 0);
+        player.clientWindowClick(-879 * MS, 7, 10, 0, 0);
+        assertEquals(2, failures(CheckType.BADPACKETS_S));
+        assertTrue(checks.violations(CheckType.BADPACKETS_S) > 0);
+    }
+}

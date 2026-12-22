@@ -75,4 +75,47 @@ class ProtocolsTest {
         assertTrue(Protocols.skipsTicks(768, false));
         assertFalse(Protocols.skipsTicks(Protocols.UNKNOWN, false));
     }
+
+    @Test
+    void packetFactsChangeAtTheReleasesThatChangedThem() {
+        assertTrue(Protocols.windowClicksInTick(47));
+        assertTrue(Protocols.windowClicksInTick(340));
+        assertFalse(Protocols.windowClicksInTick(393));
+        assertTrue(Protocols.clickCarriesCounter(754));
+        assertFalse(Protocols.clickCarriesCounter(755));
+        assertFalse(Protocols.translatorAnswersClicks(765));
+        assertTrue(Protocols.translatorAnswersClicks(766));
+        assertTrue(Protocols.translatorAnswersClicks(769));
+        assertFalse(Protocols.translatorAnswersClicks(770));
+        assertTrue(Protocols.readsAcceptedTransactions(5));
+        assertTrue(Protocols.readsAcceptedTransactions(754));
+        assertFalse(Protocols.readsAcceptedTransactions(755));
+        assertTrue(Protocols.itemUseStopsSprint(404));
+        assertFalse(Protocols.itemUseStopsSprint(477));
+        assertFalse(Protocols.swingDroppedInWindow(578));
+        assertTrue(Protocols.swingDroppedInWindow(735));
+        assertFalse(Protocols.ridingTeleportConfirmedByTranslator(767));
+        assertTrue(Protocols.ridingTeleportConfirmedByTranslator(768));
+    }
+
+    @Test
+    void teleportRotationPerRelease() {
+        // 1.7.10 echoes the S08; 1.8.9 % 360; 1.9-1.19.2 clamp then % 360; 1.19.3-1.21.1 as sent; 1.21.2+ % 360 then clamp.
+        assertEquals(450.0F, Protocols.teleportYaw(5, 450.0F), 0.0F);
+        assertEquals(95.0F, Protocols.teleportPitch(5, 95.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportYaw(47, 450.0F), 0.0F);
+        assertEquals(95.0F, Protocols.teleportPitch(47, 95.0F), 0.0F);
+        assertEquals(40.0F, Protocols.teleportPitch(47, 400.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportYaw(340, 450.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportPitch(340, 95.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportPitch(340, 400.0F), 0.0F);
+        assertEquals(-90.0F, Protocols.teleportYaw(760, -450.0F), 0.0F);
+        assertEquals(450.0F, Protocols.teleportYaw(761, 450.0F), 0.0F);
+        assertEquals(95.0F, Protocols.teleportPitch(761, 95.0F), 0.0F);
+        assertEquals(400.0F, Protocols.teleportPitch(767, 400.0F), 0.0F);
+        assertEquals(450.0F, Protocols.teleportYaw(768, 450.0F), 0.0F);
+        assertEquals(90.0F, Protocols.teleportPitch(768, 95.0F), 0.0F);
+        assertEquals(40.0F, Protocols.teleportPitch(768, 400.0F), 0.0F);
+        assertEquals(-90.0F, Protocols.teleportPitch(779, -100.0F), 0.0F);
+    }
 }
